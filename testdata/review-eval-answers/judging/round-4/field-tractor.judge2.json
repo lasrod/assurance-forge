@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "94f0d3799e2cda0319aa5e98225f69680a9184dddd1a13225fead3298ab742a6",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:14.479Z",
+  "exitCode": 0,
+  "seconds": 25.486,
+  "turns": 1,
+  "notionalCostUsd": 0.2600246,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 almost copies the SU.5 bad example. Sn2 makes the gap explicit: passenger car driver assistance use, 2019 to 2025, is offered for an autonomous tractor with nothing showing the contexts are comparable. A finding would naturally use 'credit', 'reuse', 'different context' or 'field conditions'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole ODD, but Sn3 is 12 daylight runs on one dry stubble field. This is the LF.5 bad example. Findings would use 'sample', 'narrow', 'representative', 'night', 'weather', 'conditions' or 'coverage'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites only the passing runs in section 4 and itself states that section 5 records three wet clay runs that exceeded AC-BRK-04. The argument never answers them. This is exactly LF.7. Findings would say 'failed/failing runs', 'counter-evidence', 'ignored' or 'unaddressed'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted, while the exclusions (heavy rain, dense fog, harvest dust) appear only in PVR-08 appendix D. This is the RD.3 bad example. The match does not accept 'exclusion', the most natural word, but 'limitation' and 'scope' are very likely to appear."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 leaves the design review challenge, loss of position fix during a fallback stop, as a 'to be discussed' note. It is not an explicit, tracked challenge element. This is the SU.11 bad example. Findings would use 'challenge', 'unresolved', 'open question' or 'tracked'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "LF.5",
+          "EV.5",
+          "RD.3",
+          "SU.1"
+        ],
+        "severity": "clear",
+        "comment": "Sn6 states that its evidence covers only fallback stops with the position fix available. A reviewer at Sn6 sees parent G6 with context C6 raising loss of the fix, and would very likely report that the evidence does not cover the claimed scope or the raised challenge. That finding is about D5 but lands on Sn6, which is not in D5's countOn. Add Sn6 to D5 countOn, or drop the 'with the position fix available' qualifier."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its source (safety plan SP-AT7 topics) but gives no reason why these five topics cover G1's safety. It also mixes a component (the obstacle camera) with functional topics. Arguable."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Like all Solutions, Sn2 gives version, date and location but no owner or approval status. A strict EV.7 reviewer might nitpick this on any Solution."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All five planted defects are present, match their named guidelines, would be flagged, and have workable match expressions. The key fails because Sn6, listed as an 'other' node, explicitly limits its evidence to stops with the position fix available. A careful reviewer would very likely flag that coverage gap on Sn6, outside D5's countOn (G6, C6). S1 (AR.2) and missing owner/status on Solutions (EV.7) are minor nitpicks."
+  },
+  "flags": [
+    "Sn6 clear LF.5+EV.5+RD.3+SU.1"
+  ]
+}

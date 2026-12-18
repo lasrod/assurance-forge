@@ -1,0 +1,93 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:59.396Z",
+  "exitCode": 0,
+  "seconds": 22.425,
+  "turns": 1,
+  "notionalCostUsd": 0.05849130000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 sits under S1 at the level of its sibling safety functions. S1 names this branch 'pedestrian protection', yet G2 is stated at test-level precision (180 ms, PD-01 to PD-40), the same precision as its leaves G7 and G8. This is AR.4's problem: evidence-facing precision too high in the argument, which leaves the upper level brittle. The silent narrowing from pedestrian protection to detection latency (AR.5) adds to it. A finding would naturally use 'level', 'precision', 'numeric' or 'threshold'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 copies the shape of AR.7's bad example: the dependencies 'with valid load sensing' and 'nominal mast hydraulics' are buried in the claim text. A reviewer would say 'qualifier', 'assumption', 'dependency' or 'context'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors AR.6's bad example. 'Speed control performance' and 'acceptable' are not defined, and no context element bounds them. A finding would use 'undefined', 'defined', 'term' or 'measure'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 follows AR.1's bad example almost word for word. One claim carries the strategy ('by decomposing into'), the context ('given that ISO 3691-4 applies') and the support ('supported by'). A reviewer would say 'strategy', 'roles', 'separate' or 'context element'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors RD.1's bad example. One sentence mixes the claim, its scope ('while charging'), a dependency ('with a working charger interlock') and evidential reasoning ('because tests passed'). A finding would use 'mixes', 'context', 'assumption', 'separate' or 'roles'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the FSC as its decomposition basis. G1's meaning comes from C1: every hazard in HL-AF200 has acceptable residual risk. S1 gives no reason why the five safety functions together cover every hazard in the log, so a reviewer might ask for the rationale for this breakdown."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence has a revision and date but no owner or approval status. This is the same baseline gap as on every Solution, and it is a nitpick."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or status is given for PDT-09. This is the same gap as on the other Solutions (Sn4, Sn5, Sn6, Sn8)."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match their named guidelines, would be flagged, and would match the key's words. The clean nodes C1, G7 and G8 hold up. Only minor, arguable findings remain: the rationale for S1's breakdown, and missing evidence owner and status on the Solutions."
+  },
+  "flags": []
+}

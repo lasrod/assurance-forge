@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="AutonomousForkliftAF200" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="The AF-200 autonomous forklift in warehouse W4." />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg">
+    <name content="AutonomousForkliftAF200" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name />
+      <taggedValue xmi:id="tv_G1">
+        <content>
+          <value content="G1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="Autonomous forklift AF-200 is acceptably safe in warehouse W4." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name />
+      <taggedValue xmi:id="tv_C1">
+        <content>
+          <value content="C1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Acceptably safe: every hazard in hazard log HL-AF200, rev E, has residual risk within acceptance criterion AC-01 of safety plan SP-AF200, issue 3. Warehouse W4 is as described in site survey SS-W4, rev B." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name />
+      <taggedValue xmi:id="tv_S1">
+        <content>
+          <value content="S1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Break the claim down by the forklift's safety functions in functional safety concept FSC-AF200, rev D: pedestrian protection, load handling, speed control, emergency stop, and battery charging." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="G2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="Pedestrian detection latency is below 180 ms in scenarios PD-01 to PD-40." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
+      <name />
+      <taggedValue xmi:id="tv_S2">
+        <content>
+          <value content="S2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S2">
+        <content>
+          <value lang="en" content="Break the claim down by the two scenario groups of test specification TS-PD, rev B: aisle scenarios PD-01 to PD-20 and crossing scenarios PD-21 to PD-40." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name />
+      <taggedValue xmi:id="tv_G7">
+        <content>
+          <value content="G7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G7">
+        <content>
+          <value lang="en" content="Pedestrian detection latency is below 180 ms in aisle scenarios PD-01 to PD-20." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="artifact_1 resource_1">
+      <name />
+      <taggedValue xmi:id="tv_Sn7">
+        <content>
+          <value content="Sn7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn7">
+        <content>
+          <value lang="en" content="Pedestrian detection test report PDT-09, section 4, table 7: latency in scenarios PD-01 to PD-20." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name />
+      <taggedValue xmi:id="tv_G8">
+        <content>
+          <value content="G8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G8">
+        <content>
+          <value lang="en" content="Pedestrian detection latency is below 180 ms in crossing scenarios PD-21 to PD-40." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="artifact_2 resource_2">
+      <name />
+      <taggedValue xmi:id="tv_Sn8">
+        <content>
+          <value content="Sn8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn8">
+        <content>
+          <value lang="en" content="Pedestrian detection test report PDT-09, section 5, table 9: latency in scenarios PD-21 to PD-40." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="G3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="Load handling is acceptably safe with valid load sensing and nominal mast hydraulics." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="artifact_3 resource_3">
+      <name />
+      <taggedValue xmi:id="tv_Sn3">
+        <content>
+          <value content="Sn3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn3">
+        <content>
+          <value lang="en" content="Load handling test report LHT-02, section 5, tables 3 to 6: load stability and lowering speed tests." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="Speed control performance is acceptable." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="artifact_4 resource_4">
+      <name />
+      <taggedValue xmi:id="tv_Sn4">
+        <content>
+          <value content="Sn4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn4">
+        <content>
+          <value lang="en" content="Speed control test report SCT-05, section 3, table 2: speed limits held in aisles and at crossings." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name />
+      <taggedValue xmi:id="tv_G5">
+        <content>
+          <value content="G5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="We argue that emergency stop safety is acceptable by decomposing into the stop buttons and the remote stop, given that ISO 3691-4 applies, supported by the stop circuits being verified." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="artifact_5 resource_5">
+      <name />
+      <taggedValue xmi:id="tv_Sn5">
+        <content>
+          <value content="Sn5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn5">
+        <content>
+          <value lang="en" content="Emergency stop circuit verification report ESV-01, section 2, table 1: stop button and remote stop circuit tests." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name />
+      <taggedValue xmi:id="tv_G6">
+        <content>
+          <value content="G6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G6">
+        <content>
+          <value lang="en" content="The forklift is safe while charging with a working charger interlock because tests passed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="artifact_6 resource_6">
+      <name />
+      <taggedValue xmi:id="tv_Sn6">
+        <content>
+          <value content="Sn6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn6">
+        <content>
+          <value lang="en" content="Battery charging test report BCT-03, section 4, table 2: charger interlock and drive inhibit tests." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G4 G5 G6" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" reasoning="S2" source="G7 G8" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn7" target="G7">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn8" target="G8">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn3" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="G4">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E6" source="Sn6" target="G6">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name />
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifact_package_1">
+    <name lang="en" content="Evidence" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="rev C" date="2026-02-12">
+      <name lang="en" content="Pedestrian detection test report PDT-09" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
+      <name />
+      <location>
+        <value lang="en" content="evidence/PDT-09.pdf#section-4-table-7" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="rev C" date="2026-02-12">
+      <name lang="en" content="Pedestrian detection test report PDT-09" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
+      <name />
+      <location>
+        <value lang="en" content="evidence/PDT-09.pdf#section-5-table-9" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="rev B" date="2026-01-26">
+      <name lang="en" content="Load handling test report LHT-02" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
+      <name />
+      <location>
+        <value lang="en" content="evidence/LHT-02.pdf#section-5-tables-3-to-6" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="rev A" date="2026-02-05">
+      <name lang="en" content="Speed control test report SCT-05" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
+      <name />
+      <location>
+        <value lang="en" content="evidence/SCT-05.pdf#section-3-table-2" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" version="rev C" date="2026-01-29">
+      <name lang="en" content="Emergency stop circuit verification report ESV-01" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
+      <name />
+      <location>
+        <value lang="en" content="evidence/ESV-01.pdf#section-2-table-1" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="rev A" date="2026-02-16">
+      <name lang="en" content="Battery charging test report BCT-03" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BCT-03.pdf#section-4-table-2" />
+      </location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

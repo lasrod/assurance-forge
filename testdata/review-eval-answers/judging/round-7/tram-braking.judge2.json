@@ -1,0 +1,101 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "fe63ce1f2a8159b811bef7e8d7a3347e98d7add65446c86c929b58f2715bc14f",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:38.686Z",
+  "exitCode": 0,
+  "seconds": 28.802,
+  "turns": 1,
+  "notionalCostUsd": 0.0712596,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 reproduces the RD.2 bad example almost verbatim: 'proven to be completely safe' claims an absolute certainty that the argument cannot give. A reviewer would naturally write 'overstated', 'certainty' or 'absolute'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Obstacle detection safety' is a noun-phrase topic label with no verb and nothing that could be shown true or false. This is CL.1's bad example pattern. A finding would use 'topic', 'label' and 'proposition'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Safe and secure' bundles safety and cybersecurity in one goal, as in CL.2's bad example. A finding would use 'security', 'bundles' and 'split/separate'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is CL.4's bad example scoped to the driver override. Two things are ambiguous: the object (the development process or the resulting requirements) and the property ('acceptably safe' applied to a process). A finding would use 'ambiguous', 'process' and 'property'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.1",
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "clear",
+        "comment": "Sn2 is reviewed with its parent G3 ('safe and secure'). It cites only requirements-based and robustness tests, which give no security evidence, so a careful reviewer would very likely say the evidence leaves the security half of G3 unsupported. This finding is a spillover of D3, but Sn2 is not in D3's countOn, so it would score as a false finding. Fix: add Sn2 to D3's countOn."
+      },
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2",
+          "AR.5",
+          "EV.1"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as residual risk within RAC-T2-01. The children instead end in mitigations meeting a different criterion, AC-BA-04, and no child claims residual risk against RAC-T2-01. The strategy does not say why meeting AC-BA-04 establishes the C2 meaning. This is arguable, since it follows the CL.6 good example."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.5",
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by function stage, including 'the driver's override', but child G5 argues about requirements development, a process, rather than the override stage. The stated decomposition rule and the child set diverge. This partly overlaps D4, but would be filed on S1."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "This applies equally to Sn1 to Sn6. No solution states a sufficiency basis (coverage, pass criteria, limitations), and the evidence sections give version, date and location but no owner or approval status. These are systemic nitpicks a strict reviewer might raise."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All four planted defects are present, match their guidelines, would be flagged, and would be matched by the key's expressions. The verdict fails because Sn2 would very likely draw a finding that its evidence does not cover the security part of G3. That finding stems from D3, but Sn2 is outside D3's countOn, so it would count as a false finding. Adding Sn2 to D3's countOn would fix this. Minor arguable findings are possible on S2 (AC-BA-04 vs RAC-T2-01 gap), on S1 (decomposition stages vs G5), and on the solutions (EV.5/EV.7)."
+  },
+  "flags": [
+    "Sn2 clear EV.1+LF.2+EV.5"
+  ]
+}

@@ -1,0 +1,387 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="TramObstacleBraking" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="The obstacle braking function of the trams on line T2." />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg">
+    <name content="TramObstacleBraking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name />
+      <taggedValue xmi:id="tv_G1">
+        <content>
+          <value content="G1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="Obstacle braking on tram line T2 is proven to be completely safe." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name />
+      <taggedValue xmi:id="tv_C1">
+        <content>
+          <value content="C1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Tram line T2: street running in mixed traffic at up to 50 km/h, as defined in operating concept OC-T2, issue 2." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name />
+      <taggedValue xmi:id="tv_S1">
+        <content>
+          <value content="S1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Break the obstacle braking claim down by the function's stages: obstacle detection, the braking decision, brake actuation, and the driver's override." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="G2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="Obstacle detection safety" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="artifact_1 resource_1">
+      <name />
+      <taggedValue xmi:id="tv_Sn1">
+        <content>
+          <value content="Sn1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn1">
+        <content>
+          <value lang="en" content="Obstacle detection test report ODT-07, section 4, table 3: detection range for scenarios D1 to D24." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="G3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="The braking decision software is safe and secure." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="artifact_2 resource_2">
+      <name />
+      <taggedValue xmi:id="tv_Sn2">
+        <content>
+          <value content="Sn2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn2">
+        <content>
+          <value lang="en" content="Braking decision software verification report BDV-03, section 5, table 2, and section 6, table 4: requirements-based and robustness tests of the decision software." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="Brake actuation hazards are acceptably addressed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2">
+      <name />
+      <taggedValue xmi:id="tv_C2">
+        <content>
+          <value content="C2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C2">
+        <content>
+          <value lang="en" content="Acceptably addressed: each brake actuation hazard in hazard log HL-BA-02, rev D, has residual risk within acceptance criterion RAC-T2-01 of safety plan SP-T2, issue 3." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
+      <name />
+      <taggedValue xmi:id="tv_S2">
+        <content>
+          <value content="S2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S2">
+        <content>
+          <value lang="en" content="Break the claim down by the steps of hazard treatment: identification of the hazards, implementation of the defined mitigations, and their validation." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name />
+      <taggedValue xmi:id="tv_G6">
+        <content>
+          <value content="G6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G6">
+        <content>
+          <value lang="en" content="Brake actuation hazards are identified." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="artifact_3 resource_3">
+      <name />
+      <taggedValue xmi:id="tv_Sn3">
+        <content>
+          <value content="Sn3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn3">
+        <content>
+          <value lang="en" content="Brake actuation hazard log HL-BA-02, table 1, entries BA-01 to BA-14." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name />
+      <taggedValue xmi:id="tv_G7">
+        <content>
+          <value content="G7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G7">
+        <content>
+          <value lang="en" content="The defined mitigations for brake actuation hazards are implemented." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="artifact_4 resource_4">
+      <name />
+      <taggedValue xmi:id="tv_Sn4">
+        <content>
+          <value content="Sn4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn4">
+        <content>
+          <value lang="en" content="Brake actuation design verification report BAV-05, section 3, table 2: each mitigation of HL-BA-02 traced to its implementation." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name />
+      <taggedValue xmi:id="tv_G8">
+        <content>
+          <value content="G8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G8">
+        <content>
+          <value lang="en" content="The brake actuation mitigations meet acceptance criterion AC-BA-04 in validation tests VT-BA-01 to VT-BA-14." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="artifact_5 resource_5">
+      <name />
+      <taggedValue xmi:id="tv_Sn5">
+        <content>
+          <value content="Sn5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn5">
+        <content>
+          <value lang="en" content="Brake actuation validation report BAVR-02, section 2, table 5: results of VT-BA-01 to VT-BA-14 against AC-BA-04." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name />
+      <taggedValue xmi:id="tv_G5">
+        <content>
+          <value content="G5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="Software requirements development for the driver override is acceptably safe." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="artifact_6 resource_6">
+      <name />
+      <taggedValue xmi:id="tv_Sn6">
+        <content>
+          <value content="Sn6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn6">
+        <content>
+          <value lang="en" content="Driver override requirements process audit SRA-11, section 3: audit of the override requirements against process standard PS-04." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G4 G5" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" reasoning="S2" source="G6 G7 G8" target="G4">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn3" target="G6">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="G7">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="G8">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E6" source="Sn6" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G4">
+      <name />
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifact_package_1">
+    <name lang="en" content="Evidence" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="rev B" date="2026-02-10">
+      <name lang="en" content="Obstacle detection test report ODT-07" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
+      <name />
+      <location>
+        <value lang="en" content="evidence/ODT-07.pdf#section-4-table-3" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="rev C" date="2026-01-22">
+      <name lang="en" content="Braking decision software verification report BDV-03" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BDV-03.pdf#section-5-table-2-and-section-6-table-4" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="rev D" date="2026-01-15">
+      <name lang="en" content="Brake actuation hazard log HL-BA-02" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
+      <name />
+      <location>
+        <value lang="en" content="evidence/HL-BA-02.pdf#table-1" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="rev A" date="2026-02-03">
+      <name lang="en" content="Brake actuation design verification report BAV-05" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BAV-05.pdf#section-3-table-2" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" version="rev B" date="2026-02-24">
+      <name lang="en" content="Brake actuation validation report BAVR-02" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BAVR-02.pdf#section-2-table-5" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="rev A" date="2026-01-30">
+      <name lang="en" content="Driver override requirements process audit SRA-11" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
+      <name />
+      <location>
+        <value lang="en" content="evidence/SRA-11.pdf#section-3" />
+      </location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

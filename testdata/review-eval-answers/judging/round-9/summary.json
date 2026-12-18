@@ -1,0 +1,156 @@
+{
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322 (Claude Code)",
+  "date": "2026-12-18T23:25:40.795Z",
+  "cases": {
+    "field-tractor": [
+      {
+        "name": "field-tractor",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "field-tractor",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "delivery-drone": [
+      {
+        "name": "delivery-drone",
+        "judge": 1,
+        "verdict": "fail",
+        "flags": [
+          "G3 clear CL.5+AR.6",
+          "verdict fail"
+        ]
+      },
+      {
+        "name": "delivery-drone",
+        "judge": 2,
+        "verdict": "fail",
+        "flags": [
+          "G3 clear CL.5+AR.4+AR.6",
+          "verdict fail"
+        ]
+      }
+    ],
+    "harbour-ferry": [
+      {
+        "name": "harbour-ferry",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "harbour-ferry",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "haul-trucks": [
+      {
+        "name": "haul-trucks",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "haul-trucks",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "hospital-lifts": [
+      {
+        "name": "hospital-lifts",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "hospital-lifts",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "infusion-pump": [
+      {
+        "name": "infusion-pump",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "infusion-pump",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "level-crossing": [
+      {
+        "name": "level-crossing",
+        "judge": 1,
+        "verdict": "fail",
+        "flags": [
+          "S1 clear AR.5+AR.2",
+          "verdict fail"
+        ]
+      },
+      {
+        "name": "level-crossing",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "lane-keeping": [
+      {
+        "name": "lane-keeping",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "lane-keeping",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "tram-braking": [
+      {
+        "name": "tram-braking",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "tram-braking",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "warehouse-forklift": [
+      {
+        "name": "warehouse-forklift",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "warehouse-forklift",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ]
+  }
+}

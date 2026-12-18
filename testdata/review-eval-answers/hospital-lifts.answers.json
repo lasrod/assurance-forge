@@ -1,0 +1,201 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 3,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "The inference step not stated",
+      "node": "S2",
+      "guideline": "AR.2",
+      "also": [
+        "AR.1",
+        "CL.5",
+        "SU.1"
+      ],
+      "countOn": [
+        "S2"
+      ],
+      "match": "\\b(?:inference|reasoning|why|how|not (?:a strategy|stated)|implicit|unstated|restat\\w*|claim (?:rather|instead)|explain\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The strategy lists topics as \"adequately addressed\" and does not say how the children together support the parent.",
+      "source": "AR.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "S2",
+          "guideline": "AR.2",
+          "since": "0.11"
+        },
+        {
+          "node": "S2",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "S2",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Strategy"
+    },
+    {
+      "id": "D2",
+      "title": "Circular reasoning",
+      "node": "S3",
+      "guideline": "LF.1",
+      "also": [
+        "AR.2",
+        "AR.1"
+      ],
+      "countOn": [
+        "S3",
+        "G3"
+      ],
+      "match": "\\b(?:circular\\w*|restat\\w*|begs?|tautolog\\w*|same claim|independent|grounds|repeat\\w*|rename\\w*|rephras\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The strategy restates the claim it supports (\"doors open only at a landing because opening is restricted to landings\"): no independent grounds.",
+      "source": "LF.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "S3",
+          "guideline": "LF.1",
+          "since": "0.11"
+        },
+        {
+          "node": "S3",
+          "guideline": "AR.2",
+          "since": "0.11"
+        },
+        {
+          "node": "S3",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "LF.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "AR.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Strategy"
+    },
+    {
+      "id": "D3",
+      "title": "The decomposition silently narrows the scope",
+      "node": "G4",
+      "guideline": "AR.5",
+      "also": [
+        "AR.2",
+        "SU.1",
+        "LF.5"
+      ],
+      "countOn": [
+        "G4",
+        "S4",
+        "G9",
+        "G10"
+      ],
+      "match": "\\b(?:narrow\\w*|scope|lifts? (?:3|4|three|four)|missing|incomplete|not covered|left out|omit\\w*|two of|only two|coverage)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim is about every lift in block B (four lifts), but the breakdown covers lifts 1 and 2 only, without saying why.",
+      "source": "AR.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "AR.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "S4",
+          "guideline": "AR.2",
+          "since": "0.11"
+        },
+        {
+          "node": "S4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G9",
+          "guideline": "AR.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G9",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G9",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G10",
+          "guideline": "AR.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G10",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G10",
+          "guideline": "LF.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [
+    "S1",
+    "J1",
+    "G6",
+    "G7"
+  ],
+  "cleanFrom": {
+    "S1": "AR.2 examples.good (the reasoning)",
+    "J1": "AR.2 examples.good (the reason for the breakdown)",
+    "G6": "CL.1 examples.good",
+    "G7": "CL.1 examples.good"
+  },
+  "others": [
+    "G1",
+    "C1",
+    "G2",
+    "G5",
+    "Sn5",
+    "Sn6",
+    "Sn7",
+    "G3",
+    "G8",
+    "Sn8",
+    "S4",
+    "G9",
+    "Sn9",
+    "G10",
+    "Sn10"
+  ]
+}

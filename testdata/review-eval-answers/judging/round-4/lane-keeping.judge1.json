@@ -1,0 +1,105 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "6b7a1e19d95ff11548326defd37acfd5f5963fc266c8861a5b0113c5643b513b",
+  "caseSha256": "03da10270c042b728d82e83503e9e47701e5e2bd1632d60fbf2f734f96064b46",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:33.075Z",
+  "exitCode": 0,
+  "seconds": 35.477,
+  "turns": 1,
+  "notionalCostUsd": 0.2924001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 cites VR-LKA3 rev A as a whole, with no section, table or scenario, which matches EV.4's bad example. The key's 'say' is slightly off: Sn1 does name the report (VR-LKA3, rev A). What it lacks is the location within it. A reviewer would write 'whole report', 'no section' or 'which section'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a live Confluence page with no version or date. This mirrors EV.8's bad example almost verbatim. 'live', 'version' and 'mutable' are near-certain words in a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives a report and section (LKT-18, section 5.2) but says nothing of what it shows for LK-01 to LK-60. The clean siblings Sn3 and Sn10 do state their results, which makes the gap visible. A finding would use 'explain', 'link' or 'relevance'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 is EV.2's bad example (WF-27) verbatim. It also has no version, and its path is under evidence/working. A finding would plausibly say 'not an approved evidence type', 'uncontrolled' or 'informal'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 with Sn6 reproduces EV.5's bad example: PVR-08 is cited with no coverage, thresholds, configuration or limitations. G4 is also undefined and unbounded (AR.6/CL.5), but G4 is in countOn. 'sufficiency', 'coverage' and 'thresholds' are likely words."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 itself concludes 'so the risk is low' from simulation runs, with no word on simulation validity. G5 does have the track test Sn10 as corroboration, so the branch as a whole is not simulation-only. Sn7's own inference still is, and a reviewer would flag it. A reviewer may also note LF.2/LF.3: 'no lane departure' does not show takeover within AC-LKA-06."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a month's zip archive of logs with no run or file named, and no version or owner. Under the EV.4 text given, this is a whole-artifact dump. The key notes a 0.12 reading that treats a non-document file path as precise, but that is not in the guideline text supplied. The EV.7 gaps make a finding on Sn8 certain either way. 'archive', 'whole' and 'runs' are likely words."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 is EV.7's bad example verbatim: a wiki summary with no owner, version, date or status. 'owner', 'version', 'approval' and 'uncontrolled' are near-certain words."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by the hazard 'failure to keep the lane' across the motorway ODD. G3 narrows this to scenarios LK-01 to LK-60 without stating that those scenarios cover the ODD. A finding on this is arguable and not about D3/D4, though G3 is in their countOn."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects are present on their nodes, fit the named guidelines (several are verbatim bad examples) and would be flagged, with matching wording likely. Small notes: D1's 'say' wrongly states that no report is named; D6's branch has track-test corroboration in Sn10, though Sn7 itself argues from simulation alone. Clean nodes Sn3 and Sn10 and the other nodes G1, C1, S1, G2 and G5 hold up. The only extra finding is a minor scope-narrowing point on G3."
+  },
+  "flags": []
+}

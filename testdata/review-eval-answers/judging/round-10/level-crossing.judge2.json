@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "4b0e0a70f49abff5a68cf08f9c288598a57a0a29a75ff35ad9c8e8c98a608805",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:26:25.967Z",
+  "exitCode": 0,
+  "seconds": 19.524,
+  "turns": 1,
+  "notionalCostUsd": 0.2435211,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 is supported only by an unversioned 'System validation report', cited as a whole file. No test, section or sub-claim shows the timing is acceptable. This is EV.1's bad example almost word for word. A finding would naturally use 'trace', 'path', 'whole report' or 'which section'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject and claims it 'proves' barrier control is 'safe'. This mirrors EV.3's bad example. A finding would naturally use 'document', 'subject' or 'overreach'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 rests on a free-text explanation of the relay wiring. It has no design basis in context and no children at all. A finding would use 'undocumented', 'explanation', 'no evidence', 'schematic' or 'undeveloped'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the factory test's selection, counts (212/230/18), timing and exclusions. This is EV.10's bad example pattern, and EV.10 applies to Goals. A finding would use 'restates', 'counts', 'details' or 'belongs'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers documented requirements as support for 'fault handling is acceptable'. This is LF.2's bad example. A finding would use 'irrelevant', 'does not show', 'verification' or 'implemented'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' for barrier drive fault handling is not bounded by any criterion. C1 defines only 'acceptably safe' for G1. The same pattern on G2 sits on a planted node; on G6 it is arguable."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated (the safety functions in RS-LX9). It does not say why these functions together cover G1's residual-risk claim, so a nitpick about completeness is possible."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Version, date and location are given, but owner and approval status are not. The same holds for Sn5. This is a nitpick only."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, fit their named guidelines, would be flagged on their countOn nodes, and would match the key's expressions. The only possible stray findings on other nodes are minor: an unbounded 'acceptable' in G6, decomposition completeness in S1, and missing owner/status on otherwise versioned solutions."
+  },
+  "flags": []
+}

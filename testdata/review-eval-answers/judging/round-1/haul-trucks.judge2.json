@@ -1,0 +1,87 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "7159be50df691a09190262e98d832077d01edf04f93069a4778cc6c2b2ac2bff",
+  "caseSha256": "474402e3605f8bd19144c5c2623511921281f7b4dde75937d5df3cf025177423",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:52.380Z",
+  "exitCode": 0,
+  "seconds": 22.172,
+  "turns": 1,
+  "notionalCostUsd": 0.05644,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 uses 'good weather', 'adequate visibility' and 'safe speeds' with no definition or threshold. This is the CL.5 case of unbounded evaluative qualifiers in a context element. A reviewer would quote the terms and call them vague or unbounded."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is close to verbatim the SU.10 bad example. It names no infrastructure, behaviour or failure, and it cannot be monitored. A4 shows the bounded form, which makes the contrast obvious."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 asserts a rarity (under once a month) that only operation can confirm. Its only support is design-time geotechnical data, and it gives no stated uncertainty, field monitoring or trigger. J2 on A2 shows what is missing, so the contrast is clear. Findings would use monitor, design-time, estimate and geotechnical."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5",
+          "RD.3"
+        ],
+        "severity": "clear",
+        "comment": "C2 scopes 'Ridge pit' as haul roads, ramps and loading areas, but G2 claims localization accuracy only 'on the haul roads'. Sn2 tests only haul roads. The branch silently drops ramps and loading areas, and nothing under G1 makes that exclusion visible. This is the AR.5 bad pattern. It is very likely to be flagged on G2, and it could also be filed against Sn2 or S1."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "RD.3",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn4 supports the stopping distance only 'at speeds up to 40 km/h'. G4 is unqualified by speed, and the case nowhere states the trucks' maximum operating speed (C1 only says 'safe speeds'). The coverage limit is not visible at the claim. A reviewer could file this on G4 or Sn4."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn2, Sn3 and Sn4 give revision and date but no owner, approval status or repository. A strict EV.7 reading would nitpick this. The same point applies to Sn3 and Sn4."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated, but S1 gives no reason why these three safety functions together establish G1. For example, it does not say that FSC-HT5 lists exactly these functions or that they cover the hazards. This is arguable."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All three planted defects (D1 on C1, D2 on A1, D3 on A3) are present, are the named guideline's problem, would be flagged, and match the key's words. The verdict is fail because G2 and Sn2 narrow localization to 'the haul roads' while C2 defines the Ridge pit to include ramps and loading areas. That is an unstated scope narrowing (AR.5/RD.3) a careful reviewer would very likely file. Fix it by making G2 and Sn2 cover the pit as defined in C2, or by stating the exclusion explicitly. Minor issues: the 40 km/h limit in Sn4 is not visible at G4, evidence control metadata (EV.7) is thin, and S1 does not say why its breakdown is complete."
+  },
+  "flags": [
+    "G2 clear AR.5+RD.3"
+  ]
+}

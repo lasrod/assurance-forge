@@ -1,0 +1,102 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "f11e61eb0f5971c5c65acd79cc9dd9282abadc5fff48aa491d0bae970f6ee990",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:11:01.989Z",
+  "exitCode": 0,
+  "seconds": 26.053,
+  "turns": 1,
+  "notionalCostUsd": 0.0645283,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 and Sn1 repeat the SU.1 bad example almost word for word: a completeness claim on hazard analysis, backed by one report. Nothing addresses ODD changes after the analysis or the limits of its method. A finding would naturally use 'completeness', 'challenge', 'method' and 'coverage'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart. That makes the chart's currency a visible dependency, yet G3 never states, justifies or monitors it. This is the SU.2 bad example. A finding would use 'assumption', 'current' and 'updated'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims a rarity that only operation can confirm. Sn3 is a survey explicitly 'during the design phase'. No uncertainty or operational monitoring is stated, which is the SU.4 bad example. 'design-time', 'monitoring' and 'in operation' are very likely in a finding."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. This mirrors the SU.6 bad example, and the dismissal sits next to an in-service claim. 'dismiss', 'feedback', 'anomalies' and 'investigation' are likely words."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 argues coverage of collision avoidance failure modes from crewed traffic records. This is the SU.8 bad example. A finding would mention 'autonomous'/'autonomy-specific', 'human' crews or operators, 'representative' and 'perception'/'sensor'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 'is low' rests only on 'no collisions in 5,000 simulated crossings', with no simulation validity, real-world corroboration or model limits. This is the SU.7 bad example. A finding would use 'alone', 'validity', 'real-world' and 'credibility'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its source, safety plan SP-HF1 section 2, but gives no reason why these six topics together support G1. The topics are also uneven: 'collision avoidance testing' is a process topic beside hazard topics. A reviewer might ask for a stated reason for the breakdown."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.10"
+        ],
+        "severity": "minor",
+        "comment": "Sn7 restates a count from its work product ('5,000 simulated crossings') instead of only naming and locating it. This is arguable, since the count is part of the defect's setup."
+      },
+      {
+        "node": "G5",
+        "guidelines": [
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' in operation is only implicitly bounded by C1's AC-HF-01, which sits two levels up. A reviewer might ask for the criterion to be linked locally. This is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are faithfully drawn from their guidelines' bad examples, are clearly present on the planted nodes, would very likely be flagged, and their match expressions fit natural finding wording. No other node is clearly defective; there are only minor, arguable points on S1 (breakdown rationale), Sn7 (restated count) and G5 (locally unbounded 'acceptable')."
+  },
+  "flags": []
+}

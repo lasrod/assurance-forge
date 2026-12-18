@@ -1,0 +1,69 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "3190be5cab09c4d8b7147b69029b095b26620f6eb8caed6a09daddbc32db0fd8",
+  "caseSha256": "e432bb3bf8860269e738dd47cc14c7980f7a4c1e8818f5463e8c32d7fdbc3dcf",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:10.172Z",
+  "exitCode": 0,
+  "seconds": 17.784,
+  "turns": 1,
+  "notionalCostUsd": 0.04761630000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 matches CL.3's bad example. It packs a list of causes (free flow, motor runaway, keypad errors, drug library limits, post-occlusion boluses, battery depletion) and the universal qualifiers 'every patient in every care setting' into one claim. That scope also contradicts C1 (adult general wards), an AR.5/CL.5 point that is part of the same defect. Findings would naturally use 'list', 'scope', 'sub-claims', 'split' or 'every care setting'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is almost verbatim CL.6's bad example. It chains identification, mitigation and validation in one claim. A finding would name these steps and say they should be split."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding protection' are plainly promotional (RD.4) and also unbounded (CL.5). Any finding would quote those words or say 'promotional'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states 2.318 x 10^-7 per hour with no uncertainty or bounds, mirroring LF.6's bad example. A finding would mention precision, the value itself, or uncertainty."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract (UHL-04 entries U-01 to U-09) records hazards and possibly their mitigations, but by itself it is not evidence that mitigations are implemented or validated. A reviewer might file that this evidence is insufficient or partly irrelevant for its parent claim. The point is arguable and is entangled with D2 on G3."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects (G2 essay-in-the-box, G3 chained logical steps, G4 promotional language, G6 pseudo-precision) are clearly present, fit their named guidelines, and are matchable by their expressions. The clean nodes C1, G5 and G7 are sound, and the other nodes have precise, versioned evidence citations and stated strategies. The only plausible stray finding is a minor sufficiency or relevance point on Sn2 as support for G3."
+  },
+  "flags": []
+}

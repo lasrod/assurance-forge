@@ -1,0 +1,94 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "131e5c6cee9fc90228c6f2b18f344b5a673e01c9ed196248977f5d997e5b246d",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:23:56.687Z",
+  "exitCode": 0,
+  "seconds": 31.32,
+  "turns": 1,
+  "notionalCostUsd": 0.2830246,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and says only 'The drone is intended for urban use.' That is scope information. It gives no reason for breaking the claim into hazard-log completeness plus per-hazard control. It could be pasted onto any element. This is a near-verbatim rendering of the AR.9 bad example. A finding would naturally use 'scope', 'why', 'reason', 'generic' or 'explain'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims HL-DD2 lists every credible hazard. J4 rests that on 'no further hazards were found'. Sn4 cites a single functional hazard analysis. This is the LF.3 bad example: not found is taken as does not exist, with no bounded completeness claim and no complementary methods. Findings would use 'absence', 'not found', 'completeness', 'method' or 'search'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states that flight control fault tests passed, as a rationale on G2. The only cited evidence, Sn2, is a hazard analysis, not those tests. The rationale therefore carries evidential weight that no solution provides. This is the AR.8 bad example. Findings would use 'rationale', 'support', 'evidence', 'cited' or 'proof'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a safety review board statement that the battery failure risk 'is considered acceptable'. It is the sole support for G3, with no analysis or data. This is the SU.3 bad example. 'Expert', 'judgement', 'sole', 'only', 'analysis' and 'data' are all likely words in a finding."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 reads 'It was determined that the claim is adequately supported.' This is verbatim the RD.5 bad example: it hides who made the determination. Findings would use 'passive', 'who' or 'responsible'. A reviewer would likely also note AR.8/AR.9, which the key lists in 'also'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 claims the drone is safer than a van, through S6. J6 bases this on fewer simulated incidents than the van baseline, and Sn6 cites only simulation SIM-09. Nothing shows matched scope, metric, exposure, simulation validity or confidence. This is the LF.4 bad example; SU.7 also fits. Findings would use 'comparable', 'metric', 'exposure', 'normalised' or 'validity'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "clear",
+        "comment": "'Battery failure in flight is acceptably controlled' leaves 'acceptably' unbounded. C1 defines only 'acceptably safe' for G1, not 'acceptably controlled'. Sibling G2 is bounded by AC-DD-01, but G3 names no criterion or context. A careful reviewer applying CL.5 would very likely flag that a reader cannot tell what would make G3 false. That finding is separate from D4's expert-judgement problem on Sn3."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All six planted defects are present and correctly attributed. A careful reviewer would flag each one, and each is matchable by its expression. The clean nodes S5, J8, G7 and G8 hold up. However, G3, which the key leaves among the other nodes, states 'acceptably controlled' with no bounding criterion or context. Its sibling G2 is bounded by AC-DD-01. A careful reviewer would likely file CL.5/AR.6 on G3, and the key does not expect that finding. Rewording G3 to bound it, for example 'The residual risk of battery failure in flight is within acceptance criterion AC-DD-01', would fix the key."
+  },
+  "flags": [
+    "G3 clear CL.5+AR.6",
+    "verdict fail"
+  ]
+}

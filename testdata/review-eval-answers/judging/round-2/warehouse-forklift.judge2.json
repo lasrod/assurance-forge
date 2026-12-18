@@ -1,0 +1,134 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "49c170328e3e13a0ba937d5d8a5cd6ca5dfe0545ee5865693f527d549af601d9",
+  "caseSha256": "3b44cf2d28d8fe8803a9d627f9268f4e960d3418fa845598786f50435d64896f",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:30:49.975Z",
+  "exitCode": 0,
+  "seconds": 25.003,
+  "turns": 1,
+  "notionalCostUsd": 0.06497060000000002,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 is a direct child of S1, beside function-level siblings such as 'Load handling is acceptably safe', yet it states a test-level latency threshold over a scenario range, and S2 decomposes it further below. This is the AR.4 problem. G2 also silently narrows S1's 'pedestrian protection' to detection latency, which is AR.5; that guideline is already listed in 'also'. Reviewers will likely use the words '180 ms', 'latency', 'level' or 'precis'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is almost a verbatim transfer of the AR.7 bad example: the dependencies 'with valid load sensing' and 'nominal mast hydraulics' are buried in the claim. Findings will naturally say 'qualifier', 'assumption', 'hydraulics' or 'load sensing'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors the AR.6 bad example. 'Speed control performance' and 'acceptable' are undefined, and G4 has no context element. Findings will use 'defin', 'performance', 'undefined' or 'acceptable'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 mirrors the AR.1 bad example. One sentence carries the claim, the strategy ('decomposing into'), the context ('given that ISO 3691-4 applies') and the support. Findings will use 'we argue', 'strategy', 'context' or 'decompos'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example. It mixes the claim, the scope ('while charging'), a dependency ('with a working charger interlock') and evidential reasoning ('because tests passed'). The match words 'because', 'tests passed', 'interlock' and 'assum' will be hit."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the source of its breakdown (FSC-AF200) but gives no reason why the five safety functions cover the claim. C1 defines 'acceptably safe' in terms of the hazards in HL-AF200, while S1 breaks the claim down by function. A reviewer may ask how a function breakdown covers every hazard and whether the five functions are complete."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.5",
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The location and revision are precise. As on every solution in this case, there is no stated sufficiency basis, no inferential explanation, and no owner or approval status. A reviewer might nitpick this, but it is generic."
+      },
+      {
+        "node": "Sn8",
+        "guidelines": [
+          "EV.5",
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same generic gap as Sn7: no stated sufficiency basis, inferential explanation, owner or approval status."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same generic gap: no stated sufficiency basis or inferential link."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same generic gap: no stated sufficiency basis or inferential link."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same generic gap: no stated sufficiency basis or inferential link."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same generic gap: no stated sufficiency basis or inferential link."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are faithful transfers of the named guidelines' bad examples, sit on the nodes in countOn, and have workable match expressions. The nodes listed as clean (C1, G7, G8) hold up, and G1 and S2 are clean. The only other likely findings are minor: S1's unstated reason for its breakdown, and generic EV.5, EV.6 and EV.7 nitpicks on the solutions, whose locations and revisions are otherwise precise."
+  },
+  "flags": []
+}

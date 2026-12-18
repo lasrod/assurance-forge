@@ -1,0 +1,101 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "e8eb28e50f3b38acd25b6bd744477be76b037b9e18a352465cc2cecbb42e35fb",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:26:40.042Z",
+  "exitCode": 0,
+  "seconds": 33.639,
+  "turns": 1,
+  "notionalCostUsd": 0.28856709999999997,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and says only that 'the drone is intended for urban use'. That is scope, already carried by C1. It gives no reason for breaking G1 down into hazard-log completeness plus per-hazard control. This is AR.9's bad example almost word for word. A reviewer would say it does not explain the step, is scope, and could be pasted anywhere, which hits scope/explain/why/reason."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims HL-DD2 lists every credible hazard. J4 reasons from 'no further hazards were found', which mirrors LF.3's bad example. Findings would naturally use absence/not found/completeness/search/systematic/method."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states the flight control fault test results as the reason G2 holds. Those tests are not cited as a Solution; Sn2 is only a hazard analysis of causes and mitigations. This is AR.8's bad example adapted. Findings would use support/hidden/rationale/evidence/solution/cite. A reviewer may also note on Sn2 that a cause-and-mitigation analysis does not by itself show residual risk within AC-DD-01. That finding falls on a countOn node and would match the same words."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a board statement that the battery failure risk 'is considered acceptable'. It is the only support for G3, which matches SU.3's bad example. Findings would use expert/judgement/opinion/sole/analysis/data/corroborate."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is RD.5's bad example verbatim: 'It was determined that the claim is adequately supported.' Findings would use passive/who/actor/responsible. The node is also empty as a rationale (AR.8/AR.9), but the passive-voice point is central and very likely to be raised."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6, S6, J6 and Sn6 reproduce LF.4's bad example. The 'safer than van' claim rests on fewer simulated incidents, with no matched scope, metric, exposure or simulation validity. Findings would use comparable/metric/exposure/normalised/validity. A reviewer may add that the comparison does not establish G1's residual-risk-within-AC-DD-01 meaning. That finding is on S6/G6, which are in countOn."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "RD.3",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "G5 states absolutely that parcel release over people is inhibited. G9 concedes that detection outside crowd zones only meets a rate (AC-DET-05), so some people can be missed. G5 is also phrased unlike its siblings G2/G3, which claim residual risk within AC-DD-01. A careful reviewer might ask for G5 to be qualified or tied to AC-DD-01. It is arguable because the children make the limitation visible directly below."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.5",
+          "CL.4"
+        ],
+        "severity": "minor",
+        "comment": "'Detects a person ... at the detection rate of AC-DET-05' does not say 'at or above'. This is a small wording nitpick; the meaning is recoverable from the criterion."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present and correctly attributed. Each follows its guideline's bad example closely, would be flagged on its countOn nodes, and would match the key's expressions. The clean nodes S5, J8, G7 and G8 hold up. Other nodes are largely clean; the only arguable findings are minor wording points on G5 (absolute 'inhibited' against a rate-based detection child) and G9 ('at' rather than 'at or above' the detection rate)."
+  },
+  "flags": []
+}

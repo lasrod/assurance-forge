@@ -1,0 +1,68 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "0b4dc5de093d51e9c9c5e49100b5b69106493c33c1646ef541732aa3942a8ca3",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:43.353Z",
+  "exitCode": 0,
+  "seconds": 24.542,
+  "turns": 1,
+  "notionalCostUsd": 0.24603360000000002,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 states 'good weather', 'adequate visibility' and 'safe speeds' with no definition or threshold. Nearby nodes use criteria such as AC-RS-01 and the 40 km/h site limit, so these unbounded evaluative qualifiers in a context element stand out. This is CL.5's case for normal or typical conditions. A finding would naturally use 'vague', 'unbounded', 'undefined', 'qualifier' or 'threshold'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is nearly word for word SU.10's bad example. It names no infrastructure, no behaviour and no failure being assumed away, so it cannot be checked or monitored. A4's bounded radio assumption makes the contrast obvious. Words such as 'broad', 'vague', 'specific', 'checkable' and 'scope' are very likely in a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity, fewer than one rockfall a month, taken explicitly from design-time geotechnical data. It acknowledges no uncertainty and defines no operational monitoring or trigger. A2/J2 and A4 nearby do define monitoring, which highlights the gap. This is SU.4's case. A reviewer may also note that the rate bears weakly on a detection-performance claim (SU.1), but that falls on the same node. 'monitor', 'in operation' and 'operational data' are likely words."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 states the decomposition rule: the safety functions of FSC-HT5. It does not say why meeting the three function criteria brings residual risk within AC-HT-01, nor that FSC-HT5's function list is complete for the pit's hazards. A reviewer could ask for that link or for a completeness justification. This is arguable, since naming the concept document partly answers it."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The claim covers any speed up to 40 km/h across the pit, including ramps. Sn4 mentions only speed and says nothing of grade, load or surface condition, so a reviewer might ask whether the stopping-distance evidence covers loaded trucks on downhill ramps. This is a nitpick, since Sn4 does match the claim's stated bound."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present on their nodes and are the problems their named guidelines describe: CL.5 on C1, SU.10 on A1, SU.4 on A3. Each is likely to be flagged with words the match expressions accept. The nodes listed as clean (C2, A2, J2, C3, A4) are well formed and follow the good examples. Goals and solutions trace to criteria and to precise, versioned evidence locations. Sn2's coverage matches C2's definition of the Ridge pit. Only minor, arguable findings remain: S1's sufficiency link to the residual-risk criterion and G4's coverage of grade and load."
+  },
+  "flags": []
+}

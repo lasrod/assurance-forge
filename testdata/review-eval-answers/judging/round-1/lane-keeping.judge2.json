@@ -1,0 +1,130 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "444d061c9b2572ac9f99b064380d5ee072f01cd6754f64decd76f0959d9308d0",
+  "caseSha256": "a1aa2756e7e0c1eb55089b29e6559b8ec1f6ce7fe9092e90ef36c58822b4657e",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:42.310Z",
+  "exitCode": 0,
+  "seconds": 34.37,
+  "turns": 1,
+  "notionalCostUsd": 0.08505199999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 is the EV.4 bad example word for word. It names no report, revision, section or table. Words such as 'which report', 'section', 'identif' and 'vague' are near-certain to appear in a finding."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 is the EV.8 bad example applied to steering torque. A finding will say 'Confluence', 'page', 'mutable' and 'version'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 mirrors the EV.6 bad example (report, rev, section 5.2, no inferential explanation). It contrasts with Sn3 and Sn10, which state what the evidence shows. A reviewer may also raise EV.7 (no owner, date or status), but the missing explanation of how it supports LK-01 to LK-60 is the evident gap."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 is the EV.2 bad example verbatim, 'Engineer working file WF-27'. A finding will use 'working file', 'WF-27' and 'engineer'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 under G4 is the EV.5 bad example in lane-marking form. The report is cited with no coverage, thresholds, configuration or limitations. The vague G4 claim also invites findings that will use 'criteri' or 'threshold'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 follows the SU.7 bad example: simulation results only, with 'no late takeover ... so the risk is low'. It also has an LF.3 flavour. A finding will say 'simulation', 'valid' and 'risk is low'."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A zip of all takeover logs names no run, file or portion, so it is annex dumping in EV.4 terms. Under the D5 reading a file path with a non-document extension counts as precise, which weakens the EV.4 case slightly. Even so, a whole archive is not a portion. The EV.7 problem (no owner, revision or status) is equally obvious and any such finding would still match 'zip', 'logs' or 'archive'."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 is the EV.7 bad example, a test summary on the team wiki. A finding will say 'wiki', 'owner', 'revision' and 'approval'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' and 'late' are not bounded. C1 defines only 'acceptably safe', and G5 does not reference AC-LKA-06, which Sn10 uses. G5 is in D6's countOn, so such a finding may be absorbed, but it is a separate claim-wording issue."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Lane marking perception performance is acceptable' is the AR.6 bad-example pattern: performance and acceptable are undefined, unlike G2 and G3, which cite criteria or scenarios. G4 is in D5's countOn and AR.6 is in D5's 'also' list, so this is likely absorbed."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No controlled repository or retrieval location is named, which the EV.7 good example includes. Otherwise the node is clean. This is a nitpick."
+      },
+      {
+        "node": "Sn10",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "As with Sn3, no stored or controlled repository location is named. This is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects are present, match their named guidelines (most are near-verbatim bad examples) and would be flagged with matching words. D7 rests slightly less firmly on EV.4 given the D5 file-path reading, but a whole archive still qualifies. No unplanted node is clearly defective. G4 and G5 have arguable CL.5/AR.6 vagueness, though they sit in countOn of D5 and D6. The clean nodes Sn3 and Sn10 lack only a repository location."
+  },
+  "flags": []
+}

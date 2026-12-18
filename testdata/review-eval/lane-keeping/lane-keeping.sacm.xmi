@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="LaneKeepingAssistLKA3" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="The LKA-3 lane keeping assist of a passenger car." />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg">
+    <name content="LaneKeepingAssistLKA3" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name />
+      <taggedValue xmi:id="tv_G1">
+        <content>
+          <value content="G1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="Lane keeping assist LKA-3 is acceptably safe on motorways." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name />
+      <taggedValue xmi:id="tv_C1">
+        <content>
+          <value content="C1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Motorways in the EU at up to 130 km/h, as defined in operational design domain ODD-LKA3, issue 2. Acceptably safe: residual risk within acceptance criterion AC-LKA-01." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name />
+      <taggedValue xmi:id="tv_S1">
+        <content>
+          <value content="S1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Break the claim down by the hazards in hazard analysis HA-LKA3, rev D: unintended steering torque, failure to keep the lane, lane marking misperception, and late driver takeover." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="G2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="Unintended steering torque from LKA-3 stays below the controllability limit of acceptance criterion AC-LKA-04." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="artifact_1 resource_1">
+      <name />
+      <taggedValue xmi:id="tv_Sn1">
+        <content>
+          <value content="Sn1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn1">
+        <content>
+          <value lang="en" content="See validation report VR-LKA3." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="artifact_2 resource_2">
+      <name />
+      <taggedValue xmi:id="tv_Sn2">
+        <content>
+          <value content="Sn2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn2">
+        <content>
+          <value lang="en" content="See the steering torque verification page in Confluence." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="artifact_3 resource_3">
+      <name />
+      <taggedValue xmi:id="tv_Sn3">
+        <content>
+          <value content="Sn3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn3">
+        <content>
+          <value lang="en" content="Steering torque verification results STV-04, approved, owned by the Chassis Safety Team, section 6.3, table 12: peak unintended torque below AC-LKA-04 in scenarios T1 to T20." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="G3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="LKA-3 keeps the vehicle in its lane in scenarios LK-01 to LK-60 of test specification TS-LKA3, rev B." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="artifact_4 resource_4">
+      <name />
+      <taggedValue xmi:id="tv_Sn4">
+        <content>
+          <value content="Sn4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn4">
+        <content>
+          <value lang="en" content="Lane keeping test report LKT-18, section 5.2." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="artifact_5 resource_5">
+      <name />
+      <taggedValue xmi:id="tv_Sn5">
+        <content>
+          <value content="Sn5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn5">
+        <content>
+          <value lang="en" content="Engineer working file WF-27." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="Lane marking perception performance is acceptable for LKA-3." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="artifact_6 resource_6">
+      <name />
+      <taggedValue xmi:id="tv_Sn6">
+        <content>
+          <value content="Sn6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn6">
+        <content>
+          <value lang="en" content="Lane marking perception validation report PVR-08, section 3." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name />
+      <taggedValue xmi:id="tv_G5">
+        <content>
+          <value content="G5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="Driver takeover requests are answered within the time limit of acceptance criterion AC-LKA-06." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="artifact_7 resource_7">
+      <name />
+      <taggedValue xmi:id="tv_Sn7">
+        <content>
+          <value content="Sn7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn7">
+        <content>
+          <value lang="en" content="Simulation results SIM-12, section 4: no late takeover led to a lane departure in the simulated runs, so the risk is low." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="artifact_8 resource_8">
+      <name />
+      <taggedValue xmi:id="tv_Sn8">
+        <content>
+          <value content="Sn8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn8">
+        <content>
+          <value lang="en" content="Driver takeover test logs." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9" referencedArtifactElement="artifact_9 resource_9">
+      <name />
+      <taggedValue xmi:id="tv_Sn9">
+        <content>
+          <value content="Sn9" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn9">
+        <content>
+          <value lang="en" content="Takeover test summary on the team wiki." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn10" referencedArtifactElement="artifact_10 resource_10">
+      <name />
+      <taggedValue xmi:id="tv_Sn10">
+        <content>
+          <value content="Sn10" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn10">
+        <content>
+          <value lang="en" content="Driver takeover track test report TTR-08, approved, owned by the Vehicle Validation Team, section 3, table 4: every takeover in scenarios DT-01 to DT-30 completed within the time of AC-LKA-06." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G4 G5" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn3" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E6" source="Sn6" target="G4">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E7" source="Sn7" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E8" source="Sn8" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E9" source="Sn9" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E10" source="Sn10" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name />
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifact_package_1">
+    <name lang="en" content="Evidence" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="rev A" date="2026-02-14">
+      <name lang="en" content="Validation report VR-LKA3" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
+      <name />
+      <location>
+        <value lang="en" content="evidence/VR-LKA3.pdf" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2">
+      <name lang="en" content="Steering torque verification" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
+      <name />
+      <location>
+        <value lang="en" content="https://confluence.lka3-programme.internal/display/LKA3/Steering+torque+verification" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="rev C" date="2026-03-11">
+      <name lang="en" content="Steering torque verification results STV-04" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
+      <name />
+      <location>
+        <value lang="en" content="evidence/STV-04.pdf#section-6.3-table-12" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="rev C" date="2026-02-17">
+      <name lang="en" content="Lane keeping test report LKT-18" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
+      <name />
+      <location>
+        <value lang="en" content="evidence/LKT-18.pdf#section-5.2" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" date="2026-01-09">
+      <name lang="en" content="Engineer working file WF-27" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
+      <name />
+      <location>
+        <value lang="en" content="evidence/working/WF-27.pdf" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="rev B" date="2026-02-06">
+      <name lang="en" content="Lane marking perception validation report PVR-08" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
+      <name />
+      <location>
+        <value lang="en" content="evidence/PVR-08.pdf#section-3" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_7" version="rev A" date="2026-02-25">
+      <name lang="en" content="Simulation results SIM-12" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_7">
+      <name />
+      <location>
+        <value lang="en" content="evidence/SIM-12.pdf#section-4" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_8" date="2026-02-28">
+      <name lang="en" content="Driver takeover test logs, February 2026" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_8">
+      <name />
+      <location>
+        <value lang="en" content="evidence/takeover-logs-2026-02.zip" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_9">
+      <name lang="en" content="Takeover test summary" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_9">
+      <name />
+      <location>
+        <value lang="en" content="https://wiki.lka3-programme.internal/takeover-test-summary" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_10" version="rev B" date="2026-02-20">
+      <name lang="en" content="Driver takeover track test report TTR-08" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_10">
+      <name />
+      <location>
+        <value lang="en" content="evidence/TTR-08.pdf#section-3-table-4" />
+      </location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

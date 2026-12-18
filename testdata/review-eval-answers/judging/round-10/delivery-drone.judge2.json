@@ -1,0 +1,92 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "e8eb28e50f3b38acd25b6bd744477be76b037b9e18a352465cc2cecbb42e35fb",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:26:45.710Z",
+  "exitCode": 0,
+  "seconds": 39.291,
+  "turns": 1,
+  "notionalCostUsd": 0.3058851,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 says 'The drone is intended for urban use', which is scope and does not explain S1's breakdown into hazard-log completeness and per-hazard control. It mirrors the AR.9 bad example. A finding would naturally say 'scope', 'why', 'reason' or 'explain'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 repeats the LF.3 bad example almost word for word, under G4's universal 'every credible hazard'. The only support is Sn4, a single functional hazard analysis. A finding would use 'not found', 'completeness', 'method' or 'search'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states flight control fault test results as support for G2. The cited Sn2 is only a hazard analysis of causes and mitigations, which makes the hidden-support problem more visible. A finding would use 'support', 'rationale' or 'as evidence'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "The sole support for G3 is a board statement that the risk is 'considered acceptable', with no analysis or data. This is the SU.3 bad example. A finding would use 'expert', 'judgement', 'sole', 'analysis' or 'data'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. A reviewer may also say it explains no local choice (AR.9/AR.8), but 'passive' and 'who' will very likely appear."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 rests the comparison of G6 on simulated incident counts against a van baseline. Nothing shows matched scope, metric, exposure or simulation validity. This is the LF.4 bad example, with SU.7 also applicable. Words such as 'comparable', 'metric', 'exposure' and 'validity' are likely in a finding."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "CL.5",
+          "RD.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'Parcel release over people is inhibited' is unqualified and reads as absolute. Its children support it only through two inhibit conditions and a camera detection rate (G9, AC-DET-05), so undetected people outside crowd zones are not covered. It is also worded differently from its siblings G2 and G3, which bound their claims by AC-DD-01. A reviewer may note the claim overstates what the decomposition shows."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, fit their named guidelines, would be flagged on their countOn nodes, and match their expressions. The clean nodes S5, J8, G7 and G8 hold up. The only unintended finding is an arguable overstatement in G5's unqualified 'inhibited' claim relative to its rate-based support."
+  },
+  "flags": []
+}

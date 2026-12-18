@@ -337,17 +337,47 @@ export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-fai
 // AF-REVIEW-040, an ACP's description. Any other refusal is an error.
 export const NO_PACKET_CODES = ['AF-REVIEW-021', 'AF-REVIEW-040'];
 
-// Each difference between the two sides' plans, as a sentence: the two
-// commits must review the same nodes, by identifier and SACM id, in the
-// same passes with the same guidelines, to be compared.
-export function planFailures(plans) {
+// What the candidate's catalogue changed in a pass of a review profile,
+// from the two catalogues (each side's dist/sccg.full.json), the profile
+// named by its id as the node's packet gives it (claim_review,
+// challenge_review, ...): never guessed from the node's kind, since a
+// counter goal is a goal reviewed under challenge_review. The guidelines
+// the candidate added to the pass and those it removed. A profile without
+// review_passes is one pass, with no id. Null for a profile or a pass one
+// of the catalogues lacks: there, nothing may differ.
+export function catalogueChange(baseline, candidate) {
+  const passes = (catalogue, profileId) => {
+    const profile = typeof profileId === 'string' ? catalogue.review_profiles.find((one) => one.id === profileId) : null;
+    if (!profile) return null;
+    return profile.review_passes?.length ? new Map(profile.review_passes.map((pass) => [pass.id, pass.guideline_ids])) : new Map([[null, profile.guideline_ids]]);
+  };
+  return (profileId, passId) => {
+    const before = passes(baseline, profileId)?.get(passId);
+    const after = passes(candidate, profileId)?.get(passId);
+    if (!before || !after) return null;
+    return { added: after.filter((id) => !before.includes(id)), removed: before.filter((id) => !after.includes(id)) };
+  };
+}
+
+// Where the two sides' plans of the cases differ, as sentences; none when
+// they agree. Both sides review the same nodes, by identifier and SACM id,
+// in the same passes in the same order. With one catalogue, each pass
+// reviews the same guidelines. Across two (`change`, from
+// catalogueChange), a candidate's pass reviews the baseline's guidelines
+// less those its catalogue removed from that pass of that kind's profile,
+// and each it added, once (one the baseline already reviews included):
+// any other difference is refused, and on a node of a kind or in a pass
+// the change does not cover, none is allowed.
+export function planFailures(plans, { change = null } = {}) {
   const failures = [];
   const byCase = new Map();
   for (const { side, spec, plan } of plans) {
     if (!byCase.has(spec.path)) byCase.set(spec.path, {});
     byCase.get(spec.path)[side] = new Map(plan.nodes.map((node) => [node.identifier, node]));
   }
-  const passKey = (pass) => `${pass.id === null ? '(the one pass)' : pass.id}[${pass.guidelines.join(',')}]`;
+  const passName = (pass) => (pass.id === null ? '(the one pass)' : pass.id);
+  const passKey = (pass) => `${passName(pass)}[${pass.guidelines.join(',')}]`;
+  const sorted = (list) => [...list].sort().join(',');
   for (const [path, sides] of byCase) {
     if (!sides.baseline || !sides.candidate) {
       failures.push(`${path}: planned on one side only`);
@@ -363,7 +393,42 @@ export function planFailures(plans) {
       if (baseline.sacmId !== candidate.sacmId) failures.push(`${path} ${identifier}: SACM id ${baseline.sacmId} on the baseline, ${candidate.sacmId} on the candidate`);
       const before = baseline.passes.map(passKey).join(' ');
       const after = candidate.passes.map(passKey).join(' ');
-      if (before !== after) failures.push(`${path} ${identifier}: passes ${before} on the baseline, ${after} on the candidate`);
+      // A pass never reviews a guideline twice, on either side.
+      for (const [side, node] of [['baseline', baseline], ['candidate', candidate]]) {
+        for (const pass of node.passes) {
+          const twice = pass.guidelines.filter((id, at) => pass.guidelines.indexOf(id) !== at);
+          if (twice.length) failures.push(`${path} ${identifier}: pass ${passName(pass)} on the ${side} reviews ${[...new Set(twice)].join(',')} twice`);
+        }
+      }
+      if (!change) {
+        if (before !== after) failures.push(`${path} ${identifier}: passes ${before} on the baseline, ${after} on the candidate`);
+        continue;
+      }
+      // Both sides review the node under one profile, as its packets name it.
+      if ((baseline.profile ?? null) !== (candidate.profile ?? null)) {
+        failures.push(`${path} ${identifier}: reviewed under ${baseline.profile ?? 'no profile'} on the baseline and ${candidate.profile ?? 'no profile'} on the candidate`);
+        continue;
+      }
+      if (baseline.passes.map(passName).join(' ') !== candidate.passes.map(passName).join(' ')) {
+        failures.push(`${path} ${identifier}: passes ${before} on the baseline, ${after} on the candidate`);
+        continue;
+      }
+      for (const [at, pass] of baseline.passes.entries()) {
+        const other = candidate.passes[at];
+        const changed = change(baseline.profile ?? null, pass.id);
+        // A release may review a guideline before its catalogue lists it
+        // in the profile (Forge 0.4 added SU.1 to the Context, Assumption
+        // and Justification reviews itself, #1040; SCCG 0.12 lists it): an
+        // added guideline the baseline already reviews is no difference.
+        // Where the catalogues changed the pass, the candidate's guidelines
+        // are compared as a set (a release may order them anew); where they
+        // changed nothing, exactly, in order.
+        const moved = changed && (changed.added.length > 0 || changed.removed.length > 0);
+        const wanted = moved ? [...new Set([...pass.guidelines.filter((id) => !changed.removed.includes(id)), ...changed.added])] : pass.guidelines;
+        if (moved ? sorted(other.guidelines) !== sorted(wanted) : other.guidelines.join(',') !== wanted.join(',')) {
+          failures.push(`${path} ${identifier}: pass ${passName(pass)} reviews ${pass.guidelines.join(',')} on the baseline and ${other.guidelines.join(',')} on the candidate, and the two catalogues ${changed ? `add ${changed.added.join(',') || 'none'} and remove ${changed.removed.join(',') || 'none'}` : `change nothing there in ${baseline.profile ?? 'no profile'}`}`);
+        }
+      }
     }
   }
   return failures;
@@ -396,6 +461,10 @@ export async function planNodes({ path, wanted, rows, packet }) {
     }
     const passes = answer?.packet?.passes;
     if (!Array.isArray(passes) || passes.length === 0) throw new Error(`${path} ${identifier}: the packet has no passes`);
+    // The profile the node is reviewed under, as af-mcp names it: what the
+    // two catalogues are compared by.
+    const profile = answer?.packet?.profile?.id;
+    if (typeof profile !== 'string' || profile === '') throw new Error(`${path} ${identifier}: the packet names no profile`);
     const planned = passes.map((pass) => {
       if (pass?.id !== null && (typeof pass?.id !== 'string' || pass.id === '')) throw new Error(`${path} ${identifier}: a pass's id is ${JSON.stringify(pass?.id)}`);
       if (!Array.isArray(pass.guideline_ids) || pass.guideline_ids.length === 0 || !pass.guideline_ids.every((id) => typeof id === 'string')) {
@@ -405,7 +474,7 @@ export async function planNodes({ path, wanted, rows, packet }) {
     });
     if (planned.length > 1 && planned.some((pass) => pass.id === null)) throw new Error(`${path} ${identifier}: a pass with no id beside others`);
     // `kind` is shown, never compared: absent is said as null.
-    nodes.push({ identifier, sacmId: node.id, kind: node.kind ?? null, passes: planned });
+    nodes.push({ identifier, sacmId: node.id, kind: node.kind ?? null, profile, passes: planned });
   }
   return { nodes, skipped };
 }

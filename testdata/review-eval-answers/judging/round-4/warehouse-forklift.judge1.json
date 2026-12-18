@@ -1,0 +1,86 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:55.831Z",
+  "exitCode": 0,
+  "seconds": 22.747,
+  "turns": 1,
+  "notionalCostUsd": 0.2537681,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S1 breaks G1 down by safety functions, and G3–G6 are stated at function level. G2 alone states a test-level threshold and scenario range (180 ms, PD-01 to PD-40). This is AR.4's bad example: the upper claim is tied to one measurement. The AR.5 reading also fits: 'pedestrian protection' in S1 is silently narrowed to detection latency. A reviewer would very likely use words such as level, precision, threshold or numeric."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is close to a verbatim instance of AR.7's bad example. 'With valid load sensing and nominal mast hydraulics' are dependency qualifiers buried in the claim. Findings would naturally say qualifiers, assumptions, context or dependencies."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors AR.6's bad example. 'Speed control performance' and 'acceptable' are undefined, and neither G4 nor its branch gives any context or criterion. Findings would say undefined, term, definition or measure."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 follows AR.1's bad example closely. One sentence carries the strategy ('decomposing into'), the context ('given that ISO 3691-4 applies') and the support ('supported by ... verified'). Findings would say roles, strategy, separate or mixed."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 follows RD.1's bad example closely. One sentence mixes the claim, the scope ('while charging'), a dependency ('with a working charger interlock') and evidential reasoning ('because tests passed'). Findings would say mixed, roles, context, assumption or separate."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C1 defines 'acceptably safe' in terms of the hazards in HL-AF200, but S1 breaks the claim down by safety functions. S1 gives no reason why these five functions cover every hazard in the log. The decomposition rule itself is stated, so this finding is arguable."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives a version and date but no owner or approval status. The same applies to every Solution. It is a possible nitpick, not a clear defect."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, express the problems of the guidelines the key names, would be flagged on their countOn nodes, and match the key's expressions. C1, G7 and G8 are clean. Only arguable nitpicks remain elsewhere: S1's breakdown basis and missing owner/status on the evidence."
+  },
+  "flags": []
+}

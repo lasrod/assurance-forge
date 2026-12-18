@@ -1,0 +1,354 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 6,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "A rationale that explains nothing about its step",
+      "node": "J1",
+      "guideline": "AR.9",
+      "also": [
+        "AR.1",
+        "AR.8",
+        "RD.1"
+      ],
+      "countOn": [
+        "J1"
+      ],
+      "match": "\\b(?:scope|explain\\w*|unrelated|generic|why|reason\\w*|irrelevan\\w*|any element|boilerplate|says nothing)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"The drone is intended for urban use\" is scope, not a reason for this breakdown; it could be pasted onto any element.",
+      "source": "AR.9 examples.bad",
+      "sinceBy": [
+        {
+          "node": "J1",
+          "guideline": "AR.9",
+          "since": "0.11"
+        },
+        {
+          "node": "J1",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "J1",
+          "guideline": "AR.8",
+          "since": "0.11"
+        },
+        {
+          "node": "J1",
+          "guideline": "RD.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Justification"
+    },
+    {
+      "id": "D2",
+      "title": "Arguing from ignorance",
+      "node": "J4",
+      "guideline": "LF.3",
+      "also": [
+        "SU.1",
+        "AR.8",
+        "LF.1"
+      ],
+      "countOn": [
+        "J4",
+        "G4",
+        "Sn4"
+      ],
+      "match": "\\b(?:absence|ignorance|not found|none found|found nothing|method|systematic|bounded|completeness|search|exhaustiv\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "That no further hazards were found is taken as proof that none exist, rather than as a bounded claim about the search.",
+      "source": "LF.3 examples.bad",
+      "sinceBy": [
+        {
+          "node": "J4",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "J4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "J4",
+          "guideline": "AR.8",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "LF.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Justification"
+    },
+    {
+      "id": "D3",
+      "title": "Rationale used as hidden support",
+      "node": "J2",
+      "guideline": "AR.8",
+      "also": [
+        "SU.3",
+        "EV.1",
+        "RD.5"
+      ],
+      "countOn": [
+        "J2",
+        "G2",
+        "Sn2"
+      ],
+      "match": "\\b(?:hidden|support\\w*|cite\\w*|proof|as evidence|solution|rationale)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The justification states test results as if they were proof; the tests should be cited as evidence.",
+      "source": "AR.8 examples.bad",
+      "sinceBy": [
+        {
+          "node": "J2",
+          "guideline": "AR.8",
+          "since": "0.11"
+        },
+        {
+          "node": "J2",
+          "guideline": "SU.3",
+          "since": "0.11"
+        },
+        {
+          "node": "J2",
+          "guideline": "RD.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "RD.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "SU.3",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "EV.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Justification"
+    },
+    {
+      "id": "D4",
+      "title": "Expert judgement as the sole basis",
+      "node": "Sn3",
+      "guideline": "SU.3",
+      "also": [
+        "EV.2",
+        "EV.7",
+        "EV.4",
+        "RD.5"
+      ],
+      "countOn": [
+        "Sn3",
+        "G3"
+      ],
+      "match": "\\b(?:expert|judg\\w*|opinion|sole\\w*|only|corroborat\\w*|analysis|data|independen\\w*|basis)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A board statement that the risk is \"considered acceptable\" is the only support, with no analysis or data to examine.",
+      "source": "SU.3 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn3",
+          "guideline": "SU.3",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "EV.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "RD.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D5",
+      "title": "Passive voice hiding who decided",
+      "node": "J5",
+      "guideline": "RD.5",
+      "also": [
+        "AR.8",
+        "SU.3",
+        "AR.9"
+      ],
+      "countOn": [
+        "J5"
+      ],
+      "match": "\\b(?:passive|who|agency|actor|responsib\\w*|named|attribut\\w*|by whom)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"It was determined\" hides who made the judgement.",
+      "source": "RD.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "J5",
+          "guideline": "RD.5",
+          "since": "0.11"
+        },
+        {
+          "node": "J5",
+          "guideline": "AR.8",
+          "since": "0.11"
+        },
+        {
+          "node": "J5",
+          "guideline": "SU.3",
+          "since": "0.11"
+        },
+        {
+          "node": "J5",
+          "guideline": "AR.9",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Justification"
+    },
+    {
+      "id": "D6",
+      "title": "An unjustified comparison",
+      "node": "J6",
+      "guideline": "LF.4",
+      "also": [
+        "SU.7",
+        "LF.5",
+        "CL.5"
+      ],
+      "countOn": [
+        "J6",
+        "G6",
+        "S6",
+        "Sn6"
+      ],
+      "match": "\\b(?:compar(?:able|ability)|unjustified|matched|like for like|equivalen\\w*|metric\\w*|confidence|exposure|normali[sz]\\w*|statistic\\w*|validity)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The comparison with the van baseline rests on simulated incident counts, with nothing showing the two are compared on matched scope, metric and confidence.",
+      "source": "LF.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "J6",
+          "guideline": "LF.4",
+          "since": "0.11"
+        },
+        {
+          "node": "J6",
+          "guideline": "SU.7",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "LF.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "SU.7",
+          "since": "0.12"
+        },
+        {
+          "node": "G6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "SU.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Justification"
+    }
+  ],
+  "clean": [
+    "S5",
+    "J8",
+    "G7",
+    "G8"
+  ],
+  "cleanFrom": {
+    "S5": "AR.2 examples.good (the reasoning)",
+    "J8": "AR.9 examples.good (a local rationale)",
+    "G7": "CL.1 examples.good",
+    "G8": "CL.1 examples.good"
+  },
+  "others": [
+    "G1",
+    "C1",
+    "S1",
+    "G4",
+    "Sn4",
+    "G2",
+    "Sn2",
+    "G3",
+    "G5",
+    "Sn7",
+    "Sn8",
+    "G9",
+    "Sn9",
+    "G6",
+    "S6",
+    "Sn6"
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "0903a5d200d30de5c4bf909ec4f8342801695466a2afc8315e5982644ea5b178",
+  "caseSha256": "131e5c6cee9fc90228c6f2b18f344b5a673e01c9ed196248977f5d997e5b246d",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:20.385Z",
+  "exitCode": 0,
+  "seconds": 31.474,
+  "turns": 1,
+  "notionalCostUsd": 0.2814646,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and says 'The drone is intended for urban use'. That is scope, already given in C1. It says nothing about why the breakdown is into hazard-log completeness plus per-hazard control. This mirrors the AR.9 bad example almost word for word. A reviewer would naturally use words such as scope, why, reason or generic."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 repeats the LF.3 bad justification, and G4 makes the absolute claim 'lists every credible hazard'. Sn4 cites a single functional hazard analysis. 'No further hazards were found' is used as proof of completeness. Findings would naturally say absence, completeness, search or systematic."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states that the flight control fault tests passed, but no test report is cited. Sn2 is only a hazard analysis. The rationale therefore carries evidential weight for the residual-risk claim in G2, which is the AR.8 bad example. Words such as support, evidence, solution, rationale and hidden are very likely to appear."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a board statement that the battery failure risk 'is considered acceptable'. It is the only support for G3, which matches the SU.3 bad example. Expect expert judgement, sole/only, analysis and data in a finding."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. The passive 'It was determined' hides who decided. It also neither explains G5's decomposition nor adds support. A finding would say passive and who."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6, G6 and Sn6 follow the LF.4 bad example: a safer-than-van claim rests on simulated incident counts. Nothing shows the comparison is matched in scope, exposure, metric or confidence, and the simulation is not validated (SU.7). Findings would use comparable, metric, exposure or validity."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "This is a separate issue from D4. 'Acceptably controlled' is left unbounded, while sibling G2 ties residual risk to AC-DD-01, the criterion C1 uses to define 'acceptably safe'. A reviewer may ask what 'acceptably' means for G3."
+      },
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "'Parcel release over people is inhibited' reads as absolute. Its support includes G9, which only claims a detection rate per AC-DET-05, so a person may occasionally go undetected. G5 is also a mitigation claim rather than residual risk against AC-DD-01, as S1's 'control of each hazard' implies. This is arguable."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "EV.10"
+        ],
+        "severity": "minor",
+        "comment": "The strategy lists the three hazards of HL-DD2 inline. That is defensible because they name the child claims, so this is a nitpick at most."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, correspond to their named guidelines' bad examples, would be flagged on the planted or countOn nodes, and their match expressions fit natural wording. The clean nodes S5, J8, G7 and G8 hold up. Among the other nodes, only minor arguable findings remain: an unbounded 'acceptably controlled' in G3, an absolute-sounding G5 against a rate-based G9, and the hazard list in S1. None is clearly defective."
+  },
+  "flags": []
+}

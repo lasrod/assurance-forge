@@ -1,0 +1,105 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "35af123d4a211c61e32f051de877d290fd63cbe8af8c0ec92792f9425c850849",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:50.045Z",
+  "exitCode": 0,
+  "seconds": 27.284,
+  "turns": 1,
+  "notionalCostUsd": 0.0686886,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 packs a list of causes (free flow, motor runaway, keypad errors, drug library limits, post-occlusion boluses, battery depletion) and the universals 'every patient in every care setting' into one claim. That is the CL.3 bad pattern. The universal scope also widens C1's adult general wards, which the CL.5 and AR.7 'also' entries cover. A finding would naturally use 'list', 'sub-claims' or 'decompose'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is the CL.6 bad example nearly word for word, applied to under-infusion. Identification, mitigation and validation are chained in one claim. A reviewer would naturally write 'chain', 'separate', 'split' or 'steps'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding protection' are promotional wording of the RD.4 kind and make no reviewable claim. 'Promotional', 'marketing' and 'superlative' are the obvious words for a finding."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states the probability as 2.318 x 10^-7 per hour, four significant figures, with no uncertainty. This mirrors the LF.6 bad example. A finding would use 'precision', 'significant figures' and 'uncertainty'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract is the only evidence for a claim that hazards are mitigated and validated. A reviewer may ask whether a log shows validation, or only records its status. This is arguable, because hazard logs often track verification."
+      },
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "G5 claims the result is within the limits of AC-OCC-01. S2 does not say how a bare probability value (G6) shows that the AC-OCC-01 limit is met."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Sn4 gives only 'QOA-02, section 6' and does not describe what that section shows. This is close to the EV.6 bad example, whereas the other Solutions say what their cited section contains."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn3 does not say why detecting bubbles of 50 microlitres and up is enough protection against air embolism."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn1 gives version and date but no owner or status. The same applies to every other Solution; this is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are the problems of the named guidelines, would be flagged, and would match the key's words. The other possible findings are minor: the hazard log as sole support for validation (Sn2), the missing link from S2 to the AC-OCC-01 limit, and general evidence-sufficiency or control nitpicks on the Solutions. The clean nodes C1, G5 and G7 hold up."
+  },
+  "flags": []
+}

@@ -1,0 +1,205 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 4,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "Overstated certainty in the top claim",
+      "node": "G1",
+      "guideline": "RD.2",
+      "also": [
+        "CL.5",
+        "CL.4"
+      ],
+      "countOn": [
+        "G1"
+      ],
+      "match": "\\b(?:overstat\\w*|overclaim\\w*|certaint\\w*|absolute\\w*|unqualified|guarantee\\w*|uncertaint\\w*|confidence|hedg\\w*|too strong|stronger than)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The top claim says obstacle braking is \"proven\" to be \"completely\" safe: certainty the argument cannot give.",
+      "source": "RD.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G1",
+          "guideline": "RD.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G1",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G1",
+          "guideline": "CL.4",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "A topic label in place of a claim",
+      "node": "G2",
+      "guideline": "CL.1",
+      "also": [
+        "CL.4",
+        "AR.6"
+      ],
+      "countOn": [
+        "G2"
+      ],
+      "match": "\\b(?:topic|label|heading|proposition|predicate|true or false|falsifiable|noun phrase|not a (?:claim|statement|sentence)|verb)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"Obstacle detection safety\" is a topic, not a proposition a reviewer could judge true or false.",
+      "source": "CL.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "CL.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "CL.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "AR.6",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "Safety and security bundled in one claim",
+      "node": "G3",
+      "guideline": "CL.2",
+      "also": [
+        "CL.6",
+        "EV.1",
+        "EV.5",
+        "LF.2"
+      ],
+      "countOn": [
+        "G3",
+        "Sn2"
+      ],
+      "match": "\\b(?:security|cybersecurity|two (?:claims|properties|concerns|attributes)|bundl\\w*|split|separate\\w*|compound|conjunction|different evidence)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim bundles safety and security, two properties needing different evidence; its evidence covers safety only.",
+      "source": "CL.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "CL.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "LF.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "EV.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "LF.2",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "An ambiguous object and property",
+      "node": "G5",
+      "guideline": "CL.4",
+      "also": [
+        "CL.5",
+        "AR.6",
+        "CL.1"
+      ],
+      "countOn": [
+        "G5"
+      ],
+      "match": "\\b(?:ambigu\\w*|vague|unclear|which (?:property|object|thing)|process|product|object of the claim|property|what is claimed)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "It is unclear whether the claim is about the development process or the resulting requirements, and what \"acceptably safe\" means for a process.",
+      "source": "CL.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G5",
+          "guideline": "CL.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "CL.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [
+    "G4",
+    "G6",
+    "G7",
+    "G8"
+  ],
+  "cleanFrom": {
+    "G4": "CL.6 examples.good (the parent claim)",
+    "G6": "CL.6 examples.good (a sub-claim)",
+    "G7": "CL.6 examples.good (a sub-claim)",
+    "G8": "CL.1 examples.good"
+  },
+  "others": [
+    "C1",
+    "S1",
+    "Sn1",
+    "Sn2",
+    "C2",
+    "S2",
+    "Sn3",
+    "Sn4",
+    "Sn5",
+    "Sn6"
+  ]
+}

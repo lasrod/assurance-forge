@@ -1,0 +1,187 @@
+{
+  "about": "What the eval's baseline reviews on each kind of node: the guidelines of each pass that af-mcp at bd89d85cff6bd4bfe08104801ae2cbabd372d330 (Assurance Forge 0.4.0-alpha.2, SCCG 0.11.0) plans, as its review_packet gives them for the seeded cases. They are SCCG 0.11.0's review profiles, with SU.1 added to the Context, Assumption and Justification reviews, as Forge 0.4 does itself (#1040; SCCG 0.12 lists it there). A key's sinceBy says, for each node and guideline a finding may count under, whether the baseline reviews it (0.11) or only the submodule's catalogue does (its release). keys.test.mjs checks it.",
+  "source": "review_packet (passes_only) of af-mcp built at bd89d85cff6bd4bfe08104801ae2cbabd372d330, SCCG submodule 6309510bc2e023d34371473fb302d54b1f108cef (tag 0.11.0), on testdata/review-eval/; from the eval dry run of 18 December 2026",
+  "sccg_version": "0.11.0",
+  "review_profiles": [
+    {
+      "applies_to": [
+        "GSN Goal"
+      ],
+      "guideline_ids": [
+        "CL.1",
+        "CL.2",
+        "CL.3",
+        "CL.4",
+        "CL.5",
+        "CL.6",
+        "RD.2",
+        "RD.4",
+        "RD.5",
+        "AR.1",
+        "AR.4",
+        "AR.5",
+        "AR.6",
+        "AR.7",
+        "EV.1",
+        "EV.3",
+        "EV.9",
+        "SU.1",
+        "SU.2",
+        "SU.4",
+        "SU.5",
+        "SU.6",
+        "SU.8",
+        "SU.11",
+        "RD.3",
+        "LF.1",
+        "LF.2",
+        "LF.3",
+        "LF.4",
+        "LF.5",
+        "LF.6",
+        "LF.7",
+        "RD.1"
+      ],
+      "review_passes": [
+        {
+          "id": "wording",
+          "guideline_ids": [
+            "CL.1",
+            "CL.2",
+            "CL.3",
+            "CL.4",
+            "CL.5",
+            "CL.6",
+            "RD.2",
+            "RD.4",
+            "RD.5"
+          ]
+        },
+        {
+          "id": "structure",
+          "guideline_ids": [
+            "AR.1",
+            "AR.4",
+            "AR.5",
+            "AR.6",
+            "AR.7",
+            "EV.1",
+            "EV.3",
+            "EV.9"
+          ]
+        },
+        {
+          "id": "sufficiency",
+          "guideline_ids": [
+            "SU.1",
+            "SU.2",
+            "SU.4",
+            "SU.5",
+            "SU.6",
+            "SU.8",
+            "SU.11",
+            "RD.3"
+          ]
+        },
+        {
+          "id": "reasoning",
+          "guideline_ids": [
+            "LF.1",
+            "LF.2",
+            "LF.3",
+            "LF.4",
+            "LF.5",
+            "LF.6",
+            "LF.7",
+            "RD.1"
+          ]
+        }
+      ]
+    },
+    {
+      "applies_to": [
+        "GSN Strategy"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.2",
+        "EV.9",
+        "SU.1",
+        "SU.2",
+        "LF.1"
+      ]
+    },
+    {
+      "applies_to": [
+        "GSN Solution"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "EV.1",
+        "EV.2",
+        "EV.4",
+        "EV.5",
+        "EV.6",
+        "EV.7",
+        "EV.8",
+        "SU.1",
+        "SU.3",
+        "SU.6",
+        "SU.7",
+        "SU.8",
+        "LF.2",
+        "LF.5",
+        "LF.7",
+        "RD.1"
+      ]
+    },
+    {
+      "applies_to": [
+        "GSN Context"
+      ],
+      "guideline_ids": [
+        "CL.5",
+        "AR.1",
+        "AR.5",
+        "AR.6",
+        "AR.7",
+        "SU.1",
+        "RD.1",
+        "RD.3"
+      ]
+    },
+    {
+      "applies_to": [
+        "GSN Assumption"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.7",
+        "SU.1",
+        "SU.2",
+        "SU.4",
+        "SU.10",
+        "RD.1"
+      ]
+    },
+    {
+      "applies_to": [
+        "GSN Justification"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.8",
+        "AR.9",
+        "EV.5",
+        "SU.1",
+        "SU.3",
+        "SU.5",
+        "SU.7",
+        "LF.3",
+        "LF.4",
+        "RD.1",
+        "RD.5"
+      ]
+    }
+  ]
+}

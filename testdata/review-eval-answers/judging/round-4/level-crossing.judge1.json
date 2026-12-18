@@ -1,0 +1,78 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "36637011160c5e1f0307338b0f810b6834e6968219afef12aa76472056dde1ef",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:22.338Z",
+  "exitCode": 0,
+  "seconds": 19.493,
+  "turns": 1,
+  "notionalCostUsd": 0.2445656,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Train detection timing is acceptable' is linked only to Sn1, an unversioned whole-report citation ('System validation report', no section, test or sub-claim). This matches EV.1's bad example almost word for word. A reviewer would likely write 'whole report', 'which section/test' or 'trace'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject and says it 'proves' barrier control is 'safe'. This is EV.3's bad example pattern, with RD.2 and CL.5 as secondary. Findings would naturally use 'document', 'subject', 'overreach' or 'property'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 has no children and no context. Its only support is a free-text explanation of the relay wiring, with no design basis cited, which is EV.9's bad example. Findings would use 'undocumented', 'no evidence', 'schematic/drawing' or 'undeveloped'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection (212 of 230), the 2 s timing, the 18 exclusions and the annex. This is EV.10's restating pattern placed in a goal, and it also hits CL.3. Findings would use 'restates', 'counts' or 'details'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers documented fault handling requirements (FHR-02) as support for 'fault handling ... is acceptable'. This is LF.2's bad example. Findings would mention 'verification', 'implementation', 'test' or 'relevance'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 lists 'the barrier drive' as a safety function, but its child G6 claims only 'fault handling in the barrier drive', a silent narrowing. That child also overlaps the separate 'failure handling' child G5. S1 gives no reason that the five topics are the complete set of RS-LX9 safety functions. A careful reviewer might note the overlap and the scope mismatch."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, fit their named guidelines, would very likely be flagged on their countOn nodes, and would match the key's expressions. The only unintended finding is minor: S1's decomposition overlaps between failure handling (G5) and barrier drive fault handling (G6), and G6 narrows S1's 'barrier drive' topic. No other node is clearly defective."
+  },
+  "flags": []
+}

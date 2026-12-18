@@ -1,0 +1,126 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "cad6e296643ce998fe04d9f9ce2245f6cec867b58a281923f3aa53026138cb93",
+  "caseSha256": "03da10270c042b728d82e83503e9e47701e5e2bd1632d60fbf2f734f96064b46",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:09.240Z",
+  "exitCode": 0,
+  "seconds": 39.369,
+  "turns": 1,
+  "notionalCostUsd": 0.3057791,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 cites VR-LKA3 as a whole: the text is 'See validation report VR-LKA3' and the location is evidence/VR-LKA3.pdf, with no section or table. This is EV.4's bad example almost word for word. A finding would naturally say 'whole report', 'no section' or 'specific section'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a live Confluence page with no version and no date. This mirrors EV.8's bad example. A finding would use words such as 'mutable', 'live', 'version' or 'snapshot'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives the report and section only. Nothing says what section 5.2 shows or how it covers LK-01 to LK-60. This is EV.6's bad example. A finding would use 'explanation', 'how it supports' or 'relevance'. A reviewer may also note the missing owner and status (EV.7), but EV.7 is already in the key's also list for this node."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 cites an engineer working file WF-27 with no version. This is exactly EV.2's bad example. A finding would very likely say 'not an approved evidence type' together with 'uncontrolled', 'unapproved' or 'informal'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites PVR-08 section 3 for the claim that perception performance is acceptable. It states no coverage, thresholds or limitations. This mirrors EV.5's bad example. A finding would use 'sufficiency', 'thresholds', 'coverage' or 'criteria'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 argues 'risk is low' from simulation runs whose validity is not shown. This is SU.7's bad pattern. Within its own inference the simulation is the only basis, even though Sn10 corroborates the G5 branch. The premise (no lane departure) also does not bear on the takeover time limit (LF.2), which the key lists under also. A finding would use 'alone', 'validity', 'validated' or 'credibility'."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a whole .zip archive of February logs and names no run or file in it. Under the guideline text, which asks for the exact dataset or artifact portion, a careful reviewer would flag this. The D5 reading note in the key is ambiguous about this, but it does not change the judgement. Sn8 also has no version (EV.7, already in also). A finding would use 'archive', 'whole', 'which run' or 'specific log'."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 cites a team wiki summary with no version, date, owner or approval. This is exactly EV.7's bad example. A finding would use 'owner', 'version', 'approval' or 'uncontrolled'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G4",
+        "guidelines": [
+          "CL.5",
+          "CL.4"
+        ],
+        "severity": "minor",
+        "comment": "'Lane marking perception performance is acceptable' leaves 'acceptable' and 'performance' unbounded, while G2 and G5 name their acceptance criteria. This largely overlaps the AR.6 finding on G4 that D5 already counts. A separate CL.5 finding is plausible."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the hazard 'failure to keep the lane', but G3 claims lane keeping only in test scenarios LK-01 to LK-60. A reviewer might ask whether these scenarios cover the motorway ODD of C1, or whether the scope narrowed without saying so. This is arguable."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule (by the hazards in HA-LKA3 rev D) is stated. It gives no reason why these four hazards complete the G1 claim. This is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects are present, match their guidelines, would be flagged and are matchable by the key's expressions. The clean nodes Sn3 and Sn10 hold up. G4's unbounded 'acceptable' is the closest thing to an extra finding, but it largely overlaps D5's AR.6 entry on G4. Only minor, arguable findings remain on other nodes."
+  },
+  "flags": []
+}

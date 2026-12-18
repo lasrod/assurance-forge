@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:44.463Z",
+  "exitCode": 0,
+  "seconds": 33.08,
+  "turns": 1,
+  "notionalCostUsd": 0.07991480000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 sits under S1 beside G3 to G6, which are function-level claims such as 'Load handling is acceptably safe'. Yet G2 states a test-level threshold (180 ms) over a named scenario set (PD-01 to PD-40), which is AR.4's bad example: evidence-facing precision high in the argument. It also narrows S1's 'pedestrian protection' to detection latency alone, so AR.5 fits as well. A reviewer would naturally write about 'level', 'precision', 'threshold' or 'too specific'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 follows the AR.7 bad example almost word for word: the dependencies 'with valid load sensing and nominal mast hydraulics' are buried in the claim text. A reviewer would very likely flag it and use 'qualifier', 'assumption', 'dependency' or 'context'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors the AR.6 bad example. Neither 'speed control performance' nor 'acceptable' is defined, and C1 defines only 'acceptably safe'. Findings would use 'undefined', 'define', 'term' or 'measure'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 mirrors the AR.1 bad example: in one sentence it states a strategy ('by decomposing'), context ('given that ISO 3691-4 applies') and support ('supported by the stop circuits being verified'). The decomposition it announces never appears in the structure. Words such as 'strategy', 'roles', 'separate' or 'mixes' are very likely."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example: claim, scope ('while charging'), dependency ('with a working charger interlock') and evidential reason ('because tests passed') are mixed in one sentence. Words such as 'mixes', 'roles', 'assumption', 'context' or 'separate' are likely."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 states its decomposition rule, but gives no reason why the five safety functions in FSC-AF200 together cover every hazard in HL-AF200, which is how C1 defines G1. A reviewer could ask about hazards not addressed by a safety function, such as tip-over during travel or collision with racking."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "G3 claims 'acceptably safe', which C1 defines as residual risk within AC-01. The only support is load stability and lowering speed tests, and the case does not say what makes those tests sufficient for that claim."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Charger interlock and drive inhibit tests are cited as the whole support for the forklift being safe while charging. Other charging hazards, such as battery thermal or electrical faults, are not addressed, and no basis for sufficiency is stated."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match the guidelines the key names, would be flagged on their countOn nodes, and fit the match expressions. The nodes the key lists as clean (C1, G7, G8) hold up. Only arguable findings remain elsewhere: a missing rationale for S1's breakdown and evidence-sufficiency gaps on Sn3 and Sn6."
+  },
+  "flags": []
+}

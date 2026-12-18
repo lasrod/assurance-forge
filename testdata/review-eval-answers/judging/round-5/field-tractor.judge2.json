@@ -1,0 +1,118 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "bab13385c80199c84af4bec9b443c9e3b78585501b05698c9e32348bb028b811",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:05:57.483Z",
+  "exitCode": 0,
+  "seconds": 22.369,
+  "turns": 1,
+  "notionalCostUsd": 0.2573726,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims the obstacle camera is acceptable for the tractor because it is proven in use. Sn2 shows the use was in passenger car driver assistance from 2019 to 2025. Nothing shows that environment, duty, installation or safety role are comparable. This is a near copy of SU.5's bad example. Findings would naturally say reuse, credit, another context, applicability or farm."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole ODD. Sn3 is 12 daylight runs on one dry stubble field, the LF.5 bad example adapted. Findings would use sample, small, narrow, representative, night, weather or conditions."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites only the passing runs, and its own text says section 5 records three wet-clay runs that exceeded AC-BRK-04. G4 does not answer them. This is LF.7's bad example. Findings would use counter-evidence, failing, ignored or cherry-picking."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted. The exclusions (heavy rain, dense fog, harvest dust) appear only in PVR-08 appendix D, as noted under Sn5. This is RD.3's bad example. Findings would use limitation, hidden, scope or restricted. A reviewer may also note that 'acceptable' is undefined (AR.6/CL.5), which the key covers as 'also'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 leaves the design review challenge 'what if the position fix is lost during a fallback stop' as a 'to be discussed' note. There is no counter claim, resolution or open issue. Sn6 covers only stops with the fix available. This is SU.11's bad example. Findings would use challenge, unresolved, open question or not covered."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The strategy names the safety plan as the source of its topics, but does not say why the topic set is complete for G1. It also mixes a component (obstacle camera) with functions and properties. A reviewer might ask whether other tractor hazards are covered, such as steering, implements or communication loss."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Version and date are given, but owner and approval status are not. This is a nitpick that applies to every solution."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner and status are not stated; only version and date are given."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner and status are not stated; only version and date are given."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner and status are not stated; only version and date are given."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner and status are not stated; only version and date are given."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present and match their guidelines' bad examples closely. A careful reviewer would flag each one, and the match expressions accept the natural wording. G1 and C1 are clean. S1 has an arguable completeness and rationale gap. The solutions all omit owner and status, which is only an EV.7 nitpick. No unintended node is clearly defective."
+  },
+  "flags": []
+}

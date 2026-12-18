@@ -1,0 +1,78 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "176230ebd264441e63fd648f164e9b3d0d5cace0ef93f2a328fc66a7003ad757",
+  "caseSha256": "cafcde800394319330af6b02737984feefcec85377798bc35e2ede9f2971d399",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:55.789Z",
+  "exitCode": 0,
+  "seconds": 23.486,
+  "turns": 1,
+  "notionalCostUsd": 0.0601547,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Train detection timing is acceptable' is linked only to Sn1 'System validation report', with no section, test or sub-claim, which mirrors the EV.1 bad example. Findings would naturally use words such as 'system validation report', 'section', 'trace' and 'acceptable'. Sn1 also lacks a revision (EV.4/EV.7), which is covered by the 'also' list."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 'Test report BCT-14 proves that barrier control is safe' makes the document the subject of the claim and overreaches, which is exactly the EV.3 bad example. RD.2 ('proves') and CL.5 ('safe') are listed in 'also'. Findings would naturally mention BCT-14, 'proves', 'is safe' or 'document'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 argues from a free-text explanation of the relay wiring. It identifies no design basis and has no supporting solution, as in the EV.9 bad example. A reviewer would also see that it is undeveloped (EV.1) and carries reasoning in the claim (AR.1); both are in 'also'. 'relay', 'wiring', 'unsupported' and 'no evidence' are all likely words."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates FAT-LX9-03's selection, counts (212 of 230, 18 excluded) and the annex C exclusions instead of stating the property, which follows the EV.10 bad example. The essay-like length (CL.3/AR.4) is in 'also'. The words 'restates', '212', 'counts' and 'detail' are very likely to appear."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 says the barrier drive fault handling requirements are documented in FHR-02, which does not show that fault handling is acceptable. This is the LF.2 bad example. Findings would use 'requirements', 'documented', 'does not show', 'verification' and 'implementation'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.5",
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The strategy lists 'train detection' and 'the barrier drive' as safety functions from RS-LX9, but the children are narrower or different: G2 covers only detection timing and G6 only fault handling in the barrier drive. The barrier drive is a component rather than a function, and G6 overlaps G5's failure handling. A reviewer might note the mixed decomposition basis and the silent narrowing. This is arguable, because part of it could be attributed to the planted G2 and G6."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match their named guidelines' bad examples, would be flagged on their countOn nodes, and have match expressions that fit likely wording. G1, C1, Sn2, Sn5 and the countOn nodes Sn1 and G6 are otherwise clean. The only further issue is a minor, arguable one on S1: its function list does not line up exactly with the child claims (detection narrowed to timing, and the barrier drive treated as a function and overlapping failure handling)."
+  },
+  "flags": []
+}

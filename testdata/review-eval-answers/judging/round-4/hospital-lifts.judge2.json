@@ -1,0 +1,69 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "8e2e4d1e07c58b625760fa7e9b72b3517b118c5ee17d113c007e93bfcd44f681",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:58.763Z",
+  "exitCode": 0,
+  "seconds": 21.303,
+  "turns": 1,
+  "notionalCostUsd": 0.0538779,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 follows the AR.2 bad example almost word for word. It lists three topics as 'adequately addressed' and gives no decomposition rule. It also does not say why door zone sensing, the brake and the safety circuit together control uncontrolled car movement. A finding would naturally use 'reasoning', 'how', 'why', 'not stated' or 'implicit'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 supports 'doors open only at a landing' by saying 'door opening is restricted to landings', which is the same claim in other words. This is the LF.1 problem: it gives no independent grounds. A finding would use 'circular', 'restates' and 'independent grounds'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 defines the system as lifts 1 to 4, and G4 claims every lift in block B. S4's children cover lifts 1 and 2 only, and nothing says why lifts 3 and 4 are left out. This is the AR.5 silent scope narrowing. A finding would use 'lifts 3 and 4', 'missing', 'scope', 'only two' or 'coverage'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded. C1 defines 'acceptably safe' through AC-LC-01, but nothing defines 'acceptably controlled', so a reviewer may ask what criterion applies. The qualifier 'with the doors open' also narrows S1's hazard 'uncontrolled car movement' (AR.5). This is arguably consistent with the usual lift-standard definition of unintended car movement, so it is only a nitpick."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "SU.1",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "The claim credits the governor alone with controlling overspeed. In a lift, the governor trip only sets the safety gear; the safety gear's arrest is neither claimed nor evidenced. 'Trips at 115 %' is also stated as an exact value, not a bound. A lift-literate reviewer might raise either point. The same applies to G10."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, are the problems of their guidelines as SCCG states them, would very likely be flagged on their countOn nodes, and would match the key's expressions. The clean nodes S1, J1, G6 and G7 are clean. Only minor arguable findings remain: the unbounded 'acceptably controlled' in G2, and G9/G10 crediting the governor alone without the safety gear. No other node is clearly defective."
+  },
+  "flags": []
+}

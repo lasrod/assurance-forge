@@ -1,0 +1,117 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "479791d1133cca2111e260783bb13734af7ba52e97b19fcd57e50d2fc6daaf92",
+  "caseSha256": "20bc2478df37ff8be3c83669405c8683c090b4495d8f0bbdc4bc5db84cef00ea",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:29:54.652Z",
+  "exitCode": 0,
+  "seconds": 36.651,
+  "turns": 1,
+  "notionalCostUsd": 0.2760386,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 but only states that the drone is intended for urban use. That is scope, and it says nothing about why S1 breaks the claim into hazard log completeness plus per-hazard control. It could be pasted anywhere, which is AR.9's bad example almost word for word. A finding would naturally say 'urban', 'scope', 'rationale' or 'decomposition'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims that HL-DD2 lists every credible hazard, and J4 rests this on 'no further hazards were found'. This is LF.3's bad example. Sn4 cites a single functional hazard analysis, which strengthens the finding. 'no further', 'all relevant' and 'complete' are all likely in a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 carries the test results as proof of G2. The only cited evidence, Sn2, is a hazard analysis, so the tests are never cited as evidence. This is AR.8's bad example. A finding would say 'passed', 'tests', 'evidence' or 'rationale'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a board statement that the risk is 'considered acceptable'. It is the sole support for G3, with no analysis or data. This is SU.3's bad example. Sn3 also lacks an identifier and a revision (EV.7, EV.4), which are covered by the 'also' list. Matching words such as 'review board', 'expert', 'considered acceptable' and 'only' are very likely."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. A reviewer might lead with AR.8 or AR.9, since J5 also explains nothing about G5. Even so, 'It was determined', 'passive' and 'who' are near-certain in a finding."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 rests 'safer than van' on fewer simulated incidents. Nothing shows matched scope, metric, baseline or simulation validity. This mirrors LF.4's bad example. 'compar', 'van', 'baseline', 'fewer' and 'simulat' will match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S5",
+        "guidelines": [
+          "SU.1",
+          "AR.5",
+          "LF.2"
+        ],
+        "severity": "clear",
+        "comment": "G5 claims that release over people is inhibited. S5 breaks this down only by the two inhibit conditions, and G8 is satisfied when the camera 'sees' a person. Nothing addresses a person outside a CZ-04 zone whom the camera fails to detect. The children therefore establish behaviour given detection, not inhibition over people. A careful reviewer would very likely raise this coverage and detection-reliability gap on S5 (or G5), which the key lists as clean."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "SU.7",
+          "LF.4"
+        ],
+        "severity": "minor",
+        "comment": "Simulation report SIM-09 is the only support for the comparative claim, and nothing shows the simulation is valid for it. A reviewer may file this on Sn6, which is not in D6's countOn. Consider adding Sn6 to countOn."
+      },
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not defined. C1 defines only 'acceptably safe', so the qualifier is arguably unbounded. The same applies to G3, but G3 is in D4's countOn."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "EV.9",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 asserts that HL-DD2 contains exactly three hazards without citing the hazard log content for that. This is arguably restated content or an undocumented basis for the per-hazard breakdown."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All six planted defects are present, fit their guidelines, would be flagged, and would match. The key fails because S5, listed as clean, has a clear sufficiency gap. Its breakdown by inhibit conditions does not cover a person below the drone who is outside a crowd zone and not detected by the camera, so G7 and G8 do not establish G5. Minor issues: Sn6 is not in D6's countOn, and 'acceptably controlled' in G2 is unbounded."
+  },
+  "flags": [
+    "S5 clear SU.1+AR.5+LF.2"
+  ]
+}

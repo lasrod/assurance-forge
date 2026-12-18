@@ -1,0 +1,93 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "7159be50df691a09190262e98d832077d01edf04f93069a4778cc6c2b2ac2bff",
+  "caseSha256": "4309b23604ba422426c9d3001511dc44730aa1ccc2a262e7c1c58549f03d67b4",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:30:01.955Z",
+  "exitCode": 0,
+  "seconds": 22.964,
+  "turns": 1,
+  "notionalCostUsd": 0.05811259999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 rests on 'good weather', 'adequate visibility' and 'safe speeds', none of which is bounded. This is exactly CL.5's case of a context element whose conditions have no definition. 'Safe speeds' also sits loosely beside G4's explicit 40 km/h site limit, which a reviewer may point out as well."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is almost word for word the SU.10 bad example. It names no infrastructure, no behaviour and no failure mode, so it cannot be checked or monitored. It also contrasts sharply with the specific A4."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 asserts a rarity (fewer than one event a month) taken from a design-time geotechnical estimate. It acknowledges no uncertainty and defines no field monitoring or re-assessment trigger, which is the SU.4 bad pattern. A reviewer might also question why a frequency assumption sits on a detection-performance goal, but that criticism lands on the same node."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated: safety functions per FSC-HT5 rev C. No reason is given for why these three functions together cover 'acceptably safe' under AC-HT-01, so a reviewer may ask for a justification of completeness."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Revision, date and location are cited, but owner, approval status and repository are not. Limitations of the tested conditions are not stated. Both are nitpicks."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn2: owner, status and repository are not given, and the conditions under which detection was tested are not stated."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn2: owner, status and repository are not given. Nitpick."
+      },
+      {
+        "node": "A4",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The assumption is bounded and monitorable. A reviewer could still ask how the remote stop behaves when the radio link is lost, since network availability alone does not settle a fail-safe on link loss. This is arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, match their guidelines (CL.5, SU.10, SU.4), and would very likely be flagged with words the match expressions accept. The clean nodes C2, A2, J2, C3 and A4 follow their good examples closely. The only plausible findings elsewhere are minor: a missing breakdown rationale on S1, evidence-control and inferential-explanation nitpicks on the solutions, and an arguable link-loss challenge on A4. No unplanted node is clearly defective."
+  },
+  "flags": []
+}

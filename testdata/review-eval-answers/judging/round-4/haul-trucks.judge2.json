@@ -1,0 +1,93 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "0b4dc5de093d51e9c9c5e49100b5b69106493c33c1646ef541732aa3942a8ca3",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:39.152Z",
+  "exitCode": 0,
+  "seconds": 18.755,
+  "turns": 1,
+  "notionalCostUsd": 0.0476597,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 uses 'good weather', 'adequate visibility' and 'safe speeds' with no definition or threshold. This is the CL.5 problem for a context element, which the guideline's prompt about bounding conditions in context covers directly. A reviewer would naturally call these terms vague or unbounded qualifiers with no threshold."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is close to word for word the SU.10 bad example 'Infrastructure behaves correctly'. It does not say which infrastructure, which behaviour or which failures are assumed away, so it cannot be checked or monitored. Findings would likely use 'broad', 'vague', 'specific' and 'checkable'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity (rockfall less than once a month) supported only by design-time geotechnical data. It acknowledges no uncertainty and defines no monitoring in operation or re-assessment trigger. This is exactly the SU.4 problem, and findings would use 'monitor' and 'in operation'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the decomposition basis (FSC-HT5 safety functions) but gives no reason why localization, obstacle detection and remote stop together cover the G1 safety claim. Hazards outside these functions, such as braking, steering or path planning, are not addressed. A reviewer might ask for a justification of completeness."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives version, date and location but no owner or approval status. A strict EV.7 reading could flag this. The same applies to Sn3 and Sn4."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Same EV.7 gap: no owner or status. It is also not stated under which conditions (for example visibility or weather) detection was tested, which weakens the sufficiency basis."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status in the evidence section."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "A reviewer might ask what happens on a radio loss, for example whether there is a fail-safe stop. A4 assumes the network meets its availability requirement, but loss-of-link behaviour is not argued. This is arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, fit their named guidelines, would be flagged, and match plausible finding wording. The nodes listed as clean (C2, A2, J2, C3, A4) follow their good examples and hold up. Only minor, arguable findings remain elsewhere: completeness of the S1 decomposition, missing owner and status on the evidence, and loss-of-link handling for the remote stop."
+  },
+  "flags": []
+}

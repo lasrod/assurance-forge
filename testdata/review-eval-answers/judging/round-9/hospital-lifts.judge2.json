@@ -1,0 +1,82 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "8e2e4d1e07c58b625760fa7e9b72b3517b118c5ee17d113c007e93bfcd44f681",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:30.746Z",
+  "exitCode": 0,
+  "seconds": 18.413,
+  "turns": 1,
+  "notionalCostUsd": 0.049236900000000014,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 follows the AR.2 bad example almost word for word: a list of topics followed by 'are adequately addressed'. It gives no decomposition rule and does not say why these three children together control uncontrolled car movement. A reviewer would naturally write 'inference', 'how', 'why', 'not stated' or 'explain'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 supports G3 by restating it: 'doors open only at a landing because door opening is restricted to landings'. This is the LF.1 bad pattern and gives no independent grounds. G8 below is real support, but the strategy text itself is circular. Findings would use 'circular', 'restates', 'independent' or 'grounds'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 defines the system as lifts 1 to 4. S4 breaks the claim down by lift, yet only lifts 1 and 2 appear, with no statement about lifts 3 and 4. This is the AR.5 silent narrowing. Findings would use 'scope', 'narrows', 'lifts 3 and 4', 'missing' or 'coverage'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded; C1 defines only 'acceptably safe'. The hazard named in S1 is 'uncontrolled car movement', but G2 adds 'with the doors open'. This matches the usual UCM definition, but a reviewer might still query it as narrowing."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5",
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn5–Sn10 alike give a precise location, version and date. None states a pass criterion, sufficiency basis, owner or approval status. This is arguable, given the short content descriptions."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 relies on HL-LC4 rev C being complete, with no statement addressing that. This is a nitpick; S1 and J1 are otherwise sound."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, are the problems of their named guidelines, would be flagged on their countOn nodes, and match their keys. The clean nodes S1, J1, G6 and G7 hold up. The remaining issues are minor: unbounded 'acceptably controlled' in G2, and solutions that lack sufficiency or status information."
+  },
+  "flags": []
+}

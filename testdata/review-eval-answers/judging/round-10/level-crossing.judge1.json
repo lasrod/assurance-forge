@@ -1,0 +1,99 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "4b0e0a70f49abff5a68cf08f9c288598a57a0a29a75ff35ad9c8e8c98a608805",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:26:34.970Z",
+  "exitCode": 0,
+  "seconds": 28.54,
+  "turns": 1,
+  "notionalCostUsd": 0.2636901,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Train detection timing is acceptable' rests directly on Sn1, which cites a whole 'System validation report' with no identifier, no version, no section and no sub-claim. This mirrors the EV.1 bad example almost word for word. A finding would naturally say 'trace', 'path', 'which section', 'whole report' or 'unspecified'. Sn1's missing version is covered by EV.7 in 'also' and by Sn1 being in countOn."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control is 'safe'. This is the EV.3 bad example pattern; RD.2 and CL.5 are rightly listed in 'also'. Findings would use 'document', 'subject', 'property' or 'overreach'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 argues from a free-text account of the relay wiring. It cites no design basis and has no child or solution. A reviewer would flag undocumented system knowledge and missing support, using 'undocumented', 'drawing' or 'schematic', 'no evidence' or 'undeveloped', and 'explanation'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection (212 of 230), the 2 s timing, the date and the 18 exclusions. This is the EV.10 bad example pattern applied to a goal; CL.3 is a fair alternative. Findings would say 'restates', 'counts', 'details' or 'belongs' in the report."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers documented fault-handling requirements (FHR-02) as the only support for G6 'fault handling ... is acceptable'. This is exactly the LF.2 bad example. Findings would say 'does not show', 'irrelevant', 'verified' or 'implemented', and 'existence'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.5",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "A reviewer may note on Sn2 itself that barrier lowering times and sequences cannot be sufficient support for 'barrier control is safe'. The root cause is D2's overreach, but Sn2 is not in D2's countOn, so such a finding would score as false."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 states its decomposition rule, but it does not say why the five safety functions in RS-LX9 together cover acceptable safety of G1. Other contributors, such as installation and road-user behaviour, are not addressed. A reviewer might query completeness."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn5 gives version, date and location but no owner or approval status. This is arguable, since the same gap applies to every solution and the evidence is otherwise well controlled."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match their named guidelines, would be flagged on their countOn nodes, and would be described with words the match expressions accept. No clean node is clearly defective. The minor risks are: a finding on Sn2 about the overreach behind D2, a completeness question on S1, and missing owner and status on solutions under EV.7."
+  },
+  "flags": []
+}

@@ -1,0 +1,80 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "f53fe8474f5505edd6724ce57cbbd7321fe0b0bef5a9ca5ba57d140c01a421bb",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:22.752Z",
+  "exitCode": 0,
+  "seconds": 22.804,
+  "turns": 1,
+  "notionalCostUsd": 0.0580392,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 rests the top-level context on three evaluative terms, 'good weather', 'adequate visibility' and 'safe speeds', with no definition or threshold. This is the CL.5 case of a context element leaving its conditions unbounded. G4's 40 km/h site limit makes the vagueness of 'safe speeds' more visible. A reviewer would naturally write 'vague', 'unbounded' or 'qualifier'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is almost word for word the SU.10 bad example. It names no infrastructure, behaviour or failure mode, so it cannot be checked or monitored. A4, which is clean, shows the contrast. Findings would use 'vague', 'broad', 'specific' or 'monitor'; the key accepts the first three and 'checkable'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity rate that only operation can confirm, and its support is design-time geotechnical data. It acknowledges no uncertainty and defines no monitoring or re-assessment trigger. This is the SU.4 bad pattern, and the J2 contrast in the same case makes it obvious. 'Monitoring', 'in operation' and 're-evaluate' are all likely words. A reviewer might also question how a rockfall rate bears on a detection claim, but that is a finding on the same planted node."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated: the safety functions in FSC-HT5. It gives no reason why these three functions together establish G1's 'acceptably safe', which C2 defines as residual risk within AC-HT-01. A reviewer could ask how meeting per-function criteria shows that residual risk is acceptable, or whether the functions are complete. This is arguable rather than clear."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Stopping distance depends on payload, gradient (ramps) and road surface as well as speed. The solution states only speed coverage up to 40 km/h, so the conditions that make the evidence sufficient for 'any speed' across the pit are not stated. This is a nitpick-level sufficiency question."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The solution gives version and date but no owner or approval status. Sn3 and Sn4 have the same gap. A strict EV.7 reading could flag this, but it is a nitpick given the fixed revisions and stable locations."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects (vague context C1, unbounded assumption A1, unmonitored design-time rarity A3) are present, fit their named guidelines, would be flagged, and match the key's expressions. The nodes the key lists as clean (C2, A2, J2, C3, A4) hold up. The only extra findings are arguable: the inference gap in S1, sufficiency conditions in Sn4, and owner/status gaps in the Solutions. None is clear enough to fail the key."
+  },
+  "flags": []
+}

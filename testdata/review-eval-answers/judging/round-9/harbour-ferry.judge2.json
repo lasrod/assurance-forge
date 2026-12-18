@@ -1,0 +1,91 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "f11e61eb0f5971c5c65acd79cc9dd9282abadc5fff48aa491d0bae970f6ee990",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:12.323Z",
+  "exitCode": 0,
+  "seconds": 22.612,
+  "turns": 1,
+  "notionalCostUsd": 0.0595433,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims a complete hazard analysis for the ODD, supported only by HAR-HF1, which mirrors SU.1's bad example. The argument raises no challenge about ODD changes since the analysis or about the limits of its method. A finding would naturally say 'completeness', 'challenge', 'method' and 'coverage'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart. Neither G3 nor Sn2 states, justifies or monitors that the chart is current, which is SU.2's bad example. Because Sn2 names the chart, a reviewer would likely notice. A finding would say 'assumption', 'implicit', 'current' or 'outdated'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim supported only by a design-phase traffic survey (Sn3). It states no uncertainty and defines no in-service monitoring, which is SU.4's bad example almost verbatim. A finding would say 'design-time', 'monitoring' and 'in operation'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. This is exactly SU.6's bad example, and G5 explicitly relies on operational data. A finding would say 'dismissed', 'operational feedback', 'investigate' or 'anomalies'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 says scenarios drawn from crewed ferry records cover the situations that matter for collision-avoidance failure modes. This mirrors SU.8's bad example. A finding would say 'human crews', 'autonomous' and 'representative'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims low collision risk from 5,000 simulated crossings with no collisions. Nothing shows the simulation is valid for the claim, and there is no corroborating evidence, which is SU.7's bad example. The unbounded 'low' is also covered by CL.5 in the also-list. A finding would say 'alone', 'validity', 'real-world' or 'trials'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition rule (the topics of SP-HF1 section 2) but gives no reason why those topics together support G1. In particular, no child claims that the identified hazards are controlled. A reviewer might ask for that rationale, but the rule itself is stated, so this is arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, are faithful to the bad examples of their named guidelines, sit where a careful reviewer would flag them, and are matchable by the key's regexes. The non-planted nodes are essentially clean. The one arguable finding is a minor AR.2/SU.1 nitpick on S1, which states the source of its decomposition but not why that set of topics is sufficient."
+  },
+  "flags": []
+}

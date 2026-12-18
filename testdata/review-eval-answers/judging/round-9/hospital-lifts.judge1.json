@@ -1,0 +1,73 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "8e2e4d1e07c58b625760fa7e9b72b3517b118c5ee17d113c007e93bfcd44f681",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:29.863Z",
+  "exitCode": 0,
+  "seconds": 20.931,
+  "turns": 1,
+  "notionalCostUsd": 0.2450891,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 is nearly a word-for-word copy of the AR.2 bad example: it lists topics as 'adequately addressed' and gives no decomposition rule. It also does not say why sensing, brake and safety circuit together control uncontrolled movement. A reviewer would say the reasoning is not stated, implicit or unexplained, or that S2 is a claim rather than a strategy."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 restates G3 ('doors open only at a landing because door opening is restricted to landings') and gives no independent grounds. This is a clear LF.1 case. Findings would use 'circular', 'restates' and 'no independent grounds'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 says there are four. S4 breaks the claim down by lift, yet only G9 (lift 1) and G10 (lift 2) are given, with no statement about lifts 3 and 4. This is a silent scope narrowing. Findings would naturally say 'scope', 'lifts 3 and 4', 'missing' or 'incomplete coverage'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the hazard 'uncontrolled car movement', but G2 claims only 'uncontrolled car movement with the doors open'. This could be read as an unstated narrowing, although in lift standards UCM conventionally means movement with the doors open. 'Acceptably controlled' is also not tied to AC-LC-01 or any other criterion."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "G9 bundles two claims: overspeed is controlled by the governor, and the governor trips at 115 %. Sn9 shows only the trip speed. Tripping alone does not stop the car without safety-gear engagement, so 'controlled' goes slightly beyond the evidence. The same applies to G10, and this point is separate from D3."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, are correctly attributed to their guidelines (AR.2, LF.1, AR.5), would be flagged on their countOn nodes, and have match expressions that fit natural reviewer wording. The clean nodes S1, J1, G6 and G7 are clean. Remaining issues are minor and arguable: G2 narrows 'uncontrolled car movement' to the doors-open case, which is standard lift usage, and uses the unbounded 'acceptably controlled'. G9 and G10 combine the governor role with the trip speed while their evidence covers only the trip speed. No other node is clearly defective."
+  },
+  "flags": []
+}

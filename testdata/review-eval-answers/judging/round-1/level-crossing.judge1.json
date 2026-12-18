@@ -1,0 +1,87 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "176230ebd264441e63fd648f164e9b3d0d5cace0ef93f2a328fc66a7003ad757",
+  "caseSha256": "cafcde800394319330af6b02737984feefcec85377798bc35e2ede9f2971d399",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:32.295Z",
+  "exitCode": 0,
+  "seconds": 22.113,
+  "turns": 1,
+  "notionalCostUsd": 0.2369296,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 and Sn1 reproduce the EV.1 bad example almost word for word. G2 claims 'acceptable' timing, and its only support is an unidentified 'System validation report' with no test, section or sub-claim. A reviewer would flag the missing trace, the missing section and the vague acceptability. Sn1 also lacks an ID and revision (EV.4, EV.7), which the key covers under 'also'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control 'is safe', which matches the EV.3 bad example. Sn2 covers only lowering times and sequences, so the overreach is plain. A finding would naturally use 'BCT-14', 'proves', 'document' and 'is safe'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 rests on a free-text explanation of the relay wiring. No design basis or circuit specification is identified and no solution is linked. This is the EV.9 problem. A reviewer would say 'relay', 'wiring', 'undocumented' or 'no evidence'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection (212 of 230), the 18 exclusions, annex C, the 2 s threshold and the date. This is the EV.10 bad pattern; CL.3 and AR.1 also fit. The 'Failure handling:' prefix reads like a topic label, but the restatement is the dominant finding, and its wording ('212', 'restates', 'counts', 'annex') matches the key."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites only the fact that barrier drive fault-handling requirements are documented in FHR-02. That does not show the implemented fault handling is acceptable. This is the LF.2 bad example transposed, and a finding would use 'requirements', 'documented', 'does not show' and 'verification'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G6",
+        "guidelines": [
+          "AR.5",
+          "CL.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 lists 'the barrier drive' as a function to cover, but G6 claims only fault handling in the barrier drive. This silently narrows the scope and overlaps with G5's failure handling. A reviewer could note the inconsistent decomposition."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 states its rule as 'by safety functions in RS-LX9', but it mixes functions with a component (the barrier drive) and a cross-cutting concern (failure handling). It gives no reason why this set covers G1, so a reviewer might ask for a completeness basis."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the problems of the guidelines the key names, would be flagged on their countOn nodes, and would match the key's words. G1, C1, Sn2 and Sn5 are clean. Sn1's weaknesses fall under D1. The only unexpected findings are arguable decomposition and scope remarks on S1 and G6."
+  },
+  "flags": []
+}

@@ -1,0 +1,21 @@
+{
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322 (Claude Code)",
+  "date": "2026-12-18T21:31:44.939Z",
+  "cases": {
+    "delivery-drone": [
+      {
+        "name": "delivery-drone",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "delivery-drone",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      }
+    ]
+  }
+}

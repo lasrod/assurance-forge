@@ -1,0 +1,87 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "131e5c6cee9fc90228c6f2b18f344b5a673e01c9ed196248977f5d997e5b246d",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:10:43.842Z",
+  "exitCode": 0,
+  "seconds": 32.637,
+  "turns": 1,
+  "notionalCostUsd": 0.28448609999999996,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and says only 'The drone is intended for urban use'. That is scope information already carried by C1. It gives no reason for S1's breakdown into hazard-log completeness and per-hazard control, and it could be pasted onto any element. This is the AR.9 bad example almost word for word. A reviewer would naturally write 'scope', 'reason', 'why' or 'explain'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 takes 'no further hazards were found' as grounds for G4's absolute claim that HL-DD2 lists 'every credible hazard'. The support is one method, FHA, cited in Sn4. This is the LF.3 bad example adapted to the case. Findings would use 'not found', 'completeness', 'search', 'method' or 'systematic'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 asserts that all planned flight control fault tests passed, but no test evidence is cited. Sn2 is a hazard analysis of causes and mitigations, not test results. The justification therefore carries uncited evidential weight, which is the AR.8 bad example. A reviewer may also say that Sn2 alone does not show residual risk within AC-DD-01. That finding falls on G2/Sn2, which are in countOn, and overlaps this defect. Expected words: 'support', 'cite', 'proof', 'rationale', 'hidden'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3, a safety review board statement that the risk is 'considered acceptable', is the only support for G3. No analysis or data is given. This is the SU.3 bad example. Findings would use 'expert', 'judgement', 'sole', 'only', 'analysis', 'data' or 'corroborate'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim: 'It was determined that the claim is adequately supported.' The passive voice hides who decided. It is also an AR.8/AR.9 problem, since it explains nothing local, and the key lists those under also. Findings would use 'passive', 'who', 'actor' or 'responsible'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6's 'safer than van' rests on J6's simulated incident counts. Nothing shows matched exposure, metric, scenario validity or confidence. This is the LF.4 bad example adapted, and SU.7 also applies. A reviewer might also question whether 'safer than van' supports G1's residual-risk claim at all. That is on G6/S6, which are in countOn. Expected words: 'comparable', 'metric', 'exposure', 'matched', 'validity'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "This is separate from the D4 expert-judgement defect. 'Acceptably controlled' is not bounded. C1 defines 'acceptably safe' and sibling G2 cites AC-DD-01, but G3 names no criterion. A reviewer may ask what 'acceptably controlled' means for battery failure. The point is arguable because G3 sits under G1's context."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present and correctly attributed. Each is close to its guideline's bad example and would very likely be flagged with words the match expressions accept. The clean nodes S5, J8, G7 and G8 are clean, as are G9 and the Sn7–Sn9 evidence. The only non-planted finding a reviewer might file is a minor CL.5/AR.6 point on G3's unbounded 'acceptably controlled'. G3 is in D4's countOn, but this point is a different issue from the D4 defect."
+  },
+  "flags": []
+}

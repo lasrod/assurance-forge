@@ -1,0 +1,129 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "94f0d3799e2cda0319aa5e98225f69680a9184dddd1a13225fead3298ab742a6",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:18.799Z",
+  "exitCode": 0,
+  "seconds": 29.828,
+  "turns": 1,
+  "notionalCostUsd": 0.2683576,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 is the SU.5 bad example with 'truck' changed to 'tractor'. Sn2 shows the credit comes from passenger car driver assistance, 2019 to 2025. Nothing shows that farm field conditions are comparable. Findings will naturally say 'reuse', 'credit', 'context' or 'applicability'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole ODD. Sn3 is 12 daylight runs on one dry stubble field. This mirrors the LF.5 bad example. Findings will use 'sample', 'narrow', 'representative', 'conditions', 'night' or 'weather'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 itself states that section 5 has three wet-clay runs exceeding AC-BRK-04, and G4 does not answer them. This is the LF.7 bad example. Findings will use 'counter-evidence', 'failing', 'contradict' or 'unaddressed'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted. The exclusions sit only in PVR-08 appendix D, which Sn5 merely mentions; there is no context or narrowed claim at G5. This is the RD.3 bad example. Findings will use 'limitation', 'scope', 'exclusion' or 'restrict'. LF.7, which covers exclusions in cited evidence, is also an acceptable reading."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 holds a review question, 'To be discussed', as an informal note. It is not an explicit challenge or counter claim with a status or resolution. This is the SU.11 bad example, and AR.1's prompt on notes also fits C6. Findings will use 'challenge', 'unresolved', 'open issue' or 'tracked'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "LF.5",
+          "EV.5",
+          "SU.1"
+        ],
+        "severity": "clear",
+        "comment": "Sn6 explicitly covers only fallback stops with the position fix available. G6 claims fallback is acceptably safe without that condition. A careful reviewer of Sn6 will very likely flag the coverage gap, which is the same position-fix loss issue as D5. Sn6 should be added to D5's countOn rather than counted as clean."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its source, the safety topics in SP-AT7. It does not say why these five topics together cover G1. It also mixes a component (the obstacle camera) with functions and properties. Arguable nitpick."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives version and date but no owner or approval status. The same applies to every Solution."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status is given; same pattern as all Solutions."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status is given; same pattern as all Solutions."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status is given; same pattern as all Solutions."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status is given; same pattern as all Solutions."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All five planted defects are present, match their guidelines, would be flagged, and fit their match expressions. However, Sn6 is listed among the clean nodes even though its text limits the evidence to stops with the position fix available. A careful reviewer would very likely file a coverage finding on Sn6, which would count as false. Adding Sn6 to D5's countOn would fix this. Other issues are minor: S1's breakdown rationale, and missing owner or status on all Solutions (EV.7)."
+  },
+  "flags": [
+    "Sn6 clear LF.5+EV.5+SU.1"
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "fe63ce1f2a8159b811bef7e8d7a3347e98d7add65446c86c929b58f2715bc14f",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:41.036Z",
+  "exitCode": 0,
+  "seconds": 18.69,
+  "turns": 1,
+  "notionalCostUsd": 0.2396021,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 says obstacle braking is 'proven to be completely safe', which nearly copies the RD.2 bad example. The claim asserts absolute certainty and closure that the argument cannot give. A reviewer would naturally write 'overstated', 'certainty' or 'absolute'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Obstacle detection safety' is a noun-phrase topic label with no verb or predicate. This is exactly the CL.1 bad example pattern. A finding would use 'topic', 'label' and 'proposition'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 bundles 'safe and secure', as in the CL.2 bad example. Sn2 cites only requirements-based and robustness tests, so the security part visibly lacks its own evidence, which reinforces the finding. A finding would say 'security', 'bundles' and 'split'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 adapts the CL.4 bad example. It is unclear whether the object is the development activity or the resulting requirements, and what 'acceptably safe' means for a process. Sn6, a process audit, hints at the process reading but does not resolve the wording. A finding would use 'ambiguous', 'process', 'object' and 'property'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as each hazard's residual risk being within RAC-T2-01. The children (identified, implemented, validated against AC-BA-04) never claim residual risk or link AC-BA-04 to RAC-T2-01, so why these children suffice for the parent as defined is not stated. This is arguable because the structure mirrors the CL.6 good example."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.3"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log listing entries BA-01 to BA-14 shows hazards recorded, not that identification is sufficiently complete. A reviewer might ask what makes the log sufficient for G6. This is a nitpick, given the generic claim wording."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, match their named guidelines' bad examples, would very likely be flagged on their nodes, and their match expressions fit natural finding wording. The clean nodes G4, G6, G7 and G8 and the other nodes are essentially clean. Only minor, arguable points remain: S2's link between the C2 residual-risk definition and the validation criterion AC-BA-04, and the sufficiency of the hazard log for G6."
+  },
+  "flags": []
+}

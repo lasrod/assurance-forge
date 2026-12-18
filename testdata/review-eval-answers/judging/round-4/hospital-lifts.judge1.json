@@ -1,0 +1,86 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "8e2e4d1e07c58b625760fa7e9b72b3517b118c5ee17d113c007e93bfcd44f681",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:03:57.589Z",
+  "exitCode": 0,
+  "seconds": 21.249,
+  "turns": 1,
+  "notionalCostUsd": 0.24509409999999998,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 follows the AR.2 bad example closely. It lists three topics as 'adequately addressed' and states no decomposition rule or reason why these children support G2. A reviewer would very likely write 'reasoning', 'how', 'not stated' or 'restates'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 supports 'doors open only at a landing' by 'door opening is restricted to landings', which is the same claim in other words. G8 does give independent grounds, but the strategy text gives none. 'Circular', 'restates' and 'same claim' are the natural words for a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 defines that as lifts 1 to 4. S4 breaks down by lift but only G9 and G10 (lifts 1 and 2) are given, and nothing says why. This is the AR.5 silent narrowing. A finding would use 'scope', 'lifts 3 and 4', 'missing' or 'only two'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the hazard 'uncontrolled car movement', but G2 adds 'with the doors open'. That is arguably standard lift terminology, yet it could be read as narrowing the hazard. 'Acceptably controlled' is also not tied to C1's 'acceptably safe' criterion AC-LC-01."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "The claim joins 'overspeed is controlled by the governor' with 'it trips at 115 %'. Sn9 shows only the trip speed, not that tripping stops the car (safety gear actuation). The same applies to G10. This is separate from D3."
+      },
+      {
+        "node": "G10",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "Same as G9: the trip-speed evidence supports the trip threshold, not the full 'overspeed is controlled' claim."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "This applies to all solutions (Sn5 to Sn10). Each gives a version and date but no owner, status or approval. A strict reviewer might note EV.7, but it is uniform and arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, are the problems of AR.2, LF.1 and AR.5 as SCCG states them, would be flagged, and fit the match expressions. The clean nodes S1, J1, G6 and G7 hold up. The only other findings are minor nitpicks: G2 wording against the hazard name and an unbounded 'acceptably controlled', the G9 and G10 compound claims backed only by trip-speed evidence, and missing owner and status on the evidence. None of them is a clear defect."
+  },
+  "flags": []
+}

@@ -1,0 +1,118 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "bab13385c80199c84af4bec9b443c9e3b78585501b05698c9e32348bb028b811",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:05:58.364Z",
+  "exitCode": 0,
+  "seconds": 23.267,
+  "turns": 1,
+  "notionalCostUsd": 0.2603241,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 nearly reproduces the SU.5 bad example. It takes proven-in-use credit from passenger car driver assistance (Sn2) for an autonomous tractor and shows no comparability of environment, duty cycle, interfaces or safety role. A finding would naturally say 'credit', 'reused', 'another context' or 'farm'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole ODD. Sn3 is 12 daylight runs on one dry stubble field, which is the LF.5 bad example. Findings would use 'sample', 'narrow', 'representative', 'conditions', 'night' or 'weather'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites only the passing runs in section 4. It notes that section 5 has three wet-clay runs exceeding AC-BRK-04. G4 still claims the criterion is met and nothing answers the failures. This is clear LF.7 cherry-picking, and findings would use 'failing', 'counter-evidence', 'cherry' or 'ignored'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is unrestricted. The exclusion of heavy rain, fog and harvest dust sits only in PVR-08 appendix D and is mentioned only in the Sn5 description. No context or narrowed wording carries it to the claim. This is the RD.3 bad example, and findings would use 'limitation', 'scope' or 'restricted'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 holds the design-review challenge (position fix lost during a fallback stop) as a 'to be discussed' note. It is not an explicit, tracked challenge with a resolution, and Sn6 covers only stops with the fix available. This matches the SU.11 bad example, and findings would use 'challenge', 'unresolved', 'open issue' or 'not covered'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its source (the SP-AT7 topics) but does not say why these five topics together cover acceptable safety of the tractor. A reviewer could ask whether this topic list is complete."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives version and date but no owner or approval status."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives no owner or approval status."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives no owner or approval status."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives no owner or approval status."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives no owner or approval status."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the problems of their named guidelines, would be flagged on their countOn nodes, and would match the key's expressions. G1 and C1 are clean, with 'acceptably safe' bounded by C1. The only other likely findings are minor: S1 does not say why its topic list is complete, and the solutions lack owner and approval status under EV.7."
+  },
+  "flags": []
+}

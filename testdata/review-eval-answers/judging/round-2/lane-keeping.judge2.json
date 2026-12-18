@@ -1,0 +1,121 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "444d061c9b2572ac9f99b064380d5ee072f01cd6754f64decd76f0959d9308d0",
+  "caseSha256": "fb08beff55c4af606fa73908ee0b88bf77da1b1821e8ad9c80c4d1c60bc9289a",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:30:30.268Z",
+  "exitCode": 0,
+  "seconds": 35.604,
+  "turns": 1,
+  "notionalCostUsd": 0.08321139999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 'See validation report.' is the EV.4 bad example word for word. It names no report identifier, section or table."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a live Confluence page with no fixed version, which is the EV.8 bad example. Findings will naturally say Confluence, page, mutable or version."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives a report and section but nothing about what it shows for LK-01 to LK-60. This stands out against Sn3 and Sn10, which state what the evidence shows. A reviewer may also note the missing owner, date and status (EV.7), but the EV.6 gap is the main problem."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 'Engineer working file WF-27' is the EV.2 bad example verbatim."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites PVR-08 under the vague G4 with no coverage, thresholds or limitations, which is the EV.5 bad example. A reviewer may file it on G4 as AR.6 or CL.5 ('performance' undefined, 'acceptable' unbounded). G4 is in countOn, AR.6 is in 'also', and 'criteri' would match."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 argues low risk from simulation alone with no validity shown, as in SU.7. It also argues from absence (LF.3), which is listed in 'also'."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a whole zip of logs with no run, file or section named, so it is annex dumping under EV.4. There is a slight tension with the key's note that 0.12 counts a non-document file path as precise. Still, an archive is a container rather than an artifact portion, and the EV.4 text as given still applies. A reviewer will also note the missing owner, revision and status (EV.7)."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 'Takeover test summary on the team wiki' is the EV.7 bad example."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner, revision, date and approval state are given, but no controlled repository or retrieval location is named. EV.7's good example includes the repository, so a strict reviewer might nitpick this."
+      },
+      {
+        "node": "Sn10",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn3: no stable retrieval location or repository is stated."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by the hazard 'failure to keep the lane' within ODD-LKA3. G3 narrows this to 60 test scenarios of TS-LKA3 without stating that those scenarios represent the ODD. A reviewer might question this silent narrowing of scope."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects are present, match their guidelines, and would very likely be flagged with matching wording. D7's EV.4 reading is slightly strained by the key's own note on file paths but still holds. Clean nodes Sn3 and Sn10 attract at most a minor EV.7 nitpick for the missing repository location. G3 has an arguable scope-narrowing point. No non-planted node is clearly defective."
+  },
+  "flags": []
+}

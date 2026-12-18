@@ -1,0 +1,78 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "8e2e4d1e07c58b625760fa7e9b72b3517b118c5ee17d113c007e93bfcd44f681",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:25:37.048Z",
+  "exitCode": 0,
+  "seconds": 21.285,
+  "turns": 1,
+  "notionalCostUsd": 0.05297490000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 follows the AR.2 bad example closely. It lists three topics as 'adequately addressed' and gives no decomposition rule. It does not say why door zone sensing, the brake and the safety circuit together control uncontrolled car movement. A reviewer would naturally write 'how', 'why', 'not stated' or 'reasoning'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 says 'doors open only at a landing because door opening is restricted to landings'. This restates G3 in different words and gives no independent grounds, which is exactly LF.1. A finding would very likely use 'circular', 'restates' or 'independent grounds'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 defines that as lifts 1 to 4. S4 breaks the claim down 'by lift' but has only G9 (lift 1) and G10 (lift 2). Lifts 3 and 4 are silently dropped, which is the AR.5 bad pattern. Finding words such as 'lifts 3 and 4', 'missing', 'scope' or 'incomplete' would match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the hazard from HL-LC4 as 'uncontrolled car movement'. G2 narrows it to 'uncontrolled car movement with the doors open' without saying so. This is arguably the standard UCM definition, but a careful reviewer could note the unstated narrowing."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "G9 bundles two claims: that the governor controls overspeed, and that it trips at 115 %. Sn9 supports only the trip speed, not that tripping actually stops the car, for example through safety gear engagement. This is arguable; the same applies to G10, and it is separate from D3."
+      },
+      {
+        "node": "G10",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "Same as G9: the trip-speed evidence in Sn10 supports only the 115 % part of the claim, not that overspeed is controlled."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, are the named guideline's problem, would very likely be flagged on their countOn nodes, and match the key's expressions. The clean nodes S1, J1, G6 and G7 hold up. Only minor, arguable findings remain elsewhere: G2's unstated narrowing to 'with the doors open', and G9/G10 bundling governor control with trip speed while the evidence supports only the trip speed."
+  },
+  "flags": []
+}

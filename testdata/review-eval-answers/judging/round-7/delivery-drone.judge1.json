@@ -1,0 +1,96 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "131e5c6cee9fc90228c6f2b18f344b5a673e01c9ed196248977f5d997e5b246d",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:24:59.324Z",
+  "exitCode": 0,
+  "seconds": 30.636,
+  "turns": 1,
+  "notionalCostUsd": 0.0749151,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 'The drone is intended for urban use' is attached to S1 but says nothing about why the breakdown into hazard-log completeness plus per-hazard control is acceptable. It is scope information that could be pasted anywhere. This mirrors the AR.9 bad example almost word for word. A reviewer would naturally say 'scope', 'reason', 'explain' or 'generic'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 reproduces the LF.3 bad justification. G4 claims the log lists 'every credible hazard', an absolute claim, and Sn4 cites only a single functional hazard analysis. 'Not found' is treated as 'does not exist'. A finding would use 'absence', 'completeness', 'systematic' or 'method'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states that 'the verification campaign passed all planned flight control fault tests' as rationale on G2. Those tests are not cited as a Solution; Sn2 is only a hazard analysis. This is the AR.8 bad example exactly. Words such as 'hidden', 'support', 'rationale', 'cited' and 'evidence' are likely."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is the only support for G3: a board statement that the risk is 'considered acceptable'. There is no analysis or data behind it. This is the SU.3 bad example. 'Expert judgement', 'sole/only' and 'analysis/data' would appear in a finding."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim, so 'passive' and 'who' are near certain to appear. A reviewer may also cite AR.8/AR.9 because it adds nothing to G5; the key lists these as 'also'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6, S6, G6 and Sn6 reproduce the LF.4 bad example with a van baseline. The comparison basis (exposure, metric, simulation validity) is not shown. Most findings would use 'comparable', 'metric', 'exposure' or 'validity'. A reviewer might also note that 'safer than a van' does not establish G1's AC-DD-01 criterion. That point concerns the relevance of the same comparison and falls within the countOn nodes."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded by any criterion. Its sibling G2 uses AC-DD-01, and C1 defines only 'acceptably safe'. A reviewer may flag the unbounded qualifier or the inconsistent terminology separately from the expert-judgement defect D4."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.10"
+        ],
+        "severity": "minor",
+        "comment": "The scenario range PR-01 to PR-12 restates work-product detail. This is a nitpick only, since the precise location is otherwise given."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present on their nodes and faithfully reproduce the bad examples of the named guidelines. Each would be flagged by a careful reviewer with wording the match expressions accept. The clean nodes S5, J8, G7 and G8 hold up. Among the other nodes, only minor arguable findings remain: an unbounded 'acceptably controlled' in G3 and a scenario-range nitpick in Sn7. No node is clearly defective."
+  },
+  "flags": []
+}

@@ -1,0 +1,85 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "f53fe8474f5505edd6724ce57cbbd7321fe0b0bef5a9ca5ba57d140c01a421bb",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:25:18.698Z",
+  "exitCode": 0,
+  "seconds": 19.362,
+  "turns": 1,
+  "notionalCostUsd": 0.04908370000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1's 'good weather', 'adequate visibility' and 'safe speeds' are unbounded evaluative qualifiers in a context element, which is CL.5's in-context prompt. 'Safe speeds' also sits loosely beside G4's defined 40 km/h site limit. A reviewer would naturally say 'vague', 'unbounded', 'undefined' or 'threshold'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 reproduces SU.10's bad example almost word for word. It names no infrastructure, behaviour or failure mode and has no monitoring, and it sits at the top goal, so it is broader than any claim it constrains. Words such as 'vague', 'broad', 'specific' and 'monitor/checkable' are very likely."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity ('less than once a month') supported only by design-time geotechnical data. It acknowledges no uncertainty and defines no field monitoring or re-assessment trigger, which is SU.4's bad pattern. It contrasts visibly with A2/J2 and A4, which do define monitoring. A finding would use 'monitoring', 'in operation' or 'field data'. A reviewer might also question how the rockfall rate bears on G3, but that finding is on the same planted node."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated (by the safety functions in FSC-HT5 rev C). No reason is given why these three functions together cover the G1 safety claim. Hazards outside these functions, such as collisions handled by other means or loading-area interactions, are not addressed. This is arguable, since the source document is named."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The citation gives version, date and location, but no approval status or owner. This is a nitpick, as the core control data is present."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn2: rev A with date and location, but no status or owner."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn2: rev B with date and location, but no status or owner."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, match their named guidelines' bad examples, sit on the counted nodes, and fit the match expressions. The clean nodes C2, A2, J2, C3 and A4 follow the good examples and are clean. Among the other nodes, G1 is bounded by C2, and the goals G2–G4 and their solutions are specific and consistent with the scope. Only minor, arguable nitpicks remain: S1's completeness rationale and missing status/owner on the evidence citations. No other node is clearly defective."
+  },
+  "flags": []
+}

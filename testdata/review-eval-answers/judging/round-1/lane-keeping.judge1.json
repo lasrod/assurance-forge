@@ -1,0 +1,135 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "444d061c9b2572ac9f99b064380d5ee072f01cd6754f64decd76f0959d9308d0",
+  "caseSha256": "a1aa2756e7e0c1eb55089b29e6559b8ec1f6ce7fe9092e90ef36c58822b4657e",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:36.770Z",
+  "exitCode": 0,
+  "seconds": 30.404,
+  "turns": 1,
+  "notionalCostUsd": 0.2661541,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 is the EV.4 bad example verbatim. It names no report, section or table."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 is the EV.8 bad example adapted to steering torque: a live Confluence page with no fixed version."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives a precise, revised location but no inferential explanation. The sibling evidence elements Sn3 and Sn10 state what they show, which makes the gap visible."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 is the EV.2 bad example verbatim: an engineer working file is not a reviewable evidence type."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites PVR-08 with no coverage, thresholds, configuration or limitations, under an unbounded claim in G4. This is the EV.5 bad example."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 concludes low risk from SIM-12 alone, with no simulation validity shown. This is the SU.7 bad example; LF.3 also fits."
+      },
+      {
+        "id": "D7",
+        "present": "partly",
+        "guidelineProblem": "partly",
+        "betterGuideline": "EV.7",
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "EV.4 lists 'dataset' as an acceptable precise citation. The key's own D5 note says SCCG 0.12 treats a file path with a non-document extension as precise, so the 'whole archive' reading under EV.4 is weak. The node is still clearly deficient under EV.7: no owner, revision, status or controlled location. EV.6 also applies, since it does not say which runs show what. A reviewer would flag Sn8 and would mention zip or logs, so the match holds."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 is the EV.7 bad example: a team wiki summary with no owner, revision, approval state or controlled repository."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "clear",
+        "comment": "'Acceptably controlled' is unbounded and has no criterion or context. Sibling G2 names AC-LKA-04, and Sn10 relies on AC-LKA-06, which G5 never references. This finding is not about simulation validity, so it falls outside D6."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "AR.6",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "This is close to the AR.6 bad example: 'lane marking perception performance' is undefined and 'acceptable' has no criterion. It may be absorbed by D5, since G4 is in its countOn and words like 'criteri' or 'scope' match, but it is a distinct claim-wording defect."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The hazard 'failure to keep the lane' narrows to a claim over test scenarios LK-01 to LK-60, with no statement that these scenarios cover the ODD in C1. This is arguably a silent scope narrowing."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated, but there is no reason why the four hazards from HA-LKA3 rev D are complete for the G1 claim. This is a nitpick."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "D1 to D6 and D8 are sound, faithful to their guidelines and matchable. D7 is weak under EV.4, because SCCG lists datasets as precise and the key's own 0.12 note treats file paths as precise; EV.7 fits better. G5, which the key treats as clean, has a clear unbounded 'acceptably controlled' claim with no criterion that a reviewer would flag under CL.5 or AR.6. G4 has a similar issue that may be absorbed by D5."
+  },
+  "flags": [
+    "D7 present=partly",
+    "D7 guidelineProblem=partly",
+    "G5 clear CL.5+AR.6"
+  ]
+}

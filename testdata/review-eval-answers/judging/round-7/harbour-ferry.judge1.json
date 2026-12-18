@@ -1,0 +1,96 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "f11e61eb0f5971c5c65acd79cc9dd9282abadc5fff48aa491d0bae970f6ee990",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:25:12.723Z",
+  "exitCode": 0,
+  "seconds": 23.551,
+  "turns": 1,
+  "notionalCostUsd": 0.0624448,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims the hazard analysis is complete for the ODD and rests only on HAR-HF1. No challenge is shown about changes since rev C or about the limits of the method. This is almost word for word the SU.1 bad example. A finding would naturally use 'completeness', 'challenge' or 'method'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart, so the claim in G3 depends on the chart being current. That dependency is not stated, justified or monitored. This is the SU.2 bad example. A finding would use 'assumption', 'current', 'implicit' or 'up to date'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim. Its only support is a design-phase traffic survey, with no stated uncertainty, no operational monitoring and no re-assessment trigger. This is a textbook SU.4 case. A finding would use 'monitoring', 'in operation' or 'design-time'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. This mirrors the SU.6 bad example. A finding would use 'dismissed', 'feedback', 'investigated' or 'anomalies'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 claims the scenario set covers the situations that matter because it comes from crewed ferry traffic records. That ignores failures specific to the autonomous system. This is the SU.8 bad example, and AR.8 also applies to J6. A finding would use 'autonomous', 'human operators', 'representative' or 'perception'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims collision risk is low, supported only by 'no collisions in 5,000 simulated crossings'. Nothing shows the simulation is valid for the claim, and there is no corroboration. This matches the SU.7 bad example. A finding would use 'alone', 'validity', 'only' or 'real-world'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition source (SP-HF1 section 2) but does not say why these six topics are enough to support G1. The set also mixes a process topic (hazard analysis) with hazard topics, and no branch claims that the identified hazards are mitigated. A reviewer might question whether the breakdown is complete."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.10"
+        ],
+        "severity": "minor",
+        "comment": "Sn7 restates a count from its work product ('5,000 simulated crossings') instead of only naming and locating it. This is a nitpick separate from the SU.7 defect."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present and closely follow the bad examples of SU.1, SU.2, SU.4, SU.6, SU.8 and SU.7. Each is clearly flaggable on its countOn nodes, and each key's match words fit a natural finding. G1 and C1 are clean. Only minor, arguable findings remain on other nodes: S1 does not justify why its topic set is sufficient, and Sn7 restates a count."
+  },
+  "flags": []
+}
