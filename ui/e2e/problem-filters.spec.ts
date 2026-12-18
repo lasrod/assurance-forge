@@ -208,11 +208,19 @@ test('the source filters kept before are dropped once, the severities kept, noth
   expect(stored).toEqual([null, JSON.stringify({ severities: ['info'], kinds: [] })]);
 });
 
-test('the filters stay in view while a long list scrolls', async ({ page }) => {
+test('the filters, and the line that names what they hide, stay in view while a long list scrolls', async ({ page }) => {
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi');
+  await row(page, 'SACM-MULT-001').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
   await rows(page).last().scrollIntoViewIfNeeded();
   await expect(rows(page).last()).toBeInViewport();
   await expect(filters(page)).toBeInViewport();
+  await expect(hiddenKinds(page)).toBeInViewport();
+  // Its menu opens to the line's end, inside the panel, not over the next one.
+  await hiddenKinds(page).click();
+  const menu = (await page.getByRole('menu', { name: 'Hidden kinds' }).boundingBox())!;
+  const panel = (await line(page).boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
 });
 
 test('with Claims and evidence on, no source of its own is offered: its register raises no problem (PF7, #1329)', async ({ page }) => {
