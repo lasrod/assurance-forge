@@ -186,8 +186,9 @@ test('the chosen row’s ⋯ holds the same menu, after the list in the Tab orde
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(15);
   await expect(row(page, 'has no location')).toHaveCount(0);
-  // The ⋯ went with its row: the focus is in the list, never on the page.
-  await expect(list(page).getByRole('option').and(page.locator('[tabindex="0"]'))).toBeFocused();
+  // The ⋯ went with its row: the focus is on the row that took its place, not chosen, never on the page.
+  await expect(row(page, 'The resource “Old report” is cited by nothing')).toBeFocused();
+  await expect(list(page).getByRole('option', { selected: true })).toHaveCount(0);
 });
 
 test('the source filters kept before are dropped once, the severities kept, nothing said (PF4)', async ({ page }) => {
