@@ -5,7 +5,7 @@
 
 import type {
   AcpMark, Cross, Diagram, DiagramEdge, DiagramNode, LinkMark, Point, Rect, TermMark } from '../core/Core';
-import { clearOfText, outsetPolygon } from './outset';
+import { clearOfText, insideClearance, outsetPolygon } from './outset';
 
 export { outsetPolygon };
 
@@ -1813,14 +1813,22 @@ function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: 
  * Whether a node has room on screen at `scale` and `dpr` for the line inside
  * its outline: more than `DOUBLED_LEAST` px each way, its text drawn as laid
  * out (not far, where its identifier is drawn across its middle), and the
- * line clear of that text (`clearOfText`), by the device rows it takes.
+ * line clear of that text and of what else is inside the node
+ * (`insideClearance`, `clearOfText`), by the device rows it takes.
  */
 function roomForDoubled(node: DiagramNode, scale: number, dpr: number): boolean {
   const { width, height } = node.shape.rect;
   if (width * scale <= DOUBLED_LEAST || height * scale <= DOUBLED_LEAST || isFar(node, scale)) return false;
   // From the outline's middle to the line's inner side, in CSS px.
   const inner = (strokeRows(NODE_OUTLINE.plain, dpr) / 2 + strokeRows(DOUBLED.gap, dpr) + strokeRows(DOUBLED.line, dpr)) / dpr;
-  return clearOfText(inner, scale);
+  const shape = node.shape.type;
+  const clearance = insideClearance({
+    rounded: shape === 'roundedRectangle' || shape === 'roundedTop',
+    away: node.away !== null,
+    public: (shape === 'rectangle' || shape === 'neutral' || shape === 'roundedRectangle' || shape === 'roundedTop') && node.decorators.some((decorator) => decorator.type === 'public'),
+    connector: node.decorators.some((decorator) => decorator.type === 'connector'),
+  });
+  return clearOfText(inner, scale, clearance);
 }
 
 /**

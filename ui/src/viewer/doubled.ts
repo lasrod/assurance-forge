@@ -10,7 +10,7 @@
 // screen. The drawing's own outline is 1 unit wide, so wider than 1px above
 // 100%: the line inside keeps 1px of ground from its inner edge.
 
-import { clearOfText, outsetPolygon } from '../canvas/outset';
+import { clearOfText, insideClearance, LAYOUT, outsetPolygon, type Inside } from '../canvas/outset';
 
 /**
  * An SVG element to draw: its tag and attributes; whether it is a choice's
@@ -82,12 +82,17 @@ function cutBefore(points: readonly { x: number; y: number }[], limit: number): 
 /**
  * Whether a shape `width` by `height` units has room at `scale` for the line
  * inside its outline: more than `LEAST` px each way, and the line clear of
- * the node's text (`clearOfText`, the canvas's rule): from the outline's
- * middle, half the drawn outline, 1px of ground and the 1px line.
+ * what is inside the node, `clearance` units in (`clearOfText`, the canvas's
+ * rule): from the outline's middle, half the drawn outline, 1px of ground
+ * and the 1px line.
  */
-function roomy(width: number, height: number, scale: number): boolean {
-  return width * scale > LEAST && height * scale > LEAST && clearOfText(Math.max(1, scale) / 2 + 1 + 1, scale);
+function roomy(width: number, height: number, scale: number, clearance: number): boolean {
+  return width * scale > LEAST && height * scale > LEAST && clearOfText(Math.max(1, scale) / 2 + 1 + 1, scale, clearance);
 }
+
+/** What a node holds inside its outline, as the drawing shows it; its shape says whether its corners are rounded. */
+export type Holds = Omit<Inside, 'rounded'>;
+const NOTHING: Holds = { away: false, public: false, connector: false };
 
 /**
  * The box the focus ring is drawn about, its middle, in units of the drawing
@@ -121,10 +126,16 @@ export function focusBox(box: readonly [number, number, number, number], marks: 
  * the outline alone, 2px, where the shape is too small on screen to hold a
  * line inside, or is not one af-layout draws. A choice's label beside it
  * starting at `label` (its x) is kept clear: the ring is open there, cut
- * `RING.gap` short of it, as the canvas cuts it (#1353).
+ * `RING.gap` short of it, as the canvas cuts it (#1353). `holds` says what
+ * the node holds inside its outline besides its text (`insideClearance`).
  */
-export function selectionMarks(tag: string, attribute: (name: string) => string | null, classes: string, scale: number, label: number | null = null): Mark[] {
+export function selectionMarks(tag: string, attribute: (name: string) => string | null, classes: string, scale: number, label: number | null = null, holds: Holds = NOTHING): Mark[] {
   if (tag !== 'rect' && tag !== 'ellipse' && tag !== 'polygon' && tag !== 'path') return [];
+  // A Context's rounded rectangle, or an away Context's rounded top (two arcs).
+  const rounded = (tag === 'rect' && attribute('rx') !== null && Number(attribute('rx')) > 0) || (tag === 'path' && ((attribute('d') ?? '').match(/A/gi) ?? []).length === 2);
+  // The public decorator is inside a Goal's, a neutral node's and a Context's outline; outside any other.
+  const holdsPublic = holds.public && (tag === 'rect' || rounded);
+  const clearance = tag === 'polygon' && classes.split(/\s+/).includes('af-choice') ? LAYOUT.PADDING : insideClearance({ ...holds, public: holdsPublic, rounded });
   const read = (name: string) => Number(attribute(name) ?? 'NaN');
   const names = tag === 'rect' ? ['x', 'y', 'width', 'height', 'rx', 'ry'] : tag === 'ellipse' ? ['cx', 'cy', 'rx', 'ry'] : tag === 'polygon' ? ['points'] : ['d'];
   const outline: Mark = { tag, attributes: {} };
@@ -147,7 +158,7 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
     }
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);
-    if (!roomy(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), scale)) return [{ ...outline, heavy: true }];
+    if (!roomy(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), scale, clearance)) return [{ ...outline, heavy: true }];
     return [outline, { tag: 'polygon', attributes: { points: written(outsetPolygon(points, -d)) } }];
   }
   if (tag === 'rect') {
@@ -158,7 +169,7 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
     const neutral = kinds.includes('af-neutral');
     if (![x, y, width, height].every(Number.isFinite)) return [];
     // Too small on screen for a line inside: the outline 2px, dashed for a neutral node, as the viewer has no selected fill.
-    if (!roomy(width, height, scale)) return [{ ...outline, heavy: true, ...(neutral ? { dashed: true as const } : {}) }];
+    if (!roomy(width, height, scale, clearance)) return [{ ...outline, heavy: true, ...(neutral ? { dashed: true as const } : {}) }];
     const inner: Mark = { tag: 'rect', attributes: { x: number(x + d), y: number(y + d), width: number(width - 2 * d), height: number(height - 2 * d) } };
     const radius = read('rx');
     if (Number.isFinite(radius)) {
@@ -171,10 +182,10 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
   if (tag === 'ellipse') {
     const [cx, cy, rx, ry] = ['cx', 'cy', 'rx', 'ry'].map(read);
     if (![cx, cy, rx, ry].every(Number.isFinite)) return [];
-    if (!roomy(2 * rx, 2 * ry, scale)) return [{ ...outline, heavy: true }];
+    if (!roomy(2 * rx, 2 * ry, scale, clearance)) return [{ ...outline, heavy: true }];
     return [outline, { tag: 'ellipse', attributes: { cx: number(cx), cy: number(cy), rx: number(rx - d), ry: number(ry - d) } }];
   }
-  const inner = insidePath(attribute('d') ?? '', d, scale);
+  const inner = insidePath(attribute('d') ?? '', d, scale, clearance);
   return inner ? [outline, { tag: 'path', attributes: { d: inner } }] : [{ ...outline, heavy: true }];
 }
 
@@ -184,13 +195,13 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
  * assumption, justification or solution), each its sides and radii `inset`
  * in; null for another path, or one too small on screen.
  */
-function insidePath(d: string, inset: number, scale: number): string | null {
+function insidePath(d: string, inset: number, scale: number, clearance: number): string | null {
   const values = (d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) ?? []).map(Number);
   const arcs = (d.match(/A/gi) ?? []).length;
   if (arcs === 2 && values.length === 22) {
     // M x,y+r A r,r 0 0 1 x+r,y L R-r,y A r,r 0 0 1 R,y+r L R,B L x,B Z
     const [x, radius, y, right, bottom] = [values[0], values[2], values[8], values[16], values[19]];
-    if (!roomy(right - x, bottom - y, scale)) return null;
+    if (!roomy(right - x, bottom - y, scale, clearance)) return null;
     const [l, t, r, b] = [x + inset, y + inset, right - inset, bottom - inset];
     const k = Math.max(0, radius - inset);
     return `M${number(l)},${number(t + k)}A${number(k)},${number(k)} 0 0 1 ${number(l + k)},${number(t)}L${number(r - k)},${number(t)}A${number(k)},${number(k)} 0 0 1 ${number(r)},${number(t + k)}L${number(r)},${number(b)}L${number(l)},${number(b)}Z`;
@@ -198,7 +209,7 @@ function insidePath(d: string, inset: number, scale: number): string | null {
   if (arcs === 1 && values.length === 13) {
     // M x,y+h A w/2,h 0 0 1 R,y+h L R,B L x,B Z: the semi-ellipse about the same centre.
     const [x, middle, height, right, bottom] = [values[0], values[1], values[3], values[7], values[10]];
-    if (!roomy(right - x, bottom - (middle - height), scale)) return null;
+    if (!roomy(right - x, bottom - (middle - height), scale, clearance)) return null;
     const [l, r, b] = [x + inset, right - inset, bottom - inset];
     const h = Math.max(0, height - inset);
     return `M${number(l)},${number(middle)}A${number((r - l) / 2)},${number(h)} 0 0 1 ${number(r)},${number(middle)}L${number(r)},${number(b)}L${number(l)},${number(b)}Z`;

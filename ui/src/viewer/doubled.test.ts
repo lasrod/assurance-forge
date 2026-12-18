@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEXT_PADDING } from '../canvas/outset';
+import { LAYOUT } from '../canvas/outset';
 import { focusBox, inset, selectionMarks } from './doubled';
 
 const attributes = (values: Record<string, string>) => (name: string) => values[name] ?? null;
@@ -58,9 +58,36 @@ describe("the interactive page's selection (#1391)", () => {
     expect(((100 - top[1]) * 36) / side).toBeCloseTo(3.5, 2);
   });
 
-  it("takes its padding from af-layout's, so the two do not drift apart", () => {
-    const layout = readFileSync(resolve(__dirname, '../../../crates/af-layout/src/layout.rs'), 'utf-8');
-    expect(Number(/pub\(crate\) const PADDING: f32 = ([\d.]+);/.exec(layout)?.[1])).toBe(TEXT_PADDING);
+  it("takes what af-layout keeps inside a node from af-layout's own constants, so the two do not drift apart", () => {
+    const crate = (file: string) => readFileSync(resolve(__dirname, '../../../crates/af-layout/src', file), 'utf-8');
+    const constant = (source: string, name: string) => Number(new RegExp(`^(?:pub\\(crate\\) )?const ${name}: f32 = ([\\d.]+);`, 'm').exec(source)?.[1]);
+    const layout = crate('layout.rs');
+    for (const name of ['PADDING', 'CONTEXT_RADIUS', 'COMPARTMENT_PAD', 'PUBLIC_INSET', 'SYMBOL_WIDTH', 'SYMBOL_HEIGHT', 'TAB_WIDTH', 'TAB_HEIGHT'] as const) {
+      expect(constant(layout, name), name).toBe(LAYOUT[name]);
+    }
+    expect(constant(crate('architecture.rs'), 'BAND_PAD')).toBe(LAYOUT.BAND_PAD);
+  });
+
+  it("keeps the line inside clear of an away element's compartment and a public goal's decorator, as the canvas does", () => {
+    const rect = attributes({ x: '10', y: '20', width: '120', height: '60' });
+    const away = { away: true, public: false, connector: false };
+    // 3.5px within COMPARTMENT_PAD's 4 units: from 87.5%.
+    expect(selectionMarks('rect', rect, 'af-shape', 0.875, null, away)).toHaveLength(2);
+    expect(selectionMarks('rect', rect, 'af-shape', 0.87, null, away)[0].heavy).toBe(true);
+    const exposed = { away: false, public: true, connector: false };
+    // 3.5px within PUBLIC_INSET's 6 units: from 58.3%.
+    expect(selectionMarks('rect', rect, 'af-shape', 0.584, null, exposed)).toHaveLength(2);
+    expect(selectionMarks('rect', rect, 'af-shape', 0.58, null, exposed)[0].heavy).toBe(true);
+    // A public Context's rounded corner comes within 3.43 units of the decorator: from 102%.
+    const round = attributes({ x: '10', y: '20', width: '120', height: '60', rx: '24', ry: '24' });
+    expect(selectionMarks('rect', round, 'af-shape', 1.03, null, exposed)).toHaveLength(2);
+    expect(selectionMarks('rect', round, 'af-shape', 1, null, exposed)[0].heavy).toBe(true);
+    // The decorator is outside a parallelogram's outline: its text's padding alone.
+    expect(selectionMarks('polygon', attributes({ points: '30,20 130,20 110,80 10,80' }), 'af-shape', 0.58, null, exposed)).toHaveLength(2);
+    // An away Context's rounded top: the compartment.
+    const top = attributes({ d: 'M10,44A24,24 0 0 1 34,20L106,20A24,24 0 0 1 130,44L130,80L10,80Z' });
+    expect(selectionMarks('path', top, 'af-shape', 0.875, null, away)).toHaveLength(2);
+    expect(selectionMarks('path', top, 'af-shape', 0.87, null, away)[0].heavy).toBe(true);
   });
 
   it("keeps the line inside clear of the text: none once af-layout's 10 units of padding are thinner than the line and 1px", () => {

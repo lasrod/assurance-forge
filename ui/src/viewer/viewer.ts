@@ -666,7 +666,10 @@ function mountView(
     if (!shape) return [];
     // A choice's label beside its diamond, "1 of 3", which its ring stays clear of (#1353).
     const label = shape.classList.contains('af-choice') ? Number(elements[index]?.querySelector('text.af-meta')?.getAttribute('x') ?? 'NaN') : NaN;
-    return selectionMarks(shape.tagName.toLowerCase(), (name) => shape.getAttribute(name), shape.getAttribute('class') ?? '', view.scale, Number.isFinite(label) ? label : null);
+    // What the node holds inside its outline besides its text, which the line inside keeps clear of.
+    const element = elements[index];
+    const holds = { away: nodes[index].away !== undefined, public: element?.querySelector('.af-public') != null, connector: element?.querySelector('.af-connector') != null };
+    return selectionMarks(shape.tagName.toLowerCase(), (name) => shape.getAttribute(name), shape.getAttribute('class') ?? '', view.scale, Number.isFinite(label) ? label : null, holds);
   };
   /** The selection's marks on the node at `index`, into `into`. */
   const markNode = (into: SVGGElement, index: number) => {

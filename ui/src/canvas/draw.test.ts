@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode, Point, Rect } from '../core/Core';
+import { insideClearance } from './outset';
 import {
   boundsOf,
   hitLink,
@@ -1442,6 +1443,51 @@ describe('lines on device pixels', () => {
     // At 1.5 the lines and the ground are 2 device rows each: 5 device px, 3.33px, so 4.33px of padding.
     expect(widths(large, 0.434, 1.5)).toEqual([1.333, 1.333]);
     expect(widths(large, 0.43, 1.5).slice(0, 1)).toEqual([2.667]);
+  });
+
+  it("keeps the line inside clear of an away element's compartment and of a public goal's decorator, nearer the outline than the text (#1391)", () => {
+    const rect = { x: 10, y: 20, width: 120, height: 60 };
+    const large = node('G1', 0).text.map((line) => ({ ...line, size: 40 }));
+    const widths = (shown: Partial<DiagramNode>, scale: number) => {
+      const drawn = recorder();
+      const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), shape: { type: 'rectangle', rect }, bounds: rect, text: large, ...shown }] };
+      draw(drawn.context, placed, { scale, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, { selected: 'G1', hovered: null });
+      return drawn.widths.slice(0, 2).map((width) => Math.round(width * scale * 1000) / 1000);
+    };
+    // The compartment keeps COMPARTMENT_PAD (4 units) above its label and symbol: 3.5px in 4 units, from 87.5%.
+    const away: Partial<DiagramNode> = {
+      away: {
+        divider: 56,
+        tab: { x: 20, y: 61, width: 6, height: 3 },
+        symbol: { x: 20, y: 64, width: 14, height: 8 },
+        label: [{ text: 'Braking', role: 'module', x: 39, baseline: 72, width: 50, size: 12, weight: 400 }],
+        cites: 'BG1',
+        package: 'pkg_braking',
+        file: null,
+      },
+    };
+    expect(widths(away, 0.875)).toEqual([1, 1]);
+    expect(widths(away, 0.87).slice(0, 1)).toEqual([2]);
+    // The public decorator sits PUBLIC_INSET (6 units) in from the top right: 3.5px in 6 units, from 58.3%.
+    const exposed: Partial<DiagramNode> = {
+      decorators: [{ type: 'public', tab: { x: 110, y: 26, width: 6, height: 3 }, symbol: { x: 110, y: 29, width: 14, height: 8 } }],
+    };
+    expect(widths(exposed, 0.584)).toEqual([1, 1]);
+    expect(widths(exposed, 0.58).slice(0, 1)).toEqual([2]);
+    // Without either, the same goal is doubled at both: its text keeps PADDING (10 units).
+    expect(widths({}, 0.58)).toEqual([1, 1]);
+  });
+
+  it("measures what each shape and decoration keeps between its outline and what is inside, from af-layout's constants", () => {
+    const none = { rounded: false, away: false, public: false, connector: false };
+    expect(insideClearance(none)).toBe(10);
+    // A Context's text, narrowed by half its radius, nears the rounded corner: 24 - hypot(2, 14).
+    expect(insideClearance({ ...none, rounded: true })).toBeCloseTo(9.86, 2);
+    expect(insideClearance({ ...none, away: true })).toBe(4);
+    expect(insideClearance({ ...none, public: true })).toBe(6);
+    // In a Context's corner the decorator's top right comes within 3.43 of the arc.
+    expect(insideClearance({ ...none, rounded: true, public: true })).toBeCloseTo(3.43, 2);
+    expect(insideClearance({ ...none, connector: true })).toBe(4);
   });
 
   it('doubles a selected outline as DATUM does: two lines of a 1px line\'s rows, as many between, inside the same outline, on whole pixels (#1391)', () => {

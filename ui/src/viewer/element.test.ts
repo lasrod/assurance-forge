@@ -457,3 +457,42 @@ describe("the focus ring and a selected choice's ring (#1391)", () => {
     host.remove();
   });
 });
+
+describe("the line inside a selected node's outline, kept clear of what it holds (#1391)", () => {
+  it("gives way to the heavy outline where an away element's compartment or a public Context's decorator comes near it", () => {
+    const data = diagram();
+    const nodesGroup = data.drawing.children[2] as TreeElement;
+    // G1 away; G2 a public Context, its decorator in the rounded corner.
+    data.nodes[0] = { ...data.nodes[0], away: { module: 'M' } };
+    const context = nodesGroup.children[2] as TreeElement;
+    context.children = [
+      { name: 'rect', attributes: { class: 'af-shape', x: '10', y: '200', width: '100', height: '50', rx: '24', ry: '24' }, children: [] },
+      { name: 'g', attributes: { class: 'af-public' }, children: [] },
+    ];
+    const away = nodesGroup.children[0] as TreeElement;
+    away.children = [{ name: 'rect', attributes: { class: 'af-shape', x: '10', y: '10', width: '100', height: '50' }, children: [] }];
+    // A stage of the drawing's own size: fitted at 89%, inside its margin.
+    const own = ['clientWidth', 'clientHeight'].map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
+    const sized = (name: string, value: number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value });
+    sized('clientWidth', 400);
+    sized('clientHeight', 300);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const viewer = mount(host, data, pageFor(document), { elementId: null, prefix: 'af-diagram-8-', headings: false, wheelMoves: false });
+    const marks = () => ({ lines: host.querySelectorAll('.afv-selection').length, heavy: host.querySelectorAll('.afv-selection-heavy').length });
+    expect(host.querySelector('.afv-zoom-level')?.textContent).toBe('Zoom 89%');
+    // The public Context's corner keeps 3.43 units, 3.05px at 89%, short of the 3.5px the line and its ground take.
+    viewer.update({ selected: 'G2' });
+    expect(marks()).toEqual({ lines: 1, heavy: 1 });
+    // The away goal's compartment keeps 4 units: 3.56px at 89%, room for the line inside; 2.85px at 71%, none.
+    viewer.update({ selected: 'G1' });
+    expect(marks()).toEqual({ lines: 2, heavy: 0 });
+    (host.querySelector('.afv-zoom-out') as HTMLButtonElement).click();
+    expect(marks()).toEqual({ lines: 1, heavy: 1 });
+    host.remove();
+    for (const [name, descriptor] of own) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    }
+  });
+});
