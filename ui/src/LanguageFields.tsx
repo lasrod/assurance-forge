@@ -656,7 +656,9 @@ export function NameInLanguages({
     // nothing, lets its draft and its mark go, but the name kept is still
     // its draft and its error (`kept`), which say nothing as they are given.
     // Enter sends it again, which can now be taken: DATUM's field commits on
-    // Enter with the focus in it, and as it is left without (#1300).
+    // Enter with the focus in it, and as it is left without (#1300), except
+    // a draft it was itself answered with a refusal for and that has not
+    // changed since (lasrod/datum-ui#255).
     const refused = keptNow.current;
     const focused = fieldRef.current?.contains(document.activeElement) ?? false;
     if (refused && sameName(refused.next, next) && !focused) return;

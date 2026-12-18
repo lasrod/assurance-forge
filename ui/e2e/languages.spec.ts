@@ -266,13 +266,14 @@ test('a name with its language refused and kept stays marked when the panel is d
   await expect.poll(() => revision(page)).toBe(1);
 });
 
-test('Enter sends a name with its language refused and kept again, and it can then be taken (#1300)', async ({ page }) => {
+test('Enter on a name with its language refused and kept sends nothing again; changed, it is sent and can be taken (#1300, lasrod/datum-ui#255)', async ({ page }) => {
   // The first name sent goes to an element the core has not, which it refuses; the next goes as asked.
   await page.addInitScript(() => {
     let first = true;
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
       const message = args[0] as { method?: string; args?: unknown[] } | null;
+      if (message?.method === 'setText' && message.args?.[1] === 'name') (window as { nameSends?: number }).nameSends = ((window as { nameSends?: number }).nameSends ?? 0) + 1;
       if (message?.method !== 'setText' || message.args?.[1] !== 'name' || !first) return Reflect.apply(send, this, args);
       first = false;
       return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args.slice(1)] }, ...args.slice(1)]);
@@ -285,10 +286,59 @@ test('Enter sends a name with its language refused and kept again, and it can th
   await name.press('Enter');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveValue('Braking is safe');
+  // Enter again on the same draft is no new decision: DATUM's field sends
+  // a refused draft only once it has changed (lasrod/datum-ui#255).
+  const nameSends = () => page.evaluate(() => (window as { nameSends?: number }).nameSends ?? 0);
+  expect(await nameSends()).toBe(1);
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await page.waitForTimeout(300);
+  expect(await nameSends()).toBe(1);
+  expect(await revision(page)).toBe(1);
+  await name.fill('Braking is always safe');
   await name.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).toHaveValue('Braking is always safe');
   await expect(name).not.toHaveAttribute('aria-invalid');
+});
+
+/** Refuses the name sent `at`th (counted from 1) by sending it to an element the core has not. */
+async function refuseNameSent(page: Page, at: number) {
+  await page.addInitScript((refused) => {
+    let count = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0] as { method?: string; args?: unknown[] } | null;
+      if (message?.method !== 'setText' || message.args?.[1] !== 'name') return Reflect.apply(send, this, args);
+      count += 1;
+      (window as { nameSends?: number }).nameSends = count;
+      if (count !== refused) return Reflect.apply(send, this, args);
+      return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args.slice(1)] }, ...args.slice(1)]);
+    } as typeof send;
+  }, at);
+}
+
+/** How many names were sent, counted by `refuseNameSent`: a statement is sent by the same call. */
+const namesCounted = (page: Page) => page.evaluate(() => (window as { nameSends?: number }).nameSends ?? 0);
+
+test('a name with its language refused and kept is never applied as its panel goes, after the case has changed (#1300)', async ({ page }) => {
+  await refuseNameSent(page, 1);
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  // The case changes, then another node is chosen: the name kept goes with its panel, not applied.
+  await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await select(page, 'G2');
+  await page.waitForTimeout(300);
+  expect(await namesCounted(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
+  await select(page, 'G1');
+  expect(await namesCounted(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
 });
 
 test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
