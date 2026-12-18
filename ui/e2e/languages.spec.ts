@@ -360,6 +360,82 @@ test('Enter on a name with its language refused and kept, in a panel drawn anew,
   expect(await revision(page)).toBe(1);
 });
 
+/** Refuses the name sent `at`th (counted from 1) by sending it to an element the core has not. */
+async function refuseNameSent(page: Page, at: number) {
+  await page.addInitScript((refused) => {
+    let count = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0] as { method?: string; args?: unknown[] } | null;
+      if (message?.method !== 'setText' || message.args?.[1] !== 'name') return Reflect.apply(send, this, args);
+      count += 1;
+      (window as { nameSends?: number }).nameSends = count;
+      if (count !== refused) return Reflect.apply(send, this, args);
+      return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args.slice(1)] }, ...args.slice(1)]);
+    } as typeof send;
+  }, at);
+}
+
+/** How many names were sent, counted by `refuseNameSent`: a statement is sent by the same call. */
+const namesCounted = (page: Page) => page.evaluate(() => (window as { nameSends?: number }).nameSends ?? 0);
+
+async function fromEditMenu(page: Page, item: 'Undo' | 'Redo') {
+  await page.getByRole('menubar', { name: 'Menu' }).getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test('a name with its language refused and kept is asked again once the case has changed, and can be taken (#1300)', async ({ page }) => {
+  await refuseNameSent(page, 1);
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  expect(await namesCounted(page)).toBe(1);
+  // The case changes elsewhere: the refusal was about the case as it stood.
+  await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await name.focus();
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await namesCounted(page)).toBe(2);
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+});
+
+test('a name with its language refused and kept is no longer marked once it is the name stored (#1300)', async ({ page }) => {
+  await refuseNameSent(page, 2);
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  const before = await name.inputValue();
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await fromEditMenu(page, 'Undo');
+  await expect(name).toHaveValue(before);
+  const undone = await revision(page);
+  // The same name again, refused this time, and kept.
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  expect(await namesCounted(page)).toBe(2);
+  // Redo makes it the name stored: nothing is refused any more.
+  await fromEditMenu(page, 'Redo');
+  await expect.poll(() => revision(page)).not.toBe(undone);
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await name.focus();
+  await name.press('Enter');
+  await name.press('Tab');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect(name).not.toHaveAccessibleDescription(/Error/);
+  expect(await namesCounted(page)).toBe(2);
+});
+
 test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
   // The answer comes after the typing.
   await page.setViewportSize({ width: 1280, height: 900 });

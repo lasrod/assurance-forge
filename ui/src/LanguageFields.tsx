@@ -536,6 +536,8 @@ interface KeptName {
 interface RefusedName {
   next: ChoiceFieldValue<string>;
   reason: string;
+  /** The revision it was refused at: a later one is a new question, and the name may be taken. */
+  of: number | null;
 }
 
 /**
@@ -647,6 +649,31 @@ export function NameInLanguages({
   const keptNow = useRef(kept);
   keptNow.current = kept;
   const sameName = (a: ChoiceFieldValue<string> | undefined, b: ChoiceFieldValue<string>) => a !== undefined && a.text === b.text && a.choice === b.choice;
+  // A refusal is an answer about the case as it stood. Once the case has
+  // changed (an edit elsewhere, an Undo, a proposal taken), the name kept is
+  // no longer marked: it stays as a draft, not sent, for Enter or leaving to
+  // ask again, or goes if it is now the name stored. DATUM's field
+  // remembers a refusal it was told against the stored value alone, which
+  // may not have changed (lasrod/datum-ui#278): it is drawn anew to forget
+  // it (`asked`), with the focus kept.
+  const [asked, setAsked] = useState(0);
+  const refocus = useRef(false);
+  useEffect(() => {
+    const now = keptNow.current;
+    if (!now || now.of === revision) return;
+    setKept(null);
+    if (!sameName(now.next, stored)) setDraft(now.next);
+    else if (newest.current && sameName(newest.current, now.next)) setDraft(undefined);
+    refocus.current = fieldRef.current?.contains(document.activeElement) ?? false;
+    setAsked((n) => n + 1);
+  }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const field = input();
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, [asked]);
   // Answers why the name was refused, when the core said: DATUM's field
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
@@ -662,13 +689,17 @@ export function NameInLanguages({
     // one kept for a field drawn anew in its place (#1251). Such a name,
     // committed with the focus in the field, is answered with its reason,
     // which the field then says and remembers, and the core is not asked.
-    const refused = keptNow.current;
-    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
-    if (refused && sameName(refused.next, next)) return focused ? refused.reason : undefined;
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
-    if (text === standing.text.trim() && next.choice === standing.choice) return;
+    if (text === standing.text.trim() && next.choice === standing.choice) {
+      // Now the name stored (an Undo, a proposal taken): no longer refused.
+      if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
+      return;
+    }
+    const refused = keptNow.current;
+    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+    if (refused && sameName(refused.next, next)) return focused ? refused.reason : undefined;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
     // Whether a refusal can be kept: the field is on the page and seen, its
@@ -706,7 +737,7 @@ export function NameInLanguages({
       if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
       return;
     }
-    setKept({ next, reason: answered.reason });
+    setKept({ next, reason: answered.reason, of: shownAt.current });
     if (answered.said === false) return;
     // Said at the field: DATUM's field keeps its draft, marked, and says the
     // reason, if it holds the draft as it hears it. It let it go when the
@@ -823,6 +854,7 @@ export function NameInLanguages({
         </FieldLabel>
         <div className="af-name-field" ref={fieldRef}>
           <ChoiceField<string>
+            key={asked}
             id={id}
             choiceLegend={t('nameLanguage')}
             options={options}
