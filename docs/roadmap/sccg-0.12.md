@@ -1,6 +1,6 @@
 # SCCG 0.12.0: contract 4.0.0 (#1397)
 
-Status: **proposed**, 18 December 2026. SCCG 0.12.0 was released that day
+Status: **decided**, 18 December 2026. SCCG 0.12.0 was released that day
 (tag commit b6ab371c), with contract `schema_version` 4.0.0. Forge builds in
 0.11.0 (contract 3.1.0) from `external/safety-case-core-guidelines` and
 refuses any major but 3 (`crates/af-sccg/src/catalogue.rs:18,373`). The
@@ -281,10 +281,12 @@ Answered on 18 December 2026:
   on `cpp` is not migrated. The baseline runs on main: a new eval in the
   Rust workspace, or a run through af-mcp and a headless agent. Which one is
   to be designed (L9).
-- **D1, D2 and D5 need a study first.** For D1 and D2: whether one guideline
-  per finding is enough, when two guidelines on one finding are right, and
-  what a change does to saved reviews. For D5: SCCG's reading against
-  Forge's, on real cases. Each is decided on the study's evidence.
+- **D1: (a)**, a new finding cites one guideline. **D2: (a)**, saved
+  findings citing several are read as they are and shown as from before
+  SCCG 0.12; an edit chooses one. **D5: (a)**, SCCG's readings of EV.4 and
+  EV.1 are followed. All three as recommended, decided before a study: the
+  evals on 0.12.0 show whether Forge reviews as well as or better than on
+  0.11.0, and a decision is reopened if they show it does not.
 - **D6 and D7 are engineering choices**, taken as recommended unless the
   study shows otherwise. D6: the tests check each packet against SCCG's
   published schema with a test-only library. D7: a proposal's `summary` in
