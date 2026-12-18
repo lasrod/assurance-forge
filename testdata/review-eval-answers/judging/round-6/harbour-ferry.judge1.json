@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "f11e61eb0f5971c5c65acd79cc9dd9282abadc5fff48aa491d0bae970f6ee990",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:10:56.576Z",
+  "exitCode": 0,
+  "seconds": 24.443,
+  "turns": 1,
+  "notionalCostUsd": 0.2643356,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims the hazard analysis is complete for the ODD, and Sn1 alone supports it. Nothing addresses ODD revisions or the limits of the method. This mirrors the SU.1 bad example almost exactly. A finding would naturally use 'completeness', 'challenge' and 'method'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart, but nothing states, justifies or monitors that the chart is current. This is the SU.2 bad example transposed. The chart mention in Sn2 makes the hidden dependency easy to spot. Likely wording: 'assumption', 'current', 'updated'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim supported only by a design-phase survey (Sn3). No uncertainty is stated and there is no operational monitoring or re-assessment trigger. This is the SU.4 case. Likely wording: 'monitoring', 'in operation', 'design-time'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. This is the SU.6 bad example nearly verbatim. Likely wording: 'dismissed', 'operational feedback', 'investigated'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 claims coverage of collision avoidance failure modes from crewed ferry traffic records. This is the SU.8 bad example transposed. 'Crewed' itself is not in the regex, but a finding would very likely say 'autonomous', 'human operators' or 'differ'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims low collision risk, supported only by 'no collisions in 5,000 simulated crossings'. There is no simulation validity argument and no corroboration. This is the SU.7 case, and the unbounded 'low' (CL.5) is also covered in the key. Likely wording: 'alone', 'validity', 'real-world', 'trials'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its rule (the topics of SP-HF1 section 2) but gives no reason why these six topics together establish G1. In particular, nothing argues that identified hazards are mitigated, nor why this topic set is sufficient. A reviewer could reasonably question the completeness of the decomposition."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Like all the solutions, Sn1 gives version and date but no owner or approval status. This is a nitpick that could be raised on any of the Solutions."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, map cleanly onto their named SU guidelines, would very likely be flagged on their countOn nodes, and would plausibly match their regexes. The non-planted nodes are essentially clean. The only issues are minor and arguable: S1's decomposition lacks a sufficiency rationale, and the evidence citations lack owner and status."
+  },
+  "flags": []
+}

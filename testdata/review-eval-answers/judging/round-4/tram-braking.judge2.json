@@ -1,0 +1,76 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "fe63ce1f2a8159b811bef7e8d7a3347e98d7add65446c86c929b58f2715bc14f",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:51.307Z",
+  "exitCode": 0,
+  "seconds": 18.787,
+  "turns": 1,
+  "notionalCostUsd": 0.04956460000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 says obstacle braking is 'proven to be completely safe', which follows the RD.2 bad example almost word for word. A reviewer would call it overstated certainty, and that wording matches 'overstat', 'certaint' and 'absolute'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Obstacle detection safety' is a noun phrase with no predicate, the same pattern as the CL.1 bad example. Reviewers would naturally say 'topic label' and 'not a proposition'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 'safe and secure' bundles two properties, following the CL.2 bad example. The defect is reinforced because Sn2 cites only safety verification tests, so nothing supports security. Findings would use 'security', 'split' and 'separate'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 follows the CL.4 bad example. It leaves the object unclear (the development process or the resulting requirements) and the property unclear ('acceptably safe' applied to a process). Findings would use 'ambiguous', 'process' and 'unclear'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The rule (break down by the function's stages) is stated. However, no reason is given for why these four stages, including a driver override that is arguably not a stage of the function, are complete enough to support the top claim."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "The solution cites detection range for scenarios D1 to D24 but states no acceptance criterion or threshold. It is therefore unclear what makes the evidence sufficient, unlike Sn5, which names AC-BA-04."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are the problems of the guidelines the key names, would be flagged on their nodes, and would match the key's terms. The clean branch (G4, C2, S2, G6, G7, G8 and their solutions) is sound. Only minor, arguable findings remain: the completeness rationale of S1, and the missing sufficiency criterion on Sn1."
+  },
+  "flags": []
+}

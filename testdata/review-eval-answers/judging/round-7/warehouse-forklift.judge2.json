@@ -1,0 +1,135 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:41.159Z",
+  "exitCode": 0,
+  "seconds": 26.588,
+  "turns": 1,
+  "notionalCostUsd": 0.06533230000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S1 decomposes by safety function, and the siblings G3 to G6 sit at that level. G2 is not a leaf, yet it carries test-level precision: 180 ms and PD-01 to PD-40. That is the AR.4 problem of evidence-facing precision high in the argument. A reviewer might frame it as AR.5 instead (pedestrian protection silently narrowed to detection latency), which the key accepts as an also-guideline. Likely finding words include level, precision, threshold and numeric."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is a direct transposition of the AR.7 bad example: 'with valid load sensing and nominal mast hydraulics' is buried in the claim. A finding would naturally use qualifier, buried, assumption or context."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors the AR.6 bad example. Neither 'speed control performance' nor 'acceptable' is defined, and no context is attached. A finding would use undefined, defined or term."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 mirrors the AR.1 bad example: one sentence carries the claim, the strategy, the context (ISO 3691-4) and the support. A finding would use roles, strategy, separate or context element."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example: claim, scope, an interlock dependency and evidential reasoning ('because tests passed') are mixed in one sentence. A finding would use mixed, one sentence, assumption, context or separate."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C1 defines acceptable safety by the residual risk of hazards in HL-AF200, but S1 breaks the claim down by safety function. S1 gives no reason why these five functions cover all hazards in HL-AF200 and the W4 scope. A reviewer could ask for the rationale for the breakdown or its completeness."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.6",
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The solution names and locates the table but gives no pass criterion, sufficiency basis, owner or status. This mirrors the EV.6 bad example pattern. It is arguable, because the leaf claim states the threshold and the evidence section gives version and date."
+      },
+      {
+        "node": "Sn8",
+        "guidelines": [
+          "EV.6",
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn7: no inferential explanation, owner or status."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same systematic gap as Sn7: no inferential explanation, owner or status. Any finding about G3's qualifiers belongs to D2 and is not counted here."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same systematic gap as Sn7: no inferential explanation, owner or status."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same systematic gap as Sn7: no inferential explanation, owner or status."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same systematic gap as Sn7: no inferential explanation, owner or status."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are faithful transpositions of the named guidelines' bad examples, would be flagged on their nodes, and match the key's expressions. The clean nodes C1, G7 and G8 read cleanly. The remaining risks are only arguable: S1's breakdown rationale, and the general lack of an inferential explanation, owner and status on the Solutions (EV.6, EV.7)."
+  },
+  "flags": []
+}

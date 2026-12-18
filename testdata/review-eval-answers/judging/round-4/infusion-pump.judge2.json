@@ -1,0 +1,94 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "35af123d4a211c61e32f051de877d290fd63cbe8af8c0ec92792f9425c850849",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:04:12.733Z",
+  "exitCode": 0,
+  "seconds": 29.37,
+  "turns": 1,
+  "notionalCostUsd": 0.0731921,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 packs a list of six causes and the universal scope 'every patient in every care setting' into one claim. That is CL.3's essay-in-the-box, matching its bad example. The universal scope also conflicts with C1's adult general wards, which supports the CL.5 and AR.7 'also' tags. A reviewer would naturally write 'list', 'enumerates', 'sub-claims' or 'decompose'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is CL.6's bad example nearly word for word, adapted to under-infusion. Identification, mitigation and validation are chained in one claim. Findings would naturally use 'chains', 'steps', 'separate' or 'decompose'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding protection' are promotional wording and make no reviewable claim, which is RD.4. A reviewer would say 'promotional', 'marketing', 'superlatives' or 'unmeasurable'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states a point probability, 2.318 x 10^-7 per hour, with no uncertainty or confidence bound. This mirrors LF.6's bad example. Findings would use 'precision', 'significant figures', 'uncertainty' or 'confidence'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "G3 claims mitigation and validation, but Sn2 is a hazard log extract. Such an extract records hazards and their status rather than demonstrating validation, so a reviewer may say the evidence does not support the validation part. This is partly a consequence of D2 and may be filed on G3 instead."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "The detection test from 50 microlitres up supports detection only. Nothing shows that this threshold is enough to protect against air embolism, or that alarm and stop follow detection. This is arguable; the main issue on G4 is the planted wording."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "SU.4"
+        ],
+        "severity": "minor",
+        "comment": "G6 claims a per-hour rate supported only by design-time analysis, with no field monitoring or re-assessment trigger. This is separate from the pseudo-precision defect. It is arguable for a device-level probability estimate."
+      },
+      {
+        "node": "G7",
+        "guidelines": [
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Twelve pressure tests, together with G6, support G5's general claim that occlusion is alarmed within the limit. A reviewer might question how representative they are, but G7 is itself carefully bounded to PT-01 to PT-12, so this is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are the problems their named guidelines describe, would likely be flagged on the countOn nodes, and match the key's expressions. The nodes listed as clean (C1, G5, G7) hold up, and the remaining nodes carry only arguable, minor findings: weak evidence fit on Sn2 and Sn3, SU.4 on G6, and representativeness on G7. No unintended clear defect was found."
+  },
+  "flags": []
+}

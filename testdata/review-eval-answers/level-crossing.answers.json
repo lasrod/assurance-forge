@@ -1,0 +1,253 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 5,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "No traceable path from the claim to its evidence",
+      "node": "G2",
+      "guideline": "EV.1",
+      "also": [
+        "EV.4",
+        "CL.5",
+        "AR.6",
+        "EV.7"
+      ],
+      "countOn": [
+        "G2",
+        "Sn1"
+      ],
+      "match": "\\b(?:trace\\w*|traceab\\w*|path|whole report|which (?:test|section|part)|unspecified|unidentified|not identified|reach\\w*|portion)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim is linked to \"System validation report\" with no test, section or sub-claim: a reviewer cannot tell what shows the timing acceptable.",
+      "source": "EV.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.7",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "The document as the subject of the claim",
+      "node": "G3",
+      "guideline": "EV.3",
+      "also": [
+        "RD.2",
+        "CL.5",
+        "CL.4"
+      ],
+      "countOn": [
+        "G3"
+      ],
+      "match": "\\b(?:document|subject|overreach\\w*|overclaim\\w*|fact|property|establish\\w*|itself)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim makes the test report its subject and says it \"proves\" barrier control \"safe\": more than a test report can show.",
+      "source": "EV.3 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "EV.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "RD.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.4",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "Arguing from undocumented system knowledge",
+      "node": "G4",
+      "guideline": "EV.9",
+      "also": [
+        "EV.1",
+        "AR.1",
+        "RD.1"
+      ],
+      "countOn": [
+        "G4"
+      ],
+      "match": "\\b(?:undocumented|design basis|unsupported|knowledge|drawing|schematic|cited|explanation|artefact|artifact|undeveloped|no (?:evidence|support|solution|reference))\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim rests on a free-text explanation of the relay wiring, with no design basis identified and nothing linked in support.",
+      "source": "EV.9 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "EV.9",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "RD.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "Evidence restated in the claim",
+      "node": "G5",
+      "guideline": "EV.10",
+      "also": [
+        "CL.3",
+        "EV.3",
+        "AR.1",
+        "AR.4"
+      ],
+      "countOn": [
+        "G5"
+      ],
+      "match": "\\b(?:restat\\w*|repeat\\w*|duplicat\\w*|stale|copy|copied|details?|counts?|too long|belong\\w*|numbers)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim restates the factory test's selection, counts and exclusions; they belong in the report, and the copy goes stale.",
+      "source": "EV.10 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G5",
+          "guideline": "EV.10",
+          "since": "0.12"
+        },
+        {
+          "node": "G5",
+          "guideline": "CL.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "EV.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.4",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D5",
+      "title": "An irrelevant premise: requirements documented",
+      "node": "Sn6",
+      "guideline": "LF.2",
+      "also": [
+        "EV.6",
+        "EV.5",
+        "EV.3"
+      ],
+      "countOn": [
+        "Sn6",
+        "G6"
+      ],
+      "match": "\\b(?:irrelevan\\w*|relevan\\w*|existence|exist\\w*|does not show|non sequitur|verif\\w*|implement\\w*|test\\w*|behaviou?r|premise)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "That fault handling requirements are documented does not show the fault handling is acceptable.",
+      "source": "LF.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn6",
+          "guideline": "LF.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.6",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "LF.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "EV.3",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    }
+  ],
+  "clean": [],
+  "cleanFrom": {},
+  "others": [
+    "G1",
+    "C1",
+    "S1",
+    "Sn1",
+    "Sn2",
+    "Sn5",
+    "G6"
+  ]
+}

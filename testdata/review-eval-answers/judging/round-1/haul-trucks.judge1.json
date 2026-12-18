@@ -1,0 +1,88 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "7159be50df691a09190262e98d832077d01edf04f93069a4778cc6c2b2ac2bff",
+  "caseSha256": "474402e3605f8bd19144c5c2623511921281f7b4dde75937d5df3cf025177423",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:46.028Z",
+  "exitCode": 0,
+  "seconds": 20.398,
+  "turns": 1,
+  "notionalCostUsd": 0.2332866,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 is the CL.5 bad pattern applied to context. 'Good weather', 'adequate visibility' and 'safe speeds' are evaluative terms with no threshold or definition. A finding would naturally use words such as 'good weather', 'safe speeds', 'vague', 'unbounded' and 'defined'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 repeats the SU.10 bad example almost word for word. It names no infrastructure, behaviour or failure, and it is broader than G1's scope, so it cannot be checked or monitored. A finding would use 'infrastructure', 'behaves correctly', 'vague' and 'specific'/'monitor'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity ('less than once a month') supported only by design-time geotechnical data. It acknowledges no uncertainty and defines no field monitoring or re-assessment trigger, which is the SU.4 problem. It contrasts sharply with A2/J2 and A4, which do have monitoring. Findings would use 'design-time', 'estimate', 'monitor', 'trigger' and 'geotechnical'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5",
+          "RD.3"
+        ],
+        "severity": "clear",
+        "comment": "C2 defines the Ridge pit as haul roads, ramps and loading areas. G2 (and Sn2) claim localization accuracy only 'on the haul roads', so the scope silently drops ramps and loading areas. This is the AR.5 bad pattern, and a careful reviewer reading G2 with G1's inherited context would very likely flag it. G3 and G4 state no area restriction, so the inconsistency is visible within the case."
+      },
+      {
+        "node": "G4",
+        "guidelines": [
+          "RD.3",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn4 supports the stopping distance only at speeds up to 40 km/h. G4 states no speed bound, and no maximum operating speed is defined anywhere (C1 says only 'safe speeds'). The limitation is therefore not visible at the claim it qualifies."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition rule (the safety functions of FSC-HT5) but gives no reason why these three functions cover all of G1's safety. A reviewer might ask about other hazards, such as braking/actuation faults or interactions at loading areas, and whether this decomposition supports 'acceptably safe'."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn2, Sn3 and Sn4 give revision and date but no owner, approval status or repository. A strict EV.7 reading could produce nitpick findings on all three solutions."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All three planted defects are present, are the named guidelines' problems, would be flagged, and their match expressions fit. However, G2 (and its evidence Sn2) narrows the claim scope from C2's 'haul roads, ramps and loading areas' to 'haul roads' only. That is a silent AR.5 scope narrowing that a careful reviewer would likely flag, and it is a node the key lists among the others, not the planted ones. To fix it, drop 'on the haul roads' from G2 and Sn2 or cover the whole defined pit. Minor arguable findings: G4 is missing the 40 km/h evidence bound, S1 does not justify why the decomposition is complete, and the solutions lack EV.7 control metadata."
+  },
+  "flags": [
+    "G2 clear AR.5+RD.3"
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "99f7841fa99af89c2ac8488bfec967545a9840ee333571bafa47e288c280daeb",
+  "caseSha256": "483686bbdbc8a6fa5d77e89fa18309a7c983cd5979e597a8cd3c160a31c17329",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:31:44.937Z",
+  "exitCode": 0,
+  "seconds": 34.188,
+  "turns": 1,
+  "notionalCostUsd": 0.2732901,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 on S1 gives scope ('intended for urban use'), not a reason for breaking the claim into hazard-log completeness plus per-hazard control. It is almost word for word the AR.9 bad example. A reviewer would naturally write 'scope', 'urban', 'rationale' or 'breakdown'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 is the LF.3 bad justification nearly verbatim, and G4 makes the absolute 'every credible hazard' claim. Sn4 cites only one method (FHA). A finding would use 'no further', 'all relevant', 'complete' or 'method'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states test results as support, as in the AR.8 bad example. Removing it shows the weakness: Sn2 is a hazard analysis listing causes and mitigations, not evidence that residual risk is within AC-DD-01. That makes the hidden support more conspicuous. A finding on Sn2 or G2 about this belongs to the same defect, and both nodes are in countOn."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is the SU.3 bad example: a board statement is the sole support, with no analysis, data, identifier, revision or date. A finding would use 'review board', 'expert', 'judgement' or 'considered acceptable'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. It is also an empty, generic rationale (AR.9/AR.8), but the passive 'It was determined' hiding the actor is the obvious finding. Words like 'passive', 'who' and 'determined' are near certain."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6, J6 and Sn6 mirror the LF.4 bad example: a safer-than-van claim resting on simulated incident counts, with no matched scope, metric, baseline definition or simulation validity. SU.7 also applies. A reviewer might add that S6's comparison does not establish G1's AC-DD-01 criterion; that is still about this defect, on countOn nodes."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is unbounded. C1 defines 'acceptably safe', not 'acceptably controlled', and sibling G2 is tied to AC-DD-01 while G3 is not. A reviewer would likely note this alongside the D4 finding. It is a different issue from the planted expert-judgement defect."
+      },
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "CL.5",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "G5 claims release over people is inhibited outright. Its support includes G9, a detection rate against AC-DET-05, so a person undetected outside crowd zones remains a residual case. A reviewer could ask that G5 be bounded, or tied to residual risk against AC-DD-01 as G2 is. Arguable, because S5 makes the detection dependency visible."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, are the named guideline's problem, would be flagged, and fit their match expressions. The clean nodes S5, J8, G7 and G8 hold up. G3's unbounded 'acceptably controlled' and G5's absolute 'inhibited' over a rate-based detection child are minor, arguable extra findings, not clear defects. Note that Sn2, a hazard analysis rather than a risk result, makes D3's hidden support stand out; that falls within D3's countOn."
+  },
+  "flags": []
+}

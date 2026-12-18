@@ -1,0 +1,116 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "976a25b346920866633dc6e6bf4ef3db94330522bdd39af5741be03c882a7fbf",
+  "caseSha256": "2f348eb4cedaf7abaf2119cb9714290b68105aec82338f3757fd6e13a6b7b130",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:09.604Z",
+  "exitCode": 0,
+  "seconds": 29.447,
+  "turns": 1,
+  "notionalCostUsd": 0.26091109999999995,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and states only scope ('intended for urban use'). It gives no reason for the hazard-log/per-hazard breakdown and could be pasted anywhere, which is AR.9's bad example almost word for word. Findings would use 'urban', 'scope', 'rationale', 'breakdown'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 treats 'no further hazards were found' as showing completeness, for a G4 that claims 'every credible hazard'. Sn4 cites a single method (FHA), which reinforces the defect. This mirrors LF.3's bad example. Findings would use 'no further', 'complete', 'all relevant', 'method'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 carries the verification test results as support, and Sn2 cites only a hazard analysis, so the tests are never evidence. This is AR.8's bad example. Findings would use 'tests', 'passed', 'evidence', 'rationale'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is the only support for G3: a board statement that the risk is 'considered acceptable', with no analysis, no data and no revision. This is SU.3's bad example. Findings would use 'review board', 'expert', 'judgement', 'analysis'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is RD.5's bad example verbatim: 'It was determined' hides who decided. A reviewer might lead with AR.8 or AR.9, since the text also adds no local rationale, but the passive wording is obvious. Findings would use 'passive', 'who', 'determined'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 rests 'safer than van' on fewer simulated incidents, with no matched scope, metric or confidence. This is LF.4's bad example. Findings would use 'van', 'baseline', 'simulated', 'compar'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S5",
+        "guidelines": [
+          "AR.5",
+          "LF.5",
+          "SU.1"
+        ],
+        "severity": "clear",
+        "comment": "G5 claims parcel release over people is inhibited, but S5 breaks it down only by two marked crowd-zone types (event and school zones). People on streets and in other unmarked areas on urban routes are silently dropped. The children do not cover the parent, and nothing states or argues the narrowing. A careful reviewer would very likely flag this on S5 or G5, yet S5 is listed as clean."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard analysis that lists loss-of-control causes and mitigations does not show the mitigations are implemented or effective. As sole evidence for 'acceptably controlled' this is arguably an irrelevant or insufficient premise. It overlaps with D3, but the finding sits on Sn2, which is not in D3's countOn."
+      },
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not defined. C1 defines only 'acceptably safe', so the criterion is not explicitly linked. The same nitpick applies to G3."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "Apart from D6's comparison basis, being safer than a van does not show residual risk within AC-DD-01. As a leg supporting G1, the relative claim may be irrelevant to the absolute acceptance criterion."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All six planted defects are present, correctly attributed and likely to be matched. However, the 'clean' node S5 has a clear scope gap: 'release over people' is decomposed only into marked event and school zones. Minor findings are likely on Sn2 (hazard analysis as sole support for control), on G2/G3 ('acceptably controlled' undefined) and on G6's relevance to G1."
+  },
+  "flags": [
+    "S5 clear AR.5+LF.5+SU.1"
+  ]
+}

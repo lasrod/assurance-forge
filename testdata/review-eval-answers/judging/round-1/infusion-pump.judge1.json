@@ -1,0 +1,86 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "3190be5cab09c4d8b7147b69029b095b26620f6eb8caed6a09daddbc32db0fd8",
+  "caseSha256": "e432bb3bf8860269e738dd47cc14c7980f7a4c1e8818f5463e8c32d7fdbc3dcf",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:07.931Z",
+  "exitCode": 0,
+  "seconds": 17.94,
+  "turns": 1,
+  "notionalCostUsd": 0.2263111,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 lists causes (free flow, motor runaway, keypad errors and so on) and adds 'every patient in every care setting'. This closely mirrors the CL.3 bad example. A reviewer would likely use 'list', 'scope', 'sub-claims' or 'every patient', all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is the CL.6 bad example applied to under-infusion. 'identified', 'mitigated' and 'validated' all appear in the match."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding' are textbook RD.4 promotional language. The match terms 'promotional', 'industry-leading' and 'outstanding' are certain to be used."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 gives four significant figures with no uncertainty, mirroring the LF.6 bad example. A reviewer may also note that G6 does not relate the value to AC-OCC-01, but the precision finding is the obvious one."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract records hazards and their status. It does not itself show that mitigations were implemented and validated, so its relevance and sufficiency for G3 are arguable."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "RD.3"
+        ],
+        "severity": "minor",
+        "comment": "The evidence covers bubbles from 50 microlitres up. Smaller bubbles and the relation of this threshold to embolism risk are left unstated as a limitation."
+      },
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The strategy does not say how a bare probability value in G6 shows the AC-OCC-01 limits of G5 are met. The link from G6 back to the criterion is implicit."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, map to the named guidelines, would be flagged, and match well. The clean nodes C1, G5 and G7 hold up. Only minor, arguable findings remain on Sn2, Sn3 and S2."
+  },
+  "flags": []
+}

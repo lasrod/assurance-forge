@@ -1,0 +1,86 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "1c400c891ac2bc730b313913cc680d1fbcbb374572c05a3ccd5e4cc0f33b24d3",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:24:49.159Z",
+  "exitCode": 0,
+  "seconds": 20.441,
+  "turns": 1,
+  "notionalCostUsd": 0.051546400000000006,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 adapts the SU.5 bad example almost word for word. Sn2 shows the credit comes from passenger car driver assistance, 2019 to 2025. Nothing shows that context is comparable to an autonomous tractor in fields. A reviewer would likely write 'reused', 'credit', 'different context' or 'field conditions'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole operational design domain. Sn3 is 12 daylight runs on one dry stubble field, the LF.5 bad example. Findings would naturally use 'narrow', 'sample', 'conditions', 'representative', 'night' or 'weather'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites only the passing runs and states that section 5 has three wet-clay runs exceeding AC-BRK-04. G4 claims the criterion is met with no answer to those runs. This is the LF.7 bad example. Likely words: 'counter-evidence', 'failing', 'unanswered', 'ignored'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted. The heavy rain, fog and dust exclusion sits only in appendix D, which Sn5 mentions; it is not in the claim or any context. This is the RD.3 bad example. Likely words: 'limitation', 'scope', 'restrict', 'caveat'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 is an informal design review note, 'To be discussed', and is not an explicit, resolved or tracked challenge. Sn6 covers only stops with the position fix available. This is the SU.11 bad example. Likely words: 'unresolved', 'challenge', 'open issue', 'not covered'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the decomposition source, the SP-AT7 topics, but gives no reason why these five topics together support G1. A reviewer could also ask for completeness, since a component (camera) is mixed with functions."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The same issue applies to every Solution: version and date are cited, but no owner or approval status. This is an arguable nitpick under EV.7."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the problems of the named guidelines, would likely be flagged on their countOn nodes, and match the key's expressions. No unplanted node is clearly defective. Only minor, arguable findings remain: AR.2 rationale on S1 and EV.7 owner/status on the Solutions."
+  },
+  "flags": []
+}

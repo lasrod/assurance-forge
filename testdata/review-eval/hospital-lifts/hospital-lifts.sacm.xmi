@@ -1,0 +1,457 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="HospitalLiftControl" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="The lift control system of hospital block B." />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg">
+    <name content="HospitalLiftControl" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name />
+      <taggedValue xmi:id="tv_G1">
+        <content>
+          <value content="G1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="The lift control system of hospital block B is acceptably safe." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name />
+      <taggedValue xmi:id="tv_C1">
+        <content>
+          <value content="C1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Lift control system: the four passenger lifts of hospital block B, lifts 1 to 4, and their controller LC-4, as described in system description SD-LC4, issue 2. Acceptably safe: residual risk within acceptance criterion AC-LC-01." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name />
+      <taggedValue xmi:id="tv_S1">
+        <content>
+          <value content="S1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Break the claim down by the lift hazards in hazard log HL-LC4, rev C: uncontrolled car movement, doors opening away from a landing, and overspeed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
+      <name />
+      <taggedValue xmi:id="tv_J1">
+        <content>
+          <value content="J1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_J1">
+        <content>
+          <value lang="en" content="The claim is broken down by hazard because the controller's safety functions are allocated per hazard in HL-LC4." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="G2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="Uncontrolled car movement with the doors open is acceptably controlled." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
+      <name />
+      <taggedValue xmi:id="tv_S2">
+        <content>
+          <value content="S2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S2">
+        <content>
+          <value lang="en" content="Door zone sensing, the brake and the safety circuit are adequately addressed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name />
+      <taggedValue xmi:id="tv_G5">
+        <content>
+          <value content="G5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="Door zone sensing detects the car leaving the landing zone within 20 mm." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="artifact_1 resource_1">
+      <name />
+      <taggedValue xmi:id="tv_Sn5">
+        <content>
+          <value content="Sn5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn5">
+        <content>
+          <value lang="en" content="Door zone sensor test report DZS-02, section 3, table 2: detection distance for each landing." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name />
+      <taggedValue xmi:id="tv_G6">
+        <content>
+          <value content="G6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G6">
+        <content>
+          <value lang="en" content="The brake holds the car with 125 % of rated load." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="artifact_2 resource_2">
+      <name />
+      <taggedValue xmi:id="tv_Sn6">
+        <content>
+          <value content="Sn6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn6">
+        <content>
+          <value lang="en" content="Brake type test certificate BTC-LC4, section 2: static holding test at 125 % of rated load." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name />
+      <taggedValue xmi:id="tv_G7">
+        <content>
+          <value content="G7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G7">
+        <content>
+          <value lang="en" content="The safety circuit stops the drive when a landing door contact opens." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="artifact_3 resource_3">
+      <name />
+      <taggedValue xmi:id="tv_Sn7">
+        <content>
+          <value content="Sn7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn7">
+        <content>
+          <value lang="en" content="Safety circuit test report SCT-11, section 4, table 1: drive stop on each landing door contact." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="G3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="Doors open only at a landing." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S3">
+      <name />
+      <taggedValue xmi:id="tv_S3">
+        <content>
+          <value content="S3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S3">
+        <content>
+          <value lang="en" content="Doors open only at a landing because door opening is restricted to landings." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name />
+      <taggedValue xmi:id="tv_G8">
+        <content>
+          <value content="G8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G8">
+        <content>
+          <value lang="en" content="The door operator receives an open command only while the car is within a landing zone." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="artifact_4 resource_4">
+      <name />
+      <taggedValue xmi:id="tv_Sn8">
+        <content>
+          <value content="Sn8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn8">
+        <content>
+          <value lang="en" content="Door control verification report DCV-04, section 5, table 3: open commands checked against the landing zone signal." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="Overspeed of every lift in block B is acceptably controlled." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S4">
+      <name />
+      <taggedValue xmi:id="tv_S4">
+        <content>
+          <value content="S4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S4">
+        <content>
+          <value lang="en" content="Break the claim down by lift." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9">
+      <name />
+      <taggedValue xmi:id="tv_G9">
+        <content>
+          <value content="G9" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G9">
+        <content>
+          <value lang="en" content="Overspeed of lift 1 is controlled by its overspeed governor, which trips at 115 % of rated speed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9" referencedArtifactElement="artifact_5 resource_5">
+      <name />
+      <taggedValue xmi:id="tv_Sn9">
+        <content>
+          <value content="Sn9" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn9">
+        <content>
+          <value lang="en" content="Governor trip test record GTR-1, section 2, table 1: trip speed of the lift 1 governor." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G10">
+      <name />
+      <taggedValue xmi:id="tv_G10">
+        <content>
+          <value content="G10" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G10">
+        <content>
+          <value lang="en" content="Overspeed of lift 2 is controlled by its overspeed governor, which trips at 115 % of rated speed." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn10" referencedArtifactElement="artifact_6 resource_6">
+      <name />
+      <taggedValue xmi:id="tv_Sn10">
+        <content>
+          <value content="Sn10" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn10">
+        <content>
+          <value lang="en" content="Governor trip test record GTR-2, section 2, table 1: trip speed of the lift 2 governor." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G4" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" reasoning="S2" source="G5 G6 G7" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" reasoning="S3" source="G8" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" reasoning="S4" source="G9 G10" target="G4">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn5" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn6" target="G6">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn7" target="G7">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn8" target="G8">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn9" target="G9">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E6" source="Sn10" target="G10">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="J1" target="S1">
+      <name />
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifact_package_1">
+    <name lang="en" content="Evidence" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="rev A" date="2026-01-12">
+      <name lang="en" content="Door zone sensor test report DZS-02" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
+      <name />
+      <location>
+        <value lang="en" content="evidence/DZS-02.pdf#section-3-table-2" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="rev B" date="2025-11-03">
+      <name lang="en" content="Brake type test certificate BTC-LC4" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BTC-LC4.pdf#section-2" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="rev A" date="2026-01-19">
+      <name lang="en" content="Safety circuit test report SCT-11" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
+      <name />
+      <location>
+        <value lang="en" content="evidence/SCT-11.pdf#section-4-table-1" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="rev C" date="2026-02-02">
+      <name lang="en" content="Door control verification report DCV-04" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
+      <name />
+      <location>
+        <value lang="en" content="evidence/DCV-04.pdf#section-5-table-3" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" version="rev A" date="2026-01-30">
+      <name lang="en" content="Governor trip test record GTR-1" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
+      <name />
+      <location>
+        <value lang="en" content="evidence/GTR-1.pdf#section-2-table-1" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="rev A" date="2026-01-30">
+      <name lang="en" content="Governor trip test record GTR-2" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
+      <name />
+      <location>
+        <value lang="en" content="evidence/GTR-2.pdf#section-2-table-1" />
+      </location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

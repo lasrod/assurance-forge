@@ -153,3 +153,18 @@ test("a folder's digest changes with any file added, renamed or changed, and onl
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a case folder that holds an answer key is never copied', () => {
+  const root = scratch();
+  try {
+    const source = join(root, 'cases');
+    mkdirSync(join(source, 'keys'), { recursive: true });
+    writeFileSync(join(source, 'x.sacm.xmi'), 'case');
+    writeFileSync(join(source, 'keys', 'x.answers.json'), '{}');
+    assert.throws(() => copyCaseFolder(join(source, 'x.sacm.xmi'), join(root, 'copy')), /holds an answer key \(x\.answers\.json\)/);
+    assert.equal(existsSync(join(root, 'copy')), false);
+    assert.throws(() => freezeCase(join(source, 'x.sacm.xmi'), join(root, 'frozen')), /answer key/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

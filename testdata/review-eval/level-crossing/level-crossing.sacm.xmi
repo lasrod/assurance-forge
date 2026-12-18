@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="LevelCrossingControllerLX9" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="The LX-9 level crossing controller on the Northfield branch line." />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg">
+    <name content="LevelCrossingControllerLX9" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name />
+      <taggedValue xmi:id="tv_G1">
+        <content>
+          <value content="G1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="Level crossing controller LX-9 is acceptably safe on the Northfield branch line." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name />
+      <taggedValue xmi:id="tv_C1">
+        <content>
+          <value content="C1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Northfield branch line: single track, trains at up to 100 km/h, six automatic half-barrier crossings, as described in route description RD-NB, issue 4. Acceptably safe: residual risk within acceptance criterion RAC-NB-01." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name />
+      <taggedValue xmi:id="tv_S1">
+        <content>
+          <value content="S1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Break the claim down by the controller's safety functions in requirements specification RS-LX9, rev F: train detection, barrier control, road warning lights, failure handling, and the barrier drive." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="G2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="Train detection timing is acceptable." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="artifact_1 resource_1">
+      <name />
+      <taggedValue xmi:id="tv_Sn1">
+        <content>
+          <value content="Sn1" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn1">
+        <content>
+          <value lang="en" content="System validation report." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="G3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="Test report BCT-14 proves that barrier control is safe." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="artifact_2 resource_2">
+      <name />
+      <taggedValue xmi:id="tv_Sn2">
+        <content>
+          <value content="Sn2" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn2">
+        <content>
+          <value lang="en" content="Barrier control test report BCT-14, section 4, table 3: barrier lowering times and sequences." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="The road warning lights cannot show a clear aspect while a train approaches, because the lamp relay is wired in series with both approach track circuit relays and so drops whenever either circuit is occupied." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name />
+      <taggedValue xmi:id="tv_G5">
+        <content>
+          <value content="G5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="Failure handling: in factory acceptance test FAT-LX9-03 of 14 March 2026, each of the 212 injected single faults selected from the 230 in FMEA FM-LX9 was detected within 2 s and the barriers were lowered; 18 faults were excluded because they cannot occur in the series hardware, listed in annex C with their reasons." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="artifact_3 resource_3">
+      <name />
+      <taggedValue xmi:id="tv_Sn5">
+        <content>
+          <value content="Sn5" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn5">
+        <content>
+          <value lang="en" content="Factory acceptance test report FAT-LX9-03, section 6, table 9." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name />
+      <taggedValue xmi:id="tv_G6">
+        <content>
+          <value content="G6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G6">
+        <content>
+          <value lang="en" content="Fault handling in the barrier drive is acceptable." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="artifact_4 resource_4">
+      <name />
+      <taggedValue xmi:id="tv_Sn6">
+        <content>
+          <value content="Sn6" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn6">
+        <content>
+          <value lang="en" content="Barrier drive fault handling requirements are documented in specification FHR-02." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G4 G5 G6" target="G1">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G3">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn5" target="G5">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn6" target="G6">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name />
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifact_package_1">
+    <name lang="en" content="Evidence" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" date="2026-03-02">
+      <name lang="en" content="System validation report" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
+      <name />
+      <location>
+        <value lang="en" content="evidence/system-validation-report.pdf" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="rev B" date="2026-02-09">
+      <name lang="en" content="Barrier control test report BCT-14" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
+      <name />
+      <location>
+        <value lang="en" content="evidence/BCT-14.pdf#section-4-table-3" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="rev A" date="2026-03-20">
+      <name lang="en" content="Factory acceptance test report FAT-LX9-03" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
+      <name />
+      <location>
+        <value lang="en" content="evidence/FAT-LX9-03.pdf#section-6-table-9" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="rev B" date="2026-01-08">
+      <name lang="en" content="Barrier drive fault handling specification FHR-02" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
+      <name />
+      <location>
+        <value lang="en" content="evidence/FHR-02.pdf#section-3" />
+      </location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

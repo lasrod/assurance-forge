@@ -1,0 +1,78 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "a77628942ab4ee3f78fcd6bd23903131c21040000c0d9c868d089eb1b58fc853",
+  "caseSha256": "4b3194e991b870e292d6a0797669af56bc3b0023bc0f2a0708f01a034059f5ee",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:49.980Z",
+  "exitCode": 0,
+  "seconds": 18.958,
+  "turns": 1,
+  "notionalCostUsd": 0.04940140000000001,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 is almost word for word the AR.2 bad example: it lists sensing, brake and safety circuit as 'adequately addressed' and gives no decomposition rule. A reviewer would also say it does not explain why these three children together establish G2. Findings would naturally use 'adequately addressed', 'decomposition', 'reasoning' or 'not stated'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 justifies 'doors open only at a landing' with 'door opening is restricted to landings', which is the same claim reworded. This is the LF.1 bad pattern. A finding would use 'circular', 'restates' or 'same' and could quote the phrase."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 defines four lifts. S4 breaks the claim down by lift, but only G9 and G10 (lifts 1 and 2) follow, with no reason given. This is the AR.5 silent narrowing. Findings would mention 'lifts 3 and 4', 'scope', 'missing' or 'every lift'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded anywhere; C1 defines only 'acceptably safe'. G2 also adds 'with the doors open' to the S1 hazard 'uncontrolled car movement'. That matches the usual lift meaning of UCM, but a reviewer could read it as narrowing."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "G9 bundles two things: overspeed is controlled by the governor, and the governor trips at 115 %. Sn9 shows only the trip speed. Controlling overspeed also depends on the safety gear acting, so the evidence supports less than the claim. G10 has the same issue."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Sn5 has no stated sufficiency basis or inferential explanation, and the same applies to Sn6 through Sn10. This nitpick runs through the whole case; the citations themselves are precise and controlled."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, match their named guidelines, would very likely be flagged, and fit the match expressions. The clean nodes S1, J1, G6 and G7 hold up. The remaining issues are minor: an unbounded 'acceptably controlled' and a possible narrowing at G2, governor claims that go beyond trip-speed evidence, and solutions without sufficiency statements."
+  },
+  "flags": []
+}

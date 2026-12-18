@@ -1,0 +1,88 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "36637011160c5e1f0307338b0f810b6834e6968219afef12aa76472056dde1ef",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:09.874Z",
+  "exitCode": 0,
+  "seconds": 21.925,
+  "turns": 1,
+  "notionalCostUsd": 0.056721600000000004,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 ('Train detection timing is acceptable') links only to an unversioned whole-report citation, 'System validation report', with no section, test or sub-claim. This is the EV.1 bad example almost verbatim. A reviewer would very likely say the path is not traceable, or ask which test or section is meant."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject and says it 'proves' barrier control is 'safe'. This mirrors the EV.3 bad example. Findings would naturally use 'document', 'subject' or 'overreach'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 has no children and rests on a free-text explanation of the relay wiring, with no design basis identified. This is the EV.9 problem. Findings would say 'undocumented', 'no evidence', 'undeveloped' or 'schematic/drawing'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's date, fault counts (212 of 230), timing, exclusions and annex. This matches the EV.10 bad example. Findings would use 'restates', 'counts', 'details' or 'belongs'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers only 'requirements are documented in FHR-02' for G6 ('fault handling acceptable'). This is the LF.2 bad example. Findings would say 'irrelevant', 'does not show', 'verification' or 'implementation'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 claims to decompose by 'safety functions' but lists 'the barrier drive', which is a component, not a function. The matching child G6 is narrowed to 'fault handling in the barrier drive' and overlaps G5's failure handling. A reviewer may question the consistency of the decomposition rule and whether the children overlap."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' is not bounded by any criterion or context, and its scope relative to G5 is unclear. This is separate from the irrelevant-premise defect on Sn6 and is arguable as a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match their named guidelines' bad examples closely, would very likely be flagged on their countOn nodes, and their match expressions fit the natural wording of a finding. No unplanted node is clearly defective. There are only minor, arguable points: S1's mixed function/component decomposition overlapping G5 and G6, and G6's unbounded 'acceptable'."
+  },
+  "flags": []
+}

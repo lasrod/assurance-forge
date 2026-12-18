@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "932809e091ba2d52936c816fefd16fa3e4138cd1609e43cd45fbf0f76857a46f",
+  "caseSha256": "15488b4c671987eeb355f90a74aa806429d6b9018155f1944398b3d87a8cc5cc",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:02.577Z",
+  "exitCode": 0,
+  "seconds": 22.387,
+  "turns": 1,
+  "notionalCostUsd": 0.23881110000000003,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 closely mirrors the SU.5 bad example. Sn2 makes the source context explicit: passenger car driver assistance, 2019 to 2025. The goal reuses that proven-in-use credit for an autonomous tractor with no comparability argument. A reviewer would naturally use words such as 'proven in use', 'passenger car', 'tractor' and 'comparab'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims person detection is safe 'across the defined operational design domain'. Sn3 offers only 12 daylight runs on one dry stubble field, which is the LF.5 bad example almost verbatim. Findings would cite '12', 'daylight', 'one dry field', 'representative' or 'across'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites only the passing runs and itself states that section 5 records three wet-clay runs exceeding AC-BRK-04. Neither G4 nor anything else in the case answers this, which is the LF.7 bad example. Findings would cite 'section 5', 'wet clay', 'exceeded' or 'passing runs'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted. The exclusions (heavy rain, dense fog, harvest dust) appear only in appendix D of PVR-08, as quoted in Sn5. They are not in G5's wording or in any context attached to it, which is the RD.3 bad example. Findings would cite 'rain', 'fog', 'dust', 'appendix' or 'exclu'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 records a plausible what-if challenge from design review DR-07 (loss of position fix during a fallback stop) as a 'to be discussed' note. It is not an explicit counter claim, a resolution or a tracked open issue. This fits SU.11, with AR.1 also applicable because a context element is being used as a note. Findings would cite 'position fix', 'DR-07', 'note', 'unresolved' or 'challenge'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "LF.5",
+          "RD.3",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn6 states that its evidence covers only fallback stops with the position fix available. G6 claims fallback behaviour is acceptably safe without that restriction, so a reviewer of Sn6 may file a coverage or limitation finding. This is closely tied to D5, but Sn6 is not in D5's countOn. Consider adding Sn6 to D5's countOn."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 states the decomposition rule (safety topics in SP-AT7). It does not say why these five topics are complete for G1. 'The obstacle camera' is a component rather than a safety topic, so the topic set is somewhat mixed. This is arguable."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn3 cites revision and date but gives no owner, approval status or repository. The same applies to Sn2, Sn4, Sn5 and Sn6. This is a nitpick, unlikely to be filed by most reviewers."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the named guidelines' problems, would be flagged, and their match expressions fit natural findings. No non-planted node is clearly defective. Minor risks: Sn6's stated position-fix limitation may draw a finding outside D5's countOn (suggest adding Sn6 to countOn), plus arguable AR.2 completeness on S1 and EV.7 control metadata on the solutions."
+  },
+  "flags": []
+}

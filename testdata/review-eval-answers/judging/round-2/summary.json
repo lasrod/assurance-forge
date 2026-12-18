@@ -1,0 +1,65 @@
+{
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322 (Claude Code)",
+  "date": "2026-12-18T21:30:49.976Z",
+  "cases": {
+    "haul-trucks": [
+      {
+        "name": "haul-trucks",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "haul-trucks",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "delivery-drone": [
+      {
+        "name": "delivery-drone",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "delivery-drone",
+        "judge": 1,
+        "verdict": "fail",
+        "flags": [
+          "S5 clear SU.1+AR.5+LF.2"
+        ]
+      }
+    ],
+    "lane-keeping": [
+      {
+        "name": "lane-keeping",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "lane-keeping",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ],
+    "warehouse-forklift": [
+      {
+        "name": "warehouse-forklift",
+        "judge": 1,
+        "verdict": "pass",
+        "flags": []
+      },
+      {
+        "name": "warehouse-forklift",
+        "judge": 2,
+        "verdict": "pass",
+        "flags": []
+      }
+    ]
+  }
+}

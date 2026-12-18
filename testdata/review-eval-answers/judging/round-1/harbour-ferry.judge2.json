@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "57a10ed7cbf3121b82f77499b92ba4435b4264b05f3cbc0a7e2419d44aef24d9",
+  "caseSha256": "eadb66b232d8cb617cbb07457374e52c9c30f2322053fe33da1ed41357d717b2",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:31.014Z",
+  "exitCode": 0,
+  "seconds": 21.402,
+  "turns": 1,
+  "notionalCostUsd": 0.057501199999999995,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims completeness of the hazard analysis for the ODD. Its only support is HAR-HF1, dated 2025-11-20, against ODD-HF1 issue 3. No challenge is shown: ODD changes since the analysis, method coverage limits, or multi-actor harbour interactions. This is almost verbatim the SU.1 bad example. Findings would naturally use 'complete', 'challenge', 'method', 'coverage' and 'limit'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart. Nothing states, justifies or monitors that the chart is current, so the assumption is hidden. Because Sn2 names the chart, a reviewer is very likely to raise it. Findings would use 'assum', 'chart', 'current' and 'up to date'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim supported only by a design-phase traffic survey (HTS-02). No uncertainty is stated, and there is no operational monitoring or re-assessment trigger. This is a direct match for SU.4. Findings would use 'rare', 'monitor', 'design phase', 'operation' and 'survey'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings as not safety-relevant because they caused no injury and could not be reproduced. G5 rests on in-service experience. This is a textbook SU.6 case. Findings would use 'hard landings', 'dismiss', 'reproduc', 'four' and 'feedback'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 argues coverage of collision avoidance failure modes from crewed ferry traffic records. Nothing addresses failure modes specific to the autonomous system. This is a direct match for SU.8 (AR.8 also fits J6). Findings would use 'crewed', 'human', 'autonom', 'failure modes' and 'cover'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims low collision risk solely from 'no collisions in 5,000 simulated crossings'. No simulation validity, model limits or corroboration is shown. The unbounded 'low' (CL.5) is a further finding on the same node. Findings would use 'simulat', 'valid', 'no collisions', 'alone' and 'model'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The strategy names its decomposition source, SP-HF1 section 2. It does not say why these six heterogeneous topics together support 'acceptably safe' against AC-HF-01, or that they are complete. Some reviewers would ask for a reason for the breakdown or a completeness argument; the source reference makes this arguable."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Three months of dockings (January to March 2026) supports an 'in operation' residual-risk claim. A reviewer could question the sample size. This is distinct from the planted dismissal of hard landings, but arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are clearly present, map to the named SU guidelines and closely follow their bad examples. A careful reviewer would flag each one, and each match expression is well covered. The node-level context is clean: C1 bounds 'acceptably safe' and the route, and solutions cite revision, date and section. Only minor, arguable findings remain, on S1 (decomposition rationale) and Sn5 (short observation period)."
+  },
+  "flags": []
+}

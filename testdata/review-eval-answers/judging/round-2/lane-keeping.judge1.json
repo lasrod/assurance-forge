@@ -1,0 +1,141 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "444d061c9b2572ac9f99b064380d5ee072f01cd6754f64decd76f0959d9308d0",
+  "caseSha256": "fb08beff55c4af606fa73908ee0b88bf77da1b1821e8ad9c80c4d1c60bc9289a",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:30:24.963Z",
+  "exitCode": 0,
+  "seconds": 41.33,
+  "turns": 1,
+  "notionalCostUsd": 0.2885466,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'See validation report.' is word for word the EV.4 bad example. It names no report identifier, section or table."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "This is the EV.8 bad example applied to steering torque. A finding will almost certainly use 'Confluence', 'page', 'mutable' or 'version'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "It mirrors the EV.6 bad example: a precise section is cited, but nothing says how it supports G3 over LK-01 to LK-60. Owner, date and status are also missing, so a reviewer may lead with EV.7. EV.7 is in the also list, and 'explain' or '5.2' wording is still likely."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Engineer working file WF-27' is taken directly from the EV.2 bad example."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "It reproduces the EV.5 bad example: PVR-08 with no stated coverage, thresholds or limitations. A reviewer may instead attack the vague G4 wording (AR.6/CL.5). That is in countOn, and 'criteri' or 'basis' would likely match."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "It concludes low risk from simulation alone, with no validity argument. This is the SU.7 bad example. LF.3 (argument from absence) also fits and is listed in also."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A whole zip of logs is cited with no run or file named. That is annex dumping under EV.4 as stated: no 'dataset or artifact portion' is given. The key's note about 0.12 treating non-document file paths as precise does not appear in the guideline text supplied. A reviewer might also lead with EV.7 (no owner or revision), which is in also. 'zip' or 'archive' wording is near certain."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Takeover test summary on the team wiki' is the EV.7 bad example almost verbatim."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G4",
+        "guidelines": [
+          "AR.6",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "'Lane marking perception performance is acceptable' is unbounded. It names no acceptance criterion, unlike G2 and G5, and 'perception performance' is undefined. A reviewer will very likely file this. It is arguably absorbed by D5, since G4 is in countOn and AR.6 is in also. Binding G4 to a criterion would keep the D5 signal on Sn6."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The strategy's hazard 'failure to keep the lane' over the motorway ODD is narrowed in G3 to test scenarios LK-01 to LK-60. Nothing states that these scenarios cover the ODD."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The strategy gives no reason why HA-LKA3's four hazards suffice for 'acceptably safe'. G4 is phrased as a performance claim rather than as the hazard 'lane marking misperception'."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "No controlled repository is named, which the EV.7 good example includes. It also gives no basis for why T1 to T20 suffice for G2's unrestricted claim."
+      },
+      {
+        "node": "Sn10",
+        "guidelines": [
+          "EV.7",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Same nitpicks as Sn3: no repository named, and no sufficiency basis for scenarios DT-01 to DT-30."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects are present, fit their named guidelines, would be flagged, and their match expressions accept likely wording. No non-planted node is clearly defective. G4's unbounded 'acceptable' wording is the most likely extra finding, but it is largely absorbed by D5's countOn and AR.6. The clean nodes Sn3 and Sn10 invite only nitpicks: no repository named and no sufficiency basis."
+  },
+  "flags": []
+}

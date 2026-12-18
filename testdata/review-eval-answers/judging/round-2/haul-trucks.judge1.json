@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "7159be50df691a09190262e98d832077d01edf04f93069a4778cc6c2b2ac2bff",
+  "caseSha256": "4309b23604ba422426c9d3001511dc44730aa1ccc2a262e7c1c58549f03d67b4",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:29:38.980Z",
+  "exitCode": 0,
+  "seconds": 20.947,
+  "turns": 1,
+  "notionalCostUsd": 0.23403410000000002,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1's 'good weather', 'adequate visibility' and 'safe speeds' are evaluative qualifiers with no definition or threshold. CL.5 explicitly covers Context elements. A finding would naturally use 'good weather', 'adequate', 'safe speeds', 'vague' or 'unbounded'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is nearly verbatim the SU.10 bad example. It names no infrastructure, behaviour or failure, so it cannot be checked or monitored. A finding would use 'infrastructure', 'behaves correctly', 'vague' or 'monitor'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rarity based only on a design-time geotechnical estimate. It acknowledges no uncertainty and defines no field monitoring or re-assessment trigger, which is exactly SU.4. A reviewer might also question how a rockfall rate bears on a detection-criterion claim (SU.1/LF.2), but the SU.4 finding is the obvious one. Match words 'design-time', 'estimate', 'monitor' and 'geotechnical' are likely."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 states the decomposition rule (by the safety functions in FSC-HT5). It gives no reason why these three functions cover everything G1's 'acceptably safe' needs, and does not say whether FSC-HT5 lists only these three. A reviewer might ask for the rationale or a completeness statement, but the rule itself is visible."
+      },
+      {
+        "node": "J2",
+        "guidelines": [
+          "AR.9"
+        ],
+        "severity": "minor",
+        "comment": "J2 justifies assumption A2 (map currency) but is attached to G2 rather than to A2. A strict reviewer might note it does not explain G2 itself. This is arguable, since GSN often places such justifications at the goal."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Sn2 has a revision, date and exact location. Owner, approval status and repository are not stated, and no inferential explanation or limitations are given. This is a nitpick that applies equally to Sn3 and Sn4."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same nitpick as Sn2: owner, status and repository are missing, and there is no stated inferential link or limitation (for example, the conditions under which detection was tested)."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same nitpick as Sn2: owner, status and repository are missing, and test conditions such as road surface and gradient are not stated."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects (C1/CL.5, A1/SU.10, A3/SU.4) are present, map to the named guidelines, would be flagged, and would match their match expressions. The nodes keyed as clean (C2, A2, J2, C3, A4) are sound. Only arguable nitpicks remain: missing rationale in S1, J2 placed on G2 rather than on A2, and missing owner/status and inferential explanation on the solutions. No unplanted node is clearly defective."
+  },
+  "flags": []
+}

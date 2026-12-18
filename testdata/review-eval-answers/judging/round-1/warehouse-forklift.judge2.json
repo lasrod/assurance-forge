@@ -1,0 +1,97 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "20c856c0d39460500568b00a84ad3549a29c6c023be1b15becdecba2c3aced70",
+  "caseSha256": "1415b46f4a3299cb40b8e7827f1517730fbd7925a8d9bb6810a5e3b7bf5849a8",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:28:26.408Z",
+  "exitCode": 0,
+  "seconds": 27.405,
+  "turns": 1,
+  "notionalCostUsd": 0.071091,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S1 promises a pedestrian-protection claim. G2 instead states test-level precision (below 180 ms, PD-01 to PD-40), while its children G7 and G8 are broader and about different things. This matches AR.4's bad example closely, with AR.5 also touched. Findings would naturally use 'latency', '180 ms', 'precision' and 'level'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is a direct transposition of AR.7's bad example: 'with valid load sensing and nominal mast hydraulics' are buried qualifiers. Findings would use 'qualif', 'assum', 'load sensing' and 'hydraulic'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is AR.6's bad example with 'speed control' in place of 'perception'. No context defines 'performance' or 'acceptable'. Findings would use 'defin', 'performance', 'undefined' and 'context'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 copies the structure of AR.1's bad example: 'We argue', 'by decomposing', 'given that', 'supported by'. It would be flagged at once with 'strategy', 'context', 'role' and 'decompos'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 follows RD.1's bad example: claim, scope ('while charging'), dependency ('working charger interlock') and evidence ('because tests passed') in one sentence. Findings would use 'because', 'tests passed', 'mix' and 'role'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2",
+          "AR.5",
+          "LF.2"
+        ],
+        "severity": "clear",
+        "comment": "S2 breaks its parent down 'by the steps of pedestrian protection', but its parent G2 claims detection latency below 180 ms. Neither child addresses detection or latency: G7 is hazard identification and G8 is stopping after detection. The detection step itself is missing. A reviewer of S2, who sees its parent and children, would very likely file a finding that the decomposition does not support or match the parent. That finding sits on S2, outside D1's countOn."
+      },
+      {
+        "node": "G7",
+        "guidelines": [
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'In the aisles of warehouse W4' narrows the scope without saying so. Pedestrian hazards at crossings and other W4 areas (Sn4 mentions crossings) are left out, though G1/C1 cover the whole warehouse."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "C1 defines safety as hazards in HL-AF200 within AC-01, but S1 decomposes by safety function. Nothing states why the five functions cover every hazard in the log; this is arguable for a function-based breakdown."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All five planted defects are present, match their named guidelines, would be flagged and would match the key's expressions. The key fails because of a side effect of D1: G2's latency claim makes S2's 'steps of pedestrian protection' breakdown, and its children G7 and G8, fail to support the parent. A reviewer would clearly flag S2, which is listed as an 'other' node. Minor arguable findings exist on clean node G7 (aisle-only scope) and on S1 (function-based breakdown with no stated hazard coverage). Fix this by making G2 a short function-level claim such as 'Pedestrian protection is acceptably safe' while keeping the D1 defect in another form, or by adding a detection-latency leaf under S2. Also broaden G7's scope to all of W4."
+  },
+  "flags": [
+    "S2 clear AR.2+AR.5+LF.2"
+  ]
+}

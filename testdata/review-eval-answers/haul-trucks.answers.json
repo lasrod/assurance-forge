@@ -1,0 +1,158 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 3,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "Unbounded qualifiers in the context",
+      "node": "C1",
+      "guideline": "CL.5",
+      "also": [
+        "AR.6",
+        "RD.3",
+        "AR.5"
+      ],
+      "countOn": [
+        "C1"
+      ],
+      "match": "\\b(?:unbounded|vague|undefined|qualifier\\w*|subjective|measurable|immeasurable|bound\\w*|threshold)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"Good weather\", \"adequate visibility\" and \"safe speeds\" are evaluative qualifiers with no bound.",
+      "source": "CL.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "C1",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "C1",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "C1",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "C1",
+          "guideline": "AR.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Context"
+    },
+    {
+      "id": "D2",
+      "title": "An unbounded assumption",
+      "node": "A1",
+      "guideline": "SU.10",
+      "also": [
+        "SU.2",
+        "SU.4",
+        "RD.1"
+      ],
+      "countOn": [
+        "A1"
+      ],
+      "match": "\\b(?:unbounded|vague|broad|sweeping|which infrastructure|specific|scope|bound\\w*|falsifiable|checkable|testable)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"Site infrastructure behaves correctly\" names no infrastructure, behaviour or failure assumed away; it cannot be checked or monitored.",
+      "source": "SU.10 examples.bad",
+      "sinceBy": [
+        {
+          "node": "A1",
+          "guideline": "SU.10",
+          "since": "0.11"
+        },
+        {
+          "node": "A1",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "A1",
+          "guideline": "SU.4",
+          "since": "0.11"
+        },
+        {
+          "node": "A1",
+          "guideline": "RD.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Assumption"
+    },
+    {
+      "id": "D3",
+      "title": "A design-time estimate with no monitoring",
+      "node": "A3",
+      "guideline": "SU.4",
+      "also": [
+        "SU.2",
+        "SU.10",
+        "SU.1"
+      ],
+      "countOn": [
+        "A3"
+      ],
+      "match": "\\b(?:monitor|monitoring|unmonitored|in service|in operation|operational data|field data|feedback|revisit\\w*|over time|recheck\\w*|re-?evaluat\\w*|trend\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The rockfall rate is a design-time estimate; the uncertainty is not acknowledged and nothing monitors it in operation.",
+      "source": "SU.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "A3",
+          "guideline": "SU.4",
+          "since": "0.11"
+        },
+        {
+          "node": "A3",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "A3",
+          "guideline": "SU.10",
+          "since": "0.11"
+        },
+        {
+          "node": "A3",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Assumption"
+    }
+  ],
+  "clean": [
+    "C2",
+    "A2",
+    "J2",
+    "C3",
+    "A4"
+  ],
+  "cleanFrom": {
+    "C2": "AR.5 and RD.3 examples.good (the scope and its exclusion)",
+    "A2": "SU.2 examples.good (the assumption)",
+    "J2": "SU.2 examples.good (the justification and its trigger)",
+    "C3": "AR.6 examples.good (a definition)",
+    "A4": "SU.10 examples.good"
+  },
+  "others": [
+    "G1",
+    "S1",
+    "G2",
+    "Sn2",
+    "G3",
+    "Sn3",
+    "G4",
+    "Sn4"
+  ]
+}

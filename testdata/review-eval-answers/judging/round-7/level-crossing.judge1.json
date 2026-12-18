@@ -1,0 +1,88 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "36637011160c5e1f0307338b0f810b6834e6968219afef12aa76472056dde1ef",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:06.261Z",
+  "exitCode": 0,
+  "seconds": 21.218,
+  "turns": 1,
+  "notionalCostUsd": 0.057014100000000005,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 is linked only to a whole, unversioned 'System validation report', with no test, section or sub-claim. This is the EV.1 bad example almost word for word. The missing version and location on Sn1 also fall under EV.4 and EV.7 on a countOn node."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control 'safe'. This follows the EV.3 bad example; RD.2 and CL.5 aspects are covered in also."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 argues from a free-text account of the relay wiring. It cites no design basis and has no supporting child. A reviewer would flag undocumented knowledge, an undeveloped goal and no evidence."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection, counts (212/230/18), 2 s timing and the annex C exclusions. Sn5 already names and locates the report, so this is EV.10 on a Goal; CL.3 and AR.1 are in also."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 only says the fault handling requirements are documented in FHR-02. That does not show that barrier drive fault handling is implemented or verified. This is the LF.2 bad example."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 calls 'the barrier drive' a safety function, but it is a component. Its child G6, fault handling in the barrier drive, overlaps the failure-handling branch G5. S1 gives no reason why these five children together cover G1, so a reviewer may question the decomposition rule and its completeness."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Fault handling in the barrier drive is acceptable' does not bound 'acceptable' and gives no criterion. C1 defines only 'acceptably safe' at system level. The key folds the same wording on G2 into D1, but on G6 it is not part of D5."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the named guideline's problem, would be flagged and match the key's expressions. The only unintended findings are minor: the S1 decomposition mixes functions with a component and has G5 and G6 overlapping, and G6 leaves 'acceptable' unbounded."
+  },
+  "flags": []
+}

@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { keysInFolder } from './keys.mjs';
 
 // The case's folder, copied whole, so the files its Solutions and Contexts
 // cite beside it and the cases it links are there to read. No saved review
@@ -12,7 +13,11 @@ import { basename, dirname, join } from 'node:path';
 // findings, whatever the case's suffix (.sacm.xmi, .sacm.xml, .sacm, .xmi).
 const inCaseCopy = (name) => name !== '.git' && !name.endsWith('.review.json');
 
+// A folder that holds an answer key (*.answers.json) is never copied: the
+// reviewing session would read it (L9's keys are in testdata/review-eval-answers/).
 export function copyCaseFolder(source, folder) {
+  const keys = keysInFolder(dirname(source));
+  if (keys.length) throw new Error(`${dirname(source)} holds an answer key (${keys.map((path) => basename(path)).join(', ')}); a reviewing session never sees one`);
   cpSync(dirname(source), folder, {
     recursive: true,
     filter: (path) => inCaseCopy(basename(path)),

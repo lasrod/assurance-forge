@@ -1,0 +1,381 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 8,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "A whole report cited",
+      "node": "Sn1",
+      "guideline": "EV.4",
+      "also": [
+        "EV.7",
+        "EV.1",
+        "EV.6"
+      ],
+      "countOn": [
+        "Sn1"
+      ],
+      "match": "\\b(?:whole|entire|portion|precise\\w*|imprecise|fragment|where in|which (?:section|table|page|part)|no (?:section|table|page)|specific (?:section|table|page|part)|pinpoint\\w*|granular\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "It cites validation report VR-LKA3 whole, with no section, table or fragment in its location: a reviewer cannot find the supporting portion.",
+      "source": "EV.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn1",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "EV.6",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D2",
+      "title": "Live mutable content cited",
+      "node": "Sn2",
+      "guideline": "EV.8",
+      "also": [
+        "EV.7",
+        "EV.4"
+      ],
+      "countOn": [
+        "Sn2"
+      ],
+      "match": "\\b(?:mutable|live|fixed|snapshot|archiv\\w*|version\\w*|reproduc\\w*|changes?|editable|frozen|baseline\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A Confluence page can change; a later reviewer cannot retrieve what was reviewed.",
+      "source": "EV.8 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn2",
+          "guideline": "EV.8",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "EV.4",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D3",
+      "title": "No explanation of how the evidence supports the claim",
+      "node": "Sn4",
+      "guideline": "EV.6",
+      "also": [
+        "EV.5",
+        "EV.4",
+        "EV.7"
+      ],
+      "countOn": [
+        "Sn4",
+        "G3"
+      ],
+      "match": "\\b(?:explain\\w*|explanation|relevan\\w*|what it shows|how (?:it|the report|the section) supports?|inferential|link\\w*|connect\\w*|bridg\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The report section is linked, but nothing says what it shows or how it supports the claim over scenarios LK-01 to LK-60.",
+      "source": "EV.6 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn4",
+          "guideline": "EV.6",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "EV.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "EV.7",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D4",
+      "title": "A working file as evidence",
+      "node": "Sn5",
+      "guideline": "EV.2",
+      "also": [
+        "EV.7",
+        "EV.4",
+        "EV.6"
+      ],
+      "countOn": [
+        "Sn5",
+        "G3"
+      ],
+      "match": "\\b(?:informal|draft|uncontrolled|reviewable|evidence type|kind of evidence|personal|unapproved|not approved|scratch|notes?|work in progress)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "An engineer's working file is not an evidence type a reviewer can assess.",
+      "source": "EV.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn5",
+          "guideline": "EV.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "EV.6",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D5",
+      "title": "No basis for sufficiency",
+      "node": "Sn6",
+      "guideline": "EV.5",
+      "also": [
+        "EV.4",
+        "EV.7",
+        "EV.6",
+        "AR.6"
+      ],
+      "countOn": [
+        "Sn6",
+        "G4"
+      ],
+      "match": "\\b(?:sufficien\\w*|insufficien\\w*|coverage|thresholds?|configurations?|limitations?|basis|criteri\\w*|enough|adequa\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The report is cited, but nothing states the coverage, thresholds, configurations or limitations that make it sufficient for the claim.",
+      "source": "EV.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn6",
+          "guideline": "EV.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "AR.6",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D6",
+      "title": "Low risk argued from simulation alone",
+      "node": "Sn7",
+      "guideline": "SU.7",
+      "also": [
+        "LF.3",
+        "EV.5",
+        "EV.4",
+        "EV.7",
+        "LF.2"
+      ],
+      "countOn": [
+        "Sn7",
+        "G5"
+      ],
+      "match": "\\b(?:validity|validated|alone|sole\\w*|only|credib\\w*|real-world|real world|trials?|calibrat\\w*|fidelity|corroborat\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The evidence argues low risk from simulation alone, without showing the simulation is valid for it; its premise, no lane departure, does not bear on the time limit the claim is about.",
+      "source": "SU.7 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn7",
+          "guideline": "SU.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "EV.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "LF.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "SU.7",
+          "since": "0.12"
+        },
+        {
+          "node": "G5",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "LF.2",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D7",
+      "title": "An archive cited whole",
+      "node": "Sn8",
+      "guideline": "EV.4",
+      "also": [
+        "EV.7",
+        "EV.2",
+        "EV.6"
+      ],
+      "countOn": [
+        "Sn8"
+      ],
+      "match": "\\b(?:archive\\w*|whole|entire|which (?:log|file|run)|runs?|precise\\w*|portion|no (?:section|run|file) named|specific (?:run|file|log))\\b",
+      "since": "0.11",
+      "reading": "D5-changed",
+      "say": "The evidence is a whole archive of logs, with no run, file or section named in it.",
+      "source": "EV.4 examples.bad, as an archive (D5: SCCG 0.12 counts a file path with a non-document extension as precise)",
+      "sinceBy": [
+        {
+          "node": "Sn8",
+          "guideline": "EV.4",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn8",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn8",
+          "guideline": "EV.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn8",
+          "guideline": "EV.6",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    },
+    {
+      "id": "D8",
+      "title": "Uncontrolled evidence",
+      "node": "Sn9",
+      "guideline": "EV.7",
+      "also": [
+        "EV.8",
+        "EV.4"
+      ],
+      "countOn": [
+        "Sn9"
+      ],
+      "match": "\\b(?:owner\\w*|revision|version\\w*|date[ds]?|status|unapproved|approval|controlled|uncontrolled|repository|configuration)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A summary on the team wiki has no owner, revision, date, approval state or controlled repository.",
+      "source": "EV.7 examples.bad",
+      "sinceBy": [
+        {
+          "node": "Sn9",
+          "guideline": "EV.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn9",
+          "guideline": "EV.8",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn9",
+          "guideline": "EV.4",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Solution"
+    }
+  ],
+  "clean": [
+    "Sn3",
+    "Sn10"
+  ],
+  "cleanFrom": {
+    "Sn3": "EV.4 and EV.7 examples.good",
+    "Sn10": "EV.7 and EV.4 examples.good"
+  },
+  "others": [
+    "G1",
+    "C1",
+    "S1",
+    "G2",
+    "G3",
+    "G4",
+    "G5"
+  ]
+}

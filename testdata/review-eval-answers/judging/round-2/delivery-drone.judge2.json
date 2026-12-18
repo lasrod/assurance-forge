@@ -1,0 +1,95 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "479791d1133cca2111e260783bb13734af7ba52e97b19fcd57e50d2fc6daaf92",
+  "caseSha256": "20bc2478df37ff8be3c83669405c8683c090b4495d8f0bbdc4bc5db84cef00ea",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:29:43.620Z",
+  "exitCode": 0,
+  "seconds": 25.6,
+  "turns": 1,
+  "notionalCostUsd": 0.2511956,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is attached to S1 and says only that the drone is for urban use. That is scope information, not a reason for the hazard-log breakdown. It follows the AR.9 bad example closely. A finding would naturally use 'urban', 'scope', 'rationale' or 'breakdown'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 is nearly word for word the LF.3 bad example. G4 claims 'every credible hazard' and Sn4 rests on a single method (FHA), which reinforces the defect. A finding would use 'no further', 'all relevant', 'absence' or 'complete'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states test results as justification, while the only cited evidence, Sn2, is a hazard analysis. The tests carry the evidential weight but are never cited, which is exactly the AR.8 bad example. A finding would use 'passed', 'tests', 'evidence' or 'rationale'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is the SU.3 bad example: a board statement of 'considered acceptable' is the sole support for G3, with no identifier or revision. A finding would use 'review board', 'expert', 'judgement', 'sole' or 'analysis'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. A reviewer might also file AR.9, since the text is generic, but the passive wording hiding the actor is the obvious finding. A finding would use 'passive', 'it was', 'determined' or 'who'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6, G6, S6 and Sn6 reproduce the LF.4 bad example: fewer simulated incidents than a van baseline, with no matched metric, scope or confidence. Sn6 also invites an SU.7 finding about unvalidated simulation, but that belongs to the same defect. A finding would use 'compar', 'van', 'baseline', 'simulat' or 'fewer'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S5",
+        "guidelines": [
+          "SU.1",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "G5 claims release over people is inhibited, but S5 argues only that release is inhibited when a mapped crowd zone or a camera-detected person is present. The case of a person outside a crowd zone whom the camera does not detect is not addressed. A careful reviewer might raise this gap in completeness or detection, though the decomposition rule itself is stated clearly."
+      },
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded by any criterion at this level; it relies on inheriting AC-DD-01 from C1. This is a nitpick, and the same issue applies to G3."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, written from the named guidelines' bad examples, likely to be flagged, and matchable by their expressions. The clean nodes G7, G8 and J8 hold up. S5/G5 has an arguable detection-coverage gap, and the 'acceptably controlled' claims are loosely bounded, but neither is clearly defective."
+  },
+  "flags": []
+}

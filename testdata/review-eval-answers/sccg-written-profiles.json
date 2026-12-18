@@ -1,0 +1,1353 @@
+{
+  "about": "The SCCG release the keys were written against (each key's sccg), as kept from that release's dist/sccg.full.json: its guidelines, with the texts the judges read (judge-keys.mjs), and its review profiles. With sccg-baseline-profiles.json they give each key's since and sinceBy; the judges read the guidelines from here. The submodule, which moves to later releases, is never read for either. Frozen in frozen.json with the keys.",
+  "source": "external/safety-case-core-guidelines at 0.12.0 (commit b6ab371c9560f5ba66b43ac2ce05abad5823cb90), dist/sccg.full.json",
+  "sccg_version": "0.12.0",
+  "guidelines": [
+    {
+      "id": "CL.1",
+      "title": "Write each claim as a falsifiable proposition",
+      "statement": "State each claim as a sentence that can in principle be shown true or false.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Counter Claim",
+          "CAE Claim",
+          "CAE Defeater"
+        ]
+      },
+      "review_prompts": [
+        "Could a reviewer tell what would make this claim false?",
+        "Is this a proposition, or only a topic label?",
+        "Is the claim understandable without extra interpretation?",
+        "For a challenge element, does it state a specific way the target could fail, one that could be shown to hold or not?"
+      ],
+      "examples": {
+        "bad": "Brake monitor safety",
+        "problem": "This is a topic label, not a falsifiable proposition. A reviewer cannot tell what would have to be true or false to accept or reject it.",
+        "good": "Brake monitor response time meets the defined acceptance criterion."
+      }
+    },
+    {
+      "id": "CL.2",
+      "title": "Put one main claim in one goal",
+      "statement": "Do not bundle multiple distinct properties, conclusions, or obligations into one goal.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the statement contain more than one property?",
+        "Would different evidence sets be needed for different parts of the claim?",
+        "Could one part of the statement be acceptable while another could fail?"
+      ],
+      "examples": {
+        "bad": "Planning software is safe and secure.",
+        "problem": "The claim bundles two distinct properties (safety and cybersecurity) that need different evidence and review treatment, hiding missing decomposition.",
+        "good": "Planning software safety is acceptable.\n\nAnd separately:\n\nPlanning software cybersecurity is acceptable."
+      }
+    },
+    {
+      "id": "CL.3",
+      "title": "Avoid the essay-in-the-box",
+      "statement": "Do not pack argument structure, scope, decomposition topics, and caveats into a single claim. Keep the claim short, and express the rest through context, strategy, assumptions, and sub-claims.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the goal text trying to describe both the claim and its decomposition?",
+        "Is scope that should be in context embedded in the claim text?",
+        "Are included topics listed in the claim instead of being expressed as sub-claims?",
+        "Would the argument become clearer if the parent claim were shortened and the included topics moved into strategy and child claims?"
+      ],
+      "examples": {
+        "bad": "The product concept and system design, including faults, failures, interfaces, dependencies, degraded operation and transitions to safe states, are acceptably safe for operation within the defined ODD.",
+        "problem": "The claim packs scope, decomposition topics, and caveats into one sentence, hiding the argument structure that should be visible through context, strategy, and sub-claims.",
+        "good": "Claim: Design safety is acceptable.\nContext: Applies within the defined ODD.\nReasoning: Break the design safety claim into safety-relevant design topics.\nSub-claims:\n- Fault handling safety is acceptable.\n- Failure response safety is acceptable.\n- Safety-relevant interfaces are acceptable.\n- Safety-relevant dependencies are acceptable.\n- Degraded operation safety is acceptable.\n- Transitions to safe states are acceptable."
+      }
+    },
+    {
+      "id": "CL.4",
+      "title": "Avoid ambiguity and overloaded wording",
+      "statement": "Write claims so that their meaning is clear enough that competent reviewers are likely to understand them in the same way.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Counter Claim",
+          "CAE Claim",
+          "CAE Defeater"
+        ]
+      },
+      "review_prompts": [
+        "Could two competent reviewers understand the claim differently?",
+        "Is the object of the claim clear?",
+        "Is the property being claimed clear?"
+      ],
+      "examples": {
+        "bad": "Software requirements development is acceptably safe.",
+        "problem": "Both the object (development activity vs. resulting requirements) and the property (safe vs. controlled) are ambiguous, so competent reviewers may interpret the claim differently.",
+        "good": "The process used to develop software functional requirements satisfies the defined safety assurance criteria."
+      }
+    },
+    {
+      "id": "CL.5",
+      "title": "Bound vague and universal qualifiers",
+      "statement": "Do not leave broad evaluative terms or universal qualifiers unbounded. This includes terms such as safe, timely, effective, normal, robust, all, every, and never.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "CAE Claim",
+          "CAE Context"
+        ]
+      },
+      "review_prompts": [
+        "Is the term bounded by context, lower-level argument, or linked criteria?",
+        "If safe is used, is it clear what safety judgment is being claimed at this level?",
+        "Is the scope of all, every, or never explicitly defined?",
+        "Would the claim remain reviewable if read on its own?",
+        "In a context element, are terms such as normal, nominal, or typical conditions bounded by a definition?"
+      ],
+      "examples": {
+        "bad": "The monitor provides timely mitigation.",
+        "problem": "\"Timely\" is an unbounded evaluative qualifier; without a defined threshold or condition it cannot be reviewed consistently.",
+        "good": "Upon detection of condition C4, the monitor initiates minimum risk maneuver entry within the defined threshold."
+      }
+    },
+    {
+      "id": "CL.6",
+      "title": "Do not mix different logical steps in one claim",
+      "statement": "Do not combine identification, adequacy, implementation, validation, and sufficiency in one claim unless the claim is intentionally kept at a higher level and the need for later decomposition is explicit",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Is this claim actually several claims chained together?",
+        "Would different teams or documents support different parts?",
+        "Should the branch be decomposed before evidence is attached?"
+      ],
+      "examples": {
+        "bad": "All identified hazards have been mitigated and validated.",
+        "problem": "The claim chains identification, implementation, and validation steps into one sentence; each step needs different evidence and a different review question.",
+        "good": "Parent claim: Hazards are acceptably addressed.\nSub-claims:\n- Hazards are identified.\n- Defined mitigations are implemented.\n- Validation evidence is sufficient."
+      }
+    },
+    {
+      "id": "AR.1",
+      "title": "Let structure carry the argument",
+      "statement": "Use the assurance case structure to make each element's role clear. Claims state propositions to be established; argument elements explain the reasoning, decomposition approach, or inference rule; context and assumptions define scope and dependencies when needed; and evidence elements identify the artefacts or observations used as support.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "GSN Context",
+          "GSN Assumption",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "GSN Solution",
+          "GSN Counter Claim",
+          "CAE Claim",
+          "CAE Argument",
+          "CAE Warrant",
+          "CAE Evidence",
+          "CAE Context",
+          "CAE Assumption",
+          "CAE Defeater",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is a claim carrying reasoning that belongs in an argument, strategy, or warrant?",
+        "Is local scope or meaning hidden inside the claim instead of being made explicit?",
+        "Is a dependency or rationale hidden in claim or argument text?",
+        "Is an evidence reference being used as if it were a claim?",
+        "Is a justification being used as if it were support?",
+        "Is a challenge element stating a challenge, rather than a note, a claim, or its own resolution?"
+      ],
+      "examples": {
+        "bad": "Claim: We argue that functional design safety is acceptable by decomposing into autonomy hazard topics, given that the ISO 26262 functional design scope applies and the project requires ISO 26262 compliance, supported by the functional safety requirements, safety mechanisms, and interfaces being defined.",
+        "problem": "The single statement bundles claim, strategy, context, justification, and sub-claims; each element's role is hidden inside one sentence rather than carried by the structure.",
+        "good": "Claim: Functional design safety is acceptable.\nReasoning: Break the claim down by autonomy hazard topic.\nScope: Functional design refers to the ISO 26262 functional design scope for the item.\nReason for including the claim: The project requires ISO 26262 compliance.\nSub-claims:\n- Functional safety requirements are defined.\n- Required safety mechanisms are defined.\n- Safety-relevant interfaces are defined."
+      }
+    },
+    {
+      "id": "AR.2",
+      "title": "State the inference step explicitly",
+      "statement": "State how the parent claim is being decomposed or argued; do not make the reviewer infer the decomposition rule from wording alone.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Strategy",
+          "CAE Argument"
+        ]
+      },
+      "review_prompts": [
+        "Is the decomposition rule visible?",
+        "Would another reviewer derive the same child-claim set?",
+        "Does the strategy explain why these children support this parent?"
+      ],
+      "examples": {
+        "bad": "Perception, planning, control, timing, and interfaces are adequately addressed.",
+        "problem": "The decomposition rule is not stated; a reviewer cannot tell why these specific children were chosen or whether they together support the parent.",
+        "good": "Claim: Autonomy function safety is acceptable.\nReasoning: Break the claim down by the autonomy function topics identified by UL 4600.\nReason for this breakdown: These topics match the autonomy-related topics that UL 4600 expects the safety case to address.\nSub-claims:\n- ODD-related safety is acceptable.\n- Sensing safety is acceptable.\n- Perception safety is acceptable.\n- Machine learning and AI technique safety is acceptable.\n- Planning safety is acceptable.\n- Prediction safety is acceptable.\n- Trajectory and control safety is acceptable.\n- Actuation safety is acceptable.\n- Timing safety is acceptable."
+      }
+    },
+    {
+      "id": "AR.4",
+      "title": "Match claim precision to the level of the argument",
+      "statement": "Keep upper-level claims short and stable; make evidence-facing claims precise enough to assess.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Is a high-level claim overloaded with low-level detail?",
+        "Is a leaf claim too vague to assess against evidence?",
+        "Could the claim stay short because linked criteria already make it objective?"
+      ],
+      "examples": {
+        "bad": "Upper-level claim: Detection timing meets the defined acceptance criterion.",
+        "problem": "Using an evidence-facing precision at the top of the argument makes the upper level brittle and tied to specific measurements; upper-level claims should remain short and stable while leaf claims carry the precision needed to assess against evidence.",
+        "good": "Upper level: Functional design safety is acceptable.\nLower level: Sensing-related hazards are identified.\nEvidence-facing level: Detection timing meets the defined acceptance criterion."
+      }
+    },
+    {
+      "id": "AR.5",
+      "title": "Keep scope and terminology consistent across decomposition",
+      "statement": "Do not silently redefine the object, scope, or meaning of key terms as the argument decomposes.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "CAE Claim",
+          "CAE Context"
+        ]
+      },
+      "review_prompts": [
+        "Does a key term mean the same thing at parent and sub-claim levels?",
+        "Has scope narrowed without being stated?",
+        "Is inherited context still valid at this level?",
+        "Does a context element restate, redefine, or contradict context already given higher in the same branch?"
+      ],
+      "examples": {
+        "bad": "Parent claim: Software safety is acceptable.\nStrategy: Argument by software component type.\nChild claims:\n- Application software safety is acceptable.\n- Middleware software safety is acceptable.",
+        "problem": "The parent claim refers to all software, but the child claims silently narrow the scope to only part of the software. The branch appears complete while leaving other software out of scope without saying so.",
+        "good": "Parent claim: Software safety is acceptable.\nContext: Software in scope comprises application, middleware, platform, and driver layers.\nReasoning: Break the software safety claim down by software component type, covering all layers in scope.\nChild claims:\n- Application software safety is acceptable.\n- Middleware software safety is acceptable.\n- Platform software safety is acceptable.\n- Driver software safety is acceptable."
+      }
+    },
+    {
+      "id": "AR.6",
+      "title": "Provide the context needed to interpret the claim",
+      "statement": "Provide the context a reviewer needs to interpret the claim, that is, what its subject is, what it means, what scope it covers, and how its key terms are defined.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "CAE Claim",
+          "CAE Context"
+        ]
+      },
+      "review_prompts": [
+        "What must the reviewer know to understand what this claim says?",
+        "Are key terms defined where needed?",
+        "Is the scope the claim covers explicit?",
+        "Would two independent reviewers understand the claim in the same way?"
+      ],
+      "examples": {
+        "bad": "Perception performance is acceptable.",
+        "problem": "Perception performance is not defined, so different reviewers may understand different outputs, measures, or success conditions.",
+        "good": "Claim: Perception performance is acceptable.\nDefinition: Perception performance refers to object detection, classification, and tracking performance as defined in Specification PER-01."
+      }
+    },
+    {
+      "id": "AR.7",
+      "title": "Make claim qualifiers explicit and maintainable",
+      "statement": "Do not hide scope, operating conditions, qualifiers, definitions, interface conditions, or dependency clauses in claim text in a way that obscures scope or support. Use separate context or assumption structures where available; otherwise make the qualifiers deliberate, clear, and consistently phrased.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "GSN Assumption",
+          "CAE Claim",
+          "CAE Context",
+          "CAE Assumption"
+        ]
+      },
+      "review_prompts": [
+        "Is this text making the claim itself, defining the claim's scope, or stating a dependency that must hold?",
+        "Which words in this claim are qualifiers rather than the core assertion?",
+        "Are the qualifiers clear enough for review, or would they be better represented as context or assumptions?",
+        "Could the core claim remain stable if a configuration, interface condition, or dependency changed?",
+        "Are dependencies explicit and traceable rather than hidden inside readable but overloaded claim text?"
+      ],
+      "examples": {
+        "bad": "Planner safety is acceptable with valid localization and nominal interface timing.",
+        "problem": "Qualifiers (\"with valid localization\", \"nominal interface timing\") are buried in the claim text, blurring the role of each element and making scope and dependency changes harder to see.",
+        "good": "Claim: Planner safety is acceptable.\nDefinition: Planner refers to the motion planning function defined in architecture element PLN-01.\nDependencies:\n- Valid localization is available.\n- Nominal interface timing conditions apply."
+      }
+    },
+    {
+      "id": "AR.8",
+      "title": "Do not use rationale as hidden support",
+      "statement": "Use rationale, warrant, or justification text to explain why a wording, boundary, decomposition, or inference choice is acceptable; do not use it as the proof that a claim is true.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the rationale explaining a local choice, or trying to carry evidential weight?",
+        "If the rationale were removed, would the real support for the claim still remain?"
+      ],
+      "examples": {
+        "bad": "Claim: Brake hazards are adequately addressed.\nRationale: The verification campaign passed all planned brake fault tests.",
+        "problem": "The rationale is being used as proof. The test results should be cited as evidence and linked to the claim through clear sub-claims or reasoning.",
+        "good": "Claim: Brake hazards are adequately addressed.\nSub-claims:\n- Brake hazards are identified.\n- Mitigations for identified brake hazards are implemented.\n- Mitigation effectiveness is verified.\nEvidence: Brake hazard verification report BVR-09.\nRationale for grouping: Hazards are grouped by actuator path because that grouping matches the mitigation architecture."
+      }
+    },
+    {
+      "id": "AR.9",
+      "title": "Match each rationale to the element or inference it explains",
+      "statement": "Any rationale, warrant, or justification shall address the exact claim, argument, or inference step to which it is attached and shall not explain a different issue elsewhere in the branch.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the rationale explain why this exact claim formulation, decomposition, or inference is acceptable?",
+        "Is it local, or is it trying to justify the whole branch?",
+        "Could the same text be pasted onto many different elements without change?"
+      ],
+      "examples": {
+        "bad": "Claim: Sensor faults are adequately addressed.\nRationale: The item is intended for highway use.",
+        "problem": "The rationale does not explain why this exact claim, breakdown, or reasoning step is acceptable; \"intended for highway use\" is scope information that belongs elsewhere and could be pasted onto many unrelated elements.",
+        "good": "Claim: Sensor faults are adequately addressed.\nScope: Applies to the highway operational design domain.\nLocal rationale: Sensor faults are grouped by detection mechanism because the mitigation set is organized along the same lines."
+      }
+    },
+    {
+      "id": "EV.1",
+      "title": "Make the evidence-support path explicit for every claim",
+      "statement": "Show, for each claim, the evidence path that supports it, either directly or through stated sub-claims and intermediate arguments.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Solution",
+          "CAE Evidence",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Can the reviewer identify the intended evidence path without having to infer it?",
+        "Is it clear which evidence path ultimately supports this claim?",
+        "Would two reviewers follow the same trace to the same evidence?"
+      ],
+      "examples": {
+        "bad": "Claim: Detection timing is acceptable.\nLinked solution: System validation report.",
+        "problem": "The reviewer cannot tell which test, section, or lower-level argument is intended to show that detection timing is acceptable. The trace exists only in the author's head.",
+        "good": "Claim: Detection timing is acceptable.\nSub-claim: Detection latency meets acceptance criterion AC-DET-07 for scenarios S1-S12.\nSolution: System validation report SVR-04, section 6.3, table 12 (scenarios S1-S12)."
+      }
+    },
+    {
+      "id": "EV.2",
+      "title": "Use evidence types that can be independently reviewed",
+      "statement": "Do not use evidence unless its artifact type is defined for safety case use and the artifact meets the criteria required for that type, so that it can be reviewed and assessed consistently.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Is the evidence type clearly defined?",
+        "Is the expected structure or content of the artifact defined?",
+        "Is it clear how the artifact is to be interpreted?",
+        "Is there a defined basis for reviewing, validating, or accepting this evidence type?",
+        "Could an independent reviewer examine the artifact consistently without relying on undocumented local knowledge?"
+      ],
+      "examples": {
+        "bad": "Claim: Perception validation evidence is sufficient for this claim.\nEvidence: Engineer working file WF-27.",
+        "problem": "WF-27 is an engineer working file, not an approved evidence type for this claim. The reviewer cannot tell how to assess it.",
+        "good": "Claim: Perception validation evidence is sufficient for this claim.\nEvidence: Perception validation report PVR-08, rev B.\nEvidence type: A validation report is an approved evidence type for this kind of claim.\nEvidence basis: PVR-08 meets the defined criteria for that evidence type."
+      }
+    },
+    {
+      "id": "EV.3",
+      "title": "Claim the fact supported by the evidence, not the document",
+      "statement": "Write the claim as the fact or property being supported; do not make the goal say that a report, analysis, or test proves the safety conclusion.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the goal naming a document instead of a supported property?",
+        "Is the evidential link too large for the cited artifact?",
+        "Would the claim remain meaningful if the artifact name changed?"
+      ],
+      "examples": {
+        "bad": "TR-21 proves the braking controller is safe.",
+        "problem": "A test report supports a specific bounded property, not a whole safety conclusion; making the document the subject of the claim overreaches what the cited artifact can show.",
+        "good": "Braking controller stopping distance meets acceptance criterion AC-BRK-04."
+      }
+    },
+    {
+      "id": "EV.4",
+      "title": "Cite precise evidence locations; avoid annex dumping",
+      "statement": "Reference the exact section, figure, table, dataset, or artifact portion that supports the claim when practical.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Could a reviewer find the relevant support quickly?",
+        "Is the cited location precise enough?",
+        "Is the reference proportionate to the actual support being used?"
+      ],
+      "examples": {
+        "bad": "See validation report.",
+        "problem": "A whole-report citation creates the appearance of support without making the evidential link easy to review; the reviewer cannot find the relevant material quickly.",
+        "good": "See validation report VR-04, section 6.3, table 12, scenarios S14-S21."
+      }
+    },
+    {
+      "id": "EV.5",
+      "title": "Make the basis for evidence sufficiency explicit",
+      "statement": "When a claim is supported by evidence, make clear what makes that evidence sufficient for that claim.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Evidence",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "What makes this evidence enough for this claim?",
+        "Is the required scope, configuration, scenario set, or operating condition clear?",
+        "Is any threshold, pass criterion, or completeness expectation stated?",
+        "Are known limitations or uncovered conditions explicit?",
+        "Is the branch showing only that the evidence is relevant, or also that it is enough?"
+      ],
+      "examples": {
+        "bad": "Claim: Perception performance is acceptable.\nEvidence: Perception validation report PVR-08.",
+        "problem": "The report is cited, but the argument does not state what coverage, thresholds, configurations, or limitations make that report sufficient for this claim.",
+        "good": "Claim: Perception performance is acceptable for ODD-A daytime operation.\nEvidence: Perception validation report PVR-08.\nContext: Applies to software build SB-14 and sensor configuration C3.\nJustification: Sufficiency is based on scenario coverage SC-21, acceptance thresholds AC-PER-04 to AC-PER-07, and the stated exclusion of dense fog conditions."
+      }
+    },
+    {
+      "id": "EV.6",
+      "title": "Explain how the evidence supports or refutes the claim",
+      "statement": "Ensure the inferential link between claim and evidence is explicitly documented and reviewable. The documentation shall explain how the cited evidence supports the claim, and where relevant how it reveals limitations or possible refutation.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Is it explicit why this evidence matters for this claim?",
+        "Is the inferential link documented in a reviewable form?",
+        "Does the documentation explain only support, or also limitations and possible refutation?",
+        "Has confirmation bias been considered?"
+      ],
+      "examples": {
+        "bad": "Claim: Detection timing meets acceptance criterion AC-DET-07.\nSolution: Timing test report TR-18, section 5.2.",
+        "problem": "The evidence is linked, but the reason it supports the claim is not explicitly documented anywhere reviewable; relevance, coverage, and limitations remain implicit.",
+        "good": "Claim: Detection timing meets acceptance criterion AC-DET-07.\nSolution: Timing test report TR-18, section 5.2.\nInferential explanation: TR-18 shows measured detection latency below AC-DET-07 for scenarios S1-S12 in configuration C4. This supports the claim for that scenario set and configuration. Degraded sensor mode D3 is not covered and remains outside the supported scope."
+      }
+    },
+    {
+      "id": "EV.7",
+      "title": "Keep evidence controlled: owner, version, date, status, repository",
+      "statement": "Evidence cited in the safety case should be under configuration or document control, with clear ownership, version or revision, date, status, and a stable retrieval location. Do not rely on mutable live documents as evidence unless the cited version is fixed or the change process explicitly triggers re-assessment of the affected claim.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Who owns the evidence?",
+        "Which version or revision is being cited?",
+        "Is the evidence retrieved from a controlled location?",
+        "Is the cited artifact fixed, or can it still change?",
+        "If it is a live document, is there an explicit mechanism that re-assesses affected claims when the document changes?",
+        "Is its status clear, for example draft, in review, approved, or released?"
+      ],
+      "examples": {
+        "bad": "Evidence: Test summary on team wiki.",
+        "problem": "The cited source has no fixed revision, no clear approval state, and no stable retrieval point for future review; the argument may silently lose validity if the page changes.",
+        "good": "Evidence: Test summary TSR-11, rev D, approved 2026-03-14, owner Safety Validation Team, stored in the controlled evidence repository."
+      }
+    },
+    {
+      "id": "EV.8",
+      "title": "Cite fixed evidence, not live mutable content",
+      "statement": "Do not cite live mutable content as evidence unless the cited state is fixed, versioned, archived, or otherwise controlled so that the reviewed argument always refers to the same content.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Could this cited content change without the safety case being updated?",
+        "Is the cited state fixed, versioned, or archived?",
+        "Can a future reviewer retrieve the exact same content that was reviewed?",
+        "If the source is live, is there an explicit process that triggers re-assessment of affected claims when it changes?"
+      ],
+      "examples": {
+        "bad": "See braking verification page in Confluence.",
+        "problem": "The cited page is mutable; future reviewers cannot retrieve the same content that was originally reviewed, which breaks reproducibility and configuration control.",
+        "good": "See Braking Verification Plan BVP-04, rev C, approved 2026-03-11.\n\nOr, equivalently: See archived snapshot of Confluence page CP-118, version 17, captured 2026-03-11."
+      }
+    },
+    {
+      "id": "EV.9",
+      "title": "Do not argue directly from undocumented system knowledge",
+      "statement": "Do not support claims by relying on undocumented engineering knowledge, design understanding, or verbal explanation. Claims about system behavior, design, interfaces, mitigations, or operating limits should be grounded in controlled documentation or other identified evidence.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "CAE Claim",
+          "CAE Argument"
+        ]
+      },
+      "review_prompts": [
+        "Is this claim supported by controlled documentation or other identified evidence?",
+        "Is the safety case describing how the system works instead of arguing from documented sources?",
+        "Would the claim still be supportable if the original engineer were unavailable?",
+        "Should this material be moved to a specification, design description, interface definition, hazard analysis, or other work product and then cited as evidence?"
+      ],
+      "examples": {
+        "bad": "Claim: Unsafe torque requests are prevented during degraded localization.\nThe safety case includes a free-text explanation of the controller behavior, but the relevant design basis is not identified through context and no supporting artifacts are linked.",
+        "problem": "The claim relies on undocumented system knowledge instead of controlled artifacts.",
+        "good": "Claim: Unsafe torque requests are prevented during degraded localization.\nDesign basis: Braking control design specification BCS-02, degraded-mode requirements DMR-04, and interface definition IFD-07.\nEvidence: Verification report VFR-11 shows that the specified behavior is implemented and verified."
+      }
+    },
+    {
+      "id": "EV.10",
+      "title": "Name and locate the evidence; do not restate it",
+      "statement": "Keep each element at the level of the argument. A claim states what is true, a strategy states how the claim is broken down, and an evidence element names its work product and where it is. Counts, file lists, requirement identifiers, and mechanisms stay in the work product, where a reader who needs them goes.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "GSN Solution",
+          "CAE Claim",
+          "CAE Argument",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Does the element restate its work product's content, such as counts, file lists, several requirement identifiers, or mechanisms, instead of naming and locating it?",
+        "Could the detail be removed from the element without changing what the argument says?",
+        "Would a precise location in the work product serve the reader better than the detail in the element?"
+      ],
+      "examples": {
+        "bad": "W3C XML Conformance Test Suite 20130923 in CI: each of the 1,017 selected not-well-formed cases of XML 1.0 (fifth edition) and Namespaces 1.0 is refused without a panic; 484 are excluded by name: 309 for earlier editions only, 172 for XML 1.1 or Namespaces 1.1, and 3 Namespaces 1.0 cases, each with its reason (LIB-SEC-006, crates/sacm/tests/w3c_xml_conformance.rs). Hostile input that ends in a refusal, for G6.",
+        "problem": "The evidence element restates its test suite's selection, exclusions and counts. At the level of the argument it says that every selected not-well-formed case is refused; the selection and the exclusions are in the test file, where a reader who needs them goes, and the copy in the element goes stale when the suite changes.",
+        "good": "W3C XML conformance tests: every selected not-well-formed case is refused (crates/sacm/tests/w3c_xml_conformance.rs)."
+      }
+    },
+    {
+      "id": "SU.1",
+      "title": "Identify and address plausible challenges to claims, reasoning, and evidence",
+      "statement": "Where a reviewer could reasonably question whether a claim, reasoning step, evidence item, assumption, or stated scope is valid, complete, applicable, or sufficiently reliable, make that challenge explicit and address it where needed.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "GSN Solution",
+          "GSN Assumption",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "GSN Context",
+          "CAE Claim",
+          "CAE Argument",
+          "CAE Evidence",
+          "CAE Assumption",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim",
+          "CAE Context"
+        ]
+      },
+      "review_prompts": [
+        "What could invalidate this claim or reasoning step?",
+        "What assumptions, confounders, uncertainties, or biases are relevant here?",
+        "Could this evidence be incomplete, misleading, or outside the supported scope?",
+        "Is the challenge really against the claim, the reasoning, the evidence, an assumption, or the stated scope?",
+        "Are important doubts visible in the argument, or left unstated?",
+        "For an assumption, context, or justification, could it fail to hold, be wrong or too narrow for the claim it qualifies, or, though true, not be a reason for what it justifies?"
+      ],
+      "examples": {
+        "bad": "Claim: Hazard analysis is complete for the defined ODD.\nEvidence: Hazard analysis report HAR-03.",
+        "problem": "A reviewer could reasonably ask whether the analysis covered scenarios introduced after the most recent ODD revision, whether the chosen method has known coverage limits for emergent multi-actor interactions, and whether the ODD assumptions still hold. None of these challenges are visible in the argument.",
+        "good": "Claim: Hazard analysis is complete for the defined ODD.\nEvidence: Hazard analysis report HAR-03.\nChallenge: The analysis may not cover scenarios introduced after the most recent ODD revision.\nResponse: Change-impact review CIR-12 confirms newly added scenarios were re-examined.\nChallenge: The chosen method has known coverage limits for emergent multi-actor interactions.\nResponse: Supplementary scenario-based analysis SBA-04 addresses that gap."
+      }
+    },
+    {
+      "id": "SU.2",
+      "title": "Make assumptions explicit and justify why they are reasonable",
+      "statement": "Do not rely on hidden assumptions. When a claim or reasoning step depends on a condition that must hold, state it explicitly at the point where it constrains the argument, explain why it is reasonable, and ensure it is monitored or otherwise controlled where needed. If the condition should be shown rather than assumed, argue it as a sub-claim instead.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "GSN Assumption",
+          "CAE Claim",
+          "CAE Argument",
+          "CAE Assumption"
+        ]
+      },
+      "review_prompts": [
+        "What must be true for this branch to hold?",
+        "Is each dependency stated at the claim or reasoning step it constrains, rather than only elsewhere in the case?",
+        "Why is this assumption reasonable, and how would we know if it became false?",
+        "Is this really an assumption, or should it instead be represented as context, a claim, or evidence?"
+      ],
+      "examples": {
+        "bad": "Claim: Localization accuracy is acceptable within the defined ODD.\nHidden assumption (not stated): Map data used at runtime is current.",
+        "problem": "A reviewer cannot judge whether the assumption is reasonable, whether it is monitored, or what would invalidate it. If the assumption fails, the affected claim may silently lose support.",
+        "good": "Claim: Localization accuracy is acceptable within the defined ODD.\nAssumption: Map data used at runtime is no more than 7 days out of date.\nJustification: Map update process MAP-PROC-02 enforces a 7-day refresh cycle and is monitored by KPI MAP-KPI-01.\nRe-assessment trigger: Sustained KPI breach or change to the map update process."
+      }
+    },
+    {
+      "id": "SU.3",
+      "title": "Do not rely on uncorroborated expert judgment alone",
+      "statement": "Do not rely on expert judgment alone unless its basis, limits, and corroborating support are stated, or the residual uncertainty is monitored over the lifecycle where appropriate.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Evidence",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the opinion supported by data, literature, documented analysis, or another explicit technical basis?",
+        "Is the context of applicability clear and argued?",
+        "If the opinion remains weakly supported, is lifecycle monitoring in place where needed?"
+      ],
+      "examples": {
+        "bad": "Claim: Residual risk is acceptable.\nEvidence: Safety review board statement that residual risk is considered acceptable.",
+        "problem": "Expert judgment is being used as the sole basis for the claim, with no analysis, data, or independent corroboration that a reviewer can examine.",
+        "good": "Claim: Residual risk is acceptable.\nEvidence:\n- Quantitative risk analysis QRA-09 showing residual risk below the defined threshold.\n- Operational data summary ODS-03 covering 18 months of comparable exposure with no injury-class events.\nExpert review: Safety review board record SRB-2026-04 confirming the analysis method, inputs, and conclusion are consistent with established practice.\nNote: Expert review is corroborating, not substituting for, the underlying analysis and data."
+      }
+    },
+    {
+      "id": "SU.4",
+      "title": "Monitor claims that cannot be fully supported at design time",
+      "statement": "When a claim asserts something only operation can confirm, such as a rate, a rarity, or behaviour over the service life that no design-time test can reproduce, and its support is design-time evidence, state the uncertainty that remains and define lifecycle monitoring and re-assessment triggers that can confirm or challenge the claim during operation.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Assumption",
+          "CAE Claim",
+          "CAE Assumption"
+        ]
+      },
+      "review_prompts": [
+        "Does the claim state a rate, a rarity, or behaviour over a service life that only operation can confirm, because no design-time test, such as accelerated ageing or life testing, can reproduce it?",
+        "What part of this claim is not fully supported at design time?",
+        "Can that remaining uncertainty only be reduced through operational or field data?",
+        "Is lifecycle monitoring defined for that uncertainty?",
+        "Are reassessment triggers identified?"
+      ],
+      "examples": {
+        "bad": "Claim: Unexpected roadside object class X is sufficiently rare that residual risk is acceptable.\nEvidence: Design-time analysis suggesting object class X is rare.\nJustification: The design-time rarity assumption is treated as fully proven; no operational follow-up is defined.",
+        "problem": "The available data does not fully establish the operational frequency of object class X, but the remaining uncertainty is not made explicit and no lifecycle monitoring is defined to confirm or challenge the claim during operation.",
+        "good": "Claim: Unexpected roadside object class X is sufficiently rare that residual risk is acceptable.\nAcknowledged uncertainty: The rarity assumption is not fully confirmed at design time.\nField monitoring: Occurrence of roadside object class X is monitored in operation.\nReassessment trigger: Observed frequency or associated incidents exceed threshold T."
+      }
+    },
+    {
+      "id": "SU.5",
+      "title": "Do not reuse safety credit from another context without showing it still applies",
+      "statement": "Do not rely on safety credit from proven-in-use technology, legacy technology, COTS, prior assessments, standard conformance, or prior practice unless you show that the original context is sufficiently comparable to the current one.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "What safety confidence, evidence, or assessment result is being reused from another context?",
+        "Is the original operating context sufficiently comparable to the current one?",
+        "Have differences in purpose, environment, interfaces, or assumptions been identified?",
+        "Have the limitations of the original assessment been stated?"
+      ],
+      "examples": {
+        "bad": "This camera is proven in use and is therefore acceptable for autonomous truck operation.",
+        "problem": "The claim takes safety credit from another context (passenger vehicle ADAS use) without showing that the original application, operating conditions, interfaces, and safety role are sufficiently comparable to autonomous heavy truck operation.",
+        "good": "Claim: Reuse of camera safety credit is justified for the current application.\nContext:\n- Original application: conventional passenger vehicle ADAS use.\n- Current application: autonomous heavy truck operation.\nJustification: Safety credit may only be reused if the original and current contexts are shown to be sufficiently comparable in the aspects that matter to safety.\nSub-claims:\n- The original and current operating environments are sufficiently comparable.\n- The original and current duty cycles are sufficiently comparable.\n- The original and current interfaces and installation conditions are sufficiently comparable.\n- The original and current safety roles and failure consequences are sufficiently comparable.\n- Any non-comparable differences are addressed by additional evidence or explicit limitations."
+      }
+    },
+    {
+      "id": "SU.6",
+      "title": "Do not dismiss operational feedback because it is non-reproducible or non-injury",
+      "statement": "When a claim relies on operational experience, field monitoring, incident history, or proven-in-use style reasoning, do not dismiss incidents, near misses, anomalies, or failure reports merely because they have not recurred, cannot yet be reproduced, or did not lead to harm.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Solution",
+          "CAE Claim",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Is this branch relying on operational experience or field feedback as part of its support?",
+        "Are incidents defined broadly enough to include near misses, close calls, and anomalies that could have led to harm?",
+        "Is adverse operational feedback being screened out too aggressively?",
+        "Is the argument considering the combined signal from multiple incidents or anomalies?",
+        "Is adverse operational evidence explicitly recorded, evaluated, and addressed?"
+      ],
+      "examples": {
+        "bad": "Claim: Residual risk from unexpected roadside object encounters is acceptable in operation.\nSupport: field incident history and operational monitoring.\nNote: Three roadside-object anomalies were reported, but none caused injury and none could be reproduced, so they are not safety-relevant.",
+        "problem": "The argument uses operational feedback but dismisses adverse signals simply because they were non-injury and non-reproducible; together they may indicate the rarity assumption is less reliable than it appears.",
+        "good": "Claim: Residual risk from unexpected roadside object encounters is acceptable in operation.\nSupport: field incident history and operational monitoring.\nTreatment: The three anomalies are recorded, grouped, and evaluated as negative field feedback. The argument explains whether they challenge the rarity assumption, whether they show a gap in object coverage, and whether more analysis or mitigation is needed."
+      }
+    },
+    {
+      "id": "SU.7",
+      "title": "Do not argue low risk from operational experience or unvalidated simulation alone",
+      "statement": "Do not infer low risk for a known hazard solely from uneventful operational history or from simulation whose credibility for the claim has not been demonstrated.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Solution",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Evidence",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is simulation alone being treated as enough to show low risk?",
+        "Is operational history alone being treated as enough to show low risk?",
+        "Has simulation validity for this claim not been shown?",
+        "Are corroborating evidence, scenario limits, or model limitations missing?"
+      ],
+      "examples": {
+        "bad": "Claim: Collision risk with cut-in vehicles is low.\nEvidence: Simulation results SIM-12.\nJustification: No collisions were observed in the simulation results, therefore the risk is low.",
+        "problem": "The branch treats simulation results alone as sufficient proof that risk is low, without showing that the simulation is valid for this claim, that the modeled scenarios are adequate, or that important model limitations are understood.",
+        "good": "Claim: Collision risk with cut-in vehicles is acceptably low.\nEvidence:\n- Simulation results SIM-12.\n- Track test report TR-08.\n- Field incident review FR-03.\nArgument: Why SIM-12 is valid for this hazard and what scenario space it covers; what limitations remain in the simulation model; how TR-08 corroborates important behaviors in representative test conditions; how FR-03 is used to check whether operational experience challenges the claim."
+      }
+    },
+    {
+      "id": "SU.8",
+      "title": "Do not assume human data or human-designed tests cover autonomy-specific failures",
+      "statement": "Do not assume that human-operated data sets or human-designed test plans are sufficient to cover autonomy-specific failures or edge cases.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Solution",
+          "CAE Claim",
+          "CAE Evidence"
+        ]
+      },
+      "review_prompts": [
+        "Is the claim supported mainly by human-operated data or human-designed tests?",
+        "Could the autonomous system encounter situations or create hazards that are uncommon in human driving?",
+        "Are autonomy-specific failure modes and edge cases explicitly considered?",
+        "Is there evidence that the test basis covers autonomy-specific failures, not only human-driving situations?"
+      ],
+      "examples": {
+        "bad": "Claim: Planning failure modes are adequately covered by the test set.\nEvidence: Scenario Selection Report SSR-04.\nJustification: The scenario set is based on human-driven fleet data and therefore covers relevant road situations.",
+        "problem": "The branch assumes that human-driven data is enough to cover planning failures, but the autonomous planner may enter unusual states or produce behaviors that human drivers would not normally create.",
+        "good": "Claim: Planning failure modes are adequately covered by the test set.\nEvidence:\n- Scenario Selection Report SSR-04.\n- Planner Failure Analysis Report PFA-03.\n- Edge Case Test Specification ETS-07.\nJustification: Coverage is based not only on human-driven scenarios, but also on autonomy-specific planner failure analysis and identified edge cases."
+      }
+    },
+    {
+      "id": "SU.10",
+      "title": "Keep assumptions bounded, specific, and monitorable",
+      "statement": "Do not use assumptions that are broader than the claim scope or so vague that they cannot be checked, challenged, or monitored.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Assumption",
+          "CAE Assumption"
+        ]
+      },
+      "review_prompts": [
+        "Is the assumption matched to the scope of the claim it constrains?",
+        "Can the assumption be checked, challenged, or monitored?",
+        "Does the assumption hide several different dependencies that should be separated?",
+        "Would the branch become clearer if the assumption were narrowed or split?"
+      ],
+      "examples": {
+        "bad": "Claim: Traffic signal interpretation is sufficiently reliable for safe intersection handling.\nAssumption: Infrastructure behaves correctly.",
+        "problem": "The assumption is too broad; it does not identify which infrastructure, which behaviors, which authorities, or what kinds of failure are being assumed away, so it cannot be checked, challenged, or monitored.",
+        "good": "Claim: Traffic signal interpretation is sufficiently reliable for safe intersection handling.\nAssumption: Within the defined ODD, traffic signals managed by the identified road authorities are assumed to conform to the referenced control standard.\nMonitoring: Violations are tracked through field feedback and incident analysis.\n\nOr, if several dependencies are involved, split into multiple assumptions:\n- Traffic signal installations in the defined ODD conform to the referenced control standard.\n- Detected traffic signal anomalies are captured through field feedback."
+      }
+    },
+    {
+      "id": "SU.11",
+      "title": "Make plausible reviewer challenges explicit and resolve them",
+      "statement": "When review raises a plausible What if X? challenge, make that challenge explicit and resolve it visibly in the safety case. Depending on the method, this may be represented as a GSN Counter Claim, a CAE defeater, or another explicit challenge element. The resolution may reject the challenge, narrow or revise the original claim, add supporting evidence, introduce assumptions and monitoring, or leave a visible open issue if the matter is not yet resolved.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Counter Claim",
+          "CAE Claim",
+          "CAE Defeater"
+        ]
+      },
+      "review_prompts": [
+        "What exactly is the reviewer challenge?",
+        "Should this challenge be made explicit as a Counter Claim, defeater, or other challenge element?",
+        "Has the challenge been rejected, sustained, or left unresolved?",
+        "If sustained, has the original branch been updated appropriately?",
+        "If unresolved, is the open issue visible and traceable?"
+      ],
+      "examples": {
+        "bad": "Initial branch:\nClaim: Fallback behavior is acceptably safe.\nReviewer challenge raised informally: What if localization drops out during fallback?\nThe challenge is not promoted into the safety case and remains in review notes only.",
+        "problem": "A plausible reviewer challenge has been left in review comments and reviewer intuition rather than made explicit in the safety case, so it cannot be tracked, resolved, or shown as an open issue.",
+        "good": "Make the challenge explicit:\nChallenge: Fallback behavior may not be acceptably safe if localization drops out during fallback.\nRepresentation: In GSN this may be shown as a Counter Claim; in CAE this may be shown as a defeater.\nStatus: Undeveloped (while analysis is ongoing).\n\nPossible resolutions:\n- Challenge rejected: Add evidence (Fallback localization analysis FLA-04, Fallback test report FTR-09); claim retained.\n- Challenge sustained: Narrow the claim to \"Fallback behavior is acceptably safe under conditions with validated localization continuity.\"\n- Challenge partly sustained: Add dependency \"Localization continuity is maintained during fallback\" plus monitoring of continuity violations.\n- Not yet resolved: Open Issue \"Impact of localization dropout during fallback remains unresolved and requires additional analysis.\""
+      }
+    },
+    {
+      "id": "LF.1",
+      "title": "Avoid circular reasoning",
+      "statement": "Do not support a claim by restating it, renaming it, or assuming it in the support.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Strategy",
+          "CAE Claim",
+          "CAE Argument"
+        ]
+      },
+      "review_prompts": [
+        "Would the support still work if the parent claim were not assumed true?",
+        "Is the same conclusion being repeated with different words?"
+      ],
+      "examples": {
+        "bad": "The system is acceptably safe because the safety case shows acceptable safety.",
+        "problem": "The support restates the claim using different words; it provides no independent grounds for the conclusion.",
+        "good": "The system is acceptably safe because hazards H1-H12 are mitigated by controls C1-C8, and the controls are verified by reports VR-01 to VR-08 against acceptance criteria AC-01 to AC-12."
+      }
+    },
+    {
+      "id": "LF.2",
+      "title": "Avoid irrelevant premises",
+      "statement": "Do not use evidence or supporting statements that may be true but do not support the immediate claim being made.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "GSN Goal",
+          "CAE Evidence",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does this evidence support this exact claim?",
+        "Is the evidence only relevant to a different or neighboring claim?",
+        "Is the missing support actually a different intermediate claim that has not been stated?"
+      ],
+      "examples": {
+        "bad": "Claim: Brake fault handling is acceptable.\nEvidence: Brake fault handling requirements are documented.",
+        "problem": "Documented requirements may be necessary, but they do not by themselves show that brake fault handling is acceptable; the inferential link between requirements existing and acceptable fault handling is missing.",
+        "good": "Claim: Brake fault handling is acceptable.\nSub-claims:\n- Brake fault handling requirements are correctly defined.\n- Implemented brake fault handling satisfies the defined requirements.\nEvidence:\n- Brake fault handling requirements specification BRS-04.\n- Brake fault handling verification report BVR-09."
+      }
+    },
+    {
+      "id": "LF.3",
+      "title": "Avoid arguing from ignorance",
+      "statement": "Do not treat lack of discovered evidence against a claim as positive evidence for the claim.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is not found being treated as does not exist?",
+        "Is the claim really about completeness of the search, rather than absolute absence?",
+        "Was the search for contrary evidence demonstrably adequate for the stated scope?"
+      ],
+      "examples": {
+        "bad": "Claim: No other credible hazards exist.\nEvidence: HARA report HAR-03.\nJustification: The HARA identified all relevant hazards, and no further hazards were found.",
+        "problem": "The branch treats absence of newly discovered hazards as proof that no other credible hazards exist, rather than as a bounded completeness claim about the search.",
+        "good": "Claim: Hazard identification is sufficiently complete for the defined scope.\nContext: Applies to the defined item, ODD, and lifecycle scope.\nEvidence:\n- HARA report HAR-03.\n- STPA report STP-02.\n- Hazard review record HRR-07.\nJustification: Complementary hazard identification methods and review coverage have been applied for the defined scope."
+      }
+    },
+    {
+      "id": "LF.4",
+      "title": "Avoid unjustified comparison or unjustified distinction",
+      "statement": "Do not claim that one case is equivalent to, safer than, better than, or different from another unless the basis of comparison or distinction is explicit and relevant to the claim being made.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "What exactly is being compared or distinguished?",
+        "Is the basis of comparison or distinction explicit?",
+        "Are the compared cases matched in scope, operating conditions, metrics, and confidence level?",
+        "If a difference is claimed, is it shown why that difference matters to the argument?"
+      ],
+      "examples": {
+        "bad": "Claim: The autonomous vehicle is safer than a human driver.\nEvidence: Simulation report SIM-09.\nJustification: The autonomous vehicle had fewer simulated collisions than the human-driver baseline.",
+        "problem": "The comparison may be unjustified if the simulation conditions, scenario coverage, driver model, metrics, and confidence are not shown to be appropriate and comparable.",
+        "good": "Claim: For the defined ODD and stated comparison metric, the autonomous vehicle has lower collision rate than the specified human-driver baseline.\nContext: Comparison applies to ODD-A, metric M1, and baseline definition BD-02.\nEvidence:\n- Simulation report SIM-09.\n- Baseline comparison report BCR-03.\n- Scenario validity report SVR-04.\nJustification: The compared cases use matched scope, scenarios, metrics, and confidence basis."
+      }
+    },
+    {
+      "id": "LF.5",
+      "title": "Avoid sample-size and representativeness fallacies",
+      "statement": "Do not generalize too far from too little data, or from data that does not match the operating context being claimed.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "GSN Goal",
+          "CAE Evidence",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the sample size adequate for the confidence implied?",
+        "Does the data distribution match the ODD and edge cases?",
+        "Is the claim broader than the sample supports?",
+        "Does the evidence cover the conditions the claim names, or is a kind of evidence a critical reviewer would expect for those conditions absent?"
+      ],
+      "examples": {
+        "bad": "Claim: The item is acceptably safe across the defined ODD.\nEvidence: Road test report RTR-05 covering 12 daylight highway runs in dry conditions.\nJustification: No safety-critical events were observed during testing.",
+        "problem": "The claim covers the full ODD, but the evidence covers only a small and narrow subset of operating conditions; the sample is too limited in size and representativeness to support the broader claim.",
+        "good": "Either narrow the claim:\nClaim: The item is acceptably safe for the tested daytime highway subset of the ODD.\nContext: Applies only to dry daytime highway operation under the conditions covered in RTR-05.\nEvidence: Road test report RTR-05.\n\nOr expand the evidence to match the broader claim:\nClaim: The item is acceptably safe across the defined ODD.\nEvidence:\n- Road test report RTR-05.\n- Night and weather test report NWT-03.\n- Scenario coverage analysis SCA-04.\n- Edge-case test report ETR-02.\nJustification: The combined evidence set provides coverage across the claimed ODD, including relevant distributions and edge cases."
+      }
+    },
+    {
+      "id": "LF.6",
+      "title": "Avoid pseudo-precision",
+      "statement": "Do not present numerical precision beyond what the evidence, model, assumptions, or method can justify.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the number imply a level of certainty the method cannot support?",
+        "Are uncertainty, assumptions, and confidence bounds stated where needed?",
+        "Is the stated precision greater than the quality of the underlying evidence or model?",
+        "Would a rounded value or bounded statement better reflect the real knowledge state?"
+      ],
+      "examples": {
+        "bad": "Claim: Residual collision risk is 3.742 x 10^-7 per hour.\nEvidence: Quantitative risk analysis report QRA-05.",
+        "problem": "The stated value suggests a level of certainty that may not be justified by the model assumptions, input data quality, scenario coverage, or confidence bounds.",
+        "good": "Claim: Residual collision risk is below the accepted threshold for the defined operating conditions.\nContext: Applies under the assumptions and scenario scope defined in QRA-05.\nEvidence: Quantitative risk analysis report QRA-05.\nJustification: The result is reported with precision consistent with model uncertainty and stated confidence.\n\nOr, where a numeric claim is still appropriate:\nClaim: Residual collision risk is estimated to be on the order of 10^-7 per hour for the defined operating conditions.\nContext: Estimate is subject to the assumptions, uncertainty, and confidence limits stated in QRA-05.\nEvidence: Quantitative risk analysis report QRA-05."
+      }
+    },
+    {
+      "id": "LF.7",
+      "title": "Avoid cherry-picking and ignoring counter-evidence",
+      "statement": "Do not present only the favourable part of the evidence. Where the cited evidence, its stated limitations, or other material in the case contains unfavourable results, failures, or anomalies relevant to the claim, answer them in the argument, by explaining why they do not undermine the claim, narrowing the claim, or adding support.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Solution",
+          "GSN Goal",
+          "CAE Evidence",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the case contain results, failures, exclusions, or anomalies that run against this claim?",
+        "Is the evidence cited selectively, for example only the passing runs or a chosen subset?",
+        "Is each unfavourable result answered, by explanation, a narrower claim, or added support?",
+        "Would the claim still read the same way if the unfavourable results were placed next to it?"
+      ],
+      "examples": {
+        "bad": "Claim: Emergency braking stopping distance meets acceptance criterion AC-BRK-04.\nEvidence: Braking test report BTR-06, section 4, passing runs.\nThe same report, section 5, records three low-friction runs in which stopping distance exceeded AC-BRK-04.",
+        "problem": "The argument cites the favourable runs and leaves unanswered the failing runs recorded in the same report; a reviewer is left to discover that the evidence partly contradicts the claim.",
+        "good": "Claim: Emergency braking stopping distance meets acceptance criterion AC-BRK-04 on dry and wet surfaces.\nEvidence: Braking test report BTR-06, sections 4 and 5, all runs.\nContext: Claim excludes low-friction surfaces, where three runs in BTR-06 section 5 exceeded AC-BRK-04.\nOpen issue: Low-friction braking is argued in the separate branch for friction-limited operation.\n\nOr, if the failing runs are explained rather than excluded:\nJustification: The three low-friction runs in BTR-06 section 5 used a tyre set outside the vehicle specification; repeat runs with specified tyres, BTR-07 section 2, meet AC-BRK-04."
+      }
+    },
+    {
+      "id": "RD.1",
+      "title": "Use explicit signposting of argument element roles",
+      "statement": "Make it clear whether a statement is functioning as a claim, evidence reference, context, assumption, or justification.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "GSN Assumption",
+          "GSN Solution",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Context",
+          "CAE Assumption",
+          "CAE Evidence",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Is the reader forced to infer the role of the statement?",
+        "Are claims, context, assumptions, and justifications mixed together?",
+        "Is evidence clearly identifiable as evidence rather than explanation or claim text?"
+      ],
+      "examples": {
+        "bad": "The braking controller is safe in automated mode with valid localization because tests passed.",
+        "problem": "The sentence mixes claim, context, assumption, and evidential reasoning in one statement; the reader must infer the role of each part.",
+        "good": "Claim: Braking controller safety is acceptable.\nScope: Applies in automated mode.\nDependency: Valid localization is available.\nEvidence: Brake controller verification report BVR-09.\nReasoning: The cited verification evidence is relevant to the defined operating conditions."
+      }
+    },
+    {
+      "id": "RD.2",
+      "title": "Use qualified confidence language",
+      "statement": "Use confidence language that reflects the actual support and any open issues, not absolute assurance.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the wording claim more certainty than the support gives?",
+        "Does the wording overstate closure while issues remain open?",
+        "Does the confidence language match the actual support?"
+      ],
+      "examples": {
+        "bad": "The item is proven to be completely safe.",
+        "problem": "\"Proven\" and \"completely\" claim a certainty the support cannot give: the wording overstates closure and hides any unresolved uncertainty.",
+        "good": "Claim: The item is acceptably safe.\nContext: Daytime urban operation in ODD-A; acceptably safe means residual risk meets acceptance criterion AC-01.\nAssumptions: A1-A4.\nOpen issue: OI-03, night rain behaviour, is not yet closed."
+      }
+    },
+    {
+      "id": "RD.3",
+      "title": "Keep known limitations visible where the claim is read",
+      "statement": "Make known limitations of a claim's support, such as excluded conditions, partial coverage, and open issues, visible at the claim they qualify, through its wording, its context, or an explicit open issue. Do not leave them only in appendices, footnotes, or text that is not connected to the claim.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Context",
+          "CAE Claim",
+          "CAE Context"
+        ]
+      },
+      "review_prompts": [
+        "Are known limitations, exclusions, or open issues visible at the claim they qualify?",
+        "Is a limitation stated only in an appendix, a footnote, or text that is not attached to the claim?",
+        "Would a reviewer reading only the main branch be misled about the claim's scope?",
+        "Is unresolved doubt made visible through a narrower claim, context, monitoring, or an open issue?"
+      ],
+      "examples": {
+        "bad": "Claim: Perception robustness is acceptable.\nEvidence: Perception validation report PVR-08.\nA later appendix states that the reported results exclude heavy rain, dense fog, and severe occlusion.",
+        "problem": "The main claim appears broad, but important limiting conditions are only visible outside the main branch; a reviewer reading only the claim would be misled about its scope.",
+        "good": "Claim: Perception robustness is acceptable for the validated visibility conditions.\nContext: Claim excludes heavy rain, dense fog, and severe occlusion beyond the tested range defined in PVR-08.\nEvidence: Perception validation report PVR-08.\nOpen issue: Robustness under severe occlusion remains unresolved and requires additional evidence."
+      }
+    },
+    {
+      "id": "RD.4",
+      "title": "Avoid promotional and inflated language",
+      "statement": "Do not use promotional, boastful, or image-enhancing language in the safety case.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "CAE Claim"
+        ]
+      },
+      "review_prompts": [
+        "Does the wording sound promotional rather than argumentative?",
+        "Would the sentence lose nothing important if the praise-like wording were removed?",
+        "Is the wording trying to create confidence through tone rather than support?"
+      ],
+      "examples": {
+        "bad": "A world-class, cutting-edge safety architecture delivers outstanding assurance.",
+        "problem": "The wording uses promotional adjectives intended to impress the reader rather than to make a reviewable claim; removing the promotional language would lose nothing argumentative.",
+        "good": "The architecture prevents hazardous actuation for fault classes F1-F4 under assumptions A1-A3."
+      }
+    },
+    {
+      "id": "RD.5",
+      "title": "Avoid passive voice when it hides agency",
+      "statement": "Do not use passive wording when the identity of the actor matters to understanding, reviewing, or challenging the argument.",
+      "tool": {
+        "applicable_elements": [
+          "GSN Goal",
+          "GSN Justification",
+          "GSN Confidence Argument",
+          "CAE Claim",
+          "CAE Warrant",
+          "CAE Side-warrant",
+          "CAE Side-claim"
+        ]
+      },
+      "review_prompts": [
+        "Who performed the review, judgment, or approval?",
+        "Does the wording hide who is responsible?",
+        "Would naming the actor improve traceability or auditability?"
+      ],
+      "examples": {
+        "bad": "It was determined that the claim is adequately supported.",
+        "problem": "The passive wording hides who performed the determination; the reviewer cannot identify the responsible actor or hold the judgment to account.",
+        "good": "Safety review board SRB-02 reviewed evidence E12-E19 and concluded that the claim is adequately supported."
+      }
+    }
+  ],
+  "review_profiles": [
+    {
+      "id": "claim_review",
+      "applies_to": [
+        "GSN Goal",
+        "CAE Claim"
+      ],
+      "guideline_ids": [
+        "CL.1",
+        "CL.2",
+        "CL.3",
+        "CL.4",
+        "CL.5",
+        "CL.6",
+        "AR.1",
+        "AR.4",
+        "AR.5",
+        "AR.6",
+        "AR.7",
+        "EV.1",
+        "EV.3",
+        "EV.9",
+        "EV.10",
+        "SU.1",
+        "SU.2",
+        "SU.4",
+        "SU.5",
+        "SU.6",
+        "SU.7",
+        "SU.8",
+        "SU.11",
+        "LF.1",
+        "LF.2",
+        "LF.3",
+        "LF.4",
+        "LF.5",
+        "LF.6",
+        "LF.7",
+        "RD.1",
+        "RD.2",
+        "RD.3",
+        "RD.4",
+        "RD.5"
+      ],
+      "review_passes": [
+        {
+          "id": "wording",
+          "guideline_ids": [
+            "CL.1",
+            "CL.2",
+            "CL.3",
+            "CL.4",
+            "CL.5",
+            "CL.6",
+            "RD.2",
+            "RD.4",
+            "RD.5"
+          ]
+        },
+        {
+          "id": "structure",
+          "guideline_ids": [
+            "AR.1",
+            "AR.4",
+            "AR.5",
+            "AR.6",
+            "AR.7",
+            "EV.1",
+            "EV.3",
+            "EV.9",
+            "EV.10"
+          ]
+        },
+        {
+          "id": "sufficiency",
+          "guideline_ids": [
+            "SU.1",
+            "SU.2",
+            "SU.4",
+            "SU.5",
+            "SU.6",
+            "SU.7",
+            "SU.8",
+            "SU.11",
+            "RD.3"
+          ]
+        },
+        {
+          "id": "reasoning",
+          "guideline_ids": [
+            "LF.1",
+            "LF.2",
+            "LF.3",
+            "LF.4",
+            "LF.5",
+            "LF.6",
+            "LF.7",
+            "RD.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strategy_review",
+      "applies_to": [
+        "GSN Strategy",
+        "CAE Argument"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.2",
+        "EV.9",
+        "EV.10",
+        "SU.1",
+        "SU.2",
+        "LF.1"
+      ]
+    },
+    {
+      "id": "evidence_review",
+      "applies_to": [
+        "GSN Solution",
+        "CAE Evidence"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "EV.1",
+        "EV.2",
+        "EV.4",
+        "EV.5",
+        "EV.6",
+        "EV.7",
+        "EV.8",
+        "EV.10",
+        "SU.1",
+        "SU.3",
+        "SU.6",
+        "SU.7",
+        "SU.8",
+        "LF.2",
+        "LF.5",
+        "LF.7",
+        "RD.1"
+      ]
+    },
+    {
+      "id": "assumption_review",
+      "applies_to": [
+        "GSN Assumption",
+        "CAE Assumption"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.7",
+        "SU.1",
+        "SU.2",
+        "SU.4",
+        "SU.10",
+        "RD.1"
+      ]
+    },
+    {
+      "id": "justification_review",
+      "applies_to": [
+        "GSN Justification",
+        "GSN Confidence Argument",
+        "CAE Warrant",
+        "CAE Side-warrant",
+        "CAE Side-claim"
+      ],
+      "guideline_ids": [
+        "AR.1",
+        "AR.8",
+        "AR.9",
+        "EV.5",
+        "SU.1",
+        "SU.3",
+        "SU.5",
+        "SU.7",
+        "LF.3",
+        "LF.4",
+        "RD.1",
+        "RD.5"
+      ]
+    },
+    {
+      "id": "context_review",
+      "applies_to": [
+        "GSN Context",
+        "CAE Context"
+      ],
+      "guideline_ids": [
+        "CL.5",
+        "AR.1",
+        "AR.5",
+        "AR.6",
+        "AR.7",
+        "SU.1",
+        "RD.1",
+        "RD.3"
+      ]
+    },
+    {
+      "id": "challenge_review",
+      "applies_to": [
+        "GSN Counter Claim",
+        "CAE Defeater"
+      ],
+      "guideline_ids": [
+        "CL.1",
+        "CL.4",
+        "AR.1",
+        "SU.11"
+      ]
+    }
+  ]
+}

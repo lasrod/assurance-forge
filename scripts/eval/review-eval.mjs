@@ -45,6 +45,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, keysInFolder, readFrozen, readKeys, repoPath } from './keys.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -59,6 +60,7 @@ import {
   passPrompt,
   pinDifferences,
   pinFailures,
+  catalogueChange,
   planFailures,
   planNodes,
   resumeAction,
@@ -637,7 +639,17 @@ async function runAll(manifest) {
       seen.add(key);
     }
   }
-  const planned = planFailures(plans);
+  // Each side's catalogue, from its build's SCCG submodule: what the
+  // candidate's added to or removed from a pass is all its plan may differ
+  // by from the baseline's.
+  const catalogues = {};
+  for (const side of SIDES) {
+    const path = join(builds[side].src, 'external', 'safety-case-core-guidelines', 'dist', 'sccg.full.json');
+    if (!existsSync(path)) throw new Refusal(`the ${side}'s SCCG catalogue is not at ${path}`);
+    catalogues[side] = JSON.parse(readFileSync(path, 'utf8'));
+    if (catalogues[side].sccg_version !== builds[side].sccgVersion) throw new Refusal(`the ${side}'s catalogue is SCCG ${catalogues[side].sccg_version}, and its af-mcp reports ${builds[side].sccgVersion}`);
+  }
+  const planned = planFailures(plans, { change: catalogueChange(catalogues.baseline, catalogues.candidate) });
   if (planned.length) throw new Refusal(planned.join('; '));
   const plan = plans.map(({ side, spec, plan: one }) => ({ side, case: spec.path, nodes: one.nodes, skipped: one.skipped }));
 
@@ -900,13 +912,28 @@ function caseEntry(spec) {
   const source = resolve(repo, spec.path);
   if (!existsSync(source)) throw new Refusal(`${spec.path} is not there`);
   if (folderSize(dirname(source)) > CASE_FOLDER_MAX) throw new Refusal(`${dirname(source)} is over 64 MB; put the case in a folder of its own`);
-  return { path: spec.path, nodes: spec.nodes, copy: `cases/${folderName(spec.path)}`, sha256: sha256File(source), folderSha256: folderDigest(dirname(source)) };
+  if (keysInFolder(dirname(source)).length) throw new Refusal(`${dirname(source)} holds an answer key (*${ANSWERS_SUFFIX}); the case is copied whole for each session, so keys are kept in ${ANSWERS_FOLDER}/`);
+  const path = repoPath(spec.path);
+  return { path, nodes: spec.nodes, copy: `cases/${folderName(path)}`, sha256: sha256File(source), folderSha256: folderDigest(dirname(source)) };
 }
 
 // The first write to a new <out>: the pins, the cases' hashes among them,
 // before anything is frozen, built or planned.
 function createManifest(asked) {
   const cases = options.cases.map(caseEntry);
+  const keys = readKeys();
+  // A seeded case is scored by its key: one without is refused, never run
+  // unscored.
+  const unkeyed = cases.filter((entry) => entry.path.startsWith(`${CASES_FOLDER}/`) && !keys.some(({ key }) => key.case === entry.path));
+  if (unkeyed.length) throw new Refusal(`${unkeyed.map((entry) => entry.path).join(', ')}: a seeded case in ${CASES_FOLDER}/ with no answer key in ${ANSWERS_FOLDER}/`);
+  // A key scores only as it was judged and frozen: each pinned key, every
+  // file of its case's folder and the profiles the keys are checked
+  // against must be what frozen.json holds, or the run is refused.
+  const pinned = keys.filter(({ key }) => cases.some((entry) => entry.path === key.case));
+  if (pinned.length) {
+    const stale = frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256);
+    if (stale.length) throw new Refusal(`${stale.join('; ')}: a seeded case or key is run only as ${FROZEN} froze it; a change to one is reviewed and frozen again (node scripts/eval/freeze-keys.mjs)`);
+  }
   const manifest = {
     format: MANIFEST_FORMAT,
     version: MANIFEST_VERSION,
@@ -921,8 +948,10 @@ function createManifest(asked) {
     // Each case as frozen in <out>/cases/: its file's hash and its whole
     // folder's (scratch.mjs folderDigest).
     cases,
-    // The answer keys come with the seeded cases (L9's second PR).
-    keys: [],
+    // The answer key of each case that has one (testdata/review-eval-answers/,
+    // frozen in its frozen.json), by its hash. The scorer (L9's third PR)
+    // reads them; no session does.
+    keys: pinned.map(({ path, key }) => ({ case: key.case, path, sha256: fileSha256(path) })),
     // Pinned by the build stage.
     sides: null,
     // Pinned by the run stage, before its first session.

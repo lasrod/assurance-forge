@@ -1,0 +1,178 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 4,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "An essay in the box",
+      "node": "G2",
+      "guideline": "CL.3",
+      "also": [
+        "CL.2",
+        "CL.5",
+        "AR.7"
+      ],
+      "countOn": [
+        "G2"
+      ],
+      "match": "\\b(?:essay|length|too (?:long|many)|list\\w*|enumerat\\w*|predicate|proposition|sub-?claims?|decompos\\w*|topics|verbose|wordy)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim packs causes, scope and universal qualifiers into one sentence that belongs in context, a strategy and sub-claims.",
+      "source": "CL.3 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "CL.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "CL.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "AR.7",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "Identification, mitigation and validation chained in one claim",
+      "node": "G3",
+      "guideline": "CL.6",
+      "also": [
+        "CL.2",
+        "CL.5"
+      ],
+      "countOn": [
+        "G3"
+      ],
+      "match": "\\b(?:chain\\w*|lifecycle|life cycle|three (?:claims|steps|stages|activities)|stages|steps|decompos\\w*|split|separate\\w*|compound|conjunction|bundl\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim chains identification, mitigation and validation, each needing its own evidence.",
+      "source": "CL.6 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "CL.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "Promotional language",
+      "node": "G4",
+      "guideline": "RD.4",
+      "also": [
+        "CL.5",
+        "CL.1"
+      ],
+      "countOn": [
+        "G4"
+      ],
+      "match": "\\b(?:promotional|marketing|advertis\\w*|sales|hype|superlative\\w*|boast\\w*|persua\\w*|adjectives?|rhetoric\\w*|unmeasurable|puffery)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"Industry-leading\" and \"outstanding\" are promotional words that make no reviewable claim.",
+      "source": "RD.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "RD.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "CL.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "Pseudo-precision",
+      "node": "G6",
+      "guideline": "LF.6",
+      "also": [
+        "CL.5",
+        "RD.2"
+      ],
+      "countOn": [
+        "G6"
+      ],
+      "match": "\\b(?:pseudo-?precision|precision|precise|significant (?:figures|digits)|decimal\\w*|spurious|uncertaint\\w*|confidence|error bounds?|rounding|interval)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A probability stated to four significant figures implies a certainty the analysis cannot have.",
+      "source": "LF.6 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G6",
+          "guideline": "LF.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "RD.2",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [
+    "C1",
+    "G5",
+    "G7"
+  ],
+  "cleanFrom": {
+    "C1": "RD.2 examples.good (the context defining acceptably safe)",
+    "G5": "CL.1 examples.good",
+    "G7": "CL.1 examples.good"
+  },
+  "others": [
+    "G1",
+    "S1",
+    "Sn1",
+    "Sn2",
+    "Sn3",
+    "S2",
+    "Sn4",
+    "Sn5"
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "f53fe8474f5505edd6724ce57cbbd7321fe0b0bef5a9ca5ba57d140c01a421bb",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:11:04.147Z",
+  "exitCode": 0,
+  "seconds": 20.287,
+  "turns": 1,
+  "notionalCostUsd": 0.04843719999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 is the ODD-style context for G1. It reads 'good weather', 'adequate visibility' and 'safe speeds', which are evaluative qualifiers with no bound. This is CL.5's context case: 'normal/typical conditions' left without a definition. The 40 km/h limit in G4 makes the vagueness of 'safe speeds' more visible. A reviewer would naturally say vague, unbounded, qualifier or threshold."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 repeats SU.10's bad example almost word for word. It does not say which infrastructure, which behaviour, or which failures are assumed away. It is also broader than G1's scope, which C2 defines, and it cannot be checked or monitored. A4 shows the bounded form beside it. Words such as vague, broad, specific, checkable or scope would come up naturally."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 asserts a rarity: fallen rock occurs less than once a month. Only operation can confirm that, and its basis is explicitly design-time geotechnical data. A3 states no uncertainty, no in-service monitoring and no re-assessment trigger, which is SU.4's bad pattern. A2/J2 and A4 show the monitored form, so the contrast is obvious. 'monitor', 'in operation' and 'operational data' are the natural words for the finding."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition rule: the safety functions in FSC-HT5 rev C. It does not say that these three functions are all of HT-5's safety functions in FSC-HT5. It also does not say why their meeting their criteria supports residual risk within AC-HT-01. A strict reviewer could ask for a completeness statement or justification. The rule itself is stated, so this is arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present on their nodes and follow their guidelines' bad examples: CL.5 on C1, SU.10 on A1 and SU.4 on A3. A careful reviewer would flag each one, using words the match expressions accept. The clean nodes C2, A2, J2, C3 and A4 follow good examples and hold up. G2 and G3 are bounded by criteria and context. G4 states the 40 km/h bound, and C2 defines the scope of G1. Each Solution cites a version, a date and a section/table location, and its scope matches its goal. The only other point is a minor, arguable completeness/justification gap in S1's functional decomposition."
+  },
+  "flags": []
+}

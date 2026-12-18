@@ -22,6 +22,7 @@ import {
   PASS_FIELDS,
   pinDifferences,
   pinFailures,
+  catalogueChange,
   planFailures,
   planNodes,
   resumeAction,
@@ -319,6 +320,99 @@ test('the two sides must plan the same nodes, passes and guidelines of each case
   assert.deepEqual(planFailures([sidePlan('baseline', 'a', [node('G1')])]), ['a: planned on one side only']);
 });
 
+// Two catalogues: 0.12 adds EV.10 to claim_review's structure pass and
+// SU.1 to context_review's one pass, and leaves challenge_review, which a
+// counter goal (a goal by kind) is reviewed under, as it was.
+const CHALLENGE = { id: 'challenge_review', applies_to: ['GSN Counter Claim'], guideline_ids: ['CL.1', 'SU.11'] };
+const OLD = {
+  review_profiles: [
+    { id: 'claim_review', applies_to: ['GSN Goal'], guideline_ids: ['CL.1', 'AR.1'], review_passes: [{ id: 'wording', guideline_ids: ['CL.1'] }, { id: 'structure', guideline_ids: ['AR.1'] }] },
+    { id: 'context_review', applies_to: ['GSN Context'], guideline_ids: ['CL.5'] },
+    CHALLENGE,
+  ],
+};
+const NEW = {
+  review_profiles: [
+    { id: 'claim_review', applies_to: ['GSN Goal'], guideline_ids: ['CL.1', 'AR.1', 'EV.10'], review_passes: [{ id: 'wording', guideline_ids: ['CL.1'] }, { id: 'structure', guideline_ids: ['AR.1', 'EV.10'] }] },
+    { id: 'context_review', applies_to: ['GSN Context'], guideline_ids: ['CL.5', 'SU.1'] },
+    CHALLENGE,
+  ],
+};
+
+test("the catalogues' change is computed per profile, as the packet names it, and pass, and nothing outside them", () => {
+  const change = catalogueChange(OLD, NEW);
+  assert.deepEqual(change('claim_review', 'structure'), { added: ['EV.10'], removed: [] });
+  assert.deepEqual(change('claim_review', 'wording'), { added: [], removed: [] });
+  assert.deepEqual(change('context_review', null), { added: ['SU.1'], removed: [] });
+  assert.deepEqual(change('challenge_review', null), { added: [], removed: [] });
+  assert.deepEqual(catalogueChange(NEW, OLD)('claim_review', 'structure'), { added: [], removed: ['EV.10'] });
+  assert.equal(change('claim_review', 'reasoning'), null);
+  assert.equal(change('strategy_review', null), null);
+  assert.equal(change(null, 'structure'), null);
+  // Never by kind: a kind is no profile id.
+  assert.equal(change('goal', 'structure'), null);
+});
+
+test('across two catalogues a pass reviews exactly what the candidate added or removed, and never another pass', () => {
+  const across = { change: catalogueChange(OLD, NEW) };
+  const PROFILE_OF = { goal: 'claim_review', context: 'context_review', strategy: 'strategy_review' };
+  const kinded = (kind, ...rest) => ({ ...node(...rest), kind, profile: PROFILE_OF[kind] ?? null });
+  const before = kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['AR.1']]]);
+  const added = kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['EV.10', 'AR.1']]]);
+  const plans = (a, b, options) => planFailures([sidePlan('baseline', 'a', [a]), sidePlan('candidate', 'a', [b])], options);
+  assert.deepEqual(plans(before, added, across), []);
+  assert.deepEqual(plans(kinded('context', 'C1', [[null, ['CL.5']]]), kinded('context', 'C1', [[null, ['CL.5', 'SU.1']]]), across), []);
+  // The baseline may review an added guideline already (Forge 0.4 reviews
+  // SU.1 on a Context on SCCG 0.11): no difference, and never twice.
+  assert.deepEqual(plans(kinded('context', 'C1', [[null, ['CL.5', 'SU.1']]]), kinded('context', 'C1', [[null, ['CL.5', 'SU.1']]]), across), []);
+  assert.match(plans(kinded('context', 'C1', [[null, ['CL.5', 'SU.1']]]), kinded('context', 'C1', [[null, ['CL.5', 'SU.1', 'SU.1']]]), across).join('; '), /on the candidate reviews SU.1 twice/);
+  // With one catalogue, or none given, nothing may differ.
+  assert.equal(plans(before, added).length, 1);
+  assert.equal(plans(before, added, { change: catalogueChange(OLD, OLD) }).length, 1);
+  for (const [other, why] of [
+    // A guideline the catalogues did not add, or one they added twice, or
+    // in another pass, or the added one left out.
+    [kinded('goal', 'G1', [['wording', ['CL.1', 'CL.2']], ['structure', ['AR.1', 'EV.10']]]), /pass wording reviews CL.1 on the baseline and CL.1,CL.2 on the candidate, and the two catalogues add none and remove none/],
+    [kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['AR.1', 'EV.10', 'EV.10']]]), /pass structure .* add EV.10 and remove none/],
+    [kinded('goal', 'G1', [['wording', ['CL.1', 'EV.10']], ['structure', ['AR.1']]]), /pass wording/],
+    [kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['AR.1']]]), /pass structure reviews AR.1 on the baseline and AR.1 on the candidate, and the two catalogues add EV.10/],
+    // Another pass, another order, or another SACM id.
+    [kinded('goal', 'G1', [['wording', ['CL.1']]]), /passes wording\[CL.1\] structure\[AR.1\] on the baseline/],
+    [kinded('goal', 'G1', [['structure', ['AR.1', 'EV.10']], ['wording', ['CL.1']]]), /passes/],
+    [kinded('goal', 'G1', [[null, ['CL.1']]]), /the one pass/],
+    [kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['AR.1', 'EV.10']]], 'other'), /SACM id g1 on the baseline, other on the candidate/],
+  ]) {
+    const failures = plans(before, other, across);
+    assert.ok(failures.length >= 1, String(why));
+    assert.match(failures.join('; '), why);
+  }
+  // Where the catalogues changed nothing in a pass, its guidelines are
+  // compared in order; where they did, as a set. A duplicate is refused on
+  // either side, whatever the catalogues did.
+  const wording = (list) => kinded('goal', 'G1', [['wording', list], ['structure', ['AR.1']]]);
+  const twoWording = (list) => kinded('goal', 'G1', [['wording', list], ['structure', ['AR.1', 'EV.10']]]);
+  assert.deepEqual(plans(kinded('goal', 'G1', [['wording', ['CL.1', 'CL.2']], ['structure', ['AR.1']]]), twoWording(['CL.1', 'CL.2']), across), []);
+  assert.match(plans(kinded('goal', 'G1', [['wording', ['CL.1', 'CL.2']], ['structure', ['AR.1']]]), twoWording(['CL.2', 'CL.1']), across).join('; '), /pass wording reviews CL.1,CL.2 on the baseline and CL.2,CL.1 on the candidate/);
+  assert.deepEqual(plans(before, kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['EV.10', 'AR.1']]]), across), []);
+  assert.match(plans(wording(['CL.1', 'CL.1']), twoWording(['CL.1', 'CL.1']), across).join('; '), /pass wording on the baseline reviews CL.1 twice/);
+  assert.match(plans(wording(['CL.1', 'CL.1']), wording(['CL.1', 'CL.1'])).join('; '), /twice/);
+  assert.match(plans(before, kinded('goal', 'G1', [['wording', ['CL.1']], ['structure', ['AR.1', 'EV.10', 'EV.10']]]), across).join('; '), /pass structure on the candidate reviews EV.10 twice/);
+  // A counter goal is a goal reviewed under challenge_review: what
+  // claim_review gained is not its to gain, and nothing may differ.
+  const counter = (passes) => ({ ...node('CG1', passes), kind: 'goal', profile: 'challenge_review' });
+  assert.deepEqual(plans(counter([[null, ['CL.1', 'SU.11']]]), counter([[null, ['CL.1', 'SU.11']]]), across), []);
+  assert.match(plans(counter([[null, ['CL.1', 'SU.11']]]), counter([[null, ['CL.1', 'SU.11', 'EV.10']]]), across).join('; '), /add none and remove none/);
+  // The two sides must review a node under one profile.
+  assert.match(plans(before, { ...added, profile: 'challenge_review' }, across).join('; '), /reviewed under claim_review on the baseline and challenge_review on the candidate/);
+  // A node of a kind the catalogues give no profile, or of no kind, may
+  // not differ at all.
+  for (const kind of ['strategy', null]) {
+    const failures = plans(kinded(kind, 'S1', [[null, ['AR.2']]]), kinded(kind, 'S1', [[null, ['AR.2', 'EV.10']]]), across);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /change nothing there|add none and remove none/);
+  }
+});
+
 const rows = [
   { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, level: 1 },
   { node: { id: 's1', identifier: 'S1', kind: 'strategy' }, level: 2 },
@@ -336,9 +430,9 @@ test('a node is planned with the passes its packet gives, and only a node with n
     path: 'c',
     wanted: [],
     rows,
-    packet: packetOf({ g1: { packet: { passes: [{ id: null, guideline_ids: ['CL.1'] }] } }, s1: refusal('AF-REVIEW-021') }),
+    packet: packetOf({ g1: { packet: { profile: { id: 'claim_review' }, passes: [{ id: null, guideline_ids: ['CL.1'] }] } }, s1: refusal('AF-REVIEW-021') }),
   });
-  assert.deepEqual(plan, { nodes: [{ identifier: 'G1', sacmId: 'g1', kind: 'goal', passes: [{ id: null, guidelines: ['CL.1'] }] }], skipped: [{ identifier: 'S1', why: 'AF-REVIEW-021' }] });
+  assert.deepEqual(plan, { nodes: [{ identifier: 'G1', sacmId: 'g1', kind: 'goal', profile: 'claim_review', passes: [{ id: null, guidelines: ['CL.1'] }] }], skipped: [{ identifier: 'S1', why: 'AF-REVIEW-021' }] });
   // Named in --cases, a node with no packet stops the plan.
   await assert.rejects(planNodes({ path: 'c', wanted: ['S1'], rows, packet: packetOf({ s1: refusal('AF-REVIEW-021') }) }), /c S1: review_packet refused/);
   await assert.rejects(planNodes({ path: 'c', wanted: ['X9'], rows, packet: packetOf({}) }), /c has no node X9/);
@@ -351,12 +445,14 @@ test('a packet without passes, or a pass without guidelines, is refused, never p
   for (const [answer, why] of [
     [{}, /the packet has no passes/],
     [{ packet: {} }, /the packet has no passes/],
-    [{ packet: { passes: [] } }, /the packet has no passes/],
-    [{ packet: { passes: [{ id: 'wording' }] } }, /names no guidelines/],
-    [{ packet: { passes: [{ id: 'wording', guideline_ids: [] }] } }, /names no guidelines/],
-    [{ packet: { passes: [{ guideline_ids: ['CL.1'] }] } }, /a pass's id is undefined/],
-    [{ packet: { passes: [{ id: '', guideline_ids: ['CL.1'] }] } }, /a pass's id is ""/],
-    [{ packet: { passes: [{ id: null, guideline_ids: ['CL.1'] }, { id: 'wording', guideline_ids: ['CL.2'] }] } }, /no id beside others/],
+    [{ packet: { passes: [{ id: null, guideline_ids: ['CL.1'] }] } }, /the packet names no profile/],
+    [{ packet: { profile: {}, passes: [{ id: null, guideline_ids: ['CL.1'] }] } }, /the packet names no profile/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [] } }, /the packet has no passes/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [{ id: 'wording' }] } }, /names no guidelines/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [{ id: 'wording', guideline_ids: [] }] } }, /names no guidelines/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [{ guideline_ids: ['CL.1'] }] } }, /a pass's id is undefined/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [{ id: '', guideline_ids: ['CL.1'] }] } }, /a pass's id is ""/],
+    [{ packet: { profile: { id: 'claim_review' }, passes: [{ id: null, guideline_ids: ['CL.1'] }, { id: 'wording', guideline_ids: ['CL.2'] }] } }, /no id beside others/],
   ]) {
     await assert.rejects(plan(answer), why, JSON.stringify(answer));
   }

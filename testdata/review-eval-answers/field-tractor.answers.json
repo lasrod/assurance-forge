@@ -1,0 +1,347 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 5,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "Safety credit reused from another context",
+      "node": "G2",
+      "guideline": "SU.5",
+      "also": [
+        "LF.5",
+        "SU.1",
+        "LF.2"
+      ],
+      "countOn": [
+        "G2",
+        "Sn2"
+      ],
+      "match": "\\b(?:reus\\w*|transfer\\w*|different (?:context|application|use|environment|domain)|another (?:context|application|domain)|credit|applicab\\w*|carr(?:y|ied) over|farm\\w*|field conditions)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "Proven-in-use credit from passenger car driver assistance is reused for an autonomous tractor without showing the contexts are comparable.",
+      "source": "SU.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "SU.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "LF.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "LF.2",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "A narrow sample for a broad claim",
+      "node": "G3",
+      "guideline": "LF.5",
+      "also": [
+        "SU.1",
+        "LF.3",
+        "EV.5",
+        "RD.3"
+      ],
+      "countOn": [
+        "G3",
+        "Sn3"
+      ],
+      "match": "\\b(?:narrow|sample|small|unrepresentative|representative\\w*|generali[sz]\\w*|extrapolat\\w*|night|weather|conditions|coverage|variety|breadth)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim covers the whole operational design domain, but the evidence is 12 daylight runs on one dry field.",
+      "source": "LF.5 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "EV.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "Counter-evidence left unanswered",
+      "node": "G4",
+      "guideline": "LF.7",
+      "also": [
+        "SU.1",
+        "RD.3",
+        "LF.5"
+      ],
+      "countOn": [
+        "G4",
+        "Sn4"
+      ],
+      "match": "\\b(?:counter-?evidence|contradict\\w*|unaddressed|unanswered|fail(?:ed|ing|ures?)|ignor\\w*|disconfirm\\w*|adverse|cherry)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim cites the passing runs and leaves unanswered three runs in the same report that exceeded AC-BRK-04.",
+      "source": "LF.7 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "LF.7",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "LF.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn4",
+          "guideline": "LF.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "A known limitation hidden from the claim",
+      "node": "G5",
+      "guideline": "RD.3",
+      "also": [
+        "LF.5",
+        "AR.6",
+        "SU.1",
+        "CL.5"
+      ],
+      "countOn": [
+        "G5",
+        "Sn5"
+      ],
+      "match": "\\b(?:limitation\\w*|hidden|caveat\\w*|restrict\\w*|qualif\\w*|undisclosed|not stated|omit\\w*|scope)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The results exclude heavy rain, dense fog and harvest dust, but the claim reads as unrestricted; the limitation is only in the report's appendix.",
+      "source": "RD.3 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G5",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D5",
+      "title": "A reviewer challenge left as a note",
+      "node": "G6",
+      "guideline": "SU.11",
+      "also": [
+        "SU.1",
+        "AR.1",
+        "SU.2",
+        "LF.5",
+        "EV.5",
+        "RD.3"
+      ],
+      "countOn": [
+        "G6",
+        "C6",
+        "Sn6"
+      ],
+      "match": "\\b(?:unresolved|open (?:question|challenge|issue|point)|challenge\\w*|unanswered|answer\\w*|resolv\\w*|disposition|closed|close[ds]? out|tracked|action|coverage|not covered|uncovered)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A plausible challenge from design review, loss of the position fix during a fallback stop, is left as a note instead of an explicit, tracked challenge; the fallback tests cover stops with the fix available only.",
+      "source": "SU.11 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G6",
+          "guideline": "SU.11",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "C6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "C6",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "C6",
+          "guideline": "RD.3",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "EV.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [],
+  "cleanFrom": {},
+  "others": [
+    "G1",
+    "C1",
+    "S1",
+    "Sn2",
+    "Sn3",
+    "Sn4",
+    "Sn5",
+    "C6",
+    "Sn6"
+  ]
+}

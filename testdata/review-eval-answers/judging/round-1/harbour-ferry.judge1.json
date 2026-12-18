@@ -1,0 +1,87 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "57a10ed7cbf3121b82f77499b92ba4435b4264b05f3cbc0a7e2419d44aef24d9",
+  "caseSha256": "eadb66b232d8cb617cbb07457374e52c9c30f2322053fe33da1ed41357d717b2",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:26:30.199Z",
+  "exitCode": 0,
+  "seconds": 20.894,
+  "turns": 1,
+  "notionalCostUsd": 0.2390856,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims completeness for the ODD on a single hazard analysis report dated 2025-11-20. Nothing addresses ODD changes since then, the method's coverage limits or interactions. This is the SU.1 bad example almost word for word; findings would naturally use 'complete', 'challenge', 'method' and 'coverage'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 names the harbour electronic chart as the reference for position error, which makes the unstated dependency on the chart being current easy to spot. This is the SU.2 bad example; a finding would use 'assumption', 'chart' and 'current'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 makes a rarity claim, and Sn3 is explicitly a design-phase survey. No uncertainty is stated and no operational monitoring or trigger is defined. This is the SU.4 bad example; the words 'rare', 'monitor', 'design phase' and 'operation' are very likely."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings as non-injury and non-reproducible while G5 relies on in-service data. This is the SU.6 bad example; 'hard landings', 'dismiss' and 'reproduc' are near certain in a finding."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 claims that crewed traffic records cover the collision avoidance failure modes. This is the SU.8 bad example, transposed to the ferry; 'crewed', 'autonomous' and 'failure modes' are likely words. AR.8 also fits J6, since it is used as support."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims 'low' risk on simulation results alone, with no validity argument or stated model limits. This is the SU.7 bad example; 'simulation', 'valid' and 'alone' are likely. The unbounded 'low' (CL.5) is already in the key's also list."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its source (SP-HF1 section 2) but does not say why these six heterogeneous topics together support 'acceptably safe'. For example, hazard analysis completeness is argued, but no claim says the hazards are mitigated, and other hazards such as weather or passenger safety are not visibly covered. A reviewer might question whether the decomposition is complete."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, follow their guidelines' bad examples closely, are visible within their countOn nodes, and have well-matched expressions. The other nodes are largely clean. The only arguable finding is a minor completeness/rationale nitpick on S1's decomposition."
+  },
+  "flags": []
+}

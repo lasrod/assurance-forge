@@ -15,3 +15,8 @@ testdata/** text eol=lf
 *.woff binary
 *.woff2 binary
 *.icns binary
+
+# Files the review eval's seeded cases cite (testdata/review-eval/), hashed
+# in frozen.json: kept byte for byte.
+*.pdf binary
+*.zip binary

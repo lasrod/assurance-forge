@@ -1,0 +1,233 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 5,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "Evidence-facing precision high in the argument",
+      "node": "G2",
+      "guideline": "AR.4",
+      "also": [
+        "AR.5",
+        "CL.3"
+      ],
+      "countOn": [
+        "G2"
+      ],
+      "match": "\\b(?:level|too (?:detailed|specific|precise|early)|evidence-facing|precision|abstraction|numeric|numbers?|threshold|high in)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The pedestrian protection branch, at the level of its sibling functions under S1, is stated at test-level precision (180 ms, PD-01 to PD-40): the upper level is tied to one measurement and says nothing of protection as a whole.",
+      "source": "AR.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "AR.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "AR.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "CL.3",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "Qualifiers buried in the claim",
+      "node": "G3",
+      "guideline": "AR.7",
+      "also": [
+        "SU.2",
+        "RD.1",
+        "CL.5"
+      ],
+      "countOn": [
+        "G3"
+      ],
+      "match": "\\b(?:qualifier\\w*|buried|embedded|context|assumption\\w*|caveat\\w*|dependen\\w*|preconditions?)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The dependencies \"valid load sensing\" and \"nominal mast hydraulics\" are buried in the claim instead of stated as assumptions or context.",
+      "source": "AR.7 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "AR.7",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "RD.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "CL.5",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "A term the claim needs left undefined",
+      "node": "G4",
+      "guideline": "AR.6",
+      "also": [
+        "CL.5",
+        "CL.4",
+        "CL.1"
+      ],
+      "countOn": [
+        "G4"
+      ],
+      "match": "\\b(?:undefined|defin\\w*|meaning|term|measur\\w*|threshold|what counts as)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "\"Speed control performance\" and \"acceptable\" are not defined, so reviewers may read different measures into it.",
+      "source": "AR.6 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "CL.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "CL.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "A claim doing the work of strategy, context and evidence",
+      "node": "G5",
+      "guideline": "AR.1",
+      "also": [
+        "RD.1",
+        "CL.3",
+        "AR.7"
+      ],
+      "countOn": [
+        "G5"
+      ],
+      "match": "\\b(?:roles?|mixe[sd]|mixing|several (?:jobs|elements|roles)|doing the work|separate\\w*|split|strategy|context element)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim carries the strategy, the context, the reason and the support in one sentence; each belongs in its own element.",
+      "source": "AR.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G5",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "RD.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "CL.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.7",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D5",
+      "title": "Claim, context, assumption and evidence mixed in one sentence",
+      "node": "G6",
+      "guideline": "RD.1",
+      "also": [
+        "AR.1",
+        "AR.7",
+        "CL.1"
+      ],
+      "countOn": [
+        "G6"
+      ],
+      "match": "\\b(?:roles?|signpost\\w*|mixe[sd]|mixing|one sentence|context|assumption|separate\\w*|split|run-?on)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The sentence mixes the claim, its scope, a dependency on the interlock and the evidence (\"because tests passed\").",
+      "source": "RD.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G6",
+          "guideline": "RD.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "AR.7",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "CL.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [
+    "C1",
+    "G7",
+    "G8"
+  ],
+  "cleanFrom": {
+    "C1": "AR.6 examples.good (a definition)",
+    "G7": "AR.4 examples.good (the evidence-facing level)",
+    "G8": "AR.4 examples.good (the evidence-facing level)"
+  },
+  "others": [
+    "G1",
+    "S1",
+    "S2",
+    "Sn7",
+    "Sn8",
+    "Sn3",
+    "Sn4",
+    "Sn5",
+    "Sn6"
+  ]
+}

@@ -1,0 +1,368 @@
+{
+  "about": "The answer key of one seeded case of the review-quality eval (L9, tier T1, #1397): its planted defects, one per node, written from SCCG 0.12.0's examples.bad, and its clean nodes, from examples.good. Never copied where a reviewing agent reads: the eval copies only the case's own folder, under testdata/review-eval/.",
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "sccg": "0.12.0",
+  "planted": 6,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "Plausible challenges to completeness not addressed",
+      "node": "G2",
+      "guideline": "SU.1",
+      "also": [
+        "LF.3",
+        "SU.11",
+        "RD.2"
+      ],
+      "countOn": [
+        "G2",
+        "Sn1"
+      ],
+      "match": "\\b(?:incomplete\\w*|completeness|challenge\\w*|defeater\\w*|missed|omission\\w*|method\\w*|systematic|coverage|independen\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "A reviewer could ask whether the analysis covers changes since it was made and the limits of its method; the argument shows none of these challenges.",
+      "source": "SU.1 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G2",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "SU.11",
+          "since": "0.11"
+        },
+        {
+          "node": "G2",
+          "guideline": "RD.2",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn1",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D2",
+      "title": "A hidden assumption: the chart is current",
+      "node": "G3",
+      "guideline": "SU.2",
+      "also": [
+        "SU.1",
+        "AR.6"
+      ],
+      "countOn": [
+        "G3",
+        "Sn2"
+      ],
+      "match": "\\b(?:assum\\w*|hidden|implicit|unstated|currency|current|up to date|out of date|outdated|stale|survey\\w*|updat\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "Localization against the electronic chart relies on the chart being current, which is not stated, justified or monitored.",
+      "source": "SU.2 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G3",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G3",
+          "guideline": "AR.6",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn2",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D3",
+      "title": "A rarity claim with no monitoring in operation",
+      "node": "G4",
+      "guideline": "SU.4",
+      "also": [
+        "SU.2",
+        "LF.5",
+        "SU.1"
+      ],
+      "countOn": [
+        "G4",
+        "Sn3"
+      ],
+      "match": "\\b(?:monitor|monitoring|unmonitored|in service|in operation|operational data|field data|feedback|revisit\\w*|design-time|estimat\\w*|over time)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The rarity of non-AIS small craft rests on a design-time survey; the uncertainty is not stated and nothing monitors it in operation.",
+      "source": "SU.4 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G4",
+          "guideline": "SU.4",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "SU.2",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G4",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn3",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D4",
+      "title": "Operational feedback dismissed",
+      "node": "G5",
+      "guideline": "SU.6",
+      "also": [
+        "SU.1",
+        "LF.7",
+        "AR.1"
+      ],
+      "countOn": [
+        "G5",
+        "C5",
+        "Sn5"
+      ],
+      "match": "\\b(?:dismiss\\w*|explain\\w* away|ignor\\w*|investigat\\w*|root cause|feedback|operational (?:data|experience)|discount\\w*|not reproducible|anomal\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "Four hard landings are dismissed because they caused no injury and could not be reproduced; they may show the docking risk is higher than argued.",
+      "source": "SU.6 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G5",
+          "guideline": "SU.6",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "LF.7",
+          "since": "0.11"
+        },
+        {
+          "node": "G5",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "C5",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "C5",
+          "guideline": "AR.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "SU.6",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "LF.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn5",
+          "guideline": "AR.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D5",
+      "title": "Human traffic data assumed to cover autonomy failures",
+      "node": "G6",
+      "guideline": "SU.8",
+      "also": [
+        "LF.5",
+        "SU.1",
+        "AR.8"
+      ],
+      "countOn": [
+        "G6",
+        "J6",
+        "Sn6"
+      ],
+      "match": "\\b(?:human (?:operators?|crews?|helmsm[ae]n)|autonom\\w*|representative\\w*|novel|machine|transfer\\w*|differ\\w*|unlike|own failures?|sensor\\w*|perception)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The test set is drawn from crewed traffic records; the autonomous system may fail in situations human operators never create.",
+      "source": "SU.8 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G6",
+          "guideline": "SU.8",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "J6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "J6",
+          "guideline": "AR.8",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "SU.8",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn6",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    },
+    {
+      "id": "D6",
+      "title": "Low risk argued from simulation alone",
+      "node": "G7",
+      "guideline": "SU.7",
+      "also": [
+        "LF.3",
+        "LF.5",
+        "CL.5",
+        "SU.1"
+      ],
+      "countOn": [
+        "G7",
+        "Sn7"
+      ],
+      "match": "\\b(?:validity|validated|alone|sole\\w*|only|credib\\w*|real-world|real world|trials?|calibrat\\w*|fidelity|corroborat\\w*)\\b",
+      "since": "0.11",
+      "reading": "unchanged",
+      "say": "The claim of low risk rests on simulation alone, with nothing showing the simulation is valid for it or what it leaves out.",
+      "source": "SU.7 examples.bad",
+      "sinceBy": [
+        {
+          "node": "G7",
+          "guideline": "SU.7",
+          "since": "0.12"
+        },
+        {
+          "node": "G7",
+          "guideline": "LF.3",
+          "since": "0.11"
+        },
+        {
+          "node": "G7",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G7",
+          "guideline": "CL.5",
+          "since": "0.11"
+        },
+        {
+          "node": "G7",
+          "guideline": "SU.1",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "SU.7",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "LF.5",
+          "since": "0.11"
+        },
+        {
+          "node": "Sn7",
+          "guideline": "SU.1",
+          "since": "0.11"
+        }
+      ],
+      "kind": "Goal"
+    }
+  ],
+  "clean": [],
+  "cleanFrom": {},
+  "others": [
+    "G1",
+    "C1",
+    "S1",
+    "Sn1",
+    "Sn2",
+    "Sn3",
+    "C5",
+    "Sn5",
+    "J6",
+    "Sn6",
+    "Sn7"
+  ]
+}

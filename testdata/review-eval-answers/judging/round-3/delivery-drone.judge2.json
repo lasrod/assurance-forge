@@ -1,0 +1,87 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "99f7841fa99af89c2ac8488bfec967545a9840ee333571bafa47e288c280daeb",
+  "caseSha256": "483686bbdbc8a6fa5d77e89fa18309a7c983cd5979e597a8cd3c160a31c17329",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:31:38.056Z",
+  "exitCode": 0,
+  "seconds": 27.285,
+  "turns": 1,
+  "notionalCostUsd": 0.25964909999999997,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 on S1 states scope (\"intended for urban use\"). It says nothing about why S1 breaks the claim down into hazard-log completeness plus per-hazard control, and it could be pasted onto any element. This is AR.9's bad example almost verbatim."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 takes \"no further hazards were found\" as grounds for G4's absolute claim that every credible hazard is listed. Sn4 cites a single method (functional hazard analysis). This is LF.3's bad pattern directly."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 carries the test results as proof. The only cited evidence, Sn2, is a hazard analysis of causes and mitigations, so the real support for residual risk sits in the justification. This is AR.8's bad example."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a board statement that the risk is \"considered acceptable\". It is the sole support for G3, with no analysis or data behind it. This is SU.3's bad example."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is RD.5's bad example verbatim. A reviewer may also cite AR.8 or AR.9, but \"it was determined\" and \"who\" will very likely appear in the finding."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 rests the comparison with the van on simulated incident counts and shows no matched scope, metric or confidence. This is LF.4's bad example. Reviewers may also note that \"safer than a van\" does not establish G1's AC-DD-01 criterion, but that finding would fall on countOn nodes and match \"safer\" or \"compar\"."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "\"Acceptably controlled\" is unbounded. C1 defines \"acceptably safe\" via AC-DD-01, and sibling G2 cites that criterion explicitly, but G3 does not. A reviewer might flag this separately from the expert-judgement defect."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, fit their named guidelines, would likely be flagged, and match the key's expressions. The clean nodes (S5, J8, G7, G8) and the remaining nodes hold up. The only plausible unexpected finding is a minor CL.5 note on G3's unbounded \"acceptably controlled\"."
+  },
+  "flags": []
+}

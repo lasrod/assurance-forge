@@ -1,0 +1,96 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "35af123d4a211c61e32f051de877d290fd63cbe8af8c0ec92792f9425c850849",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:25:45.034Z",
+  "exitCode": 0,
+  "seconds": 26.707,
+  "turns": 1,
+  "notionalCostUsd": 0.0653491,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 is one sentence carrying six over-infusion causes plus 'every patient in every care setting'. That is the CL.3 bad example applied to this pump, and the universal qualifiers also fit CL.5. A reviewer would likely write 'list', 'enumerates', 'sub-claims' or 'decompose'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is the CL.6 bad example word for word, narrowed to under-infusion. A reviewer would naturally say the claim chains steps and should be split or decomposed."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding protection' are plainly promotional (RD.4). The claim also has no measurable property, which touches CL.1 and CL.5. Findings would use 'promotional', 'marketing', 'superlative' or 'unmeasurable'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states 2.318 x 10^-7 per hour with no bound or uncertainty, which mirrors the LF.6 bad example. A finding would say 'precision', 'significant figures' and 'uncertainty'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G7",
+        "guidelines": [
+          "LF.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "G7 limits the claim to pressure tests PT-01 to PT-12, while its parent G5 claims occlusion alarming in general. A reviewer might note the scope narrowing, or ask whether the tests represent clinical occlusions. As an evidence-facing claim this is arguably acceptable."
+      },
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S2 does not say why an undetection probability plus an alarm time together establish 'within the limits of AC-OCC-01'. G6 is never tied to a limit in AC-OCC-01. Much of this overlaps D4."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract is cited as support for mitigation and validation. The log records status but is not verification evidence. This is arguable and close to D2."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Detecting bubbles of 50 microlitres and up does not obviously cover smaller bubbles or cumulative air. The sufficiency basis for protection against air embolism is not stated. This overlaps D3's vague claim."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present on their nodes. Each matches its named guideline closely, would be flagged, and would plausibly produce at least two matching words. C1, G1, G5 and S1 are clean. The remaining issues are arguable nitpicks: scope narrowing at G7, the inference at S2, and evidence sufficiency at Sn2 and Sn3. Absent owner and status fields and inferential explanations are uniform across all solutions and are treated as baseline. No other node is clearly defective."
+  },
+  "flags": []
+}

@@ -1,0 +1,118 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "6b7a1e19d95ff11548326defd37acfd5f5963fc266c8861a5b0113c5643b513b",
+  "caseSha256": "03da10270c042b728d82e83503e9e47701e5e2bd1632d60fbf2f734f96064b46",
+  "hashedAt": "prompt",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:26:11.374Z",
+  "exitCode": 0,
+  "seconds": 37.953,
+  "turns": 1,
+  "notionalCostUsd": 0.0970282,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 cites VR-LKA3 rev A as a whole PDF, with no section, table or scenario named. This is the EV.4 bad example. The key's 'say' is slightly off: the report is named (VR-LKA3); only the location within it is missing."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a Confluence page with no version or date, as in the EV.8 bad example. A finding would naturally use 'live', 'version', 'snapshot' and 'change'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives only the report and section, mirroring the EV.6 bad example. Nothing says what section 5.2 shows for LK-01 to LK-60. The clean siblings Sn3 and Sn10 do state what they show, which makes the gap evident."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 cites an engineer working file with no version, taken verbatim from the EV.2 bad example. A finding would likely say 'evidence type', 'uncontrolled' or 'informal'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 matches the EV.5 bad example: PVR-08 is cited with no coverage, thresholds, configuration or limitations. G4 'perception performance is acceptable' is also the AR.6 bad example; it is covered through countOn G4 and the also list."
+      },
+      {
+        "id": "D6",
+        "present": "partly",
+        "guidelineProblem": "partly",
+        "betterGuideline": "LF.2",
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 itself infers low risk from simulation whose validity is not shown, which fits SU.7 at the node. However, G5 is also supported by Sn10, an approved track test that directly shows takeovers within AC-LKA-06. The branch therefore does not argue from simulation alone. In addition, Sn7's premise (no late takeover caused a lane departure, so risk is low) does not address G5's claim about the takeover time limit. That is an irrelevant-premise problem (LF.2), with an LF.3 flavour. A reviewer would still flag Sn7, likely mentioning validity or credibility."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a whole zip archive of logs with no run or file named, and no version. A reviewer would flag this under EV.4, and probably EV.7. Wording such as 'archive', 'whole' and 'run' is likely."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 cites a team wiki summary with no version, date, owner or status. This is the EV.7 bad example."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "SU.1",
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated, but nothing supports that HA-LKA3 rev D is complete for the ODD. Nothing explains how the per-hazard criteria (AC-LKA-04, AC-LKA-06) combine into AC-LKA-01."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The hazard 'failure to keep the lane' over the ODD narrows to test scenarios LK-01 to LK-60 without stating that these scenarios represent the motorway ODD."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "Seven defects are sound and match their guidelines. D6 is only partly an SU.7 problem: G5 also has the approved track-test evidence Sn10, so the branch does not rest on simulation alone, and Sn7's real weakness is that its low-risk premise does not address G5's time-limit claim (LF.2). D1's 'say' text wrongly states that no report is named. Sn3 and Sn10 are clean. S1 and G3 carry only minor, arguable findings."
+  },
+  "flags": [
+    "D6 present=partly",
+    "D6 guidelineProblem=partly"
+  ]
+}

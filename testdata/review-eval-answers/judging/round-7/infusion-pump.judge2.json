@@ -1,0 +1,97 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "35af123d4a211c61e32f051de877d290fd63cbe8af8c0ec92792f9425c850849",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "hashedAt": "prompt",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:25:47.943Z",
+  "exitCode": 0,
+  "seconds": 29.232,
+  "turns": 1,
+  "notionalCostUsd": 0.0700431,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 packs six cause topics plus 'every patient in every care setting' into one claim, as in the CL.3 bad example. A reviewer would naturally write 'lists', 'topics', 'sub-claims' or 'decompose'. CL.5 and AR.7 also fit the universal qualifiers and embedded scope."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is the CL.6 bad example nearly verbatim, scoped to under-infusion. Findings would use 'chain', 'steps', 'separate', 'split' or 'decompose'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding' are plainly promotional and make no reviewable claim. Findings would say 'promotional', 'marketing', 'superlative' or 'unmeasurable'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states 2.318 x 10^-7 per hour to four significant figures with no uncertainty or confidence bound, mirroring the LF.6 bad example. Findings would say 'precision', 'significant figures', 'uncertainty' or 'confidence'. Reviewers may also note SU.4 (a rate only operation can confirm) and the missing link to AC-OCC-01, both on this planted node."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.6",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "'Quantitative occlusion analysis QOA-02, section 6' only names a section and says nothing of what it shows or its limits. This is close to the EV.6 bad example (TR-18, section 5.2). The other solutions at least describe their content."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract records hazards and their status. It is not itself evidence that mitigations were validated, so a reviewer may question whether it supports the 'mitigated and validated' part of G3. This overlaps D2, but the finding would be filed on the Solution."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.6",
+          "LF.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence covers detection of bubbles of 50 microlitres and up. The case does not address whether smaller or accumulated bubbles matter for air embolism. Arguably this is part of the D3 critique of G4."
+      },
+      {
+        "node": "G7",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S2 argues alarm time in general, but G7 bounds the claim to pressure tests PT-01 to PT-12. Nothing states why those tests represent occlusion in clinical use. This is a mild scope-narrowing nitpick on a node the key lists as clean."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, match their named guidelines, would be flagged on their nodes, and have match expressions that natural findings would hit. C1, G1, S1, S2 and G5 read clean. G7 and some Solutions invite only minor findings: thin inferential explanation on Sn4, hazard-log evidence for validation on Sn2, a bubble-size limit on Sn3, and test-bounded scope on G7. No other node is clearly defective."
+  },
+  "flags": []
+}

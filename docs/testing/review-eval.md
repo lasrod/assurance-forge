@@ -13,9 +13,10 @@ API key, and Assurance Forge calls no provider (RA1). It never runs in CI;
 only the tests of its pure parts do (the **Scripts** job,
 `node --test "scripts/**/*.test.mjs"`).
 
-This page describes the runner, the first of L9's five PRs. The seeded
-cases and their answer keys, the scorer, the judging and the verdict follow
-in the next four.
+This page describes the runner, the first of L9's five PRs, and the
+seeded cases with their answer keys, the second
+([below](#the-seeded-cases-and-their-keys)). The scorer, the judging and
+the verdict follow in the next three.
 
 ## Running it
 
@@ -142,7 +143,28 @@ commit in one run.
 - A packet with no passes, a pass with no guidelines, or a pass without an
   id beside others stops the plan; it is never planned as one pass.
 - The run refuses to start when the two commits plan different nodes, SACM
-  ids, passes or guidelines of a case.
+  ids or passes of a case. A pass's guidelines may differ only as the two
+  catalogues do: the run reads each build's
+  `external/safety-case-core-guidelines/dist/sccg.full.json` (refusing one
+  that is missing or names another version than its af-mcp reports) and,
+  for each pass of the profile each node is reviewed under, what the
+  candidate's added and removed. That profile is the one the node's packet
+  names, as af-mcp reports it, never one inferred from the node's kind: a
+  counter goal is a goal reviewed under `challenge_review`, not
+  `claim_review`. Both sides must review a node under the same profile.
+  The candidate's pass must review the baseline's guidelines less
+  those removed, plus each added one once; any other difference is
+  refused, and a node under a profile neither catalogue has may not
+  differ at all. Where the catalogues changed nothing in a pass, its
+  guidelines must be the same in the same order; where they changed it,
+  they are compared as a set; a pass that reviews a guideline twice is
+  refused on either side. An added guideline the baseline reviews already is no
+  difference: Forge 0.4 reviews SU.1 on a Context, an Assumption and a
+  Justification itself on SCCG 0.11 (#1040), and 0.12 lists it there, so
+  across 0.11.0 and 0.12.0 the plans differ by EV.10 and SU.7 alone. The
+  second dry run of this change found that. Nothing is written down per release, so 0.12.1, or any
+  later one, is compared by the same rule. With one release on both sides
+  (the self-comparison) nothing may differ.
 - The plan is pinned in the manifest before the first session, and a run
   going on must plan the same, unit for unit.
 
@@ -253,8 +275,8 @@ by every stage):
 - the model asked for and the models seen;
 - the billing observed (`billing`, and `billingSourcesSeen`: each session's `apiKeySource` as a known label);
 - `claude --version` before and after the run;
-- the hash of the prompt template and of each case (the answer keys
-  come with the seeded cases);
+- the hash of the prompt template and of each case, and of the answer key
+  of each case that has one (`keys`);
 - the date, the seed, the concurrency, the number of runs, and the budget
   and time limit per session;
 - the plan: each commit's nodes, passes and guidelines, and the units in
@@ -281,6 +303,236 @@ Each finding comes out with `guidelines` (always a list) and `guideline`
 (its one guideline, or null when it cites several, as a finding saved
 before 0.12 may; D2). A finding its reviewer withdrew (state `withdrawn`,
 report version 11 on) is not counted as a finding and covers no pass.
+
+## The seeded cases and their keys
+
+Tier T1 is ten small GSN cases written for the eval, in
+`testdata/review-eval/<case>/<case>.sacm.xmi`, one folder each, so that a
+pass's scratch copy holds its own case alone. Their answer keys are in
+`testdata/review-eval-answers/<case>.answers.json`, a folder no session is given.
+
+| Case | Nodes | Planted | Clean | Mostly |
+|---|---|---|---|---|
+| `tram-braking` | 18 | 4 | 4 | claim wording |
+| `infusion-pump` | 15 | 4 | 3 | claim wording |
+| `warehouse-forklift` | 17 | 5 | 3 | claim structure |
+| `level-crossing` | 12 | 5 | 0 | the path to evidence |
+| `harbour-ferry` | 17 | 6 | 0 | claim sufficiency |
+| `field-tractor` | 14 | 5 | 0 | claim reasoning |
+| `hospital-lifts` | 22 | 3 | 4 | strategies |
+| `lane-keeping` | 17 | 8 | 2 | evidence |
+| `haul-trucks` | 16 | 3 | 5 | context and assumptions |
+| `delivery-drone` | 26 | 6 | 4 | justifications |
+| **All** | **174** | **49** | **25** | |
+
+- **Planted defects.** 49 nodes carry exactly one defect each, written from
+  SCCG 0.12.0's `examples.bad` for its guideline. Every one of the 46
+  guidelines is planted at least once; EV.4, SU.4 and SU.7 twice. 23 may
+  be counted on more than one node, a claim and its evidence for most.
+  The AR and LF ones that span the argument: AR.5 (a parent, its strategy
+  and its children), LF.1 (a strategy and its parent), and LF.3, LF.4,
+  LF.5, LF.7 and AR.8 (a claim and what supports it).
+- **Clean nodes.** 25 were written from `examples.good` and are listed as
+  clean: a finding there is false.
+- **The others.** Every other node (top goals, their context and
+  strategies, and most Solutions) is written as cleanly as the judges could
+  make it: a finding there is counted as a stray finding.
+- **Nothing gives a defect away.** The nodes' identifiers are G1, S1, Sn1
+  and so on, the cases carry no comments, and no text names a guideline.
+- **Evidence as Forge cites it.** Every Solution cites an Artifact, with
+  its name and, where the case wants them, its version and date, and a
+  Resource with its location, as Forge's evidence sections write them (made
+  with Forge's own commands, `set_evidence_artifact` and
+  `set_evidence_location`), so each Solution's packet carries its
+  EVIDENCE_ITEM as a real case's does. A location is a file in the case's
+  own `evidence/` folder, with a fragment for the section or table it
+  cites: a one-page PDF that names the document (54 files), and for
+  `lane-keeping`'s Sn8 a zip of logs. A reviewer cannot read them (af-mcp's
+  `cited_file` answers AF-MCP-044 for both) and judges the evidence by what
+  the case says of it, as the judges did. The planted evidence defects
+  show in those fields where that is how they show: `lane-keeping`'s Sn1
+  cites a PDF with no fragment (EV.4), Sn2 a Confluence page and Sn9 a wiki
+  page with no version or date (EV.8, EV.7), Sn5 a working file with no
+  version (EV.2), Sn8 the archive (EV.4, as D5 reads it), and
+  `level-crossing`'s Sn1 a report with no version or section (EV.1). The
+  clean evidence gives a version, a date and a fragment.
+- **Constructs Forge reads.** Goal, Strategy, Solution, Context,
+  Assumption and Justification, as `docs/standards/sacm-gsn-mapping.md`
+  maps them, written as Forge writes them (the identifier a tagged value,
+  no name; the evidence in an artifact package). `crates/af-api/tests/review_eval_cases.rs`
+  opens each case and checks that each node the key names has a review
+  packet, that every Solution cites an artifact and a location, and that
+  the only problems are SCCG's pre-checks on nodes a planted defect is
+  counted on: no AF-REG-002, or any other.
+
+**A key** is the challenge trial's `planted-defects.json`, extended. Each
+defect has:
+
+- `id`, `title`, `node` (its SACM id, the node it is planted on) and
+  `kind`;
+- `guideline`, and `also`, the other guidelines a finding may cite and
+  still be counted as finding it;
+- `countOn`, the SACM ids a finding about it may sit on, its node first
+  among them;
+- `match`, a regular expression of the words that mark a finding as about
+  the defect: words that describe the defect, never the node's own. It
+  has one form, `\b(?:one|two|stem\w*)\b`: one group, bounded on both
+  sides, that holds every alternative, none of them empty, with a stem
+  spelled out (`simulat\w*`). A bare alternation hits inside other words
+  (`van` in "relevant", `rain` in "training"), so `keys.test.mjs` refuses
+  any other form. The scorer applies it as written, ignoring case. A finding that only quotes a node would
+  otherwise score on it. `keys.test.mjs` fails when a match finds a word in
+  what a node the defect counts on, or a clean node of the case, says: its
+  description, and a Solution's artifact name, version, date and location;
+- `sinceBy`: for each node in `countOn` and each guideline (`guideline` and
+  `also`) reviewed on that node's kind, the first release whose profile
+  reviews it there, `0.11` or `0.12`. It is computed from what the
+  baseline reviews, kept in `testdata/review-eval-answers/sccg-baseline-profiles.json`
+  (the passes af-mcp at the baseline commit plans on SCCG 0.11.0: its
+  profiles, with SU.1 on a Context, an Assumption and a Justification, as
+  Forge adds it), and the profiles of the release the keys were written
+  against, their `sccg` (0.12.0), kept beside them in
+  `testdata/review-eval-answers/sccg-written-profiles.json` and frozen with
+  them. The submodule is never read for it: when main moves to 0.12.1 or
+  0.13, the keys stay right, and only a guideline the new release retires
+  shows, as one no longer in the catalogue. The scorer counts a finding on
+  a side only under a pair that side's release reviews;
+- `since`, the earliest release in `sinceBy`: the first in which a reviewer
+  can find the defect at all. Four defects are found from 0.11 under one
+  pair and from 0.12 only under another, SU.7 or EV.10 on a Goal:
+  `harbour-ferry`'s D6 and `lane-keeping`'s D6 (SU.7 on a Goal, found from
+  0.11 on the Solution), `delivery-drone`'s D6 (SU.7 in its `also`) and
+  `level-crossing`'s D4 (EV.10, found from 0.11 as CL.3 or EV.3);
+- `reading`: `unchanged`, or `D5-changed` for a defect that rests on a
+  reading of EV.4 or EV.1 that 0.12 changed (D5). One is: `lane-keeping`'s
+  Sn8, a whole archive of logs, which SCCG 0.12 counts as a precise
+  citation;
+- `say`, what a reviewer should say, and `source`, the example it was
+  written from.
+
+The key also lists `clean` (with `cleanFrom`, the good example each was
+written from) and `others`; every node of the case is in exactly one of
+the planted, the clean and the others.
+
+**Never seen by a reviewer.** The run copies a case's whole folder into
+each pass's scratch folder, so the keys are kept apart, and the run refuses
+a case whose folder holds a `*.answers.json` (as it creates the manifest, and
+again in every copy). The manifest pins each key's hash. A case's path is
+named from the repository's root with forward slashes however `--cases`
+wrote it, and a case in `testdata/review-eval/` with no key is refused:
+it would run and never be scored.
+
+**Checked by two AI judges.** `scripts/eval/judge-keys.mjs` runs two
+independent Opus judges per case (`claude -p`, the model by its full id,
+no tool and no MCP server, on the Claude plan through
+`scripts/lib/claude-session.mjs`, whose billing check stops a session
+billing an API account at its init event). Each reads the case (each
+Solution with its evidence section), its key and the guidelines of the
+release the key was written against, from the copy kept in
+`sccg-written-profiles.json` (each guideline's title, statement, the GSN
+elements it applies to, its review prompts and its bad, problem and good
+examples, with the profiles), never from the submodule, which moves to
+later releases. A key whose `sccg` is another release is refused. Each
+record holds the kept catalogue's version and the SHA-256 of its bytes
+(`catalogueVersion`, `catalogueSha256`) beside those of the key and case.
+Each judge answers per defect whether it is there,
+whether it is its guideline's problem, whether a careful reviewer would
+flag it and whether the match words fit, and lists any other node that is
+defective by mistake. What both judges flagged was fixed and the check run
+again until both passed every case. Their answers are in
+`testdata/review-eval-answers/judging/round-<n>/`, with the model and the
+billing source each reported:
+
+- **Round 1**, all ten cases: six passed with both judges. Both flagged a
+  node the key called clean or other in four: `delivery-drone`'s S5 (its
+  breakdown narrowed "people" to two kinds of crowd zone),
+  `haul-trucks`' G2 (localization "on the haul roads" dropped the ramps
+  and loading areas), `warehouse-forklift`'s S2 (its breakdown did not
+  support its parent's latency claim) and, by one judge, `lane-keeping`'s
+  G5 ("acceptably controlled", unbounded). Each was rewritten, and
+  `delivery-drone`'s D2 and D3 now count a finding on the Solution beside
+  them.
+- **Round 2**, those four: three passed; one judge still found S5's
+  breakdown left out a person the camera does not see outside a crowd
+  zone. A third child goal now argues the camera's detection there, D6
+  counts a finding on SIM-09, and G2 names its criterion.
+- **Round 3**, `delivery-drone`: both passed.
+- **Round 4**, all ten cases, after every Solution was given its cited
+  artifact and location and every match rewritten: nine passed. Both
+  judges found `field-tractor`'s Sn6, fallback tests with the position fix
+  available, would draw a finding about the unanswered challenge of D5;
+  D5 now counts a finding on Sn6 and accepts LF.5, EV.5 and RD.3.
+- **Round 5**, `field-tractor`: both passed.
+- **Round 6**, the four keys whose `sinceBy` changed when the baseline's
+  own SU.1 was counted (`delivery-drone`, `field-tractor`, `harbour-ferry`,
+  `haul-trucks`): all passed with both judges.
+- **Round 7**, all ten cases, again: until then a record hashed the key
+  and case when its session ended, so it could vouch for a file edited
+  while the judge ran. A record now holds the SHA-256 of the very bytes its
+  prompt was built from (`hashedAt: "prompt"`), and the check counts only
+  such records. A session that gave no judgement (stopped because another
+  failed the billing or model check, timed out, crashed, or answered no
+  JSON) is kept as `outcome: "no-judgement"` with its reason and no
+  `hashedAt`: it is neither a pass nor a failure. A judgement that fails
+  still blocks.
+  Eight passed. One judge each failed two: `tram-braking`'s Sn2, the
+  safety tests under a claim of "safe and secure", would draw a finding
+  about D3's missing security evidence, so D3 now counts on Sn2 and
+  accepts EV.5 and LF.2; and `lane-keeping`'s D6 is also an irrelevant
+  premise (no lane departure says nothing of the time limit), so it
+  accepts LF.2. D1's `say` was brought up to date with its cited report.
+- **Round 8**, those two: both passed with both judges.
+
+Each judge also lists minor, arguable points: in the twenty judgements of
+the files as frozen, none clear and 60 minor, most often EV.7 on
+Solutions that give a version and date but no owner or approval status,
+AR.2 or AR.5 on a strategy that names its breakdown but not why it is
+complete, and EV.5 or EV.6 on evidence that says what it covers but not
+why that suffices.
+They were left: the eval compares two versions on the same cases, and
+such stray findings fall on both.
+
+**Frozen.** `testdata/review-eval-answers/frozen.json` holds the SHA-256 of
+each case and key, written by `node scripts/eval/freeze-keys.mjs` once the
+judges passed them. `scripts/eval/keys.test.mjs`, in CI's Scripts job
+(which checks out the SCCG submodule for it), fails unless:
+
+- each key names nodes of its case, of the kind it says, and guidelines of
+  the submodule's catalogue reviewed on that kind, with `since`, `sinceBy`
+  and `reading` right (a key says which release it was written against,
+  and holds for a later one while its guidelines and profiles do);
+- no match finds a word in what a node it counts on, or a clean node, says;
+- the keys together plant every guideline of the release they were
+  written against (its guideline list is kept in
+  `sccg-written-profiles.json`). A guideline a later release in the
+  submodule adds is listed apart, as a test diagnostic and a todo, not a
+  failure, so the bump is not blocked by it. It is not measured until a
+  planted defect for it is written, judged by two judges and frozen, with
+  the keys moved to that release: a release that adds a guideline needs
+  that before the eval can say anything about it;
+- every key, every file in each case's folder (the case and the files it
+  cites), the baseline's profiles and those the keys were written against
+  are the files `frozen.json` froze, so
+  any later edit shows in review beside a new freeze;
+- two Opus judges on the plan, judges 1 and 2 of one round, passed each
+  case and key as frozen and as they are, by the hashes of the bytes their
+  prompts were built from, the kept catalogue's among them, of the release
+  the key names: every defect answered yes on all four questions
+  (present, the guideline's problem, would be flagged, match words fit) and
+  no other node clearly defective. Judges of different rounds never pair,
+  and any judgement of those same bytes that did not pass fails the check;
+- no case folder holds a key.
+
+The runner checks the same hashes. Before it writes a new output folder's
+manifest, it refuses a run when any pinned key, any file of a pinned
+case's folder or either kept profile file is not in `frozen.json` or
+differs from it: a key is only scored as it was judged and frozen.
+
+To change a case or a key, change it, run the judges on it again, and
+freeze again, all in one reviewed change. The judges write into a new
+`judging/round-<n>/` after the highest there, or the `--out` given, and
+refuse a folder that already holds a judgement or a `summary.json`: a
+rerun never overwrites earlier records.
 
 ## The pilot, 18 December 2026
 
@@ -334,9 +586,14 @@ run shorter than this, and T3's real cases longer.
 - `scripts/eval/eval-lib.mjs`: the arguments, the pins, the order and the
   pass reviewer's definition.
 - `scripts/eval/normalize.mjs`: the report reader.
+- `scripts/eval/keys.mjs`: reading and checking the answer keys;
+  `scripts/eval/freeze-keys.mjs` freezes them, and
+  `scripts/eval/judge-keys.mjs` runs their judges.
 - `scripts/lib/claude-session.mjs`: starting Claude Code with Windows
   quoting, reading its stream-json, and the scripted MCP client. It is
   shared with the nightly's [agent run](nightly.md#the-real-agent-run).
+- `crates/af-api/tests/review_eval_cases.rs`: the seeded cases open in
+  Forge with no problem but those planted.
 - `scripts/**/*.test.mjs`: their tests. `scripts/eval/af-mcp.test.mjs`
   needs a real af-mcp and is skipped without one: run it with
   `AF_MCP=<target>/debug/af-mcp` set.

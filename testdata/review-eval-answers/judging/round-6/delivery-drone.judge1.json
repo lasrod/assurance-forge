@@ -1,0 +1,96 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "422b432828f69d1a35247b7acefefa4e43fb2bf999b4dba328edede2e68d4bff",
+  "caseSha256": "131e5c6cee9fc90228c6f2b18f344b5a673e01c9ed196248977f5d997e5b246d",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T22:10:41.275Z",
+  "exitCode": 0,
+  "seconds": 30.087,
+  "turns": 1,
+  "notionalCostUsd": 0.2790481,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 restates scope ('intended for urban use') and gives no reason for S1's breakdown. It mirrors AR.9's bad example almost word for word. Words like 'scope', 'why' and 'reason' are very likely to appear in a finding."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 is LF.3's bad justification nearly verbatim. G4 claims absolute completeness ('every credible hazard') on the strength of one FHA. A finding would naturally use 'not found', 'absence', 'completeness', 'search' or 'method'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 reports test results as support for G2. The only cited Solution is a hazard analysis, not the tests, so the rationale carries hidden evidential weight. The finding would use 'evidence', 'cite', 'support' or 'rationale'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 is a review board statement that the risk is 'considered acceptable' and is G3's sole support. This matches SU.3's bad example. The finding would use 'expert judgement', 'sole', 'analysis' or 'data'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is RD.5's bad example verbatim. 'Passive' and 'who' are near-certain words in the finding. It would also likely draw AR.8 or AR.9 findings, which the key lists in 'also'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 grounds G6's 'safer than van' claim only on simulated incident counts. Nothing shows matched scope, metric, exposure or simulation validity, so it is LF.4's bad example transposed. 'Comparable', 'metric', 'exposure' and 'confidence' are likely words."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "CL.4"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded by a criterion. The sibling G2 uses AC-DD-01, and C1 defines only 'acceptably safe', so a reviewer may flag the unbounded qualifier separately from the expert-judgement defect."
+      },
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "G5 says release over people 'is inhibited' with no qualifier. Its support for people outside crowd zones (G9) is only a detection rate under AC-DET-05, so the claim reads stronger than its branch supports. This is arguable, because S5 makes the dependency visible."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, match their named guidelines' bad examples closely, would very likely be flagged on their countOn nodes, and are matchable by the key's expressions. The clean nodes S5, J8, G7 and G8 hold up. Two non-planted nodes, G3 and G5, may draw minor qualifier or confidence findings, but neither is clearly defective."
+  },
+  "flags": []
+}

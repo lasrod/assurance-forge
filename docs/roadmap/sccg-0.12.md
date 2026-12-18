@@ -322,11 +322,23 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
    Five PRs:
    1. **The runner** (`scripts/eval/review-eval.mjs`): builds, pins, one
       session per pass, the report reader for both report shapes, and a
-      pilot that measures the time and cost.
+      pilot that measures the time and cost. Merged (#1415).
    2. **The seeded cases and their keys**: about 50 planted defects and 25
       clean nodes from SCCG 0.12.0's bad and good examples, keys drafted by
       an agent, checked by an AI judge, and frozen by hash before any run;
-      a CI check that the keys name real nodes and guidelines.
+      a CI check that the keys name real nodes and guidelines. Built: ten
+      cases in `testdata/review-eval/`, 49 planted defects covering all 46
+      guidelines and 25 clean nodes, the keys in
+      `testdata/review-eval-answers/`, passed by two Opus judges each and
+      frozen ([the review eval](../testing/review-eval.md#the-seeded-cases-and-their-keys)).
+      Every Solution cites an artifact and a location as Forge's evidence
+      sections do; each key gives the release from which each node and
+      guideline is reviewed (`sinceBy`), from 0.11.0's profiles and the
+      kept 0.12.0 catalogue, which the judges also read; every match is
+      one word-bounded group; the run refuses a key or case not as frozen,
+      and compares two releases' plans by what their catalogues add and
+      remove under the profile each packet names, so 0.12.1 needs no
+      change.
    3. **The scorer and its statistics.**
    4. **Judging and the spot-check pack.**
    5. **The docs, the self-comparison, then the baseline run.**

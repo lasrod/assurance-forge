@@ -1,0 +1,86 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "8a4e98c35d905478003dadf0e7fe8cbcee85aaba232b3f5471e51cd4cc19e44a",
+  "caseSha256": "35a781e75c1027debcfb3d580d012749a79b0aaa7653d433dc45675675115bfa",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:27:58.994Z",
+  "exitCode": 0,
+  "seconds": 22.216,
+  "turns": 1,
+  "notionalCostUsd": 0.23722959999999998,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 nearly copies the RD.2 bad example: 'proven to be completely safe' claims absolute certainty. A reviewer would write 'proven', 'completely' and 'overstated'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Obstacle detection safety' is a topic label of the same form as the CL.1 bad example. A finding would very likely use 'topic', 'label', 'proposition' or 'true or false'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'safe and secure' follows the CL.2 bad example. Sn2 also cites only verification tests, with nothing on security, which makes the bundling obvious. A finding would use 'security', 'two properties', 'split' or 'separate'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is the CL.4 bad example with a driver-override qualifier added. A finding would use 'ambiguous', 'development', 'process', 'requirements' or 'acceptably safe'. G5 also narrows S1's 'driver's override' stage to requirements development only (AR.5). That issue is on the planted node and would be flagged alongside D4."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2",
+          "CL.6"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as residual risk within RAC-T2-01. The children cover identification, implementation and validation against AC-BA-04, but nothing claims that the defined mitigations are adequate, and nothing links AC-BA-04 to RAC-T2-01. A reviewer could ask why these children establish the parent as C2 defines it. This is arguable because the structure follows the CL.6 good example."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "SU.1",
+          "LF.3"
+        ],
+        "severity": "minor",
+        "comment": "'Brake actuation hazards are identified' does not say how complete the identification is. Sn3 is the hazard log itself, which lists hazards but does not show that identification was complete. A reviewer might raise this as a completeness challenge. It is a nitpick given that the node comes from the CL.6 good example."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn1 cites detection range for scenarios D1 to D24 but gives no acceptance criterion or sufficiency basis. Range alone may not cover detection safety. The finding is partly absorbed by the vagueness of G2 (D2)."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are the problems of their named guidelines, would be flagged, and fall within their match expressions. The nodes the key lists as clean hold up. Only minor, arguable findings remain: the S2 decomposition does not link to C2's residual-risk definition, G6/Sn3 says nothing about identification completeness, and Sn1 gives no sufficiency basis."
+  },
+  "flags": []
+}

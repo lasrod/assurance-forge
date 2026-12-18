@@ -1,0 +1,134 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "49c170328e3e13a0ba937d5d8a5cd6ca5dfe0545ee5865693f527d549af601d9",
+  "caseSha256": "3b44cf2d28d8fe8803a9d627f9268f4e960d3418fa845598786f50435d64896f",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T21:30:29.957Z",
+  "exitCode": 0,
+  "seconds": 27.991,
+  "turns": 1,
+  "notionalCostUsd": 0.2492636,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 sits beside 'Load handling is acceptably safe' and the other function-level claims under S1. It is stated at test-level precision (below 180 ms, PD-01 to PD-40), which is the AR.4 bad example: evidence-facing precision at an upper level. It also narrows S1's 'pedestrian protection' to detection latency, so AR.5 applies as well. A reviewer would very likely say 'latency', '180 ms', 'precision' or 'level'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 copies the shape of the AR.7 bad example: 'with valid load sensing and nominal mast hydraulics' are dependencies buried in the claim. A finding would naturally use 'qualifier', 'load sensing', 'hydraulics', 'assumption' or 'context'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 'Speed control performance is acceptable' is the AR.6 bad example with only the subject changed. Neither 'performance' nor 'acceptable' is defined, and no context is attached. The shift from S1's speed-control safety function to 'performance' adds an AR.5 angle. A finding would use 'defined', 'performance' and 'acceptable'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is a near-verbatim instance of the AR.1 bad example ('We argue ... by decomposing ..., given that ..., supported by ...'). It bundles the claim, strategy, context and support. It will be flagged almost certainly, with words such as 'we argue', 'decompos', 'strategy' and 'context'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example. It mixes the scope ('while charging'), a dependency ('with a working charger interlock') and evidential reasoning ('because tests passed') into the claim. It also uses unqualified 'safe' rather than the 'acceptably safe' that C1 defines. A finding would use 'because', 'tests passed', 'interlock', 'mix' or 'role'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated: the safety functions of FSC-AF200. Nothing says why a breakdown by function establishes C1's hazard-based definition, that every hazard in HL-AF200 has residual risk within AC-01, or that the five functions cover all hazards. This is arguable, since the rule itself is visible."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.5",
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The location and revision are precise, but there is no stated sufficiency basis or pass criterion beyond the parent's 180 ms, no inferential explanation, and no owner, status or repository. Applying EV.5/EV.6/EV.7 strictly would produce a finding; most reviewers would treat this as a nitpick."
+      },
+      {
+        "node": "Sn8",
+        "guidelines": [
+          "EV.5",
+          "EV.6",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn7: no sufficiency basis or inferential explanation, and no owner, status or repository."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No sufficiency basis is given for whether stability and lowering-speed tests cover load-handling safety. No owner or status is given."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No sufficiency basis or criterion is stated, and no owner or status."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Circuit verification alone does not obviously show that emergency stop is acceptably safe, and no sufficiency basis is stated. No owner or status is given."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No sufficiency basis is stated, and no owner or status."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present and faithful to their guidelines' bad examples. Each would be flagged on its countOn node, and each match expression fits natural finding wording. The clean nodes C1, G7 and G8 hold up, as do G1 and S2. The remaining concerns are minor and generic: the evidence elements give no sufficiency basis and no owner or status (EV.5/EV.6/EV.7), and S1 gives no completeness rationale. None is clear enough to fail the key."
+  },
+  "flags": []
+}
