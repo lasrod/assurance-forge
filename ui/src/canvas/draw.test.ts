@@ -2003,12 +2003,8 @@ describe('links', () => {
 });
 
 describe('the focus ring (#1293, #1291)', () => {
-  it('is one 2px ring 3px clear of the shape, or in forced colours two 1px rings 3px and 6px out', () => {
-    expect(focusRings(false)).toEqual([[3, 5]]);
-    expect(focusRings(true)).toEqual([
-      [3, 4],
-      [6, 7],
-    ]);
+  it('is one 2px ring 3px clear of the shape, in forced colours too (DATUM decisions/0023 point 5)', () => {
+    expect(focusRings()).toEqual([[3, 5]]);
   });
 
   it('starts clear of a proposal’s or a review request’s outline, where the node has one', () => {

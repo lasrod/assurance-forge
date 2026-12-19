@@ -18,9 +18,10 @@
 // tab shows it as CSV (CA-5, cseExport.ts). Its (?) names AVSC-D-04-2025 and
 // quotes none of it (CA-6).
 //
-// The Evidence and Argument cells list several items, one per line. DATUM has
-// no table cell that lists items yet (lasrod/datum-ui#261): until it has,
-// each item is a line of the cell's own text box, after a line break.
+// The Evidence and Argument cells list several items, one per line. DATUM's
+// list in a cell (TableList, lasrod/datum-ui#261) neither describes an item's
+// reference by its line nor holds a piece's several marks (lasrod/datum-ui#322):
+// until it does, each item is a line of the cell's own text box, after a line break.
 //
 // What a node says is in a span of its own with its language (WCAG 3.1.2,
 // #1190): the identifiers and the tab's words keep the interface's.
@@ -152,7 +153,7 @@ export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
     else if (piece.against.by.length === 0) {
       notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : piece.against.context ? 'cseAgainstUndrawnContext' : 'cseAgainstUndrawn'));
     } else {
-      // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#261).
+      // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#322).
       const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0'));
       notes.push(t(challenge ? 'cseAgainstChallenge' : piece.against.context ? 'cseAgainstContext' : 'cseAgainstSupport', { by }));
     }
@@ -244,7 +245,7 @@ function defeatedMark(words: string, testId: string) {
   );
 }
 
-/** Items one per line in a cell: a line break between them until DATUM has a list cell (lasrod/datum-ui#261). */
+/** Items one per line in a cell: a line break between them until DATUM's list cell can take them (lasrod/datum-ui#322). */
 function lines(items: ReactNode[]): ReactNode {
   return items.map((item, index) => (
     <Fragment key={index}>

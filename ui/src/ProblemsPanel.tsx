@@ -5,7 +5,6 @@ import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, Problems 
 import { heldText, refusalText } from './addMenu';
 import {
   Button,
-  ChevronDown,
   CircleX,
   ContextMenu,
   HelpTip,
@@ -483,7 +482,7 @@ export function ProblemsPanel({
                   label={t('problemHiddenKinds')}
                   placement="bottom end"
                   trigger={
-                    <Button icon={<ChevronDown />} data-testid="problems-hidden-kinds">
+                    <Button data-testid="problems-hidden-kinds">
                       {t('problemHiddenKinds')} <span className="af-filter-count">{hidden.length}</span>
                     </Button>
                   }
@@ -557,7 +556,7 @@ export function ProblemsPanel({
           <Menu
             label={t('repairs')}
             trigger={
-              <Button icon={<ChevronDown />} loading={busy} unavailable={checking} reason={t('checking')}>
+              <Button loading={busy} unavailable={checking} reason={t('checking')}>
                 {t('repair')}
               </Button>
             }

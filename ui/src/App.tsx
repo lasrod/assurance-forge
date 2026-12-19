@@ -3688,6 +3688,7 @@ export function App({
       show: (name) => t('show', { name }),
       resize: (name) => t('resize', { name }),
       splitterHint: t('splitterHint'),
+      splitterValue: (rem) => t('splitterValue', { rem }),
       sideDock: t('sideDock'),
       sideDockInText: t('sideDockInText'),
     }),

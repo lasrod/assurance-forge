@@ -106,7 +106,7 @@ export interface TextInLanguagesProps {
   after?: (labelId: string) => ReactNode;
   /**
    * At the first field's label row's end, where it has no menu of its own:
-   * a DATUM `FieldMenu` on what holds the text, such as Stop citing a
+   * a DATUM `FieldCommand` or `FieldMenu` on what holds the text, such as Stop citing a
    * Resource (W104, #1380). A location is given neither `languageMenu` nor
    * `removeMenu`, so its Stop citing is never left out; a text given one of
    * them and this too would show only its own, so its commands go into
@@ -559,7 +559,7 @@ export interface NameInLanguagesProps {
   readOnly?: boolean;
   /** What the name is, behind a (?) after the label (an Artifact's, #1362). */
   help?: ReactNode;
-  /** At the label row's end: a DATUM `FieldMenu` on what holds the name, such as Stop citing an Artifact (W104, #1380). */
+  /** At the label row's end: a DATUM `FieldCommand` on what holds the name, such as Stop citing an Artifact (W104, #1380). */
   labelAction?: ReactNode;
   'data-testid': string;
 }

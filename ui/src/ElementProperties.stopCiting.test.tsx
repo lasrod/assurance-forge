@@ -46,9 +46,7 @@ describe('Stop citing (W104, #1380)', () => {
     expect(citedName(row, 'ART_bare', false)).toEqual({ text: 'ART_bare', language: undefined });
   });
 
-  it('names the field menu and its item in both languages', () => {
-    expect(translate('en', 'citedMenu', { field: 'Artifact name' })).toBe('Actions for Artifact name');
-    expect(translate('ja', 'citedMenu', { field: '成果物名' })).toBe('成果物名の操作');
+  it('names the command in both languages', () => {
     expect(translate('en', 'stopCiting')).toBe('Stop citing');
     expect(translate('ja', 'stopCiting')).toBe('引用をやめる');
   });
@@ -114,17 +112,14 @@ describe('Stop citing in the Evidence section (W104, #1380)', () => {
   );
 
   const choose = async () => {
-    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Actions for Location"]');
-    expect(trigger).not.toBeNull();
-    await act(async () => trigger!.click());
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Stop citing'));
-    expect(item).toBeDefined();
-    await act(async () => item!.click());
+    const command = host.querySelector<HTMLButtonElement>('button[aria-label="Stop citing"]');
+    expect(command).not.toBeNull();
+    await act(async () => command!.click());
   };
 
   it('offers Stop citing on a location written in two languages', () => {
     act(() => root.render(section(bilingual, async () => ({ outcome: 'applied', code: null, publish: null }))));
-    expect(host.querySelectorAll('button[aria-label="Actions for Location"]')).toHaveLength(1);
+    expect(host.querySelectorAll('button[aria-label="Stop citing"]')).toHaveLength(1);
   });
 
   it('says the status when the section goes before the core answers', async () => {
