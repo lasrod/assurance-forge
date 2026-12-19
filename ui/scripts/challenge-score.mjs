@@ -244,15 +244,20 @@ export function recordPlant(defect, found, named = {}, identifiers = {}, parents
   };
 }
 
-const textOf = (finding) => `${finding.problem ?? ''} ${finding.repair ?? ''}`;
+/** What a finding says that its words are matched in: its problem and its repair. */
+export const textOf = (finding) => `${finding.problem ?? ''} ${finding.repair ?? ''}`;
 
-/** The distinct words of a defect's `match` a finding uses. */
-const wordsIn = (match, finding) => new Set([...textOf(finding).matchAll(new RegExp(match, 'gi'))].map((hit) => hit[0].toLowerCase())).size;
+/**
+ * The distinct words of a defect's `match` a finding uses, matched as
+ * written and ignoring case. The review eval's scorer
+ * (scripts/eval/score.mjs) counts with it too.
+ */
+export const wordsIn = (match, finding) => new Set([...textOf(finding).matchAll(new RegExp(match, 'gi'))].map((hit) => hit[0].toLowerCase())).size;
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** How many of `identifiers` (G12, Sn6) a finding names, each as a word of its own. */
-const namedIn = (identifiers, finding) => identifiers.filter((identifier) => new RegExp(`(?<![\\w-])${escape(identifier)}(?![\\w-])`).test(textOf(finding))).length;
+export const namedIn = (identifiers, finding) => identifiers.filter((identifier) => new RegExp(`(?<![\\w-])${escape(identifier)}(?![\\w-])`).test(textOf(finding))).length;
 
 /**
  * For each finding, the plants it states: of those whose node it is on or

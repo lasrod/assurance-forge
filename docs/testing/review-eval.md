@@ -13,10 +13,11 @@ API key, and Assurance Forge calls no provider (RA1). It never runs in CI;
 only the tests of its pure parts do (the **Scripts** job,
 `node --test "scripts/**/*.test.mjs"`).
 
-This page describes the runner, the first of L9's five PRs, and the
+This page describes the runner, the first of L9's five PRs, the
 seeded cases with their answer keys, the second
-([below](#the-seeded-cases-and-their-keys)). The scorer, the judging and
-the verdict follow in the next three.
+([below](#the-seeded-cases-and-their-keys)), and the scorer with its
+verdict, the third ([below](#the-score-and-the-verdict)). The judging and
+the baseline run follow in the last two.
 
 ## Running it
 
@@ -249,10 +250,14 @@ model's, and only that one is pinned.
 - the passes marked as having found nothing;
 - every pass on a row of its own.
 
-Scores against the answer keys come with the scorer (L9's third PR). The
-report reads only the units the manifest plans. It refuses to compare when
+The report reads only the units the manifest plans. It refuses to compare when
 a pin fails, the run stage has not finished, or a planned unit has no
 record or a damaged one, and it counts the sessions that did not complete.
+
+The report stage is also the scorer: it scores the findings against the
+answer keys, writes `score.json` and puts the verdict in `report.md`
+([below](#the-score-and-the-verdict)). A run with no keyed case has no
+verdict, and says so.
 
 ## What it writes
 
@@ -264,7 +269,8 @@ record or a damaged one, and it counts the sessions that did not complete.
 | `prompt-template.txt` | The prompt template, as hashed in the manifest |
 | `runs/<case>-<hash>/<node>-<hash>/<side>/run<k>/record.json` | One unit, its folders named by the case path and node identifier made safe, with the first 8 digits of each name's SHA-256 so that two names never share one. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
 | `runs/…/pass-<id>/` | That pass's `transcript.jsonl` (stream-json), `claude-stderr.log`, `mcp.json`, `agents.json`, `prompt.txt`, and the scratch case with its saved review under `case/` |
-| `report.md`, `report.json` | The report |
+| `report.md`, `report.json` | The report, with the verdict section |
+| `score.json` | The score: each measure, the verdict, each defect's runs, the clean nodes, and every finding not about a planted defect (`unjudged`). Removed when a later report refuses to score |
 
 **`manifest.json` pins** (`pins` holds those the arguments give, compared
 by every stage):
@@ -281,6 +287,106 @@ by every stage):
   and time limit per session;
 - the plan: each commit's nodes, passes and guidelines, and the units in
   their order.
+
+## The score and the verdict
+
+`scripts/eval/score.mjs` scores every unit's findings against the answer
+keys of the seeded cases, and decides "as good or better" as the
+maintainer decided it on 18 December 2026 (#1397). The report stage calls
+it.
+
+**It refuses, and writes no `score.json`** (removing one an earlier report
+wrote), while any of these holds: a pin failed; the run stage has not
+finished; a planned unit has no record, a damaged one or another unit's; a
+planned pass has no result or did not complete; a key the manifest pins
+is not the file it hashed, or the frozen copy of its case is not; a finding
+sits on a node the case does not have. A failed session is never scored as
+a miss: the run is completed first, by running it again. `report.md` then
+says "No verdict" and why, and the stage exits 1.
+
+**Matching** is the challenge trial's (`ui/scripts/challenge-score.mjs`,
+whose `wordsIn`, `namedIn` and `aboveOf` it uses). A finding states a
+defect when:
+
+- it sits on a node of the defect's `countOn`, or on a node above one
+  (the case's tree, read from its frozen copy by `caseParents`: a premise
+  under its strategy, a strategy under its conclusion, a Solution under its
+  claim, a Context, an Assumption or a Justification under the node it is
+  the context of);
+- its problem or repair holds a word of the defect's `match`, as written,
+  ignoring case. One word is enough: the keys' words were checked to be
+  absent from what the nodes say.
+
+A finding that could state several goes to those whose words it uses most,
+then whose nodes it names, then those it is on before those it is above. A
+finding on a clean node never states a defect, even one below it: a
+finding there is false, as the keys say.
+
+**`sinceBy`.** On a node of `countOn`, a finding counts as on the node only
+where that side's release reviews the defect there under some guideline (a
+pair with `since` no later than the side's release, by major.minor, so
+0.12.1 is 0.12). Above, it counts where the side can find the defect at all
+(`since`). A node of `countOn` that the side does not review the defect on,
+but that is above another of them (a goal over its Solution, where 0.12
+added SU.7 or EV.10), counts as above for that side. So a baseline finding
+on such a goal finds the defect (M1) but is not on its node (M4), and cites
+the right guideline (M2) only with one its plan reviews there: the baseline
+is never penalised for a guideline it lacked. A defect that only one side's release can find at all is scored
+apart (none of the 49 is). A defect with `reading: "D5-changed"` is scored
+apart too, and counts neither for nor against either side.
+
+**The measures,** per defect and run, run `k` of a case being run `k` of
+each of its nodes:
+
+| | Measure | How | Compared |
+|---|---|---|---|
+| M1 | Defects found (the headline) | A finding states it | margin 5 points lower |
+| M2 | Found citing the right guideline | A finding that states it cites, on a node of `countOn`, a guideline of a pair its side reviews there; above, the defect's guideline or one of `also` that its side's plan reviews on that node | interval only: no margin was decided |
+| M3 | False findings per clean node | Every finding on a clean node, per run; the share the judges call refuted waits on the judging (L9's fourth PR) | margin 0.10 more |
+| M4 | Found on the right node | A finding on a node of `countOn` states it, not only one above | margin 5 points lower |
+| M5 | Coverage | Each side's passes closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
+| M6 | Run-to-run agreement | Per defect, the share of pairs of runs that agree on found or missed | secondary |
+| M7 | Time, turns and notional cost per pass | Each side's mean | flagged over 1.25 times the baseline's |
+
+**The comparison** is by non-inferiority. A paired bootstrap draws the
+defects (for M3 the clean nodes) with replacement, then each drawn
+defect's runs on each side with replacement, 10,000 times, and gives the
+90 % interval of new minus old. Its seed is the manifest's, each measure
+drawing from a stream of its own, and is recorded in `score.json`. Per
+measure, with δ its margin:
+
+- **better** when the lower bound is above 0;
+- **as good** when the lower bound is at or above -δ;
+- **worse** when the upper bound is below -δ;
+- **inconclusive** otherwise. Inconclusive is never a pass.
+
+For M3, where fewer is better, the signs are flipped. The verdict is **as
+good or better** only when M1, M3 and M4 each are; **worse** when any is
+worse; **inconclusive** otherwise. Each defect found in at least 4 of 5
+runs on one side and at most 1 of 5 on the other is always listed, whatever
+the verdict.
+
+**A/A.** When the baseline and the candidate are one commit, the
+self-comparison, two batches of the baseline are compared with each other.
+There is no verdict: for M1, M3 and M4 the report says whether the interval
+lies within the margin on both sides of 0, that is whether the margin is
+wider than the noise between runs.
+
+**Unjudged.** Every finding that states no planted defect, on a planted,
+clean or other node or in a case with no key, is listed in `score.json` as
+`unjudged`, counted neither false nor real. The judging rules on them.
+
+**The verdict section of `report.md`:**
+
+1. the verdict, or the A/A check;
+2. one row per measure: old, new, difference, interval, margin, verdict;
+3. the defects that flipped;
+4. each defect's k of n per side, with the right guideline and the right
+   node, regressions first;
+5. recall by category (AR, CL, EV, LF, RD, SU);
+6. what is scored apart;
+7. the pins: commits, SCCG versions, model, Claude Code version, runs, the
+   bootstrap and its seed, the margins, and each key's hash.
 
 ## The report reader
 
@@ -599,6 +705,8 @@ run shorter than this, and T3's real cases longer.
 - `scripts/eval/eval-lib.mjs`: the arguments, the pins, the order and the
   pass reviewer's definition.
 - `scripts/eval/normalize.mjs`: the report reader.
+- `scripts/eval/score.mjs`: the score, the statistics and the verdict
+  section.
 - `scripts/eval/keys.mjs`: reading and checking the answer keys;
   `scripts/eval/freeze-keys.mjs` freezes them, and
   `scripts/eval/judge-keys.mjs` runs their judges.

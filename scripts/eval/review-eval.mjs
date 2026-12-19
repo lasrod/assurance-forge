@@ -73,6 +73,7 @@ import {
   validRecord,
 } from './eval-lib.mjs';
 import { normalizeReport, passCoverage } from './normalize.mjs';
+import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = 'assurance-forge';
@@ -768,11 +769,50 @@ const median = (values) => {
 const knownSum = (values) => values.filter((value) => typeof value === 'number').reduce((sum, value) => sum + value, 0);
 const round = (value, places = 2) => (value === null ? null : Math.round(value * 10 ** places) / 10 ** places);
 
-// The first report: what ran, what each pass cost, and what each side
-// filed. The scores against the answer keys come with the scorer (L9's
-// third PR).
+// The score against the answer keys (score.mjs): the keys the manifest
+// pins, read now and checked against their pinned hashes there, and each
+// keyed case's frozen copy in <out>/cases/. Written to score.json; when it
+// is refused, any score.json an earlier report wrote is removed, so no
+// verdict outlives the records it was made from.
+function scoreOf(manifest, found, failures) {
+  const scorePath = join(out, 'score.json');
+  if (!(manifest.keys ?? []).length) {
+    rmSync(scorePath, { force: true });
+    return { score: null, keyless: true, lines: ['## The verdict', '', 'No verdict: no case of this run has an answer key, so there is nothing to score.', ''] };
+  }
+  try {
+    const keys = (manifest.keys ?? []).map(({ path }) => {
+      const bytes = readFileSync(join(repo, path));
+      return { path, sha256: sha256(bytes), key: JSON.parse(bytes.toString('utf8')) };
+    });
+    const cases = new Map();
+    for (const { case: path } of manifest.keys ?? []) {
+      const entry = manifest.cases.find((one) => one.path === path);
+      if (!entry) continue;
+      const bytes = readFileSync(frozenSource(entry));
+      cases.set(path, { sha256: sha256(bytes), xmi: bytes.toString('utf8') });
+    }
+    const score = scoreEval({ manifest, records: found, keys, cases, failures });
+    writeJson(scorePath, score);
+    log(`score: ${scorePath}, ${score.mode === 'aa' ? 'the baseline against itself' : score.verdict}`);
+    return { score, lines: verdictMarkdown(score) };
+  } catch (error) {
+    if (!(error instanceof ScoreRefusal) && !(error?.code === 'ENOENT') && !(error instanceof SyntaxError)) throw error;
+    rmSync(scorePath, { force: true });
+    const reasons = error instanceof ScoreRefusal ? error.reasons : [error.message];
+    for (const reason of reasons) console.error(`score refused: ${reason}`);
+    return { score: null, lines: refusedMarkdown(reasons) };
+  }
+}
+
+// The report: what ran, what each pass cost, what each side filed, and the
+// score against the answer keys with its verdict (scoreOf).
 function report(manifest) {
   const { pins } = manifest;
+  // No verdict outlives the records it was made from: whatever stops this
+  // report, an earlier score.json is gone, and scoreOf writes it again
+  // only when it scores.
+  rmSync(join(out, 'score.json'), { force: true });
   if (manifest.sides === null || manifest.plan === null) throw new Refusal(`${MANIFEST} pins no plan yet: run the run stage first`);
   const { records: found, missing, damaged } = plannedRecords(manifest);
   const records = found.map(({ record }) => record);
@@ -833,6 +873,8 @@ function report(manifest) {
     sides,
     sessions: sessions.map(({ findings, marks, toolsCalled, ...rest }) => ({ ...rest, findings: findings.map((finding) => ({ id: finding.id, guidelines: finding.guidelines, problem: finding.problem })), tools: toolsCalled })),
   };
+  const scored = scoreOf(manifest, found, failures.concat(notCompleted ? [`${notCompleted} session(s) did not complete`] : []));
+  result.verdict = scored.score === null ? null : scored.score.mode === 'aa' ? 'A/A' : scored.score.verdict;
   writeJson(join(out, 'report.json'), result);
 
   const lines = [
@@ -858,6 +900,7 @@ function report(manifest) {
     `| Passes marked nothing found | ${sides.baseline.passesMarkedNothingFound} | ${sides.candidate.passesMarkedNothingFound} |`,
     `| Guidelines cited | ${JSON.stringify(sides.baseline.guidelinesCited)} | ${JSON.stringify(sides.candidate.guidelinesCited)} |`,
     '',
+    ...scored.lines,
     '## Each pass',
     '',
     '| Case | Node | Side | Run | Pass | Outcome | s | Turns | USD | Findings (guidelines) |',
@@ -872,7 +915,7 @@ function report(manifest) {
   ];
   writeTextAtomic(join(out, 'report.md'), lines.join('\n'));
   log(`report: ${join(out, 'report.md')}${failures.length ? ' (not comparable)' : ''}${notCompleted ? `, ${notCompleted} session(s) not completed` : ''}`);
-  return failures.length === 0 && notCompleted === 0;
+  return failures.length === 0 && notCompleted === 0 && (scored.score !== null || scored.keyless === true);
 }
 
 // ===== the manifest =====
