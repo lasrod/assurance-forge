@@ -1,0 +1,262 @@
+// The review eval's judges (L9's fourth PR, #1397, with #1429;
+// docs/testing/review-eval.md, "The judging"): two blind Opus judges rule
+// on every finding an eval's run filed on a seeded case, as judging.mjs
+// says. Run after the run stage and before the report, which refuses to
+// score while any finding on a keyed case lacks a ruling of both judges.
+//
+//   node scripts/eval/judge-findings.mjs <out> --model <Opus full id>
+//     [--concurrency 2] [--cases name,...] [--budget-usd 1]
+//     [--timeout-minutes 10] [--claude claude] [--estimate]
+//
+// It writes <out>/judging/manifest.json first (the model, the system
+// prompt's and the kept catalogue's SHA-256), then one record per finding
+// and judge in <out>/judging/findings/, each written whole. It goes on
+// where it stopped: a finding judged on the same prompt, system prompt and
+// model is never judged again; one whose inputs changed is. --estimate
+// says how many sessions are still to run, and starts none. --cases judges
+// only those cases (a sample): the report still refuses to score the
+// others.
+//
+// Each judge is one `claude -p` session on the Claude plan, never the API:
+// the shared spawn code removes every variable that would bill the API, and
+// a session whose init event reports another billing source than `none`,
+// or another model, stops every session. It has no tool and no MCP server,
+// and starts in an empty folder outside any project. No session starts
+// between 01:30 and 03:00, when the nightly runs: a run reaching that hour
+// stops, and goes on when started again.
+
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { billingFailure, billingSourceLabel, claudeVersion, killTree, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { validRecord } from './eval-lib.mjs';
+import { JUDGING_FOLDER, JUDGING_FORMAT, JUDGING_VERSION, inNightlyWindow, isOpus, judgeAnswer, judgeRecord, judgeSystem, judgingItems, pendingJobs, pinOf, recordName, validJudgingManifest } from './judging.mjs';
+import { WRITTEN_PROFILES, repo, sha256 } from './keys.mjs';
+import { readJsonSafe, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
+
+export const USAGE = 'node scripts/eval/judge-findings.mjs <out> --model <Opus full id> [--concurrency 2] [--cases name,...] [--budget-usd 1] [--timeout-minutes 10] [--claude claude] [--estimate]';
+
+export function parseJudgeArguments(argv) {
+  const options = { out: null, model: null, concurrency: 2, cases: null, budgetUsd: 1, timeoutMinutes: 10, claude: 'claude', estimate: false };
+  for (let at = 0; at < argv.length; at += 1) {
+    const name = argv[at];
+    if (name === '--estimate') {
+      options.estimate = true;
+      continue;
+    }
+    if (!name.startsWith('--')) {
+      if (options.out !== null) throw new Error(`a second output folder: ${name}`);
+      options.out = name;
+      continue;
+    }
+    const value = argv[at + 1];
+    at += 1;
+    if (value === undefined) throw new Error(`${name} needs a value`);
+    if (name === '--model') options.model = value;
+    else if (name === '--concurrency') options.concurrency = Number(value);
+    else if (name === '--cases') options.cases = value.split(',').filter(Boolean);
+    else if (name === '--budget-usd') options.budgetUsd = Number(value);
+    else if (name === '--timeout-minutes') options.timeoutMinutes = Number(value);
+    else if (name === '--claude') options.claude = value;
+    else throw new Error(`unknown argument ${name}`);
+  }
+  if (options.out === null) throw new Error('no output folder');
+  if (!isOpus(options.model)) throw new Error('--model takes an Opus model by its full id, never an alias');
+  if (!Number.isInteger(options.concurrency) || options.concurrency < 1) throw new Error('--concurrency takes a whole number of at least 1');
+  if (!(options.budgetUsd > 0) || !(options.timeoutMinutes > 0)) throw new Error('--budget-usd and --timeout-minutes take a positive number');
+  return options;
+}
+
+// ===== an eval's output, as the judges read it =====
+
+// What the judges are given of an eval's output: its manifest, the record
+// of each planned unit there is, each pinned key as read now (refused when
+// it is not the key the manifest pins) and each keyed case's frozen copy
+// (refused when it is not the case the manifest pins).
+export function loadEval(out, root = repo) {
+  const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
+  if (!Array.isArray(manifest.units)) throw new Error(`${join(out, 'manifest.json')} plans no unit: the run stage has not run`);
+  const records = [];
+  for (const unit of manifest.units) {
+    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    if (read.state === 'ok') records.push({ unit, record: read.value });
+  }
+  const keys = (manifest.keys ?? []).map(({ path, sha256: pinned }) => {
+    const bytes = readFileSync(join(root, path));
+    if (sha256(bytes) !== pinned) throw new Error(`${path} is not the key the manifest pins`);
+    return { path, sha256: pinned, key: JSON.parse(bytes.toString('utf8')) };
+  });
+  const cases = new Map();
+  for (const { case: path } of manifest.keys ?? []) {
+    const entry = manifest.cases.find((one) => one.path === path);
+    if (!entry) throw new Error(`the manifest pins a key for ${path} and does not run that case`);
+    const bytes = readFileSync(join(out, entry.copy, basename(entry.path)));
+    if (sha256(bytes) !== entry.sha256) throw new Error(`the frozen copy of ${path} is not the case the manifest pins`);
+    cases.set(path, { sha256: entry.sha256, xmi: bytes.toString('utf8') });
+  }
+  return { manifest, records, keys, cases };
+}
+
+// The judging of an eval's output: its manifest and each record by item id
+// and judge; null when nothing was judged. A record that does not read is
+// left out, so its finding is judged again, and the score counts it as not
+// judged.
+export function readJudging(out) {
+  const folder = join(out, JUDGING_FOLDER);
+  const manifest = readJsonSafe(join(folder, 'manifest.json'));
+  if (manifest.state === 'missing') return null;
+  if (manifest.state === 'damaged') return { manifest: null, records: new Map() };
+  return { manifest: manifest.value, records: readJudgeRecords(folder) };
+}
+
+function readJudgeRecords(folder) {
+  const records = new Map();
+  const findings = join(folder, 'findings');
+  if (!existsSync(findings)) return records;
+  for (const name of readdirSync(findings)) {
+    const match = /^([0-9a-f]+)\.judge(\d+)\.json$/.exec(name);
+    if (!match) continue;
+    const read = readJsonSafe(join(findings, name));
+    if (read.state !== 'ok') continue;
+    if (!records.has(match[1])) records.set(match[1], {});
+    records.get(match[1])[Number(match[2])] = read.value;
+  }
+  return records;
+}
+
+// The judging's manifest: written first, then compared with each later
+// start. A start with another model, system prompt or catalogue is refused.
+export function judgingManifest({ model, system, claudeCode, date = new Date().toISOString() }) {
+  return { format: JUDGING_FORMAT, version: JUDGING_VERSION, date, model, judges: 2, systemSha256: system.sha256, catalogueVersion: system.catalogueVersion, catalogueSha256: system.catalogueSha256, catalogue: WRITTEN_PROFILES, claudeCodeVersion: claudeCode };
+}
+
+export function manifestDifference(pinned, asked) {
+  if (!validJudgingManifest(pinned)) return 'the judging manifest is damaged or of another version';
+  for (const field of ['model', 'systemSha256', 'catalogueSha256']) if (pinned[field] !== asked[field]) return `the judging pins ${field} ${pinned[field]}, and this start gives ${asked[field]}`;
+  return null;
+}
+
+// The maintainer's spot-check pack (spot-check.mjs), written beside the
+// judges' records: spot-check.html and spot-check.json. Returns the page's
+// path. `keys` [{ key }] and `cases` a Map of case path to { xmi }.
+export function writeSpotCheck(folder, { score, cases, keys, seed, note = '' }) {
+  const picks = spotCheckPicks(score, { seed });
+  const page = join(folder, 'spot-check.html');
+  writeTextAtomic(page, spotCheckHtml({ picks, cases, keys: new Map(keys.map(({ key }) => [key.case, key])), title: 'Review eval: the spot check of the judges', note }));
+  writeJsonAtomic(join(folder, 'spot-check.json'), { about: 'Which side, run and finding each item of spot-check.html is.', items: spotCheckIndex(picks) });
+  return page;
+}
+
+// ===== main =====
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let options;
+  try {
+    options = parseJudgeArguments(process.argv.slice(2));
+  } catch (error) {
+    console.error(`${error.message}\n${USAGE}`);
+    process.exit(2);
+  }
+  if (inNightlyWindow()) {
+    console.error('refused: not between 01:30 and 03:00, when the nightly runs');
+    process.exit(1);
+  }
+  const out = resolve(options.out);
+  const folder = join(out, JUDGING_FOLDER);
+  let loaded;
+  try {
+    loaded = loadEval(out);
+  } catch (error) {
+    console.error(`refused: ${error.message}`);
+    process.exit(1);
+  }
+  const system = judgeSystem(readFileSync(join(repo, WRITTEN_PROFILES)));
+  const wanted = (path) => !options.cases || options.cases.some((name) => path.includes(`/${name}/`));
+  const items = judgingItems({ records: loaded.records, keys: loaded.keys.filter(({ key }) => wanted(key.case)), cases: loaded.cases, titles: system.titles });
+  const version = claudeVersion(options.claude);
+  const asked = judgingManifest({ model: options.model, system, claudeCode: version });
+  const existing = readJudging(out);
+  if (existing) {
+    const differ = manifestDifference(existing.manifest, asked);
+    if (differ) {
+      console.error(`refused: ${differ}; judge into another output folder`);
+      process.exit(1);
+    }
+  }
+  const pin = pinOf(asked);
+  const records = existing?.records ?? new Map();
+  const jobs = pendingJobs(items, (id, judge) => records.get(id)?.[judge], pin);
+  const byQuestion = {};
+  for (const item of items) byQuestion[item.question] = (byQuestion[item.question] ?? 0) + 1;
+  console.log(`${items.length} finding(s) to judge (${Object.entries(byQuestion).map(([question, count]) => `${count} ${question}`).join(', ')}), ${items.length * 2} judge session(s) in all, ${jobs.length} still to run`);
+  if (options.estimate) process.exit(0);
+  if (!existing) writeJsonAtomic(join(folder, 'manifest.json'), asked);
+  const promptFolder = mkdtempSync(join(tmpdir(), 'review-eval-judging-'));
+  const promptFile = join(promptFolder, 'system-prompt.md');
+  writeFileSync(promptFile, system.prompt);
+  const live = new Set();
+  let stopped = null;
+  let done = 0;
+  const started = Date.now();
+  const results = await runPool(
+    jobs,
+    options.concurrency,
+    async ({ item, judge }) => {
+      const work = mkdtempSync(join(tmpdir(), 'review-eval-judge-'));
+      try {
+        const transcriptPath = join(work, 'transcript.jsonl');
+        const ran = await runClaude({
+          claudeCommand: options.claude,
+          args: ['-p', item.prompt, '--model', options.model, '--system-prompt-file', promptFile, '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--max-budget-usd', String(options.budgetUsd), '--output-format', 'stream-json', '--verbose'],
+          prompt: item.prompt,
+          cwd: work,
+          transcriptPath,
+          stderrPath: join(work, 'stderr.log'),
+          timeoutMinutes: options.timeoutMinutes,
+          onSpawn: (child) => live.add(child),
+          onClose: (child) => live.delete(child),
+          onInit: (init, child) => {
+            const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: billingSourceLabel(init.apiKeySource) });
+            const wrong = billing ?? (init.model !== options.model ? `a judge ran on ${init.model}, not ${options.model}` : null);
+            if (wrong) {
+              stopped = wrong;
+              for (const one of live) killTree(one);
+              killTree(child);
+            }
+          },
+        });
+        const summary = summarizeTranscript(readTranscript(transcriptPath));
+        const text = summary.final?.result ?? '';
+        const answer = stopped ? null : judgeAnswer(text, item);
+        const record = judgeRecord({ item, judge, pin, catalogueVersion: system.catalogueVersion, summary, ran, answer, text, stopped });
+        writeJsonAtomic(join(folder, 'findings', recordName(item.id, judge)), record);
+        done += 1;
+        if (done % 20 === 0 || done === jobs.length) console.log(`${done}/${jobs.length} judged, ${Math.round((Date.now() - started) / 60000)} min`);
+        return record.outcome;
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+    () => stopped !== null || inNightlyWindow(),
+  );
+  rmSync(promptFolder, { recursive: true, force: true });
+  const outcomes = {};
+  for (const { value, error } of results) {
+    const outcome = error ? `error: ${error.message ?? error}` : value;
+    outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+  }
+  console.log(`sessions: ${JSON.stringify(outcomes)}; ${Math.round((Date.now() - started) / 60000)} min`);
+  if (stopped) {
+    console.error(`stopped: ${stopped}`);
+    process.exit(1);
+  }
+  const after = readJudging(out);
+  const left = pendingJobs(items, (id, judge) => after?.records.get(id)?.[judge], pin).length;
+  if (left) {
+    console.error(`${left} judge session(s) still to run${inNightlyWindow() ? ': stopped for the nightly; start again after 03:00' : ''}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}

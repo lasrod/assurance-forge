@@ -1,0 +1,99 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "0afd32b1c8d6b847f848d3ba0aa6acd6112b475b5ae0f00ceb54138ae2aa634f",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:41:11.051Z",
+  "exitCode": 0,
+  "seconds": 22.639,
+  "turns": 1,
+  "notionalCostUsd": 0.056515,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 repeats RD.2's bad example almost word for word ('proven to be completely safe'). A reviewer would very likely say it overstates certainty or is absolute, and the match accepts both."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Obstacle detection safety' is a topic label with no predicate, matching CL.1's bad example. 'topic' and 'label' are in the match."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 bundles safety and security, matching CL.2's bad example. Sn2 cites only requirements-based and robustness tests, so the security half has no evidence. Findings would use 'security' or 'bundle'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is CL.4's bad example scoped to the driver override. It is unclear whether the claim is about the process or the resulting requirements, and what 'safe' means here. A finding would say 'ambiguous', 'unclear' or 'process or product'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G4",
+        "guidelines": [
+          "LF.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as residual risk within RAC-T2-01. The children only claim identification, implementation and validation against AC-BA-04. No element links AC-BA-04 to RAC-T2-01, so the residual-risk sense of the claim is not explicitly closed."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The hazard log lists entries BA-01 to BA-14, but nothing shows that identification is complete. A reviewer might ask what makes the log sufficient for G6."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.7",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "All solutions give version and date, but none gives an owner or approval status as EV.7's good example does. Sn1 also covers detection range only, which is arguably narrow for detection safety, though that point is entangled with D2."
+      },
+      {
+        "node": "Sn6",
+        "guidelines": [
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "A process audit against PS-04 may be flagged as not supporting a safety claim about the requirements. This is largely a consequence of D4 on G5."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are the named guideline's problem, would be flagged, and fall within their match expressions. The clean nodes G4, G6, G7 and G8 hold up apart from an arguable gap between AC-BA-04 and RAC-T2-01. The other findings are minor: evidence control details and sufficiency nitpicks."
+  },
+  "flags": []
+}

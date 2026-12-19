@@ -1,0 +1,111 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "fef5e1dbf65c2bef466f469809c00f8656ad5bbd150c57039f06097b05f9fc09",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:39:50.183Z",
+  "exitCode": 0,
+  "seconds": 28.813,
+  "turns": 1,
+  "notionalCostUsd": 0.07260690000000002,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 packs causes (free flow, motor runaway, keypad errors, library limits, post-occlusion boluses, battery depletion) and universal scope ('every patient in every care setting') into one claim, as in the CL.3 bad example. A reviewer would likely say 'packs', 'enumerates' or 'belongs in sub-claims', all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is the CL.6 bad example applied to under-infusion: it chains identification, mitigation and validation. The finding will very likely use 'chains', 'identification, mitigation' or 'split into separate claims'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding protection' are promotional wording (RD.4). The finding will almost certainly say 'promotional', 'marketing' or 'superlative'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 states 2.318 x 10^-7 per hour to four significant figures with no uncertainty, as in the LF.6 bad example. 'Pseudo-precision', 'false precision', 'significant figures' and 'uncertainty' are all matched."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5",
+          "EV.1"
+        ],
+        "severity": "clear",
+        "comment": "The only evidence for a claim that hazards are mitigated and validated is a hazard log extract. A hazard log lists hazards and may record mitigation status, but it does not show that mitigations are implemented or validated. A reviewer would flag that Sn2 is not evidence of validation, i.e. irrelevant or insufficient support. This is a separate evidence finding from the CL.6 wording defect on G3, and Sn2 is not in D2's countOn."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A detection test for bubbles from 50 microlitres up shows detection, not protection against air embolism (alarm and stop of infusion). Nothing argues that the 50 microlitre threshold is sufficient."
+      },
+      {
+        "node": "G5",
+        "guidelines": [
+          "CL.2"
+        ],
+        "severity": "minor",
+        "comment": "'Detected and alarmed' could be read as two properties. S2 decomposes the claim explicitly, so this is arguable."
+      },
+      {
+        "node": "G7",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The child claim narrows the alarm time from the general case to pressure tests PT-01 to PT-12. S2 does not state that these tests represent all occlusion conditions."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "The location is precise, but nothing states what makes the tests sufficient for G2's broad scope. The same generic sufficiency nitpick could be filed on any of the solutions."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All four planted defects are present, fit their guidelines, would be flagged on their nodes and match the key's expressions. The key still fails: Sn2, listed among the clean-as-possible nodes, cites a hazard log extract as sole evidence for mitigation and validation. A careful reviewer would very likely flag this as irrelevant or insufficient evidence (LF.2/EV.5), and the key does not expect it. Smaller arguable issues are on Sn3, G5, G7 and Sn1."
+  },
+  "flags": [
+    "Sn2 clear LF.2+EV.5+EV.1",
+    "verdict fail"
+  ]
+}

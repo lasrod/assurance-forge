@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "10561b9e333889f7d063901293f36417c48334c852e69bfdb0e412e6ea7a96b9",
+  "caseSha256": "4b0e0a70f49abff5a68cf08f9c288598a57a0a29a75ff35ad9c8e8c98a608805",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:40:39.327Z",
+  "exitCode": 0,
+  "seconds": 20.173,
+  "turns": 1,
+  "notionalCostUsd": 0.24713759999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 links only to Sn1, an unversioned 'System validation report' with no section, test or sub-claim. This matches the EV.1 bad example almost word for word. A reviewer would naturally write 'which test/section', 'trace' or 'whole report'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject and says it 'proves' barrier control 'is safe', which is the EV.3 bad example pattern. 'overreach' and 'report as its subject' are likely phrasings."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 has no children, no context and no cited drawing. It rests on a free-text explanation of the relay wiring, as in EV.9. 'undeveloped', 'no evidence' and 'undocumented' are almost certain to appear."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT selection, counts, timing and exclusions that belong in FAT-LX9-03, as in the EV.10 bad example. A CL.3 essay-in-the-box finding would also use 'restates' or 'too detailed'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers only 'requirements are documented' for G6, a claim that fault handling is acceptable. This is the LF.2 bad example. 'does not show', 'irrelevant' and 'no verification' are natural phrasings."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by safety function 'train detection', but G2 claims only detection timing. This silently narrows the scope; separate from the D1 traceability issue."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.5",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Sn2 gives a precise location, but nothing states what acceptance criterion the lowering times meet or why they suffice. This is a generic sufficiency nitpick."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Version and date are given, but owner and approval status are not stated. The same nitpick applies to Sn2."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, fit their named guidelines, would be flagged, and are reachable by their match expressions. The only unintended findings are minor: a possible AR.5 scope-narrowing remark on G2 (train detection vs its timing) and generic sufficiency/control nitpicks on Sn2 and Sn5."
+  },
+  "flags": []
+}

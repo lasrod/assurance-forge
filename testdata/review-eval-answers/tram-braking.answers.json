@@ -16,7 +16,7 @@
       "countOn": [
         "G1"
       ],
-      "match": "\\b(?:overstat\\w*|overclaim\\w*|certaint\\w*|absolute\\w*|unqualified|guarantee\\w*|uncertaint\\w*|confidence|hedg\\w*|too strong|stronger than)\\b",
+      "match": "\\b(?:overstat\\w*|overclaim\\w*|certaint\\w*|absolute\\w*|unqualified|guarantee\\w*|uncertaint\\w*|hedg\\w*|too strong|stronger than)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The top claim says obstacle braking is \"proven\" to be \"completely\" safe: certainty the argument cannot give.",
@@ -91,7 +91,7 @@
         "G3",
         "Sn2"
       ],
-      "match": "\\b(?:security|cybersecurity|two (?:claims|properties|concerns|attributes)|bundl\\w*|split|separate\\w*|compound|conjunction|different evidence)\\b",
+      "match": "\\b(?:security|cybersecurity|two (?:claims|properties|concerns|attributes)|bundl\\w*|split (?:into|the claim)|separate (?:claims|goals|properties)|compound|conjunction|different evidence)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim bundles safety and security, two properties needing different evidence; its evidence covers safety only.",
@@ -148,7 +148,7 @@
       "countOn": [
         "G5"
       ],
-      "match": "\\b(?:ambigu\\w*|vague|unclear|which (?:property|object|thing)|process|product|object of the claim|property|what is claimed)\\b",
+      "match": "\\b(?:ambigu\\w*|vague|unclear|which (?:property|object|thing)|process or (?:the )?(?:product|requirements?)|(?:development )?process (?:rather than|or)|object of the claim|what is claimed|two readings|read (?:in )?(?:two|different) ways)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "It is unclear whether the claim is about the development process or the resulting requirements, and what \"acceptably safe\" means for a process.",

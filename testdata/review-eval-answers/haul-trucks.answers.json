@@ -17,7 +17,7 @@
       "countOn": [
         "C1"
       ],
-      "match": "\\b(?:unbounded|vague|undefined|qualifier\\w*|subjective|measurable|immeasurable|bound\\w*|threshold)\\b",
+      "match": "\\b(?:unbounded|vague|undefined|qualifier\\w*|subjective|measurable|immeasurable|unquantified|quantif\\w*|evaluative|no (?:bound|limit|criteri\\w*|threshold)|without (?:a )?(?:bound|limit|threshold)|threshold (?:is )?(?:not|un)\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "\"Good weather\", \"adequate visibility\" and \"safe speeds\" are evaluative qualifiers with no bound.",
@@ -59,7 +59,7 @@
       "countOn": [
         "A1"
       ],
-      "match": "\\b(?:unbounded|vague|broad|sweeping|which infrastructure|specific|scope|bound\\w*|falsifiable|checkable|testable)\\b",
+      "match": "\\b(?:unbounded|vague|broad|sweeping|which infrastructure|which (?:systems?|components?|behaviou?rs?|failures?)|unscoped|scope (?:is )?(?:unbounded|undefined|unclear|too broad)|falsifiable|unfalsifiable|checkable|testable|cannot be (?:checked|verified|monitored|tested)|unverifiable|catch-all|blanket)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "\"Site infrastructure behaves correctly\" names no infrastructure, behaviour or failure assumed away; it cannot be checked or monitored.",
@@ -101,7 +101,7 @@
       "countOn": [
         "A3"
       ],
-      "match": "\\b(?:monitor|monitoring|unmonitored|in service|in operation|operational data|field data|feedback|revisit\\w*|over time|recheck\\w*|re-?evaluat\\w*|trend\\w*)\\b",
+      "match": "\\b(?:monitor|monitoring|unmonitored|in service|in operation|operational data|field data|revisit\\w*|uncertaint\\w*|recheck\\w*|re-?evaluat\\w*|trend\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The rockfall rate is a design-time estimate; the uncertainty is not acknowledged and nothing monitors it in operation.",

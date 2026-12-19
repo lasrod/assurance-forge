@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "ffd949c2002d9e3b42b2d79c3a16841a18013c67aa27cc9b89d87e202ee1a97e",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:38:15.940Z",
+  "exitCode": 0,
+  "seconds": 20.056,
+  "turns": 1,
+  "notionalCostUsd": 0.0526421,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 closely mirrors the SU.5 bad example: a proven-in-use claim for the tractor resting on Sn2, which records passenger car driver assistance use. Nothing argues that the two contexts are comparable. A reviewer will naturally say 'reused', 'different context', 'car experience' or 'comparable'. The word 'proven' may also draw an RD.2 remark, but that is on the planted node."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims coverage across the whole operational design domain. Sn3 is 12 daylight runs on one dry stubble field, which is the LF.5 bad example. Words like 'representative', 'daylight only', 'single field' and 'generalise' are very likely to appear in a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 itself states that section 5 records three wet-clay runs exceeding AC-BRK-04, and nothing in the argument answers them. This is the LF.7 bad example. A finding would likely use 'counter-evidence', 'failed runs', 'contradict' or 'unaddressed'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted, while Sn5 records the appendix D exclusions (heavy rain, dense fog, harvest dust). The exclusions are mentioned in the solution text but not at the claim, so the RD.3 problem holds. A finding phrased only as 'exclusions' would miss the match, but 'unqualified', 'restricted' or 'caveat' are likely to appear."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 holds a design review 'what if' left as a 'to be discussed' note. Sn6 covers only stops with the position fix available. This is the SU.11 bad example. 'Unresolved', 'open question', 'challenge' and 'loss of position fix' all match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the topic list from SP-AT7 but does not say why these topics together are sufficient for G1. It also mixes a component (the obstacle camera) with functional topics."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Fallback behaviour' and 'acceptably safe' are not defined at this level. This is arguably bounded by C1, which is inherited from G1."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "All solutions give a revision and date but no owner or approval status, so a strict reviewer might note this on any of them."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present in the case and closely match the bad examples of the named guidelines. Each would be flagged on its countOn nodes and is reachable by the key's match expression. The remaining nodes attract at most minor nitpicks: the S1 breakdown rationale, the G6 bounding, and missing owner/status on the evidence."
+  },
+  "flags": []
+}

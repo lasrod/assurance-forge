@@ -1,0 +1,99 @@
+{
+  "case": "testdata/review-eval/infusion-pump/infusion-pump.sacm.xmi",
+  "answers": "testdata/review-eval-answers/infusion-pump.answers.json",
+  "answersSha256": "fef5e1dbf65c2bef466f469809c00f8656ad5bbd150c57039f06097b05f9fc09",
+  "caseSha256": "a189043c8bc24d145e579ddfcacdbf00691a809ed00322ea2bc2ffedbdd525b6",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:39:41.493Z",
+  "exitCode": 0,
+  "seconds": 21.783,
+  "turns": 1,
+  "notionalCostUsd": 0.24807710000000002,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 packs causes, scope and the universal qualifiers 'every patient in every care setting' into one claim. This follows the CL.3 bad example closely. A reviewer would likely use words such as enumerated causes, sub-claims, decompose or packs."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 is almost word for word the CL.6 bad example: it chains identification, mitigation and validation in one claim. A reviewer would likely write chained, decompose, separate claims or identification, mitigation."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Industry-leading' and 'outstanding' are clearly promotional. A reviewer would almost certainly use the word promotional or marketing."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "2.318 x 10^-7 mirrors the LF.6 bad example. A reviewer would likely write pseudo-precision, false precision, significant figures or uncertainty."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log extract records hazards and their status. On its own it may not show that the mitigations were implemented and validated, so a reviewer could question whether it is sufficient or relevant support for G3."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "The test report covers detection of bubbles from 50 microlitres up. It does not show the alarm or stop response, nor why 50 microlitres is an adequate threshold, so it is arguably insufficient for a claim of protection against air embolism."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "SU.4",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "This finding is separate from the precision defect. G6 states a rate without tying it to the AC-OCC-01 limit that parent G5 invokes, so it does not show that G5 is met. It also gives a per-hour rate from design-time analysis with no stated uncertainty or field monitoring."
+      },
+      {
+        "node": "G7",
+        "guidelines": [
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The claim is scoped to pressure tests PT-01 to PT-12. A reviewer might ask whether those tests represent the occlusion conditions met in clinical use."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, fit the guideline the key names, are likely to be flagged, and are matchable by the key's expressions. The nodes the key lists as clean (C1, G5, G7) are sound, apart from an arguable representativeness nitpick on G7. Only minor, arguable findings exist on other nodes: evidence sufficiency on Sn2 and Sn3, and the missing criterion link and missing monitoring on G6."
+  },
+  "flags": []
+}

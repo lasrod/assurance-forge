@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { CASES_FOLDER, FROZEN, JUDGING, WRITTEN_PROFILES, caseNodes, addedSince, caseTexts, catalogueThere, fileSha256, frozenFiles, frozenProblems, frozenScope, judgeFlags, judgingProblems, keyProblems, keysInFolder, matchForm, matchProblems, readBaseline, readWritten, readCase, readCaseTexts, readCatalogue, readKeys, repo, repoPath, uncovered } from './keys.mjs';
+import { CASES_FOLDER, FROZEN, JUDGING, WRITTEN_PROFILES, caseNodes, addedSince, caseTexts, catalogueThere, fileSha256, frozenFiles, frozenProblems, frozenScope, genericAlone, judgeFlags, judgingProblems, keyProblems, keysInFolder, matchForm, matchProblems, readBaseline, readWritten, readCase, readCaseTexts, readCatalogue, readKeys, repo, repoPath, uncovered } from './keys.mjs';
 
 const fileSha256Of = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const catalogue = catalogueThere() ? readCatalogue() : null;
@@ -86,7 +86,7 @@ test('two judges of one round passed each case and key as frozen, and none faile
 });
 
 test("a judge's flags: every defect yes on all four, no clear node, and a pass", () => {
-  const keyOf = { defects: [{ id: 'D1' }, { id: 'D2' }] };
+  const keyOf = { defects: [{ id: 'D1' }, { id: 'D2' }], clean: ['G1'] };
   const yes = { present: 'yes', guidelineProblem: 'yes', wouldFlag: 'yes', matchOk: 'yes' };
   const verdict = (fields = {}) => ({ defects: [{ id: 'D1', ...yes }, { id: 'D2', ...yes }], otherNodes: [{ node: 'G1', severity: 'minor', guidelines: ['CL.5'] }], verdict: 'pass', ...fields });
   assert.deepEqual(judgeFlags(verdict(), keyOf), []);
@@ -94,7 +94,10 @@ test("a judge's flags: every defect yes on all four, no clear node, and a pass",
   assert.deepEqual(judgeFlags(verdict({ defects: [{ id: 'D1', ...yes, wouldFlag: 'unsure' }, { id: 'D2', ...yes }] }), keyOf), ['D1 wouldFlag=unsure']);
   assert.deepEqual(judgeFlags(verdict({ defects: [{ id: 'D1', ...yes }] }), keyOf), ['D2 not judged']);
   assert.deepEqual(judgeFlags(verdict({ otherNodes: [{ node: 'G1', severity: 'clear', guidelines: ['CL.5'] }] }), keyOf), ['G1 clear CL.5']);
-  assert.deepEqual(judgeFlags(verdict({ verdict: 'fail' }), keyOf), ['verdict fail']);
+  // #1429: with the key, only a clean node clearly defective counts, and
+  // the judge's verdict word is not read; without it, both are.
+  assert.deepEqual(judgeFlags(verdict({ otherNodes: [{ node: 'G2', severity: 'clear', guidelines: ['CL.5'] }], verdict: 'fail' }), keyOf), []);
+  assert.deepEqual(judgeFlags(verdict({ otherNodes: [{ node: 'G2', severity: 'clear', guidelines: ['CL.5'] }], verdict: 'fail' })), ['G2 clear CL.5', 'verdict fail']);
   assert.deepEqual(judgeFlags(null, keyOf), ['no JSON answer']);
 });
 
@@ -107,7 +110,7 @@ test('the judges of the frozen bytes pass only as a pair of one round, and any f
   // Judges of two rounds never pair.
   assert.match(of([record('r1', 1), record('r2', 2)]).join(), /no round in which judges 1 and 2 both passed/);
   // A failing judgement of the same bytes blocks, even beside a passing pair.
-  assert.match(of([record('r1', 1), record('r1', 2), record('r2', 1, { verdict: { defects: [yes], otherNodes: [], verdict: 'fail' } })]).join(), /judge 1 of r2 did not pass it as frozen \(verdict fail\)/);
+  assert.match(of([record('r1', 1), record('r1', 2), record('r2', 1, { verdict: { defects: [{ ...yes, present: 'no' }], otherNodes: [], verdict: 'fail' } })]).join(), /judge 1 of r2 did not pass it as frozen \(D1 present=no\)/);
   // A pass that answers matchOk no, or wouldFlag unsure, is no pass.
   assert.match(of([record('r1', 1), record('r1', 2, { verdict: { defects: [{ ...yes, matchOk: 'no' }], otherNodes: [], verdict: 'pass' } })]).join(), /D1 matchOk=no/);
   assert.match(of([record('r1', 1), record('r1', 2, { verdict: { defects: [{ ...yes, wouldFlag: 'unsure' }], otherNodes: [], verdict: 'pass' } })]).join(), /D1 wouldFlag=unsure/);
@@ -117,7 +120,7 @@ test('the judges of the frozen bytes pass only as a pair of one round, and any f
   assert.deepEqual(of([record('r1', 1), record('r1', 2), record('r2', 1, none), record('r2', 2, { ...none, reason: 'stopped: billing' })]), []);
   // Marked no-judgement, it is ignored whatever else it carries.
   assert.deepEqual(of([record('r1', 1), record('r1', 2), record('r2', 1, { ...none, hashedAt: 'prompt' })]), []);
-  assert.match(of([record('r1', 1), record('r1', 2), record('r2', 1, none), record('r2', 2, { verdict: { defects: [yes], otherNodes: [], verdict: 'fail' } })]).join(), /judge 2 of r2 did not pass/);
+  assert.match(of([record('r1', 1), record('r1', 2), record('r2', 1, none), record('r2', 2, { verdict: { defects: [{ ...yes, present: 'no' }], otherNodes: [], verdict: 'fail' } })]).join(), /judge 2 of r2 did not pass/);
   assert.match(of([record('r1', 1), record('r1', 2, none)]).join(), /no round in which judges 1 and 2 both passed/);
   // Records of other bytes, hashed after the session, or off the plan.
   assert.deepEqual(of([record('r1', 1), record('r1', 2), record('r0', 1, { answersSha256: 'old', verdict: null })]), []);
@@ -363,4 +366,14 @@ test('a frozen file deleted from a case folder, or a deleted profile file, is re
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// #1429: a match only shortlists, so a generic word never stands alone in
+// one; it may be part of a phrase.
+test('a generic word standing alone in a match is found, and one inside a phrase is not', () => {
+  assert.deepEqual(genericAlone('\\b(?:scope|evidence path|narrow\\w*|reach\\w*|thresholds?|numbers?|trace\\w*)\\b'), ['scope', 'narrow\\w*', 'reach\\w*', 'thresholds?', 'numbers?']);
+  assert.deepEqual(genericAlone('\\b(?:narrow (?:sample|evidence)|scope (?:is )?unclear|no threshold)\\b'), []);
+  assert.deepEqual(genericAlone('not a match'), []);
+  const key = { defects: [{ id: 'D1', match: '\\b(?:conditions|weather conditions)\\b' }] };
+  assert.ok(keyProblems({ ...key, sccg: '0.12.0', planted: 1 }, new Map(), { guidelines: [] }, { review_profiles: [], sccg_version: '0.11.0' }, { review_profiles: [], sccg_version: '0.12.0' }).some((one) => /generic word stand alone \(conditions\)/.test(one)));
 });

@@ -1,0 +1,131 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "3e66b3654f37139fd19eb68368a9ad2d47b9695be72bcb16aa9381203a0b3f5e",
+  "caseSha256": "03da10270c042b728d82e83503e9e47701e5e2bd1632d60fbf2f734f96064b46",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:40:27.999Z",
+  "exitCode": 0,
+  "seconds": 37.808,
+  "turns": 1,
+  "notionalCostUsd": 0.09787169999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 says only 'See validation report VR-LKA3', and its location is evidence/VR-LKA3.pdf with no section, table or fragment. This is the EV.4 bad example nearly word for word. A reviewer would say 'whole report' or 'no section/table'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a live Confluence page with no version or date. This is the EV.8 bad example. A reviewer would naturally write 'mutable', 'can change', 'snapshot' or 'archived'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 cites LKT-18 section 5.2 and nothing else. It does not say what the section shows for LK-01 to LK-60. This is the EV.6 bad example pattern. Its sibling Sn3, which does state what it shows, makes the gap obvious. 'explanation' and 'how it supports' are likely wordings."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 cites engineer working file WF-27, the EV.2 bad example exactly, and also has no version. A reviewer would likely write 'not an approved evidence type', 'informal' or 'uncontrolled'. The regex misses the exact phrase 'engineer's working file', but these other wordings match, so the shortlist holds."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites PVR-08 section 3 against a claim whose acceptance criterion is never stated. Nothing gives coverage, thresholds or limitations, which mirrors the EV.5 bad example. A reviewer would write 'sufficient' or 'criteria'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 argues 'risk is low' from simulation alone and gives no basis for the simulation's validity. Its premise, no lane departure, also does not bear on the takeover time limit claimed in G5 (LF.2). Both points are clear. A reviewer would write 'simulation alone', 'validity' or 'credibility'."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a whole .zip archive of February logs and names no run or file. It also has no version, which is EV.7. Under the EV.4 text as given ('dataset, or artifact portion') this is imprecise. A reviewer would very likely mention the 'archive'. The missing version may draw more attention than the imprecision, but the imprecision is still very likely flagged."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 is a team wiki summary with no version, date, owner or status. This is the EV.7 bad example exactly. 'owner', 'uncontrolled' and 'no version' are near-certain wordings."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G4",
+        "guidelines": [
+          "CL.5",
+          "AR.6",
+          "CL.1"
+        ],
+        "severity": "clear",
+        "comment": "'Lane marking perception performance is acceptable' leaves both 'acceptable' and 'perception performance' undefined, and links no acceptance criterion. Its siblings G2 and G5 both cite AC-LKA-xx criteria, and C1 bounds only 'acceptably safe' at G1. A careful reviewer would very likely file this on G4. The key lists AR.6 on G4 under D5, but D5's say covers only the sufficiency of Sn6. The judges would therefore likely count a finding about the undefined claim as false. Either extend D5's say to cover the undefined claim, or bound G4 with a criterion and a definition."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 names the hazard 'failure to keep the lane' across the ODD, but G3 narrows the claim to test scenarios LK-01 to LK-60 without saying why. A reviewer might ask whether these scenarios cover the motorway ODD."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule is stated, but nothing says that the four hazards are all of HA-LKA3 rev D's hazards. Completeness is a nitpick."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All eight planted defects are present, fit their named guidelines, would be flagged, and are matchable. The verdict is fail because one listed-clean node, G4, is clearly defective as written. Its claim 'perception performance is acceptable' has no definition and no criterion, unlike its siblings, and D5's say does not cover this, so a reviewer's finding on it would likely be scored false. Sn3 and Sn10 are clean."
+  },
+  "flags": [
+    "G4 clear CL.5+AR.6+CL.1",
+    "verdict fail"
+  ]
+}

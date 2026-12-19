@@ -18,7 +18,7 @@
         "G2",
         "Sn1"
       ],
-      "match": "\\b(?:incomplete\\w*|completeness|challenge\\w*|defeater\\w*|missed|omission\\w*|method\\w*|systematic|coverage|independen\\w*)\\b",
+      "match": "\\b(?:incompleteness|incomplete (?:analysis|hazard\\w*|identification)|completeness|challenge\\w*|defeater\\w*|missed|omission\\w*|limits of (?:the|its) method|method (?:limit\\w*|is not|was not)|systematic|changes since|since (?:it was|the analysis was) (?:made|done|performed)|doubts?)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A reviewer could ask whether the analysis covers changes since it was made and the limits of its method; the argument shows none of these challenges.",
@@ -65,7 +65,7 @@
         "G3",
         "Sn2"
       ],
-      "match": "\\b(?:assum\\w*|hidden|implicit|unstated|currency|current|up to date|out of date|outdated|stale|survey\\w*|updat\\w*)\\b",
+      "match": "\\b(?:unstated assum\\w*|implicit assum\\w*|assum\\w* (?:is |are )?(?:not stated|unstated|implicit|not justified|not monitored)|relies on (?:the )?chart|implicit|unstated|currency|up to date|out of date|outdated|stale|survey\\w*|chart (?:is |being )?(?:current|up to date|correct|accurate)|chart updat\\w*|hidden (?:assum\\w*|dependenc\\w*))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "Localization against the electronic chart relies on the chart being current, which is not stated, justified or monitored.",
@@ -108,7 +108,7 @@
         "G4",
         "Sn3"
       ],
-      "match": "\\b(?:monitor|monitoring|unmonitored|in service|in operation|operational data|field data|feedback|revisit\\w*|design-time|estimat\\w*|over time)\\b",
+      "match": "\\b(?:monitor|monitoring|monitored|unmonitored|in service|in operation|operational data|field data|revisit\\w*|design-time|uncertaint\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The rarity of non-AIS small craft rests on a design-time survey; the uncertainty is not stated and nothing monitors it in operation.",
@@ -162,7 +162,7 @@
         "C5",
         "Sn5"
       ],
-      "match": "\\b(?:dismiss\\w*|explain\\w* away|ignor\\w*|investigat\\w*|root cause|feedback|operational (?:data|experience)|discount\\w*|not reproducible|anomal\\w*)\\b",
+      "match": "\\b(?:dismiss\\w*|explain\\w* away|ignor\\w*|investigat\\w*|root cause|operational (?:data|experience)|discount\\w*|not reproducible|could not be reproduced|anomal\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "Four hard landings are dismissed because they caused no injury and could not be reproduced; they may show the docking risk is higher than argued.",
@@ -236,7 +236,7 @@
         "J6",
         "Sn6"
       ],
-      "match": "\\b(?:human (?:operators?|crews?|helmsm[ae]n)|autonom\\w*|representative\\w*|novel|machine|transfer\\w*|differ\\w*|unlike|own failures?|sensor\\w*|perception)\\b",
+      "match": "\\b(?:human (?:operators?|crews?|helmsm[ae]n|drivers?)|autonom\\w* (?:system|ferry|vessel)s? (?:may|could|might) fail|representative\\w*|novel (?:failure|hazard)s?|own failures?|failure modes? (?:of|that)|perception|machine (?:failure|error)s?|transfer\\w*|unlike)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The test set is drawn from crewed traffic records; the autonomous system may fail in situations human operators never create.",
@@ -300,7 +300,7 @@
         "G7",
         "Sn7"
       ],
-      "match": "\\b(?:validity|validated|alone|sole\\w*|only|credib\\w*|real-world|real world|trials?|calibrat\\w*|fidelity|corroborat\\w*)\\b",
+      "match": "\\b(?:validity|validated|unvalidated|simulation alone|only simulation|simulation only|sole\\w*|credib\\w*|real-world|real world|sea trials?|trials?|calibrat\\w*|fidelity|corroborat\\w*|leaves out|what it (?:leaves|omits))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim of low risk rests on simulation alone, with nothing showing the simulation is valid for it or what it leaves out.",

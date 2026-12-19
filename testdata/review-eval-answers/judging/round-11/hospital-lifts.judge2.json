@@ -1,0 +1,81 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "2c96418fbd6c6e171eb4286935d24fd6547fa2e8c601c3759f47c1dfe960d798",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:39:21.363Z",
+  "exitCode": 0,
+  "seconds": 18.893,
+  "turns": 1,
+  "notionalCostUsd": 0.0493903,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 is the AR.2 bad example almost word for word: it lists topics as 'adequately addressed' and gives no decomposition rule or reason why the three children support G2. A reviewer would say the reasoning or inference is not stated, or that S2 reads as a claim or topic list, all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 supports 'doors open only at a landing' by 'door opening is restricted to landings', the same claim in other words. This is plain LF.1 circularity. 'Circular', 'restates' and 'rephrases' will very likely appear in a finding."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims overspeed control for every lift in block B, and C1 defines that as lifts 1 to 4. S4 breaks the claim down by lift, but only G9 (lift 1) and G10 (lift 2) exist, and nothing explains the gap. This is AR.5 silent scope narrowing. A finding would name 'lifts 3 and 4', 'missing', 'not covered' or 'incomplete decomposition'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptably controlled' is not bounded: C1 defines only 'acceptably safe'. S1 lists the hazard as 'uncontrolled car movement', while G2 adds 'with the doors open'. That is a mild narrowing a reviewer might note, though it matches the usual definition of the hazard."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "G3 rests on one child about open commands. A reviewer might ask about doors opened without a command, for example by manual release or an operator fault. This is separate from the planted circularity."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "This applies to all of Sn5 to Sn10. Each cites a version and date but no owner or approval status, and states no sufficiency basis. Arguable nitpicks; the evidence is otherwise precisely located."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, match their guidelines, would be flagged on their countOn nodes, and fit their match expressions. Of the clean nodes S1, J1, G6 and G7, none draws a finding. Only minor, arguable findings remain elsewhere: G2 qualifier and scope wording, G3 challenge coverage, and missing owner, status or sufficiency on the solutions."
+  },
+  "flags": []
+}

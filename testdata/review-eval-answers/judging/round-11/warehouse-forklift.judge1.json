@@ -1,0 +1,116 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "21882302c471ba8af0453e260a9e2e37ad307c6fa250f7aab73e3e848ad88e9b",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:41:24.216Z",
+  "exitCode": 0,
+  "seconds": 24.132,
+  "turns": 1,
+  "notionalCostUsd": 0.2598961,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S1 promises a 'pedestrian protection' branch alongside function-level siblings. G2 instead states a 180 ms latency over PD-01 to PD-40, which is evidence-facing precision at a mid/upper level. This is AR.4's bad example, with AR.5 narrowing from protection to latency. A reviewer would likely say 'pedestrian protection', 'test-level' or 'level of detail', all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 mirrors AR.7's bad example: 'with valid load sensing and nominal mast hydraulics' are dependency qualifiers buried in the claim. Words like 'qualifier', 'buried', 'assumption' and 'dependency' are all in the match."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is the AR.6 bad pattern: 'speed control performance' and 'acceptable' are undefined and no context is attached. 'Not defined' or 'undefined' would match."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reproduces the AR.1 bad example structure: claim, strategy, context (ISO 3691-4) and support in one sentence. 'Mixes', 'one sentence' and 'belongs in a strategy' are likely phrasings and match."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example: claim, scope (while charging), dependency (working interlock) and evidential reasoning ('because tests passed') in one sentence. 'Mixes' or 'one sentence' would match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "G1 is defined via the hazard log (residual risk of every hazard in HL-AF200). S1 decomposes by the safety functions in FSC-AF200 but does not say why these five functions cover all hazards in the log. A reviewer could ask for that coverage link or a justification."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Version, date and location are given, but owner and approval status are not, and the inferential link is not stated. This is a generic nitpick shared by all Solutions."
+      },
+      {
+        "node": "Sn8",
+        "guidelines": [
+          "EV.7",
+          "EV.6"
+        ],
+        "severity": "minor",
+        "comment": "Same as Sn7: no owner or status, and no stated inferential link."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status stated."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "No owner or approval status stated."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, correctly attributed, likely to be flagged on their nodes, and reachable by their match expressions. The clean nodes C1, G7 and G8 hold up. Other nodes draw only minor nitpicks: S1 lacks a stated link from safety functions to hazard coverage, and the Solutions omit owner and status (EV.7)."
+  },
+  "flags": []
+}

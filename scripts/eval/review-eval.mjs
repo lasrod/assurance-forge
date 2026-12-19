@@ -46,7 +46,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath } from './keys.mjs';
+import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -77,6 +77,8 @@ import {
 } from './eval-lib.mjs';
 import { normalizeReport, passCoverage } from './normalize.mjs';
 import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
+import { readJudging, writeSpotCheck } from './judge-findings.mjs';
+import { JUDGING_FOLDER, judgeSystem } from './judging.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = 'assurance-forge';
@@ -797,8 +799,17 @@ function scoreOf(manifest, found, failures) {
       const bytes = readFileSync(frozenSource(entry));
       cases.set(path, { sha256: sha256(bytes), xmi: bytes.toString('utf8') });
     }
-    const score = scoreEval({ manifest, records: found, keys, cases, failures });
+    // The judges' rulings (judge-findings.mjs), checked against the system
+    // prompt the kept catalogue makes now: a finding on a keyed case not
+    // judged as pinned refuses the score.
+    const judged = readJudging(out);
+    const judging = judged === null ? null : { ...judged, system: judgeSystem(readFileSync(join(repo, WRITTEN_PROFILES))) };
+    const score = scoreEval({ manifest, records: found, keys, cases, failures, judging });
     writeJson(scorePath, score);
+    if (score.judged.length) {
+      const pack = writeSpotCheck(join(out, JUDGING_FOLDER), { score, cases, keys, seed: manifest.pins.seed });
+      log(`spot check: ${pack}`);
+    }
     log(`score: ${scorePath}, ${score.mode === 'aa' ? 'the baseline against itself' : score.verdict}`);
     return { score, lines: verdictMarkdown(score) };
   } catch (error) {

@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { caseParents } from './keys.mjs';
-import { agreement, overallVerdict, pairedBootstrap, ScoreRefusal, scoreEval, statedDefects, verdictMarkdown, verdictOf } from './score.mjs';
+import { JUDGING_FORMAT, JUDGING_VERSION, judgingItems } from './judging.mjs';
+import { agreement, creditOf, overallVerdict, pairedBootstrap, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
 
 const CASE = 'testdata/review-eval/synthetic/synthetic.sacm.xmi';
 const KEY_PATH = 'testdata/review-eval-answers/synthetic.answers.json';
@@ -52,7 +53,7 @@ const passesOf = (id) => (id.startsWith('Sn') || id.startsWith('K') ? [{ id: 'ev
 // stated (a finding on its node with a match word), `falseOn(side, at, run)`
 // how many findings the clean node K<at> draws, and `extra(side, run)` any
 // other findings.
-function evalOf({ planted = 10, clean = 4, runs = 5, finds = () => false, falseOn = () => 0, extra = () => [], same = false, defects = null, outcome = () => 'completed', versions = ['0.11.0', '0.12.0'] } = {}) {
+function evalOf({ planted = 10, clean = 4, runs = 5, finds = () => false, falseOn = () => 0, extra = () => [], same = false, defects = null, outcome = () => 'completed', versions = ['0.11.0', '0.12.0'], problem = 'It cites the whole report.', judge = () => null } = {}) {
   const key = { case: CASE, sccg: '0.12.0', planted, defects: defects ?? Array.from({ length: planted }, (_, at) => defectOn(at + 1)), clean: Array.from({ length: clean }, (_, at) => `K${at + 1}`) };
   const ids = ['G1', 'G2', 'S1', 'C1', ...key.defects.map((defect) => defect.node), ...key.clean];
   const sides = { baseline: { sha: SHA.a, sccgVersion: versions[0] }, candidate: { sha: same ? SHA.a : SHA.b, sccgVersion: same ? versions[0] : versions[1] } };
@@ -68,7 +69,7 @@ function evalOf({ planted = 10, clean = 4, runs = 5, finds = () => false, falseO
         const findings = [];
         const finding = (node, problem, guidelines = ['EV.4']) => ({ id: `F${(serial += 1)}`, node, identifier: node, pass: passesOf(node)[0].id, guidelines, guideline: guidelines.length === 1 ? guidelines[0] : null, problem, repair: null, state: 'open' });
         const planted = key.defects.findIndex((defect) => defect.node === id);
-        if (planted >= 0 && finds(side, planted + 1, run)) findings.push(finding(id, 'It cites the whole report.'));
+        if (planted >= 0 && finds(side, planted + 1, run)) findings.push(finding(id, problem));
         const cleanAt = key.clean.indexOf(id);
         if (cleanAt >= 0) for (let count = 0; count < falseOn(side, cleanAt + 1, run); count += 1) findings.push(finding(id, 'It cites the whole report.'));
         if (id === 'G1') findings.push(...extra(side, run).map(([node, problem, guidelines]) => finding(node, problem, guidelines)));
@@ -100,13 +101,33 @@ function evalOf({ planted = 10, clean = 4, runs = 5, finds = () => false, falseO
     claudeCodeVersion: '2.1.322',
     finished: '2026-12-19T03:00:00Z',
   };
-  return {
-    manifest,
-    records,
-    keys: [{ path: KEY_PATH, sha256: 'key-sha', key }],
-    cases: new Map([[CASE, { sha256: 'case-sha', xmi: caseXmi(key.defects.length, clean) }]]),
-    iterations: 2000,
-  };
+  const keys = [{ path: KEY_PATH, sha256: 'key-sha', key }];
+  const cases = new Map([[CASE, { sha256: 'case-sha', xmi: caseXmi(key.defects.length, clean) }]]);
+  return { manifest, records, keys, cases, judging: judgingOf({ records, keys, cases, judge }), iterations: 2000 };
+}
+
+// Both judges' records of every finding, as judge-findings.mjs writes them.
+// By default a judge says a finding states the shortlisted defect whose
+// own node it is on, and one that states none is upheld, or refuted on a
+// clean node; `judge(item, judge)` may answer otherwise (a partial answer,
+// or null for the default).
+const SYSTEM = { sha256: 'system-sha', catalogueSha256: 'catalogue-sha', catalogueVersion: '0.12.0', titles: new Map() };
+function judgingOf({ records, keys, cases, judge = () => null }) {
+  const manifest = { format: JUDGING_FORMAT, version: JUDGING_VERSION, model: 'claude-opus-5-5', systemSha256: SYSTEM.sha256, catalogueSha256: SYSTEM.catalogueSha256, catalogueVersion: SYSTEM.catalogueVersion };
+  const byKey = new Map(keys.map(({ key }) => [key.case, key]));
+  const out = new Map();
+  for (const item of judgingItems({ records, keys, cases })) {
+    const key = byKey.get(item.case);
+    const own = item.shortlist.find((id) => key.defects.find((defect) => defect.id === id).countOn.includes(item.node));
+    const both = {};
+    for (const number of [1, 2]) {
+      const answer = { defect: own ?? 'none', verdict: own ? null : item.question === 'real' ? 'refuted' : 'upheld', confidence: 'high', reason: 'synthetic', ...(judge(item, number) ?? {}) };
+      if (answer.defect !== 'none') answer.verdict = null;
+      both[number] = { item: item.id, judge: number, outcome: 'judged', promptSha256: item.promptSha256, systemSha256: SYSTEM.sha256, catalogueSha256: SYSTEM.catalogueSha256, model: manifest.model, billingSource: 'none', answer };
+    }
+    out.set(item.id, both);
+  }
+  return { manifest, records: out, system: SYSTEM };
 }
 
 const finding = (node, problem, guidelines = ['EV.4']) => ({ id: 'F', node, problem, repair: null, guidelines });
@@ -123,39 +144,19 @@ test('the case tree: a premise under its strategy, the strategy under the conclu
   assert.throws(() => caseParents(`${caseXmi(1, 0)}\n<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E9" source="Sn1" target="G9"/>`), /G9, which is not a node/);
 });
 
-test('a finding states a defect on its node with a match word, as a whole word, ignoring case', () => {
+test('a finding the judges say states a defect counts on its node, with the right guideline only for its guideline or also', () => {
   const d1 = { ...defectOn(1), above: ['G2', 'S1', 'G1'] };
-  const context = { defects: [d1], clean: new Set(['K1']), release: '0.11', reviews: new Map([['G2', new Set(['CL.1'])]]) };
-  const [hit] = statedDefects(finding('Sn1', 'It cites the WHOLE report.'), context);
-  assert.equal(hit.defect.id, 'D1');
-  assert.equal(hit.on, true);
-  assert.equal(hit.right, true);
-  assert.equal(statedDefects(finding('Sn1', 'It cites the whole report.', ['EV.2']), context)[0].right, false, 'EV.2 is not the guideline or in also');
-  assert.deepEqual(statedDefects(finding('Sn1', 'The report is out of date.'), context), [], 'no match word');
-  assert.deepEqual(statedDefects(finding('Sn1', 'The report is fragmentary.'), context), [], 'a match word inside another word');
-  assert.deepEqual(statedDefects(finding('Sn2', 'It cites the whole report.'), context), [], 'not on its node or above it');
+  const context = { release: '0.11', reviews: new Map([['G2', new Set(['CL.1'])]]) };
+  assert.deepEqual(creditOf(finding('Sn1', 'anything'), d1, context), { on: true, right: true });
+  assert.deepEqual(creditOf(finding('Sn1', 'anything', ['EV.2']), d1, context), { on: true, right: false }, 'EV.2 is not the guideline or in also');
+  assert.equal(creditOf(finding('Sn2', 'anything'), d1, context), null, 'not on its node or above it');
 });
 
-test('a finding above a defect states it, not on its own node, and with the right guideline only where its side reviews it there', () => {
+test('a finding above a defect counts as above, with the right guideline only where its side reviews it there', () => {
   const d1 = { ...defectOn(1), above: ['G2', 'S1', 'G1'] };
   const reviews = new Map([['G2', new Set(['CL.1', 'EV.4'])]]);
-  const [hit] = statedDefects(finding('G2', 'Its evidence cites a whole report.'), { defects: [d1], clean: new Set(), release: '0.11', reviews });
-  assert.equal(hit.on, false);
-  assert.equal(hit.right, true);
-  const [other] = statedDefects(finding('G1', 'Its evidence cites a whole report.'), { defects: [d1], clean: new Set(), release: '0.11', reviews });
-  assert.equal(other.right, false, 'G1 is not reviewed under EV.4 here');
-});
-
-test('a finding on a clean node never states a defect, even above one', () => {
-  const d1 = { ...defectOn(1), above: ['K1'] };
-  assert.deepEqual(statedDefects(finding('K1', 'It cites the whole report.'), { defects: [d1], clean: new Set(['K1']), release: '0.11', reviews: new Map() }), []);
-});
-
-test('a finding goes to the defect whose words it uses most', () => {
-  const d1 = { ...defectOn(1), match: '\\b(?:whole|fragment)\\b', above: ['G2'] };
-  const d2 = { ...defectOn(2), match: '\\b(?:version\\w*|dated?|whole)\\b', above: ['G2'] };
-  const stated = statedDefects(finding('G2', 'A whole report with no version and no date.'), { defects: [d1, d2], clean: new Set(), release: '0.11', reviews: new Map() });
-  assert.deepEqual(stated.map((one) => one.defect.id), ['D2']);
+  assert.deepEqual(creditOf(finding('G2', 'x'), d1, { release: '0.11', reviews }), { on: false, right: true });
+  assert.deepEqual(creditOf(finding('G1', 'x'), d1, { release: '0.11', reviews }), { on: false, right: false }, 'G1 is not reviewed under EV.4 here');
 });
 
 test('sinceBy: a route only 0.12 reviews counts on 0.12, never against 0.11', () => {
@@ -164,7 +165,6 @@ test('sinceBy: a route only 0.12 reviews counts on 0.12, never against 0.11', ()
     countOn: ['G2', 'Sn6'],
     guideline: 'SU.7',
     also: ['EV.5'],
-    match: '\\b(?:stale|expired)\\b',
     sinceBy: [
       { node: 'G2', guideline: 'SU.7', since: '0.12' },
       { node: 'Sn6', guideline: 'SU.7', since: '0.11' },
@@ -173,25 +173,89 @@ test('sinceBy: a route only 0.12 reviews counts on 0.12, never against 0.11', ()
     above: ['S1', 'G1'],
     ownAbove: ['G2'],
   };
-  const context = (release) => ({ defects: [d6], clean: new Set(), release, reviews: new Map() });
+  const context = (release) => ({ release, reviews: new Map() });
   // G2 is no route on 0.11: there it is only above Sn6, never on the node,
   // and SU.7 is not a guideline 0.11 reviews on it.
-  const [above11] = statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), context('0.11'));
-  assert.equal(above11.on, false);
-  assert.equal(above11.right, false);
-  assert.deepEqual(statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), { ...context('0.11'), defects: [{ ...d6, ownAbove: [] }] }), []);
-  const [on12] = statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), context('0.12'));
-  assert.equal(on12.on, true);
-  assert.equal(on12.right, true);
-  const [on11] = statedDefects(finding('Sn6', 'The test data is stale.', ['EV.5']), context('0.11'));
-  assert.equal(on11.right, true);
+  assert.deepEqual(creditOf(finding('G2', 'x', ['SU.7']), d6, context('0.11')), { on: false, right: false });
+  assert.equal(creditOf(finding('G2', 'x', ['SU.7']), { ...d6, ownAbove: [] }, context('0.11')), null);
+  assert.deepEqual(creditOf(finding('G2', 'x', ['SU.7']), d6, context('0.12')), { on: true, right: true });
+  assert.deepEqual(creditOf(finding('Sn6', 'x', ['EV.5']), d6, context('0.11')), { on: true, right: true });
   // A defect no route of 0.11 finds is never counted for or against 0.11.
   const late = { ...d6, since: '0.12', sinceBy: d6.sinceBy.map((pair) => ({ ...pair, since: '0.12' })) };
-  assert.deepEqual(statedDefects(finding('Sn6', 'The test data is stale.', ['EV.5']), { ...context('0.11'), defects: [late] }), []);
+  assert.equal(creditOf(finding('Sn6', 'x', ['EV.5']), late, context('0.11')), null);
   const score = scoreEval(evalOf({ planted: 3, defects: [defectOn(1), defectOn(2), { ...defectOn(3), since: '0.12', sinceBy: defectOn(3).sinceBy.map((pair) => ({ ...pair, since: '0.12' })) }], finds: (side, at) => side === 'candidate' || at !== 3 }));
   assert.equal(score.defects.find((defect) => defect.id === 'D3').group, 'one side');
   assert.equal(score.measures.M1.items, 2);
   assert.equal(score.measures.M1.difference, 0);
+});
+
+// ===== the judges (#1429) =====
+
+test('the judges, not the match words, decide which defect a finding states', () => {
+  // Every planted finding uses the match words; the judges say it states
+  // nothing on run 1 of the candidate, and D1 is missed there.
+  const judge = (item) => (item.unitDir.includes('/candidate/run1') ? { defect: 'none', verdict: 'upheld' } : null);
+  const score = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge }));
+  assert.deepEqual(score.defects.find((defect) => defect.id === 'D1').found, { baseline: 2, candidate: 1 });
+  // A finding with none of the words, which the judges say states D2, finds it.
+  const quiet = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, problem: 'Nothing says which part supports the claim.', judge: (item) => ({ defect: item.shortlist[0], verdict: null }) }));
+  assert.deepEqual(quiet.defects.find((defect) => defect.id === 'D2').found, { baseline: 2, candidate: 2 });
+});
+
+test('with no defect shortlisted by its words, the judges are asked about every defect the finding is on or above', () => {
+  const { records, keys, cases } = evalOf({ planted: 3, runs: 1, extra: () => [['G2', 'Its support cites a whole report.', ['CL.9']], ['G2', 'Nothing is said of it.', ['CL.9']], ['K1', 'It cites the whole report.', ['CL.9']]] });
+  const items = judgingItems({ records, keys, cases });
+  const on = (node, problem) => items.find((item) => item.node === node && item.prompt.includes(problem));
+  // On G2, above all three: by its words every one, and with none of
+  // them, every one too.
+  assert.deepEqual(on('G2', 'Its support cites').shortlist, ['D1', 'D2', 'D3']);
+  assert.equal(on('G2', 'Its support cites').shortlistBy, 'words');
+  assert.deepEqual(on('G2', 'Nothing is said').shortlist, ['D1', 'D2', 'D3']);
+  assert.equal(on('G2', 'Nothing is said').shortlistBy, 'reach');
+  // On a clean node, none: the judges say only upheld or refuted.
+  assert.deepEqual(on('K1', 'whole report').shortlist, []);
+  assert.equal(on('K1', 'whole report').question, 'real');
+  // A clean node above a defect is still asked only upheld or refuted.
+  const above = judgingItems({ records, keys: [{ key: { ...keys[0].key, clean: ['G2'] } }], cases }).find((one) => one.node === 'G2');
+  assert.deepEqual([above.question, above.shortlist], ['real', []]);
+  // The prompt names no side, run, finding id or guideline cited.
+  for (const item of items) {
+    assert.doesNotMatch(item.prompt, /baseline|candidate|run\d|CL\.9|\bF\d+\b/);
+  }
+});
+
+test('a finding the judges split on is unresolved: never found, never false', () => {
+  const judge = (item, judgeNumber) => (item.unitDir.includes('Sn1') && judgeNumber === 2 ? { defect: 'none', verdict: 'refuted' } : null);
+  const score = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge }));
+  assert.deepEqual(score.defects.find((defect) => defect.id === 'D1').found, { baseline: 0, candidate: 0 });
+  assert.equal(score.counts.unresolved.baseline, 2);
+  assert.equal(score.judged.filter((one) => one.state === 'disagreed').every((one) => one.disagreedOn === 'defect'), true);
+  assert.equal(score.judging.agreement.defect.agreed, score.judging.agreement.defect.asked - 4);
+});
+
+test('M3 counts every finding on a clean node, and gives the share the judges refuted', () => {
+  const judge = (item, judgeNumber) => (item.question === 'real' ? { defect: 'none', verdict: item.run === 1 ? 'refuted' : judgeNumber === 1 ? 'upheld' : 'refuted' } : null);
+  const score = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 1, judge }));
+  assert.equal(score.measures.M3.baseline, 1);
+  assert.deepEqual(score.measures.M3.judged.baseline, { findings: 6, upheld: 0, refuted: 2, unresolved: 4 });
+  assert.equal(score.measures.M3.refutedShare.baseline, 1);
+});
+
+test('the score fails closed on a finding not judged, or judged on other inputs', () => {
+  const run = evalOf({ planted: 3, runs: 2, finds: () => true });
+  const [first] = run.judging.records.keys();
+  const missing = { ...run, judging: { ...run.judging, records: new Map([...run.judging.records].filter(([id]) => id !== first)) } };
+  assert.throws(() => scoreEval(missing), (error) => error instanceof ScoreRefusal && /1 finding\(s\) on a keyed case have no ruling of both judges/.test(error.message));
+  const one = (change) => ({ ...run, judging: { ...run.judging, records: new Map([...run.judging.records].map(([id, both]) => [id, id === first ? { ...both, 2: { ...both[2], ...change } } : both])) } });
+  assert.throws(() => scoreEval(one({ promptSha256: 'other' })), /judged on another prompt/);
+  assert.throws(() => scoreEval(one({ model: 'claude-sonnet-5-5' })), /judged on claude-sonnet-5-5/);
+  assert.throws(() => scoreEval(one({ billingSource: 'ANTHROPIC_API_KEY' })), /billed ANTHROPIC_API_KEY/);
+  assert.throws(() => scoreEval(one({ outcome: 'no-judgement', reason: 'timed out' })), /no judgement \(timed out\)/);
+  assert.throws(() => scoreEval(one({ answer: { defect: 'D9', verdict: null, confidence: 'high' } })), /not in the form asked/);
+  assert.throws(() => scoreEval({ ...run, judging: null }), /have no ruling of both judges/);
+  assert.throws(() => scoreEval({ ...run, judging: { ...run.judging, system: { ...run.judging.system, sha256: 'new' } } }), /system prompt or catalogue is not the one/);
+  // With no finding on a keyed case there is nothing to judge.
+  assert.doesNotThrow(() => scoreEval({ ...evalOf({ planted: 3, runs: 2 }), judging: null }));
 });
 
 test('a D5-changed defect is scored apart, never for or against either side', () => {
@@ -266,7 +330,7 @@ test('a verdict of each kind on synthetic runs', () => {
 
   const noisy = scoreEval(evalOf({ planted: 20, finds: () => true, falseOn: (side) => (side === 'candidate' ? 1 : 0) }));
   assert.equal(noisy.measures.M3.verdict, 'worse');
-  assert.equal(noisy.measures.M3.unjudged.candidate, 4 * 5);
+  assert.equal(noisy.measures.M3.judged.candidate.refuted, 4 * 5);
   assert.equal(noisy.verdict, 'worse');
 });
 
@@ -279,10 +343,12 @@ test('a defect found 4 of 5 on one side and at most 1 of 5 on the other is liste
   assert.match(lines, /### Defects that flipped[\s\S]*\| D1 \|/);
 });
 
-test('findings that state no defect are unjudged, not counted false or real', () => {
-  const score = scoreEval(evalOf({ planted: 3, finds: () => true, extra: (side) => (side === 'candidate' ? [['G1', 'The claim is vague.', ['CL.1']], ['Sn1', 'The date is missing.', ['EV.7']]] : []) }));
-  assert.equal(score.counts.unjudged.candidate, 10);
-  assert.deepEqual([...new Set(score.unjudged.map((one) => one.role))].sort(), ['other', 'planted']);
+test('findings that state no defect are judged upheld or refuted, and only those on clean nodes count as false', () => {
+  const judge = (item) => (item.prompt.includes('The date is missing.') ? { defect: 'none', verdict: 'upheld' } : null);
+  const score = scoreEval(evalOf({ planted: 3, finds: () => true, judge, extra: (side) => (side === 'candidate' ? [['G1', 'The claim is vague.', ['CL.1']], ['Sn1', 'The date is missing.', ['EV.7']]] : []) }));
+  assert.equal(score.judging.sides.candidate.upheld, 10);
+  assert.equal(score.counts.unjudged.candidate, 0);
+  assert.deepEqual([...new Set(score.judged.filter((one) => one.verdict === 'upheld').map((one) => one.role))].sort(), ['other', 'planted']);
   assert.equal(score.measures.M3.difference, 0);
 });
 

@@ -1,0 +1,90 @@
+{
+  "case": "testdata/review-eval/hospital-lifts/hospital-lifts.sacm.xmi",
+  "answers": "testdata/review-eval-answers/hospital-lifts.answers.json",
+  "answersSha256": "2c96418fbd6c6e171eb4286935d24fd6547fa2e8c601c3759f47c1dfe960d798",
+  "caseSha256": "6e672458bab944a59dddacb42ea7227f83a01fae068cf95d9973039af714d8c5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:39:19.701Z",
+  "exitCode": 0,
+  "seconds": 19.317,
+  "turns": 1,
+  "notionalCostUsd": 0.2437871,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S2 just lists three topics as 'adequately addressed'. It is close to the AR.2 bad example and gives no decomposition rule and no reason why the children support G2. Reviewers will likely say 'inference', 'reasoning', 'not stated' or 'list of topics'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S3 supports 'doors open only at a landing' with 'door opening is restricted to landings', which is the same claim reworded. This is plain LF.1 circularity, and 'circular' or 'restates' will almost certainly be used."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims every lift in block B, and C1 defines that as four lifts. S4 breaks it down by lift but develops only lifts 1 and 2, with no reason given. This is the AR.5 silent narrowing of scope. Findings will likely name lifts 3 and 4, 'only two' or 'missing'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G2",
+        "guidelines": [
+          "AR.5",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 lists the hazard as 'uncontrolled car movement', but G2 restricts it to 'with the doors open' without saying so. This matches the usual lift-standard meaning of UCM, but a reviewer could call it a scope change. 'Acceptably controlled' is also not tied to a criterion at this level."
+      },
+      {
+        "node": "G9",
+        "guidelines": [
+          "CL.6",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "G9 chains two things: overspeed is controlled by the governor, and the governor trips at 115 %. Sn9 shows only the trip speed, not that tripping actually stops the car (safety gear). The same applies to G10. This is a nitpick separate from D3."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "None of the Solutions states a sufficiency basis, owner or approval status. This is arguable and applies uniformly to the evidence nodes as designed."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 gives no explicit statement that HL-LC4 lists only these three hazards, so a reviewer could question completeness. J1 and the hazard log citation partly answer this."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, fit the named guidelines, would be flagged, and are matchable by the key's expressions. The clean nodes S1, J1, G6 and G7 hold up. The other remarks are minor nitpicks: the narrowed UCM wording in G2, the double claim in G9/G10 versus their evidence, and generic evidence-control and sufficiency points. No clear unintended defects were found."
+  },
+  "flags": []
+}

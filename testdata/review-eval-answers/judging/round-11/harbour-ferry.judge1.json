@@ -1,0 +1,108 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "b87f099a8c1da1138122caed3401f4cae5fe6ce3cb16f5bbc27372b29b1a5a7e",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:38:40.601Z",
+  "exitCode": 0,
+  "seconds": 26.426,
+  "turns": 1,
+  "notionalCostUsd": 0.2727271,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims hazard analysis completeness. Its only support is HAR-HF1 table 2, a list of hazards and causes. Nothing addresses changes since the analysis was made or the limits of its method, which mirrors the SU.1 bad example. A reviewer would naturally write 'completeness', 'challenge', 'incomplete' or 'method limits'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 explicitly measures position error against the harbour electronic chart. Nothing states, justifies or monitors that the chart is current, so a careful reviewer would spot the hidden assumption. Findings will likely say 'unstated/implicit assumption', 'chart is current', 'up to date' or 'chart updates'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim. Its only support is HTS-02, a survey made during the design phase. No uncertainty is stated and no in-operation monitoring or trigger is defined, a textbook SU.4 case. 'Monitoring', 'in operation' and 'design-time' are near-certain words in a finding."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. G5 rests on in-service docking data, so this is the SU.6 bad example almost verbatim. 'Dismissed', 'could not be reproduced' and 'investigate' match."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 asserts that crewed ferry records cover the situations that matter for autonomy failure modes, which is the SU.8 bad example. One risk: a reviewer may write 'crewed' or 'human-operated', which the match does not accept. Still, 'representative', 'failure modes of the autonomous system', 'human crews' or 'perception' are plausible in the same finding."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 claims collision risk is low from simulation SIM-HF-12 alone. Nothing shows simulation validity, model limits or corroboration, matching the SU.7 bad example. 'Low' is also unbounded (CL.5). 'Simulation alone', 'validated', 'real-world', 'sea trials' and 'fidelity' are likely words."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition source, SP-HF1 section 2, but does not explain why these heterogeneous topics together establish G1. The topics mix an analysis, a property, a traffic condition, an operational phase and a test activity. No child claims that the identified hazards are controlled. A reviewer might question whether the breakdown is sufficient."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.6",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' in G3 is bounded only in Sn2 (AC-LOC-02), not at the claim or in its context. This is an arguable nitpick."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Sn1, like the other evidence sections, gives version, date and location but no owner or approval status. A strict reviewer could note this on any Solution."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, fit their named SU guidelines closely (each is close to its guideline's bad example), would be flagged on their countOn nodes, and have match expressions covering the likely wording. D5's match is the weakest, since 'crewed' and 'human-operated' are not accepted, but alternative matching words are likely. Unplanted nodes show only minor, arguable issues: S1's decomposition rationale and completeness, G3's 'acceptable' bounded only in its evidence, and missing owner/status on the evidence sections."
+  },
+  "flags": []
+}

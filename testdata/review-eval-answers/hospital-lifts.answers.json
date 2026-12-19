@@ -17,7 +17,7 @@
       "countOn": [
         "S2"
       ],
-      "match": "\\b(?:inference|reasoning|why|how|not (?:a strategy|stated)|implicit|unstated|restat\\w*|claim (?:rather|instead)|explain\\w*)\\b",
+      "match": "\\b(?:inference|inferential|reasoning|not (?:a strategy|stated)|implicit|unstated|restat\\w*|claim (?:rather|instead)|how (?:the )?(?:children|sub-?claims|sub-?goals) (?:together )?support|why (?:the )?(?:children|sub-?claims|sub-?goals)|list of topics|topic list|lists? topics)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The strategy lists topics as \"adequately addressed\" and does not say how the children together support the parent.",
@@ -54,7 +54,7 @@
         "S3",
         "G3"
       ],
-      "match": "\\b(?:circular\\w*|restat\\w*|begs?|tautolog\\w*|same claim|independent|grounds|repeat\\w*|rename\\w*|rephras\\w*)\\b",
+      "match": "\\b(?:circular\\w*|restat\\w*|begs? the question|tautolog\\w*|same claim|independent grounds|no grounds|repeat\\w* the (?:claim|parent|conclusion)|rename\\w*|rephras\\w*|paraphras\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The strategy restates the claim it supports (\"doors open only at a landing because opening is restricted to landings\"): no independent grounds.",
@@ -104,7 +104,7 @@
         "G9",
         "G10"
       ],
-      "match": "\\b(?:narrow\\w*|scope|lifts? (?:3|4|three|four)|missing|incomplete|not covered|left out|omit\\w*|two of|only two|coverage)\\b",
+      "match": "\\b(?:narrow\\w* (?:the )?(?:scope|claim|coverage)|scope (?:narrow\\w*|reduc\\w*|gap)|lifts? (?:3|4|three|four)|only (?:lifts? )?(?:1|one) and (?:2|two)|two of (?:the )?(?:four|4)|only two|other (?:two )?lifts|remaining lifts|missing (?:lifts?|branch\\w*|sub-?claims?|sub-?goals?)|incomplete (?:breakdown|decomposition|coverage)|not covered|left out|omit\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim is about every lift in block B (four lifts), but the breakdown covers lifts 1 and 2 only, without saying why.",

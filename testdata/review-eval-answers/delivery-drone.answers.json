@@ -17,7 +17,7 @@
       "countOn": [
         "J1"
       ],
-      "match": "\\b(?:scope|explain\\w*|unrelated|generic|why|reason\\w*|irrelevan\\w*|any element|boilerplate|says nothing)\\b",
+      "match": "\\b(?:not a reason|no reason|gives no reason|is scope|scope,? not|states? (?:the )?scope|scope statement|unrelated|generic|irrelevan\\w*|any element|boilerplate|says nothing|does not justify|no rationale|not a justification)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "\"The drone is intended for urban use\" is scope, not a reason for this breakdown; it could be pasted onto any element.",
@@ -61,7 +61,7 @@
         "G4",
         "Sn4"
       ],
-      "match": "\\b(?:absence|ignorance|not found|none found|found nothing|method|systematic|bounded|completeness|search|exhaustiv\\w*)\\b",
+      "match": "\\b(?:absence|argu\\w* from (?:absence|ignorance)|ignorance|not found|none found|found nothing|nothing (?:was )?found|systematic|bounded|completeness|exhaustiv\\w*|search (?:method|scope|was)|how (?:the|they) searched)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "That no further hazards were found is taken as proof that none exist, rather than as a bounded claim about the search.",
@@ -120,7 +120,7 @@
         "G2",
         "Sn2"
       ],
-      "match": "\\b(?:hidden|support\\w*|cite\\w*|proof|as evidence|solution|rationale)\\b",
+      "match": "\\b(?:hidden evidence|as (?:if they were )?proof|as evidence|evidence in (?:a|the) justification|should be (?:cited|a solution|evidence)|cite (?:the )?tests?|test results (?:as|in)|solution node|belongs? in (?:a )?solution)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The justification states test results as if they were proof; the tests should be cited as evidence.",
@@ -179,7 +179,7 @@
         "Sn3",
         "G3"
       ],
-      "match": "\\b(?:expert|judg\\w*|opinion|sole\\w*|only|corroborat\\w*|analysis|data|independen\\w*|basis)\\b",
+      "match": "\\b(?:expert (?:judg\\w*|opinion)|opinion|sole (?:support|basis|evidence)|solely|only support|corroborat\\w*|no (?:analysis|data)|without (?:analysis|data)|independen\\w* (?:evidence|analysis|check|review))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A board statement that the risk is \"considered acceptable\" is the only support, with no analysis or data to examine.",
@@ -226,7 +226,7 @@
       "countOn": [
         "J5"
       ],
-      "match": "\\b(?:passive|who|agency|actor|responsib\\w*|named|attribut\\w*|by whom)\\b",
+      "match": "\\b(?:passive(?: voice)?|who (?:made|determined|decided|judged)|by whom|agency|actor|responsib\\w*|attribut\\w*|unattributed|no one (?:is )?named|not named)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "\"It was determined\" hides who made the judgement.",
@@ -271,7 +271,7 @@
         "S6",
         "Sn6"
       ],
-      "match": "\\b(?:compar(?:able|ability)|unjustified|matched|like for like|equivalen\\w*|metric\\w*|confidence|exposure|normali[sz]\\w*|statistic\\w*|validity)\\b",
+      "match": "\\b(?:compar(?:able|ability)|like for like|like-for-like|matched|equivalen\\w*|normali[sz]\\w*|exposure|same metric|different metrics?|simulated (?:incident|counts?)|unjustified comparison|statistic\\w*|validity)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The comparison with the van baseline rests on simulated incident counts, with nothing showing the two are compared on matched scope, metric and confidence.",
