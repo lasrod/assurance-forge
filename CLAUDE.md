@@ -33,6 +33,15 @@ cargo deny check   # advisories, licences, sources, no HTTP client (deny.toml)
 versions that need a newer one (time, plist, serde_with); the Security workflow
 names them, and `cargo update -p <crate> --precise <version>` restores each.
 
+A move of the SCCG submodule records its release: the command finds the tag
+at the gitlink, verifies the release's attestations with `gh` and compares
+the catalogue's SHA-256 with the release's; CI runs it without `--record`,
+and `cargo test -p af-sccg` compares the catalogue built in offline:
+
+```bash
+cargo xtask sccg-verify --record   # writes testdata/sccg/release/; needs gh, signed in
+```
+
 The core rebuild makes each sample again from an empty case by the
 interface's own commands and prints, as Markdown, what it could not make,
 with the ruling `testdata/rebuild/gaps.toml` holds for each

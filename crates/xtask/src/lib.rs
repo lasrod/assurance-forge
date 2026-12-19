@@ -5,10 +5,12 @@
 //! carry an af-mcp built before (`distribution`), and the MCP reference
 //! page, made from `af-agent`, the one crate of the workspace xtask builds
 //! (`mcp_reference`); and the samples rebuilt by the interface's own
-//! commands (`rebuild`), with `af-rebuild`.
+//! commands (`rebuild`), with `af-rebuild`; and the SCCG catalogue checked
+//! against its release's attestation and hashes (`sccg_verify`).
 
 pub mod capabilities;
 pub mod changelog;
 pub mod distribution;
 pub mod mcp_reference;
 pub mod rebuild;
+pub mod sccg_verify;

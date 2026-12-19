@@ -26,6 +26,12 @@
 //! not make as the sample has it, with the ruling `testdata/rebuild/gaps.toml`
 //! holds for each (`docs/roadmap/rebuild-testing.md`, step 1); it fails on a
 //! gap not listed there, or listed and gone.
+//!
+//! `cargo xtask sccg-verify` checks, with `gh` and the network, that the
+//! submodule's `dist/sccg.full.json` is the attested release file for the
+//! tag at its gitlink, and that `testdata/sccg/release/` records that
+//! release's `SHA256SUMS` and `manifest.json` (G7 of
+//! `docs/roadmap/sccg-0.12.md`); with `--record` it writes them there.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -35,13 +41,15 @@ use xtask::changelog;
 use xtask::distribution;
 use xtask::mcp_reference;
 use xtask::rebuild;
+use xtask::sccg_verify;
 
 const USAGE: &str = "usage: cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
        cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
        cargo xtask mcp-reference [--check]
-       cargo xtask rebuild [<sample>...]";
+       cargo xtask rebuild [<sample>...]
+       cargo xtask sccg-verify [--record]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -67,6 +75,8 @@ fn main() -> ExitCode {
         ["mcp-reference"] => mcp_reference(false),
         ["mcp-reference", "--check"] => mcp_reference(true),
         ["rebuild", samples @ ..] => rebuild_samples(samples),
+        ["sccg-verify"] => sccg_verify(false),
+        ["sccg-verify", "--record"] => sccg_verify(true),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -358,4 +368,197 @@ fn make_distribution(
     }
     made.push(market);
     Ok(made)
+}
+
+fn sccg_verify(record: bool) -> ExitCode {
+    match verify_sccg_release(record) {
+        Ok(summary) => {
+            eprintln!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            eprintln!(
+                "{}: not the attested release file ({} problem(s))",
+                sccg_verify::CATALOGUE,
+                problems.len()
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs `program` with `args`, and gives its standard output, or what it
+/// said on failure.
+fn run(program: &str, args: &[&str]) -> Result<String, Vec<String>> {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .map_err(|e| vec![format!("{program}: {e}")])?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(vec![format!(
+            "{program} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )])
+    }
+}
+
+fn verify_sccg_release(record: bool) -> Result<String, Vec<String>> {
+    use sccg_verify::{ASSET, CATALOGUE, MANIFEST, RECORDED, REPOSITORY, SUMS};
+    let root = root();
+    let io = |path: &Path| {
+        let shown = path.display().to_string();
+        move |e: std::io::Error| vec![format!("{shown}: {e}")]
+    };
+
+    // 1. The gitlink, and the release tag at it.
+    let gitlink = sccg_verify::gitlink(&root).map_err(|e| vec![e])?;
+    let tags = run(
+        "gh",
+        &[
+            "api",
+            "--paginate",
+            "--slurp",
+            &format!("repos/{REPOSITORY}/tags?per_page=100"),
+        ],
+    )?;
+    // `--slurp` gives the pages as one array of arrays.
+    let pages: Vec<serde_json::Value> =
+        serde_json::from_str(&tags).map_err(|e| vec![format!("the tags of {REPOSITORY}: {e}")])?;
+    let flat = serde_json::Value::Array(
+        pages
+            .into_iter()
+            .flat_map(|page| page.as_array().cloned().unwrap_or_default())
+            .collect(),
+    );
+    let at = sccg_verify::tags_at(&flat.to_string(), &gitlink).map_err(|e| vec![e])?;
+    let tag = match at.as_slice() {
+        [tag] => tag.clone(),
+        [] => {
+            return Err(vec![format!(
+                "{}: {gitlink} is no tag of {REPOSITORY}; the submodule must be at a release",
+                sccg_verify::SUBMODULE
+            )]);
+        }
+        several => {
+            return Err(vec![format!(
+                "{}: {gitlink} is tagged {}; which release it is cannot be told",
+                sccg_verify::SUBMODULE,
+                several.join(", ")
+            )]);
+        }
+    };
+
+    // 2. The release's files.
+    let dir = root.join("target/sccg-verify").join(&tag);
+    std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+    let dir_text = dir.display().to_string();
+    run(
+        "gh",
+        &[
+            "release",
+            "download",
+            &tag,
+            "--repo",
+            REPOSITORY,
+            "--dir",
+            &dir_text,
+            "--clobber",
+            "--pattern",
+            ASSET,
+            "--pattern",
+            SUMS,
+            "--pattern",
+            MANIFEST,
+        ],
+    )?;
+
+    // 3. The attestations: the catalogue built in, and the files that give
+    // its hash.
+    let catalogue_path = root.join(CATALOGUE);
+    let source_ref = format!("refs/tags/{tag}");
+    let mut problems = Vec::new();
+    for path in [catalogue_path.clone(), dir.join(SUMS), dir.join(MANIFEST)] {
+        let shown = path.display().to_string();
+        if let Err(failed) = run(
+            "gh",
+            &[
+                "attestation",
+                "verify",
+                &shown,
+                "--repo",
+                REPOSITORY,
+                "--signer-workflow",
+                sccg_verify::SIGNER_WORKFLOW,
+                "--source-ref",
+                &source_ref,
+            ],
+        ) {
+            problems.extend(failed);
+        }
+    }
+
+    // 4. The hashes, and the manifest's tag and commit.
+    let catalogue = std::fs::read(&catalogue_path).map_err(io(&catalogue_path))?;
+    let read_text = |path: &Path| std::fs::read_to_string(path).map_err(io(path));
+    let manifest = read_text(&dir.join(MANIFEST))?;
+    let sums = read_text(&dir.join(SUMS))?;
+    let asset = std::fs::read(dir.join(ASSET)).map_err(io(&dir.join(ASSET)))?;
+    problems.extend(sccg_verify::problems(
+        &gitlink, &catalogue, &manifest, &sums,
+    ));
+    if sccg_verify::sha256_hex(&asset) != sccg_verify::sha256_hex(&catalogue) {
+        problems.push(format!(
+            "{CATALOGUE} is not the {ASSET} of release {tag}: their SHA-256 differ"
+        ));
+    }
+    match sccg_verify::manifest(&manifest) {
+        Ok(release) if release.tag != tag => {
+            problems.push(format!(
+                "{MANIFEST} of release {tag} names tag {}",
+                release.tag
+            ));
+        }
+        _ => {}
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+
+    // 5. What the offline tests read.
+    let recorded = root.join(RECORDED);
+    if record {
+        std::fs::create_dir_all(&recorded).map_err(io(&recorded))?;
+        for (name, text) in [(SUMS, &sums), (MANIFEST, &manifest)] {
+            let path = recorded.join(name);
+            std::fs::write(&path, text).map_err(io(&path))?;
+        }
+    } else {
+        for (name, text) in [(SUMS, &sums), (MANIFEST, &manifest)] {
+            let path = recorded.join(name);
+            let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+            if !sccg_verify::same_text(&on_disk, text) {
+                problems.push(format!(
+                    "{RECORDED}/{name} is not release {tag}'s: run `cargo xtask sccg-verify --record` and commit it"
+                ));
+            }
+        }
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+    }
+    Ok(format!(
+        "{CATALOGUE}: the attested {ASSET} of release {tag} ({gitlink}), SHA-256 {}{}",
+        sccg_verify::sha256_hex(&catalogue),
+        if record {
+            format!("; recorded in {RECORDED}")
+        } else {
+            String::new()
+        }
+    ))
 }

@@ -15,6 +15,8 @@ af-agent = { path = "../af-agent" }
 af-rebuild = { path = "../af-rebuild" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# The SCCG catalogue's hash, against its release's (`sccg-verify`).
+sha2 = "0.11.0"
 syn = { version = "3.0.10", features = ["full"] }
 toml = "1.2.1"
 
