@@ -754,3 +754,80 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         "{meaning}"
     );
 }
+
+/// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a): what an
+/// agent reads says to assess each guideline with the packet's codes, to
+/// cite one guideline per finding (D1), and to leave a pass with a
+/// guideline that could not be judged unmarked, as Assurance Forge records
+/// only a finding per guideline and nothing found per pass until L6c.
+#[test]
+fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_recorded() {
+    let description = |name: &str| tool(name).unwrap_or_else(|| panic!("{name}")).description;
+    let node: std::collections::BTreeMap<String, String> =
+        [("node".to_owned(), "G1".to_owned())].into();
+    let prompt =
+        |name: &str| af_agent::prompt(name, &node).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let instructions = af_agent::INSTRUCTIONS;
+    for said in [
+        "Each finding cites one guideline",
+        "in a review, a pass with a guideline that cannot be judged",
+        "(cannot_judge) is left unmarked, as mark_nothing_found says",
+    ] {
+        assert!(instructions.contains(said), "the instructions: {said}");
+    }
+    // Claude Code shows a server's first 4,096 characters of instructions:
+    // what stops a review, pairs, saves and files stays within them, and
+    // the review_result rules, which the tools also give, come after.
+    let shown: String = instructions.chars().take(4096).collect();
+    for said in [
+        "you may instead save with save",
+        "call pair with it",
+        "On AF-MCP-024 the user stopped the review: stop, file nothing more",
+        "Nothing you file changes the case",
+    ] {
+        assert!(
+            shown.contains(said),
+            "beyond the 4,096 characters shown: {said}"
+        );
+    }
+    let review_node = prompt("review_node");
+    for said in [
+        "as the packet's review_result says",
+        "citing one guideline of that pass",
+        "every guideline of the pass is no_finding or not_applicable",
+        "(cannot_judge) leaves the pass unmarked",
+    ] {
+        assert!(review_node.contains(said), "review_node: {said}");
+    }
+    assert!(
+        prompt("challenge_node").contains("SU.1 alone as its guideline")
+            && prompt("challenge_node")
+                .contains("A challenge judges SU.1 alone: the packet's review_result")
+            && !prompt("challenge_node").contains("SU.1 among the guidelines")
+    );
+    assert!(description("review_packet").contains("Its review_result is SCCG's instruction"));
+    assert!(
+        description("file_finding").contains("citing one guideline of one pass")
+            && description("file_finding").contains("guidelines holds that guideline alone")
+            && description("file_finding").contains("cite SU.1 alone")
+    );
+    assert!(
+        description("mark_nothing_found")
+            .contains("every guideline of the pass assessed no_finding or not_applicable")
+            && description("mark_nothing_found")
+                .contains("an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked")
+    );
+    // The field an agent fills says one guideline, in file_finding's schema
+    // and amend_finding's.
+    for name in ["file_finding", "amend_finding"] {
+        let found = tool(name).unwrap_or_else(|| panic!("{name}"));
+        let input = serde_json::to_value((found.input)()).unwrap_or_default();
+        let said = input["properties"]["guidelines"]["description"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            said.contains("The one guideline it cites") && said.contains("its id alone"),
+            "{name}: {said}"
+        );
+    }
+}

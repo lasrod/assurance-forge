@@ -1793,11 +1793,16 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             "passes",
             "profile",
             "review_pass_merge",
+            "review_result",
             "sccg_version",
             "schema_version"
         ]
     );
     assert_eq!(passes.packet["passes"], whole.packet["passes"]);
+    assert_eq!(
+        passes.packet["review_result"],
+        whole.packet["review_result"]
+    );
     let passes_size = size(Answer::Packet(passes));
     eprintln!(
         "#807   passes_only: {passes_size} bytes; four passes and passes_only: {} bytes, was {} (five whole packets)",

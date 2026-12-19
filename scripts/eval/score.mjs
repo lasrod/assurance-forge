@@ -42,7 +42,7 @@
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
-import { slips } from './eval-lib.mjs';
+import { RESULT_OUTCOMES, slips } from './eval-lib.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
 export const SCORE_VERSION = 2;
@@ -271,7 +271,7 @@ function refusals({ manifest, records, keys, cases, failures }) {
     for (const pass of planned.passes) {
       const entries = record.passes.filter((entry) => entry.pass === pass.id);
       if (entries.length !== 1) notCompleted += 1;
-      else if (entries[0].outcome !== 'completed') notCompleted += 1;
+      else if (!RESULT_OUTCOMES.includes(entries[0].outcome)) notCompleted += 1;
     }
     const unplanned = record.passes.filter((entry) => !planned.passes.some((pass) => pass.id === entry.pass));
     if (unplanned.length) why.push(`${unit.dir} records a pass the plan does not hold`);

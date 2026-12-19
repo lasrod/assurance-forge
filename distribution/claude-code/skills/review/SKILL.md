@@ -86,14 +86,26 @@ the case's texts as they read them, and you sum up in it.
    node, the case author's reasoning or what other passes found: it judges
    the node from its packet alone, as a reviewer who has not seen the
    author's reasoning.
-4. Keep each reviewer's report: the findings it filed, the prior findings
-   it cited as still applying, the pass marked as having found nothing, or
-   a refusal.
+4. Keep each reviewer's report: each guideline of the pass with its
+   assessment code, as the packet's `review_result` names them; the
+   findings it filed, each citing one guideline; the prior findings it
+   cited as still applying; the pass marked as having found nothing; or a
+   refusal.
 
 Where no agents can be started, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
-pass's guidelines, each finding written as `file_finding`'s description says. An open prior finding of the
+pass's guidelines. Assess each guideline of the pass once, with a code
+of the packet's `review_result`, as its `instruction` says. File each
+problem with one guideline alone in `guidelines`, written as
+`file_finding`'s description says: two problems under one guideline are
+two findings. Mark the pass with `mark_nothing_found` only when every
+guideline is `no_finding` or `not_applicable`; a guideline that is
+`cannot_judge` leaves the pass unmarked (a partial package of the
+packet, or a required one not implemented, cannot settle it; an optional
+package not implemented, or a cited file that could not be read, stops
+nothing), and you tell the user which, with the
+package that stopped it and its state. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has
 is said so with `no_longer_applies` and why, and stays open for the user to
@@ -116,4 +128,6 @@ finding.
   asks them to allow it.
 - Tell the user, node by node and pass by pass, what was found (the
   guideline and the problem in a line), the earlier findings cited as still
-  applying (by id), or that nothing was, and any refusal with its meaning.
+  applying (by id), or that nothing was; each guideline that could not be
+  judged (`cannot_judge`), with the package that stopped it and its state;
+  and any refusal with its meaning.

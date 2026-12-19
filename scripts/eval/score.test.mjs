@@ -395,6 +395,25 @@ test('the score refuses while any unit is not completed, never scoring a failed 
   assert.throws(() => scoreEval({ ...evalOf(), failures: ['a session ran on claude-other'] }), /claude-other/);
 });
 
+// A pass left unmarked because a guideline of it could not be judged, as
+// the reviewer said (cannot-judge, #1397 L6a), is a result: it does not
+// block the score as a failed session does, and it counts as not closed in
+// M5.
+test('a cannot-judge pass is scored, and counts as not closed in M5', () => {
+  const clean = scoreEval(evalOf({ planted: 4 }));
+  const judged = evalOf({ planted: 4 });
+  const one = judged.records.find(({ unit, record }) => unit.side === 'candidate' && record.passes[0].findings.length === 0);
+  one.record.passes[0].outcome = 'cannot-judge';
+  one.record.passes[0].coverage = { ...one.record.passes[0].coverage, marked: false, covered: false };
+  const score = scoreEval(judged);
+  assert.equal(score.measures.M5.candidate.passes, clean.measures.M5.candidate.passes);
+  assert.equal(score.measures.M5.candidate.closed, clean.measures.M5.candidate.closed - 1);
+  assert.equal(score.measures.M5.baseline.closedShare, 1);
+  // Any other unmarked outcome still refuses the score.
+  one.record.passes[0].outcome = 'incomplete';
+  assert.throws(() => scoreEval(judged), (error) => error instanceof ScoreRefusal && /1 planned pass\(es\) did not complete/.test(error.message));
+});
+
 // A slip run again until it closes is never hidden (#1428): the attempt
 // set aside counts as a pass not closed in M5, and what it took in M7.
 test('an incomplete attempt run again counts against M5 and in M7', () => {

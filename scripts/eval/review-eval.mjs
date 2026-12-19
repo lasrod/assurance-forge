@@ -20,7 +20,9 @@
 //   runs/<case>/<node>/<side>/run<k>/record.json. A record already there is
 //   kept, so a run stopped part way goes on where it stopped; one with a
 //   session that did not start, ended in an error, or saved a review that
-//   does not cover its pass (incomplete) is run again.
+//   does not cover its pass (incomplete) is run again. A pass left
+//   unmarked whose reviewer said a guideline of it could not be judged
+//   (cannot-judge) is kept, listed and counted not closed.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
 // all: build, run, then report, each only if the one before succeeded.
@@ -57,6 +59,9 @@ import {
   parseAgentDefinition,
   parseArguments,
   passOutcome,
+  cannotJudgeStated,
+  RESULT_OUTCOMES,
+  stoppingPackages,
   NO_PACKET_CODES,
   passPrompt,
   pinDifferences,
@@ -450,12 +455,32 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // Null where no report was read: what follows says so, never "covered".
   const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
   const { summary } = ran;
+  // A pass left open is cannot-judge only where the answer names a
+  // guideline of it with the code and a package the packet sent partial,
+  // or required and not implemented (stoppingPackages; #1397, L6a); the packet is read again, from the
+  // case the session left unchanged, only for such an answer.
+  let cannotJudge = [];
+  const answer = summary.final?.result;
+  if (coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
+    try {
+      const packet = await withClient(build, folder, join(dir, 'check-instances'), async (mcp) => {
+        await mcp.tool('open_case', { path: plan.caseName });
+        return mcp.tool('review_packet', pass.id ? { node: node.sacmId, pass: pass.id } : { node: node.sacmId });
+      });
+      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages));
+    } catch (error) {
+      reportError = reportError ?? `the check's own client, reading the packet: ${error.message}`;
+      checkFailed = true;
+    }
+  }
   const samePass = (entry) => entry.node === node.sacmId && entry.pass === pass.id;
   const initSeen = summary.model != null || summary.claudeCodeVersion != null;
   const scratchCase = join(folder, plan.caseName);
   return {
     pass: pass.id,
-    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered }),
+    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: cannotJudge.length > 0 }),
+    // The guidelines the reviewer's answer says it could not judge (L6a).
+    cannotJudge,
     seconds: ran.seconds === null ? null : Math.round(ran.seconds * 10) / 10,
     turns: summary.turns,
     costUsd: summary.costUsd,
@@ -737,7 +762,7 @@ async function runAll(manifest) {
       : `the Claude plan: ${reached.length} session(s) reported apiKeySource "none", and none another`;
   manifest.finished = new Date().toISOString();
   writeJson(MANIFEST, manifest);
-  const failedSessions = sessions.filter((session) => session.outcome !== 'completed').length;
+  const failedSessions = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   for (const failure of manifest.pinFailures) console.error(`pin failed: ${failure}`);
   if (failedSessions) console.error(`${failedSessions} of ${sessions.length} session(s) did not complete`);
   return manifest.pinFailures.length === 0 && failedSessions === 0;
@@ -867,6 +892,7 @@ function report(manifest) {
       runAgain: own.flatMap((session) => session.earlier ?? []).reduce((counts, attempt) => ({ ...counts, [attempt.outcome]: (counts[attempt.outcome] ?? 0) + 1 }), {}),
       findings: own.reduce((sum, session) => sum + session.findings.length, 0),
       passesMarkedNothingFound: own.filter((session) => session.coverage !== null && session.coverage.marked).length,
+      passesCannotJudge: own.filter((session) => session.outcome === 'cannot-judge').length,
       guidelinesCited: guidelines,
       // A refusal with no code (a dry run's harness error) is said so.
       refusals: own.flatMap((session) => session.refusals.map((refusal) => refusal.code ?? 'no code')),
@@ -882,7 +908,7 @@ function report(manifest) {
     missingPasses += planned.passes.filter((pass) => !record.passes.some((entry) => entry.pass === pass.id)).length;
   }
   if (missingPasses) failures.push(`${missingPasses} planned pass(es) of recorded units have no result`);
-  const notCompleted = sessions.filter((session) => session.outcome !== 'completed').length;
+  const notCompleted = sessions.filter((session) => !RESULT_OUTCOMES.includes(session.outcome)).length;
   const result = {
     comparable: failures.length === 0,
     sessionsNotCompleted: notCompleted,
@@ -919,6 +945,7 @@ function report(manifest) {
     `| Notional cost in all, USD | ${sides.baseline.perPass.costUsdTotal} | ${sides.candidate.perPass.costUsdTotal} |`,
     `| Findings | ${sides.baseline.findings} | ${sides.candidate.findings} |`,
     `| Passes marked nothing found | ${sides.baseline.passesMarkedNothingFound} | ${sides.candidate.passesMarkedNothingFound} |`,
+    `| Passes left open, a guideline not judged (cannot-judge) | ${sides.baseline.passesCannotJudge} | ${sides.candidate.passesCannotJudge} |`,
     `| Guidelines cited | ${JSON.stringify(sides.baseline.guidelinesCited)} | ${JSON.stringify(sides.candidate.guidelinesCited)} |`,
     '',
     ...scored.lines,
@@ -930,7 +957,7 @@ function report(manifest) {
       .sort((a, b) => `${a.case}/${a.node}/${a.pass}/${a.side}/${a.run}`.localeCompare(`${b.case}/${b.node}/${b.pass}/${b.side}/${b.run}`))
       .map(
         (session) =>
-          `| ${session.case} | ${session.node} | ${session.side} | ${session.run} | ${session.pass === null ? 'one' : session.pass} | ${session.outcome} | ${session.seconds} | ${session.turns ?? '-'} | ${session.costUsd === null ? '-' : round(session.costUsd, 4)} | ${session.findings.map((finding) => finding.guidelines.join('+')).join(', ') || (session.coverage !== null && session.coverage.marked ? 'nothing found' : '-')} |`,
+          `| ${session.case} | ${session.node} | ${session.side} | ${session.run} | ${session.pass === null ? 'one' : session.pass} | ${session.outcome} | ${session.seconds} | ${session.turns ?? '-'} | ${session.costUsd === null ? '-' : round(session.costUsd, 4)} | ${session.findings.map((finding) => finding.guidelines.join('+')).join(', ') || (session.coverage !== null && session.coverage.marked ? 'nothing found' : session.outcome === 'cannot-judge' ? `cannot judge ${(session.cannotJudge ?? []).join(', ')}` : '-')} |`,
       ),
     '',
   ];

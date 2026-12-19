@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
-use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
+use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
@@ -56,6 +56,8 @@ pub struct Packet {
     pub availability_states: Vec<AvailabilityState>,
     /// How the passes' findings are merged, verbatim.
     pub review_pass_merge: String,
+    /// What the reviewer returns, as SCCG's `review_result` says (G5).
+    pub review_result: PacketReviewResult,
     pub passes: Vec<PacketPass>,
     /// Each guideline of the profile, whole, in the profile's order.
     pub guidelines: Vec<Guideline>,
@@ -109,6 +111,17 @@ pub struct AcpOf {
     /// `text`.
     pub from: Value,
     pub to: Value,
+}
+
+/// SCCG's `review_result` as a packet sends it (G5 of the SCCG 0.12 plan):
+/// its instruction, verbatim, followed by the assessment codes with their
+/// meanings, as SCCG's tool integration says every review request carries
+/// them, split into passes or not. The pass and review states are the
+/// tool's, not the reviewer's, and are not sent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PacketReviewResult {
+    pub instruction: String,
+    pub assessment_codes: Vec<Code>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -255,6 +268,10 @@ pub fn packet(
         when_partial: catalogue.when_partial.clone(),
         availability_states: catalogue.availability_states.clone(),
         review_pass_merge: catalogue.review_pass_merge.clone(),
+        review_result: PacketReviewResult {
+            instruction: catalogue.review_result.instruction.clone(),
+            assessment_codes: catalogue.review_result.assessment_codes.clone(),
+        },
         passes: passes(profile, catalogue.review_pass_instruction.as_deref()),
         guidelines: profile
             .guideline_ids

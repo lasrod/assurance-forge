@@ -315,12 +315,17 @@ export const safeName = (text) => String(text ?? 'one').replace(/[^A-Za-z0-9._-]
 export const folderName = (text) => `${safeName(text).slice(0, 40)}-${createHash('sha256').update(String(text ?? '')).digest('hex').slice(0, 8)}`;
 
 // How a pass session ended: completed when the review saved holds a finding
-// or a nothing-found mark of that node in that pass. `check-failed` is the
+// or a nothing-found mark of that node in that pass. cannot-judge when it
+// holds neither and the reviewer's answer says a guideline of the pass
+// could not be judged on the data supplied (`cannotJudge`, from
+// cannotJudgeStated in ../lib/assessments.mjs): SCCG 0.12's cannot_judge, which Assurance Forge does
+// not yet record, so its pass reviewer leaves such a pass unmarked (#1397,
+// L6a). Without that word the pass is incomplete: the reviewer slipped. `check-failed` is the
 // harness's own failure after the session (its client, or the report
 // reader): not the reviewer's, so it is tried again.
 // A session stopped before its init event (`initSeen` false) never began
 // reviewing: it is not-started, and tried again.
-export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, initSeen = true, checkFailed = false, saved, covered }) {
+export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, initSeen = true, checkFailed = false, saved, covered, cannotJudge = false }) {
   if (spawnError) return 'not-started';
   if (timedOut) return dryRun || initSeen ? 'timed-out' : 'not-started';
   if (!dryRun) {
@@ -331,8 +336,12 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   }
   if (checkFailed) return 'check-failed';
   if (!saved) return 'not-saved';
-  return covered ? 'completed' : 'incomplete';
+  if (covered) return 'completed';
+  return cannotJudge ? 'cannot-judge' : 'incomplete';
 }
+
+// cannotJudgeStated, shared with the nightly's agent check.
+export { cannotJudgeStated, stoppingPackages } from '../lib/assessments.mjs';
 
 // The outcomes of a session that gave no result to compare: it did not
 // start, claude ended in an error of its own (the plan's limit, the
@@ -344,6 +353,14 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
 // as "nothing found". Any other outcome is a result of the review, and
 // kept.
 export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed', 'incomplete'];
+
+// The outcomes that are a review's result the score reads: completed, and
+// cannot-judge, a pass the reviewer left unmarked because a guideline of it
+// could not be judged on the data supplied, and said which (#1397, L6a).
+// A cannot-judge pass is not closed (M5) and is listed in the report; it is
+// not run again, and does not block the verdict as a failed session does.
+// Every other outcome is a session that did not complete.
+export const RESULT_OUTCOMES = ['completed', 'cannot-judge'];
 
 // review_packet's refusals for a node that has no review here, as af-mcp
 // gives them on the samples: AF-REVIEW-021, no SCCG profile (a neutral
