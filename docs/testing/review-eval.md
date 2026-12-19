@@ -99,9 +99,10 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     again the same way. A pass still incomplete then fails the run and the
     report with its outcome, as any pass that did not complete does; it is
     never read as having found nothing (#1428).
-  - A pass left that way whose reviewer's final answer names a guideline
-    of the pass on a line saying `cannot_judge` (`cannot-judge`) is a
-    result, not a slip. Under SCCG 0.12 the pass reviewer leaves a pass
+  - A pass left that way whose reviewer's final answer gives a guideline
+    of the pass as its id followed by the code (`CL.5: cannot_judge`, or
+    in a table row; the code anywhere else is not read) is recorded
+    `cannot-judge`: a result, not a slip. Under SCCG 0.12 the pass reviewer leaves a pass
     unmarked when a guideline could not be judged on the data supplied,
     since Assurance Forge does not yet record that assessment (#1397,
     L6a). It is kept, never run again, and does not block the verdict. It

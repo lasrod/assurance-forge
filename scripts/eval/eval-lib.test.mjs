@@ -262,8 +262,9 @@ test('a pass left unmarked as cannot_judge is a result, kept and never run again
     'Nothing found; the pass was not marked.',
   ].join('\n');
   assert.deepEqual(cannotJudgeStated(report, ['EV.1', 'EV.10', 'SU.2', 'SU.7']), ['EV.10', 'SU.2']);
-  // CL.1 is not read in CL.10, nor a guideline on a line without the word.
+  // CL.1 is not read in CL.10, nor a guideline whose own code is another.
   assert.deepEqual(cannotJudgeStated('CL.10: cannot_judge\nCL.1: no_finding', ['CL.1', 'CL.10']), ['CL.10']);
+  assert.deepEqual(cannotJudgeStated('- CL.1, CL.2: no_finding (none cannot_judge)', ['CL.1', 'CL.2']), []);
   assert.deepEqual(cannotJudgeStated('Nothing found.', ['CL.1']), []);
   assert.deepEqual(cannotJudgeStated(null, ['CL.1']), []);
   assert.ok(RESULT_OUTCOMES.includes('cannot-judge') && !RETRIED_OUTCOMES.includes('cannot-judge'));

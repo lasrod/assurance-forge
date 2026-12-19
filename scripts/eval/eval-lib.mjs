@@ -318,7 +318,7 @@ export const folderName = (text) => `${safeName(text).slice(0, 40)}-${createHash
 // or a nothing-found mark of that node in that pass. cannot-judge when it
 // holds neither and the reviewer's answer says a guideline of the pass
 // could not be judged on the data supplied (`cannotJudge`, from
-// cannotJudgeStated): SCCG 0.12's cannot_judge, which Assurance Forge does
+// cannotJudgeStated in ../lib/assessments.mjs): SCCG 0.12's cannot_judge, which Assurance Forge does
 // not yet record, so its pass reviewer leaves such a pass unmarked (#1397,
 // L6a). Without that word the pass is incomplete: the reviewer slipped. `check-failed` is the
 // harness's own failure after the session (its client, or the report
@@ -340,17 +340,8 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   return cannotJudge ? 'cannot-judge' : 'incomplete';
 }
 
-// The guidelines of a pass that the reviewer's final answer says it could
-// not judge: each named on a line that says cannot_judge (or "cannot
-// judge"), as the pass reviewer's report gives each guideline with its
-// assessment code (#1397, L6a). A guideline id is matched whole, so CL.1
-// is not read in CL.10. None for an answer that is not text.
-export function cannotJudgeStated(text, guidelines) {
-  if (typeof text !== 'string') return [];
-  const lines = text.split(/\r?\n/).filter((line) => /cannot[_ ]judge/i.test(line));
-  const named = (line, id) => new RegExp(`(^|[^A-Za-z0-9.])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![0-9A-Za-z])`).test(line);
-  return guidelines.filter((id) => lines.some((line) => named(line, id)));
-}
+// cannotJudgeStated, shared with the nightly's agent check.
+export { cannotJudgeStated } from '../lib/assessments.mjs';
 
 // The outcomes of a session that gave no result to compare: it did not
 // start, claude ended in an error of its own (the plan's limit, the

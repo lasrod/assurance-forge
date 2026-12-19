@@ -15,7 +15,9 @@
 //
 // Passed when: claude exits 0 within the time and its turns; the review
 // report beside the scratch case exists and reads; each pass of the node's
-// packet has a finding or a nothing-found mark; the case file is unchanged;
+// packet has a finding or a nothing-found mark, or the agent's answer names
+// a guideline of the pass with cannot_judge (SCCG 0.12: Assurance Forge
+// does not yet record that assessment, #1397); the case file is unchanged;
 // and no refusal came back but those tolerated (AF-MCP-006 by default) and
 // the review's own (AF-REVIEW-*), which tell the agent what to correct: those
 // are listed, not failed.
@@ -27,6 +29,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { passesLeftOpen } from '../lib/assessments.mjs';
 import { billingFailure, planOnlyEnv, mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -89,7 +92,7 @@ writeFileSync(
 
 const prompt = `Use only the assurance-forge MCP tools. One safety case file is in the folder this server was allowed.
 1. Call cases, then open_case with the case it lists.
-2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark.
+2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark, unless a guideline of it cannot be judged on the data supplied: then leave that pass unmarked and, in your summary, give each such guideline as its id followed by cannot_judge (for example "CL.5: cannot_judge"), with the package that stopped it and its state.
 3. Call save_review.
 4. End with a short summary: what you filed in each pass, and each refusal you met.`;
 writeFileSync(join(out, 'prompt.txt'), `${prompt}\n`);
@@ -157,7 +160,7 @@ try {
   const opened = await client.tool('open_case', { path: caseName });
   reportName = opened.review ?? null;
   const packet = await client.tool('review_packet', { node });
-  passes = (packet.packet?.passes ?? []).map((pass) => pass.id ?? null);
+  passes = (packet.packet?.passes ?? []).map((pass) => ({ id: pass.id ?? null, guidelines: pass.guideline_ids ?? [] }));
 } catch (error) {
   failures.push(`the check's own client: ${error.message}`);
 } finally {
@@ -176,14 +179,17 @@ else {
 
 const findings = (report?.findings ?? []).filter((finding) => finding.node === node);
 const marks = (report?.marks ?? []).filter((mark) => mark.node === node);
-const perPass = passes.map((pass) => ({
+const perPass = passes.map(({ id: pass, guidelines }) => ({
   pass,
+  guidelines,
   findings: findings.filter((finding) => (finding.pass ?? null) === pass).length,
   marked: marks.some((mark) => (mark.pass ?? null) === pass),
 }));
 if (report && passes.length === 0) failures.push(`the packet of ${node} has no passes`);
-for (const entry of perPass) {
-  if (report && entry.findings === 0 && !entry.marked) failures.push(`pass ${entry.pass ?? '(the one pass)'} has neither a finding nor a nothing-found mark`);
+// A pass left unmarked because a guideline could not be judged, which the
+// agent's answer says, is the review's result (#1397, L6a).
+for (const entry of report ? passesLeftOpen(perPass, final?.result) : []) {
+  failures.push(`pass ${entry.pass ?? '(the one pass)'} has neither a finding nor a nothing-found mark, and the answer names no guideline of it as cannot_judge`);
 }
 
 if (!readFileSync(scratchCase).equals(original)) failures.push('the case file was changed');

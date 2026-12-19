@@ -101,7 +101,8 @@ look for them: judge the node as its review packet gives it.
 ## Your report
 
 Say the node, the pass, each guideline of the pass with its assessment
-code (for `cannot_judge`, the package that stopped it and its state), and
+code, one to a line as its id, a colon and the code (for `cannot_judge`,
+then the package that stopped it and its state), and
 each finding filed (its id, the guideline it
 cites and the problem in one line, and whether you amended or withdrew it), each prior finding cited (its id, as
 still applying), each said no longer to apply (its id and the reason), or

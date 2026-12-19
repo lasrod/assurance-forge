@@ -2585,23 +2585,6 @@ macro_rules! writing_findings {
 id; do not restate its text. "
     };
 }
-/// How a reviewer records SCCG 0.12's assessments in Assurance Forge (G5 of
-/// the SCCG 0.12 plan, L6a): one assessment per guideline, with the codes
-/// the packet's `review_result` sends, and one guideline per finding (D1).
-/// Assurance Forge records a finding per guideline, and the other codes
-/// only for a whole pass, by its mark (PK7), until per-guideline
-/// assessments are built (L6c, D3); the words say what is true until then.
-macro_rules! recording_assessments {
-    () => {
-        "Assess each guideline of the pass once, with an assessment code of the packet's review_result, as its \
-instruction says. A finding cites one guideline (where a problem fits two, the one their distinguish_from notes assign it \
-to), and two problems under one guideline are two findings: file_finding each, with that guideline alone in guidelines, or cite_finding \
-an open prior finding that states it. Assurance Forge records no_finding and not_applicable only for a whole pass: \
-when every guideline of the pass is one of them, call mark_nothing_found for the pass. A guideline that cannot be \
-judged on the data supplied (cannot_judge) leaves the pass unmarked, as nothing found would read as clean: say \
-which guideline, and the package that stopped it with its state, in your answer. "
-    };
-}
 macro_rules! writing_kept {
     () => {
         "Brevity never drops scope, assumptions, qualifications or evidence references. Name missing support."
@@ -2845,9 +2828,8 @@ their active review request and the node selected. Give request only when the us
 (R1, R2, ...); if it is refused as not the active one, ask the user which to review. When there is \
 no request and they did not mean the selection, ask them to choose Ask an agent to review in \
 Assurance Forge. Then, for each node of the request (or the selected node) that has a profile, call \
-review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. ",
-    recording_assessments!(),
-    "When the request's kind is challenge, challenge its nodes instead, as the challenge_request and \
+review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
+When the request's kind is challenge, challenge its nodes instead, as the challenge_request and \
 challenge_node prompts say: each doubt a finding with its kind (doubt), each node with none \
 marked with mark_nothing_found and challenge; propose no counter goal or counter evidence. \
 To judge evidence, read the file a Solution or Context cites with cited_file rather than guess what it says; \
@@ -2864,7 +2846,9 @@ Propose from the state of your last answer, even when the user has accepted or e
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
 When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
 In the desktop application you may instead save with save, which writes only what the user accepted, once they allow it. \
-When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. ",
+When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. \
+Each finding cites one guideline; a pass with a guideline that cannot be judged on the data supplied (cannot_judge) \
+is left unmarked, as mark_nothing_found says, and you say which. ",
     writing_answers!(),
     writing_nodes!(),
     writing_findings!(),

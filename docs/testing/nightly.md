@@ -152,7 +152,10 @@ what the agent says:
   and its result is not an error;
 - the review report beside the scratch case exists and reads;
 - each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
-  finding or a nothing-found mark in it;
+  finding or a nothing-found mark in it, or the agent's answer gives a
+  guideline of it as its id followed by `cannot_judge`: under SCCG 0.12 a
+  pass with a guideline that cannot be judged on the data supplied is left
+  unmarked, as Assurance Forge does not yet record that assessment (#1397);
 - the case file is unchanged;
 - no refusal came back but `AF-MCP-006` (a state read again) and the
   review's own (`AF-REVIEW-*`), which tell the agent what to correct: those

@@ -769,15 +769,25 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         |name: &str| af_agent::prompt(name, &node).unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let instructions = af_agent::INSTRUCTIONS;
     for said in [
-        "with an assessment code of the packet's review_result",
-        "A finding cites one guideline",
-        "two problems under one guideline are two findings",
-        "with that guideline alone in guidelines",
-        "when every guideline of the pass is one of them, call mark_nothing_found",
-        "(cannot_judge) leaves the pass unmarked",
-        "the package that stopped it with its state",
+        "Each finding cites one guideline",
+        "(cannot_judge) is left unmarked, as mark_nothing_found says",
     ] {
         assert!(instructions.contains(said), "the instructions: {said}");
+    }
+    // Claude Code shows a server's first 4,096 characters of instructions:
+    // what stops a review, pairs, saves and files stays within them, and
+    // the review_result rules, which the tools also give, come after.
+    let shown: String = instructions.chars().take(4096).collect();
+    for said in [
+        "you may instead save with save",
+        "call pair with it",
+        "On AF-MCP-024 the user stopped the review: stop, file nothing more",
+        "Nothing you file changes the case",
+    ] {
+        assert!(
+            shown.contains(said),
+            "beyond the 4,096 characters shown: {said}"
+        );
     }
     let review_node = prompt("review_node");
     for said in [
