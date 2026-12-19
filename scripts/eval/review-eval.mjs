@@ -56,7 +56,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
+import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
+import { caseParents, CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -65,6 +66,7 @@ import {
   folderName,
   dryFiles,
   keyedPlan,
+  stageTwoNodes,
   keysChanged,
   reuseProblems,
   reusedUnits,
@@ -1038,16 +1040,16 @@ async function stageTwo(manifest) {
       throw new Refusal(`stage 1 may not be scored, so stage 2 cannot be decided: ${error.reasons.join('; ')}`);
     }
     const st = score.stages;
+    // Each case's picks: a defect on every planned node that can credit
+    // it (stageTwoNodes), a clean node itself.
     const nodes = [];
-    for (const id of st.picks) {
-      const [path, rest] = id.includes('#') ? id.split('#') : id.split('@');
+    for (const entry of manifest.cases) {
+      const path = entry.path;
+      const picks = st.picks.filter((id) => id.startsWith(`${path}#`) || id.startsWith(`${path}@`));
+      if (!picks.length) continue;
       const plan = manifest.plan.find((one) => one.case === path && one.side !== REUSED) ?? manifest.plan.find((one) => one.case === path);
-      const key = pinnedKeys(manifest).get(path);
-      // A defect's nodes are each node of its countOn planned; a clean
-      // node is itself.
-      const sacmIds = id.includes('#') ? key.defects.find((defect) => defect.id === rest).countOn : null;
-      const identifiers = sacmIds ? plan.nodes.filter((node) => sacmIds.includes(node.sacmId)).map((node) => node.identifier) : [rest];
-      for (const identifier of identifiers) if (!nodes.some((one) => one.case === path && one.identifier === identifier)) nodes.push({ case: path, identifier });
+      const { parents } = caseParents(readFileSync(frozenSource(entry), 'utf8'));
+      for (const identifier of stageTwoNodes({ picks, key: pinnedKeys(manifest).get(path), plan, above: (ids) => aboveOf(ids, parents) })) nodes.push({ case: path, identifier });
     }
     manifest.stage2 = { decided: new Date().toISOString(), needed: st.picks.length > 0, stageOneVerdict: st.stageOneVerdict, stageOne: st.stageOne, picks: st.picks, nodes, unitsPinned: false };
     writeJson(MANIFEST, manifest);
@@ -1256,7 +1258,7 @@ function createManifest(asked) {
     const problems = reuseProblems({ reused: earlier, asked, cases, sccgBaseline: (version) => sccgMatches(version, asked.expectedSccg.baseline) });
     if (problems.length) throw new Refusal(`the baseline of ${asked.reuseBaseline} may not be reused: ${problems.join('; ')}`);
     seed = earlier.pins.seed;
-    baselineFrom = { out: asked.reuseBaseline, manifestSha256, date: earlier.date, claudeCodeVersion: earlier.claudeCodeVersion, billing: earlier.billing, sides: earlier.sides.baseline, keysChanged: keysChanged(earlier, keyEntries), records: [] };
+    baselineFrom = { out: asked.reuseBaseline, manifestSha256, date: earlier.date, claudeCodeVersion: earlier.baselineFrom?.claudeCodeVersion ?? earlier.claudeCodeVersion, billing: earlier.baselineFrom?.billing ?? earlier.billing, sides: earlier.sides.baseline, keysChanged: keysChanged(earlier, keyEntries), records: [] };
   }
   const manifest = {
     format: MANIFEST_FORMAT,

@@ -242,8 +242,12 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
     else codeVersions.add(session.claudeCodeVersion);
   }
   if (reused) {
+    // The version itself, as `claude --version` and a session's init event
+    // both give it first ("2.1.322 (Claude Code)", "2.1.322"): never a
+    // prefix, which would take 2.1.32 for 2.1.322.
+    const version = (value) => String(value ?? '').trim().split(/\s+/)[0];
     const pinned = String(reused.claudeCodeVersion ?? '');
-    for (const seen of reusedVersions) if (!seen || !pinned.startsWith(seen)) failures.push(`a reused ${reused.side} session ran on Claude Code ${seen}, and the run it is reused from pins ${pinned || 'none'}`);
+    for (const seen of reusedVersions) if (!seen || version(seen) !== version(pinned)) failures.push(`a reused ${reused.side} session ran on Claude Code ${seen}, and the run it is reused from pins ${pinned || 'none'}`);
   }
   for (const seen of models) {
     if (seen !== model) failures.push(`a session ran on model ${JSON.stringify(seen)}, not ${JSON.stringify(model)}`);
@@ -787,6 +791,29 @@ export function failedPasses(plannedPasses, recorded) {
 // finding anywhere else counts for no deciding measure.
 export function keyedNodes(key) {
   return new Set([...(key.clean ?? []), ...(key.defects ?? []).flatMap((defect) => defect.countOn ?? [])]);
+}
+
+// The nodes stage 2 runs again for its picks on one case: a clean node
+// itself; a defect, each planned node that can credit it, its countOn and
+// the nodes above them (`above(countOn)`, the case's tree) other than a
+// clean node, since M1 counts a finding above a defect. Given only its
+// countOn, a defect found above it in stage 1 could not be found there in
+// stage 2, which would pull its rate down on the side that ran stage 2.
+// Ids are the plan's identifiers, each once, in the order met.
+export function stageTwoNodes({ picks, key, plan, above }) {
+  const clean = new Set(key.clean ?? []);
+  const nodes = [];
+  for (const id of picks) {
+    let identifiers;
+    if (id.includes('#')) {
+      const defect = (key.defects ?? []).find((one) => one.id === id.slice(id.indexOf('#') + 1));
+      if (!defect) throw new Error(`stage 2 picks ${id}, which the key has no defect of`);
+      const credit = new Set([...defect.countOn, ...above(defect.countOn).filter((node) => !clean.has(node))]);
+      identifiers = plan.nodes.filter((node) => credit.has(node.sacmId)).map((node) => node.identifier);
+    } else identifiers = [id.slice(id.indexOf('@') + 1)];
+    for (const identifier of identifiers) if (!nodes.includes(identifier)) nodes.push(identifier);
+  }
+  return nodes;
 }
 
 // A case's plan cut to its keyed nodes, failing closed: each keyed node

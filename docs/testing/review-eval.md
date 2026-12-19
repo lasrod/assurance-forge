@@ -663,7 +663,13 @@ in the manifest:
   node whose count of refuted findings differs between runs (M3). An item whose
   runs all agree on both sides adds nothing to the bootstrap's spread, and
   a few more runs would most likely agree again. A defect's runs are
-  given to every node of its `countOn`.
+  given to every planned node that can credit it: each node of its
+  `countOn` and each above them, since M1 counts a finding above a
+  defect, other than a clean node (a finding there is never about a
+  defect). Without the nodes above, a defect found above in stage 1 could
+  not be found there in stage 2, and only the candidate's rate would be
+  pulled down. Another defect whose nodes all get stage 2's runs this way
+  is decided on them too.
 - **A measure decided at stage 2 is decided on all its runs at a 95 %
   interval**, not 90 %. Looking twice gives a second chance to call a false
   "as good" (or "better"): at 5 % one-sided per look, the error could
@@ -773,14 +779,14 @@ keyed nodes of 31):
   `--keyed-only --runs 2`) built, ran 132 scripted sessions, was judged
   with `--batched --dry-run` (93 sessions, 10 splits to the third judge)
   and reported.
-- A second (`C:/tmp/l9-lean-dry-b`, against main at d2d22a9d, `--deciding
-  --reuse-baseline C:/tmp/l9-lean-dry-a`) built only the candidate, took
-  the baseline's 30 units, ran stage 1 (45 units, 99 sessions), was judged
-  one finding at a time (167 sessions, 11 splits) and reported stage 2 still
-  to run. `stage2` picked 13 items (6 defects and 7 clean nodes, 26 units,
-  56 sessions), the judges ruled on the 25 new findings, and the report
-  gave M1, M3 and M4 at 95 % on all runs (inconclusive, on scripted
-  findings).
+- A second (`C:/tmp/l9-lean-dry-b`, against main at 8acb9846, after
+  L6b's one guideline, `--deciding --reuse-baseline C:/tmp/l9-lean-dry-a`)
+  built only the candidate, took the baseline's 30 units, ran stage 1 (45
+  units, 99 sessions), was judged one finding at a time (167 sessions, 11
+  splits) and reported stage 2 still to run. `stage2` picked 14 items (6
+  defects and 8 clean nodes, 28 units, 58 sessions), the judges ruled on
+  the 26 new findings, and the report gave M1, M3 (by its ratio) and M4 at
+  95 % on all runs (inconclusive, on scripted findings).
 - Every pin held, and each stage exited 0.
 
 ### The estimate

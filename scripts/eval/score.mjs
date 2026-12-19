@@ -878,7 +878,7 @@ export function verdictMarkdown(score) {
       ...DECIDING.map((name) => {
         const one = score.aa[name];
         const scale = name === 'M3' ? (value) => times(value) : (value) => points(value);
-        return `| ${name} | ${one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}` : '-'} | ${one.width === null ? '-' : plain(one.width, name === 'M3' ? 2 : 1)} | ${name === 'M3' ? `x${plain(1 - one.margin)} to x${plain(1 + one.margin)}` : `±${points(one.margin)}`} | ${one.marginWiderThanNoise ? 'yes' : 'no'} |`;
+        return `| ${name} | ${one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}` : '-'} | ${one.width === null ? '-' : name === 'M3' ? plain(one.width) : points(one.width)} | ${name === 'M3' ? `x${plain(1 - one.margin)} to x${plain(1 + one.margin)}` : `±${points(one.margin)}`} | ${one.marginWiderThanNoise ? 'yes' : 'no'} |`;
       }),
       '',
     );

@@ -408,7 +408,11 @@ test('A/A: the baseline against itself reports whether each margin is wider than
   const pattern = [[1, 0, 1, 0, 1], [0, 1, 0, 1, 1]];
   const loud = scoreEval(evalOf({ planted: 3, same: true, finds: (side, at, run) => pattern[side === 'baseline' ? 0 : 1][(run + at) % 5] === 1 }));
   assert.equal(loud.aa.M1.marginWiderThanNoise, false);
-  assert.match(verdictMarkdown(loud).join('\n'), /noise between runs is as wide as the margin of M1/);
+  const text = verdictMarkdown(loud).join('\n');
+  assert.match(text, /noise between runs is as wide as the margin of M1/);
+  // The width in points, as the interval and margin beside it.
+  const row = text.split('\n').find((line) => line.startsWith('| M1 |'));
+  assert.equal(row.split('|')[3].trim(), (loud.aa.M1.width * 100).toFixed(1));
 });
 
 // ===== refusals =====

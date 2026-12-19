@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mcpClient } from '../lib/claude-session.mjs';
 import {
+  stageTwoNodes,
   allTreeRows,
   keyedNodes,
   keyedPlan,
@@ -850,4 +851,22 @@ test("a reused side's sessions are pinned to its own run's Claude Code, and may 
   assert.deepEqual(pinFailures({ ...args, reused: { side: 'baseline', claudeCodeVersion: '2.1.322 (Claude Code)' } }), []);
   assert.match(pinFailures({ ...args, reused: { side: 'baseline', claudeCodeVersion: '2.1.321 (Claude Code)' } }).join(), /reused baseline session ran on Claude Code 2\.1\.322/);
   assert.match(pinFailures({ ...args, sessions: [...sessions, session('candidate', '2.1.331')], reused: { side: 'baseline', claudeCodeVersion: '2.1.322' } }).join(), /several Claude Code versions/, "this run's side is still one version");
+  // The version itself, never a prefix of it.
+  assert.match(pinFailures({ ...args, sessions: [session('baseline', '2.1.32'), session('candidate', '2.1.330')], reused: { side: 'baseline', claudeCodeVersion: '2.1.322 (Claude Code)' } }).join(), /reused baseline session ran on Claude Code 2\.1\.32,/);
+});
+
+test('stage 2 runs a picked defect on every planned node that can credit it, never a clean one, and a clean node itself', () => {
+  const key = { clean: ['K1', 'G1'], defects: [{ id: 'D1', countOn: ['Sn1'] }, { id: 'D2', countOn: ['Sn2', 'G3'] }] };
+  const plan = { nodes: ['G1', 'G2', 'G3', 'Sn1', 'Sn2', 'K1'].map((id) => ({ sacmId: id, identifier: `I-${id}` })) };
+  // G1 over G2 over Sn1; G3 over Sn2; G9 is not planned.
+  const parents = { Sn1: ['G2'], G2: ['G1'], Sn2: ['G3'], G3: ['G9'] };
+  const above = (ids) => {
+    const out = new Set();
+    const walk = (id) => (parents[id] ?? []).forEach((parent) => { if (!out.has(parent)) { out.add(parent); walk(parent); } });
+    ids.forEach(walk);
+    return [...out];
+  };
+  assert.deepEqual(stageTwoNodes({ picks: ['c#D1'], key, plan, above }), ['I-G2', 'I-Sn1'], 'G2 above it, G1 clean');
+  assert.deepEqual(stageTwoNodes({ picks: ['c#D2', 'c@I-K1', 'c#D1'], key, plan, above }), ['I-G3', 'I-Sn2', 'I-K1', 'I-G2', 'I-Sn1']);
+  assert.throws(() => stageTwoNodes({ picks: ['c#D7'], key, plan, above }), /no defect of/);
 });
