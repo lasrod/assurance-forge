@@ -474,3 +474,109 @@ test('every seeded case reads as a tree, with each node its key names in it', as
     assert.equal([...parents.values()].filter((above) => above.size === 0).length, 1, key.case);
   }
 });
+
+// ===== the deciding run: keyed nodes, two stages, a reused baseline =====
+
+test('runs per item: a defect has the runs every node it counts on has, and a run some of its nodes lack is not its run', () => {
+  // D1 counts on Sn1 and G2; stage 2 gave G2 runs 4 and 5 for another item.
+  const one = evalOf({ planted: 2, clean: 1, runs: 3, finds: () => true, defects: [{ ...defectOn(1), countOn: ['Sn1', 'G2'], sinceBy: [...defectOn(1).sinceBy, { node: 'G2', guideline: 'CL.1', since: '0.11' }] }, defectOn(2)] });
+  const extra = [];
+  for (const side of ['baseline', 'candidate']) for (const run of [4, 5]) for (const node of ['G2', 'Sn2']) {
+    const unit = { dir: `runs/x/${node}/${side}/run${run}`, side, case: CASE, node, run };
+    extra.push(unit);
+    const like = one.records.find((entry) => entry.unit.node === node && entry.unit.side === side && entry.unit.run === 1).record;
+    one.records.push({ unit, record: { ...like, run, passes: like.passes.map((pass) => ({ ...pass, findings: pass.findings.map((f) => ({ ...f, id: `${f.id}-r${run}` })) })) } });
+  }
+  one.manifest.units.push(...extra);
+  one.judging = judgingOf(one);
+  const score = scoreEval(one);
+  const d1 = score.defects.find((defect) => defect.id === 'D1');
+  const d2 = score.defects.find((defect) => defect.id === 'D2');
+  assert.deepEqual([d1.n.baseline, d1.n.candidate], [3, 3], 'Sn1 has no run 4 or 5');
+  assert.deepEqual([d2.n.baseline, d2.n.candidate], [5, 5]);
+  assert.deepEqual(d2.runs.candidate.map((run) => run.run), [1, 2, 3, 4, 5]);
+});
+
+// A staged eval: `runs` stage-1 runs, then with `stage2` the units of the
+// picked items' nodes for runs runs+1 to runs+2.
+function stagedEval({ runs = 3, finds, falseOn = () => 0, planted = 6, clean = 3, stage2 = null, reused = false }) {
+  const all = evalOf({ planted, clean, runs: runs + 2, finds, falseOn });
+  all.manifest.pins.runs = runs;
+  all.manifest.pins.stage2Runs = 2;
+  if (reused) all.manifest.baselineFrom = { out: 'C:/tmp/earlier', manifestSha256: 'm'.repeat(64), claudeCodeVersion: '2.1.300', records: [] };
+  const keepUnit = (unit) => {
+    if (reused && unit.side === 'baseline') return unit.run <= 2;
+    if (unit.run <= runs) return true;
+    return stage2 !== null && stage2.nodes.includes(unit.node);
+  };
+  all.manifest.units = all.manifest.units.filter(keepUnit);
+  all.records = all.records.filter(({ unit }) => keepUnit(unit));
+  if (stage2) all.manifest.stage2 = { needed: stage2.picks.length > 0, picks: stage2.picks, nodes: stage2.nodes };
+  all.judging = judgingOf(all);
+  return all;
+}
+
+test('stage 2 picks only the items of an undecided measure whose runs do not all agree, and the verdict waits for it', () => {
+  // D1 and D2 are found in some runs only on the candidate; the others
+  // always, on both sides. The clean nodes draw no finding.
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  const first = scoreEval(stagedEval({ finds }));
+  assert.equal(first.stages.stageOneVerdict, 'inconclusive');
+  assert.equal(first.stages.stageOne.M3.verdict, 'as good', 'no finding on a clean node: M3 is decided');
+  assert.deepEqual(first.stages.picks, [`${CASE}#D1`, `${CASE}#D2`], 'D3 to D6 agree in every run, and no clean node is picked for a decided M3');
+  assert.equal(first.stages.stageTwo, 'needed');
+  assert.equal(first.verdict, 'inconclusive', 'never a pass while stage 2 is to run');
+  assert.match(verdictMarkdown(first).join('\n'), /Stage 2 is still to run\*\* on 2 item\(s\)/);
+});
+
+test('no stage 2 when stage 1 decides: as good, or worse', () => {
+  const same = scoreEval(stagedEval({ finds: () => true }));
+  assert.deepEqual([same.stages.stageOneVerdict, same.stages.picks, same.stages.stageTwo, same.verdict], ['as good or better', [], 'not needed', 'as good or better']);
+  const lost = scoreEval(stagedEval({ finds: (side) => side === 'baseline' }));
+  assert.deepEqual([lost.stages.stageOneVerdict, lost.stages.picks, lost.verdict], ['worse', [], 'worse']);
+});
+
+test('after stage 2, a measure stage 1 decided keeps its verdict, and an undecided one is decided on all runs at 95 %', () => {
+  // Stage 1: D1 and D2 missed on the candidate in runs 1 and 3; in stage 2
+  // (runs 4 and 5) found on both sides.
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && (run === 1 || run === 3));
+  const picks = [`${CASE}#D1`, `${CASE}#D2`];
+  const score = scoreEval(stagedEval({ finds, stage2: { picks, nodes: ['Sn1', 'Sn2'] } }));
+  assert.equal(score.stages.stageTwo, 'ran');
+  assert.equal(score.measures.M3.stage, 1, 'M3 was decided at stage 1');
+  assert.equal(score.measures.M3.level, 0.9);
+  for (const name of ['M1', 'M4']) {
+    assert.equal(score.measures[name].stage, 2);
+    assert.equal(score.measures[name].level, 0.95, 'the stricter interval once stage 2 ran');
+  }
+  // The same runs at 90 % give a narrower interval than the verdict used.
+  const d1 = score.defects.find((defect) => defect.id === 'D1');
+  assert.deepEqual([d1.n.baseline, d1.n.candidate, d1.found.candidate], [5, 5, 3]);
+  assert.match(verdictMarkdown(score).join('\n'), /Stage 2 gave 2 more run\(s\) to 2 item\(s\)/);
+  assert.match(verdictMarkdown(score).join('\n'), /\(95 %\)/);
+});
+
+test('stage 2 run on other items than stage 1 picks refuses the score', () => {
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  assert.throws(() => scoreEval(stagedEval({ finds, stage2: { picks: [`${CASE}#D1`, `${CASE}#D3`], nodes: ['Sn1', 'Sn3'] } })), (error) => error instanceof ScoreRefusal && /stage 2 ran on other items/.test(error.message));
+  assert.throws(() => scoreEval(stagedEval({ finds, stage2: { picks: [`${CASE}#D1`, `${CASE}#D2`], nodes: ['Sn1'] } })), (error) => error instanceof ScoreRefusal && /D2 was picked for stage 2 and has no run of it on the baseline/.test(error.message));
+});
+
+test('a reused baseline: its own runs count in stage 1, it gets no stage-2 runs, and the report names both Claude Code versions', () => {
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  const first = scoreEval(stagedEval({ finds, reused: true }));
+  const d3 = first.defects.find((defect) => defect.id === 'D3');
+  assert.deepEqual([d3.n.baseline, d3.n.candidate], [2, 3]);
+  assert.deepEqual(first.stages.picks, [`${CASE}#D1`, `${CASE}#D2`]);
+  const after = scoreEval(stagedEval({ finds, reused: true, stage2: { picks: first.stages.picks, nodes: ['Sn1', 'Sn2'] } }));
+  assert.deepEqual([after.defects.find((defect) => defect.id === 'D1').n.baseline, after.defects.find((defect) => defect.id === 'D1').n.candidate], [2, 5]);
+  const text = verdictMarkdown(after).join('\n');
+  assert.match(text, /The baseline's reviews are reused\*\* from `C:\/tmp\/earlier`/);
+  assert.match(text, /different Claude Code versions: the baseline on 2\.1\.300, the candidate on 2\.1\.322/);
+});
+
+test("a dry run's judging never scores a real eval, nor a judge's a dry run", () => {
+  const real = evalOf({ planted: 2, clean: 1, runs: 2, finds: () => true });
+  real.judging.manifest.dryRun = true;
+  assert.throws(() => scoreEval(real), /the judging is a dry run's, and the eval is real/);
+});

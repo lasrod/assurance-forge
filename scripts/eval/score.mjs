@@ -43,6 +43,7 @@ import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
 import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
 import { RESULT_OUTCOMES, slips } from './eval-lib.mjs';
+import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
 export const SCORE_VERSION = 2;
@@ -312,6 +313,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
   const refused = refusals({ manifest, records, keys, cases, failures });
   if (judging !== null) {
     if (!validJudgingManifest(judging.manifest)) refused.push('the judging manifest is damaged or not of this version');
+    else if ((judging.manifest.dryRun === true) !== (manifest.pins.dryRun === true)) refused.push(judging.manifest.dryRun ? "the judging is a dry run's, and the eval is real" : 'the eval is a dry run, and its judging is real')
     else if (judging.manifest.systemSha256 !== judging.system.sha256 || judging.manifest.catalogueSha256 !== judging.system.catalogueSha256) refused.push("the judges' system prompt or catalogue is not the one the kept catalogue makes now: judge again into a new judging folder");
   }
   if (refused.length) throw new ScoreRefusal(refused);
@@ -323,7 +325,19 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
   const faults = { missing: 0, damaged: 0, examples: [] };
   const { pins } = manifest;
   const seed = pins.seed;
-  const runs = pins.runs;
+  // The runs of each node on each side, from the units the manifest plans:
+  // run 1 to `runs` on every node, and with stage 2 (stages.mjs) more on
+  // the nodes it picked; a reused baseline has the runs it was reused with.
+  const runsAt = new Map();
+  for (const unit of manifest.units) {
+    const at = `${unit.side}\n${unit.case}\n${unit.node}`;
+    if (!runsAt.has(at)) runsAt.set(at, new Set());
+    runsAt.get(at).add(unit.run);
+  }
+  const staged = (pins.stage2Runs ?? 0) > 0;
+  const reusedSide = manifest.baselineFrom ? 'baseline' : null;
+  // The runs of stage 1: run 1 to `runs`, and every run of a reused side.
+  const stageOne = (side, run) => side === reusedSide || run <= pins.runs;
   const releases = Object.fromEntries(SIDES.map((side) => [side, release(manifest.sides[side].sccgVersion)]));
   const mode = manifest.sides.baseline.sha === manifest.sides.candidate.sha ? 'aa' : 'compare';
   const problems = [];
@@ -359,6 +373,14 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
       continue;
     }
     const identifiers = new Map([...planned.baseline.values()].map((node) => [node.sacmId, node.identifier]));
+    // The runs a node has on a side, and those an item has: the runs every
+    // node it is reviewed on has, so that run k of it is run k of each.
+    const nodeRuns = (side, sacmId) => runsAt.get(`${side}\n${key.case}\n${identifiers.get(sacmId)}`) ?? new Set();
+    const itemRuns = (side, nodes) => {
+      const sets = nodes.filter((id) => planned.baseline.has(id)).map((id) => nodeRuns(side, id));
+      if (!sets.length) return [];
+      return [...sets[0]].filter((run) => sets.every((set) => set.has(run))).sort((a, b) => a - b);
+    };
     // What each side's plan reviews on each node: for M2 above a defect.
     const reviews = Object.fromEntries(SIDES.map((side) => [side, new Map(plans[side].nodes.map((node) => [node.sacmId, new Set(node.passes.flatMap((pass) => pass.guidelines))]))]));
     // The key's shape, before anything reads it: keys.test.mjs checks
@@ -394,12 +416,12 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
 
     // Each side's findings in each run of the case, every unit of the run
     // together: run k of the case is run k of each of its nodes.
-    const tally = new Map(own.map((defect) => [defect.id, Object.fromEntries(SIDES.map((side) => [side, Array.from({ length: runs }, () => ({ found: false, right: false, on: false, findings: [] }))]))]));
-    const cleanTally = new Map([...clean].filter((id) => planned.baseline.has(id)).map((id) => [id, Object.fromEntries(SIDES.map((side) => [side, Array(runs).fill(0)]))]));
+    const tally = new Map(own.map((defect) => [defect.id, Object.fromEntries(SIDES.map((side) => [side, new Map(itemRuns(side, defect.countOn).map((run) => [run, { run, found: false, right: false, on: false, findings: [] }]))]))]));
+    const cleanTally = new Map([...clean].filter((id) => planned.baseline.has(id)).map((id) => [id, Object.fromEntries(SIDES.map((side) => [side, new Map([...nodeRuns(side, id)].sort((a, b) => a - b).map((run) => [run, 0]))]))]));
     for (const { unit, record } of records) {
       if (unit.case !== key.case) continue;
-      if (!Number.isInteger(unit.run) || unit.run < 1 || unit.run > runs) {
-        problems.push(`${unit.dir} is run ${unit.run} of ${runs}`);
+      if (!Number.isInteger(unit.run) || unit.run < 1) {
+        problems.push(`${unit.dir} is run ${unit.run}`);
         continue;
       }
       for (const pass of record.passes) {
@@ -414,7 +436,10 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
           }
           const role = clean.has(finding.node) ? 'clean' : own.some((defect) => defect.node === finding.node) ? 'planted' : 'other';
           // M3 counts every finding on a clean node, whatever the judges say.
-          if (role === 'clean' && cleanTally.has(finding.node)) cleanTally.get(finding.node)[unit.side][unit.run - 1] += 1;
+          if (role === 'clean' && cleanTally.has(finding.node)) {
+            const counts = cleanTally.get(finding.node)[unit.side];
+            if (counts.has(unit.run)) counts.set(unit.run, counts.get(unit.run) + 1);
+          }
           const ruled = rulings.get(itemId(unit.dir, pass.pass, finding.id));
           if (!ruled || ruled.state === 'missing' || ruled.state === 'damaged') continue;
           const entry = {
@@ -452,7 +477,10 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
           // is: stated, but counted neither for nor against the side.
           entry.counted = credit !== null;
           if (!credit) continue;
-          const one = tally.get(defect.id)[unit.side][unit.run - 1];
+          // A run the defect does not have on every node it is reviewed on
+          // (a node stage 2 ran again for another item) is not its run.
+          const one = tally.get(defect.id)[unit.side].get(unit.run);
+          if (!one) continue;
           one.found = true;
           one.on ||= credit.on;
           one.right ||= credit.right;
@@ -465,7 +493,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
       const reviewed = defect.countOn.some((id) => planned.baseline.has(id));
       const findable = Object.fromEntries(SIDES.map((side) => [side, notAfter(defect.since, releases[side])]));
       const group = !reviewed ? 'not reviewed' : defect.reading === 'D5-changed' ? 'D5' : findable.baseline && findable.candidate ? 'compared' : 'one side';
-      const sides = tally.get(defect.id);
+      const sides = Object.fromEntries(SIDES.map((side) => [side, [...tally.get(defect.id)[side].values()]]));
       const entry = {
         case: key.case,
         id: defect.id,
@@ -477,46 +505,86 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
         since: defect.since,
         group,
         findable,
-        n: Object.fromEntries(SIDES.map((side) => [side, runs])),
+        n: Object.fromEntries(SIDES.map((side) => [side, sides[side].length])),
         found: Object.fromEntries(SIDES.map((side) => [side, sides[side].filter((one) => one.found).length])),
         right: Object.fromEntries(SIDES.map((side) => [side, sides[side].filter((one) => one.right).length])),
         onNode: Object.fromEntries(SIDES.map((side) => [side, sides[side].filter((one) => one.on).length])),
-        runs: Object.fromEntries(SIDES.map((side) => [side, sides[side].map((one) => ({ found: one.found, right: one.right, on: one.on, findings: one.findings }))])),
+        runs: Object.fromEntries(SIDES.map((side) => [side, sides[side].map((one) => ({ run: one.run, found: one.found, right: one.right, on: one.on, findings: one.findings }))])),
       };
-      const high = (side) => entry.found[side] >= FLIP_HIGH * runs - EPSILON;
-      const low = (side) => entry.found[side] <= FLIP_LOW * runs + EPSILON;
+      const high = (side) => entry.n[side] > 0 && entry.found[side] >= FLIP_HIGH * entry.n[side] - EPSILON;
+      const low = (side) => entry.n[side] > 0 && entry.found[side] <= FLIP_LOW * entry.n[side] + EPSILON;
       entry.flip = group === 'not reviewed' ? null : high('baseline') && low('candidate') ? 'lost' : high('candidate') && low('baseline') ? 'gained' : null;
+      if (group === 'compared' && SIDES.some((side) => entry.n[side] === 0)) problems.push(`${key.case} ${defect.id}: no run on the ${SIDES.find((side) => entry.n[side] === 0)} reviews every node it counts on`);
       if (group === 'not reviewed') notReviewed.push(entry);
       defects.push(entry);
     }
-    for (const [id, counts] of cleanTally) cleanItems.push({ case: key.case, node: identifiers.get(id) ?? id, ...counts });
+    for (const [id, counts] of cleanTally) cleanItems.push({ case: key.case, node: identifiers.get(id) ?? id, sacmId: id, ...Object.fromEntries(SIDES.map((side) => [side, [...counts[side].values()]])), runs: Object.fromEntries(SIDES.map((side) => [side, [...counts[side].keys()]])) });
   }
   if (faults.missing) problems.push(`${faults.missing} finding(s) on a keyed case lack a judge's record (judges 1 and 2 always, the third where they split): run node scripts/eval/judge-findings.mjs <out> --model <Opus full id>, which goes on where it stopped (${faults.examples.join('; ')})`);
   if (faults.damaged) problems.push(`${faults.damaged} finding(s) have a judge's record that is not a judgement of the finding as it is now: judge them again (${faults.examples.join('; ')})`);
   if (problems.length) throw new ScoreRefusal(problems);
 
   const compared = defects.filter((defect) => defect.group === 'compared');
-  const as = (field) => compared.map((defect) => Object.fromEntries(SIDES.map((side) => [side, defect.runs[side].map((one) => Number(one[field]))])));
-  const bootstrap = (name, items) => pairedBootstrap(items, { iterations, seed: streamSeed(seed, name) });
-  const measure = (name, items, margin, better) => {
-    const result = bootstrap(name, items);
-    return { ...(result ?? { baseline: null, candidate: null, difference: null, interval: null, items: 0 }), margin, verdict: verdictOf(result?.interval ?? null, margin ?? 0, better), decides: DECIDING.includes(name) };
+  const bootstrap = (name, items, interval) => pairedBootstrap(items, { iterations, seed: streamSeed(seed, name), interval });
+  // The deciding measures and M2 over the runs `keep(side, run)` keeps, at
+  // an interval: each with the items it drew from, by an id of their own,
+  // for stage 2's picks.
+  const over = (keep, interval) => {
+    const items = (field) => compared.map((defect) => ({ id: `${defect.case}#${defect.id}`, ...Object.fromEntries(SIDES.map((side) => [side, defect.runs[side].filter((one) => keep(side, one.run)).map((one) => Number(one[field]))])) }));
+    const cleanRuns = cleanItems.map((item) => ({ id: `${item.case}@${item.node}`, ...Object.fromEntries(SIDES.map((side) => [side, item[side].filter((_, at) => keep(side, item.runs[side][at]))])) }));
+    const measure = (name, drawn, margin, better) => {
+      const result = bootstrap(name, drawn, interval);
+      return { ...(result ?? { baseline: null, candidate: null, difference: null, interval: null, items: 0 }), level: interval, margin, verdict: verdictOf(result?.interval ?? null, margin ?? 0, better), decides: DECIDING.includes(name), drawn };
+    };
+    const m2 = measure('M2', items('right'), null, 'higher');
+    m2.verdict = !m2.interval ? 'not measured' : m2.interval[0] > EPSILON ? 'better' : m2.interval[1] < -EPSILON ? 'worse' : 'no difference shown';
+    return { M1: measure('M1', items('found'), MARGINS.M1, 'higher'), M2: m2, M3: measure('M3', cleanRuns, MARGINS.M3, 'lower'), M4: measure('M4', items('on'), MARGINS.M4, 'higher') };
   };
+  const verdicts = (set) => Object.fromEntries(DECIDING.map((name) => [name, set[name].verdict]));
+  // Without stages, every run at the 90 % interval. With them (stages.mjs):
+  // stage 1's runs at 90 %; a measure stage 1 decides keeps its verdict,
+  // and, once stage 2 ran, each other is decided on all the runs at 95 %.
+  let decided;
+  let stages = null;
+  if (!staged || mode === 'aa') decided = over(() => true, INTERVAL);
+  else {
+    const first = over(stageOne, STAGE_ONE_INTERVAL);
+    const verdict1 = overallVerdict(verdicts(first));
+    const picks = stageTwoPicks(Object.fromEntries(DECIDING.map((name) => [name, { verdict: first[name].verdict, items: first[name].drawn }])), verdict1);
+    const pinned = manifest.stage2 ?? null;
+    stages = { stageOneRuns: pins.runs, stageTwoRuns: pins.stage2Runs, stageOneVerdict: verdict1, stageOne: Object.fromEntries(DECIDING.map((name) => [name, { interval: first[name].interval, verdict: first[name].verdict }])), picks, stageTwo: pinned === null ? (picks.length ? 'needed' : 'not needed') : pinned.needed ? 'ran' : 'not needed' };
+    if (pinned !== null) {
+      const sorted = (list) => JSON.stringify([...list].sort());
+      if (sorted(pinned.picks ?? []) !== sorted(picks)) problems.push(`stage 2 ran on other items (${(pinned.picks ?? []).join(', ') || 'none'}) than stage 1's runs pick now (${picks.join(', ') || 'none'})`);
+      // Each item picked has stage 2's runs on every side not reused.
+      for (const id of picks) {
+        const defect = compared.find((one) => `${one.case}#${one.id}` === id);
+        const cleanNode = cleanItems.find((one) => `${one.case}@${one.node}` === id);
+        const runsOn = (side) => (defect ? defect.runs[side].map((one) => one.run) : (cleanNode?.runs[side] ?? []));
+        for (const side of SIDES) if (side !== reusedSide && !runsOn(side).some((run) => run > pins.runs)) problems.push(`${id} was picked for stage 2 and has no run of it on the ${side}`);
+      }
+    }
+    if (pinned?.needed) {
+      const all = over(() => true, FINAL_INTERVAL);
+      decided = { M2: all.M2 };
+      for (const name of DECIDING) decided[name] = first[name].verdict === 'inconclusive' ? { ...all[name], stage: 2 } : { ...first[name], stage: 1 };
+    } else {
+      decided = first;
+      for (const name of DECIDING) decided[name].stage = 1;
+    }
+  }
+  if (problems.length) throw new ScoreRefusal(problems);
+  const strip = ({ drawn: _, ...rest }) => rest;
   const measures = {
-    M1: measure('M1', as('found'), MARGINS.M1, 'higher'),
-    // No margin was decided for M2: its verdict says only which side of 0.
-    M2: (() => {
-      const result = measure('M2', as('right'), null, 'higher');
-      result.verdict = !result.interval ? 'not measured' : result.interval[0] > EPSILON ? 'better' : result.interval[1] < -EPSILON ? 'worse' : 'no difference shown';
-      return result;
-    })(),
+    M1: strip(decided.M1),
+    M2: strip(decided.M2),
     M3: {
-      ...measure('M3', cleanItems.map((item) => ({ baseline: item.baseline, candidate: item.candidate })), MARGINS.M3, 'lower'),
+      ...strip(decided.M3),
       // Of the findings on clean nodes, the share the judges refuted, of
       // those they agree on; and how many they upheld, refuted or split on.
       ...cleanVerdicts(judged),
     },
-    M4: measure('M4', as('on'), MARGINS.M4, 'higher'),
+    M4: strip(decided.M4),
     M5: coverage(manifest, records),
     M6: Object.fromEntries(SIDES.map((side) => {
       const values = compared.map((defect) => agreement(defect.runs[side].map((one) => one.found))).filter((value) => value !== null);
@@ -524,7 +592,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     })),
     M7: costs(records),
   };
-  const verdict = mode === 'aa' ? null : overallVerdict(Object.fromEntries(DECIDING.map((name) => [name, measures[name].verdict])));
+  const verdict = mode === 'aa' ? null : stages?.stageTwo === 'needed' ? 'inconclusive' : overallVerdict(verdicts(measures));
   const aa = mode === 'aa' ? noiseCheck(measures) : null;
 
   const categories = {};
@@ -536,7 +604,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
       at[side].runs += defect.n[side];
     }
   }
-  const change = (defect) => defect.found.candidate / defect.n.candidate - defect.found.baseline / defect.n.baseline;
+  const change = (defect) => (defect.n.candidate ? defect.found.candidate / defect.n.candidate : 0) - (defect.n.baseline ? defect.found.baseline / defect.n.baseline : 0);
   const order = (a, b) => change(a) - change(b) || a.case.localeCompare(b.case) || a.id.localeCompare(b.id, 'en', { numeric: true });
   return {
     format: SCORE_FORMAT,
@@ -544,13 +612,18 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     mode,
     dryRun: pins.dryRun,
     bootstrap: { method: 'paired over defects (or clean nodes), then runs within each', iterations, interval: INTERVAL, seed, streams: 'each measure seeded from the seed and its name' },
+    stages,
     margins: MARGINS,
     pins: {
       baseline: { sha: manifest.sides.baseline.sha, sccgVersion: manifest.sides.baseline.sccgVersion },
       candidate: { sha: manifest.sides.candidate.sha, sccgVersion: manifest.sides.candidate.sccgVersion },
       model: pins.model,
       claudeCodeVersion: manifest.claudeCodeVersion,
-      runs,
+      claudeCodeVersions: { baseline: manifest.baselineFrom?.claudeCodeVersion ?? manifest.claudeCodeVersion, candidate: manifest.claudeCodeVersion },
+      baselineFrom: manifest.baselineFrom ? { out: manifest.baselineFrom.out, manifestSha256: manifest.baselineFrom.manifestSha256, units: manifest.baselineFrom.records.length } : null,
+      keyedOnly: pins.keyedOnly === true,
+      runs: pins.runs,
+      stage2Runs: pins.stage2Runs ?? 0,
       seed,
       keys: (manifest.keys ?? []).map(({ path, sha256 }) => ({ path, sha256 })),
     },
@@ -707,7 +780,7 @@ const VERDICT_LINE = {
 export function verdictMarkdown(score) {
   const { measures: m } = score;
   const lines = ['## The verdict', ''];
-  if (score.dryRun) lines.push('A dry run: a scripted client marked every pass as having found nothing, so every measure is degenerate. It checks the scorer, not a review.', '');
+  if (score.dryRun) lines.push("A dry run: a scripted client marked each pass as having found nothing or filed one scripted finding, and a scripted judge ruled on them, so every measure is made up. It checks the harness and the scorer, not a review.", '');
   if (score.mode === 'aa') {
     const wide = DECIDING.filter((name) => !score.aa[name].marginWiderThanNoise);
     lines.push(
@@ -725,11 +798,17 @@ export function verdictMarkdown(score) {
   } else {
     lines.push(VERDICT_LINE[score.verdict], '');
   }
-  const interval = (one, scale) => (one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}` : '-');
+  const levels = [...new Set(['M1', 'M2', 'M3', 'M4'].map((name) => m[name].level ?? score.bootstrap.interval))];
+  const level = (one) => `${Math.round((one.level ?? score.bootstrap.interval) * 100)} %`;
+  const interval = (one, scale) => (one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}${levels.length > 1 ? ` (${level(one)})` : ''}` : '-');
+  const runsSaid = score.stages ? `${score.pins.runs} run(s) each in stage 1${score.stages.stageTwo === 'ran' ? `, ${score.pins.stage2Runs} more in stage 2 for ${score.stages.picks.length} of them` : ''}` : `${score.pins.runs} run(s) each`;
   lines.push(
-    `Old is the baseline (\`${score.pins.baseline.sha.slice(0, 12)}\`, SCCG ${score.pins.baseline.sccgVersion}), new the candidate (\`${score.pins.candidate.sha.slice(0, 12)}\`, SCCG ${score.pins.candidate.sccgVersion}). ${score.counts.compared} defect(s) compared and ${score.counts.cleanNodes} clean node(s), ${score.pins.runs} run(s) each; the interval is of new minus old, from a paired bootstrap of ${score.bootstrap.iterations} resamples, seed ${score.bootstrap.seed}.`,
+    ...(score.pins.keyedOnly ? ['**Only the keyed nodes** were reviewed and judged: each planted defect\'s `countOn` nodes and each clean node. M2 and M5 to M7 are computed over those nodes too, and M1 counts a finding above a defect only where that node is itself keyed.', ''] : []),
+    ...(score.pins.baselineFrom ? [`**The baseline's reviews are reused** from \`${score.pins.baselineFrom.out}\` (its manifest's SHA-256 \`${score.pins.baselineFrom.manifestSha256.slice(0, 12)}\`, ${score.pins.baselineFrom.units} unit(s)); only the candidate was reviewed in this run. ${score.pins.claudeCodeVersions.baseline === score.pins.claudeCodeVersions.candidate ? `Both sides ran on Claude Code ${score.pins.claudeCodeVersions.candidate}.` : `**The two sides ran on different Claude Code versions: the baseline on ${score.pins.claudeCodeVersions.baseline}, the candidate on ${score.pins.claudeCodeVersions.candidate}.** A difference between them may come from Claude Code as well as from SCCG.`}`, ''] : []),
+    ...stagesMarkdown(score),
+    `Old is the baseline (\`${score.pins.baseline.sha.slice(0, 12)}\`, SCCG ${score.pins.baseline.sccgVersion}), new the candidate (\`${score.pins.candidate.sha.slice(0, 12)}\`, SCCG ${score.pins.candidate.sccgVersion}). ${score.counts.compared} defect(s) compared and ${score.counts.cleanNodes} clean node(s), ${runsSaid}; the interval is of new minus old, from a paired bootstrap of ${score.bootstrap.iterations} resamples, seed ${score.bootstrap.seed}.`,
     '',
-    '| Measure | Old | New | Difference | 90 % interval | Margin | Verdict |',
+    `| Measure | Old | New | Difference | ${levels.length > 1 ? 'Interval' : `${Math.round(levels[0] * 100)} % interval`} | Margin | Verdict |`,
     '|---|---|---|---|---|---|---|',
     `| M1 Defects found, % | ${points(m.M1.baseline)} | ${points(m.M1.candidate)} | ${signedPoints(m.M1.difference)} | ${interval(m.M1, signedPoints)} | -${points(m.M1.margin)} | ${m.M1.verdict} |`,
     `| M2 Found citing the right guideline, % | ${points(m.M2.baseline)} | ${points(m.M2.candidate)} | ${signedPoints(m.M2.difference)} | ${interval(m.M2, signedPoints)} | none decided | ${m.M2.verdict} |`,
@@ -776,13 +855,25 @@ export function verdictMarkdown(score) {
     '### The pins',
     '',
     `- Baseline \`${score.pins.baseline.sha}\`, SCCG ${score.pins.baseline.sccgVersion}; candidate \`${score.pins.candidate.sha}\`, SCCG ${score.pins.candidate.sccgVersion}.`,
-    `- Model \`${score.pins.model ?? '-'}\`, Claude Code ${score.pins.claudeCodeVersion}; ${score.pins.runs} run(s) per node.`,
+    `- Model \`${score.pins.model ?? '-'}\`, Claude Code ${score.pins.claudeCodeVersions.baseline === score.pins.claudeCodeVersions.candidate ? score.pins.claudeCodeVersion : `${score.pins.claudeCodeVersions.baseline} (baseline, reused) and ${score.pins.claudeCodeVersions.candidate} (candidate)`}; ${score.pins.runs} run(s) per node${score.pins.stage2Runs ? `, and ${score.pins.stage2Runs} more in stage 2 where needed` : ''}${score.pins.keyedOnly ? ', keyed nodes only' : ''}.`,
     `- Bootstrap: ${score.bootstrap.method}; ${score.bootstrap.iterations} resamples, ${score.bootstrap.interval * 100} % interval, seed ${score.bootstrap.seed} (${score.bootstrap.streams}).`,
     `- Margins: M1 ${points(MARGINS.M1)} points, M3 ${plain(MARGINS.M3)} per clean node, M4 ${points(MARGINS.M4)} points.`,
     ...score.pins.keys.map((one) => `- Key \`${one.path}\`, SHA-256 \`${one.sha256}\``),
     '',
   );
   return lines;
+}
+
+// The stages' part of the verdict section (stages.mjs): stage 1's verdict
+// per measure, and what stage 2 did or is still to do.
+function stagesMarkdown(score) {
+  const st = score.stages;
+  if (!st) return [];
+  const said = DECIDING.map((name) => `${name} ${st.stageOne[name].verdict}`).join(', ');
+  const head = `**Runs in two stages.** After stage 1 (${st.stageOneRuns} run(s) per node, 90 % intervals): ${said}; overall ${st.stageOneVerdict}.`;
+  if (st.stageTwo === 'needed') return [`${head} **Stage 2 is still to run** on ${st.picks.length} item(s) whose runs do not all agree (${st.picks.join(', ')}): \`review-eval.mjs stage2\`, then the judges, then the report. Until then the verdict is inconclusive.`, ''];
+  if (st.stageTwo === 'not needed') return [`${head} Stage 2 was not needed.`, ''];
+  return [`${head} Stage 2 gave ${st.stageTwoRuns} more run(s) to ${st.picks.length} item(s) whose runs did not all agree. A measure stage 1 decided keeps that verdict; each other was decided on all the runs at a 95 % interval, so that looking twice does not raise the chance of a false "as good".`, ''];
 }
 
 // The judges' part of the verdict section: who judged, how often the two

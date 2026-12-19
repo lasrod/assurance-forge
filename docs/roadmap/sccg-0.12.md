@@ -501,6 +501,17 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       by the prompt's hash, resumable; the score fails closed without
       them. M3 gives the refuted share.
    5. **The docs, the self-comparison, then the baseline run.**
+      Made cheaper as the maintainer decided on 19 December 2026 ("a
+      cheaper deciding eval"; [the review eval](../testing/review-eval.md#the-deciding-run)):
+      only the 106 keyed nodes of the 174, 3 runs and 2 more only for the
+      items whose runs leave an undecided measure (decided then at 95 %,
+      so the error stays under 5 %), and the 0.11 side reused from the
+      quick run. Batched judging (one session per judge per node, run and
+      side) was built and measured, and is not adopted: its rulings agree
+      with the per-finding ones on 90.2 % of the sample, below the 92.7 %
+      at which two per-finding judges agree. Estimated at 160 to 180 USD
+      and 5.5 to 6 hours (110 to 120 USD and 3 hours batched). The
+      deciding run waits for L6c.
 
    Decided by the maintainer on 18 December 2026 (#1397):
    - **The bar.** 0.12 is as good as 0.11 only if, at 90 % confidence, it
