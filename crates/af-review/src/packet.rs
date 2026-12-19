@@ -374,16 +374,28 @@ fn element_type(case: Case<'_>, role: Role) -> Option<String> {
 
 /// The type of `node` as a package's list names it, always a string
 /// (contract 4.0.0's `element`): the `selectable_elements` name of its role;
-/// for a node with none, of the kind it is drawn as, which for an away
-/// element whose element the case does not hold is that element's (MX3); a
-/// module or contract reference, and a choice, by its GSN name, as SCCG's
-/// own conformance cases name a reference; `""` for a node whose kind the
-/// file does not say (R7), as `selectable_elements` names none for it.
+/// for a node with none, of the kind it is drawn as (a goal a challenge line
+/// leaves a counter claim), which for an away element whose element the
+/// case does not hold is that element's (MX3); a module or contract
+/// reference, and a choice, by its GSN name, as SCCG's own conformance cases
+/// name a reference; `""` for a node whose kind the file does not say (R7),
+/// as `selectable_elements` names none for it.
 fn gsn_type(case: Case<'_>, node: &Node) -> String {
     if let Some(found) = role(case.view, node).and_then(|found| element_type(case, found)) {
         return found;
     }
     let drawn = match node.kind {
+        // A goal a challenge line leaves is a counter claim, as `role`
+        // reads one.
+        NodeKind::Goal
+            if case
+                .view
+                .edges
+                .iter()
+                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id) =>
+        {
+            Role::Challenge
+        }
         NodeKind::Goal => Role::Claim,
         NodeKind::Strategy => Role::Strategy,
         NodeKind::Solution => Role::Evidence,

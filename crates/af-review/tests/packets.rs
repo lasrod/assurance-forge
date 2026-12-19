@@ -2822,3 +2822,26 @@ fn d6_the_history_matches_sccgs_payload_schema() {
     assert!(histories > 0, "setup: no history");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// A citation of an element in another file, which the case does not hold,
+/// is drawn neutral (AF-VIEW, `CitesAnotherFile`): its kind is not known,
+/// so its type is `""`, a string, never `null`, and never a guess such as a
+/// plain goal for what may be a counter claim (#1397, L2b).
+#[test]
+fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" isCitation="true" assertionDeclaration="asCited"><name content="A1"/><citedElement href="elsewhere.sacm.xmi#X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="A1" target="G1"><name content="I1"/></argumentElement>"#,
+    );
+    let a1 = held
+        .view
+        .nodes
+        .iter()
+        .find(|node| node.id == "A1")
+        .unwrap_or_else(|| panic!("setup: no A1"));
+    assert_eq!(a1.kind, af_gsn::view::NodeKind::Neutral, "setup");
+    let g1 = held.built("G1");
+    let children = field(&g1, "CHILDREN", "child_elements");
+    assert_eq!(item(children, "A1")["element_type"], "");
+}
