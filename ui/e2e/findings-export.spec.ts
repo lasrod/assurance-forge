@@ -45,7 +45,7 @@ async function filed(page: Page, node: string, problem: string, doubt?: string):
   const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
   const pass = doubt ? packet.packet.passes.find((each) => each.guideline_ids.includes('SU.1'))! : packet.packet.passes[0];
   const guideline = doubt ? 'SU.1' : pass.guideline_ids[0];
-  const reply = await call(page, 'file_finding', { packet: packet.packet_ref, pass: pass.id, guidelines: [guideline], problem, repair: 'Cite the test.', ...(doubt ? { doubt } : {}) });
+  const reply = await call(page, 'file_finding', { packet: packet.packet_ref, pass: pass.id, guideline, problem, repair: 'Cite the test.', ...(doubt ? { doubt } : {}) });
   expect(reply.code).toBeNull();
   return (reply.answer as { finding: string }).finding;
 }
