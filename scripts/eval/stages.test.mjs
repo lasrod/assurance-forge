@@ -35,14 +35,14 @@ test('stage 2 picks the unsettled items of each inconclusive measure, each once,
 const NOMINAL = 0.05;
 const spread = (draw) => 0.2 + 0.75 * draw();
 const mixed = (draw) => (draw() < 0.7 ? 0.97 : 0.3 + 0.6 * draw());
-const counts = (draw) => 0.5 + 2.5 * draw();
+const counts = (draw) => 0.4 + 2.2 * draw();
 const RULE = 'two stages, 90 % then 95 %';
 
 test('A/A on synthetic runs: two stages never call "better" or "worse" more often than the nominal rate', () => {
   for (const config of [
     { rate: mixed, margin: 0.05, items: 46 },
     { rate: spread, margin: 0.05, items: 46, baselineRuns: 3, baselineReused: false },
-    { rate: counts, kind: 'count', margin: 0.1, better: 'lower', items: 25 },
+    { rate: counts, kind: 'count', margin: 0.1, better: 'lower', relative: true, items: 25 },
   ]) {
     const result = simulate({ trials: 250, iterations: 500, seed: 1397, ...config });
     assert.ok(result.stageTwoShare > 0.3, 'stage 2 runs often enough to be tested');
@@ -54,7 +54,7 @@ test('a candidate worse by the margin: two stages, the second at 95 %, call it "
   for (const config of [
     { rate: mixed, margin: 0.05, shift: -0.05, items: 46 },
     { rate: spread, margin: 0.05, shift: -0.05, items: 46 },
-    { rate: counts, kind: 'count', margin: 0.1, better: 'lower', shift: 0.1, items: 25 },
+    { rate: counts, kind: 'count', margin: 0.1, better: 'lower', relative: true, scale: 1.1, items: 25 },
   ]) {
     const result = simulate({ trials: 250, iterations: 500, seed: 1397, ...config });
     const passed = result.rates[RULE]['as good'] + result.rates[RULE].better;

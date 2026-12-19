@@ -13,7 +13,7 @@
 // - Stage 2 gives more runs to the items of each measure inconclusive at
 //   stage 1 whose stage-1 runs are not all alike: a defect found in some
 //   runs and missed in others, or found on one side and missed on the
-//   other; a clean node whose count of findings differs between runs. An
+//   other; a clean node whose count of refuted findings differs between runs. An
 //   item whose runs all agree, on both sides, adds no spread to the
 //   bootstrap, and a few more runs would most likely agree again.
 // - A measure decided at stage 2 is decided at a 95 % interval
@@ -28,7 +28,7 @@
 // and simulate() checks the rule on synthetic runs.
 
 import { pathToFileURL } from 'node:url';
-import { generator, pairedBootstrap, verdictOf } from './score.mjs';
+import { M3_FLOOR, generator, pairedBootstrap, ratioBootstrap, ratioVerdict, verdictOf } from './score.mjs';
 
 export const STAGE_ONE_INTERVAL = 0.9;
 export const FINAL_INTERVAL = 0.95;
@@ -79,8 +79,13 @@ const poisson = (draw, lambda) => {
 // candidate STAGE_ONE runs, and stage 2 adds `more` to the picked items
 // (to the baseline's too when it is not reused). `better` says which
 // direction is better ('higher' for M1 and M4, 'lower' for M3).
+// `relative` decides by the ratio of new over old (M3: ratioBootstrap and
+// ratioVerdict, the old floored at M3_FLOOR), and `scale` multiplies the
+// candidate's rate (a candidate worse by a relative margin).
 // Returns, per rule, how often each verdict came out.
-export function simulate({ trials = 1000, items = 46, rate, shift = 0, kind = 'share', margin, better = 'higher', baselineRuns = 2, baselineReused = true, stageOne = 3, more = 2, iterations = 1000, seed = 1 }) {
+export function simulate({ trials = 1000, items = 46, rate, shift = 0, scale = 1, kind = 'share', margin, better = 'higher', relative = false, baselineRuns = 2, baselineReused = true, stageOne = 3, more = 2, iterations = 1000, seed = 1 }) {
+  const decide = (drawn, bootstrapSeed, interval) =>
+    relative ? ratioVerdict(ratioBootstrap(drawn, { iterations, seed: bootstrapSeed, interval, floor: M3_FLOOR }), margin) : verdictOf(pairedBootstrap(drawn, { iterations, seed: bootstrapSeed, interval }).interval, margin, better);
   const draw = generator(seed);
   const run = kind === 'count' ? (value) => poisson(draw, Math.max(0, value)) : (value) => bernoulli(draw, Math.min(1, Math.max(0, value)));
   const rules = { 'one stage, 90 %': {}, 'two stages, 90 % then 90 %': {}, 'two stages, 90 % then 95 %': {} };
@@ -90,7 +95,7 @@ export function simulate({ trials = 1000, items = 46, rate, shift = 0, kind = 's
   for (let trial = 0; trial < trials; trial += 1) {
     const truth = Array.from({ length: items }, () => {
       const base = rate(draw);
-      return { base, candidate: base + shift };
+      return { base, candidate: base * scale + shift };
     });
     const first = truth.map((one, at) => ({
       id: at,
@@ -98,8 +103,7 @@ export function simulate({ trials = 1000, items = 46, rate, shift = 0, kind = 's
       candidate: Array.from({ length: stageOne }, () => run(one.candidate)),
     }));
     const bootstrapSeed = Math.floor(draw() * 2 ** 31);
-    const stage1 = pairedBootstrap(first, { iterations, seed: bootstrapSeed, interval: 0.9 });
-    const verdict1 = verdictOf(stage1.interval, margin, better);
+    const verdict1 = decide(first, bootstrapSeed, 0.9);
     count('one stage, 90 %', verdict1);
     if (verdict1 !== 'inconclusive') {
       count('two stages, 90 % then 90 %', verdict1);
@@ -120,8 +124,7 @@ export function simulate({ trials = 1000, items = 46, rate, shift = 0, kind = 's
     );
     const finalSeed = Math.floor(draw() * 2 ** 31);
     for (const [rule, interval] of [['two stages, 90 % then 90 %', 0.9], ['two stages, 90 % then 95 %', FINAL_INTERVAL]]) {
-      const stage2 = pairedBootstrap(second, { iterations, seed: finalSeed, interval });
-      count(rule, verdictOf(stage2.interval, margin, better));
+      count(rule, decide(second, finalSeed, interval));
     }
   }
   const rates = Object.fromEntries(Object.entries(rules).map(([rule, verdicts]) => [rule, Object.fromEntries(['better', 'as good', 'inconclusive', 'worse'].map((verdict) => [verdict, (verdicts[verdict] ?? 0) / trials]))]));
@@ -132,21 +135,25 @@ export function simulate({ trials = 1000, items = 46, rate, shift = 0, kind = 's
 
 // The scenarios docs/testing/review-eval.md reports: a share found per run
 // for M1 and M4 (mostly found, as on the seeded cases, or spread out, the
-// hard case), and a count per clean node for M3; A/A and a candidate worse
-// by exactly the margin; the baseline reused with 2 runs, or run 3 times
-// and given stage 2's runs too.
+// hard case), and a count of refuted findings per clean node for M3 (a
+// mean between 0.4 and 2.6, about the quick run's 1.4 refuted), its margin
+// relative; A/A and a candidate worse by exactly the margin; the baseline
+// reused with 2 runs, or run 3 times and given stage 2's runs too.
 const mostlyFound = (draw) => (draw() < 0.7 ? 0.97 : 0.3 + 0.6 * draw());
 const spreadOut = (draw) => 0.2 + 0.75 * draw();
-const countPerNode = (draw) => 0.5 + 2.5 * draw();
+const refutedPerNode = (draw) => 0.4 + 2.2 * draw();
+const M3 = { rate: refutedPerNode, kind: 'count', margin: 0.1, better: 'lower', relative: true, items: 25 };
 export const SCENARIOS = [
   ['M1/M4 A/A, mostly found, baseline reused (2 runs)', { rate: mostlyFound, margin: 0.05, items: 46 }],
   ['M1/M4 A/A, spread out, baseline reused (2 runs)', { rate: spreadOut, margin: 0.05, items: 46 }],
   ['M1/M4 A/A, spread out, baseline run (3 + 2 runs)', { rate: spreadOut, margin: 0.05, items: 46, baselineRuns: 3, baselineReused: false }],
-  ['M3 A/A, counts, baseline reused (2 runs)', { rate: countPerNode, kind: 'count', margin: 0.1, better: 'lower', items: 25 }],
+  ['M3 A/A, refuted counts, baseline reused (2 runs)', M3],
+  ['M3 A/A, refuted counts, baseline run (3 + 2 runs)', { ...M3, baselineRuns: 3, baselineReused: false }],
   ['M1/M4 at the margin, mostly found, baseline reused', { rate: mostlyFound, margin: 0.05, shift: -0.05, items: 46 }],
   ['M1/M4 at the margin, spread out, baseline reused', { rate: spreadOut, margin: 0.05, shift: -0.05, items: 46 }],
   ['M1/M4 at the margin, spread out, baseline run', { rate: spreadOut, margin: 0.05, shift: -0.05, items: 46, baselineRuns: 3, baselineReused: false }],
-  ['M3 at the margin, counts, baseline reused', { rate: countPerNode, kind: 'count', margin: 0.1, better: 'lower', shift: 0.1, items: 25 }],
+  ['M3 at the margin (x1.10), refuted counts, baseline reused', { ...M3, scale: 1.1 }],
+  ['M3 at the margin (x1.10), refuted counts, baseline run', { ...M3, scale: 1.1, baselineRuns: 3, baselineReused: false }],
 ];
 
 //   node scripts/eval/stages.mjs [trials] [iterations]

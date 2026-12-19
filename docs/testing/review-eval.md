@@ -389,7 +389,7 @@ each of its nodes:
 |---|---|---|---|
 | M1 | Defects found (the headline) | A finding states it | margin 5 points lower |
 | M2 | Found citing the right guideline | A finding that states it cites, on a node of `countOn`, a guideline of a pair its side reviews there; above, the defect's guideline or one of `also` that its side's plan reviews on that node | interval only: no margin was decided |
-| M3 | False findings per clean node | Every finding on a clean node, per run; and the share of them the judges refuted, of those ruled | margin 0.10 more; the share is reported |
+| M3 | Refuted findings per clean node | The findings on a clean node the judges ruled refuted, per run (decided on 19 December 2026, #1441: one they upheld is not false); and the share refuted of those ruled | margin relative: new at most 1.10 times old, old floored at 0.10; the share is reported |
 | M4 | Found on the right node | A finding on a node of `countOn` states it, not only one above | margin 5 points lower |
 | M5 | Coverage | Each side's passes closed, each incomplete attempt run again counted as a pass not closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
 | M6 | Run-to-run agreement | Per defect, the share of pairs of runs that agree on found or missed | secondary |
@@ -407,7 +407,28 @@ measure, with δ its margin:
 - **worse** when the upper bound is below -δ;
 - **inconclusive** otherwise. Inconclusive is never a pass.
 
-For M3, where fewer is better, the signs are flipped. The verdict is **as
+**M3's margin is relative** (#1441). The same draws give the 90 %
+interval of the ratio new over old, the means over the clean nodes drawn,
+the old floored at 0.10 refuted findings per clean node (`M3_FLOOR`):
+
+- **better** when the interval of new minus old lies wholly below 0;
+- **as good** when the ratio's upper bound is at most 1.10;
+- **worse** when its lower bound is above 1.10;
+- **inconclusive** otherwise.
+
+The floor keeps a baseline near 0 from making the ratio unbounded: where
+the baseline almost never errs, the candidate may reach 0.11 refuted
+findings per clean node (about 3 a run over 25 clean nodes) and still be
+as good. The quick run's baseline had about 1.4, far above it, so the floor
+decides nothing there. "Better" is read from the difference, not from the
+floored ratio, so two sides under the floor are never "better". A finding
+on a clean node left unresolved by the judges leaves M3 with no verdict
+(and the verdict inconclusive); it cannot happen today, as such a finding
+is asked only upheld or refuted and three judges always have a majority,
+and is kept as a guard. A finding not judged refuses the score, as for
+every measure.
+
+The verdict is **as
 good or better** only when M1, M3 and M4 each are; **worse** when any is
 worse; **inconclusive** otherwise. Each defect found in at least 4 of 5
 runs on one side and at most 1 of 5 on the other is always listed, whatever
@@ -416,13 +437,14 @@ the verdict.
 **A/A.** When the baseline and the candidate are one commit, the
 self-comparison, two batches of the baseline are compared with each other.
 There is no verdict: for M1, M3 and M4 the report says whether the interval
-lies within the margin on both sides of 0, that is whether the margin is
+lies within the margin on both sides of 0 (for M3, the difference within
+0.10 times the baseline's rate, floored), that is whether the margin is
 wider than the noise between runs.
 
 **Judged.** Every finding on a seeded case is in `score.json`'s `judged`,
 with its ruling and each judge's answer. One that states no planted
 defect, on a planted, clean or other node, is upheld or refuted; only one
-on a clean node counts in M3. The findings of a case with no key (tier T3)
+on a clean node, and ruled refuted, counts in M3. The findings of a case with no key (tier T3)
 are listed as `unjudged` until T3 is built.
 
 ## The judging
@@ -514,8 +536,10 @@ The planned deciding run, 5 runs of every node with every finding judged
 one session at a time, came to about 480 USD notional and 14 hours. On 19
 December 2026 the maintainer decided four savings (#1397, "a cheaper
 deciding eval"), aiming at about 80 to 100 USD and 3 to 4 hours. The
-verdict rules are unchanged: the margins (M1 5 points, M3 0.10, M4 5
-points), 90 % intervals, fail closed, and inconclusive never a pass.
+verdict rules are unchanged: the margins (M1 5 points, M4 5 points, and
+M3, made relative on 19 December 2026 below), 90 % intervals, fail closed,
+and inconclusive never a pass. The maintainer also took per-finding
+judging for the deciding run on #1441, as measured below.
 
 ```bash
 # Stage 1: the candidate's keyed nodes, 3 runs; the baseline reused.
@@ -618,9 +642,10 @@ findings; a copy of `C:/tmp/l9-judges-copy`, judged again with
   M3's share of findings refuted moves (92.3 and 86.2 % per finding, 100.0
   and 89.7 % batched). Too small a sample to say the verdict would never
   differ, and the bar is about the rulings.
-- Whether to adopt it anyway, for half the judging's cost, is the
-  maintainer's decision; the code, its tests and this measurement are here
-  for it.
+- The maintainer took per-finding judging for the deciding run (#1441,
+  19 December 2026) for this reason: batched rulings agree with the
+  per-finding ones on 90.2 %, under the 92.7 % bar. `--batched` stays, off
+  by default, with its tests and this measurement.
 
 ### Runs only where needed
 
@@ -635,7 +660,7 @@ in the manifest:
   2 more runs to the items of each measure that is inconclusive whose
   stage-1 runs do not all agree: a defect found in some runs and missed in
   others, or found on one side and missed on the other (M1 or M4); a clean
-  node whose count of findings differs between runs (M3). An item whose
+  node whose count of refuted findings differs between runs (M3). An item whose
   runs all agree on both sides adds nothing to the bootstrap's spread, and
   a few more runs would most likely agree again. A defect's runs are
   given to every node of its `countOn`.
@@ -657,37 +682,53 @@ in the manifest:
 per scenario, 1,000 bootstrap resamples, seed 1397): each trial draws 46
 defects (a share found per run: "mostly found", 70 % at 0.97 and the rest
 between 0.3 and 0.9, like the seeded cases; or "spread out", between 0.2
-and 0.95, the hard case) or 25 clean nodes (a Poisson count of false
-findings, mean between 0.5 and 3), runs stage 1, picks, runs stage 2, and
+and 0.95, the hard case) or 25 clean nodes (a Poisson count of refuted
+findings, mean between 0.4 and 2.6, about the quick run's 1.4, decided by
+the ratio with its floor), runs stage 1, picks, runs stage 2, and
 decides. A/A has the same rates on both sides; "at the margin" makes the
-candidate worse by exactly the margin, where "as good" is the error.
+candidate worse by exactly the margin (for M3, 1.10 times the baseline's
+rate), where "as good" is the error.
 `stages.test.mjs` runs a smaller version in CI and fails above 5 %.
 
 | Scenario (2,000 trials) | One stage, 90 % | Two stages, 90 % then 90 % | Two stages, 90 % then 95 % (built) |
 |---|---|---|---|
 | M1/M4 A/A, mostly found, baseline reused: better / worse | 2.1 / 0.0 % | 2.1 / 0.0 % | 2.1 / 0.0 % |
 | M1/M4 A/A, spread out, baseline run: better / worse | 1.8 / 0.1 % | 2.1 / 0.2 % | 1.8 / 0.1 % |
-| M3 A/A, baseline reused: better / worse | 2.3 / 0.9 % | 2.6 / 1.1 % | 2.3 / 0.9 % |
+| M3 A/A, baseline reused: better / worse | 2.4 / 0.5 % | 2.4 / 0.6 % | 2.4 / 0.5 % |
 | M1/M4 at the margin, mostly found: as good or better | 2.0 % | 6.7 % | 2.9 % |
 | M1/M4 at the margin, spread out, baseline reused: as good or better | 1.9 % | 2.8 % | 2.0 % |
-| M3 at the margin: as good or better | 2.3 % | 3.4 % | 2.4 % |
-| A/A, "as good" (power): M1/M4 mostly found; M3 | 21.2 %; 4.2 % | 39.8 %; 5.9 % | 28.7 %; 4.7 % |
+| M3 at the margin (x1.10), baseline reused: as good or better | 2.0 % | 3.1 % | 2.2 % |
+| M3 at the margin (x1.10), baseline run: as good or better | 2.1 % | 2.9 % | 2.4 % |
+| A/A, "as good" (power): M1/M4 mostly found; M3 baseline reused; M3 baseline run | 21.2 %; 5.8 %; 7.2 % | 39.8 %; 8.5 %; 12.3 % | 28.7 %; 6.2 %; 9.0 % |
 
 Stage 2 ran in 77 to 96 % of the trials, on 16 to 39 items on average.
 
 - **The error stays at or under the nominal 5 %** with the rule as built
-  (90 % then 95 %): a false "better" in A/A at most 2.3 %, a false "worse"
+  (90 % then 95 %): a false "better" in A/A at most 2.4 %, a false "worse"
   at most 0.9 %, and a false "as good or better" at the margin at most
   2.9 %. Decided at 90 % twice, the last reaches 6.7 %: the stricter final
   interval is what keeps it.
 - **Power is the weak side, especially for M3.** With truly equal sides,
-  "as good" comes out in 10 to 29 % of the M1/M4 trials and 5 % of the M3
-  ones: the margins are narrow against the spread between items, which
-  more runs of the same items reduce only a little. The quick run's M3
-  interval with 2 runs was +0.02 to +0.54 against a margin of 0.10. The
-  deciding run may well be inconclusive on M3 whatever SCCG 0.12 does;
-  that is "more runs" (or a wider margin, the maintainer's call), never a
-  pass.
+  "as good" comes out in 10 to 29 % of the M1/M4 trials, and in 6 % (the
+  baseline reused) to 9 % (the baseline run 3 + 2 times) of the M3 ones,
+  with M3 counting only refuted findings and its margin relative (#1441).
+  The relative margin is about as wide as the old 0.10 at the quick run's
+  rate (10 % of about 1.4), and counting only refuted findings takes out
+  little of the noise, since the judges refuted about 90 % of them.
+- **How many runs M3 would need.** One stage at 90 %, the same runs on
+  both sides, no stage 2 (`simulate`, 500 trials each): A/A comes out "as
+  good" in 8 % at 2 runs, 10 % at 5, 15 % at 8, 21 % at 12, 36 % at 20,
+  44 % at 30, 62 % at 40 and 77 % at 50, with a false "as good or better"
+  at the margin of 1 to 3 % throughout. **Half the A/A pairs pass at about
+  35 runs per side** on the 25 clean nodes, about 4,300 review sessions
+  of the clean nodes alone (61 passes a run). More candidate runs do not
+  help while the baseline is reused with 2 runs (candidate 10, 20 or 50
+  runs: 7 to 9 %). The bootstrap draws the clean nodes and then each
+  node's runs, which counts the noise between runs twice and so is
+  cautious: part of why so many are needed. The deciding run as planned
+  will most likely be inconclusive on M3 whatever SCCG 0.12 does; that is
+  "more runs", or a change of margin or method, the maintainer's call,
+  never a pass.
 
 ### Reuse the 0.11 side
 

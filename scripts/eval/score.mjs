@@ -35,8 +35,11 @@
 // all is scored apart, as is a defect whose `reading` is D5-changed: they
 // count neither for nor against either side.
 //
-// M3 counts the findings on clean nodes, and gives the share of them the
-// judges refuted. The findings of a case with no key (tier T3) are listed
+// M3 counts the findings on clean nodes the judges refuted (decided on 19
+// December 2026, #1441: a finding they upheld is not false), per clean
+// node, and its margin is relative: the candidate's rate at most 10 % above
+// the baseline's, the baseline's floored at M3_FLOOR. A clean-node finding
+// the judges left unresolved leaves M3 with no verdict. The findings of a case with no key (tier T3) are listed
 // as unjudged.
 
 import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
@@ -46,15 +49,23 @@ import { RESULT_OUTCOMES, slips } from './eval-lib.mjs';
 import { FINAL_INTERVAL, STAGE_ONE_INTERVAL, stageTwoPicks } from './stages.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
-export const SCORE_VERSION = 2;
+export const SCORE_VERSION = 3;
 
 // The bootstrap: this many resamples, a 90 % interval.
 export const BOOTSTRAP_ITERATIONS = 10000;
 export const INTERVAL = 0.9;
 
-// The margins decided (#1397): M1 and M4 no more than 5 points lower, M3
-// no more than 0.10 more false findings per clean node.
+// The margins decided (#1397): M1 and M4 no more than 5 points lower; M3
+// (#1441) no more than 10 % more refuted findings per clean node than the
+// baseline, a ratio of new over old.
 export const MARGINS = { M1: 0.05, M3: 0.1, M4: 0.05 };
+// M3's ratio divides by the baseline's rate, or this where the baseline's
+// is lower: refuted findings per clean node. Without it a baseline near 0
+// makes any candidate finding an unbounded ratio; with it, a baseline that
+// almost never errs lets the candidate reach 0.11 per clean node (about 3
+// refuted findings a run over 25 clean nodes) before it is "worse". The
+// quick run's baseline had about 1.4.
+export const M3_FLOOR = 0.1;
 // The measures that decide the verdict, each as good or better.
 export const DECIDING = ['M1', 'M3', 'M4'];
 // M7: flagged when the candidate's mean is more than this times the baseline's.
@@ -159,6 +170,57 @@ export function verdictOf(interval, margin, better = 'higher') {
   return 'inconclusive';
 }
 
+// The paired bootstrap of a ratio: the same draws as pairedBootstrap
+// (items with replacement, then each item's runs), the statistic the mean
+// over the items drawn of the candidate's means over the baseline's, the
+// baseline's mean floored at `floor`. Also the interval of the
+// difference, from the same draws, for "better". Null with no item.
+export function ratioBootstrap(items, { iterations = BOOTSTRAP_ITERATIONS, seed, interval = INTERVAL, floor = M3_FLOOR }) {
+  if (!Number.isInteger(seed)) throw new ScoreRefusal(['the bootstrap has no seed']);
+  if (!(floor > 0)) throw new ScoreRefusal(['the ratio has no floor above 0']);
+  if (items.length === 0) return null;
+  for (const item of items) for (const side of SIDES) if (!Array.isArray(item[side]) || item[side].length === 0) throw new ScoreRefusal(['an item of the bootstrap has no run on a side']);
+  const draw = generator(seed);
+  const pick = (length) => Math.floor(draw() * length);
+  const resampledMean = (values) => {
+    let sum = 0;
+    for (let at = 0; at < values.length; at += 1) sum += values[pick(values.length)];
+    return sum / values.length;
+  };
+  const ratios = new Float64Array(iterations);
+  const differences = new Float64Array(iterations);
+  for (let round = 0; round < iterations; round += 1) {
+    let old = 0;
+    let fresh = 0;
+    for (let at = 0; at < items.length; at += 1) {
+      const item = items[pick(items.length)];
+      fresh += resampledMean(item.candidate);
+      old += resampledMean(item.baseline);
+    }
+    ratios[round] = fresh / items.length / Math.max(old / items.length, floor);
+    differences[round] = (fresh - old) / items.length;
+  }
+  ratios.sort();
+  differences.sort();
+  const tail = (1 - interval) / 2;
+  const at = (values, share) => values[Math.min(iterations - 1, Math.max(0, Math.round(share * (iterations - 1))))];
+  const baseline = mean(items.map((item) => mean(item.baseline)));
+  const candidate = mean(items.map((item) => mean(item.candidate)));
+  return { baseline, candidate, difference: candidate - baseline, ratio: candidate / Math.max(baseline, floor), interval: [at(ratios, tail), at(ratios, 1 - tail)], differenceInterval: [at(differences, tail), at(differences, 1 - tail)], floor, items: items.length };
+}
+
+// The verdict of a measure where lower is better and the margin is
+// relative (M3): better when the difference's interval lies wholly below
+// 0; as good when the ratio's upper bound is at most 1 + margin; worse
+// when its lower bound is above 1 + margin; inconclusive otherwise.
+export function ratioVerdict(result, margin) {
+  if (!result?.interval) return 'not measured';
+  if (result.differenceInterval[1] < -EPSILON) return 'better';
+  if (result.interval[1] <= 1 + margin + EPSILON) return 'as good';
+  if (result.interval[0] > 1 + margin + EPSILON) return 'worse';
+  return 'inconclusive';
+}
+
 // The verdict of the whole: as good or better only when each deciding
 // measure is; worse when any is worse; inconclusive otherwise.
 export function overallVerdict(verdicts) {
@@ -182,6 +244,14 @@ export function noiseCheck(measures) {
       continue;
     }
     const [low, high] = measure.interval;
+    // M3's margin is relative: its difference within the margin times the
+    // baseline's rate, floored (two sides at 0 are no noise).
+    if (measure.relative) {
+      const bound = margin * Math.max(measure.baseline, measure.floor);
+      const [dLow, dHigh] = measure.differenceInterval;
+      out[name] = { interval: measure.interval, margin, relative: true, width: high - low, marginWiderThanNoise: dLow > -bound + EPSILON && dHigh < bound - EPSILON };
+      continue;
+    }
     out[name] = { interval: measure.interval, margin, width: high - low, marginWiderThanNoise: low > -margin + EPSILON && high < margin - EPSILON };
   }
   return out;
@@ -344,6 +414,8 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
 
   const defects = [];
   const cleanItems = [];
+  // Findings on clean nodes the judges left unresolved: M3 has no verdict.
+  let cleanUnresolved = 0;
   const unjudged = [];
   const notReviewed = [];
   // Each finding of a case with no key is unjudged: the judging rules on
@@ -435,13 +507,17 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
             continue;
           }
           const role = clean.has(finding.node) ? 'clean' : own.some((defect) => defect.node === finding.node) ? 'planted' : 'other';
-          // M3 counts every finding on a clean node, whatever the judges say.
-          if (role === 'clean' && cleanTally.has(finding.node)) {
-            const counts = cleanTally.get(finding.node)[unit.side];
-            if (counts.has(unit.run)) counts.set(unit.run, counts.get(unit.run) + 1);
-          }
           const ruled = rulings.get(itemId(unit.dir, pass.pass, finding.id));
           if (!ruled || ruled.state === 'missing' || ruled.state === 'damaged') continue;
+          // M3 counts a finding on a clean node only when the judges ruled
+          // it refuted. One left unresolved would leave M3 with no verdict:
+          // a guard, since a clean-node finding is asked only upheld or
+          // refuted, and three judges always have a majority on that.
+          if (role === 'clean' && cleanTally.has(finding.node)) {
+            const counts = cleanTally.get(finding.node)[unit.side];
+            if (ruled.state === 'unresolved') cleanUnresolved += 1;
+            else if (isRuled(ruled) && ruled.defect === null && ruled.verdict === 'refuted' && counts.has(unit.run)) counts.set(unit.run, counts.get(unit.run) + 1);
+          }
           const entry = {
             item: ruled.item.id,
             side: unit.side,
@@ -538,7 +614,18 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     };
     const m2 = measure('M2', items('right'), null, 'higher');
     m2.verdict = !m2.interval ? 'not measured' : m2.interval[0] > EPSILON ? 'better' : m2.interval[1] < -EPSILON ? 'worse' : 'no difference shown';
-    return { M1: measure('M1', items('found'), MARGINS.M1, 'higher'), M2: m2, M3: measure('M3', cleanRuns, MARGINS.M3, 'lower'), M4: measure('M4', items('on'), MARGINS.M4, 'higher') };
+    const m3result = ratioBootstrap(cleanRuns, { iterations, seed: streamSeed(seed, 'M3'), interval, floor: M3_FLOOR });
+    const m3 = {
+      ...(m3result ?? { baseline: null, candidate: null, difference: null, ratio: null, interval: null, differenceInterval: null, floor: M3_FLOOR, items: 0 }),
+      level: interval,
+      margin: MARGINS.M3,
+      relative: true,
+      verdict: cleanUnresolved ? 'not measured' : ratioVerdict(m3result, MARGINS.M3),
+      unresolved: cleanUnresolved,
+      decides: true,
+      drawn: cleanRuns,
+    };
+    return { M1: measure('M1', items('found'), MARGINS.M1, 'higher'), M2: m2, M3: m3, M4: measure('M4', items('on'), MARGINS.M4, 'higher') };
   };
   const verdicts = (set) => Object.fromEntries(DECIDING.map((name) => [name, set[name].verdict]));
   // Without stages, every run at the 90 % interval. With them (stages.mjs):
@@ -765,7 +852,7 @@ function costs(records) {
 const points = (value) => (value === null ? '-' : `${(value * 100).toFixed(1)}`);
 const signedPoints = (value) => (value === null ? '-' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}`);
 const plain = (value, places = 2) => (value === null ? '-' : value.toFixed(places));
-const signed = (value, places = 2) => (value === null ? '-' : `${value >= 0 ? '+' : ''}${value.toFixed(places)}`);
+const times = (value) => (value === null || value === undefined ? '-' : `x${value.toFixed(2)}`);
 const cell = (text) => String(text ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 
 const VERDICT_LINE = {
@@ -790,8 +877,8 @@ export function verdictMarkdown(score) {
       '|---|---|---|---|---|',
       ...DECIDING.map((name) => {
         const one = score.aa[name];
-        const scale = name === 'M3' ? (value) => plain(value) : (value) => points(value);
-        return `| ${name} | ${one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}` : '-'} | ${one.width === null ? '-' : scale(one.width)} | ±${name === 'M3' ? plain(one.margin) : points(one.margin)} | ${one.marginWiderThanNoise ? 'yes' : 'no'} |`;
+        const scale = name === 'M3' ? (value) => times(value) : (value) => points(value);
+        return `| ${name} | ${one.interval ? `${scale(one.interval[0])} to ${scale(one.interval[1])}` : '-'} | ${one.width === null ? '-' : plain(one.width, name === 'M3' ? 2 : 1)} | ${name === 'M3' ? `x${plain(1 - one.margin)} to x${plain(1 + one.margin)}` : `±${points(one.margin)}`} | ${one.marginWiderThanNoise ? 'yes' : 'no'} |`;
       }),
       '',
     );
@@ -806,14 +893,14 @@ export function verdictMarkdown(score) {
     ...(score.pins.keyedOnly ? ['**Only the keyed nodes** were reviewed and judged: each planted defect\'s `countOn` nodes and each clean node. M2 and M5 to M7 are computed over those nodes too, and M1 counts a finding above a defect only where that node is itself keyed.', ''] : []),
     ...(score.pins.baselineFrom ? [`**The baseline's reviews are reused** from \`${score.pins.baselineFrom.out}\` (its manifest's SHA-256 \`${score.pins.baselineFrom.manifestSha256.slice(0, 12)}\`, ${score.pins.baselineFrom.units} unit(s)); only the candidate was reviewed in this run. ${score.pins.claudeCodeVersions.baseline === score.pins.claudeCodeVersions.candidate ? `Both sides ran on Claude Code ${score.pins.claudeCodeVersions.candidate}.` : `**The two sides ran on different Claude Code versions: the baseline on ${score.pins.claudeCodeVersions.baseline}, the candidate on ${score.pins.claudeCodeVersions.candidate}.** A difference between them may come from Claude Code as well as from SCCG.`}`, ''] : []),
     ...stagesMarkdown(score),
-    `Old is the baseline (\`${score.pins.baseline.sha.slice(0, 12)}\`, SCCG ${score.pins.baseline.sccgVersion}), new the candidate (\`${score.pins.candidate.sha.slice(0, 12)}\`, SCCG ${score.pins.candidate.sccgVersion}). ${score.counts.compared} defect(s) compared and ${score.counts.cleanNodes} clean node(s), ${runsSaid}; the interval is of new minus old, from a paired bootstrap of ${score.bootstrap.iterations} resamples, seed ${score.bootstrap.seed}.`,
+    `Old is the baseline (\`${score.pins.baseline.sha.slice(0, 12)}\`, SCCG ${score.pins.baseline.sccgVersion}), new the candidate (\`${score.pins.candidate.sha.slice(0, 12)}\`, SCCG ${score.pins.candidate.sccgVersion}). ${score.counts.compared} defect(s) compared and ${score.counts.cleanNodes} clean node(s), ${runsSaid}; the interval is of new minus old (for M3, of new over old, the old floored at ${plain(m.M3.floor ?? M3_FLOOR)}), from a paired bootstrap of ${score.bootstrap.iterations} resamples, seed ${score.bootstrap.seed}.`,
     '',
     `| Measure | Old | New | Difference | ${levels.length > 1 ? 'Interval' : `${Math.round(levels[0] * 100)} % interval`} | Margin | Verdict |`,
     '|---|---|---|---|---|---|---|',
     `| M1 Defects found, % | ${points(m.M1.baseline)} | ${points(m.M1.candidate)} | ${signedPoints(m.M1.difference)} | ${interval(m.M1, signedPoints)} | -${points(m.M1.margin)} | ${m.M1.verdict} |`,
     `| M2 Found citing the right guideline, % | ${points(m.M2.baseline)} | ${points(m.M2.candidate)} | ${signedPoints(m.M2.difference)} | ${interval(m.M2, signedPoints)} | none decided | ${m.M2.verdict} |`,
-    `| M3 False findings per clean node | ${plain(m.M3.baseline)} | ${plain(m.M3.candidate)} | ${signed(m.M3.difference)} | ${interval(m.M3, signed)} | +${plain(m.M3.margin)} | ${m.M3.verdict} |`,
-    `| M3 Of them, refuted by the judges, % | ${points(m.M3.refutedShare.baseline)} | ${points(m.M3.refutedShare.candidate)} | | | | reported |`,
+    `| M3 Refuted findings per clean node | ${plain(m.M3.baseline)} | ${plain(m.M3.candidate)} | ${m.M3.ratio === null || m.M3.ratio === undefined ? '-' : times(m.M3.ratio)} | ${interval(m.M3, times)} | ${times(1 + m.M3.margin)} | ${m.M3.verdict} |`,
+    `| M3 Of the clean-node findings ruled, refuted, % | ${points(m.M3.refutedShare.baseline)} | ${points(m.M3.refutedShare.candidate)} | | | | reported |`,
     `| M4 Found on the defect's own node, % | ${points(m.M4.baseline)} | ${points(m.M4.candidate)} | ${signedPoints(m.M4.difference)} | ${interval(m.M4, signedPoints)} | -${points(m.M4.margin)} | ${m.M4.verdict} |`,
     `| M5 Passes closed, % | ${points(m.M5.baseline.closedShare)} | ${points(m.M5.candidate.closedShare)} | | | closure only | not compared |`,
     `| M5 Guidelines assessed (D3), % | ${points(m.M5.baseline.guidelinesAssessedShare)} | ${points(m.M5.candidate.guidelinesAssessedShare)} | | | | not compared |`,
@@ -822,7 +909,7 @@ export function verdictMarkdown(score) {
     `| M7 Turns per pass | ${plain(m.M7.turns.baseline, 1)} | ${plain(m.M7.turns.candidate, 1)} | ${m.M7.turns.ratio === null ? '-' : `x${m.M7.turns.ratio.toFixed(2)}`} | | x${COST_FLAG} | ${m.M7.turns.flagged ? 'flagged' : m.M7.turns.ratio === null ? 'not known' : 'within'} |`,
     `| M7 Notional USD per pass | ${plain(m.M7.costUsd.baseline, 4)} | ${plain(m.M7.costUsd.candidate, 4)} | ${m.M7.costUsd.ratio === null ? '-' : `x${m.M7.costUsd.ratio.toFixed(2)}`} | | x${COST_FLAG} | ${m.M7.costUsd.flagged ? 'flagged' : m.M7.costUsd.ratio === null ? 'not known' : 'within'} |`,
     '',
-    `M3 counts every finding on a clean node (${m.M3.judged.baseline.findings} old, ${m.M3.judged.candidate.findings} new); the judges upheld ${m.M3.judged.baseline.upheld} old and ${m.M3.judged.candidate.upheld} new, refuted ${m.M3.judged.baseline.refuted} old and ${m.M3.judged.candidate.refuted} new, and split on ${m.M3.judged.baseline.unresolved} old and ${m.M3.judged.candidate.unresolved} new. The refuted share is of those they agree on.`,
+    `M3 counts the findings on clean nodes the judges refuted: of the ${m.M3.judged.baseline.findings} old and ${m.M3.judged.candidate.findings} new findings on clean nodes, they refuted ${m.M3.judged.baseline.refuted} old and ${m.M3.judged.candidate.refuted} new, upheld ${m.M3.judged.baseline.upheld} old and ${m.M3.judged.candidate.upheld} new, and left ${m.M3.judged.baseline.unresolved} old and ${m.M3.judged.candidate.unresolved} new unresolved.${m.M3.unresolved ? ' **An unresolved finding on a clean node leaves M3 with no verdict**, and the verdict inconclusive.' : ''} Its margin is relative: new at most ${times(1 + m.M3.margin)} old, the old floored at ${plain(m.M3.floor ?? M3_FLOOR)} per clean node.`,
     '',
     ...judgesMarkdown(score),
     '### Defects that flipped',
@@ -857,7 +944,7 @@ export function verdictMarkdown(score) {
     `- Baseline \`${score.pins.baseline.sha}\`, SCCG ${score.pins.baseline.sccgVersion}; candidate \`${score.pins.candidate.sha}\`, SCCG ${score.pins.candidate.sccgVersion}.`,
     `- Model \`${score.pins.model ?? '-'}\`, Claude Code ${score.pins.claudeCodeVersions.baseline === score.pins.claudeCodeVersions.candidate ? score.pins.claudeCodeVersion : `${score.pins.claudeCodeVersions.baseline} (baseline, reused) and ${score.pins.claudeCodeVersions.candidate} (candidate)`}; ${score.pins.runs} run(s) per node${score.pins.stage2Runs ? `, and ${score.pins.stage2Runs} more in stage 2 where needed` : ''}${score.pins.keyedOnly ? ', keyed nodes only' : ''}.`,
     `- Bootstrap: ${score.bootstrap.method}; ${score.bootstrap.iterations} resamples, ${score.bootstrap.interval * 100} % interval, seed ${score.bootstrap.seed} (${score.bootstrap.streams}).`,
-    `- Margins: M1 ${points(MARGINS.M1)} points, M3 ${plain(MARGINS.M3)} per clean node, M4 ${points(MARGINS.M4)} points.`,
+    `- Margins: M1 ${points(MARGINS.M1)} points, M3 ${points(MARGINS.M3)} % more refuted findings per clean node (the baseline's rate floored at ${plain(M3_FLOOR)}), M4 ${points(MARGINS.M4)} points.`,
     ...score.pins.keys.map((one) => `- Key \`${one.path}\`, SHA-256 \`${one.sha256}\``),
     '',
   );

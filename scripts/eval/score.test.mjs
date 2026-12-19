@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { caseParents } from './keys.mjs';
 import { JUDGING_FORMAT, JUDGING_VERSION, judgingItems } from './judging.mjs';
-import { agreement, creditOf, overallVerdict, pairedBootstrap, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
+import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
 
 const CASE = 'testdata/review-eval/synthetic/synthetic.sacm.xmi';
 const KEY_PATH = 'testdata/review-eval-answers/synthetic.answers.json';
@@ -245,14 +245,43 @@ test('a split the third judge settles counts as the majority rules; one with no 
   assert.equal(tied.counts.unresolved.baseline, 2);
 });
 
-test('M3 counts every finding on a clean node, and gives the share the judges refuted', () => {
+test('M3 counts only the findings on clean nodes the judges refuted, and gives the share refuted', () => {
   // Run 1 both refute; runs 2 and 3 split, and the third refutes run 2's
   // and upholds run 3's.
   const judge = (item, judgeNumber) => (item.question === 'real' ? { defect: 'none', verdict: item.run === 1 ? 'refuted' : judgeNumber === 1 ? 'upheld' : judgeNumber === 2 ? 'refuted' : item.run === 2 ? 'refuted' : 'upheld' } : null);
   const score = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 1, judge }));
-  assert.equal(score.measures.M3.baseline, 1);
+  // Each clean node: one finding a run, refuted in runs 1 and 2 only.
+  assert.equal(score.measures.M3.baseline, 2 / 3);
+  assert.deepEqual(score.clean[0].baseline, [1, 1, 0]);
   assert.deepEqual(score.measures.M3.judged.baseline, { findings: 6, upheld: 2, refuted: 4, unresolved: 0 });
   assert.equal(score.measures.M3.refutedShare.baseline, 4 / 6);
+  // Every one upheld: nothing counts, however many there are.
+  const upheld = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 4, judge: (item) => (item.question === 'real' ? { defect: 'none', verdict: 'upheld' } : null) }));
+  assert.equal(upheld.measures.M3.baseline, 0);
+  assert.equal(upheld.measures.M3.verdict, 'as good');
+});
+
+test('M3\'s margin is relative: the candidate at most 10 % above the baseline, the baseline floored', () => {
+  assert.equal(M3_FLOOR, 0.1);
+  const at = (interval, differenceInterval) => ratioVerdict({ interval, differenceInterval }, MARGINS.M3);
+  assert.equal(at([0.95, 1.1], [-0.1, 0.1]), 'as good', 'the upper bound on 1.10');
+  assert.equal(at([0.95, 1.11], [-0.1, 0.1]), 'inconclusive');
+  assert.equal(at([1.11, 1.5], [0.1, 0.5]), 'worse');
+  assert.equal(at([0.5, 0.9], [-0.5, -0.1]), 'better');
+  assert.equal(ratioVerdict(null, MARGINS.M3), 'not measured');
+  // Ten times the refuted findings of a baseline of 1 a node: worse.
+  const many = Array.from({ length: 20 }, () => ({ baseline: [1, 1], candidate: [10, 10, 10] }));
+  assert.equal(ratioVerdict(ratioBootstrap(many, { seed: 1, iterations: 500 }), MARGINS.M3), 'worse');
+  // A baseline of 0: the floor divides, so a candidate of 0.05 a node is
+  // as good, and 0.5 a node worse, never an infinite ratio.
+  const zero = (value) => Array.from({ length: 20 }, () => ({ baseline: [0, 0], candidate: [value, value, value] }));
+  const low = ratioBootstrap(zero(0.05), { seed: 1, iterations: 500 });
+  assert.ok(Math.abs(low.ratio - 0.5) < 1e-9);
+  assert.equal(ratioVerdict(low, MARGINS.M3), 'as good');
+  assert.equal(ratioVerdict(ratioBootstrap(zero(0.5), { seed: 1, iterations: 500 }), MARGINS.M3), 'worse');
+  assert.equal(ratioVerdict(ratioBootstrap(zero(0), { seed: 1, iterations: 500 }), MARGINS.M3), 'as good', 'both 0');
+  // The same rate on both sides with no noise: as good, not better.
+  assert.equal(ratioVerdict(ratioBootstrap(Array.from({ length: 20 }, () => ({ baseline: [2, 2], candidate: [2, 2, 2] })), { seed: 1, iterations: 500 }), MARGINS.M3), 'as good');
 });
 
 test('the score fails closed on a finding not judged, or judged on other inputs', () => {

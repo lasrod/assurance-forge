@@ -499,7 +499,10 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       maintainer's spot-check pack has 12 rulings, a sample of the
       tie-broken among them, each with its node's neighbourhood as a tree. Records per finding,
       by the prompt's hash, resumable; the score fails closed without
-      them. M3 gives the refuted share.
+      them. M3 gives the refuted share. Decided on 19 December 2026
+      (#1441): M3 counts only the clean-node findings the judges
+      refuted, and its margin is relative, new at most 1.10 times old,
+      the old floored at 0.10 per clean node.
    5. **The docs, the self-comparison, then the baseline run.**
       Made cheaper as the maintainer decided on 19 December 2026 ("a
       cheaper deciding eval"; [the review eval](../testing/review-eval.md#the-deciding-run)):
@@ -516,7 +519,8 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
    Decided by the maintainer on 18 December 2026 (#1397):
    - **The bar.** 0.12 is as good as 0.11 only if, at 90 % confidence, it
      finds no more than 5 points fewer planted defects, raises no more than
-     0.10 more false findings per clean node, and files on the right node no
+     0.10 more false findings per clean node (since 19 December, #1441: no
+     more than 10 % more refuted findings per clean node), and files on the right node no
      more than 5 points less often. Inconclusive means more runs, never a
      pass. The baseline is first compared with itself, to check that the
      margins are wider than the noise.
