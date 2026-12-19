@@ -726,16 +726,21 @@ candidate. Only the candidate is built and run.
 ### The dry run
 
 The whole flow ran as a dry run on `haul-trucks` and `infusion-pump` (15
-keyed nodes): a first run (`C:/tmp/l9-lean-dry-a`, bd89d85c against
-48d9b43c, `--keyed-only --runs 2`) built, ran 132 scripted sessions,
-was judged with `--batched --dry-run` (93 sessions, 10 splits to the third
-judge) and reported; a second (`C:/tmp/l9-lean-dry-b`, against main at
-6fce84e3, `--deciding --reuse-baseline C:/tmp/l9-lean-dry-a`) built only the
-candidate, took the baseline's 30 units, ran stage 1 (99 sessions), was
-judged and reported "stage 2 is still to run" on 13 items; `stage2` picked
-them (6 defects and 7 clean nodes, 26 units), ran them, the judges ruled,
-and the report decided M1, M3 and M4 at 95 % on all runs. Every pin held,
-and each stage exited 0.
+keyed nodes of 31):
+
+- A first run (`C:/tmp/l9-lean-dry-a`, bd89d85c against 48d9b43c,
+  `--keyed-only --runs 2`) built, ran 132 scripted sessions, was judged
+  with `--batched --dry-run` (93 sessions, 10 splits to the third judge)
+  and reported.
+- A second (`C:/tmp/l9-lean-dry-b`, against main at d2d22a9d, `--deciding
+  --reuse-baseline C:/tmp/l9-lean-dry-a`) built only the candidate, took
+  the baseline's 30 units, ran stage 1 (45 units, 99 sessions), was judged
+  one finding at a time (167 sessions, 11 splits) and reported stage 2 still
+  to run. `stage2` picked 13 items (6 defects and 7 clean nodes, 26 units,
+  56 sessions), the judges ruled on the 25 new findings, and the report
+  gave M1, M3 and M4 at 95 % on all runs (inconclusive, on scripted
+  findings).
+- Every pin held, and each stage exited 0.
 
 ### The estimate
 
