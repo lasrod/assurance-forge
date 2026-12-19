@@ -341,7 +341,7 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
 }
 
 // cannotJudgeStated, shared with the nightly's agent check.
-export { cannotJudgeStated } from '../lib/assessments.mjs';
+export { cannotJudgeStated, stoppingPackages } from '../lib/assessments.mjs';
 
 // The outcomes of a session that gave no result to compare: it did not
 // start, claude ended in an error of its own (the plan's limit, the

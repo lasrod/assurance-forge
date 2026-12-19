@@ -29,7 +29,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { passesLeftOpen } from '../lib/assessments.mjs';
+import { passesLeftOpen, stoppingPackages } from '../lib/assessments.mjs';
 import { billingFailure, planOnlyEnv, mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -92,7 +92,7 @@ writeFileSync(
 
 const prompt = `Use only the assurance-forge MCP tools. One safety case file is in the folder this server was allowed.
 1. Call cases, then open_case with the case it lists.
-2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark, unless a guideline of it cannot be judged on the data supplied: then leave that pass unmarked and, in your summary, give each such guideline as its id followed by cannot_judge (for example "CL.5: cannot_judge"), with the package that stopped it and its state.
+2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark, unless a guideline of it cannot be judged on the data supplied: then leave that pass unmarked and, in your summary, give each such guideline on a line of its own as its id followed by cannot_judge and the package that stopped it with its state (for example "CL.5: cannot_judge, DIRECT_CONTEXT partial").
 3. Call save_review.
 4. End with a short summary: what you filed in each pass, and each refusal you met.`;
 writeFileSync(join(out, 'prompt.txt'), `${prompt}\n`);
@@ -152,6 +152,7 @@ const mcpClient = () =>
 
 const failures = [];
 let passes = [];
+let stopping = [];
 let report = null;
 let reportName = null;
 const client = mcpClient();
@@ -161,6 +162,7 @@ try {
   reportName = opened.review ?? null;
   const packet = await client.tool('review_packet', { node });
   passes = (packet.packet?.passes ?? []).map((pass) => ({ id: pass.id ?? null, guidelines: pass.guideline_ids ?? [] }));
+  stopping = stoppingPackages(packet.packet?.data_packages);
 } catch (error) {
   failures.push(`the check's own client: ${error.message}`);
 } finally {
@@ -188,8 +190,8 @@ const perPass = passes.map(({ id: pass, guidelines }) => ({
 if (report && passes.length === 0) failures.push(`the packet of ${node} has no passes`);
 // A pass left unmarked because a guideline could not be judged, which the
 // agent's answer says, is the review's result (#1397, L6a).
-for (const entry of report ? passesLeftOpen(perPass, final?.result) : []) {
-  failures.push(`pass ${entry.pass ?? '(the one pass)'} has neither a finding nor a nothing-found mark, and the answer names no guideline of it as cannot_judge`);
+for (const entry of report ? passesLeftOpen(perPass, final?.result, stopping) : []) {
+  failures.push(`pass ${entry.pass ?? '(the one pass)'} has neither a finding nor a nothing-found mark, and the answer names no guideline of it as cannot_judge with a package the packet sent unavailable`);
 }
 
 if (!readFileSync(scratchCase).equals(original)) failures.push('the case file was changed');

@@ -257,16 +257,16 @@ test('a pass left unmarked as cannot_judge is a result, kept and never run again
   const report = [
     'Node G2, pass sufficiency.',
     '- EV.1: no_finding',
-    '- EV.10: cannot_judge (EVIDENCE_CONTEXT, not_implemented)',
+    '- EV.10: cannot_judge (EVIDENCE_ITEM, not_implemented)',
     '| SU.2 | cannot judge | CHANGE_HISTORY partial |',
     'Nothing found; the pass was not marked.',
   ].join('\n');
-  assert.deepEqual(cannotJudgeStated(report, ['EV.1', 'EV.10', 'SU.2', 'SU.7']), ['EV.10', 'SU.2']);
-  // CL.1 is not read in CL.10, nor a guideline whose own code is another.
-  assert.deepEqual(cannotJudgeStated('CL.10: cannot_judge\nCL.1: no_finding', ['CL.1', 'CL.10']), ['CL.10']);
-  assert.deepEqual(cannotJudgeStated('- CL.1, CL.2: no_finding (none cannot_judge)', ['CL.1', 'CL.2']), []);
-  assert.deepEqual(cannotJudgeStated('Nothing found.', ['CL.1']), []);
-  assert.deepEqual(cannotJudgeStated(null, ['CL.1']), []);
+  const stopping = ['EVIDENCE_ITEM', 'CHANGE_HISTORY'];
+  assert.deepEqual(cannotJudgeStated(report, ['EV.1', 'EV.10', 'SU.2', 'SU.7'], stopping), ['EV.10', 'SU.2']);
+  // Without a package the packet sent unavailable, nothing is stated.
+  assert.deepEqual(cannotJudgeStated(report, ['EV.1', 'EV.10', 'SU.2', 'SU.7'], []), []);
+  assert.deepEqual(cannotJudgeStated('- CL.1, CL.2: no_finding (none cannot_judge)', ['CL.1', 'CL.2'], stopping), []);
+  assert.deepEqual(cannotJudgeStated(null, ['CL.1'], stopping), []);
   assert.ok(RESULT_OUTCOMES.includes('cannot-judge') && !RETRIED_OUTCOMES.includes('cannot-judge'));
   assert.ok(!RESULT_OUTCOMES.includes('incomplete'));
   assert.equal(resumeAction({ outcome: 'cannot-judge' }), 'keep');

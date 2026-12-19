@@ -61,6 +61,7 @@ import {
   passOutcome,
   cannotJudgeStated,
   RESULT_OUTCOMES,
+  stoppingPackages,
   NO_PACKET_CODES,
   passPrompt,
   pinDifferences,
@@ -454,7 +455,24 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // Null where no report was read: what follows says so, never "covered".
   const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
   const { summary } = ran;
-  const cannotJudge = cannotJudgeStated(summary.final?.result, pass.guidelines ?? []);
+  // A pass left open is cannot-judge only where the answer names a
+  // guideline of it with the code and a package the packet sent neither
+  // available nor empty (#1397, L6a); the packet is read again, from the
+  // case the session left unchanged, only for such an answer.
+  let cannotJudge = [];
+  const answer = summary.final?.result;
+  if (coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
+    try {
+      const packet = await withClient(build, folder, join(dir, 'check-instances'), async (mcp) => {
+        await mcp.tool('open_case', { path: plan.caseName });
+        return mcp.tool('review_packet', pass.id ? { node: node.sacmId, pass: pass.id } : { node: node.sacmId });
+      });
+      cannotJudge = cannotJudgeStated(answer, pass.guidelines ?? [], stoppingPackages(packet.packet?.data_packages));
+    } catch (error) {
+      reportError = reportError ?? `the check's own client, reading the packet: ${error.message}`;
+      checkFailed = true;
+    }
+  }
   const samePass = (entry) => entry.node === node.sacmId && entry.pass === pass.id;
   const initSeen = summary.model != null || summary.claudeCodeVersion != null;
   const scratchCase = join(folder, plan.caseName);
