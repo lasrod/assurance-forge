@@ -2743,7 +2743,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         MarkRequest,
         Filed,
-        "Marks a pass of the packet's node as having found nothing: every guideline of the pass assessed no_finding or not_applicable, as the packet's review_result names them. A pass with a guideline that could not be judged on the data supplied (cannot_judge) is not marked; say which in your answer. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
+        "Marks a pass of the packet's node as having found nothing: every guideline of the pass assessed no_finding or not_applicable, as the packet's review_result names them. A pass with a guideline that could not be judged on the data supplied (cannot_judge: a data package of the packet, partial or not implemented, cannot settle it; a cited file that could not be read is not one) is not marked; say which guideline and package in your answer. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
     ),
     tool!(
         "cite_finding",

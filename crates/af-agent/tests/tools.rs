@@ -811,7 +811,8 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     assert!(
         description("mark_nothing_found")
             .contains("every guideline of the pass assessed no_finding or not_applicable")
-            && description("mark_nothing_found").contains("(cannot_judge) is not marked")
+            && description("mark_nothing_found")
+                .contains("a cited file that could not be read is not one) is not marked")
     );
     // The field an agent fills says one guideline, in file_finding's schema
     // and amend_finding's.
