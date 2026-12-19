@@ -6,7 +6,7 @@
 //   node scripts/eval/review-eval.mjs <build|run|report|all> <out>
 //     --baseline <sha> --candidate <sha> [--cases <path[#ID+ID],...>]
 //     [--runs n] [--model <full id>] [--concurrency 2] [--budget-usd 1]
-//     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.0]
+//     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
 //     [--claude claude] [--dry-run]
 //
 // build: each commit in a worktree and target folder of its own under
@@ -211,7 +211,7 @@ async function build(manifest) {
   const builds = Object.fromEntries(SIDES.map((side) => [side, made.get(full[side])]));
   const expected = manifest.pins.expectedSccg;
   for (const side of SIDES) log(`${side} ${builds[side].sha.slice(0, 12)}: SCCG ${builds[side].sccgVersion}, Assurance Forge ${builds[side].serverVersion}`);
-  const wrong = SIDES.filter((side) => builds[side].sccgVersion !== expected[side]);
+  const wrong = SIDES.filter((side) => !sccgMatches(builds[side].sccgVersion, expected[side]));
   if (wrong.length) {
     // Neither pinned nor recorded: the run stage finds no build to use.
     for (const side of wrong) console.error(`the ${side} reports SCCG ${builds[side].sccgVersion}, not ${expected[side]}`);

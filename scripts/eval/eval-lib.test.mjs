@@ -23,6 +23,7 @@ import {
   pinDifferences,
   pinFailures,
   catalogueChange,
+  sccgMatches,
   planFailures,
   planNodes,
   resumeAction,
@@ -129,13 +130,13 @@ test('a case names its nodes after #', () => {
 });
 
 test('the SCCG expected: 0.11 against 0.12, or the baseline twice against itself', () => {
-  assert.deepEqual(expectedSccg({ baseline: A, candidate: B, expectSccg: null }), { baseline: '0.11.0', candidate: '0.12.0' });
+  assert.deepEqual(expectedSccg({ baseline: A, candidate: B, expectSccg: null }), { baseline: '0.11.0', candidate: '0.12.x' });
   assert.deepEqual(expectedSccg({ baseline: A, candidate: A, expectSccg: null }), { baseline: '0.11.0', candidate: '0.11.0' });
   assert.deepEqual(expectedSccg({ baseline: A, candidate: B, expectSccg: { baseline: '1', candidate: '2' } }), { baseline: '1', candidate: '2' });
 });
 
-const builds = { baseline: { sccgVersion: '0.11.0' }, candidate: { sccgVersion: '0.12.0' } };
-const expected = { baseline: '0.11.0', candidate: '0.12.0' };
+const builds = { baseline: { sccgVersion: '0.11.0' }, candidate: { sccgVersion: '0.12.2' } };
+const expected = { baseline: '0.11.0', candidate: '0.12.x' };
 const model = 'claude-sonnet-5-5';
 const version = '2.1.322 (Claude Code)';
 const session = { model, claudeCodeVersion: '2.1.322', billingSource: 'none' };
@@ -144,9 +145,19 @@ test('the pins hold when the versions, the model and Claude Code all match', () 
   assert.deepEqual(pinFailures({ expected, builds, model, claudeVersions: [version, version], sessions: [session, session] }), []);
 });
 
+test('a candidate may report any 0.12.x release; an exact version is matched exactly', () => {
+  for (const reported of ['0.12.0', '0.12.1', '0.12.2', '0.12.10']) assert.equal(sccgMatches(reported, '0.12.x'), true, reported);
+  for (const reported of ['0.11.0', '0.13.0', '0.120.0', '0.12', '0.12.', '0.12.2-rc.1', null]) assert.equal(sccgMatches(reported, '0.12.x'), false, String(reported));
+  assert.equal(sccgMatches('0.11.0', '0.11.0'), true);
+  assert.equal(sccgMatches('0.11.1', '0.11.0'), false);
+  for (const reported of ['0.12.0', '0.12.1', '0.12.2']) {
+    assert.deepEqual(pinFailures({ expected, builds: { ...builds, candidate: { sccgVersion: reported } }, model, claudeVersions: [version] }), [], reported);
+  }
+});
+
 test('a commit reporting another SCCG is refused', () => {
   const failures = pinFailures({ expected, builds: { ...builds, candidate: { sccgVersion: '0.11.0' } }, model, claudeVersions: [version] });
-  assert.deepEqual(failures, ['the candidate reports SCCG 0.11.0, not 0.12.0']);
+  assert.deepEqual(failures, ['the candidate reports SCCG 0.11.0, not 0.12.x']);
   assert.match(pinFailures({ expected, builds: { baseline: {}, candidate: builds.candidate }, model, claudeVersions: [version] })[0], /baseline reports SCCG nothing/);
 });
 
@@ -243,7 +254,7 @@ test('a stage goes on only with the arguments the manifest pins', () => {
   assert.deepEqual(pinned, {
     baseline: shas.baseline,
     candidate: shas.candidate,
-    expectedSccg: { baseline: '0.11.0', candidate: '0.12.0' },
+    expectedSccg: { baseline: '0.11.0', candidate: '0.12.x' },
     cases: [{ path: 'testdata/sacm/sacm_example_core_argument.sacm.xmi', nodes: [] }],
     runs: 1,
     model: 'claude-sonnet-5-5',

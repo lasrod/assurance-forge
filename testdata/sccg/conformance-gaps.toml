@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.12.0's conformance cases expect
+# What Forge does not yet answer as SCCG 0.12.2's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of
@@ -46,67 +46,25 @@ lane = "defect"
 issue = 1416
 reason = "An evidence item's owner has no SACM carrier (V18), so a recorded owner still makes an EV.7 candidate"
 
-# SCCG: the case looks wrong, or asks what Forge's packet cannot be.
-
-[[gap]]
-case = "profiles-structural-packages"
-item = "CHILDREN of G2"
-lane = "sccg"
-reason = "CC1 challenges G2, and the same case gives G2 as CC1's PARENT, yet CHILDREN of G2 leaves CC1 out. Forge lists a challenger as a child, relationship type Challenges (V22)"
-
-[[gap]]
-case = "profiles-structural-packages"
-item = "INHERITED_CONTEXT of Sn1"
-lane = "sccg"
-reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+# L2a: INHERITED_CONTEXT over several parents.
 
 [[gap]]
 case = "shared-evidence-two-scopes"
 item = "INHERITED_CONTEXT of Sn1"
-lane = "sccg"
-reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
-
-[[gap]]
-case = "scale-deep-chain-200"
-item = "INHERITED_CONTEXT of SnEnd"
-lane = "sccg"
-reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+lane = "L2a"
+reason = "Sn1 supports two claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
 
 [[gap]]
 case = "scale-shared-50"
 item = "INHERITED_CONTEXT of SnShared"
-lane = "sccg"
-reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+lane = "L2a"
+reason = "SnShared supports 50 claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
 
 [[gap]]
 case = "scale-shared-50"
 item = "INHERITED_CONTEXT of SnShared (2)"
-lane = "sccg"
-reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
-
-[[gap]]
-case = "scale-deep-chain-200"
-item = "EVIDENCE_PATH of G0"
-lane = "sccg"
-reason = "path_elements is cut at its max_items of 200 (201 left out), so the package is partial; SCCG's reading counts only evidence_items toward the state"
-
-[[gap]]
-case = "scale-wide-300"
-item = "EVIDENCE_PATH of G0"
-lane = "sccg"
-reason = "path_elements is cut at its max_items too (101 left out); SCCG's omitted names only evidence_items"
-
-[[gap]]
-case = "scale-wide-300"
-item = "CHILDREN of S0"
-lane = "sccg"
-reason = "relationship_types has a max_items and is cut with child_elements (200 left out); SCCG's omitted names only child_elements"
-
-[[gap]]
-case = "scale-modules-10"
-item = "EVIDENCE_PATH of G0"
-lane = "sccg"
-reason = "Strategy S0 is supported by module reference R3, which GSN v3 does not allow (Table 1:4-2 has no strategy-to-module_reference; AF-GSN-006) and SACM cannot carry: in a Strategy's inference R3 is drawn neutral, so M3Sn is not reached"
+lane = "L2a"
+reason = "SnShared supports 50 claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
 
 # Out of scope.
 

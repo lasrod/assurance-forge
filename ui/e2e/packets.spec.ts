@@ -48,7 +48,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await opened(page);
   await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
-  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.12.0');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.12.2');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
   await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
   // The selected claim, as the case has it.
@@ -119,7 +119,9 @@ test('Copy as JSON copies the packet as built, with what to look at', async ({ p
   const intent = copied.data_packages.find((each) => each.id === 'USER_REVIEW_INTENT');
   expect(intent?.data?.review_intent).toBe('Wet roads?');
   const children = copied.data_packages.find((each) => each.id === 'CHILDREN');
-  expect(children?.data?.relationship_types).toEqual(['SupportedBy', 'Challenges']);
+  // CG1 challenges G2 and is no child of it (SCCG 0.12.1, V22): its own
+  // packet gives G2 as its PARENT.
+  expect(children?.data?.relationship_types).toEqual(['SupportedBy']);
   // The dialog shows the intent once applied.
   await expect(pkg(page, 'USER_REVIEW_INTENT')).toContainText('Wet roads?');
 });

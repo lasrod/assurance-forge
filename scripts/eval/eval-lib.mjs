@@ -8,8 +8,9 @@ import { billingFailure } from '../lib/claude-session.mjs';
 
 export const STAGES = ['build', 'run', 'report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
-// SCCG of the parent of #1411's merge, and of 0.12 itself.
-export const DEFAULT_SCCG = { baseline: '0.11.0', candidate: '0.12.0' };
+// SCCG of the parent of #1411's merge, and of 0.12 itself: any 0.12.x
+// release, since a patch release (0.12.1, 0.12.2) changes no guideline.
+export const DEFAULT_SCCG = { baseline: '0.11.0', candidate: '0.12.x' };
 
 export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|report|all> <out>
   --baseline <sha> --candidate <sha>
@@ -134,7 +135,7 @@ export function parseArguments(argv) {
         break;
       case '--expect-sccg': {
         const [baseline, candidate] = value.split(',');
-        if (!baseline || !candidate) throw new UsageError('--expect-sccg is <baseline>,<candidate>, such as 0.11.0,0.12.0');
+        if (!baseline || !candidate) throw new UsageError('--expect-sccg is <baseline>,<candidate>, such as 0.11.0,0.12.x');
         options.expectSccg = { baseline, candidate };
         break;
       }
@@ -162,6 +163,14 @@ export function expectedSccg(options) {
   return DEFAULT_SCCG;
 }
 
+// Whether a reported SCCG version is the one expected: the same, or, for an
+// expected version ending in `.x`, any release of that minor version.
+export function sccgMatches(reported, expected) {
+  if (typeof reported !== 'string' || typeof expected !== 'string') return false;
+  if (expected.endsWith('.x')) return reported.startsWith(expected.slice(0, -1)) && /^\d+$/.test(reported.slice(expected.length - 1));
+  return reported === expected;
+}
+
 // Each failed pin, as a sentence; none means the two sides may be compared.
 // `builds` is { baseline, candidate }, each with the `sccgVersion` its
 // af-mcp reported; `sessions` the model and Claude Code version each
@@ -170,7 +179,7 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
   const failures = [];
   for (const side of ['baseline', 'candidate']) {
     const reported = builds[side].sccgVersion;
-    if (reported !== expected[side]) failures.push(`the ${side} reports SCCG ${reported ?? 'nothing'}, not ${expected[side]}`);
+    if (!sccgMatches(reported, expected[side])) failures.push(`the ${side} reports SCCG ${reported ?? 'nothing'}, not ${expected[side]}`);
   }
   const versions = [...new Set(claudeVersions.filter((version) => version !== undefined))];
   if (versions.length !== 1 || !versions[0]) failures.push(`claude --version differs or is unknown over the run: ${JSON.stringify(versions)}`);

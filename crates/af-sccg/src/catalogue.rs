@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.12.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.12.2, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 

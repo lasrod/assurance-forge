@@ -521,12 +521,14 @@ const DOCUMENTS: [&str; 11] = [
 /// The extension of a file path's last part, as EV.10 defines a file path:
 /// after the last `/` or `\`, before any fragment after a `#`, a full stop
 /// followed by a letter and up to four further letters or digits. A URL's
-/// host is no file (`https://www.iso.org`), nor is a name with no separator
-/// that is one (`host_name`: `intranet.example.com`).
+/// host is no file (SCCG 0.12.2): in a path holding `//`, the host up to
+/// the next `/` or `\` is no part of it (`https://www.iso.org`); nor is a
+/// name with no separator that is one (`host_name`:
+/// `intranet.example.com`).
 fn extension(path: &str) -> Option<&str> {
     let before = path.split('#').next().unwrap_or_default();
-    let before = match before.split_once("://") {
-        Some((_, after)) => host_and_rest(after).1,
+    let before = match before.split_once("//") {
+        Some((_, after)) => after.find(['/', '\\']).map_or("", |end| &after[end..]),
         None => before,
     };
     let last = before.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -543,21 +545,19 @@ fn extension(path: &str) -> Option<&str> {
 }
 
 /// The top-level domains a host's name ends in that no file's extension
-/// is taken to be.
-const DOMAINS: [&str; 9] = [
-    "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz",
-];
+/// is taken to be: SCCG 0.12.2's list, exactly.
+const DOMAINS: [&str; 7] = ["com", "org", "net", "edu", "gov", "int", "mil"];
 
-/// Whether a name with no separator is a host's, not a file's: it starts
-/// with `www.`, or ends in a generic top-level domain (`DOMAINS`) after a
-/// label. A country's domain is not read as one: `.rs`, `.py` and `.md` are
-/// files' too.
+/// Whether a name with no separator is a host's, not a file's (SCCG
+/// 0.12.2): of its full-stop-separated parts, the first is `www` or the
+/// last is a generic top-level domain (`DOMAINS`). A country's domain is
+/// not read as one: `.rs`, `.py` and `.md` are files' too.
 fn host_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("www.")
         || lower
             .rsplit_once('.')
-            .is_some_and(|(label, domain)| !label.is_empty() && DOMAINS.contains(&domain))
+            .is_some_and(|(_, domain)| DOMAINS.contains(&domain))
 }
 
 /// Whether a file path names a file that is itself the supporting portion

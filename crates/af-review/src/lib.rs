@@ -370,8 +370,10 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 /// and retired none (`docs/roadmap/sccg-0.12.md`). Its SU.1 in the
 /// assumption, justification and context profiles is not here: under
 /// 0.11.0 the application added SU.1 to them itself (#1024), so their pass
-/// is as it was. A mark of a version not here is of a pass not known, so stale.
-pub const PASS_HISTORY: [(&str, &[Added]); 2] = [
+/// is as it was. SCCG 0.12.1 and 0.12.2 changed packages and pre-checks,
+/// not a pass's guidelines. A mark of a version not here is of a pass not
+/// known, so stale.
+pub const PASS_HISTORY: [(&str, &[Added]); 4] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
@@ -382,6 +384,8 @@ pub const PASS_HISTORY: [(&str, &[Added]); 2] = [
             ("evidence_review", None, "EV.10"),
         ],
     ),
+    ("0.12.1", &[]),
+    ("0.12.2", &[]),
 ];
 
 /// Whether the pass `pass` of `profile` holds guidelines now, in the

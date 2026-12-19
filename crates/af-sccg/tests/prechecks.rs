@@ -1,4 +1,4 @@
-//! SCCG 0.12.0's pre-checks (SG6, SG7; V15 to V19 and V36 of the mapping record)
+//! SCCG 0.12.2's pre-checks (SG6, SG7; V15 to V19 and V36 of the mapping record)
 //! against `testdata/sacm/prechecks.sacm.xmi`: each fires where its
 //! `fires_when` says, and stays silent where it does not.
 
@@ -1132,6 +1132,26 @@ fn a_host_is_no_file_for_ev4() {
         .map(|(_, element)| element)
         .collect();
     assert_eq!(fired, ["Sn1", "Sn2"]);
+}
+
+#[test]
+fn a_host_is_read_as_sccg_0_12_2_says_for_ev4() {
+    // SCCG 0.12.2 (V17): in a path holding `//`, scheme or not, the host up
+    // to the next slash is no part of it; a location with no separator is
+    // a host when its first part is `www` or its last one of seven
+    // domains, so a bare `.com` is one too.
+    all_fire(&["//www.iso.org", "x//intranet.example.org", ".com"]);
+    // SCCG's list of domains, exactly: `info` and `biz` are not on it, so
+    // such a name is read as a file, which is not a document.
+    assert_eq!(
+        ev4_on(&["intranet.example.info", "shop.example.biz"]),
+        Vec::<String>::new()
+    );
+    // A file after the host is still a file.
+    assert_eq!(
+        ev4_on(&["//example.com/tests/brake_test.py"]),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
