@@ -171,9 +171,15 @@ test('sinceBy: a route only 0.12 reviews counts on 0.12, never against 0.11', ()
       { node: 'Sn6', guideline: 'EV.5', since: '0.11' },
     ],
     above: ['S1', 'G1'],
+    ownAbove: ['G2'],
   };
   const context = (release) => ({ defects: [d6], clean: new Set(), release, reviews: new Map() });
-  assert.deepEqual(statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), context('0.11')), [], 'G2 is no route on 0.11');
+  // G2 is no route on 0.11: there it is only above Sn6, never on the node,
+  // and SU.7 is not a guideline 0.11 reviews on it.
+  const [above11] = statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), context('0.11'));
+  assert.equal(above11.on, false);
+  assert.equal(above11.right, false);
+  assert.deepEqual(statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), { ...context('0.11'), defects: [{ ...d6, ownAbove: [] }] }), []);
   const [on12] = statedDefects(finding('G2', 'The test data is stale.', ['SU.7']), context('0.12'));
   assert.equal(on12.on, true);
   assert.equal(on12.right, true);
@@ -302,6 +308,23 @@ test('the score refuses while any unit is not completed, never scoring a failed 
   unfinished.manifest.finished = null;
   assert.throws(() => scoreEval(unfinished), /has not finished/);
   assert.throws(() => scoreEval({ ...evalOf(), failures: ['a session ran on claude-other'] }), /claude-other/);
+});
+
+test('the score refuses a key it cannot read whole, never reading one with a default', () => {
+  const broken = evalOf();
+  delete broken.keys[0].key.defects[0].countOn;
+  assert.throws(() => scoreEval(broken), (error) => error instanceof ScoreRefusal && /D1 has no countOn/.test(error.message));
+  const none = evalOf();
+  delete none.keys[0].key.defects;
+  assert.throws(() => scoreEval(none), /lists no defect/);
+});
+
+test('a goal of countOn above the planted Solution, which the baseline does not review it on, still finds it there as above', () => {
+  const d1 = defectOn(1, { countOn: ['Sn1', 'G2'], sinceBy: [...defectOn(1).sinceBy, { node: 'G2', guideline: 'SU.7', since: '0.12' }] });
+  const run = evalOf({ planted: 1, clean: 1, defects: [d1], extra: () => [['G2', 'Its evidence cites the whole report.', ['SU.7']]] });
+  const [defect] = scoreEval(run).defects;
+  assert.deepEqual(defect.found, { baseline: 5, candidate: 5 });
+  assert.deepEqual(defect.onNode, { baseline: 0, candidate: 5 });
 });
 
 test('the score refuses a key or a case other than the manifest pins', () => {

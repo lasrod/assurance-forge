@@ -809,6 +809,10 @@ function scoreOf(manifest, found, failures) {
 // score against the answer keys with its verdict (scoreOf).
 function report(manifest) {
   const { pins } = manifest;
+  // No verdict outlives the records it was made from: whatever stops this
+  // report, an earlier score.json is gone, and scoreOf writes it again
+  // only when it scores.
+  rmSync(join(out, 'score.json'), { force: true });
   if (manifest.sides === null || manifest.plan === null) throw new Refusal(`${MANIFEST} pins no plan yet: run the run stage first`);
   const { records: found, missing, damaged } = plannedRecords(manifest);
   const records = found.map(({ record }) => record);

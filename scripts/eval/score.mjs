@@ -20,10 +20,12 @@
 // it names, then those it is on before those it is above. A finding on a
 // clean node is never about a defect: it is a false finding (M3).
 //
-// sinceBy: on a node of countOn, a finding counts on a side only where that
-// side's release reviews the defect there under some guideline (a pair of
-// sinceBy with `since` no later than the side's release); a finding above
-// counts where the defect is found at all on that side (`since`). For M2,
+// sinceBy: on a node of countOn, a finding counts as on the node only where
+// that side's release reviews the defect there under some guideline (a
+// pair of sinceBy with `since` no later than the side's release); a finding
+// above counts where the defect is found at all on that side (`since`), and
+// a node of countOn that is no route on a side but is above another of them
+// (a goal over its Solution) counts there as above. For M2,
 // the guideline the finding cites must be such a pair's on its node, or,
 // above, the defect's guideline or one of `also` that the side's own plan
 // reviews on that node. So the baseline is never penalised for a guideline
@@ -206,7 +208,7 @@ export function statedDefects(finding, { defects, clean, release: side, reviews,
     const counted = defect.countOn.includes(node);
     const routes = counted ? defect.sinceBy.filter((pair) => pair.node === node && notAfter(pair.since, side)) : [];
     const on = routes.length > 0;
-    const above = !counted && defect.above.includes(node);
+    const above = counted ? !on && (defect.ownAbove ?? []).includes(node) : defect.above.includes(node);
     if (!on && !above) continue;
     const words = wordsIn(defect.match, finding);
     if (words < 1) continue;
@@ -226,6 +228,22 @@ export function statedDefects(finding, { defects, clean, release: side, reviews,
 }
 
 // ===== the score =====
+
+// What is wrong with a key's shape, as the scorer reads it; none when it
+// holds.
+function keyShape(key, path) {
+  const problems = [];
+  if (!Array.isArray(key.defects) || key.defects.length === 0) return [`${path} lists no defect`];
+  if (!Array.isArray(key.clean)) problems.push(`${path} has no clean list`);
+  for (const defect of key.defects) {
+    const at = `${path}: ${defect?.id ?? '?'}`;
+    for (const field of ['id', 'node', 'guideline', 'since', 'match', 'reading']) if (typeof defect?.[field] !== 'string') problems.push(`${at} has no ${field}`);
+    if (!Array.isArray(defect?.countOn) || defect.countOn.length === 0) problems.push(`${at} has no countOn`);
+    if (!Array.isArray(defect?.also)) problems.push(`${at} has no also`);
+    if (!Array.isArray(defect?.sinceBy) || !defect.sinceBy.every((pair) => typeof pair?.node === 'string' && typeof pair.guideline === 'string' && typeof pair.since === 'string')) problems.push(`${at} has no sinceBy of node, guideline and since`);
+  }
+  return problems;
+}
 
 const category = (guideline) => guideline.split('.')[0];
 
@@ -334,15 +352,26 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
     const identifiers = new Map([...planned.baseline.values()].map((node) => [node.sacmId, node.identifier]));
     // What each side's plan reviews on each node: for M2 above a defect.
     const reviews = Object.fromEntries(SIDES.map((side) => [side, new Map(plans[side].nodes.map((node) => [node.sacmId, new Set(node.passes.flatMap((pass) => pass.guidelines))]))]));
-    const clean = new Set(key.clean ?? []);
+    // The key's shape, before anything reads it: keys.test.mjs checks
+    // the frozen keys, and the scorer still never reads one with a default.
+    const shape = keyShape(key, path);
+    if (shape.length) {
+      problems.push(...shape);
+      continue;
+    }
+    const clean = new Set(key.clean);
     for (const id of [...clean, ...key.defects.flatMap((defect) => defect.countOn)]) if (!tree.kinds.has(id)) problems.push(`${path}: ${id} is not a node of ${key.case}`);
     for (const id of planned.baseline.keys()) if (!tree.kinds.has(id)) problems.push(`${key.case}: the plan names ${id}, which is not a node of the case`);
-    const own = key.defects.map((defect) => ({ ...defect, also: defect.also ?? [], above: aboveOf(defect.countOn, tree.parents) }));
-    for (const defect of own) {
-      for (const field of ['guideline', 'since', 'match', 'reading']) if (typeof defect[field] !== 'string') problems.push(`${path}: ${defect.id} has no ${field}`);
-      if (!Array.isArray(defect.sinceBy) || !Array.isArray(defect.countOn)) problems.push(`${path}: ${defect.id} has no sinceBy or countOn`);
-    }
     if (problems.length) continue;
+    // Above: the nodes above the defect's own; and of its own, those above
+    // another of them (a goal above its Solution), where a side whose
+    // release does not review the defect on the goal itself still finds it
+    // as it would above.
+    const own = key.defects.map((defect) => ({
+      ...defect,
+      above: aboveOf(defect.countOn, tree.parents),
+      ownAbove: defect.countOn.filter((id) => defect.countOn.some((other) => other !== id && aboveOf([other], tree.parents).includes(id))),
+    }));
 
     // Each side's findings in each run of the case, every unit of the run
     // together: run k of the case is run k of each of its nodes.

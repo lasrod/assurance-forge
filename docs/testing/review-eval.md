@@ -322,13 +322,16 @@ then whose nodes it names, then those it is on before those it is above. A
 finding on a clean node never states a defect, even one below it: a
 finding there is false, as the keys say.
 
-**`sinceBy`.** On a node of `countOn`, a finding counts on a side only where
-that side's release reviews the defect on that node under some guideline
-(a pair with `since` no later than the side's release, by major.minor, so
+**`sinceBy`.** On a node of `countOn`, a finding counts as on the node only
+where that side's release reviews the defect there under some guideline (a
+pair with `since` no later than the side's release, by major.minor, so
 0.12.1 is 0.12). Above, it counts where the side can find the defect at all
-(`since`). So a baseline finding on a goal about SU.7 never counts, and the
-baseline is never penalised for it: it finds the defect, if at all, on the
-Solution. A defect that only one side's release can find at all is scored
+(`since`). A node of `countOn` that the side does not review the defect on,
+but that is above another of them (a goal over its Solution, where 0.12
+added SU.7 or EV.10), counts as above for that side. So a baseline finding
+on such a goal finds the defect (M1) but is not on its node (M4), and cites
+the right guideline (M2) only with one its plan reviews there: the baseline
+is never penalised for a guideline it lacked. A defect that only one side's release can find at all is scored
 apart (none of the 49 is). A defect with `reading: "D5-changed"` is scored
 apart too, and counts neither for nor against either side.
 
