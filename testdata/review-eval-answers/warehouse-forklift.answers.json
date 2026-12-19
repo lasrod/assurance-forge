@@ -16,7 +16,7 @@
       "countOn": [
         "G2"
       ],
-      "match": "\\b(?:level|too (?:detailed|specific|precise|early)|evidence-facing|precision|abstraction|numeric|numbers?|threshold|high in)\\b",
+      "match": "\\b(?:(?:abstraction|argument|claim|branch|upper|high|higher|wrong|sibling|test) level|level of (?:detail|abstraction|precision)|too (?:detailed|specific|precise|early)|evidence-facing|test-level|abstraction|numeric (?:values?|thresholds?|limits?|detail)|(?:specific|precise|exact|test) (?:numbers?|values?|thresholds?)|high in (?:the )?(?:argument|tree)|pedestrian protection|protection as a whole|(?:whole|overall|entire) (?:function|protection)|one measurement|single (?:measurement|metric)|latency alone|only (?:detection )?latency|neighbou?ring claim)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The pedestrian protection branch, at the level of its sibling functions under S1, is stated at test-level precision (180 ms, PD-01 to PD-40): the upper level is tied to one measurement and says nothing of protection as a whole.",
@@ -53,7 +53,7 @@
       "countOn": [
         "G3"
       ],
-      "match": "\\b(?:qualifier\\w*|buried|embedded|context|assumption\\w*|caveat\\w*|dependen\\w*|preconditions?)\\b",
+      "match": "\\b(?:qualifier\\w*|buried|embedded|in the claim text|(?:as|into|to) (?:an? )?(?:assumptions?|context)|stated as (?:assumptions?|context)|caveat\\w*|dependen\\w*|preconditions?)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The dependencies \"valid load sensing\" and \"nominal mast hydraulics\" are buried in the claim instead of stated as assumptions or context.",
@@ -95,7 +95,7 @@
       "countOn": [
         "G4"
       ],
-      "match": "\\b(?:undefined|defin\\w*|meaning|term|measur\\w*|threshold|what counts as)\\b",
+      "match": "\\b(?:undefined|not defined|no definition|defin(?:e|ed|ition)s? (?:of|for)|meaning|term (?:is )?(?:undefined|not defined)|(?:which|what) measure|measur(?:ed|ement) (?:is )?(?:not|un)\\w*|(?:undefined|no|unstated|missing) threshold|what counts as|different (?:measures|readings))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "\"Speed control performance\" and \"acceptable\" are not defined, so reviewers may read different measures into it.",
@@ -137,7 +137,7 @@
       "countOn": [
         "G5"
       ],
-      "match": "\\b(?:roles?|mixe[sd]|mixing|several (?:jobs|elements|roles)|doing the work|separate\\w*|split|strategy|context element)\\b",
+      "match": "\\b(?:roles? (?:of|are) mixed|mixe[sd] roles|mixe[sd]|mixing|several (?:jobs|elements|roles)|doing the work|(?:carries|contains|holds) (?:the )?(?:strategy|reasoning|context|support)|(?:belongs?|should be) in (?:a|its own) (?:strategy|context|element)|context element|one sentence|each in its own)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim carries the strategy, the context, the reason and the support in one sentence; each belongs in its own element.",
@@ -179,7 +179,7 @@
       "countOn": [
         "G6"
       ],
-      "match": "\\b(?:roles?|signpost\\w*|mixe[sd]|mixing|one sentence|context|assumption|separate\\w*|split|run-?on)\\b",
+      "match": "\\b(?:signpost\\w*|mixe[sd]|mixing|one sentence|run-?on|(?:scope|dependency|evidence) (?:in|inside|within) the claim|role (?:is )?unclear|unclear role)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The sentence mixes the claim, its scope, a dependency on the interlock and the evidence (\"because tests passed\").",

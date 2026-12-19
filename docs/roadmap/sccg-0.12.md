@@ -385,7 +385,18 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       and overall; the A/A check; and `score.json`. It refuses while any
       unit is not completed. Findings about no planted defect are left
       unjudged for the fourth PR.
-   4. **Judging and the spot-check pack.**
+   4. **Judging and the spot-check pack.** Built
+      ([the review eval](../testing/review-eval.md#the-judging)), with
+      #1429 as the maintainer decided it on 19 December 2026: two blind
+      Opus judges decide which planted defect, if any, each finding
+      states, the match words only shortlisting (none of them a generic
+      word alone), and whether a finding that states none is upheld or
+      refuted; a split goes to a third blind judge and the majority of
+      the three rules, with no majority unresolved, never found; the
+      maintainer's spot-check pack has 12 rulings, a sample of the
+      tie-broken among them, each with its node's neighbourhood as a tree. Records per finding,
+      by the prompt's hash, resumable; the score fails closed without
+      them. M3 gives the refuted share.
    5. **The docs, the self-comparison, then the baseline run.**
 
    Decided by the maintainer on 18 December 2026 (#1397):

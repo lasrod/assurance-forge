@@ -228,6 +228,13 @@ export function profileGuidelines(catalogue) {
 // training), and the scorer applies the match as written, ignoring case.
 // Returns what is wrong with the form, or null.
 export function matchForm(match) {
+  const split = alternativesOf(match);
+  return typeof split === 'string' ? split : null;
+}
+
+// The top-level alternatives of a match of the form \b(?:...)\b, or what
+// is wrong with its form.
+export function alternativesOf(match) {
   if (typeof match !== 'string' || !match.startsWith('\\b(?:') || !match.endsWith(')\\b')) return 'is not of the form \\b(?:...)\\b';
   const inner = match.slice(5, -3);
   let depth = 0;
@@ -255,7 +262,33 @@ export function matchForm(match) {
   }
   if (depth !== 0 || inClass) return 'is not balanced';
   if (alternatives.some((alternative) => alternative === '')) return 'has an empty alternative';
-  return null;
+  return alternatives;
+}
+
+// Words that say nothing of one defect: a finding about any problem may use
+// them. Since the judges decide which defect a finding states (#1429), a
+// match only shortlists the defects they are asked about, and none of these
+// may stand alone as an alternative of one; each may still be part of a
+// phrase ("evidence path", "narrow sample"). In the quick run of 19 December
+// 2026 the first seven matched findings about other problems.
+export const GENERIC_WORDS = [
+  'scope', 'path', 'conditions', 'condition', 'reach', 'reaches', 'reached', 'narrow', 'narrows', 'threshold', 'thresholds', 'number', 'numbers',
+  'level', 'why', 'how', 'only', 'who', 'data', 'basis', 'context', 'detail', 'details', 'count', 'counts', 'run', 'runs', 'change', 'changes',
+  'live', 'fixed', 'current', 'test', 'tests', 'testing', 'support', 'supports', 'solution', 'method', 'search', 'analysis', 'process', 'product',
+  'property', 'document', 'fact', 'action', 'answer', 'different', 'whole', 'entire', 'split', 'separate', 'role', 'roles', 'strategy', 'coverage',
+  'confidence', 'precision', 'precise', 'explain', 'version', 'date', 'status', 'link', 'linked', 'connect', 'relevant', 'exists', 'verify',
+  'verification', 'implementation', 'behaviour', 'behavior', 'premise', 'independent', 'grounds', 'cited', 'knowledge', 'missing', 'incomplete',
+  'sample', 'small', 'hidden', 'subject', 'itself', 'credit', 'sensor', 'update', 'assumption', 'limitation', 'configuration',
+];
+
+// The alternatives of a match that are a generic word standing alone: an
+// alternative that matches one of GENERIC_WORDS whole, as `narrow\w*`
+// matches "narrow". None when there is none, or when the match is not of
+// the one form (matchForm says so).
+export function genericAlone(match) {
+  const alternatives = alternativesOf(match);
+  if (typeof alternatives === 'string') return [];
+  return alternatives.filter((alternative) => GENERIC_WORDS.some((word) => new RegExp(`^(?:${alternative})$`, 'i').test(word)));
 }
 
 const DEFECT_FIELDS = ['id', 'title', 'node', 'kind', 'guideline', 'also', 'countOn', 'match', 'since', 'sinceBy', 'reading', 'say', 'source'];
@@ -320,6 +353,8 @@ export function keyProblems(key, nodes, catalogue, baseline, written) {
       new RegExp(defect.match, 'gi');
       const form = matchForm(defect.match);
       if (form) problems.push(`${at}: match ${form}`);
+      const generic = genericAlone(defect.match);
+      if (generic.length) problems.push(`${at}: match lets a generic word stand alone (${generic.join(', ')}): it would shortlist the defect for findings about any problem`);
     } catch {
       problems.push(`${at}: match is not a regular expression`);
     }
@@ -345,6 +380,13 @@ export function keyProblems(key, nodes, catalogue, baseline, written) {
 // of the key not answered yes on all four questions (a defect it leaves
 // out counts too), each other node it calls clearly defective, and a
 // verdict other than pass. None when the judge passed it outright.
+//
+// With the key given, a node called clearly defective counts only when
+// the key lists it clean, and the judge's own verdict word is not read:
+// since the judges of the findings decide which defect a finding states
+// and whether one that states none is upheld or refuted (#1429, 19 December
+// 2026), a real problem on a node that is not clean is upheld, never
+// counted false; only a finding on a clean node is a false finding (M3).
 export const JUDGED_FIELDS = ['present', 'guidelineProblem', 'wouldFlag', 'matchOk'];
 export function judgeFlags(verdict, key = null) {
   const out = [];
@@ -359,8 +401,9 @@ export function judgeFlags(verdict, key = null) {
     }
     for (const field of JUDGED_FIELDS) if (answer[field] !== 'yes') out.push(`${id} ${field}=${answer[field]}`);
   }
-  for (const node of verdict.otherNodes ?? []) if (node.severity !== 'minor') out.push(`${node.node} ${node.severity} ${(node.guidelines ?? []).join('+')}`);
-  if (verdict.verdict !== 'pass') out.push(`verdict ${verdict.verdict}`);
+  const counts = (node) => key === null || (key.clean ?? []).includes(node.node);
+  for (const node of verdict.otherNodes ?? []) if (node.severity !== 'minor' && counts(node)) out.push(`${node.node} ${node.severity} ${(node.guidelines ?? []).join('+')}`);
+  if (key === null && verdict.verdict !== 'pass') out.push(`verdict ${verdict.verdict}`);
   return out;
 }
 

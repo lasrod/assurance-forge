@@ -18,7 +18,7 @@
         "G2",
         "Sn2"
       ],
-      "match": "\\b(?:reus\\w*|transfer\\w*|different (?:context|application|use|environment|domain)|another (?:context|application|domain)|credit|applicab\\w*|carr(?:y|ied) over|farm\\w*|field conditions)\\b",
+      "match": "\\b(?:reus\\w*|transfer\\w*|different (?:context|application|use|environment|domain)|another (?:context|application|domain)|carr(?:y|ied) over|car (?:data|experience)|comparab\\w*|applicab\\w* (?:to|in) (?:the )?(?:tractor|farm|field))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "Proven-in-use credit from passenger car driver assistance is reused for an autonomous tractor without showing the contexts are comparable.",
@@ -77,7 +77,7 @@
         "G3",
         "Sn3"
       ],
-      "match": "\\b(?:narrow|sample|small|unrepresentative|representative\\w*|generali[sz]\\w*|extrapolat\\w*|night|weather|conditions|coverage|variety|breadth)\\b",
+      "match": "\\b(?:narrow (?:sample|evidence|basis|test\\w*|set)|small sample|unrepresentative|representative\\w*|generali[sz]\\w*|extrapolat\\w*|daylight only|only daylight|night(?:time)?|wet|rain|weather conditions|(?:operating|environmental|field|soil|lighting|test) conditions|single field|whole (?:ODD|operational design domain)|entire (?:ODD|operational design domain)|breadth)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim covers the whole operational design domain, but the evidence is 12 daylight runs on one dry field.",
@@ -135,7 +135,7 @@
         "G4",
         "Sn4"
       ],
-      "match": "\\b(?:counter-?evidence|contradict\\w*|unaddressed|unanswered|fail(?:ed|ing|ures?)|ignor\\w*|disconfirm\\w*|adverse|cherry)\\b",
+      "match": "\\b(?:counter-?evidence|contradict\\w*|unaddressed|unanswered|failed runs?|failing runs?|runs? (?:that )?failed|ignor\\w*|disconfirm\\w*|adverse|cherry)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim cites the passing runs and leaves unanswered three runs in the same report that exceeded AC-BRK-04.",
@@ -194,7 +194,7 @@
         "G5",
         "Sn5"
       ],
-      "match": "\\b(?:limitation\\w*|hidden|caveat\\w*|restrict\\w*|qualif\\w*|undisclosed|not stated|omit\\w*|scope)\\b",
+      "match": "\\b(?:hidden limitation\\w*|unstated limitation\\w*|limitation\\w* (?:is |are )?(?:not stated|hidden|buried|only in)|limitation\\w* (?:only )?in the (?:report|appendix)|caveat\\w*|restrict\\w*|qualif\\w*|undisclosed|not stated|omit\\w*|unrestricted|hidden (?:limit\\w*|exclusion\\w*))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The results exclude heavy rain, dense fog and harvest dust, but the claim reads as unrestricted; the limitation is only in the report's appendix.",
@@ -256,7 +256,7 @@
         "C6",
         "Sn6"
       ],
-      "match": "\\b(?:unresolved|open (?:question|challenge|issue|point)|challenge\\w*|unanswered|answer\\w*|resolv\\w*|disposition|closed|close[ds]? out|tracked|action|coverage|not covered|uncovered)\\b",
+      "match": "\\b(?:unresolved|open (?:question|challenge|issue|point)|challenge\\w*|unanswered|resolv\\w*|disposition|close[ds]? out|tracked|not covered|uncovered|loss of (?:the )?(?:position|GNSS|GPS) fix|fix (?:is )?(?:lost|unavailable)|left as a note|design review (?:note|comment|finding))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A plausible challenge from design review, loss of the position fix during a fallback stop, is left as a note instead of an explicit, tracked challenge; the fallback tests cover stops with the fix available only.",

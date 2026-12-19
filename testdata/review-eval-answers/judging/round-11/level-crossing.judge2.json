@@ -1,0 +1,90 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "10561b9e333889f7d063901293f36417c48334c852e69bfdb0e412e6ea7a96b9",
+  "caseSha256": "4b0e0a70f49abff5a68cf08f9c288598a57a0a29a75ff35ad9c8e8c98a608805",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:40:48.405Z",
+  "exitCode": 0,
+  "seconds": 20.398,
+  "turns": 1,
+  "notionalCostUsd": 0.0533535,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 links only to a generic 'System validation report'. Sn1 names no section, table, test or version, and G2 has no sub-claim, so the path from claim to evidence cannot be traced. This mirrors the EV.1 bad example almost verbatim. A reviewer would naturally write 'which test or section', 'whole report' or 'traceability', all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control is 'safe'. This is the EV.3 bad example. Findings would likely say 'overreach', 'overclaim' or 'about the report' (all matched), with RD.2 and CL.5 as secondary points."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 has no supporting solution or sub-claim. It argues from a free-text description of the relay wiring and cites no wiring drawing or design basis. A reviewer would say 'undeveloped', 'no evidence' or 'unsupported', or would mention drawings or schematics, all of which the match accepts."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 copies the FAT selection, counts, timing, exclusions and annex reference into the claim. This is the EV.10 pattern, with CL.3 essay-in-the-box as a fallback. The match covers 'restates', 'too detailed', 'counts' and 'copy'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 offers documented requirements as the only support for acceptable fault handling. This is the LF.2 bad example. A finding would say 'does not show', 'irrelevant' or 'no verification that it is implemented', all of which the match accepts."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' fault handling is not bounded by any criterion at this level. Only RAC-NB-01 at G1 bounds acceptability. A reviewer might file this separately from the irrelevant-premise defect."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 names RS-LX9 as the basis for the breakdown but does not say why these five functions together cover G1's safety claim. Possibly arguable, but it is a nitpick."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, match their named guidelines, would be flagged on their countOn nodes, and fit their match expressions. Clean nodes have only minor, arguable issues: an unbounded 'acceptable' in G6 and an implicit completeness rationale in S1."
+  },
+  "flags": []
+}

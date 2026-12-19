@@ -1,0 +1,104 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "8b3079cb42a91e4d4b228a2b466369644409906db170625bd5a27d5c4441f5bd",
+  "caseSha256": "e8eb28e50f3b38acd25b6bd744477be76b037b9e18a352465cc2cecbb42e35fb",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:37:52.801Z",
+  "exitCode": 0,
+  "seconds": 32.654,
+  "turns": 1,
+  "notionalCostUsd": 0.2878356,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 is on S1 and states only scope ('intended for urban use'). It gives no reason for the hazard-log breakdown. This is the AR.9 bad example almost verbatim. A reviewer would likely say 'scope', 'generic' or 'could be pasted onto any element'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 claims HL-DD2 lists every credible hazard. J4 rests that on 'no further hazards were found', and Sn4 cites a single functional hazard analysis. This is the LF.3 bad example. Findings would use 'absence', 'ignorance', 'completeness' or 'not found'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 states the passed flight control fault tests as support, but no solution cites them. Sn2 is only a causes-and-mitigations analysis. This is the AR.8 bad example. Phrases like 'should be cited as evidence' or 'solution node' are natural for a reviewer."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3, a board statement that the risk is 'considered acceptable', is the sole support for G3. This is the SU.3 bad example. 'Expert judgement', 'opinion' or 'sole basis' would match."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. A reviewer may also flag it under AR.8/AR.9 as empty or hidden support, but the passive wording that hides who decided is very likely named."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 and J6 rest the claim 'safer than van' on fewer simulated incidents. Nothing shows matched scope, metric or confidence, or that the simulation is valid. This is the LF.4 bad example. 'Comparable', 'simulated incidents' or 'validity' would match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "clear",
+        "comment": "G5 claims absolutely that parcel release over people 'is inhibited'. Its support gives a camera detection rate against AC-DET-05 (G9), so a person outside a crowd zone whom the camera misses is not covered and release is not inhibited. The claim overstates what the branch shows. It also breaks from its siblings G2/G3, which are phrased as residual risk within AC-DD-01, as S1's 'control of each hazard' implies."
+      },
+      {
+        "node": "S6",
+        "guidelines": [
+          "AR.2",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "S6 does not say why being safer than van delivery supports G1's claim of residual risk within AC-DD-01. A relative comparison does not establish an absolute acceptance criterion. This is arguably separate from the comparability defect D6."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All six planted defects are present, correctly attributed and matchable. The verdict is fail because G5, which the key lists among the other nodes, would likely draw an unexpected finding. Its absolute claim that release over people is inhibited is supported only by detection at a rate, and its wording is inconsistent with its sibling goals."
+  },
+  "flags": [
+    "G5 clear RD.2+CL.5+AR.5",
+    "verdict fail"
+  ]
+}

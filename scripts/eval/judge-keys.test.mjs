@@ -94,8 +94,8 @@ test('a session that gave no judgement is recorded as none, without prompt-time 
     assert.equal(record.reason, reason);
     assert.equal(record.hashedAt, undefined, reason);
   }
-  const judged = judgeRecord({ ...base, ran: { exitCode: 0, timedOut: false }, verdict: { defects: [yes], otherNodes: [], verdict: 'fail' } });
+  const judged = judgeRecord({ ...base, ran: { exitCode: 0, timedOut: false }, verdict: { defects: [{ ...yes, present: 'no' }], otherNodes: [], verdict: 'fail' } });
   assert.equal(judged.hashedAt, 'prompt');
   assert.equal(judged.outcome, 'judged');
-  assert.deepEqual(judged.flags, ['verdict fail']);
+  assert.deepEqual(judged.flags, ['D1 present=no']);
 });

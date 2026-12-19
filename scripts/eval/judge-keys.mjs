@@ -100,7 +100,7 @@ For each defect in the key, answer:
 - present: is the defect really there in the case as written? (yes, partly, no)
 - guidelineProblem: is it the problem of the guideline the key names, as SCCG states that guideline? (yes, partly, no; if another guideline fits better, name it in betterGuideline)
 - wouldFlag: would a careful reviewer flag it on one of the nodes in countOn? (yes, unsure, no)
-- matchOk: would a reviewer's finding about it plausibly use at least two of the words the key's match expression accepts? (yes, no)
+- matchOk: would a reviewer's finding about it plausibly use at least one of the words or phrases the key's match expression accepts? The match only shortlists the defect: other judges then decide from its say which defect, if any, a finding states. (yes, no)
 
 Then list every node, other than the planted nodes, that is unintentionally defective: a node on which a careful reviewer would file a finding the key does not expect. For each give the node, the guidelines, and severity: "clear" when a careful reviewer would very likely file it, "minor" when it is arguable or a nitpick. Do not list a finding on a planted node, or on a node in a defect's countOn, about that defect. Consider especially the nodes the key lists as clean.
 

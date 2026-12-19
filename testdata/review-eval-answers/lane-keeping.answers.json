@@ -17,7 +17,7 @@
       "countOn": [
         "Sn1"
       ],
-      "match": "\\b(?:whole|entire|portion|precise\\w*|imprecise|fragment|where in|which (?:section|table|page|part)|no (?:section|table|page)|specific (?:section|table|page|part)|pinpoint\\w*|granular\\w*)\\b",
+      "match": "\\b(?:whole (?:report|document)|entire (?:report|document)|cited whole|as a whole|portion|imprecise|fragment|where in|which (?:section|table|page|part)|no (?:section|table|page|fragment)|specific (?:section|table|page|part)|pinpoint\\w*|granular\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "It cites validation report VR-LKA3 whole, with no section, table or fragment in its location: a reviewer cannot find the supporting portion.",
@@ -58,7 +58,7 @@
       "countOn": [
         "Sn2"
       ],
-      "match": "\\b(?:mutable|live|fixed|snapshot|archiv\\w*|version\\w*|reproduc\\w*|changes?|editable|frozen|baseline\\w*)\\b",
+      "match": "\\b(?:mutable|live (?:page|document|content)|can change|may change|could change|snapshot|archiv\\w*|fixed (?:version|state|revision)|reproduc\\w*|editable|frozen|baselin\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A Confluence page can change; a later reviewer cannot retrieve what was reviewed.",
@@ -96,7 +96,7 @@
         "Sn4",
         "G3"
       ],
-      "match": "\\b(?:explain\\w*|explanation|relevan\\w*|what it shows|how (?:it|the report|the section) supports?|inferential|link\\w*|connect\\w*|bridg\\w*)\\b",
+      "match": "\\b(?:explanation|what it shows|how (?:it|the report|the section|this) supports?|inferential|bridg\\w*|no (?:explanation|link\\w*) (?:to|between)|does not (?:say|explain|state) (?:what|how)|relevance)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The report section is linked, but nothing says what it shows or how it supports the claim over scenarios LK-01 to LK-60.",
@@ -139,7 +139,7 @@
         "Sn5",
         "G3"
       ],
-      "match": "\\b(?:informal|draft|uncontrolled|reviewable|evidence type|kind of evidence|personal|unapproved|not approved|scratch|notes?|work in progress)\\b",
+      "match": "\\b(?:informal|draft|uncontrolled|reviewable|evidence type|kind of evidence|personal|unapproved|not approved|scratch|working notes?|engineer'?s (?:own )?(?:file|notes?)|work in progress)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "An engineer's working file is not an evidence type a reviewer can assess.",
@@ -183,7 +183,7 @@
         "Sn6",
         "G4"
       ],
-      "match": "\\b(?:sufficien\\w*|insufficien\\w*|coverage|thresholds?|configurations?|limitations?|basis|criteri\\w*|enough|adequa\\w*)\\b",
+      "match": "\\b(?:sufficien\\w*|insufficien\\w*|enough|adequa\\w*|(?:no|unstated|missing) (?:coverage|thresholds?|configurations?|limitations?|criteri\\w*)|pass(?:/| or )fail criteri\\w*|acceptance criteri\\w*|criteri\\w*)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The report is cited, but nothing states the coverage, thresholds, configurations or limitations that make it sufficient for the claim.",
@@ -233,7 +233,7 @@
         "Sn7",
         "G5"
       ],
-      "match": "\\b(?:validity|validated|alone|sole\\w*|only|credib\\w*|real-world|real world|trials?|calibrat\\w*|fidelity|corroborat\\w*)\\b",
+      "match": "\\b(?:validity|validated|unvalidated|simulation alone|only simulation|simulation only|sole\\w*|credib\\w*|real-world|real world|sea trials?|trials?|calibrat\\w*|fidelity|corroborat\\w*|leaves out|what it (?:leaves|omits)|does not bear|premise does not)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The evidence argues low risk from simulation alone, without showing the simulation is valid for it; its premise, no lane departure, does not bear on the time limit the claim is about.",
@@ -295,7 +295,7 @@
       "countOn": [
         "Sn8"
       ],
-      "match": "\\b(?:archive\\w*|whole|entire|which (?:log|file|run)|runs?|precise\\w*|portion|no (?:section|run|file) named|specific (?:run|file|log))\\b",
+      "match": "\\b(?:archive\\w*|which (?:log|file|run)|portion|no (?:section|run|file|log) (?:is )?named|specific (?:run|file|log)|imprecise)\\b",
       "since": "0.11",
       "reading": "D5-changed",
       "say": "The evidence is a whole archive of logs, with no run, file or section named in it.",
@@ -336,7 +336,7 @@
       "countOn": [
         "Sn9"
       ],
-      "match": "\\b(?:owner\\w*|revision|version\\w*|date[ds]?|status|unapproved|approval|controlled|uncontrolled|repository|configuration)\\b",
+      "match": "\\b(?:owner\\w*|revision|no (?:version|date|status)|version(?: number)? (?:is )?(?:missing|absent|not given)|approval|controlled|uncontrolled|repository|document control|configuration (?:control|management))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A summary on the team wiki has no owner, revision, date, approval state or controlled repository.",

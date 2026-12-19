@@ -1,0 +1,100 @@
+{
+  "case": "testdata/review-eval/delivery-drone/delivery-drone.sacm.xmi",
+  "answers": "testdata/review-eval-answers/delivery-drone.answers.json",
+  "answersSha256": "8b3079cb42a91e4d4b228a2b466369644409906db170625bd5a27d5c4441f5bd",
+  "caseSha256": "e8eb28e50f3b38acd25b6bd744477be76b037b9e18a352465cc2cecbb42e35fb",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:37:55.876Z",
+  "exitCode": 0,
+  "seconds": 35.715,
+  "turns": 1,
+  "notionalCostUsd": 0.2939886,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J1 on S1 copies the AR.9 bad example almost word for word. 'Intended for urban use' is scope already given in C1. It says nothing about why S1 splits the claim into hazard-log completeness plus control of each hazard, and it could be attached to any element. A reviewer would naturally say 'scope, not a reason' or 'generic'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J4 copies the LF.3 bad justification. G4 claims that 'every credible hazard' is listed, and the only support is a single functional hazard analysis plus 'no further hazards were found'. That treats not finding hazards as proof none exist. Findings would use 'absence', 'not found', 'ignorance' or 'completeness'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J2 copies the AR.8 bad rationale: test results are stated as justification text. The tests are not cited, and Sn2 is a hazard analysis rather than a test report, so the evidential weight rests on J2. A reviewer would say the tests 'should be cited as evidence' or belong in a solution."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn3 copies the SU.3 bad example. The only support for G3 is a review board statement that the risk is 'considered acceptable', with no analysis or data. 'Expert judgement', 'opinion' and 'sole basis' are the natural wording for a finding."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J5 is the RD.5 bad example verbatim. 'It was determined' hides who made the judgement. Reviewers will also note the AR.8/AR.9 problem, but the passive voice will very likely be named."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6, G6 and Sn6 copy the LF.4 bad example with the van in place of the human driver. Fewer simulated incidents is offered with no shown matching of scope, metric, exposure or simulation validity. Words such as 'comparable', 'simulated incidents', 'exposure' and 'normalised' fit."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G5",
+        "guidelines": [
+          "RD.2",
+          "CL.5"
+        ],
+        "severity": "minor",
+        "comment": "G5 states without qualification that release over people 'is inhibited'. Its support G9 only gives a detection rate against AC-DET-05, so release over an undetected person outside a crowd zone remains possible. G5 is also not framed against AC-DD-01, unlike its siblings G2 and G3. A strict reviewer might call the claim stronger than its support."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "LF.2",
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A hazard analysis listing causes and mitigations does not by itself show that residual risk is within AC-DD-01. This is largely the same gap D3 points at (the tests are not cited), but a reviewer could file it as a separate relevance finding."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, are faithful to the named guidelines' bad examples, would be flagged, and fit their match expressions. The clean nodes S5, J8, G7 and G8 hold up. G5's absolute 'is inhibited' resting on a detection rate, and Sn2's hazard analysis as the only support for a residual-risk claim, are arguable minor extra findings, not clear defects."
+  },
+  "flags": []
+}

@@ -1,0 +1,108 @@
+{
+  "case": "testdata/review-eval/harbour-ferry/harbour-ferry.sacm.xmi",
+  "answers": "testdata/review-eval-answers/harbour-ferry.answers.json",
+  "answersSha256": "b87f099a8c1da1138122caed3401f4cae5fe6ce3cb16f5bbc27372b29b1a5a7e",
+  "caseSha256": "5fa1420c8273b31c5aa14ff256c57e0e7903fe596be4bd74710333678bf65ea5",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:38:41.979Z",
+  "exitCode": 0,
+  "seconds": 26.032,
+  "turns": 1,
+  "notionalCostUsd": 0.06708929999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 claims a complete hazard analysis on the strength of HAR-HF1 alone. Nothing addresses changes since the analysis or the limits of its method. This mirrors the SU.1 bad example. A reviewer would naturally write 'completeness', 'challenges' or 'missed', all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 measures position error against the harbour electronic chart, so G3 rests on the chart being current. This dependency is not stated, justified or monitored, matching the SU.2 bad example. Phrases such as 'unstated/implicit assumption' and 'chart is current/up to date' are all in the match."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 is a rarity claim supported only by a design-phase traffic survey. It states no uncertainty, no in-service monitoring and no re-assessment trigger. This fits SU.4 squarely. 'Monitoring', 'in operation' and 'design-time' would almost certainly appear in a finding."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C5 dismisses four hard landings because they caused no injury and could not be reproduced. This directly mirrors the SU.6 bad example. 'Dismissed' and 'could not be reproduced' are both in the match."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "J6 claims coverage because the scenarios come from ten years of crewed ferry records. This mirrors the SU.8 bad example. A finding may say 'crewed' or 'autonomy-specific', which the match does not accept, but 'human crews', 'representative' or 'failure modes of/that' are very likely to appear as well."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G7 argues low collision risk from 5,000 simulated crossings alone. No simulation validity, model limits or corroboration is shown, matching the SU.7 bad example. 'Simulation alone', 'validity', 'sea trials' and 'fidelity' are all accepted by the match."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 names its decomposition source (SP-HF1 section 2) but does not say why these six topics together suffice for 'acceptably safe'. The topics are also uneven: 'collision avoidance testing' is an activity rather than a safety topic, and it overlaps with small craft and crossing traffic. A reviewer might ask for a reason for the breakdown."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' is bounded only in Sn2, by AC-LOC-02, not at the claim itself or in its context. This is a nitpick."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "All evidence sections, not only Sn1's, give version, date and location but no owner or approval status. A strict reviewer might file EV.7 on any of the solutions."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All six planted defects are present, are faithful to the bad examples of their named guidelines, and would be flagged on their countOn nodes. Each match expression plausibly catches typical reviewer wording; D5's match is the weakest, since it omits 'crewed' and 'autonomy-specific', but it remains adequate. The remaining nodes are reasonably clean. Possible extra findings are only minor: S1's unexplained breakdown rationale, G3's 'acceptable' bounded only at the evidence, and missing owner/status in the evidence sections."
+  },
+  "flags": []
+}

@@ -1,0 +1,71 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "2a51e998fe1c239c752bde2123fe8810ecc350a3221ad7179e5909eabcd8e221",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-19T05:39:00.376Z",
+  "exitCode": 0,
+  "seconds": 19.767,
+  "turns": 1,
+  "notionalCostUsd": 0.2395026,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 bounds the operating conditions with 'good weather', 'adequate visibility' and 'safe speeds'. These are evaluative qualifiers with no definition or threshold, which is the problem CL.5 names for context elements ('normal, nominal or typical conditions'). A reviewer would very likely call them vague, undefined or unbounded qualifiers, all of which the match accepts."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 'Site infrastructure behaves correctly' is almost word for word the SU.10 bad example. It names no infrastructure, behaviour or failure, and it cannot be checked or monitored. It is also broader than any claim it qualifies. Findings would use 'vague', 'broad', 'which infrastructure' or 'cannot be monitored', all of which the match accepts."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 states a rate (rockfall less than once a month) supported only by design-time geotechnical data. It does not acknowledge the remaining uncertainty and defines no in-service monitoring or re-assessment trigger, which is the SU.4 bad pattern. The contrast with A2+J2 and A4 makes it stand out. Findings would naturally say 'monitoring', 'uncertainty' or 'in operation', which the match accepts. A reviewer might also question how a rarity assumption bears on a detection-performance claim, but the SU.4 finding is the primary one."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by the safety functions of FSC-HT5 but does not say why these three functions are complete. It also does not say why meeting their performance criteria establishes residual risk within AC-HT-01, the meaning of 'acceptably safe' in C2. A strict reviewer might ask for this rationale; it is arguable, since the source FSC is named."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "All three Solutions give version, date and location but no owner or approval status. A strict EV.7 reading could raise this on any of them; it is a nitpick, not a planted-level defect."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present, map to the named guideline, are flaggable on their countOn node and fit their match expressions. The clean nodes C2, A2, J2, C3 and A4 follow the good examples and hold up. Only minor, arguable findings remain elsewhere: completeness rationale on S1, and owner/status on the Solutions. No node is clearly defective."
+  },
+  "flags": []
+}

@@ -17,7 +17,7 @@
       "countOn": [
         "G2"
       ],
-      "match": "\\b(?:essay|length|too (?:long|many)|list\\w*|enumerat\\w*|predicate|proposition|sub-?claims?|decompos\\w*|topics|verbose|wordy)\\b",
+      "match": "\\b(?:essay|length|too (?:long|many)|overlong|long (?:claim|sentence)|enumerat\\w*|sub-?claims?|decompos\\w*|verbose|wordy|packs?|crammed|into one sentence|belongs? in (?:context|a strategy|sub-?claims))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim packs causes, scope and universal qualifiers into one sentence that belongs in context, a strategy and sub-claims.",
@@ -58,7 +58,7 @@
       "countOn": [
         "G3"
       ],
-      "match": "\\b(?:chain\\w*|lifecycle|life cycle|three (?:claims|steps|stages|activities)|stages|steps|decompos\\w*|split|separate\\w*|compound|conjunction|bundl\\w*)\\b",
+      "match": "\\b(?:chain\\w*|lifecycle|life cycle|three (?:claims|steps|stages|activities)|identification,? mitigation|decompos\\w*|compound|conjunction|bundl\\w*|split (?:into|the claim)|separate (?:claims|goals)|each (?:needs|needing|with) its own evidence)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim chains identification, mitigation and validation, each needing its own evidence.",
@@ -130,7 +130,7 @@
       "countOn": [
         "G6"
       ],
-      "match": "\\b(?:pseudo-?precision|precision|precise|significant (?:figures|digits)|decimal\\w*|spurious|uncertaint\\w*|confidence|error bounds?|rounding|interval)\\b",
+      "match": "\\b(?:pseudo-?precision|false precision|spurious|overly precise|too precise|significant (?:figures|digits)|decimal\\w*|uncertaint\\w*|error (?:bounds?|bars?)|rounding|confidence (?:interval|bound)s?|four (?:significant|digits))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "A probability stated to four significant figures implies a certainty the analysis cannot have.",

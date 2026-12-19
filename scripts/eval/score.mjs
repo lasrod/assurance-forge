@@ -12,13 +12,15 @@
 // refused, never scored with a default. A failed session is never scored
 // as a miss.
 //
-// Matching, from the challenge trial's scorer (ui/scripts/challenge-score.mjs):
-// a finding states a defect when it sits on a node of the defect's
-// `countOn`, or above one (aboveOf), and its problem or repair holds a word
-// of the defect's `match` (as written, ignoring case). Of the defects it
-// could state, it goes to those whose words it uses most, then whose nodes
-// it names, then those it is on before those it is above. A finding on a
-// clean node is never about a defect: it is a false finding (M3).
+// Matching (#1429, decided on 19 December 2026): two blind Opus judges
+// decide which planted defect, if any, each finding states (judging.mjs);
+// the match words only shortlist the defects they are asked about. Where
+// the two split, a third judge breaks the tie and the majority of the three
+// is the ruling; with no majority the finding is unresolved, never counted
+// as found. A split without its third record refuses the score. A finding on a clean node is
+// never about a defect: it is a false finding (M3), and the judges say
+// whether it is upheld or refuted, as they do for every finding that states
+// no defect.
 //
 // sinceBy: on a node of countOn, a finding counts as on the node only where
 // that side's release reviews the defect there under some guideline (a
@@ -33,16 +35,17 @@
 // all is scored apart, as is a defect whose `reading` is D5-changed: they
 // count neither for nor against either side.
 //
-// Every finding that states no defect is listed as unjudged: the judging
-// (L9's fourth PR) rules on them. M3 counts the findings on clean nodes;
-// the share judged refuted waits on the judging.
+// M3 counts the findings on clean nodes, and gives the share of them the
+// judges refuted. The findings of a case with no key (tier T3) are listed
+// as unjudged.
 
-import { aboveOf, namedIn, wordsIn } from '../../ui/scripts/challenge-score.mjs';
+import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
+import { itemId, judgingItems, pinOf, ruling, validJudgingManifest } from './judging.mjs';
 import { caseParents } from './keys.mjs';
 import { slips } from './eval-lib.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
-export const SCORE_VERSION = 1;
+export const SCORE_VERSION = 2;
 
 // The bootstrap: this many resamples, a 90 % interval.
 export const BOOTSTRAP_ITERATIONS = 10000;
@@ -197,35 +200,25 @@ export function agreement(found) {
 
 const identifierOf = (plan, id) => plan.get(id)?.identifier ?? id;
 
-// For one finding on one side: the defects of its case it states, each with
-// whether it sits on a node of countOn (`on`) and cites a guideline that
-// counts (`right`). Empty when it states none, and always on a clean node.
-export function statedDefects(finding, { defects, clean, release: side, reviews, identifiers = new Map() }) {
+// How a finding the judges say states `defect` counts for one side: on
+// its node (`on`) when the side's release reviews the defect there under
+// some guideline of sinceBy, else above it where the side can find it at
+// all; and whether it cites a guideline that counts (`right`). Null when
+// the side cannot count the defect on that node: its release does not
+// review it there, or the node is neither the defect's nor above it.
+export function creditOf(finding, defect, { release: side, reviews }) {
   const node = finding.node;
-  if (clean.has(node)) return [];
-  const reach = [];
-  for (const defect of defects) {
-    if (!notAfter(defect.since, side)) continue;
-    const counted = defect.countOn.includes(node);
-    const routes = counted ? defect.sinceBy.filter((pair) => pair.node === node && notAfter(pair.since, side)) : [];
-    const on = routes.length > 0;
-    const above = counted ? !on && (defect.ownAbove ?? []).includes(node) : defect.above.includes(node);
-    if (!on && !above) continue;
-    const words = wordsIn(defect.match, finding);
-    if (words < 1) continue;
-    const accepted = [defect.guideline, ...defect.also];
-    const right = on
-      ? finding.guidelines.some((guideline) => routes.some((pair) => pair.guideline === guideline))
-      : finding.guidelines.some((guideline) => accepted.includes(guideline) && (reviews.get(node)?.has(guideline) ?? false));
-    const named = namedIn([...new Set(defect.countOn.map((id) => identifiers.get(id) ?? id))], finding);
-    reach.push({ defect, on, right, words, named });
-  }
-  let best = reach;
-  for (const better of [(one) => one.words, (one) => one.named, (one) => Number(one.on)]) {
-    const most = Math.max(0, ...best.map(better));
-    best = best.filter((one) => better(one) === most);
-  }
-  return best;
+  if (!notAfter(defect.since, side)) return null;
+  const counted = defect.countOn.includes(node);
+  const routes = counted ? defect.sinceBy.filter((pair) => pair.node === node && notAfter(pair.since, side)) : [];
+  const on = routes.length > 0;
+  const above = counted ? !on && (defect.ownAbove ?? []).includes(node) : defect.above.includes(node);
+  if (!on && !above) return null;
+  const accepted = [defect.guideline, ...defect.also];
+  const right = on
+    ? finding.guidelines.some((guideline) => routes.some((pair) => pair.guideline === guideline))
+    : finding.guidelines.some((guideline) => accepted.includes(guideline) && (reviews.get(node)?.has(guideline) ?? false));
+  return { on, right };
 }
 
 // ===== the score =====
@@ -308,11 +301,26 @@ function refusals({ manifest, records, keys, cases, failures }) {
 // units the manifest plans; `keys` [{ path, sha256, key }], the keys the
 // manifest pins as read now; `cases` a Map of each keyed case's path to its
 // frozen copy, { sha256, xmi }; `failures` the runner's own reasons the two
-// sides may not be compared. Throws ScoreRefusal with every reason it may
-// not be made.
-export function scoreEval({ manifest, records, keys, cases, failures = [], iterations = BOOTSTRAP_ITERATIONS }) {
+// sides may not be compared; `judging` the judges' rulings (judging.mjs):
+// { manifest, records: Map of item id to { 1: record, 2: record, 3: record
+// on a split }, system: judgeSystem() of the kept catalogue as read now },
+// or null when nothing was judged. Every finding on a keyed case must be
+// judged by judges 1 and 2 as pinned, and a split by the third: one that is
+// not refuses the score. Throws ScoreRefusal with
+// every reason it may not be made.
+export function scoreEval({ manifest, records, keys, cases, failures = [], judging = null, iterations = BOOTSTRAP_ITERATIONS }) {
   const refused = refusals({ manifest, records, keys, cases, failures });
+  if (judging !== null) {
+    if (!validJudgingManifest(judging.manifest)) refused.push('the judging manifest is damaged or not of this version');
+    else if (judging.manifest.systemSha256 !== judging.system.sha256 || judging.manifest.catalogueSha256 !== judging.system.catalogueSha256) refused.push("the judges' system prompt or catalogue is not the one the kept catalogue makes now: judge again into a new judging folder");
+  }
   if (refused.length) throw new ScoreRefusal(refused);
+  const pin = judging === null ? null : pinOf(judging.manifest);
+  // Each finding's ruling, by its item id; and the faults that refuse the
+  // score: a finding not judged, or judged on other inputs.
+  const rulings = new Map();
+  const judged = [];
+  const faults = { missing: 0, damaged: 0, examples: [] };
   const { pins } = manifest;
   const seed = pins.seed;
   const runs = pins.runs;
@@ -373,6 +381,16 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
       above: aboveOf(defect.countOn, tree.parents),
       ownAbove: defect.countOn.filter((id) => defect.countOn.some((other) => other !== id && aboveOf([other], tree.parents).includes(id))),
     }));
+    // The judges' ruling on each finding of the case.
+    const items = new Map(judgingItems({ records, keys: [{ key }], cases, titles: judging?.system.titles }).map((item) => [item.id, item]));
+    for (const item of items.values()) {
+      const one = judging === null ? { state: 'missing', why: 'nothing was judged' } : ruling(item, judging.records.get(item.id), pin);
+      if (one.state === 'missing' || one.state === 'damaged') {
+        faults[one.state] += 1;
+        if (faults.examples.length < 5) faults.examples.push(`${item.unitDir} ${item.pass ?? 'one'} ${item.finding}: ${one.why}`);
+      }
+      rulings.set(item.id, { item, ...one });
+    }
 
     // Each side's findings in each run of the case, every unit of the run
     // together: run k of the case is run k of each of its nodes.
@@ -394,19 +412,51 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
             problems.push(`${unit.dir}: finding ${finding.id} has no guidelines or problem`);
             continue;
           }
-          const stated = statedDefects(finding, { defects: own, clean, release: releases[unit.side], reviews: reviews[unit.side], identifiers });
-          for (const { defect, on, right } of stated) {
-            const one = tally.get(defect.id)[unit.side][unit.run - 1];
-            one.found = true;
-            one.on ||= on;
-            one.right ||= right;
-            one.findings.push(finding.id);
-          }
-          if (stated.length === 0) {
-            const role = clean.has(finding.node) ? 'clean' : own.some((defect) => defect.node === finding.node) ? 'planted' : 'other';
-            if (role === 'clean' && cleanTally.has(finding.node)) cleanTally.get(finding.node)[unit.side][unit.run - 1] += 1;
-            unjudged.push({ side: unit.side, case: key.case, run: unit.run, node: finding.node, identifier: finding.identifier ?? identifiers.get(finding.node) ?? null, pass: pass.pass, id: finding.id, guidelines: finding.guidelines, problem: finding.problem, repair: finding.repair ?? null, role });
-          }
+          const role = clean.has(finding.node) ? 'clean' : own.some((defect) => defect.node === finding.node) ? 'planted' : 'other';
+          // M3 counts every finding on a clean node, whatever the judges say.
+          if (role === 'clean' && cleanTally.has(finding.node)) cleanTally.get(finding.node)[unit.side][unit.run - 1] += 1;
+          const ruled = rulings.get(itemId(unit.dir, pass.pass, finding.id));
+          if (!ruled || ruled.state === 'missing' || ruled.state === 'damaged') continue;
+          const entry = {
+            item: ruled.item.id,
+            side: unit.side,
+            case: key.case,
+            run: unit.run,
+            node: finding.node,
+            identifier: finding.identifier ?? identifiers.get(finding.node) ?? null,
+            pass: pass.pass,
+            id: finding.id,
+            guidelines: finding.guidelines,
+            problem: finding.problem,
+            repair: finding.repair ?? null,
+            role,
+            question: ruled.item.question,
+            shortlist: ruled.item.shortlist,
+            shortlistBy: ruled.item.shortlistBy,
+            state: ruled.state,
+            // For a split: on which question the judges differ.
+            splitOn: ruled.on ?? null,
+            defect: ruled.defect ?? null,
+            verdict: ruled.verdict ?? null,
+            lowConfidence: ruled.lowConfidence,
+            answers: ruled.answers,
+            counted: null,
+          };
+          judged.push(entry);
+          // Counted as found only once settled: the two agreed, or the
+          // third broke their tie.
+          if (!isRuled(ruled) || ruled.defect === null) continue;
+          const defect = own.find((one) => one.id === ruled.defect);
+          const credit = creditOf(finding, defect, { release: releases[unit.side], reviews: reviews[unit.side] });
+          // A defect the side's release does not review where the finding
+          // is: stated, but counted neither for nor against the side.
+          entry.counted = credit !== null;
+          if (!credit) continue;
+          const one = tally.get(defect.id)[unit.side][unit.run - 1];
+          one.found = true;
+          one.on ||= credit.on;
+          one.right ||= credit.right;
+          one.findings.push(finding.id);
         }
       }
     }
@@ -441,6 +491,8 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
     }
     for (const [id, counts] of cleanTally) cleanItems.push({ case: key.case, node: identifiers.get(id) ?? id, ...counts });
   }
+  if (faults.missing) problems.push(`${faults.missing} finding(s) on a keyed case lack a judge's record (judges 1 and 2 always, the third where they split): run node scripts/eval/judge-findings.mjs <out> --model <Opus full id>, which goes on where it stopped (${faults.examples.join('; ')})`);
+  if (faults.damaged) problems.push(`${faults.damaged} finding(s) have a judge's record that is not a judgement of the finding as it is now: judge them again (${faults.examples.join('; ')})`);
   if (problems.length) throw new ScoreRefusal(problems);
 
   const compared = defects.filter((defect) => defect.group === 'compared');
@@ -460,9 +512,9 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
     })(),
     M3: {
       ...measure('M3', cleanItems.map((item) => ({ baseline: item.baseline, candidate: item.candidate })), MARGINS.M3, 'lower'),
-      // The share of these findings judged refuted waits on the judging.
-      refutedShare: null,
-      unjudged: Object.fromEntries(SIDES.map((side) => [side, unjudged.filter((one) => one.side === side && one.role === 'clean').length])),
+      // Of the findings on clean nodes, the share the judges refuted, of
+      // those they agree on; and how many they upheld, refuted or split on.
+      ...cleanVerdicts(judged),
     },
     M4: measure('M4', as('on'), MARGINS.M4, 'higher'),
     M5: coverage(manifest, records),
@@ -513,12 +565,76 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
       notReviewed: notReviewed.length,
       cleanNodes: cleanItems.length,
       unjudged: Object.fromEntries(SIDES.map((side) => [side, unjudged.filter((one) => one.side === side).length])),
+      unresolved: Object.fromEntries(SIDES.map((side) => [side, judged.filter((one) => one.side === side && one.state === 'unresolved').length])),
     },
     flips: defects.filter((defect) => defect.flip !== null).sort(order).map(({ runs: _, ...rest }) => rest),
     categories,
     defects: [...defects].sort(order),
     clean: cleanItems,
+    judging: judgingSummary(judged, judging),
+    judged,
     unjudged,
+  };
+}
+
+// A ruling that stands: judges 1 and 2 agreed, or the third broke their tie.
+function isRuled(one) {
+  return one.state === 'agreed' || one.state === 'settled';
+}
+
+// M3's judged part: of each side's findings on clean nodes, how many the
+// judges upheld, refuted or left unresolved, and the refuted share of those
+// ruled (null with none).
+function cleanVerdicts(judged) {
+  const out = { judged: {}, refutedShare: {} };
+  for (const side of SIDES) {
+    const own = judged.filter((one) => one.side === side && one.role === 'clean');
+    const upheld = own.filter((one) => isRuled(one) && one.verdict === 'upheld').length;
+    const refuted = own.filter((one) => isRuled(one) && one.verdict === 'refuted').length;
+    out.judged[side] = { findings: own.length, upheld, refuted, unresolved: own.filter((one) => one.state === 'unresolved').length };
+    out.refutedShare[side] = upheld + refuted ? refuted / (upheld + refuted) : null;
+  }
+  return out;
+}
+
+// What the judges did: their model and pins, how often they agreed on each
+// question (judges 1 and 2, who judge every finding), and what they ruled
+// on each side's findings.
+function judgingSummary(judged, judging) {
+  const share = (agreed, asked) => ({ asked, agreed, share: asked ? agreed / asked : null });
+  const defectAsked = judged.filter((one) => one.question === 'defect');
+  const defectAgreed = defectAsked.filter((one) => one.answers[0].defect === one.answers[1].defect);
+  // The verdict is asked when judges 1 and 2 both said the finding states no defect.
+  const verdictAsked = judged.filter((one) => one.answers[0].defect === 'none' && one.answers[1].defect === 'none');
+  const verdictAgreed = verdictAsked.filter((one) => one.answers[0].verdict === one.answers[1].verdict);
+  const sides = Object.fromEntries(SIDES.map((side) => {
+    const own = judged.filter((one) => one.side === side);
+    const count = (test) => own.filter(test).length;
+    return [side, {
+      findings: own.length,
+      statesDefect: count((one) => isRuled(one) && one.defect !== null),
+      statedNotCounted: count((one) => one.counted === false),
+      upheld: count((one) => isRuled(one) && one.verdict === 'upheld'),
+      refuted: count((one) => isRuled(one) && one.verdict === 'refuted'),
+      tieBroken: count((one) => one.state === 'settled'),
+      unresolved: count((one) => one.state === 'unresolved'),
+      lowConfidence: count((one) => one.lowConfidence),
+    }];
+  }));
+  return {
+    model: judging?.manifest.model ?? null,
+    systemSha256: judging?.manifest.systemSha256 ?? null,
+    catalogueVersion: judging?.manifest.catalogueVersion ?? null,
+    catalogueSha256: judging?.manifest.catalogueSha256 ?? null,
+    findings: judged.length,
+    agreement: {
+      defect: share(defectAgreed.length, defectAsked.length),
+      verdict: share(verdictAgreed.length, verdictAsked.length),
+      all: share(judged.filter((one) => one.state === 'agreed').length, judged.length),
+    },
+    // Of the splits, how many the third judge settled.
+    tieBreaks: { splits: judged.filter((one) => one.state !== 'agreed').length, settled: judged.filter((one) => one.state === 'settled').length },
+    sides,
   };
 }
 
@@ -618,6 +734,7 @@ export function verdictMarkdown(score) {
     `| M1 Defects found, % | ${points(m.M1.baseline)} | ${points(m.M1.candidate)} | ${signedPoints(m.M1.difference)} | ${interval(m.M1, signedPoints)} | -${points(m.M1.margin)} | ${m.M1.verdict} |`,
     `| M2 Found citing the right guideline, % | ${points(m.M2.baseline)} | ${points(m.M2.candidate)} | ${signedPoints(m.M2.difference)} | ${interval(m.M2, signedPoints)} | none decided | ${m.M2.verdict} |`,
     `| M3 False findings per clean node | ${plain(m.M3.baseline)} | ${plain(m.M3.candidate)} | ${signed(m.M3.difference)} | ${interval(m.M3, signed)} | +${plain(m.M3.margin)} | ${m.M3.verdict} |`,
+    `| M3 Of them, refuted by the judges, % | ${points(m.M3.refutedShare.baseline)} | ${points(m.M3.refutedShare.candidate)} | | | | reported |`,
     `| M4 Found on the defect's own node, % | ${points(m.M4.baseline)} | ${points(m.M4.candidate)} | ${signedPoints(m.M4.difference)} | ${interval(m.M4, signedPoints)} | -${points(m.M4.margin)} | ${m.M4.verdict} |`,
     `| M5 Passes closed, % | ${points(m.M5.baseline.closedShare)} | ${points(m.M5.candidate.closedShare)} | | | closure only | not compared |`,
     `| M5 Guidelines assessed (D3), % | ${points(m.M5.baseline.guidelinesAssessedShare)} | ${points(m.M5.candidate.guidelinesAssessedShare)} | | | | not compared |`,
@@ -626,8 +743,9 @@ export function verdictMarkdown(score) {
     `| M7 Turns per pass | ${plain(m.M7.turns.baseline, 1)} | ${plain(m.M7.turns.candidate, 1)} | ${m.M7.turns.ratio === null ? '-' : `x${m.M7.turns.ratio.toFixed(2)}`} | | x${COST_FLAG} | ${m.M7.turns.flagged ? 'flagged' : m.M7.turns.ratio === null ? 'not known' : 'within'} |`,
     `| M7 Notional USD per pass | ${plain(m.M7.costUsd.baseline, 4)} | ${plain(m.M7.costUsd.candidate, 4)} | ${m.M7.costUsd.ratio === null ? '-' : `x${m.M7.costUsd.ratio.toFixed(2)}`} | | x${COST_FLAG} | ${m.M7.costUsd.flagged ? 'flagged' : m.M7.costUsd.ratio === null ? 'not known' : 'within'} |`,
     '',
-    `M3 counts every finding on a clean node; the share judged refuted waits on the judging (${m.M3.unjudged.baseline} old, ${m.M3.unjudged.candidate} new, unjudged). In all, ${score.counts.unjudged.baseline} old and ${score.counts.unjudged.candidate} new finding(s) state no planted defect and are listed in score.json as unjudged.`,
+    `M3 counts every finding on a clean node (${m.M3.judged.baseline.findings} old, ${m.M3.judged.candidate.findings} new); the judges upheld ${m.M3.judged.baseline.upheld} old and ${m.M3.judged.candidate.upheld} new, refuted ${m.M3.judged.baseline.refuted} old and ${m.M3.judged.candidate.refuted} new, and split on ${m.M3.judged.baseline.unresolved} old and ${m.M3.judged.candidate.unresolved} new. The refuted share is of those they agree on.`,
     '',
+    ...judgesMarkdown(score),
     '### Defects that flipped',
     '',
   );
@@ -665,6 +783,37 @@ export function verdictMarkdown(score) {
     '',
   );
   return lines;
+}
+
+// The judges' part of the verdict section: who judged, how often the two
+// agreed, and what they ruled on each side's findings.
+function judgesMarkdown(score) {
+  const j = score.judging;
+  const share = (one) => (one.share === null ? '-' : `${(one.share * 100).toFixed(1)} % (${one.agreed} of ${one.asked})`);
+  const row = (label, field) => `| ${label} | ${j.sides.baseline[field]} | ${j.sides.candidate[field]} |`;
+  return [
+    '### The judges',
+    '',
+    j.findings === 0
+      ? 'No finding on a keyed case: nothing was judged.'
+      : `Two blind judges (\`${j.model}\`, SCCG ${j.catalogueVersion}'s guidelines) ruled on ${j.findings} finding(s) on the keyed cases: which planted defect each states, of those its match words or its node shortlist, and whether one that states none is upheld or refuted. They agreed on the defect ${share(j.agreement.defect)}, on upheld or refuted ${share(j.agreement.verdict)}, and on the whole ruling ${share(j.agreement.all)}. A third blind judge, with the same prompt, broke each of their ${j.tieBreaks.splits} split(s), and the majority of the three is the ruling: ${j.tieBreaks.settled} settled; with no majority a finding is unresolved, never counted as found. The maintainer's spot check is \`judging/spot-check.html\`.`,
+    '',
+    ...(j.findings === 0
+      ? []
+      : [
+          '| | Old | New |',
+          '|---|---|---|',
+          row('Findings judged', 'findings'),
+          row('State a planted defect', 'statesDefect'),
+          row('Of them, a defect the side does not review there', 'statedNotCounted'),
+          row('State none: upheld', 'upheld'),
+          row('State none: refuted', 'refuted'),
+          row('Settled by the third judge', 'tieBroken'),
+          row('Unresolved (no majority of three)', 'unresolved'),
+          row('A judge unsure', 'lowConfidence'),
+          '',
+        ]),
+  ];
 }
 
 // The section when no score may be made: why, and that nothing is a verdict.

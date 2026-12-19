@@ -19,7 +19,7 @@
         "G2",
         "Sn1"
       ],
-      "match": "\\b(?:trace\\w*|traceab\\w*|path|whole report|which (?:test|section|part)|unspecified|unidentified|not identified|reach\\w*|portion)\\b",
+      "match": "\\b(?:trace\\w*|traceab\\w*|(?:evidence|traceab\\w*|inferential|clear) path|no path|path (?:from|to) (?:the )?(?:claim|evidence)|reach (?:the|its) evidence|whole\\W+(?:\\w+\\W+){0,3}report|entire report|which (?:test|section|part)|what part|unspecified|unidentified|not identified|portion|no (?:test|section|table))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim is linked to \"System validation report\" with no test, section or sub-claim: a reviewer cannot tell what shows the timing acceptable.",
@@ -71,7 +71,7 @@
       "countOn": [
         "G3"
       ],
-      "match": "\\b(?:document|subject|overreach\\w*|overclaim\\w*|fact|property|establish\\w*|itself)\\b",
+      "match": "\\b(?:document as (?:the|its) subject|report as (?:the|its) subject|subject (?:of the claim )?is (?:the|a) (?:report|document)|about the (?:report|document)|the (?:report|document) itself|overreach\\w*|overclaim\\w*|fact (?:the evidence|it) establishes|what the (?:evidence|tests?) (?:shows?|establish\\w*))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim makes the test report its subject and says it \"proves\" barrier control \"safe\": more than a test report can show.",
@@ -113,7 +113,7 @@
       "countOn": [
         "G4"
       ],
-      "match": "\\b(?:undocumented|design basis|unsupported|knowledge|drawing|schematic|cited|explanation|artefact|artifact|undeveloped|no (?:evidence|support|solution|reference))\\b",
+      "match": "\\b(?:undocumented|design basis|unsupported|(?:system|tacit|engineering|expert) knowledge|drawings?|schematics?|free-?text|artefact|artifact|undeveloped|no (?:evidence|support|solution|reference|artefact|artifact))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim rests on a free-text explanation of the relay wiring, with no design basis identified and nothing linked in support.",
@@ -156,7 +156,7 @@
       "countOn": [
         "G5"
       ],
-      "match": "\\b(?:restat\\w*|repeat\\w*|duplicat\\w*|stale|copy|copied|details?|counts?|too long|belong\\w*|numbers)\\b",
+      "match": "\\b(?:restat\\w*|repeat\\w*|duplicat\\w*|stale|copy|copied|too (?:long|detailed|much detail)|(?:test|selection) details|counts and exclusions|belongs? in the (?:report|evidence)|numbers (?:belong|should)|(?:lists?|restates?|repeats?) (?:the )?(?:numbers|counts|figures))\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "The claim restates the factory test's selection, counts and exclusions; they belong in the report, and the copy goes stale.",
@@ -204,7 +204,7 @@
         "Sn6",
         "G6"
       ],
-      "match": "\\b(?:irrelevan\\w*|relevan\\w*|existence|exist\\w*|does not show|non sequitur|verif\\w*|implement\\w*|test\\w*|behaviou?r|premise)\\b",
+      "match": "\\b(?:irrelevan\\w*|relevance|existence|being documented|documented (?:does|is) not|does not show|non sequitur|(?:no|without) (?:verification|test\\w*|evidence) (?:of|that) (?:the )?(?:fault|behaviou?r|implementation)|implemented|premise (?:is|does)|true but)\\b",
       "since": "0.11",
       "reading": "unchanged",
       "say": "That fault handling requirements are documented does not show the fault handling is acceptable.",
