@@ -166,6 +166,11 @@ test('the pack holds every split, the lost defects, the unsure rulings and rando
   assert.ok(picks.some(({ entry: one, reason }) => one.item === 'i42' && /unsure/.test(reason)));
   assert.equal(new Set(picks.map(({ entry: one }) => one.item)).size, picks.length, 'no item twice');
   assert.deepEqual(spotCheckPicks(score, { seed: 7 }), picks, 'the same seed, the same pack');
+  // The page's reason for it names no side; the index's does.
+  const lost = picks.find(({ entry: one }) => one.item === 'i43');
+  const page = spotCheckHtml({ picks: [lost], cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
+  assert.doesNotMatch(page, /new version|old one|baseline|candidate/);
+  assert.match(spotCheckIndex([lost])[0].reason, /new version stopped finding D3/);
   const sides = picks.filter(({ reason }) => reason === 'Drawn at random.').map(({ entry: one }) => one.side);
   assert.ok(sides.includes('baseline') && sides.includes('candidate'));
 });

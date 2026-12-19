@@ -33,20 +33,25 @@ const shuffled = (list, draw) => {
 export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
   const draw = generator(seed);
   const judged = score.judged ?? [];
-  const picks = judged.filter((entry) => entry.state === 'disagreed').map((entry) => ({ reason: entry.disagreedOn === 'defect' ? 'The judges split on which defect it states.' : 'The judges split on upheld or refuted.', entry }));
+  const picks = judged.filter((entry) => entry.state === 'disagreed').map((entry) => {
+    const reason = entry.disagreedOn === 'defect' ? 'The judges split on which defect it states.' : 'The judges split on upheld or refuted.';
+    return { reason, shown: reason, entry };
+  });
   const taken = new Set(picks.map(({ entry }) => entry.item));
   let others = 0;
-  const take = (entry, reason) => {
+  const take = (entry, reason, shown = reason) => {
     if (taken.has(entry.item) || others >= size) return false;
     taken.add(entry.item);
-    picks.push({ reason, entry });
+    picks.push({ reason, shown, entry });
     others += 1;
     return true;
   };
   const agreed = judged.filter((entry) => entry.state === 'agreed');
   for (const flip of (score.flips ?? []).filter((one) => one.flip === 'lost')) {
     const found = shuffled(agreed.filter((entry) => entry.side === 'baseline' && entry.case === flip.case && entry.defect === flip.id), draw)[0];
-    if (found) take(found, `The new version stopped finding ${flip.id}; this is a finding of the old one that the judges say states it.`);
+    // The page's reason names no side (`shown`); spot-check.json keeps the
+    // whole one.
+    if (found) take(found, `The new version stopped finding ${flip.id}; this is a finding of the old one that the judges say states it.`, `One of the two versions stopped finding ${flip.id}; the judges say this finding states it.`);
   }
   let unsure = 0;
   for (const entry of shuffled(agreed.filter((one) => one.lowConfidence), draw)) {
@@ -78,13 +83,13 @@ function answerText(answer) {
 // maps each case path to its frozen copy ({ xmi }), `keys` each case path
 // to its key.
 export function spotCheckHtml({ picks, cases, keys, title, note = '' }) {
-  const items = picks.map(({ reason, entry }, at) => {
+  const items = picks.map(({ reason, shown = reason, entry }, at) => {
     const key = keys.get(entry.case);
     const asked = entry.shortlist.map((id) => key.defects.find((defect) => defect.id === id)).filter(Boolean);
     const tree = caseOutline(cases.get(entry.case).xmi, { focus: entry.node, near: 2 });
     return `<section>
 <h2>${at + 1}. ${escape(caseName(entry.case))}, ${escape(entry.identifier ?? entry.node)}</h2>
-<p class="why">${escape(reason)}</p>
+<p class="why">${escape(shown)}</p>
 <h3>Where it is</h3>
 <pre>${escape(tree)}</pre>
 <h3>The finding</h3>
