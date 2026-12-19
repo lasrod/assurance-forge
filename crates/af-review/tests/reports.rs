@@ -745,8 +745,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 14.into())),
-        (VERSION_UNKNOWN, vec!["14".to_owned()])
+        refusal(&changed(|value| value["version"] = 15.into())),
+        (VERSION_UNKNOWN, vec!["15".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -1927,6 +1927,201 @@ fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
     }
 }
 
+/// [`refuted_recorded`], with Sn1's first guideline assessed `no_finding`
+/// and its second `cannot_judge` for want of its evidence item, by an agent
+/// (D3 of the SCCG 0.12 plan).
+fn assessed() -> (Review, Session) {
+    let (mut review, case) = refuted_recorded();
+    let ids = catalogue()
+        .review_profiles
+        .iter()
+        .find(|each| each.id == "evidence_review")
+        .map(|profile| profile.guideline_ids.clone())
+        .unwrap_or_default();
+    with_case(case.document(), |at| {
+        review.assess_by(
+            at,
+            "Sn1",
+            &[
+                af_review::Assess {
+                    guideline: ids[0].clone(),
+                    code: "no_finding".to_owned(),
+                    ..af_review::Assess::default()
+                },
+                af_review::Assess {
+                    guideline: ids[1].clone(),
+                    code: "cannot_judge".to_owned(),
+                    package: Some("EVIDENCE_ITEM".to_owned()),
+                    state: Some("not_implemented".to_owned()),
+                    reason: Some("The report is not readable.".to_owned()),
+                },
+            ],
+            Some("Di"),
+            Some("Claude Code"),
+            28.0,
+        )
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (review, case)
+}
+
+#[test]
+fn d3_a_review_with_assessments_is_version_14_and_reads_back() {
+    let (review, case) = assessed();
+    let bytes = written(&review, case.document());
+    fixture("report-v14.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 14);
+    let assessments = &value["assessments"];
+    assert_eq!(assessments[0]["code"], "no_finding");
+    assert!(assessments[0].get("cannotJudge").is_none());
+    assert_eq!(assessments[1]["code"], "cannot_judge");
+    assert_eq!(assessments[1]["cannotJudge"]["package"], "EVIDENCE_ITEM");
+    assert_eq!(assessments[1]["cannotJudge"]["state"], "not_implemented");
+    assert_eq!(assessments[1]["client"], "Claude Code");
+    assert!(
+        value["reviewers"]
+            .as_array()
+            .is_some_and(|names| names.contains(&Value::from("Di")))
+    );
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.assessments(), review.assessments());
+    assert_eq!(back.findings(), review.findings());
+    // The fixture is read back by this build too.
+    let held = std::fs::read(format!(
+        "{}/tests/fixtures/report-v14.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        read_back(&held, case.document()).assessments(),
+        review.assessments()
+    );
+    // A review with none is written as before: version 13.
+    let (plain, case) = refuted_recorded();
+    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 13);
+    assert!(value.get("assessments").is_none());
+}
+
+#[test]
+fn d3_every_earlier_version_still_reads() {
+    let case = parse();
+    for version in 1..=14 {
+        let path = format!(
+            "{}/tests/fixtures/report-v{version}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(value["version"], version, "{path}");
+        // Each fixture is of its own test's case: read against that one
+        // where it is not this one, it is still a report this build reads.
+        let read = with_case(&case, |at| report::read(&bytes, at));
+        assert!(
+            !matches!(&read, Err(refusal) if refusal.code == VERSION_UNKNOWN),
+            "v{version}: {read:?}"
+        );
+    }
+}
+
+#[test]
+fn d3_an_earlier_version_or_a_malformed_assessment_is_refused() {
+    let (review, case) = assessed();
+    let fourteen: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let read = |value: &Value| {
+        with_case(case.document(), |at| {
+            report::read(&serde_json::to_vec(value).unwrap_or_default(), at)
+        })
+        .map(|_| ())
+        .map_err(|refusal| (refusal.code, refusal.arguments))
+    };
+    // Version 13 has no assessments, even none.
+    let mut as_thirteen = fourteen.clone();
+    as_thirteen["version"] = 13.into();
+    assert_eq!(
+        read(&as_thirteen),
+        Err((FIELD_UNKNOWN, vec!["assessments".to_owned(), String::new()]))
+    );
+    as_thirteen["assessments"] = Value::Array(Vec::new());
+    assert_eq!(
+        read(&as_thirteen),
+        Err((FIELD_UNKNOWN, vec!["assessments".to_owned(), String::new()]))
+    );
+    if let Some(file) = as_thirteen.as_object_mut() {
+        file.remove("assessments");
+    }
+    assert_eq!(read(&as_thirteen), Ok(()));
+    let sn1 = |index: usize| {
+        format!(
+            "Sn1/{}",
+            fourteen["assessments"][index]["guideline"]
+                .as_str()
+                .unwrap_or_default()
+        )
+    };
+    // cannotJudge with cannot_judge and only with it, never blank; a code
+    // `finding` is a finding, not an assessment.
+    for (change, at) in [
+        (
+            (|value: &mut Value| {
+                value["assessments"][1]
+                    .as_object_mut()
+                    .map(|each| each.remove("cannotJudge"));
+            }) as fn(&mut Value),
+            1,
+        ),
+        (
+            |value: &mut Value| {
+                value["assessments"][0]["cannotJudge"] =
+                    value["assessments"][1]["cannotJudge"].clone();
+            },
+            0,
+        ),
+        (
+            |value: &mut Value| value["assessments"][1]["cannotJudge"]["package"] = " ".into(),
+            1,
+        ),
+    ] {
+        let mut value = fourteen.clone();
+        change(&mut value);
+        assert_eq!(
+            read(&value),
+            Err((MALFORMED, vec![format!("{} cannotJudge", sn1(at))]))
+        );
+    }
+    let mut finding = fourteen.clone();
+    finding["assessments"][0]["code"] = "finding".into();
+    assert_eq!(read(&finding).map_err(|(code, _)| code), Err(MALFORMED));
+    // A package the catalogue does not publish, a guideline not of the pass,
+    // a guideline assessed twice.
+    let mut package = fourteen.clone();
+    package["assessments"][1]["cannotJudge"]["package"] = "NO_SUCH".into();
+    assert_eq!(read(&package), Err((MALFORMED, vec![sn1(1)])));
+    let mut guideline = fourteen.clone();
+    guideline["assessments"][0]["guideline"] = "CL.1".into();
+    assert_eq!(
+        read(&guideline),
+        Err((MALFORMED, vec!["Sn1/CL.1".to_owned()]))
+    );
+    let mut twice = fourteen.clone();
+    twice["assessments"][1]["guideline"] = twice["assessments"][0]["guideline"].clone();
+    twice["assessments"][1]["code"] = "no_finding".into();
+    if let Some(each) = twice["assessments"][1].as_object_mut() {
+        each.remove("cannotJudge");
+    }
+    assert_eq!(read(&twice), Err((ID_TWICE, vec![sn1(0)])));
+    // Of another catalogue, read, and stale.
+    let mut older = fourteen.clone();
+    older["assessments"][1]["sccgVersion"] = "0.11.0".into();
+    older["assessments"][1]["cannotJudge"]["package"] = "SOMETHING_OLD".into();
+    assert_eq!(read(&older), Ok(()));
+}
+
 /// D2 of the SCCG 0.12 plan: a report saved before SCCG 0.12 with a finding
 /// citing several guidelines, of version 1 and of the version this build
 /// writes, reads with each kept, and is written back as it was read. The
@@ -1958,7 +2153,7 @@ fn d2_a_finding_saved_citing_several_guidelines_reads_and_writes_as_it_was() {
     assert_eq!(again["findings"][0]["guidelines"], several);
 
     // The version this build writes.
-    let (review, case) = refuted_recorded();
+    let (review, case) = assessed();
     let mut now: Value = serde_json::from_slice(&written(&review, case.document()))
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(now["version"], report::VERSION);

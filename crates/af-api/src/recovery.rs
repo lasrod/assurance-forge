@@ -30,8 +30,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// 14 a finding its reviewer amended or withdrew (its `amended`, the status
 /// `withdrawn`; #997), version 15 a finding an agent said no longer applies,
 /// with its `noLongerApplies` (#832), version 16 a refuted challenge also
-/// recorded in the case, with the counter goals its outcome names (CR8); a
-/// copy
+/// recorded in the case, with the counter goals its outcome names (CR8),
+/// version 17 the guidelines assessed one by one, with their codes (its
+/// `assessments`; D3 of the SCCG 0.12 plan); a copy
 /// is written as the earliest version that holds it, so a build before what
 /// it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
@@ -50,6 +51,7 @@ const VERSION_CHALLENGES: u32 = 13;
 const VERSION_AMENDED: u32 = 14;
 const VERSION_NO_LONGER: u32 = 15;
 const VERSION_REFUTED: u32 = 16;
+const VERSION_ASSESSED: u32 = 17;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,7 +67,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 16 copy.
+    /// The review, in a version 2 to 17 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
     /// The linked files read beside the case when the copy was made, with
@@ -86,6 +88,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if review.holds_assessments() => VERSION_ASSESSED,
                 Some(review) if review.holds_refutations_recorded() => VERSION_REFUTED,
                 Some(review) if review.holds_no_longer_applies() => VERSION_NO_LONGER,
                 Some(review) if review.holds_amendments() => VERSION_AMENDED,
@@ -161,6 +164,10 @@ impl Envelope {
         let linked =
             !envelope.linked.is_empty() || envelope.review.as_ref().is_some_and(linked_with);
         let known = match (envelope.version, &envelope.review) {
+            // Version 17 holds assessments, and whatever an earlier one
+            // holds; none before it holds one (D3).
+            (VERSION_ASSESSED, Some(review)) => review.holds_assessments(),
+            (_, Some(review)) if review.holds_assessments() => false,
             // Version 16 holds a refuted challenge recorded in the case, and
             // whatever an earlier one holds; none before it holds one (CR8).
             (VERSION_REFUTED, Some(review)) => review.holds_refutations_recorded(),

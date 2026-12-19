@@ -2973,7 +2973,20 @@ nextRequest: string,
  * round), each a mark with no pass and its state against the case as
  * shown; absent for none.
  */
-challenged?: Array<ReviewMark>, };
+challenged?: Array<ReviewMark>, 
+/**
+ * The guidelines assessed one by one (D3 of the SCCG 0.12 plan), in
+ * the order assessed, each with its state against the case as shown;
+ * absent for none.
+ */
+assessments?: Array<ReviewAssessment>, 
+/**
+ * How each pass stands, guideline by guideline (D3), for each node
+ * that has a finding, a mark or an assessment, or is a node of the
+ * active request, and has a profile, in the case's order; absent for
+ * none.
+ */
+coverage?: Array<NodeCoverage>, };
 
 export type ReviewFinding = { 
 /**
@@ -3142,6 +3155,64 @@ state: FindingState,
  * for a node no longer in the case.
  */
 profile: string | null, };
+
+export type ReviewAssessment = { node: ProblemElement, 
+/**
+ * The pass the guideline is in; null where the profile has none.
+ */
+pass: string | null, guideline: string, code: AssessmentCode, 
+/**
+ * For `cannot_judge`, and only for it: the data package that stopped
+ * it, by the catalogue's id.
+ */
+package?: string, 
+/**
+ * For `cannot_judge`: that package's availability state, by the
+ * catalogue's id.
+ */
+packageState?: string, 
+/**
+ * For `cannot_judge`, if the reviewer said: why.
+ */
+reason?: string, by: string | null, 
+/**
+ * The MCP client that recorded it, if an agent did (MF8).
+ */
+client: string | null, at: number, sccgVersion: string, 
+/**
+ * Stale when its node has changed since it was assessed, as a mark is.
+ */
+state: FindingState, };
+
+export type AssessmentCode = "finding" | "no_finding" | "not_applicable" | "cannot_judge";
+
+export type NodeCoverage = { 
+/**
+ * Its SACM id.
+ */
+node: string, 
+/**
+ * The SCCG profile of its role.
+ */
+profile: string, 
+/**
+ * In the profile's order.
+ */
+passes: Array<PassCoverage>, };
+
+export type PassCoverage = { 
+/**
+ * Null where the profile has no passes.
+ */
+pass: string | null, 
+/**
+ * In the pass's order.
+ */
+guidelines: Array<GuidelineCoverage>, completed: boolean, clean: boolean, };
+
+export type GuidelineCoverage = { guideline: string, assessed: AssessmentCode | null, };
+
+export type AssessGuideline = { guideline: string, code: string, package?: string, packageState?: string, reason?: string, };
 
 export type Unmarked = { 
 /**

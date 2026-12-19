@@ -6047,6 +6047,20 @@ impl Core {
                     })
                     .collect()
             }),
+            assessments: (!open.review.assessments().is_empty()).then(|| {
+                open.review
+                    .assessments()
+                    .iter()
+                    .map(|assessment| {
+                        convert::assessment(
+                            assessment,
+                            open.review.assessment_state(case, assessment),
+                            &open.view,
+                        )
+                    })
+                    .collect()
+            }),
+            coverage: convert::coverage(&open.review, case),
             findings: open
                 .review
                 .findings()
@@ -6427,6 +6441,26 @@ impl Core {
                 .mark_nothing_found(case, node, pass, by, at)
                 .map(|_| None)
         })
+    }
+
+    /// Assesses guidelines of the node `node` one by one (D3 of the SCCG
+    /// 0.12 plan), by `by`, at `at`: each with its code, and for
+    /// `cannot_judge` the package that stopped it and its state. Refused,
+    /// with nothing assessed, if any one is.
+    pub fn assess(
+        &mut self,
+        node: &str,
+        asked: &[contract::AssessGuideline],
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let asked = convert::assess(asked);
+        self.reviewed(|review, case| review.assess(case, node, &asked, by, at).map(|()| None))
+    }
+
+    /// Removes the assessment of `guideline` on the node `node` (D3).
+    pub fn remove_assessment(&mut self, node: &str, guideline: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.remove_assessment(node, guideline).map(|_| None))
     }
 
     /// Marks the node `node` as challenged with nothing found, by `by`, at

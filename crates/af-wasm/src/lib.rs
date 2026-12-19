@@ -785,6 +785,27 @@ impl WasmCore {
         json(&self.core.remove_mark(node, pass.as_deref()))
     }
 
+    /// Assesses guidelines of `node` one by one (D3 of the SCCG 0.12 plan):
+    /// `asked`, a JSON list of `AssessGuideline`. `ReviewResult` as JSON.
+    pub fn assess(
+        &mut self,
+        node: &str,
+        asked: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let asked: Vec<af_api::contract::AssessGuideline> =
+            serde_json::from_str(asked).map_err(|_| JsError::new("core-serialize"))?;
+        json(&self.core.assess(node, &asked, by.as_deref(), at))
+    }
+
+    /// Removes the assessment of `guideline` on `node` (D3). `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = removeAssessment)]
+    pub fn remove_assessment(&mut self, node: &str, guideline: &str) -> Result<String, JsError> {
+        json(&self.core.remove_assessment(node, guideline))
+    }
+
     /// Asks the user's own agent to review `nodes` (DL16): a review
     /// request of `scope`, `element`, `branch` or `case`. `ReviewResult`
     /// as JSON.

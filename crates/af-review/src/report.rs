@@ -28,8 +28,8 @@ use sha2::{Digest as _, Sha256};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
 use crate::{
-    Case, Doubt, FiledAgainst, Finding, LinkedDigest, Mark, NoLongerApplies, Outcome, Proposal,
-    Refusal, Review, Status, StillApplies, Text,
+    Assessment, AssessmentCode, CannotJudge, Case, Doubt, FiledAgainst, Finding, LinkedDigest,
+    Mark, NoLongerApplies, Outcome, Proposal, Refusal, Review, Status, StillApplies, Text,
 };
 
 /// What a report's `format` is.
@@ -59,8 +59,15 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// written only for a review that holds one. Version 13 holds a refuted
 /// challenge also recorded in the case (CR8), naming its counter goal
 /// (`counterGoal`) and the counter goal that counters it (`counteredBy`),
-/// and is written only for a review that holds one.
-pub const VERSION: u32 = 13;
+/// and is written only for a review that holds one. Version 14 holds the
+/// guidelines assessed one by one (`assessments`; D3 of the SCCG 0.12
+/// plan), each with its code and, for `cannot_judge`, the package that
+/// stopped it and its state, and is written only for a review that holds
+/// one.
+pub const VERSION: u32 = 14;
+/// The version written for a review that holds a refuted challenge recorded
+/// in the case, and no assessment.
+const VERSION_REFUTED: u32 = 13;
 /// The version written for a review that holds a finding said no longer to
 /// apply, and no refuted challenge recorded in the case.
 const VERSION_NO_LONGER: u32 = 12;
@@ -139,7 +146,39 @@ struct File {
     /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     challenged: Vec<ChallengedOut>,
+    /// Version 14: the guidelines assessed one by one (D3); absent for
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    assessments: Vec<AssessmentOut>,
     next: Next,
+}
+
+/// Version 14: a guideline of a node assessed (D3 of the SCCG 0.12 plan).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AssessmentOut {
+    node: String,
+    pass: Option<String>,
+    guideline: String,
+    code: AssessmentCode,
+    /// For `cannot_judge`, and only for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cannot_judge: Option<CannotJudgeOut>,
+    by: Option<String>,
+    at: f64,
+    sccg_version: String,
+    filed_against: AgainstOut,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CannotJudgeOut {
+    package: String,
+    state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
 }
 
 /// The case the report was saved with.
@@ -504,6 +543,9 @@ pub fn write(
     for mark in kept.marks.iter().chain(&kept.challenged) {
         name(&mark.by);
     }
+    for assessment in &kept.assessments {
+        name(&assessment.by);
+    }
     for proposal in &kept.proposals {
         name(&proposal.by);
         match &proposal.status {
@@ -522,8 +564,10 @@ pub fn write(
     let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if kept.holds_refutations_recorded() {
+        version: if kept.holds_assessments() {
             VERSION
+        } else if kept.holds_refutations_recorded() {
+            VERSION_REFUTED
         } else if kept.holds_no_longer_applies() {
             VERSION_NO_LONGER
         } else if kept.holds_amendments() {
@@ -558,6 +602,7 @@ pub fn write(
             .collect(),
         requests: Some(kept.requests.iter().map(request_out).collect()),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
+        assessments: kept.assessments.iter().map(assessment_out).collect(),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
@@ -857,6 +902,36 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec!["counteredBy".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 13 have no assessments (D3): the field is one they do
+    // not have, even empty.
+    if version.is_some_and(|version| version < 14) && value.get("assessments").is_some() {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["assessments".to_owned(), String::new()],
+        ));
+    }
+    // An assessment names a package and its state for `cannot_judge`, and
+    // only then, neither blank.
+    for assessment in &file.assessments {
+        let cannot_judge = assessment.code == AssessmentCode::CannotJudge;
+        let blank = assessment.cannot_judge.as_ref().is_some_and(|stopped| {
+            stopped.package.trim().is_empty()
+                || stopped.state.trim().is_empty()
+                || stopped
+                    .reason
+                    .as_ref()
+                    .is_some_and(|reason| reason.trim().is_empty())
+        });
+        if cannot_judge != assessment.cannot_judge.is_some() || blank {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!(
+                    "{}/{} cannotJudge",
+                    assessment.node, assessment.guideline
+                )],
+            ));
+        }
+    }
     // A challenge recorded names its counter goal, and only it does, but a
     // refuted one recorded in the case (CR8), which names its counter goal
     // and the one that counters it, both or neither; only a challenge has
@@ -984,6 +1059,54 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             ));
         }
     }
+    let mut assessed = HashSet::new();
+    for assessment in &file.assessments {
+        let at = format!("{}/{}", assessment.node, assessment.guideline);
+        if !assessed.insert((assessment.node.as_str(), assessment.guideline.as_str())) {
+            return Err(Refusal::new(ID_TWICE, vec![at]));
+        }
+        in_profile(
+            case.catalogue,
+            &assessment.sccg_version,
+            &assessment.filed_against.role,
+            assessment.pass.as_deref(),
+        )
+        .map_err(|refused| refused.of(&at))?;
+        // Of the catalogue built in: the guideline is of its pass, and the
+        // package and state are the catalogue's. Another version's is read,
+        // and is stale (FI4).
+        if assessment.sccg_version == case.catalogue.sccg_version {
+            let of_pass = ROLES
+                .iter()
+                .find(|each| each.as_str() == assessment.filed_against.role)
+                .and_then(|each| af_sccg::profile_of(case.catalogue, *each))
+                .is_some_and(|profile| {
+                    match assessment.pass.as_deref() {
+                        None => &profile.guideline_ids,
+                        Some(pass) => profile
+                            .review_passes
+                            .iter()
+                            .find(|each| each.id == pass)
+                            .map_or(&profile.guideline_ids, |each| &each.guideline_ids),
+                    }
+                    .contains(&assessment.guideline)
+                });
+            let known = assessment.cannot_judge.as_ref().is_none_or(|stopped| {
+                case.catalogue
+                    .data_packages
+                    .iter()
+                    .any(|each| each.id == stopped.package)
+                    && case
+                        .catalogue
+                        .availability_states
+                        .iter()
+                        .any(|each| each.id == stopped.state)
+            });
+            if !of_pass || !known {
+                return Err(Refusal::new(MALFORMED, vec![at]));
+            }
+        }
+    }
     for finding in &file.findings {
         in_profile(
             case.catalogue,
@@ -1046,6 +1169,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.challenged = file.challenged.into_iter().map(challenged_in).collect();
+    review.assessments = file.assessments.into_iter().map(assessment_in).collect();
     review.proposals = proposals;
     review.set_linked_recorded(file.case.linked);
     // A request names a node, as asking checks (AF-REVIEW-037); one no
@@ -1493,6 +1617,47 @@ fn mark_in(mark: MarkOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+    }
+}
+
+fn assessment_out(assessment: &Assessment) -> AssessmentOut {
+    AssessmentOut {
+        node: assessment.node.clone(),
+        pass: assessment.pass.clone(),
+        guideline: assessment.guideline.clone(),
+        code: assessment.code,
+        cannot_judge: assessment
+            .cannot_judge
+            .as_ref()
+            .map(|stopped| CannotJudgeOut {
+                package: stopped.package.clone(),
+                state: stopped.state.clone(),
+                reason: stopped.reason.clone(),
+            }),
+        by: assessment.by.clone(),
+        at: assessment.at,
+        sccg_version: assessment.sccg_version.clone(),
+        filed_against: against_out(&assessment.filed_against),
+        client: assessment.client.clone(),
+    }
+}
+
+fn assessment_in(assessment: AssessmentOut) -> Assessment {
+    Assessment {
+        node: assessment.node,
+        pass: assessment.pass,
+        guideline: assessment.guideline,
+        code: assessment.code,
+        cannot_judge: assessment.cannot_judge.map(|stopped| CannotJudge {
+            package: stopped.package,
+            state: stopped.state,
+            reason: stopped.reason,
+        }),
+        by: assessment.by,
+        at: assessment.at,
+        sccg_version: assessment.sccg_version,
+        filed_against: against_in(assessment.filed_against),
+        client: assessment.client,
     }
 }
 

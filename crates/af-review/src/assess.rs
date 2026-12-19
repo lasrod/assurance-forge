@@ -1,0 +1,586 @@
+//! Per-guideline assessments (G5 and D3 of `docs/roadmap/sccg-0.12.md`): a
+//! pass of a node's review assesses each of its guidelines once, as SCCG's
+//! `review_result` has it, with one of four codes.
+//!
+//! - `finding`: an open finding of the node cites the guideline. It is never
+//!   recorded here: filing the finding is its assessment.
+//! - `no_finding`, `not_applicable`: recorded one by one with
+//!   [`Review::assess`], or, for every guideline of a pass not assessed
+//!   otherwise, by the pass's mark that it found nothing (PK7), which stays
+//!   the shorthand for `no_finding`.
+//! - `cannot_judge`: recorded with the data package that stopped it and
+//!   that package's availability state, so a person can tell missing data
+//!   from a clean result.
+//!
+//! A pass is completed when each of its guidelines is assessed, and clean
+//! only when none is `finding` or `cannot_judge` ([`PassCoverage`]). An
+//! assessment is stale when its node changes, as a mark is, and a stale one
+//! assesses nothing.
+
+use std::collections::{HashMap, HashSet};
+
+use af_gsn::view::Node;
+use af_sccg::{profile_of, role};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Case, FiledAgainst, Finding, Mark, Refusal, Review, State, checked, client_of, pass_state_at,
+    text,
+};
+
+/// A code an assessment does not record: one SCCG does not publish, or
+/// `finding`, which is recorded by filing the finding. The code is the
+/// argument.
+pub const ASSESSMENT_CODE_UNKNOWN: &str = "AF-REVIEW-061";
+/// `cannot_judge` without the package that stopped it and its state, or a
+/// package or state given with another code. The guideline is the argument.
+pub const CANNOT_JUDGE_PACKAGE: &str = "AF-REVIEW-062";
+/// A package the catalogue does not publish, or a state it does not name:
+/// the package and the state are the arguments.
+pub const PACKAGE_UNKNOWN: &str = "AF-REVIEW-063";
+/// The guideline has an open finding on the node, which is its assessment:
+/// the guideline and the finding's id are the arguments.
+pub const GUIDELINE_HAS_FINDING: &str = "AF-REVIEW-064";
+/// No assessment of the guideline on the node: the node and the guideline
+/// are the arguments.
+pub const ASSESSMENT_UNKNOWN: &str = "AF-REVIEW-065";
+/// A guideline assessed twice in one call: the guideline is the argument.
+pub const GUIDELINE_TWICE: &str = "AF-REVIEW-066";
+/// Nothing to assess was given.
+pub const NOTHING_ASSESSED: &str = "AF-REVIEW-067";
+
+/// The codes an assessment records; `finding` is a finding filed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    NoFinding,
+    NotApplicable,
+    CannotJudge,
+}
+
+impl Code {
+    /// The code SCCG's word names, if an assessment records it.
+    pub fn read(word: &str) -> Option<Self> {
+        match word {
+            "no_finding" => Some(Self::NoFinding),
+            "not_applicable" => Some(Self::NotApplicable),
+            "cannot_judge" => Some(Self::CannotJudge),
+            _ => None,
+        }
+    }
+
+    /// SCCG's word for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::NoFinding => "no_finding",
+            Self::NotApplicable => "not_applicable",
+            Self::CannotJudge => "cannot_judge",
+        }
+    }
+}
+
+/// What stopped a `cannot_judge`: the data package, by the catalogue's id,
+/// its availability state, and, if the reviewer gave one, why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CannotJudge {
+    pub package: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// One guideline of a node assessed (D3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Assessment {
+    /// The node's SACM id.
+    pub node: String,
+    /// The pass of the node's profile the guideline is in; `None` where the
+    /// profile has no passes.
+    pub pass: Option<String>,
+    pub guideline: String,
+    pub code: Code,
+    /// For `cannot_judge`, and only for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cannot_judge: Option<CannotJudge>,
+    /// Who assessed it, if they gave a name.
+    pub by: Option<String>,
+    pub at: f64,
+    /// The catalogue's version the guideline is of.
+    pub sccg_version: String,
+    pub filed_against: FiledAgainst,
+    /// The MCP client that recorded it for its user's agent (MF8); `None`
+    /// for a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+}
+
+/// One guideline to assess, as asked: the code by SCCG's word, checked by
+/// the core.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Assess {
+    pub guideline: String,
+    pub code: String,
+    /// For `cannot_judge`: the package that stopped it.
+    pub package: Option<String>,
+    /// For `cannot_judge`: that package's availability state.
+    pub state: Option<String>,
+    /// For `cannot_judge`, optional: why.
+    pub reason: Option<String>,
+}
+
+/// How a guideline of a pass stands (D3): SCCG's four codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Assessed {
+    Finding,
+    NoFinding,
+    NotApplicable,
+    CannotJudge,
+}
+
+impl From<Code> for Assessed {
+    fn from(code: Code) -> Self {
+        match code {
+            Code::NoFinding => Self::NoFinding,
+            Code::NotApplicable => Self::NotApplicable,
+            Code::CannotJudge => Self::CannotJudge,
+        }
+    }
+}
+
+/// A guideline of a pass, and how it stands; `None` while not assessed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Covered {
+    pub guideline: String,
+    pub assessed: Option<Assessed>,
+}
+
+/// A pass of a node's review, each of its guidelines with how it stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PassCoverage {
+    /// `None` where the profile has no passes.
+    pub pass: Option<String>,
+    /// In the pass's order.
+    pub guidelines: Vec<Covered>,
+}
+
+impl PassCoverage {
+    /// How many of its guidelines are assessed.
+    pub fn assessed(&self) -> usize {
+        self.guidelines
+            .iter()
+            .filter(|each| each.assessed.is_some())
+            .count()
+    }
+
+    /// Whether each of its guidelines is assessed: SCCG's `completed`,
+    /// `cannot_judge` included.
+    pub fn completed(&self) -> bool {
+        self.guidelines.iter().all(|each| each.assessed.is_some())
+    }
+
+    /// Completed, with no guideline `finding` or `cannot_judge`: what the
+    /// review of the pass found nothing in, on data it could judge.
+    pub fn clean(&self) -> bool {
+        self.guidelines.iter().all(|each| {
+            matches!(
+                each.assessed,
+                Some(Assessed::NoFinding | Assessed::NotApplicable)
+            )
+        })
+    }
+}
+
+impl Review {
+    /// The guidelines assessed one by one, in the order assessed (D3).
+    pub fn assessments(&self) -> &[Assessment] {
+        &self.assessments
+    }
+
+    /// Whether it holds an assessment: what the report's version 14 and
+    /// the recovery copy's version 17 hold, and earlier ones do not.
+    pub fn holds_assessments(&self) -> bool {
+        !self.assessments.is_empty()
+    }
+
+    /// Assesses guidelines of `node` (D3), by `by`, each one in its pass: an
+    /// assessment of a guideline assessed before takes its place. Refused,
+    /// with nothing assessed, while a proposal is open, or if any one is
+    /// refused ([`Review::assess_by`]).
+    pub fn assess(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        asked: &[Assess],
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<(), Refusal> {
+        self.not_proposing(crate::PROPOSING)?;
+        self.assess_by(case, node, asked, by, None, at)
+    }
+
+    /// [`Review::assess`] for an agent: each assessment names the MCP
+    /// `client` that recorded it (MF8). Taken while a proposal is open, as
+    /// a mark is (AU5).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-067` for none; for each: what a finding's guideline is
+    /// refused with (unknown, retired, not in the node's profile),
+    /// `AF-REVIEW-066` for one given twice, `AF-REVIEW-061` for a code an
+    /// assessment does not record, `AF-REVIEW-062` for a `cannot_judge`
+    /// without its package and state or another code with them,
+    /// `AF-REVIEW-063` for a package or state the catalogue does not name,
+    /// and `AF-REVIEW-064` for a guideline an open finding of the node
+    /// cites.
+    pub fn assess_by(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        asked: &[Assess],
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<(), Refusal> {
+        let made = self.assessed(case, node, asked, by, client, at)?;
+        for assessment in made {
+            match self.assessments.iter().position(|each| {
+                each.node == assessment.node && each.guideline == assessment.guideline
+            }) {
+                Some(index) => self.assessments[index] = assessment,
+                None => self.assessments.push(assessment),
+            }
+        }
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// The assessments `asked` would make, checked, or the first refusal.
+    fn assessed(
+        &self,
+        case: Case<'_>,
+        node: &str,
+        asked: &[Assess],
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Vec<Assessment>, Refusal> {
+        let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
+        let filed_against = FiledAgainst::read(case, at_node)
+            .ok_or_else(|| Refusal::new(crate::NO_PROFILE, vec![node.to_owned()]))?;
+        if asked.is_empty() {
+            return Err(Refusal::new(NOTHING_ASSESSED, Vec::new()));
+        }
+        let mut made: Vec<Assessment> = Vec::with_capacity(asked.len());
+        for each in asked {
+            let (_, pass) = checked(case, at_node, std::slice::from_ref(&each.guideline))?;
+            if made.iter().any(|done| done.guideline == each.guideline) {
+                return Err(Refusal::new(GUIDELINE_TWICE, vec![each.guideline.clone()]));
+            }
+            let code = Code::read(each.code.trim())
+                .ok_or_else(|| Refusal::new(ASSESSMENT_CODE_UNKNOWN, vec![each.code.clone()]))?;
+            let package = text(each.package.as_deref());
+            let state = text(each.state.as_deref());
+            let cannot_judge = match (code, package, state) {
+                (Code::CannotJudge, Some(package), Some(state)) => {
+                    let package = package.trim().to_owned();
+                    let state = state.trim().to_owned();
+                    let known_package = case
+                        .catalogue
+                        .data_packages
+                        .iter()
+                        .any(|known| known.id == package);
+                    let known_state = case
+                        .catalogue
+                        .availability_states
+                        .iter()
+                        .any(|known| known.id == state);
+                    if !known_package || !known_state {
+                        return Err(Refusal::new(PACKAGE_UNKNOWN, vec![package, state]));
+                    }
+                    Some(CannotJudge {
+                        package,
+                        state,
+                        reason: text(each.reason.as_deref()).map(|reason| reason.trim().to_owned()),
+                    })
+                }
+                (Code::CannotJudge, _, _) => {
+                    return Err(Refusal::new(
+                        CANNOT_JUDGE_PACKAGE,
+                        vec![each.guideline.clone()],
+                    ));
+                }
+                (_, None, None) if text(each.reason.as_deref()).is_none() => None,
+                _ => {
+                    return Err(Refusal::new(
+                        CANNOT_JUDGE_PACKAGE,
+                        vec![each.guideline.clone()],
+                    ));
+                }
+            };
+            if let Some(open) = self.findings.iter().find(|finding| {
+                finding.node == node
+                    && finding.guidelines.contains(&each.guideline)
+                    && finding.is_open_in(case.view)
+            }) {
+                return Err(Refusal::new(
+                    GUIDELINE_HAS_FINDING,
+                    vec![each.guideline.clone(), open.id.clone()],
+                ));
+            }
+            made.push(Assessment {
+                node: node.to_owned(),
+                pass,
+                guideline: each.guideline.clone(),
+                code,
+                cannot_judge,
+                by: text(by),
+                at,
+                sccg_version: case.catalogue.sccg_version.clone(),
+                filed_against: filed_against.clone(),
+                client: client_of(client),
+            });
+        }
+        Ok(made)
+    }
+
+    /// Removes the assessment of `guideline` on `node`, which is then not
+    /// assessed, unless a mark of its pass says it found nothing.
+    pub fn remove_assessment(
+        &mut self,
+        node: &str,
+        guideline: &str,
+    ) -> Result<Assessment, Refusal> {
+        self.not_proposing(crate::PROPOSING)?;
+        let index = self
+            .assessments
+            .iter()
+            .position(|each| each.node == node && each.guideline == guideline)
+            .ok_or_else(|| {
+                Refusal::new(
+                    ASSESSMENT_UNKNOWN,
+                    vec![node.to_owned(), guideline.to_owned()],
+                )
+            })?;
+        self.revision += 1;
+        Ok(self.assessments.remove(index))
+    }
+
+    /// `assessment` against the case as it is: stale when its node changed,
+    /// as a mark is ([`Review::mark_state`]), or its guideline is no longer
+    /// in its pass.
+    pub fn assessment_state(&self, case: Case<'_>, assessment: &Assessment) -> State {
+        assessment_state_at(case, case.node(&assessment.node), assessment)
+    }
+
+    /// Each pass of `node`'s profile, in its order, with how each guideline
+    /// stands (D3): `finding` where an open finding of the node cites it;
+    /// otherwise its own assessment, where current; otherwise `no_finding`
+    /// where a current mark of the pass says it found nothing; otherwise not
+    /// assessed. `None` for a node with no profile, or none in the case.
+    pub fn coverage(&self, case: Case<'_>, node: &str) -> Option<Vec<PassCoverage>> {
+        let at_node = case.node(node)?;
+        self.coverage_at(case, at_node, &Filed::of(self, |id| id == node))
+    }
+
+    /// [`Review::coverage`] of each node of the case that has a finding, a
+    /// mark or an assessment, or is in `also`, and has a profile, in the
+    /// case's order: what each read was given once, so a case of thousands
+    /// of nodes is read once, not once a node. Each node by its SACM id,
+    /// with its profile's id.
+    pub fn coverages(
+        &self,
+        case: Case<'_>,
+        also: &[String],
+    ) -> Vec<(String, String, Vec<PassCoverage>)> {
+        let mut named: HashSet<&str> = self
+            .findings
+            .iter()
+            .map(|finding| finding.node.as_str())
+            .chain(self.marks.iter().map(|mark| mark.node.as_str()))
+            .chain(self.assessments.iter().map(|each| each.node.as_str()))
+            .collect();
+        named.extend(also.iter().map(String::as_str));
+        if named.is_empty() {
+            return Vec::new();
+        }
+        let mut by_node: HashMap<&str, Filed<'_>> = HashMap::new();
+        for finding in &self.findings {
+            by_node
+                .entry(finding.node.as_str())
+                .or_default()
+                .findings
+                .push(finding);
+        }
+        for mark in &self.marks {
+            by_node
+                .entry(mark.node.as_str())
+                .or_default()
+                .marks
+                .push(mark);
+        }
+        for each in &self.assessments {
+            by_node
+                .entry(each.node.as_str())
+                .or_default()
+                .assessments
+                .push(each);
+        }
+        let none = Filed::default();
+        case.view
+            .nodes
+            .iter()
+            .filter(|node| named.contains(node.id.as_str()))
+            .filter_map(|node| {
+                let filed = by_node.get(node.id.as_str()).unwrap_or(&none);
+                let profile =
+                    role(case.view, node).and_then(|found| profile_of(case.catalogue, found))?;
+                self.coverage_at(case, node, filed)
+                    .map(|passes| (node.id.clone(), profile.id.clone(), passes))
+            })
+            .collect()
+    }
+
+    fn coverage_at(
+        &self,
+        case: Case<'_>,
+        node: &Node,
+        filed: &Filed<'_>,
+    ) -> Option<Vec<PassCoverage>> {
+        let profile = role(case.view, node).and_then(|found| profile_of(case.catalogue, found))?;
+        let passes: Vec<(Option<&str>, &[String])> = if profile.review_passes.is_empty() {
+            vec![(None, profile.guideline_ids.as_slice())]
+        } else {
+            profile
+                .review_passes
+                .iter()
+                .map(|pass| (Some(pass.id.as_str()), pass.guideline_ids.as_slice()))
+                .collect()
+        };
+        let open: Vec<&Finding> = filed
+            .findings
+            .iter()
+            .copied()
+            .filter(|finding| finding.is_open_in(case.view))
+            .collect();
+        let current: Vec<&Assessment> = filed
+            .assessments
+            .iter()
+            .copied()
+            .filter(|each| assessment_state_at(case, Some(node), each) == State::Current)
+            .collect();
+        Some(
+            passes
+                .into_iter()
+                .map(|(pass, ids)| {
+                    let marked = filed.marks.iter().any(|mark| {
+                        mark.pass.as_deref() == pass
+                            && pass_state_at(
+                                case,
+                                Some(node),
+                                pass,
+                                &mark.sccg_version,
+                                &mark.filed_against,
+                            ) == State::Current
+                    });
+                    PassCoverage {
+                        pass: pass.map(str::to_owned),
+                        guidelines: ids
+                            .iter()
+                            .map(|id| Covered {
+                                guideline: id.clone(),
+                                assessed: stands(&open, &current, id, marked),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect(),
+        )
+    }
+}
+
+/// What a review holds of one node.
+#[derive(Default)]
+struct Filed<'a> {
+    findings: Vec<&'a Finding>,
+    marks: Vec<&'a Mark>,
+    assessments: Vec<&'a Assessment>,
+}
+
+impl<'a> Filed<'a> {
+    fn of(review: &'a Review, of: impl Fn(&str) -> bool) -> Self {
+        Self {
+            findings: review
+                .findings
+                .iter()
+                .filter(|each| of(&each.node))
+                .collect(),
+            marks: review.marks.iter().filter(|each| of(&each.node)).collect(),
+            assessments: review
+                .assessments
+                .iter()
+                .filter(|each| of(&each.node))
+                .collect(),
+        }
+    }
+}
+
+/// How guideline `id` stands among the node's `open` findings and its
+/// `current` assessments, its pass `marked` or not.
+fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) -> Option<Assessed> {
+    if open
+        .iter()
+        .any(|finding| finding.guidelines.iter().any(|cited| cited == id))
+    {
+        return Some(Assessed::Finding);
+    }
+    if let Some(own) = current.iter().find(|each| each.guideline == id) {
+        return Some(own.code.into());
+    }
+    marked.then_some(Assessed::NoFinding)
+}
+
+/// [`Review::assessment_state`] of `node` found already.
+fn assessment_state_at(case: Case<'_>, node: Option<&Node>, assessment: &Assessment) -> State {
+    let state = pass_state_at(
+        case,
+        node,
+        assessment.pass.as_deref(),
+        &assessment.sccg_version,
+        &assessment.filed_against,
+    );
+    if state != State::Current {
+        return state;
+    }
+    let in_pass = node
+        .and_then(|node| role(case.view, node))
+        .and_then(|found| profile_of(case.catalogue, found))
+        .is_some_and(|profile| {
+            guidelines_of(profile, assessment.pass.as_deref())
+                .is_some_and(|ids| ids.contains(&assessment.guideline))
+        });
+    if in_pass {
+        State::Current
+    } else {
+        State::Stale(vec![crate::Change::Pass])
+    }
+}
+
+/// The guidelines of `pass` of `profile`, or of the profile where it has no
+/// passes and `pass` is `None`.
+fn guidelines_of<'a>(
+    profile: &'a af_sccg::catalogue::Profile,
+    pass: Option<&str>,
+) -> Option<&'a [String]> {
+    match pass {
+        None if profile.review_passes.is_empty() => Some(&profile.guideline_ids),
+        None => None,
+        Some(id) => profile
+            .review_passes
+            .iter()
+            .find(|each| each.id == id)
+            .map(|each| each.guideline_ids.as_slice()),
+    }
+}

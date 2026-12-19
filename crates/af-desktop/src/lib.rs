@@ -3659,6 +3659,26 @@ fn remove_mark(
 }
 
 #[tauri::command]
+fn assess(
+    node: String,
+    asked: Vec<af_api::contract::AssessGuideline>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.assess(&node, &asked, by.as_deref(), at))
+}
+
+#[tauri::command]
+fn remove_assessment(
+    node: String,
+    guideline: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remove_assessment(&node, &guideline))
+}
+
+#[tauri::command]
 fn ask_review(
     scope: af_api::contract::ReviewScope,
     nodes: Vec<String>,
@@ -4733,6 +4753,8 @@ pub fn run(args: Args) -> i32 {
             packet,
             mark_nothing_found,
             remove_mark,
+            assess,
+            remove_assessment,
             ask_review,
             ask_challenge,
             file_challenge,
