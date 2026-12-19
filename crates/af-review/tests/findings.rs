@@ -118,13 +118,13 @@ fn fi1_a_finding_records_its_node_guidelines_pass_and_catalogue() {
     let held = Held::new(parse(CASE));
     let mut review = Review::new();
     let pass = guidelines_of("claim_review", Some(1));
-    // Asked out of order and twice: kept once each, in the profile's order.
-    let asked = vec![pass[1].clone(), pass[0].clone(), pass[1].clone()];
+    // Asked twice: the one guideline, once.
+    let asked = vec![pass[1].clone(), pass[1].clone()];
     let finding =
         file(&mut review, &held, "G1", &asked).unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(finding.id, "F1");
     assert_eq!(finding.node, "G1");
-    assert_eq!(finding.guidelines, vec![pass[0].clone(), pass[1].clone()]);
+    assert_eq!(finding.guidelines, vec![pass[1].clone()]);
     let profile = catalogue()
         .review_profiles
         .iter()
@@ -169,7 +169,7 @@ fn fi2_a_profile_without_passes_gives_no_pass() {
             .any(|profile| profile.id == "evidence_review" && profile.review_passes.is_empty()),
         "setup: evidence_review has passes now; pick a profile without"
     );
-    let finding = file(&mut review, &held, "Sn1", &evidence[..2])
+    let finding = file(&mut review, &held, "Sn1", &evidence[..1])
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(finding.pass, None);
     assert_eq!(finding.filed_against.role, "evidence");
@@ -227,9 +227,11 @@ fn fi3_each_refusal_has_its_code() {
         guidelines_of("claim_review", Some(0))[0].clone(),
         guidelines_of("claim_review", Some(2))[0].clone(),
     ];
+    // Two guidelines are refused as two, before their passes are looked at
+    // (D1 of the SCCG 0.12 plan): AF-REVIEW-006 is a saved finding's.
     assert_eq!(
-        refused(file(&mut review, &held, "G1", &mixed)).0,
-        "AF-REVIEW-006"
+        refused(file(&mut review, &held, "G1", &mixed)),
+        ("AF-REVIEW-060".to_owned(), mixed.clone())
     );
     assert_eq!(
         refused(file(&mut review, &held, "G1", &[])),
@@ -270,12 +272,21 @@ fn fi3_an_edit_is_checked_for_what_it_changes() {
     assert_eq!(unchanged.map(|finding| finding.edited_at), Ok(None));
     assert_eq!(review.revision(), 1);
 
+    // A second guideline is refused (D1); another one in its place is not.
+    let two = review
+        .edit(held.case(), "F1", content(&pass[..2], "Vaguer."), 2000.0)
+        .cloned();
+    assert_eq!(
+        refused(two),
+        ("AF-REVIEW-060".to_owned(), pass[..2].to_vec())
+    );
+    assert_eq!(review.revision(), 1);
     let edited = review
         .edit(
             held.case(),
             "F1",
             Content {
-                guidelines: pass[..2].to_vec(),
+                guidelines: pass[1..2].to_vec(),
                 problem: "Vaguer.".to_owned(),
                 repair: Some("Say what is mitigated.".to_owned()),
                 doubt: None,
@@ -284,7 +295,7 @@ fn fi3_an_edit_is_checked_for_what_it_changes() {
         )
         .cloned()
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert_eq!(edited.guidelines, pass[..2].to_vec());
+    assert_eq!(edited.guidelines, pass[1..2].to_vec());
     assert_eq!(edited.repair.as_deref(), Some("Say what is mitigated."));
     assert_eq!(edited.edited_at, Some(2000.0));
     assert_eq!(edited.filed_at, 1000.0);
@@ -579,9 +590,9 @@ fn new_guidelines_are_cited_from_the_catalogue_built_in() {
         words.map(|finding| finding.sccg_version),
         Ok("0.9.0".to_owned())
     );
-    // Other guidelines: cited from this catalogue.
+    // Another guideline: cited from this catalogue.
     let cited = review
-        .edit(held.case(), "F1", content(&pass[..2], "Reworded."), 3.0)
+        .edit(held.case(), "F1", content(&pass[1..2], "Reworded."), 3.0)
         .cloned();
     assert_eq!(
         cited.map(|finding| finding.sccg_version),
@@ -960,4 +971,140 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
         code(review.no_longer_applies_by("F2", "G2", Some(&f2_pass), "Fixed.", None, None, 1.0)),
         ("AF-REVIEW-056".to_owned(), vec!["F2".to_owned()])
     );
+}
+
+/// D1 of the SCCG 0.12 plan: a finding cites one guideline. Two given are
+/// refused with AF-REVIEW-060, by the person's filing, the check before an
+/// agent's, an edit and an amendment, and nothing is filed or changed.
+#[test]
+fn d1_a_finding_cites_one_guideline() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(0));
+    let two = pass[..2].to_vec();
+    assert_eq!(
+        refused(file(&mut review, &held, "G1", &two)),
+        ("AF-REVIEW-060".to_owned(), two.clone())
+    );
+    // The same id twice is one, given in the order asked.
+    let again = vec![pass[1].clone(), pass[0].clone(), pass[1].clone()];
+    assert_eq!(
+        refused(file(&mut review, &held, "G1", &again)).1,
+        vec![pass[1].clone(), pass[0].clone()]
+    );
+    let checked = review.may_file_by(held.case(), "G1", &content(&two, "Vague."), Some("Claude"));
+    assert_eq!(
+        checked.map_err(|refusal| refusal.code),
+        Err("AF-REVIEW-060")
+    );
+    assert!(review.is_empty());
+    assert_eq!(review.revision(), 0);
+
+    file(&mut review, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let amended = review
+        .amend_by(
+            held.case(),
+            "F1",
+            af_review::amend::Amend {
+                guidelines: Some(two.clone()),
+                ..Default::default()
+            },
+            Some("Claude"),
+            2.0,
+        )
+        .cloned();
+    assert_eq!(refused(amended).0, "AF-REVIEW-060");
+    let finding = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(finding.guidelines, pass[..1].to_vec());
+    assert!(finding.amended.is_empty());
+    assert_eq!(review.revision(), 1);
+}
+
+/// D2 of the SCCG 0.12 plan: a finding saved citing several guidelines,
+/// from before SCCG 0.12, is read as it is, current while its node is, and
+/// resolved, opened again and said still to apply as it is; what it says
+/// is changed only to cite one of them, or another.
+#[test]
+fn d2_a_finding_saved_citing_several_is_kept_until_an_edit_chooses_one() {
+    let held = Held::new(parse(CASE));
+    let pass = guidelines_of("claim_review", Some(0));
+    let mut written = Review::new();
+    file(&mut written, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // As a build before SCCG 0.12 saved it: two guidelines of one pass.
+    let json = serde_json::to_string(&written).unwrap_or_else(|error| panic!("{error}"));
+    let older = json
+        .replace(
+            &format!("\"guidelines\":[\"{}\"]", pass[0]),
+            &format!("\"guidelines\":[\"{}\",\"{}\"]", pass[0], pass[1]),
+        )
+        .replace(
+            &format!("\"sccgVersion\":\"{}\"", catalogue().sccg_version),
+            "\"sccgVersion\":\"0.11.0\"",
+        );
+    assert_ne!(older, json, "setup");
+    let mut review = Review::new();
+    review.restore(
+        serde_json::from_str(&older).unwrap_or_else(|error| panic!("{error}")),
+        &held.document,
+    );
+    let several = pass[..2].to_vec();
+    let kept = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(kept.guidelines, several);
+    assert_eq!(review.state(held.case(), &kept), State::Current);
+    // Neither resolving, opening again nor still applies changes what it cites.
+    assert!(review.resolve("F1", Some("Bo"), None, 2.0).is_ok());
+    assert!(review.reopen("F1").is_ok());
+    let confirmed = review.confirm(held.case(), "F1").cloned();
+    assert_eq!(
+        confirmed.map(|finding| finding.guidelines),
+        Ok(several.clone())
+    );
+    let revision = review.revision();
+
+    // An edit keeping both, its words alone changed, is refused; so is an
+    // agent's amendment of its words.
+    let words = review
+        .edit(held.case(), "F1", content(&several, "Reworded."), 3.0)
+        .cloned();
+    assert_eq!(
+        refused(words),
+        ("AF-REVIEW-060".to_owned(), several.clone())
+    );
+    let amended = review
+        .amend_by(
+            held.case(),
+            "F1",
+            af_review::amend::Amend {
+                problem: Some("Reworded.".to_owned()),
+                ..Default::default()
+            },
+            Some("Claude"),
+            3.0,
+        )
+        .cloned();
+    assert_eq!(
+        refused(amended),
+        ("AF-REVIEW-060".to_owned(), several.clone())
+    );
+    assert_eq!(review.revision(), revision);
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.problem.as_str()),
+        Some("Vague.")
+    );
+
+    // Choosing one of them: it cites that one, from this catalogue.
+    let chosen = review
+        .edit(held.case(), "F1", content(&pass[1..2], "Reworded."), 4.0)
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(chosen.guidelines, pass[1..2].to_vec());
+    assert_eq!(chosen.sccg_version, catalogue().sccg_version);
+    assert_eq!(chosen.problem, "Reworded.");
+    assert_eq!(chosen.edited_at, Some(4.0));
 }

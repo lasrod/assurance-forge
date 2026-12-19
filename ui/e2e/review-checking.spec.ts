@@ -137,7 +137,7 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'working');
   await expect(strip(page).getByTestId('review-request-checking')).toHaveText('Checking G3');
   const pass = g3.passes[0]!;
-  expect((await call(page, 'pass-1', 'file_finding', { packet: g3.ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Unintended by whose measure?' })).code).toBeNull();
+  expect((await call(page, 'pass-1', 'file_finding', { packet: g3.ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'Unintended by whose measure?' })).code).toBeNull();
   await expect.poll(async () => (await hook(page)).requested?.being).toEqual(['G3']);
   await expect(strip(page).getByTestId('review-request-checking')).toHaveText('Checking G3');
 

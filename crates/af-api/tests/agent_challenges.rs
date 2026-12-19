@@ -107,7 +107,7 @@ fn challenge(
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(challenge_pass()),
-            guidelines: vec!["SU.1".to_owned()],
+            guideline: "SU.1".to_owned(),
             problem: "The claim may not hold in rain.".to_owned(),
             repair: Some("Show the braking distance on a wet road.".to_owned()),
             reviewer: None,
@@ -474,7 +474,7 @@ fn an_amended_challenge_keeps_its_kind_of_doubt() {
             finding: id.clone(),
             problem: Some("The claim may not hold on ice.".to_owned()),
             repair: None,
-            guidelines: None,
+            guideline: None,
         }),
     );
     assert!(matches!(amended, Ok(Answer::Filed(_))), "{amended:?}");
@@ -796,7 +796,7 @@ fn issue_1024_an_agent_challenges_an_assumption_a_justification_and_a_context() 
             Request::FileFinding(FileFinding {
                 packet: packet.packet_ref,
                 pass: None,
-                guidelines: vec!["SU.1".to_owned()],
+                guideline: "SU.1".to_owned(),
                 problem: "It may not hold.".to_owned(),
                 repair: Some("Show that it holds.".to_owned()),
                 reviewer: None,

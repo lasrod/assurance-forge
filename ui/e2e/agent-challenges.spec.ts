@@ -39,7 +39,7 @@ async function challenge(page: Page): Promise<Reply> {
   return call(page, 'file_finding', {
     packet: packet.packet_ref,
     pass: pass!.id,
-    guidelines: ['SU.1'],
+    guideline: 'SU.1',
     problem: 'The claim may not hold in rain.',
     doubt: 'rebutting',
   });

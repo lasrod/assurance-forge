@@ -78,7 +78,7 @@ reasoning as given: you look for what could make the node fail.
    Strategy. Everything you file is on your node.
 5. File one finding for each doubt a reviewer could reasonably hold: call
    `file_finding` with the `packet_ref` as `packet`, the pass's id as `pass`,
-   SU.1 alone in `guidelines` (a finding cites one guideline), `doubt` set to its kind, the `problem` saying what is
+   SU.1 as `guideline` (a finding cites one guideline), `doubt` set to its kind, the `problem` saying what is
    doubted, where and why it matters, and the `repair` saying what would
    settle it, both in the language the node's texts are read in, and written
    as `file_finding`'s description says. Not a doubt you cannot say why a reviewer would hold.

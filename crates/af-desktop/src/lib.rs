@@ -8195,7 +8195,7 @@ mod tests {
                 &serde_json::json!({
                     "packet": packet["packet_ref"],
                     "pass": passes[0]["id"],
-                    "guidelines": [passes[0]["guideline_ids"][0]],
+                    "guideline": passes[0]["guideline_ids"][0],
                     "problem": "Vague."
                 }),
                 client,

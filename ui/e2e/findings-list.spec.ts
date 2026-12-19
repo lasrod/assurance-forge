@@ -44,7 +44,7 @@ async function filed(page: Page, node: string, problem: string, repair = 'Bound 
   expect(read.code).toBeNull();
   const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
   const pass = packet.packet.passes[0];
-  const reply = await call(page, 'file_finding', { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem, repair });
+  const reply = await call(page, 'file_finding', { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem, repair });
   expect(reply.code).toBeNull();
   return (reply.answer as { finding: string }).finding;
 }

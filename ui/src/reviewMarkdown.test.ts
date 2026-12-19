@@ -125,6 +125,22 @@ describe('reviewMarkdown', () => {
     expect(text).toContain(['  - mdEarlier(client=claude,time=t2): Was \\*vague\\*.', '    - mdRepair: Said \\*this\\*.', '    - CL.2'].join('\n'));
   });
 
+  it('tags a finding saved citing several guidelines as from before SCCG 0.12, as the Review tab does (D2)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: { ...review, findings: [finding('F1', 'g1', { guidelines: ['CL.1', 'CL.2'] }), finding('F2', 'g2')] },
+      order: ['g1', 'g2'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain('- **F1** (mdOpen, reviewSeveralTag, wording): CL.1; CL.2');
+    expect(text).toContain('- **F2** (mdOpen, wording): CL.1');
+  });
+
   it('names an agent with no name as one, never as a person (#965)', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',

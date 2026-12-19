@@ -6,7 +6,7 @@
 {"tool":"problems","arguments":{"source":["sacm","gsn"]},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":4.0}
 {"tool":"guidelines","arguments":{"ids":["CL.1"]},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":5.0}
 {"tool":"review_packet","arguments":{"node":"G2"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":6.0}
-{"tool":"file_finding","arguments":{"guidelines":["CL.1"],"packet":"{\"node\":\"G2\",\"sccg_version\":\"0.12.2\",\"state\":\"fuzz-instance.1\"}","pass":"wording","problem":"Vague.","repair":"Say which hazard."},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":7.0}
+{"tool":"file_finding","arguments":{"guideline":"CL.1","packet":"{\"node\":\"G2\",\"sccg_version\":\"0.12.2\",\"state\":\"fuzz-instance.1\"}","pass":"wording","problem":"Vague.","repair":"Say which hazard."},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":7.0}
 {"tool":"mark_nothing_found","arguments":{"packet":"{\"node\":\"G2\",\"sccg_version\":\"0.12.2\",\"state\":\"fuzz-instance.1\"}","pass":"structure"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":8.0}
 {"tool":"cite_finding","arguments":{"finding":"F1","packet":"{\"node\":\"G2\",\"sccg_version\":\"0.12.2\",\"state\":\"fuzz-instance.1\"}","pass":"wording"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":9.0}
 {"tool":"review","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":10.0}

@@ -734,12 +734,12 @@ pub struct FileFinding {
     pub packet: String,
     /// The pass it was found in; absent where the profile has none.
     pub pass: Option<String>,
-    /// The one guideline it cites, as a list of its id alone: a finding
-    /// cites one guideline, as SCCG 0.12's `review_result` says, and two
-    /// problems under one guideline are two findings (D1 of the SCCG 0.12
-    /// plan). It is in the pass named of the node's profile, checked
-    /// against the packet (RA4, PK9).
-    pub guidelines: Vec<String>,
+    /// The id of the one guideline it cites: a finding cites one
+    /// guideline, as SCCG 0.12's `review_result` says, and two problems
+    /// under one guideline are two findings (D1 of the SCCG 0.12 plan). It
+    /// is in the pass named of the node's profile, checked against the
+    /// packet (RA4, PK9).
+    pub guideline: String,
     /// What is wrong (RA3).
     pub problem: String,
     /// The repair, if the reviewer proposes one (RA3): for a challenge,
@@ -769,11 +769,10 @@ pub struct AmendFinding {
     pub problem: Option<String>,
     /// The repair, in place of what it said; blank to take it away.
     pub repair: Option<String>,
-    /// The one guideline it cites, in place of what it cites, as a list of
-    /// its id alone (a finding cites one guideline, D1 of the SCCG 0.12
-    /// plan): in one pass of the node's profile, checked against the node
-    /// as it is now.
-    pub guidelines: Option<Vec<String>>,
+    /// The id of the one guideline it cites, in place of what it cites (a
+    /// finding cites one guideline, D1 of the SCCG 0.12 plan): in one pass
+    /// of the node's profile, checked against the node as it is now.
+    pub guideline: Option<String>,
 }
 
 /// `withdraw_finding`: a finding this session filed in the review it is
@@ -2733,7 +2732,7 @@ pub const TOOLS: &[Tool] = &[
         FileFinding,
         Filed,
         concat!(
-            "Files a finding on the packet's node, citing one guideline of one pass of its profile, checked against the packet: guidelines holds that guideline alone, and two problems under one guideline are two findings, as the packet's review_result says. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1 alone, in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. In the application, once a session has filed a batch of findings (50, unless the user set another number), the next is refused while the user is asked whether it may file more (AF-MCP-048). ",
+            "Files a finding on the packet's node, citing one guideline of one pass of its profile, by its id in guideline, checked against the packet: two problems under one guideline are two findings, as the packet's review_result says. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1, in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. In the application, once a session has filed a batch of findings (50, unless the user set another number), the next is refused while the user is asked whether it may file more (AF-MCP-048). ",
             writing_findings!(),
             writing_kept!()
         )
@@ -2764,7 +2763,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         AmendFinding,
         Filed,
-        "Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guidelines, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has. A challenge keeps its kind of doubt: filed with the wrong kind, withdraw it and file it again."
+        "Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guideline, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has. A challenge keeps its kind of doubt: filed with the wrong kind, withdraw it and file it again."
     ),
     tool!(
         "withdraw_finding",

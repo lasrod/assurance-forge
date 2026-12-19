@@ -357,18 +357,18 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
     let mut core = opened();
     let (pass, ids) = claim_pass();
     let packet = packet_ref(&mut core, "G3");
-    let file = |packet: &str, guidelines: Vec<String>| {
+    let file = |packet: &str, guideline: String| {
         Request::FileFinding(FileFinding {
             packet: packet.to_owned(),
             pass: Some(pass.clone()),
-            guidelines,
+            guideline,
             problem: "Vague.".to_owned(),
             repair: None,
             reviewer: None,
             doubt: None,
         })
     };
-    let Answer::Filed(filed) = answer(&mut core, file(&packet, ids[..1].to_vec())) else {
+    let Answer::Filed(filed) = answer(&mut core, file(&packet, ids[0].clone())) else {
         panic!("filed");
     };
     assert_eq!(filed.finding.as_deref(), Some("F1"));
@@ -407,7 +407,7 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
     // A page of the review is of the review as it was: after a filing, its
     // cursor is refused, and the agent reads again (MF13).
     assert!(matches!(
-        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        answer(&mut core, file(&packet, ids[0].clone())),
         Answer::Filed(_)
     ));
     let Answer::Review(paged) = answer(
@@ -421,7 +421,7 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
     };
     let next = paged.next.unwrap_or_else(|| panic!("a second page"));
     assert!(matches!(
-        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        answer(&mut core, file(&packet, ids[0].clone())),
         Answer::Filed(_)
     ));
     assert_eq!(
@@ -445,12 +445,12 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
         .map(|profile| profile.review_passes[1].guideline_ids[0].clone())
         .unwrap_or_default();
     assert_eq!(
-        refusal(&mut core, file(&packet, vec![other])).code,
+        refusal(&mut core, file(&packet, other)).code,
         "AF-REVIEW-025"
     );
     // A packet reference that is not one.
     assert_eq!(
-        refusal(&mut core, file("{\"node\":\"G3\"}", ids[..1].to_vec())).code,
+        refusal(&mut core, file("{\"node\":\"G3\"}", ids[0].clone())).code,
         "AF-MCP-011"
     );
     // The case changed since the packet: read again first (MF13).
@@ -460,7 +460,7 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
         EditResult::Applied { .. }
     ));
     assert_eq!(
-        refusal(&mut core, file(&packet, ids[..1].to_vec())).code,
+        refusal(&mut core, file(&packet, ids[0].clone())).code,
         "AF-MCP-006"
     );
 }
@@ -566,7 +566,7 @@ fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
         Request::FileFinding(FileFinding {
             packet: read.packet_ref.clone(),
             pass: Some(first.id.clone()),
-            guidelines: first.guideline_ids[..1].to_vec(),
+            guideline: first.guideline_ids[0].clone(),
             problem: "Found by the first pass.".to_owned(),
             repair: None,
             reviewer: None,
@@ -653,7 +653,7 @@ fn a_restored_review_is_not_the_sessions_own() {
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass),
-            guidelines: ids[..1].to_vec(),
+            guideline: ids[0].clone(),
             problem: "Found now.".to_owned(),
             repair: None,
             reviewer: None,
@@ -738,7 +738,7 @@ fn file_on_g3(core: &mut Core, session: &'static str, pass: usize, problem: &str
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass.id.clone()),
-            guidelines: pass.guideline_ids[..1].to_vec(),
+            guideline: pass.guideline_ids[0].clone(),
             problem: problem.to_owned(),
             repair: None,
             reviewer: None,
@@ -1051,7 +1051,7 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
         Request::FileFinding(FileFinding {
             packet: other,
             pass: Some(goal_pass.id.clone()),
-            guidelines: goal_pass.guideline_ids[..1].to_vec(),
+            guideline: goal_pass.guideline_ids[0].clone(),
             problem: "Elsewhere.".to_owned(),
             repair: None,
             reviewer: None,
@@ -1394,7 +1394,7 @@ fn an_acps_description_has_no_packet_and_takes_no_finding() {
     let file = Request::FileFinding(FileFinding {
         packet: forged.clone(),
         pass: Some(pass.clone()),
-        guidelines: guidelines[..1].to_vec(),
+        guideline: guidelines[0].clone(),
         problem: "Vague.".to_owned(),
         repair: None,
         reviewer: None,
@@ -1600,7 +1600,7 @@ fn a_confidence_claim_names_the_relationship_it_is_the_acp_of() {
         Request::FileFinding(FileFinding {
             packet: sn1,
             pass: None,
-            guidelines: vec![evidence.guideline_ids[0].clone()],
+            guideline: evidence.guideline_ids[0].clone(),
             problem: "A problem.".to_owned(),
             repair: None,
             reviewer: None,
@@ -1768,7 +1768,7 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
         Request::FileFinding(FileFinding {
             packet: whole.packet_ref.clone(),
             pass: Some(pass),
-            guidelines: vec![guidelines[0].clone()],
+            guideline: guidelines[0].clone(),
             problem: "A problem.".to_owned(),
             repair: None,
             reviewer: None,
@@ -2617,7 +2617,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass.clone()),
-            guidelines: ids[..1].to_vec(),
+            guideline: ids[0].clone(),
             problem: "Vague.".to_owned(),
             repair: None,
             reviewer: None,
@@ -2702,7 +2702,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
         Request::FileFinding(FileFinding {
             packet: g2,
             pass: Some(pass),
-            guidelines: ids[..1].to_vec(),
+            guideline: ids[0].clone(),
             problem: "Read while the user looked.".to_owned(),
             repair: None,
             reviewer: None,

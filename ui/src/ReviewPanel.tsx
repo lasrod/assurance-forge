@@ -285,7 +285,8 @@ export function findingTagParts(finding: ReviewFinding, t: T): string[] {
 
 /**
  * A finding's marks, the second line of its row (#1031): its id, its
- * element's identifier, its guidelines, its kind of doubt, its status as
+ * element's identifier, its guidelines, before SCCG 0.12 when they are
+ * several (D2), its kind of doubt, its status as
  * {@link findingTag} says it, and new when an agent filed it and the user
  * has not chosen it yet. Not its element under that element's heading, in
  * the By-element order (`element` false).
@@ -324,6 +325,8 @@ export function findingMarkParts(finding: ReviewFinding, t: T, unseen: boolean, 
     finding.id,
     element ? (finding.node.identifier ?? finding.filedAgainst.identifier) : null,
     finding.guidelines.length > 0 ? { guidelines: finding.guidelines } : null,
+    // Several, saved before SCCG 0.12: a finding cites one since (D2).
+    finding.guidelines.length > 1 ? t('reviewSeveralTag') : null,
     finding.doubt ? t(DOUBT_TAGS[finding.doubt]) : null,
     ...findingTagParts(finding, t),
     unseen ? t('reviewNewTag') : null,

@@ -1151,9 +1151,12 @@
     gap: var(--datum-space-12);
   }
 
+  /* Inset so a radio's focus ring, outside its box, is not cut by the
+     scroll area's edge. */
   .af-finding-picker {
     max-block-size: 16rem;
     overflow-y: auto;
+    padding: var(--datum-space-4);
     display: grid;
     gap: var(--datum-space-8);
   }
@@ -1172,11 +1175,17 @@
     color: var(--datum-text-secondary);
   }
 
-  .af-finding-pass:disabled {
-    opacity: 0.6;
+  /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
+     said above the picker, its (?) beside it. */
+  .af-finding-form .af-finding-earlier {
+    margin-block: var(--datum-space-4) var(--datum-space-8);
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    color: var(--datum-text-primary);
   }
 
-  .af-finding-guideline .datum-meta {
+  .af-finding-guideline > .datum-meta {
     padding-inline-start: var(--datum-space-24);
   }
 

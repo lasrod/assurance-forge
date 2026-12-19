@@ -192,7 +192,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   // Filing is asked apart; what is filed arrives at once.
   const packet = await agent.answered('review_packet', { node: 'G3' });
   const pass = (packet.packet as { passes: { id: string; guideline_ids: string[] }[] }).passes[0];
-  const finding = { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.' };
+  const finding = { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'Vague.' };
   const filing = await agent.refused('file_finding', finding);
   expect(filing.code).toBe('AF-MCP-009');
   await expect(question).toContainText('Allow Scripted agent to file findings and proposals in this review?');
@@ -230,7 +230,7 @@ test('Always for this client withdrawn in Agents (MCP) asks the agent again at i
   expect(await agent.answered('outcome', { request: read.arguments[0] })).toMatchObject({ outcome: 'allowed' });
   const packet = await agent.answered('review_packet', { node: 'G3' });
   const pass = (packet.packet as { passes: { id: string; guideline_ids: string[] }[] }).passes[0];
-  const finding = { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.' };
+  const finding = { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'Vague.' };
   expect((await agent.refused('file_finding', finding)).code).toBe('AF-MCP-009');
   await question.getByRole('button', { name: 'Always for this client' }).click();
   expect(await agent.answered('file_finding', finding)).toMatchObject({ finding: 'F1' });

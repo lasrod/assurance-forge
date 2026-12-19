@@ -243,10 +243,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-007",
-        "No guideline was given: a finding cites at least one.",
+        "No guideline was given: a finding cites one.",
     ),
     ("AF-REVIEW-008", "The problem is blank: say what is wrong."),
     ("AF-REVIEW-009", "No finding has this id."),
+    (
+        "AF-REVIEW-060",
+        "More than one guideline was given: a finding cites one, and two problems under one guideline are two findings. A finding saved citing several, from before SCCG 0.12, is kept as it is until it is changed, and a change cites one of them. The guidelines given follow.",
+    ),
     (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",

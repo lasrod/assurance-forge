@@ -391,3 +391,38 @@ fn issue_1307_a_statement_filed_against_with_an_empty_lang_is_read_as_english() 
     assert_eq!(said[0].text, "Unintended braking is mitigated.");
     assert_eq!(said[0].lang, None);
 }
+
+/// D1 of the SCCG 0.12 plan, through the core the interface calls: a
+/// finding filed or edited with two guidelines is refused with
+/// AF-REVIEW-060, naming both, and nothing is filed or changed.
+#[test]
+fn two_guidelines_are_refused_through_the_core() {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let two: Vec<String> = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes[0].guideline_ids[..2].to_vec())
+        .unwrap_or_else(|| panic!("setup: claim_review"));
+    let mut core = opened(&sample());
+    let refused = core.file_finding("G3", &two, "Vague.", None, None, AT);
+    assert_eq!(
+        refused,
+        ReviewResult::Refused {
+            code: "AF-REVIEW-060".to_owned(),
+            arguments: two.clone(),
+        }
+    );
+    assert!(
+        core.review()
+            .is_none_or(|review| review.findings.is_empty())
+    );
+    done(file(&mut core, "G3"));
+    assert_eq!(
+        code(core.edit_finding("F1", &two, "Vague.", None, AT + 1.0)),
+        "AF-REVIEW-060"
+    );
+    let review = core.review().unwrap_or_else(|| panic!("open"));
+    assert_eq!(review.findings[0].guidelines, vec![claim_guideline()]);
+    assert_eq!(review.revision, 1);
+}

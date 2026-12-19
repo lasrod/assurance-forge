@@ -1,17 +1,18 @@
 // Filing a review finding (FI8 of "Review findings" in ARCHITECTURE.md): the
-// node named at the top, the guidelines of its profile to choose from,
-// grouped by pass where the profile has passes and filtered by typing, the
-// problem and the repair. A guideline chosen offers its published repair
-// statements to copy; the repair is the reviewer's, never applied (SCCG).
-// The picker is named by its profile, and the one-check rule is shown by the
-// other checks becoming unavailable, with a (?) on each (DF1, DF2 of
-// docs/roadmap/ui-text.md). A finding filed may say its kind of doubt, which
-// makes it a challenge (CR4 of the challenge round); an edit keeps it.
+// node named at the top, the guidelines of its profile to choose one from
+// (D1 of the SCCG 0.12 plan: a finding cites one guideline), grouped by pass
+// where the profile has passes and filtered by typing, the problem and the
+// repair. The guideline chosen offers its published repair statements to
+// copy; the repair is the reviewer's, never applied (SCCG). The picker is
+// named by its profile (DF1 of docs/roadmap/ui-text.md). A finding saved
+// citing several, from before SCCG 0.12, says so, and is saved only once one
+// is chosen (D2). A finding filed may say its kind of doubt, which makes it
+// a challenge (CR4 of the challenge round); an edit keeps it.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOUBTS } from './challenges';
 import type { Doubt, Guideline, GuidelineProfile, Guidelines } from './core/Core';
-import { Button, Checkbox, Dialog, Field, HelpTip, Select } from './design';
+import { Button, Dialog, Field, HelpTip, Radio, Select } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -24,7 +25,11 @@ export interface Filing {
   name: string;
   /** The profile its role chooses. */
   profile: string;
-  /** Guidelines chosen already: a candidate's, or the one a guideline's page was on. */
+  /**
+   * Guidelines chosen already: a candidate's, the one a guideline's page was
+   * on, or the finding's. Several only for a finding saved before SCCG 0.12
+   * (D2): none of them is then chosen.
+   */
   guidelines: string[];
   /** The problem, when a candidate's words start it, or the finding's. */
   problem: string;
@@ -74,6 +79,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedNoProblem');
     case 'AF-REVIEW-009':
       return t('reviewRefusedFinding');
+    case 'AF-REVIEW-060':
+      return t('reviewRefusedSeveral');
     case 'AF-REVIEW-012':
       return t('reviewRefusedProposal');
     case 'AF-REVIEW-013':
@@ -125,8 +132,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
 }
 
 /** What a finding still needs to be filed, the first in the form's order, as a message key; null when it can be. */
-export function findingMissing(chosen: readonly string[], problem: string): MessageKey | null {
-  if (chosen.length === 0) return 'reviewRefusedNoGuideline';
+export function findingMissing(chosen: string | null, problem: string): MessageKey | null {
+  if (chosen === null) return 'reviewRefusedNoGuideline';
   return problem.trim() === '' ? 'reviewRefusedNoProblem' : null;
 }
 
@@ -162,13 +169,15 @@ export function FindingDialog({
   /** Who a finding filed is recorded as, and a way to change it (RT10); an edit keeps who filed it. */
   recorded?: ReactNode;
   onCancel: () => void;
-  /** Files it, a challenge with its kind of doubt; answers why it was not filed, or null. */
+  /** Files it, citing the one guideline chosen, a challenge with its kind of doubt; answers why it was not filed, or null. */
   onFile: (guidelines: string[], problem: string, repair: string, doubt: Doubt | null) => Promise<FindingRefusal | null>;
 }) {
   const open = filing !== null;
   // Started from the filing: the caller gives each filing a key of its own,
-  // so a new one is a new form.
-  const [chosen, setChosen] = useState<string[]>(filing?.guidelines ?? []);
+  // so a new one is a new form. Of several, saved before SCCG 0.12, none is
+  // chosen for the user (D2): which one the finding is about is theirs to say.
+  const given = filing?.guidelines ?? [];
+  const [chosen, setChosen] = useState<string | null>(given.length === 1 ? (given[0] ?? null) : null);
   // SU.1 chosen by giving a kind of doubt, not by the user, since.
   const [cited, setCited] = useState(false);
   const [query, setQuery] = useState('');
@@ -187,37 +196,57 @@ export function FindingDialog({
     if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
   }, [refusal]);
   const pickerId = useId();
+  const earlierId = useId();
+  const radios = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
   const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
   if (!filing || !profile) return null;
   // In an edit, guidelines it cites that the profile does not hold: a
   // retired one, or one of the node's profile before its kind changed.
-  // Shown, so they can be taken off.
-  const outside = chosen.filter((id) => !profile.guidelineIds.includes(id));
+  // Shown, so what it cites is seen until another is chosen.
+  const outside = given.length > 1 ? [] : given.filter((id) => !profile.guidelineIds.includes(id));
   const all = outside.length > 0 ? [...groups(profile), { id: OUTSIDE, name: t('reviewOutsideProfile'), ids: outside }] : groups(profile);
-  // Once one is chosen, only its pass can be (FI2).
-  const passOf = (id: string) => all.find((group) => group.ids.includes(id))?.id ?? null;
-  // The pass the profile's guidelines chosen are in: those outside it do not count.
-  const inside = chosen.filter((id) => !outside.includes(id));
-  const chosenPass = inside.length > 0 ? passOf(inside[0] ?? '') : null;
+  // A finding saved citing several, from before SCCG 0.12 (D2): those
+  // outside the profile are named, not offered, as the core would refuse
+  // them; one alone, saved, is kept as it is.
+  const several = filing.edit && given.length > 1 ? given : null;
   const missing = findingMissing(chosen, problem);
   const file = () => {
-    if (missing !== null || busy) return;
+    if (missing !== null || busy || chosen === null) return;
     setBusy(true);
-    void onFile(chosen, problem, repair, filing.edit ? null : doubt).then((why) => {
+    void onFile([chosen], problem, repair, filing.edit ? null : doubt).then((why) => {
       setBusy(false);
       setAnswers((n) => n + 1);
       setRefusal(why);
     });
   };
-  const toggle = (id: string, on: boolean) => {
+  const choose = (id: string) => {
     setRefusal(null);
     setCited(false);
-    setChosen((before) => (on ? [...before.filter((each) => each !== id), id] : before.filter((each) => each !== id)));
+    setChosen(id);
   };
-  // The published repair statements of what is chosen, each once.
-  const repairs = [...new Set(chosen.flatMap((id) => byId.get(id)?.repairs.map((each) => each.statement) ?? []))];
+  // One choice across the passes: native radios of one name, so the arrow
+  // keys move through them all and the browser keeps one checked.
+  // A guideline the finding saved citing several cites is tagged so.
+  const radio = (id: string, label: ReactNode, describedBy?: string) => (
+    <Radio
+      name={radios}
+      value={id}
+      checked={chosen === id}
+      onChange={() => choose(id)}
+      describedBy={describedBy}
+      label={
+        // One span, so the tag runs on in the label's text.
+        <span>
+          {label}
+          {several?.includes(id) && <span className="datum-meta af-finding-cited"> · {t('reviewCitedTag')}</span>}
+        </span>
+      }
+    />
+  );
+  // The published repair statements of the one chosen, each once.
+  const repairs = [...new Set(chosen === null ? [] : (byId.get(chosen)?.repairs.map((each) => each.statement) ?? []))];
   // The refusal about the problem's text is the Problem field's error, under
   // it and its description; any other stays below the form, the field not
   // marked invalid by it (#991).
@@ -259,7 +288,19 @@ export function FindingDialog({
           <span id={pickerId} className="datum-field-label af-finding-legend" data-testid="finding-picker-legend">
             {t('reviewGuidelinesOf', { profile: profile.displayName })}
           </span>
-          <div className="af-finding-picker" role="group" aria-labelledby={pickerId} data-testid="finding-picker">
+          {several && (
+            <p className="af-finding-earlier" data-testid="finding-earlier">
+              <span id={earlierId}>{t('reviewSeveralEarlier', { ids: several.join(t('listSeparator')) })}</span>
+              <HelpTip label={t('reviewSeveralEarlierAbout')} text={t('reviewSeveralEarlierTip')} data-testid="finding-earlier-tip" />
+            </p>
+          )}
+          <div
+            className="af-finding-picker"
+            role="radiogroup"
+            aria-labelledby={pickerId}
+            aria-describedby={several ? earlierId : undefined}
+            data-testid="finding-picker"
+          >
             {all.map((group) => {
               if (group.id === OUTSIDE) {
                 return (
@@ -267,55 +308,39 @@ export function FindingDialog({
                     <legend>{group.name}</legend>
                     {group.ids.map((id) => (
                       <div key={id} className="af-finding-guideline">
-                        <Checkbox
-                          label={
-                            <span lang="en">
-                              <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
-                            </span>
-                          }
-                          checked={chosen.includes(id)}
-                          onChange={(event) => toggle(id, event.target.checked)}
-                        />
+                        {radio(
+                          id,
+                          <span lang="en">
+                            <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
+                          </span>,
+                        )}
                       </div>
                     ))}
                   </fieldset>
                 );
               }
-              const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen.includes(guideline.id)));
+              const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen === guideline.id));
               if (shown.length === 0) return null;
-              const other = chosenPass !== null && group.id !== chosenPass;
               const nameId = `${pickerId}-${group.id ?? 'all'}`;
               return (
-                <fieldset
-                  key={group.id ?? 'all'}
-                  className="af-finding-pass"
-                  disabled={other}
-                  aria-labelledby={group.name ? nameId : undefined}
-                  data-testid="finding-pass"
-                >
-                  {/* Only a profile with passes has another to choose. The (?) is
-                      in the legend, which a disabled fieldset leaves usable, and
-                      out of the group's name, which is the pass's alone. */}
+                <fieldset key={group.id ?? 'all'} className="af-finding-pass" aria-labelledby={group.name ? nameId : undefined} data-testid="finding-pass">
                   {group.name && (
                     <legend>
                       <span id={nameId} lang="en">
                         {group.name}
                       </span>
-                      {other && <HelpTip label={t('reviewOtherPassAbout')} text={t('reviewOtherPass')} data-testid="finding-other-pass" />}
                     </legend>
                   )}
                   {shown.map((guideline) => (
                     <div key={guideline.id} className="af-finding-guideline">
-                      <Checkbox
-                        label={
-                          <span lang="en">
-                            <span className="datum-mono">{guideline.id}</span> {guideline.title}
-                          </span>
-                        }
-                        checked={chosen.includes(guideline.id)}
-                        onChange={(event) => toggle(guideline.id, event.target.checked)}
-                      />
-                      <p className="datum-meta" lang="en">
+                      {radio(
+                        guideline.id,
+                        <span lang="en">
+                          <span className="datum-mono">{guideline.id}</span> {guideline.title}
+                        </span>,
+                        `${pickerId}-rule-${guideline.id}`,
+                      )}
+                      <p id={`${pickerId}-rule-${guideline.id}`} className="datum-meta" lang="en">
                         {guideline.shortRule}
                       </p>
                     </div>
@@ -338,11 +363,11 @@ export function FindingDialog({
                 setRefusal(null);
                 // A challenge cites SU.1 where nothing else is chosen yet and the profile has it;
                 // backed out of, untouched since, it is taken back.
-                if (next && chosen.length === 0 && profile.guidelineIds.includes(CHALLENGE_GUIDELINE)) {
-                  setChosen([CHALLENGE_GUIDELINE]);
+                if (next && chosen === null && profile.guidelineIds.includes(CHALLENGE_GUIDELINE)) {
+                  setChosen(CHALLENGE_GUIDELINE);
                   setCited(true);
                 } else if (!next && cited) {
-                  setChosen([]);
+                  setChosen(null);
                   setCited(false);
                 }
               }}
