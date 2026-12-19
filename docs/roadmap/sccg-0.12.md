@@ -408,7 +408,22 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
    rows.
 3. **L6, review_result (XL, after D1–D3)**, in order:
    - L6a (S): the instruction and codes in the packet, the skill and the
-     pass reviewer; it can merge any time after L1;
+     pass reviewer; it can merge any time after L1. Built: every packet,
+     a pass's and `passes_only` too, carries `review_result` with the
+     instruction verbatim and the four assessment codes with their
+     meanings. The tools, prompts, server instructions, skill, pass
+     reviewer and challenger say one guideline per finding (D1) and how
+     each code is recorded until L6b and L6c. Gaps those lanes close:
+     - `file_finding` and `amend_finding` still take a list, `guidelines`,
+       and do not refuse more than one; the words ask for a list of one
+       (L6b);
+     - `no_finding` and `not_applicable` are recorded only for a whole
+       pass, by `mark_nothing_found`, when every guideline of it is one of
+       them (L6c);
+     - `cannot_judge` is not recorded: the reviewer leaves the pass
+       unmarked and says in its answer which guideline, and the package
+       that stopped it with its state (L6c, `assess`). A pass so left reads
+       "not reviewed" in the interface until then;
    - L6b (M): one guideline per filing, and how older findings are shown;
    - L6c (L): per-guideline assessments, report v14, recovery v17, the
      interface, and the nightly's agent check;

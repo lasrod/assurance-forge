@@ -3406,13 +3406,15 @@ fn published_catalogue() -> Result<Value, Refusal> {
 }
 
 /// What a packet asked for with `passes_only` keeps (#807): enough to start
-/// one reviewer per pass and to merge what they found.
+/// one reviewer per pass and to merge what they found, and what each
+/// returns (`review_result`, G5 of the SCCG 0.12 plan).
 const PASSES_ONLY: &[&str] = &[
     "sccg_version",
     "schema_version",
     "element",
     "profile",
     "review_pass_merge",
+    "review_result",
     "passes",
 ];
 

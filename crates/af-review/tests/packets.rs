@@ -255,6 +255,7 @@ fn pk1_a_packet_is_the_same_each_time_and_its_json_is_snake_case() {
         "when_unavailable",
         "availability_states",
         "review_pass_merge",
+        "review_result",
         "passes",
         "guidelines",
         "data_packages",
@@ -263,6 +264,74 @@ fn pk1_a_packet_is_the_same_each_time_and_its_json_is_snake_case() {
         assert!(json.get(key).is_some(), "no {key}");
     }
     assert_eq!(json["data_packages"][0]["state"], json!("available"));
+}
+
+/// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a): every
+/// packet, with passes or without, carries the instruction verbatim and the
+/// four assessment codes, each with its meaning, in the catalogue's order,
+/// and a packet for one pass keeps them. The pass and review states are the
+/// tool's and are not sent.
+#[test]
+fn g5_every_packet_carries_the_review_result_instruction_and_the_four_assessment_codes() {
+    let held = Held::sample();
+    let catalogue = catalogue();
+    let published = &catalogue.review_result;
+    assert!(
+        published
+            .instruction
+            .starts_with("Return one assessment for every guideline in this request")
+            && published
+                .instruction
+                .contains("A finding cites one guideline"),
+        "{}",
+        published.instruction
+    );
+    for node in NODES {
+        let built = held.built(node);
+        assert_eq!(
+            built.review_result.instruction, published.instruction,
+            "{node}"
+        );
+        let codes: Vec<(&str, &str)> = built
+            .review_result
+            .assessment_codes
+            .iter()
+            .map(|code| (code.id.as_str(), code.meaning.as_str()))
+            .collect();
+        let expected: Vec<(&str, &str)> = published
+            .assessment_codes
+            .iter()
+            .map(|code| (code.id.as_str(), code.meaning.as_str()))
+            .collect();
+        assert_eq!(codes, expected, "{node}");
+        let ids: Vec<&str> = codes.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            ids,
+            ["finding", "no_finding", "not_applicable", "cannot_judge"],
+            "{node}"
+        );
+        assert!(
+            codes.iter().all(|(_, meaning)| !meaning.is_empty()),
+            "{node}"
+        );
+    }
+    let wording = held
+        .built("G1")
+        .of_pass("wording")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(wording.review_result, held.built("G1").review_result);
+    let json = serde_json::to_value(held.built("G1")).unwrap_or_else(|error| panic!("{error}"));
+    let sent = json["review_result"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(
+        sent.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from(["assessment_codes", "instruction"])
+    );
+    assert_eq!(
+        json["review_result"]["assessment_codes"][3]["id"],
+        json!("cannot_judge")
+    );
 }
 
 #[test]

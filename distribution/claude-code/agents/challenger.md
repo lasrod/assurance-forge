@@ -38,7 +38,9 @@ reasoning as given: you look for what could make the node fail.
    reasoning, and evidence") and read SU.1's `review_prompts`. A node whose
    profile has no SU.1 (a counter goal) is not challenged: stop and say so.
    An Assumption's, a Justification's and a Context's profile has one pass,
-   with no id, which carries SU.1: file in it with no `pass`.
+   with no id, which carries SU.1: file in it with no `pass`. A challenge
+   judges SU.1 alone: the packet's `review_result` asks a review of the
+   pass for every guideline, which a challenge is not.
 2. Read the node with `element`, and what is under it and its context with
    `argument_tree`: what it claims, how it is supported, in what context and
    under what assumptions.
@@ -76,8 +78,7 @@ reasoning as given: you look for what could make the node fail.
    Strategy. Everything you file is on your node.
 5. File one finding for each doubt a reviewer could reasonably hold: call
    `file_finding` with the `packet_ref` as `packet`, the pass's id as `pass`,
-   SU.1 among the `guidelines` (and any other guideline of that pass the
-   doubt shows broken), `doubt` set to its kind, the `problem` saying what is
+   SU.1 alone in `guidelines` (a finding cites one guideline), `doubt` set to its kind, the `problem` saying what is
    doubted, where and why it matters, and the `repair` saying what would
    settle it, both in the language the node's texts are read in, and written
    as `file_finding`'s description says. Not a doubt you cannot say why a reviewer would hold.

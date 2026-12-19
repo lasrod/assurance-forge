@@ -1002,6 +1002,18 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say an ACP's description is not a premise of its line's ends"
             ));
         }
+        // SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a): the
+        // pass reviewer, and the skill that judges a pass itself where it
+        // cannot start one, assess each guideline, cite one guideline per
+        // finding (D1), and leave a pass with a guideline that could not be
+        // judged unmarked, as nothing found would read as clean.
+        if (agent == Some("pass-reviewer") || (skill.is_some() && body.contains("pass-reviewer")))
+            && !ASSESSED.iter().all(|said| words.contains(said))
+        {
+            problems.push(format!(
+                "{path}: does not say to assess each guideline as review_result says, one guideline per finding"
+            ));
+        }
         // A skill or agent that files findings cites an open prior finding
         // that states the problem instead of filing it again (MF18, #815):
         // three real-client runs read the prior findings and filed almost
@@ -1030,6 +1042,15 @@ const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's i
 const A_DESCRIPTION_READ: &[&str] = &[
     "or refused with af-review-040, is an assurance claim point's description: read it with `element`, tell the user its text and the relationships it is about, and file nothing",
     "is no premise of the nodes at its line's ends: judge the node without it, and say where it bears on a finding",
+];
+/// How the pass reviewer and the review skill assess a pass (G5 of the SCCG
+/// 0.12 plan, L6a): by `review_result`, one guideline per finding, and no
+/// mark over a guideline that could not be judged.
+const ASSESSED: &[&str] = &[
+    "`review_result`",
+    "alone in `guidelines`",
+    "two problems under one guideline are two findings",
+    "`cannot_judge` leaves the pass unmarked",
 ];
 /// What the pass reviewer is told an ACP's description is (#847, AD8).
 const NOT_A_PREMISE: &[&str] = &[
@@ -1400,6 +1421,22 @@ mod tests {
                 ],
                 "{said}"
             );
+        }
+        for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+            for (said, instead) in [
+                ("`review_result`", "`review`"),
+                ("in `guidelines`", "in the guidelines"),
+                ("two findings", "one finding"),
+                ("leaves the pass", "marks the pass"),
+            ] {
+                assert_eq!(
+                    broken(path, &|t| t.replace(said, instead)),
+                    vec![format!(
+                        "{path}: does not say to assess each guideline as review_result says, one guideline per finding"
+                    )],
+                    "{path}: {said}"
+                );
+            }
         }
         for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
             for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {

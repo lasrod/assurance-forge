@@ -426,6 +426,37 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     }
     answers.iter().for_each(|answer| walk(answer, &mut fields));
     let tools = listed();
+    // The assessment codes the packet's `review_result` sends (G5 of the
+    // SCCG 0.12 plan), which the skill and the agents name: values, not
+    // fields, taken from the packet af-mcp answered.
+    fn codes(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(object) => {
+                for (key, inner) in object {
+                    if key == "assessment_codes" {
+                        found.extend(
+                            inner
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|code| code["id"].as_str())
+                                .map(str::to_owned),
+                        );
+                    }
+                    codes(inner, found);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| codes(item, found)),
+            _ => {}
+        }
+    }
+    let mut assessment_codes = Vec::new();
+    codes(&packet, &mut assessment_codes);
+    assert_eq!(
+        assessment_codes,
+        ["finding", "no_finding", "not_applicable", "cannot_judge"],
+        "{packet}"
+    );
     // Values `outcome` and `status` give (`saved_by`'s too, #1045), and the
     // agent's own name.
     let values = [
@@ -453,7 +484,8 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
             }
             let known = tools.iter().any(|tool| tool == piece)
                 || fields.contains(piece)
-                || values.contains(&piece);
+                || values.contains(&piece)
+                || assessment_codes.iter().any(|code| code == piece);
             assert!(
                 known,
                 "{path}: `{piece}` is not a tool, a field or a value of af-mcp's"

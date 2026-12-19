@@ -43,7 +43,9 @@ look for them: judge the node as its review packet gives it.
    (a profile without passes), call it without `pass`. If the pass is
    refused (AF-REVIEW-027), the node is a description (AF-REVIEW-040), or
    the pass is not in its `passes`, stop and say so.
-2. Follow the pass's `instruction`. Judge with the packet's
+2. Follow the pass's `instruction`, and the packet's `review_result`: its
+   `instruction` says what a review returns, and its `assessment_codes`
+   what each code means. Judge with the packet's
    `data_packages`, minding each one's availability as `when_unavailable`
    and `availability_states` say; with its `prechecks`, which are candidates
    to judge, not findings; and with the pass's guidelines (`guideline_ids`):
@@ -53,6 +55,12 @@ look for them: judge the node as its review packet gives it.
    pass needs them. Where a guideline asks what a Solution's or Context's
    file shows, read it with `cited_file`, and say plainly in the finding
    when it could not be read.
+   **Assess each guideline of the pass once**, with one of the codes:
+   `finding` (not met: at least one finding, filed or cited),
+   `no_finding`, `not_applicable` or `cannot_judge` (the data supplied
+   cannot settle it: name the package that stopped it and its state).
+   Assurance Forge records a finding per guideline, and the other codes
+   only for the whole pass, as step 5 says.
 3. Read the packet's prior findings (in its CHANGE_HISTORY): what earlier
    reviews raised. **Cite, do not file again.** When an open prior finding
    of this node, in this pass, already states a problem you found, even in
@@ -66,10 +74,13 @@ look for them: judge the node as its review packet gives it.
    in the node's own terms: what changed, or why the problem is not there.
    The finding stays open: its person decides whether to resolve it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
-   `packet`, the pass id, the guidelines of this pass it breaks, the
-   problem in the node's own terms, and the repair, written in the language
+   `packet`, the pass id, the one guideline of this pass it breaks, alone
+   in `guidelines` (where a problem fits two, the one their
+   `distinguish_from` notes assign it to), the problem in the node's own
+   terms, and the repair, written in the language
    the node's texts are read in, as the packet gives them. Write them as
-   `file_finding`'s description says. One problem per finding;
+   `file_finding`'s description says. One problem and one guideline per
+   finding: two problems under one guideline are two findings;
    the reviewer's name if you were given one. File a problem no prior
    finding states, and one whose prior finding is resolved: it is back.
    A slip in a finding you filed in this pass (a wrong path, count or
@@ -77,15 +88,21 @@ look for them: judge the node as its review packet gives it.
    has): call `amend_finding` with its id and the corrected `problem` or
    `repair`. One you filed by mistake: `withdraw_finding`. Neither is taken
    once the user has acted on the finding.
-5. When the pass finds no problem, call `mark_nothing_found` with the
-   `packet_ref` as `packet`, and the pass id. A pass that only cited, or
-   said prior findings no longer apply, is done: do not mark it.
+5. When every guideline of the pass is `no_finding` or `not_applicable`,
+   call `mark_nothing_found` with the `packet_ref` as `packet`, and the
+   pass id. A guideline you assessed `cannot_judge` leaves the pass
+   unmarked, even with no problem found: nothing found would read as
+   clean.
+   A pass that only cited, or said prior findings no longer apply, is
+   done: do not mark it.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
    again, with your pass, and judge again before filing or citing.
 
 ## Your report
 
-Say the node, the pass, and each finding filed (its id, the guidelines it
+Say the node, the pass, each guideline of the pass with its assessment
+code (for `cannot_judge`, the package that stopped it and its state), and
+each finding filed (its id, the guideline it
 cites and the problem in one line, and whether you amended or withdrew it), each prior finding cited (its id, as
 still applying), each said no longer to apply (its id and the reason), or
 that nothing was found; where an ACP's description
