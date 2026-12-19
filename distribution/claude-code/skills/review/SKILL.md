@@ -101,9 +101,10 @@ problem with one guideline alone in `guidelines`, written as
 `file_finding`'s description says: two problems under one guideline are
 two findings. Mark the pass with `mark_nothing_found` only when every
 guideline is `no_finding` or `not_applicable`; a guideline that is
-`cannot_judge` leaves the pass unmarked (a data package of the packet,
-partial or not implemented, cannot settle it; a cited file that could
-not be read is not one), and you tell the user which, with the
+`cannot_judge` leaves the pass unmarked (a partial package of the
+packet, or a required one not implemented, cannot settle it; an optional
+package not implemented, or a cited file that could not be read, stops
+nothing), and you tell the user which, with the
 package that stopped it and its state. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has

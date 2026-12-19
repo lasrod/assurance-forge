@@ -7,12 +7,17 @@
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The packages of a packet that can stop a judgement: those neither
-// available nor empty. An empty package tells the review the case has
-// nothing there, which it may rely on (SCCG's when_unavailable), so it
-// never stops one. From a packet's data_packages, each { id, state }.
+// The packages of a packet that can stop a judgement: a partial one (SCCG's
+// when_partial: a judgement that needs the whole list is not possible), and
+// a required one not implemented or withheld. An empty package tells the
+// review the case has nothing there, which it may rely on, and an optional
+// one not implemented never silences a guideline (when_unavailable), so
+// neither stops one. From a packet's data_packages, each { id, state,
+// required }.
 export function stoppingPackages(dataPackages) {
-  return (dataPackages ?? []).filter((one) => one.state !== 'available' && one.state !== 'empty').map((one) => one.id);
+  return (dataPackages ?? [])
+    .filter((one) => one.state === 'partial' || (one.required === true && (one.state === 'not_implemented' || one.state === 'withheld')))
+    .map((one) => one.id);
 }
 
 // The guidelines among `guidelines` that `text` states as cannot_judge: on

@@ -57,11 +57,11 @@ look for them: judge the node as its review packet gives it.
    when it could not be read.
    **Assess each guideline of the pass once**, with one of the codes:
    `finding` (not met: at least one finding, filed or cited),
-   `no_finding`, `not_applicable` or `cannot_judge` (a data package of the
-   packet that is partial or not implemented cannot settle it: name that
-   package and its state). A cited file that could not be read is not
-   `cannot_judge`: it stops nothing, so judge on what the case says and say
-   so in the finding, as above.
+   `no_finding`, `not_applicable` or `cannot_judge` (a partial package of
+   the packet, or a required one not implemented, cannot settle it: name
+   that package and its state). An optional package not implemented, or a
+   cited file that could not be read, is not `cannot_judge`: it stops
+   nothing, so judge on what the case gives, and say so in the finding.
    Assurance Forge records a finding per guideline, and the other codes
    only for the whole pass, as step 5 says.
 3. Read the packet's prior findings (in its CHANGE_HISTORY): what earlier

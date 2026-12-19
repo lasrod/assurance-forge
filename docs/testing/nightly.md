@@ -154,7 +154,7 @@ what the agent says:
 - each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
   finding or a nothing-found mark in it, or the agent's answer gives a
   guideline of it as its id followed by `cannot_judge`, on a line naming a
-  package the packet sent neither available nor empty: under SCCG 0.12 a
+  package the packet sent partial, or required and not implemented: under SCCG 0.12 a
   pass with a guideline that cannot be judged on the data supplied is left
   unmarked, as Assurance Forge does not yet record that assessment (#1397);
 - the case file is unchanged;

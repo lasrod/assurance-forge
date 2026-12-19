@@ -456,8 +456,8 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
   const { summary } = ran;
   // A pass left open is cannot-judge only where the answer names a
-  // guideline of it with the code and a package the packet sent neither
-  // available nor empty (#1397, L6a); the packet is read again, from the
+  // guideline of it with the code and a package the packet sent partial,
+  // or required and not implemented (stoppingPackages; #1397, L6a); the packet is read again, from the
   // case the session left unchanged, only for such an answer.
   let cannotJudge = [];
   const answer = summary.final?.result;

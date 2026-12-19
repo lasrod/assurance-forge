@@ -770,6 +770,7 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     let instructions = af_agent::INSTRUCTIONS;
     for said in [
         "Each finding cites one guideline",
+        "in a review, a pass with a guideline that cannot be judged",
         "(cannot_judge) is left unmarked, as mark_nothing_found says",
     ] {
         assert!(instructions.contains(said), "the instructions: {said}");
@@ -800,6 +801,8 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     }
     assert!(
         prompt("challenge_node").contains("SU.1 alone as its guideline")
+            && prompt("challenge_node")
+                .contains("A challenge judges SU.1 alone: the packet's review_result")
             && !prompt("challenge_node").contains("SU.1 among the guidelines")
     );
     assert!(description("review_packet").contains("Its review_result is SCCG's instruction"));
@@ -812,7 +815,7 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         description("mark_nothing_found")
             .contains("every guideline of the pass assessed no_finding or not_applicable")
             && description("mark_nothing_found")
-                .contains("a cited file that could not be read is not one) is not marked")
+                .contains("an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked")
     );
     // The field an agent fills says one guideline, in file_finding's schema
     // and amend_finding's.

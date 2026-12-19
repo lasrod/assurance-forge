@@ -17,13 +17,15 @@ The pass is not marked as nothing found, because CL.5 is cannot_judge.`;
 
 const STOPPING = ['DIRECT_CONTEXT', 'EVIDENCE_ITEM'];
 
-test('the packages that can stop a judgement are those neither available nor empty', () => {
+test('the packages that can stop a judgement are a partial one and a required one not implemented', () => {
   assert.deepEqual(
     stoppingPackages([
-      { id: 'SELECTED_CLAIM', state: 'available' },
-      { id: 'PARENT', state: 'empty' },
-      { id: 'DIRECT_CONTEXT', state: 'partial' },
-      { id: 'EVIDENCE_ITEM', state: 'not_implemented' },
+      { id: 'SELECTED_CLAIM', state: 'available', required: true },
+      { id: 'PARENT', state: 'empty', required: true },
+      { id: 'DIRECT_CONTEXT', state: 'partial', required: true },
+      { id: 'EVIDENCE_ITEM', state: 'not_implemented', required: true },
+      { id: 'EVIDENCE_BASIS', state: 'not_implemented', required: false },
+      { id: 'STANDARD_LINKS', state: 'not_implemented', required: false },
     ]),
     STOPPING,
   );

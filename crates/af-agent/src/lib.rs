@@ -2743,7 +2743,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         MarkRequest,
         Filed,
-        "Marks a pass of the packet's node as having found nothing: every guideline of the pass assessed no_finding or not_applicable, as the packet's review_result names them. A pass with a guideline that could not be judged on the data supplied (cannot_judge: a data package of the packet, partial or not implemented, cannot settle it; a cited file that could not be read is not one) is not marked; say which guideline and package in your answer. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
+        "Marks a pass of the packet's node as having found nothing: every guideline of the pass assessed no_finding or not_applicable, as the packet's review_result names them. A pass with a guideline that could not be judged on the data supplied (cannot_judge: a partial package of the packet, or a required one not implemented, cannot settle it; an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked; say which guideline and package in your answer. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
     ),
     tool!(
         "cite_finding",
@@ -2847,7 +2847,7 @@ made against the case now unless a change touched what it names, and AF-MCP-006 
 When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
 In the desktop application you may instead save with save, which writes only what the user accepted, once they allow it. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. \
-Each finding cites one guideline; a pass with a guideline that cannot be judged on the data supplied (cannot_judge) \
+Each finding cites one guideline; in a review, a pass with a guideline that cannot be judged on the data supplied (cannot_judge) \
 is left unmarked, as mark_nothing_found says, and you say which. ",
     writing_answers!(),
     writing_nodes!(),
@@ -2911,7 +2911,8 @@ longer there is said so with no_longer_applies, giving why. Apply review_pass_me
         text: "Challenge the node {node} of the open case: look for what could make it fail, as a \
 reviewer who has not seen the argument being written and does not take the author's reasoning as given. \
 Change nothing, and propose no counter goal or counter evidence: each doubt is a finding the user judges, \
-fixes, refutes or records in the case. Call review_packet for {node} and find the pass whose guidelines \
+fixes, refutes or records in the case. A challenge judges SU.1 alone: the packet's review_result, which asks for an \
+assessment of every guideline, is for a review, and a challenge never leaves a node unmarked as cannot_judge. Call review_packet for {node} and find the pass whose guidelines \
 include SU.1 (Identify and address plausible challenges to claims, reasoning, and evidence), and read its \
 review prompts; a node whose profile has no SU.1 is not challenged. Read the node with element, and what is \
 under it and its context with argument_tree. Then take one kind of doubt at a time. Rebutting: could the \
