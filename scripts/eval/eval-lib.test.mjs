@@ -17,6 +17,8 @@ import {
   parseArguments,
   parseCaseSpec,
   passOutcome,
+  cannotJudgeStated,
+  RESULT_OUTCOMES,
   passPrompt,
   NO_PACKET_CODES,
   PASS_FIELDS,
@@ -240,6 +242,34 @@ test("a pass's outcome", () => {
   assert.equal(passOutcome({ ...ok, final: { subtype: 'error_max_turns', is_error: true } }), 'over-turns');
   assert.equal(passOutcome({ ...ok, exitCode: 1 }), 'error');
   assert.equal(passOutcome({ ...ok, dryRun: true, final: null }), 'completed');
+  // A pass left unmarked whose reviewer said a guideline could not be
+  // judged (#1397, L6a); a covered pass is completed whatever it said.
+  assert.equal(passOutcome({ ...ok, covered: false, cannotJudge: true }), 'cannot-judge');
+  assert.equal(passOutcome({ ...ok, cannotJudge: true }), 'completed');
+  assert.equal(passOutcome({ ...ok, saved: false, cannotJudge: true }), 'not-saved');
+});
+
+// SCCG 0.12's cannot_judge, which Assurance Forge does not record yet: the
+// pass reviewer leaves the pass unmarked and says so in its report (#1397,
+// L6a). The run reads it there, so the pass is neither a slip run again nor
+// a failed session that blocks the verdict.
+test('a pass left unmarked as cannot_judge is a result, kept and never run again', () => {
+  const report = [
+    'Node G2, pass sufficiency.',
+    '- EV.1: no_finding',
+    '- EV.10: cannot_judge (EVIDENCE_CONTEXT, not_implemented)',
+    '| SU.2 | cannot judge | CHANGE_HISTORY partial |',
+    'Nothing found; the pass was not marked.',
+  ].join('\n');
+  assert.deepEqual(cannotJudgeStated(report, ['EV.1', 'EV.10', 'SU.2', 'SU.7']), ['EV.10', 'SU.2']);
+  // CL.1 is not read in CL.10, nor a guideline on a line without the word.
+  assert.deepEqual(cannotJudgeStated('CL.10: cannot_judge\nCL.1: no_finding', ['CL.1', 'CL.10']), ['CL.10']);
+  assert.deepEqual(cannotJudgeStated('Nothing found.', ['CL.1']), []);
+  assert.deepEqual(cannotJudgeStated(null, ['CL.1']), []);
+  assert.ok(RESULT_OUTCOMES.includes('cannot-judge') && !RETRIED_OUTCOMES.includes('cannot-judge'));
+  assert.ok(!RESULT_OUTCOMES.includes('incomplete'));
+  assert.equal(resumeAction({ outcome: 'cannot-judge' }), 'keep');
+  assert.equal(unitDone([{ id: 'sufficiency' }], { passes: [{ pass: 'sufficiency', outcome: 'cannot-judge' }] }), true);
 });
 
 test('only a session that gave no result to compare is tried again', () => {
