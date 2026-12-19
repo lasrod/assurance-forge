@@ -220,35 +220,36 @@ test('a location typed on a Solution that cited nothing, then a Resource cited: 
   await expect(fields.nth(cited)).toHaveValue('field/2026/changed.csv');
 });
 
-// Stop citing (#1380, W104): the field menu of each cited element's first
-// field ends this Solution's citation of it alone, never the element, as one
-// undo step. The focus goes to the next cited element's first field, else
+// Stop citing (#1380, W104): the command at the end of each cited element's
+// first field's label row (DATUM's FieldCommand, lasrod/datum-ui#309) ends this
+// Solution's citation of it alone, never the element, as one undo step. The focus goes to the next cited element's first field, else
 // the one before it, else to Cite existing evidence…; then the status names
 // who cites it still, said after the focus has moved.
 
-const fieldMenu = (page: Page, field: string, label = `Actions for ${field}`) => page.getByRole('button', { name: label, exact: true });
+const stopCommand = (page: Page, field: string) => page.getByTestId(`stop-citing-${field}`);
 
 test('a Solution stops citing a resource another cites: the other keeps it, and Undo takes it back', async ({ page }) => {
   await opened(page);
   await choose(page, 'Sn4');
-  const menu = fieldMenu(page, 'Location');
-  await expect(menu).toHaveCount(1);
+  const command = stopCommand(page, 'Location');
+  await expect(command).toHaveCount(1);
+  // Named by what it does, described by the field it is on.
+  await expect(command).toHaveAccessibleName('Stop citing');
+  await expect(command).toHaveAccessibleDescription(/^Location/);
   // One Tab stop, just before the field it is on.
   await page.getByTestId('element-location').focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(menu).toBeFocused();
+  await expect(command).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('element-location')).toBeFocused();
-  // One press opens it, Enter stops the citation.
+  // Enter on it stops the citation.
   await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Stop citing' })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
   // Nothing is left cited: Cite existing evidence… takes the focus, then the status is said.
   await expect(page.getByTestId('cite-existing')).toBeFocused();
   await expect(status(page)).toHaveText('Sn4 no longer cites resource “Field data”, still cited by Sn5.');
-  await expect(menu).toHaveCount(0);
+  await expect(command).toHaveCount(0);
   await expect(page.getByTestId('element-location')).toHaveValue('');
   // Sn5 still cites it, shared with no one now.
   await choose(page, 'Sn5');
@@ -264,10 +265,9 @@ test('a Solution stops citing a resource another cites: the other keeps it, and 
 test('stopping the first of two citations moves the focus to the next one’s field, the last to the one before', async ({ page }) => {
   await opened(page);
   await choose(page, 'Sn1');
-  await expect(fieldMenu(page, 'Location')).toHaveCount(1);
-  await expect(fieldMenu(page, 'Artifact name')).toHaveCount(1);
-  await fieldMenu(page, 'Location').click();
-  await page.getByRole('menuitem', { name: 'Stop citing' }).click();
+  await expect(stopCommand(page, 'Location')).toHaveCount(1);
+  await expect(stopCommand(page, 'Artifact name')).toHaveCount(1);
+  await stopCommand(page, 'Location').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-artifact-name')).toBeFocused();
   await expect(status(page)).toHaveText('Sn1 no longer cites resource “Report file”; no Solution in this file cites it now.');
@@ -280,20 +280,18 @@ test('stopping the first of two citations moves the focus to the next one’s fi
   await page.getByTestId('cite-filter').fill('Report file');
   await page.getByTestId('cite-filter').press('Enter');
   await expect.poll(() => revision(page)).toBe(3);
-  await fieldMenu(page, 'Artifact name').click();
-  await page.getByRole('menuitem', { name: 'Stop citing' }).click();
+  await stopCommand(page, 'Artifact name').click();
   await expect.poll(() => revision(page)).toBe(4);
   await expect(page.getByTestId('element-location')).toBeFocused();
   await expect(status(page)).toHaveText('Sn1 no longer cites artifact “Brake test report, issue 3”; no Solution in this file cites it now.');
 });
 
-test('in Japanese, the menu and what it says are in Japanese', async ({ page }) => {
+test('in Japanese, the command and what it says are in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja', '証拠');
   await choose(page, 'Sn4', '証拠');
-  const menu = page.getByRole('button', { name: /^場所.*の操作$/ });
-  await expect(menu).toHaveCount(1);
-  await menu.click();
-  await page.getByRole('menuitem', { name: '引用をやめる' }).click();
+  const command = page.getByRole('button', { name: '引用をやめる', exact: true });
+  await expect(command).toHaveCount(1);
+  await command.click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Sn4 はリソース「Field data」の引用をやめました。Sn5 は引き続き引用しています。');
 });

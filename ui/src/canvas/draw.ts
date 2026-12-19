@@ -1568,18 +1568,14 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode, snap: S
 }
 
 /**
- * The focus ring's rings, in CSS px out from a shape's edge, each 1px wide
- * or 2px: one of 2px 3px clear of it, as DATUM's focus ring is; in forced
- * colours, two of 1px, 3px and 6px out, as the DATUM workbench's diagram
- * draws them. Each is [from, to].
+ * The focus ring's rings, in CSS px out from a shape's edge: one of 2px 3px
+ * clear of it, as DATUM's focus ring is, in forced colours too, where it is
+ * `CanvasText` and the selection the doubled 1px `Highlight` outline, so the
+ * two differ by pattern as well as by colour (DATUM decisions/0023 point 5,
+ * datum-ui#290). Each is [from, to].
  */
-export function focusRings(forced: boolean): Array<[number, number]> {
-  return forced
-    ? [
-        [3, 4],
-        [6, 7],
-      ]
-    : [[3, 5]];
+export function focusRings(): Array<[number, number]> {
+  return [[3, 5]];
 }
 
 /**
@@ -1610,7 +1606,7 @@ function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, pale
   context.save();
   context.strokeStyle = ringColour(palette);
   context.setLineDash([]);
-  for (const [from, to] of focusRings(palette.forced)) {
+  for (const [from, to] of focusRings()) {
     const out = (beyond + (from + to) / 2) / scale;
     const ring = to - from;
     context.lineWidth = snap.width(ring);
@@ -1666,7 +1662,7 @@ function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, pale
   context.setLineDash([]);
   context.lineJoin = 'round';
   context.lineCap = 'round';
-  const rings = focusRings(palette.forced);
+  const rings = focusRings();
   for (let index = rings.length - 1; index >= 0; index -= 1) {
     const [from, to] = rings[index];
     const [inner, outer] = band(from, to);

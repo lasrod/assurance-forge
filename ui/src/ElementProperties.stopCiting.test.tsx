@@ -46,9 +46,7 @@ describe('Stop citing (W104, #1380)', () => {
     expect(citedName(row, 'ART_bare', false)).toEqual({ text: 'ART_bare', language: undefined });
   });
 
-  it('names the field menu and its item in both languages', () => {
-    expect(translate('en', 'citedMenu', { field: 'Artifact name' })).toBe('Actions for Artifact name');
-    expect(translate('ja', 'citedMenu', { field: '成果物名' })).toBe('成果物名の操作');
+  it('names the command in both languages', () => {
     expect(translate('en', 'stopCiting')).toBe('Stop citing');
     expect(translate('ja', 'stopCiting')).toBe('引用をやめる');
   });
@@ -97,11 +95,16 @@ describe('Stop citing in the Evidence section (W104, #1380)', () => {
     host.remove();
   });
 
-  const section = (languages: EditLanguages, onStopCiting: (evidence: string, element: string, said: StopCitingSaid) => Promise<{ outcome: TextOutcome; code: string | null; publish: (() => void) | null }>) => (
+  const section = (
+    languages: EditLanguages,
+    onStopCiting: (evidence: string, element: string, said: StopCitingSaid) => Promise<{ outcome: TextOutcome; code: string | null; publish: (() => void) | null }>,
+    row: EvidenceRow = shared,
+    revision = 1,
+  ) => (
     <EvidenceSection
-      row={shared}
-      rows={[shared]}
-      revision={1}
+      row={row}
+      rows={[row]}
+      revision={revision}
       onLocation={async () => 'applied'}
       onArtifact={async () => 'applied'}
       onStopCiting={onStopCiting}
@@ -114,17 +117,40 @@ describe('Stop citing in the Evidence section (W104, #1380)', () => {
   );
 
   const choose = async () => {
-    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Actions for Location"]');
-    expect(trigger).not.toBeNull();
-    await act(async () => trigger!.click());
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Stop citing'));
-    expect(item).toBeDefined();
-    await act(async () => item!.click());
+    const command = host.querySelector<HTMLButtonElement>('button[aria-label="Stop citing"]');
+    expect(command).not.toBeNull();
+    await act(async () => command!.click());
   };
+
+  it('sends one stop for a double press, and says what it did', async () => {
+    type Answer = { outcome: TextOutcome; code: string | null; publish: (() => void) | null };
+    let answer: (value: Answer) => void = () => {};
+    let asked = 0;
+    const stopping = () =>
+      new Promise<Answer>((resolve) => {
+        asked += 1;
+        answer = resolve;
+      });
+    act(() => root.render(section(english, stopping)));
+    const command = host.querySelector<HTMLButtonElement>('button[aria-label="Stop citing"]');
+    expect(command).not.toBeNull();
+    // Twice before the answer, as a double click or a held Enter presses it.
+    await act(async () => {
+      command!.click();
+      command!.click();
+    });
+    expect(asked).toBe(1);
+    let said = 0;
+    await act(async () => answer({ outcome: 'applied', code: null, publish: () => (said += 1) }));
+    // The edit's revision comes, the resource no longer cited: what it did is said, once.
+    act(() => root.render(section(english, stopping, { ...shared, cites: [], locations: [] } as unknown as EvidenceRow, 2)));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(said).toBe(1);
+  });
 
   it('offers Stop citing on a location written in two languages', () => {
     act(() => root.render(section(bilingual, async () => ({ outcome: 'applied', code: null, publish: null }))));
-    expect(host.querySelectorAll('button[aria-label="Actions for Location"]')).toHaveLength(1);
+    expect(host.querySelectorAll('button[aria-label="Stop citing"]')).toHaveLength(1);
   });
 
   it('says the status when the section goes before the core answers', async () => {

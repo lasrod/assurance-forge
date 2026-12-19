@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { Button, Checkbox, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from './design';
+import { Button, Checkbox, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from './design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
 import { alsoNames, findingSummary, problemParts } from './findingSummary';
@@ -929,7 +929,7 @@ export function ReviewPanel({
   // Of the two, what the person can change comes first: the check ends by itself (RS10).
   const heldReason = paused ? t('previewingReason') : checking ? t('checking') : undefined;
   const more = (testId: string, held = false) => (
-    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking || held} reason={held ? heldReason : t('checking')} data-testid={testId}>
+    <Button variant="ghost" unavailable={checking || held} reason={held ? heldReason : t('checking')} data-testid={testId}>
       {t('reviewMore')}
     </Button>
   );
@@ -969,25 +969,23 @@ export function ReviewPanel({
             {t('reviewStillApplies')}
           </Button>
         )}
-        {paused ? (
-          // No menu to open while previewing: the button says why (RV1).
-          more('review-more', true)
-        ) : (
-          <Menu
-            label={t('reviewMore')}
-            trigger={more('review-more')}
-            onAction={(id, anchor) => {
-              if (!acting) return;
-              if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
-              if (id === 'remove') ask('remove', anchor as Element | null);
-            }}
-          >
-            <MenuItem id="edit" unavailable={checking} reason={t('checking')}>{t('reviewEdit')}</MenuItem>
-            <MenuItem id="remove" danger unavailable={checking} reason={t('checking')}>
-              {t('reviewRemoveMenu')}
-            </MenuItem>
-          </Menu>
-        )}
+        {/* No menu opens while previewing: its trigger is unavailable and says why (RV1;
+            DATUM opens no menu from an unavailable trigger, lasrod/datum-ui#225). Always a
+            menu's trigger, so it draws DATUM's menu button chevron (lasrod/datum-ui#281). */}
+        <Menu
+          label={t('reviewMore')}
+          trigger={more('review-more', paused)}
+          onAction={(id, anchor) => {
+            if (!acting) return;
+            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
+            if (id === 'remove') ask('remove', anchor as Element | null);
+          }}
+        >
+          <MenuItem id="edit" unavailable={checking} reason={t('checking')}>{t('reviewEdit')}</MenuItem>
+          <MenuItem id="remove" danger unavailable={checking} reason={t('checking')}>
+            {t('reviewRemoveMenu')}
+          </MenuItem>
+        </Menu>
       </>
     );
   };
@@ -1167,7 +1165,7 @@ export function ReviewPanel({
           <Menu
             label={t('reviewView')}
             trigger={
-              <Button variant="ghost" icon={<ChevronDown />} data-testid="review-view">
+              <Button variant="ghost" data-testid="review-view">
                 {showDone || selectedOnly ? t('reviewViewOn', { count: Number(showDone) + Number(selectedOnly) }) : t('reviewView')}
               </Button>
             }
@@ -1195,7 +1193,7 @@ export function ReviewPanel({
             <Menu
               label={t('findingsExport')}
               trigger={
-                <Button variant="ghost" icon={<ChevronDown />} data-testid="review-export">
+                <Button variant="ghost" data-testid="review-export">
                   {t('findingsExport')}
                 </Button>
               }

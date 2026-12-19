@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, FieldMenu, HelpTip, MenuItem, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -821,10 +821,14 @@ export function EvidenceSection({
       publishSoon(after.publish);
     }
   });
-  const stopMenu = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
+  const stopCommand = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
     if (!onStopCiting) return undefined;
     const named = citedName(row, element, resource);
     const stop = () => {
+      // A second press, or a held Enter, while this stop waits for its answer
+      // sends nothing: the core would refuse it as no longer cited, and that
+      // refusal would replace what the first said.
+      if (stopped.current?.row === row.id && stopped.current.gone === element) return;
       stopped.current = { row: row.id, gone: element, next: nextCited(order, element), publish: null, moved: false };
       void onStopCiting(row.id, element, {
         kind: 'evidenceUncited',
@@ -840,7 +844,7 @@ export function EvidenceSection({
           if (answer.publish) answer.publish();
           return;
         }
-        // Refused, the menu stays, and the refusal is said.
+        // Refused, the command stays, and the refusal is said.
         if (answer.outcome !== 'applied' || !answer.publish) {
           stopped.current = null;
           return;
@@ -851,19 +855,9 @@ export function EvidenceSection({
         } else after.publish = answer.publish;
       });
     };
-    // DATUM's field menu, as a further description's (decisions/0066 of DATUM).
-    return (
-      <FieldMenu
-        label={t('citedMenu', { field })}
-        onAction={(chosen) => {
-          if (chosen === 'stop') stop();
-        }}
-      >
-        <MenuItem id="stop" icon={<Unlink aria-hidden size="1em" />} textValue={t('stopCiting')}>
-          {t('stopCiting')}
-        </MenuItem>
-      </FieldMenu>
-    );
+    // DATUM's one command at the label row's end, described by the field's
+    // label: no menu of one to hide it in (lasrod/datum-ui#309).
+    return <FieldCommand label={t('stopCiting')} icon={<Unlink aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
   };
   return (
     <Section title={t('sectionEvidence')}>
@@ -889,7 +883,7 @@ export function EvidenceSection({
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               help={index === 0 ? <HelpTip label={t('locationAbout')} text={t('locationOpens')} data-testid="element-location-tip" /> : undefined}
               mono
-              labelAction={field.resource ? stopMenu(field.resource, true, field.sharedWith, label) : undefined}
+              labelAction={field.resource ? stopCommand(field.resource, true, field.sharedWith, label) : undefined}
               data-testid="element-location"
             />
             {links.length > 0 && (
@@ -921,7 +915,7 @@ export function EvidenceSection({
               onUndo={onUndo}
               hint={t('fieldHint')}
               help={index === 0 ? <HelpTip label={t('artifactNameAbout')} text={t('artifactNameIs')} data-testid="element-artifact-name-tip" /> : undefined}
-              labelAction={pair.artifact ? stopMenu(pair.artifact, false, pair.sharedWith, dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')) : undefined}
+              labelAction={pair.artifact ? stopCommand(pair.artifact, false, pair.sharedWith, dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')) : undefined}
               data-testid="element-artifact-name"
             />
             <TextProperty

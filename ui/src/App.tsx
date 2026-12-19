@@ -3688,6 +3688,7 @@ export function App({
       show: (name) => t('show', { name }),
       resize: (name) => t('resize', { name }),
       splitterHint: t('splitterHint'),
+      splitterValue: (rem) => t('splitterValue', { rem }),
       sideDock: t('sideDock'),
       sideDockInText: t('sideDockInText'),
     }),
@@ -5849,7 +5850,9 @@ export function App({
             position={addMenu?.at ?? null}
             // Opened on the canvas: only a scroll that moves it closes the menu,
             // not one of a panel beside it, such as the tree bringing a row into view.
-            anchor={addMenu ? document.querySelector('canvas.af-canvas') : null}
+            // Its focusable host, so Tab and Shift+Tab in the menu move on from
+            // where the canvas's own Tab stop is (lasrod/datum-ui#273).
+            anchor={addMenu ? document.querySelector('.af-canvas-host') : null}
             openedBy={addMenu?.source}
             onOpenChange={(open) => {
               if (!open) {
@@ -6392,7 +6395,7 @@ export function App({
             }
             open={joinAsk !== null}
             position={joinAsk?.at ?? null}
-            anchor={joinAsk ? document.querySelector('canvas.af-canvas') : null}
+            anchor={joinAsk ? document.querySelector('.af-canvas-host') : null}
             openedBy={joinAsk?.source}
             onOpenChange={(open) => {
               if (open) return;

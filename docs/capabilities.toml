@@ -874,7 +874,7 @@ tests = [
 [[capability]]
 id = "AF-ENG-115"
 title = "Cite existing evidence"
-description = "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Stop citing, on the field menu of each element a Solution cites, ends that citation alone, the element kept for its other citers, and Undo restores it. Removing a Solution keeps what it cites: an artifact nothing in the file cites any more is a problem whose repair removes it, refused while anything still refers to it or the file is linked with others."
+description = "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Stop citing, at the end of the first field's label row of each element a Solution cites, ends that citation alone, the element kept for its other citers, and Undo restores it. Removing a Solution keeps what it cites: an artifact nothing in the file cites any more is a problem whose repair removes it, refused while anything still refers to it or the file is linked with others."
 status = "available"
 milestone = 3
 tests = [

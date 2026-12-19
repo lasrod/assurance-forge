@@ -279,21 +279,21 @@ export function FurtherDescriptions({
         ),
       ]}
       {!pending && addable && (
-        <div className="af-add-description">
-          <FieldAction
-            onClick={() => {
-              if (behind) return;
-              adding.current = null;
-              setMadeKey(null);
-              setSetKey((key) => key + 1);
-              setPending(true);
-              setFocusAfter({ count, testId: firstField(place) });
-            }}
-            data-testid={ADD_DESCRIPTION}
-          >
-            {t('descriptionAdd')}
-          </FieldAction>
-        </div>
+        // DATUM's text action at the end of a list of groups of fields (lasrod/datum-ui#288).
+        <FieldAction
+          className="af-add-description"
+          onClick={() => {
+            if (behind) return;
+            adding.current = null;
+            setMadeKey(null);
+            setSetKey((key) => key + 1);
+            setPending(true);
+            setFocusAfter({ count, testId: firstField(place) });
+          }}
+          data-testid={ADD_DESCRIPTION}
+        >
+          {t('descriptionAdd')}
+        </FieldAction>
       )}
     </div>
   );
