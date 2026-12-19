@@ -8,4 +8,5 @@
   data was missing. Until Assurance Forge records that assessment, the
   pass shows as not reviewed, its node stays "being checked" and a review
   request holding it does not finish: the pass was not fully judged, so
-  nothing claims it was (#1397).
+  nothing claims it was. **Cancel review** ends such a request and keeps
+  everything filed (#1397).

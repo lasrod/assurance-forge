@@ -426,8 +426,10 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
        "not reviewed" in the interface until then, and its node stays
        "being checked" (RP2 of the review-progress plan): a review request
        holding it does not finish (RP10) until L6c records the
-       assessment. Marking the pass nothing found by hand would record a
-       clean result for a guideline nobody judged, so nothing suggests it. No sample case gives
+       assessment. **Cancel review** (RP4, RP9) ends such a request and
+       keeps what was filed, claiming nothing about the pass. Marking the
+       pass nothing found by hand would record a clean result for a
+       guideline nobody judged, so nothing suggests it. No sample case gives
        a packet a `partial` package or a required one `not_implemented`
        today; a crafted case (a claim with 31 contexts, `DIRECT_CONTEXT`
        partial) made a real Sonnet pass reviewer leave its wording pass
