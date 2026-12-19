@@ -439,7 +439,21 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass, guide
     await call(mcp, 'open_case', { path: caseName });
     const packet = await call(mcp, 'review_packet', pass ? { node: sacmId, pass } : { node: sacmId });
     if (typeof packet.packet_ref !== 'string') throw new Error(`review_packet answered no packet_ref: ${JSON.stringify(packet).slice(0, 200)}`);
-    if (file) await call(mcp, 'file_finding', { packet: packet.packet_ref, ...(pass ? { pass } : {}), guidelines: [guideline], problem: "A dry run's scripted finding: no model reviewed this node." });
+    if (file) {
+      // af-mcp from L6b (#1440) on takes one `guideline`; an earlier one
+      // the list `guidelines`, and each refuses the other's field. The
+      // one form first, the other on its refusal; both refused fails.
+      const asked = { packet: packet.packet_ref, ...(pass ? { pass } : {}), problem: "A dry run's scripted finding: no model reviewed this node." };
+      try {
+        await call(mcp, 'file_finding', { ...asked, guideline });
+      } catch (one) {
+        try {
+          await call(mcp, 'file_finding', { ...asked, guidelines: [guideline] });
+        } catch (other) {
+          throw new Error(`file_finding refused both forms: ${one.message}; ${other.message}`);
+        }
+      }
+    }
     else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
     await call(mcp, 'save_review', {});
   }).catch((caught) => {
