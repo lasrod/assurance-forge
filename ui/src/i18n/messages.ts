@@ -3595,7 +3595,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   show: '{name}を表示',
   resize: '{name}のサイズを変更',
   splitterHint: 'ドラッグでサイズを変更。ダブルクリックで元に戻す。',
-  splitterValue: '{rem} レム',
+  splitterValue: '{rem} rem',
   sideDock: 'サイドドック',
   sideDockInText: 'サイドドック',
   starting: '起動しています…',

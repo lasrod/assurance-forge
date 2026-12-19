@@ -825,6 +825,10 @@ export function EvidenceSection({
     if (!onStopCiting) return undefined;
     const named = citedName(row, element, resource);
     const stop = () => {
+      // A second press, or a held Enter, while this stop waits for its answer
+      // sends nothing: the core would refuse it as no longer cited, and that
+      // refusal would replace what the first said.
+      if (stopped.current?.row === row.id && stopped.current.gone === element) return;
       stopped.current = { row: row.id, gone: element, next: nextCited(order, element), publish: null, moved: false };
       void onStopCiting(row.id, element, {
         kind: 'evidenceUncited',
