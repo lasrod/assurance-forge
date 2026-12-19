@@ -66,6 +66,7 @@ import {
   resumeAction,
   PROMPT_TEMPLATE,
   schedule,
+  sccgMatches,
   sessionTools,
   unitDone,
   USAGE,

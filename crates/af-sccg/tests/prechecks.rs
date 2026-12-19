@@ -1147,9 +1147,14 @@ fn a_host_is_read_as_sccg_0_12_2_says_for_ev4() {
         ev4_on(&["intranet.example.info", "shop.example.biz"]),
         Vec::<String>::new()
     );
-    // A file after the host is still a file.
+    // A file after the host is still a file, a backslash ending the host
+    // as a slash does, in a URL as in any token (one rule; #1422).
     assert_eq!(
-        ev4_on(&["//example.com/tests/brake_test.py"]),
+        ev4_on(&[
+            "//example.com/tests/brake_test.py",
+            "https://share\\tests\\brake_test.py",
+            "//share\\tests\\brake_test.py",
+        ]),
         Vec::<String>::new()
     );
 }

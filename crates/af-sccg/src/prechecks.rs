@@ -528,7 +528,7 @@ const DOCUMENTS: [&str; 11] = [
 fn extension(path: &str) -> Option<&str> {
     let before = path.split('#').next().unwrap_or_default();
     let before = match before.split_once("//") {
-        Some((_, after)) => after.find(['/', '\\']).map_or("", |end| &after[end..]),
+        Some((_, after)) => after.find(HOST_ENDS).map_or("", |end| &after[end..]),
         None => before,
     };
     let last = before.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -1053,10 +1053,18 @@ fn split_address(address: &str, url: bool) -> (&str, Option<&str>) {
     }
 }
 
+/// Where a host ends, after the `//` before it (SCCG 0.12.2): at the next
+/// `/` or `\`. One rule for EV.4 and EV.10's paths (`extension`) and for
+/// a URL's parts (`host_and_rest`), which also ends it at a query or a
+/// fragment, as a URL needs.
+const HOST_ENDS: [char; 2] = ['/', '\\'];
+
 /// A URL's host, with its port, and what follows it, from what follows its
-/// `scheme://`.
+/// `scheme://`: the host ends as `HOST_ENDS` says, or at a `?` or `#`.
 fn host_and_rest(after: &str) -> (&str, &str) {
-    let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let end = after
+        .find(|c: char| HOST_ENDS.contains(&c) || matches!(c, '?' | '#'))
+        .unwrap_or(after.len());
     let authority = &after[..end];
     let host = authority
         .rsplit_once('@')
