@@ -105,6 +105,11 @@ describe('a finding saved citing several (D2)', () => {
     const filed = opened({ node: 'G3', name: 'Goal G3', profile: 'claim', guidelines: ['CL.1', 'CL.2'], problem: 'Vague.', edit: 'F1' });
     expect(earlier()?.textContent).toContain('Cites CL.1, CL.2, from before SCCG 0.12.');
     expect(checked()).toEqual([]);
+    // The group is described by it, and each guideline it cites is tagged.
+    const picker = document.querySelector('[data-testid="finding-picker"]')!;
+    expect(document.getElementById(picker.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Cites CL.1, CL.2, from before SCCG 0.12.');
+    const cited = [...document.querySelectorAll('.af-finding-cited')].map((tag) => tag.closest('label')?.querySelector('input')?.value);
+    expect(cited).toEqual(['CL.1', 'CL.2']);
     await act(async () => fileButton().click());
     expect(filed).toEqual([]);
     act(() => radio('CL.2').click());

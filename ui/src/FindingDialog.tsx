@@ -12,7 +12,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOUBTS } from './challenges';
 import type { Doubt, Guideline, GuidelineProfile, Guidelines } from './core/Core';
-import { Button, Dialog, Field, HelpTip, Select } from './design';
+import { Button, Dialog, Field, HelpTip, Radio, Select } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -196,6 +196,7 @@ export function FindingDialog({
     if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
   }, [refusal]);
   const pickerId = useId();
+  const earlierId = useId();
   const radios = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
@@ -204,9 +205,11 @@ export function FindingDialog({
   // In an edit, guidelines it cites that the profile does not hold: a
   // retired one, or one of the node's profile before its kind changed.
   // Shown, so what it cites is seen until another is chosen.
-  const outside = given.filter((id) => !profile.guidelineIds.includes(id));
+  const outside = given.length > 1 ? [] : given.filter((id) => !profile.guidelineIds.includes(id));
   const all = outside.length > 0 ? [...groups(profile), { id: OUTSIDE, name: t('reviewOutsideProfile'), ids: outside }] : groups(profile);
-  // A finding saved citing several, from before SCCG 0.12 (D2).
+  // A finding saved citing several, from before SCCG 0.12 (D2): those
+  // outside the profile are named, not offered, as the core would refuse
+  // them; one alone, saved, is kept as it is.
   const several = filing.edit && given.length > 1 ? given : null;
   const missing = findingMissing(chosen, problem);
   const file = () => {
@@ -225,11 +228,22 @@ export function FindingDialog({
   };
   // One choice across the passes: native radios of one name, so the arrow
   // keys move through them all and the browser keeps one checked.
-  const radio = (id: string, label: ReactNode) => (
-    <label className="datum-checkbox af-radio">
-      <input type="radio" name={radios} value={id} checked={chosen === id} onChange={() => choose(id)} />
-      <span>{label}</span>
-    </label>
+  // A guideline the finding saved citing several cites is tagged so.
+  const radio = (id: string, label: ReactNode, describedBy?: string) => (
+    <Radio
+      name={radios}
+      value={id}
+      checked={chosen === id}
+      onChange={() => choose(id)}
+      describedBy={describedBy}
+      label={
+        // One span, so the tag runs on in the label's text.
+        <span>
+          {label}
+          {several?.includes(id) && <span className="datum-meta af-finding-cited"> · {t('reviewCitedTag')}</span>}
+        </span>
+      }
+    />
   );
   // The published repair statements of the one chosen, each once.
   const repairs = [...new Set(chosen === null ? [] : (byId.get(chosen)?.repairs.map((each) => each.statement) ?? []))];
@@ -276,11 +290,17 @@ export function FindingDialog({
           </span>
           {several && (
             <p className="af-finding-earlier" data-testid="finding-earlier">
-              <span>{t('reviewSeveralEarlier', { ids: several.join(t('listSeparator')) })}</span>
+              <span id={earlierId}>{t('reviewSeveralEarlier', { ids: several.join(t('listSeparator')) })}</span>
               <HelpTip label={t('reviewSeveralEarlierAbout')} text={t('reviewSeveralEarlierTip')} data-testid="finding-earlier-tip" />
             </p>
           )}
-          <div className="af-finding-picker" role="radiogroup" aria-labelledby={pickerId} data-testid="finding-picker">
+          <div
+            className="af-finding-picker"
+            role="radiogroup"
+            aria-labelledby={pickerId}
+            aria-describedby={several ? earlierId : undefined}
+            data-testid="finding-picker"
+          >
             {all.map((group) => {
               if (group.id === OUTSIDE) {
                 return (
@@ -318,8 +338,9 @@ export function FindingDialog({
                         <span lang="en">
                           <span className="datum-mono">{guideline.id}</span> {guideline.title}
                         </span>,
+                        `${pickerId}-rule-${guideline.id}`,
                       )}
-                      <p className="datum-meta" lang="en">
+                      <p id={`${pickerId}-rule-${guideline.id}`} className="datum-meta" lang="en">
                         {guideline.shortRule}
                       </p>
                     </div>
