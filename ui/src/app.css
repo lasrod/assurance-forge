@@ -2083,7 +2083,7 @@
     display: contents;
   }
 
-  .af-further-description > .af-language-group:not([data-single]) {
+  .af-further-description > .af-language-group {
     margin-block-start: var(--datum-space-12);
   }
 
