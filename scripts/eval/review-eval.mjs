@@ -849,6 +849,13 @@ async function runAll(manifest) {
 
   if (keys) log(`only the keyed nodes: ${keyedCount.keyed} of the ${keyedCount.of} the candidate plans`);
   log(`${order.length} unit(s)${stageTwo ? ` (stage 2's ${secondOrder.length} among them)` : ''}, ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${pins.concurrency} at once, seed ${pins.seed}${options.dryRun ? ', dry run' : `, ${pins.model}`}${REUSED ? `; the ${REUSED}'s ${reusedOnes.length} unit(s) reused from ${options.reuseBaseline}` : ''}`);
+  // Stage 2 is not finished until its units are, so the report waits for
+  // them; cleared only here, once every check that may refuse has passed,
+  // so a refusal leaves stage 1 finished and reportable.
+  if (stageTwo && manifest.finished !== null) {
+    manifest.finished = null;
+    writeJson(MANIFEST, manifest);
+  }
   const records = [];
   const context = { agents, tools, env, seed: pins.seed };
   const runOne = async (unit) => {
@@ -1001,7 +1008,10 @@ function scoringInputs(manifest) {
 async function stageTwo(manifest) {
   const { pins } = manifest;
   if (!(pins.stage2Runs > 0)) throw new Refusal('this run is pinned to one stage (no --stage2)');
-  if (manifest.plan === null || manifest.finished === null) throw new Refusal('stage 1 has not finished: run the run stage first');
+  // Once stage 2 is decided, a run not finished is stage 2 cut short,
+  // which this goes on with.
+  const decided = manifest.stage2 !== null && manifest.stage2 !== undefined;
+  if (manifest.plan === null || (manifest.finished === null && !decided)) throw new Refusal('stage 1 has not finished: run the run stage first');
   if (manifest.stage2 === null || manifest.stage2 === undefined) {
     const { records: found, missing, damaged } = plannedRecords(manifest);
     if (missing || damaged.length) throw new Refusal(`stage 1 has ${missing} unit(s) with no record and ${damaged.length} damaged: run the run stage again`);
@@ -1030,9 +1040,6 @@ async function stageTwo(manifest) {
     log(st.picks.length ? `stage 1: ${st.stageOneVerdict}; stage 2 gives ${pins.stage2Runs} more run(s) to ${st.picks.length} item(s) on ${nodes.length} node(s)` : `stage 1: ${st.stageOneVerdict}; no stage 2 is needed`);
   }
   if (!manifest.stage2.needed) return true;
-  // Not finished until stage 2's units are: the report waits for them.
-  manifest.finished = null;
-  writeJson(MANIFEST, manifest);
   return runAll(manifest);
 }
 
