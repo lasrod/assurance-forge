@@ -1,7 +1,7 @@
 ---
 name: pass-reviewer
-description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, says which no longer apply, or marks the pass as having found nothing. Started by the review skill, one per pass.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__cited_file, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__cited_file, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
+description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, says which no longer apply, and records how each guideline of the pass was assessed. Started by the review skill, one per pass.
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__cited_file, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__assess, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__cited_file, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__assess, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -62,8 +62,8 @@ look for them: judge the node as its review packet gives it.
    that package and its state). An optional package not implemented, or a
    cited file that could not be read, is not `cannot_judge`: it stops
    nothing, so judge on what the case gives, and say so in the finding.
-   Assurance Forge records a finding per guideline, and the other codes
-   only for the whole pass, as step 5 says.
+   Assurance Forge records each: a finding filed is its guideline's
+   `finding`, and step 5 records the rest.
 3. Read the packet's prior findings (in its CHANGE_HISTORY): what earlier
    reviews raised. **Cite, do not file again.** When an open prior finding
    of this node, in this pass, already states a problem you found, even in
@@ -91,13 +91,16 @@ look for them: judge the node as its review packet gives it.
    has): call `amend_finding` with its id and the corrected `problem` or
    `repair`. One you filed by mistake: `withdraw_finding`. Neither is taken
    once the user has acted on the finding.
-5. When every guideline of the pass is `no_finding` or `not_applicable`,
-   call `mark_nothing_found` with the `packet_ref` as `packet`, and the
-   pass id. A guideline you assessed `cannot_judge` leaves the pass
-   unmarked, even with no problem found: nothing found would read as
-   clean.
-   A pass that only cited, or said prior findings no longer apply, is
-   done: do not mark it.
+5. Record every guideline of the pass not assessed `finding`. When each
+   is `no_finding`, call `mark_nothing_found` with the `packet_ref` as
+   `packet`, and the pass id. Otherwise call `assess` once with the
+   `packet_ref` as `packet` and, in `assessments`, each of them with its
+   `guideline` and `code`; for `cannot_judge`, also `package`, the id of
+   the package of the packet that stopped it, `state`, that package's
+   state there, and, in a sentence, `reason`. A guideline cited with
+   `cite_finding` is `finding`: leave it out. The pass is complete when
+   each of its guidelines is assessed; a `cannot_judge` stays one, so it
+   never reads as clean.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
    again, with your pass, and judge again before filing or citing.
 

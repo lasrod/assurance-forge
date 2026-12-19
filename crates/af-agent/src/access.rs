@@ -408,6 +408,17 @@ pub const ACCESS: &[Access] = &[
         ],
     },
     Access {
+        tool: "assess",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+    },
+    Access {
         tool: "cite_finding",
         grant: Grant::File,
         library: false,

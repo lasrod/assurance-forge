@@ -3182,7 +3182,12 @@ client: string | null, at: number, sccgVersion: string,
 /**
  * Stale when its node has changed since it was assessed, as a mark is.
  */
-state: FindingState, };
+state: FindingState, 
+/**
+ * The SCCG profile of its node's role, whose passes `pass` is of; null
+ * for a node no longer in the case.
+ */
+profile: string | null, };
 
 export type AssessmentCode = "finding" | "no_finding" | "not_applicable" | "cannot_judge";
 

@@ -509,6 +509,14 @@ pub(crate) fn assessment(
         at: assessment.at,
         sccg_version: assessment.sccg_version.clone(),
         state: finding_state(state),
+        profile: node
+            .and_then(|node| af_sccg::role(view, node))
+            .and_then(|role| {
+                af_sccg::built_in()
+                    .ok()
+                    .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
+            })
+            .map(|profile| profile.id.clone()),
     }
 }
 

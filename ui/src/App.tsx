@@ -803,6 +803,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
         text:
           state.what === 'mark'
             ? t('agentFiledMark', { client: state.client, node: state.node })
+            : state.what === 'assessment'
+              ? t('agentFiledAssessment', { client: state.client, node: state.node })
             : state.what === 'proposal'
               ? t('agentFiledProposal', { client: state.client, id: state.id })
               : state.what === 'citation'

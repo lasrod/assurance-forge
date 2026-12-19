@@ -97,7 +97,7 @@ export interface RequestProgress {
   done: boolean;
   /** The findings filed on its nodes since it was made, by anyone. */
   findings: number;
-  /** Anything filed on its nodes since it was made: a finding, a mark or a citation (MF18). */
+  /** Anything filed on its nodes since it was made: a finding, a mark, an assessment (D3) or a citation (MF18). */
   filed: boolean;
   /** When the latest of those was filed; null with none. */
   lastFiled: number | null;
@@ -109,7 +109,7 @@ export interface RequestProgress {
   open: number;
 }
 
-type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests' | 'challenged'>>;
+type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests' | 'challenged' | 'assessments'>>;
 
 /** Where a node's check stands: every pass filed, some, or its passes not known yet. */
 export type NodeCheck = 'checked' | 'being' | 'unknown';
@@ -147,7 +147,9 @@ function counts(state: FiledState, pass: string | null, passes: readonly string[
  * user cancelled (withdrawn) does not count as asking, since a cancel means
  * stop, not start over, whether or not an agent had picked it up; filed by
  * anyone: a finding in the pass, a citation of an earlier finding in it
- * (MF18), or the pass marked as having found nothing. A filing made under
+ * (MF18), the pass marked as having found nothing, or a guideline of it
+ * assessed (D3 of the SCCG 0.12 plan; a cannot_judge too, so a pass
+ * that could not be judged whole no longer holds its request open). A filing made under
  * the node's earlier role, or in a pass its profile no longer has, does not
  * count. A node with no profile (a neutral node, or one no longer in the
  * case) is left out. A profile's passes are those the core gives with the
@@ -175,7 +177,7 @@ export function nodeChecks(
   const known = new Map((review?.requestNodes ?? []).flatMap((node) => (node.profile === null ? [] : [[node.profile, node.passes] as const])));
   // Each node's profile now: the core's for a requested node, else as its filings say it.
   const profiles = new Map<string, string | null>();
-  for (const filing of [...(review?.marks ?? []), ...(review?.findings ?? [])]) {
+  for (const filing of [...(review?.marks ?? []), ...(review?.findings ?? []), ...(review?.assessments ?? [])]) {
     if (!profiles.has(filing.node.id)) profiles.set(filing.node.id, requested.get(filing.node.id)?.profile ?? filing.profile);
   }
   const passesOfNode = (node: string): readonly string[] | null => {
@@ -191,6 +193,7 @@ export function nodeChecks(
     return these;
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.state, mark.pass, mark.at)?.marks.push(mark);
+  for (const assessment of review?.assessments ?? []) filed(assessment.node.id, assessment.state, assessment.pass, assessment.at);
   for (const finding of review?.findings ?? []) {
     // Withdrawn by its reviewer, it was filed by mistake (#997).
     if (finding.status.status === 'withdrawn') continue;
@@ -227,6 +230,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
     lastFiled = Math.max(lastFiled ?? at, at);
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.at);
+  for (const assessment of review?.assessments ?? []) filed(assessment.node.id, assessment.at);
   for (const finding of review?.findings ?? []) {
     if (finding.status.status === 'withdrawn') continue;
     if (finding.filedAt >= ask.at && passes.has(finding.node.id)) findings += 1;

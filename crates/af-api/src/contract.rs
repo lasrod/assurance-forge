@@ -4019,6 +4019,9 @@ pub struct ReviewAssessment {
     pub sccg_version: String,
     /// Stale when its node has changed since it was assessed, as a mark is.
     pub state: FindingState,
+    /// The SCCG profile of its node's role, whose passes `pass` is of; null
+    /// for a node no longer in the case.
+    pub profile: Option<String>,
 }
 
 /// SCCG's assessment codes (`review_result.assessment_codes`): `finding`

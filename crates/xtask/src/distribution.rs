@@ -1044,13 +1044,14 @@ const A_DESCRIPTION_READ: &[&str] = &[
     "is no premise of the nodes at its line's ends: judge the node without it, and say where it bears on a finding",
 ];
 /// How the pass reviewer and the review skill assess a pass (G5 of the SCCG
-/// 0.12 plan, L6a): by `review_result`, one guideline per finding, and no
-/// mark over a guideline that could not be judged.
+/// 0.12 plan, L6a and L6c): by `review_result`, one guideline per finding,
+/// and each other guideline recorded with `assess` (D3).
 const ASSESSED: &[&str] = &[
     "`review_result`",
     "as `guideline`",
     "two problems under one guideline are two findings",
-    "`cannot_judge` leaves the pass unmarked",
+    "`assess`",
+    "the pass is complete when each of its guidelines is assessed",
 ];
 /// What the pass reviewer is told an ACP's description is (#847, AD8).
 const NOT_A_PREMISE: &[&str] = &[
