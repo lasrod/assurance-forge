@@ -513,10 +513,11 @@ impl Desktop {
     /// another, the window's end): its recovery copy goes, unless it is one
     /// found on open and not yet decided on (R3, R5).
     fn give_up_recovery(&mut self) {
-        if self.found.take().is_none() && !self.foreign_copy {
-            if let Some(file) = &self.file {
-                recovery::remove(&file.path);
-            }
+        if self.found.take().is_none()
+            && !self.foreign_copy
+            && let Some(file) = &self.file
+        {
+            recovery::remove(&file.path);
         }
         self.foreign_copy = false;
         self.found_said = None;
@@ -691,10 +692,10 @@ impl Desktop {
             .recovery_copy(&file_name(&path), recent::now() as f64)
         {
             RecoveryCopy::Keep { copy, .. } => {
-                if self.found_unread {
-                    if let Some(refused) = self.set_aside_held(&path) {
-                        return refused;
-                    }
+                if self.found_unread
+                    && let Some(refused) = self.set_aside_held(&path)
+                {
+                    return refused;
                 }
                 // A copy another session left beside the file this one was
                 // saved to is that file's own unsaved work (#1062): set
@@ -1187,10 +1188,12 @@ impl Desktop {
         self.review_file = Some(path.to_owned());
         // Not over a copy that is another file's own work (#1062): a Save
         // As… onto that file names it here.
-        if self.found.is_none() && !self.foreign_copy && !self.is_modified() {
-            if let Some(file) = &self.file {
-                recovery::remove(&file.path);
-            }
+        if self.found.is_none()
+            && !self.foreign_copy
+            && !self.is_modified()
+            && let Some(file) = &self.file
+        {
+            recovery::remove(&file.path);
         }
         SaveResult::Saved {
             revision: review_revision,
@@ -1627,10 +1630,12 @@ impl Desktop {
         let had_no_file = self.file.is_none();
         let theirs = self.file.as_ref().is_none_or(|file| file.path != path)
             && recovery::copy_path(path).is_some_and(|copy| copy.exists());
-        if self.found.is_none() && !self.foreign_copy && (moved || !self.is_review_modified()) {
-            if let Some(file) = &self.file {
-                recovery::remove(&file.path);
-            }
+        if self.found.is_none()
+            && !self.foreign_copy
+            && (moved || !self.is_review_modified())
+            && let Some(file) = &self.file
+        {
+            recovery::remove(&file.path);
         }
         if theirs {
             self.foreign_copy = true;

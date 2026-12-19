@@ -1574,11 +1574,11 @@ pub(super) fn use_in(
                         .iter()
                         .map(|value| {
                             let mut value = value.clone();
-                            if let Some(named) = value.content().and_then(|named| map.get(named)) {
-                                if Some(named.as_str()) != value.content() {
-                                    changed = true;
-                                    value.set_content(Some(named.clone()));
-                                }
+                            if let Some(named) = value.content().and_then(|named| map.get(named))
+                                && Some(named.as_str()) != value.content()
+                            {
+                                changed = true;
+                                value.set_content(Some(named.clone()));
                             }
                             value
                         })
@@ -1612,23 +1612,23 @@ pub(super) fn use_in(
             let (Some(source), Some(copy)) = (pattern.get(node), node_copies.get(node)) else {
                 continue;
             };
-            if *node == shape.top {
-                if let Some(goal) = request.goal {
-                    let goal = ElementId::from(goal);
-                    // TP12: linked when the top is uninstantiated.
-                    if source.is_abstract() {
-                        tx.apply(SetReferences::new(
-                            goal.clone(),
-                            ReferenceEnd::AbstractForm,
-                            [ElementId::from(map[node.as_str()].as_str())],
-                        ))?;
-                    }
-                    if request.take_statement {
-                        take_statement(tx, &goal, source, &once, languages)?;
-                    }
-                    instances.insert(node.clone(), vec![(Path::new(), goal)]);
-                    continue;
+            if *node == shape.top
+                && let Some(goal) = request.goal
+            {
+                let goal = ElementId::from(goal);
+                // TP12: linked when the top is uninstantiated.
+                if source.is_abstract() {
+                    tx.apply(SetReferences::new(
+                        goal.clone(),
+                        ReferenceEnd::AbstractForm,
+                        [ElementId::from(map[node.as_str()].as_str())],
+                    ))?;
                 }
+                if request.take_statement {
+                    take_statement(tx, &goal, source, &once, languages)?;
+                }
+                instances.insert(node.clone(), vec![(Path::new(), goal)]);
+                continue;
             }
             let mut made: Vec<(Path, ElementId)> = Vec::new();
             for path in candidates.get(node.as_str()).into_iter().flatten() {
@@ -1739,10 +1739,10 @@ pub(super) fn use_in(
                     ))?,
                 };
                 let made = made.created_ids()[0].clone();
-                if let Some(declaration) = relationship.assertion_declaration() {
-                    if declaration != AssertionDeclaration::Asserted {
-                        tx.apply(SetAssertionDeclaration::new(made, declaration))?;
-                    }
+                if let Some(declaration) = relationship.assertion_declaration()
+                    && declaration != AssertionDeclaration::Asserted
+                {
+                    tx.apply(SetAssertionDeclaration::new(made, declaration))?;
                 }
             }
         }

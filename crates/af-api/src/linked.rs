@@ -439,10 +439,10 @@ impl LinkedFiles {
     /// already: what [`LinkedFiles::linked`] then gives.
     pub(crate) fn draw(&mut self, language: &str) {
         for linked in self.files.values_mut() {
-            if let Linked::Read(document, drawn) = linked {
-                if drawn.as_ref().is_none_or(|(was, _)| was != language) {
-                    *drawn = Some((language.to_owned(), af_gsn::view::view(document, language)));
-                }
+            if let Linked::Read(document, drawn) = linked
+                && drawn.as_ref().is_none_or(|(was, _)| was != language)
+            {
+                *drawn = Some((language.to_owned(), af_gsn::view::view(document, language)));
             }
         }
     }

@@ -6,16 +6,16 @@ fn main() {
     // tauri-build links its resource into the binaries only; this links the
     // same resource into the tests. MSVC only, the toolchain CI and the
     // application use on Windows.
-    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        if let Ok(out) = std::env::var("OUT_DIR") {
-            let resource = std::path::Path::new(&out).join("resource.lib");
-            if resource.is_file() {
-                println!("cargo:rustc-link-arg-tests={}", resource.display());
-            } else {
-                println!(
-                    "cargo:warning=no resource.lib from tauri-build: the tests on Tauri's mock runtime may not start"
-                );
-            }
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+        && let Ok(out) = std::env::var("OUT_DIR")
+    {
+        let resource = std::path::Path::new(&out).join("resource.lib");
+        if resource.is_file() {
+            println!("cargo:rustc-link-arg-tests={}", resource.display());
+        } else {
+            println!(
+                "cargo:warning=no resource.lib from tauri-build: the tests on Tauri's mock runtime may not start"
+            );
         }
     }
 }

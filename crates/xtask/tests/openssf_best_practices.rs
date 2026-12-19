@@ -643,12 +643,12 @@ fn link_problems(
             problems.extend(target_problems(target, "file", read, folder));
         } else if let Some(target) = address.strip_prefix(&tree) {
             problems.extend(target_problems(target, "folder", read, folder));
-        } else if let Some(rest) = address.strip_prefix(REPOSITORY) {
-            if !REPOSITORY_PAGES.contains(&rest) {
-                problems.push(format!(
-                    "`{address}` is no page of the repository known here"
-                ));
-            }
+        } else if let Some(rest) = address.strip_prefix(REPOSITORY)
+            && !REPOSITORY_PAGES.contains(&rest)
+        {
+            problems.push(format!(
+                "`{address}` is no page of the repository known here"
+            ));
         }
     }
     let own = anchors(page);

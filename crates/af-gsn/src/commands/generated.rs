@@ -35,11 +35,11 @@ pub(crate) fn case(nodes: usize) -> Document {
     while count + 6 < nodes {
         let Some(goal) = open.pop_front() else { break };
         goals.push(goal.clone());
-        if goals.len() % 4 == 0 {
+        if goals.len().is_multiple_of(4) {
             added(&mut document, &goal, ElementKind::Context);
             count += 1;
         }
-        if goals.len() % 7 == 0 {
+        if goals.len().is_multiple_of(7) {
             added(&mut document, &goal, ElementKind::Assumption);
             count += 1;
         }

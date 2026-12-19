@@ -218,10 +218,10 @@ pub fn kit(
     let drawings = page::drawings(&shown, language);
     let mut data = page::data(main, modules, &drawings, language, reading);
     // The legend (#1320): the symbols the views draw.
-    if let Value::Object(data) = &mut data {
-        if !pieces.is_empty() {
-            data.insert("legend".into(), page::legend_data(&pieces, language));
-        }
+    if let Value::Object(data) = &mut data
+        && !pieces.is_empty()
+    {
+        data.insert("legend".into(), page::legend_data(&pieces, language));
     }
     // The faces it is drawn with, each a file beside the viewer (DX12).
     let fonts: Vec<Value> = FaceName::ALL

@@ -216,10 +216,10 @@ pub fn addresses<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for text in texts {
         for range in candidates(text) {
-            if let Some(address) = href(&text[range]) {
-                if !found.contains(&address) {
-                    found.push(address);
-                }
+            if let Some(address) = href(&text[range])
+                && !found.contains(&address)
+            {
+                found.push(address);
             }
         }
     }

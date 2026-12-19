@@ -97,10 +97,9 @@ fn label_parts(element: SacmElement<'_>) -> (Vec<ElementId>, Vec<ElementId>) {
         if let Some(constraint) = element
             .implementation_constraints()
             .find(|constraint| constraint.id().as_str() == *named)
+            && !constraints.contains(constraint.id())
         {
-            if !constraints.contains(constraint.id()) {
-                constraints.push(constraint.id().clone());
-            }
+            constraints.push(constraint.id().clone());
         }
     }
     (labels.into_iter().map(|(id, _)| id).collect(), constraints)

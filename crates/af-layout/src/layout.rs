@@ -677,10 +677,11 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
     if let Some(name) = name.filter(|name| name.trim() != node.identifier.trim()) {
         texts.push((TextRole::Name, Cow::from(name)));
     }
-    if let Some(statement) = node.statement.as_deref() {
-        if !statement.trim().is_empty() && Some(statement) != name {
-            texts.push((TextRole::Statement, Cow::from(statement)));
-        }
+    if let Some(statement) = node.statement.as_deref()
+        && !statement.trim().is_empty()
+        && Some(statement) != name
+    {
+        texts.push((TextRole::Statement, Cow::from(statement)));
     }
     if let Some(elsewhere) = node.elsewhere.as_ref() {
         // GSN's module identifier, as §1:5.2.3 delimits it.
@@ -1163,28 +1164,27 @@ pub(crate) fn decorate(
 
     // E14: a choice's label, "m of n", to the right of its diamond, its
     // middle level with the diamond's (Table 1:3-1, Figure 1:3-1).
-    if node.kind == NodeKind::Choice {
-        if let Some(statement) = node
+    if node.kind == NodeKind::Choice
+        && let Some(statement) = node
             .statement
             .as_deref()
             .map(str::trim)
             .filter(|statement| !statement.is_empty())
-        {
-            let (size, line_height, font) = role_style(TextRole::Choice, style);
-            let width = shaper.width(statement, size, font);
-            let top = centre.y - line_height / 2.0;
-            let label = TextLine {
-                text: statement.to_owned(),
-                role: TextRole::Choice,
-                x: rect.right() + CHOICE_LABEL_GAP,
-                baseline: baseline_in(top, TextRole::Choice),
-                width,
-                size,
-                weight: font.weight(),
-            };
-            footprint = footprint.union(&label.rough_box());
-            decorators.push(Decorator::ChoiceLabel { label });
-        }
+    {
+        let (size, line_height, font) = role_style(TextRole::Choice, style);
+        let width = shaper.width(statement, size, font);
+        let top = centre.y - line_height / 2.0;
+        let label = TextLine {
+            text: statement.to_owned(),
+            role: TextRole::Choice,
+            x: rect.right() + CHOICE_LABEL_GAP,
+            baseline: baseline_in(top, TextRole::Choice),
+            width,
+            size,
+            weight: font.weight(),
+        };
+        footprint = footprint.union(&label.rough_box());
+        decorators.push(Decorator::ChoiceLabel { label });
     }
 
     // The public decorator (R26), at the top right.
@@ -1986,10 +1986,10 @@ impl Tree {
             }
         }
         for (i, link) in links.iter().enumerate() {
-            if let (EdgeKind::Neutral, Target::Node(to)) = (kind(link), link.to) {
-                if to != link.from {
-                    candidates[link.from].push((to, i, Want::Below));
-                }
+            if let (EdgeKind::Neutral, Target::Node(to)) = (kind(link), link.to)
+                && to != link.from
+            {
+                candidates[link.from].push((to, i, Want::Below));
             }
         }
         // A node supported from more than one parent hangs from one a row
@@ -3257,10 +3257,10 @@ pub(crate) fn edge_geometry(
     };
     // The line stops at a closed arrowhead's base, so it does not show
     // through a hollow one; with none, it runs to the tip.
-    if !matches!(arrowhead, Arrowhead::Open | Arrowhead::None) {
-        if let Some(last) = path.last_mut() {
-            *last = base;
-        }
+    if !matches!(arrowhead, Arrowhead::Open | Arrowhead::None)
+        && let Some(last) = path.last_mut()
+    {
+        *last = base;
     }
     let bounds = bounds_of(&path, &head);
     DiagramEdge {

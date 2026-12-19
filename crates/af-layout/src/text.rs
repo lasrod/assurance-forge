@@ -250,11 +250,13 @@ impl Coverage {
     /// The coverage `flat` says ([`Coverage::to_flat`]); `None` when it is
     /// not pairs of ranges in order, apart.
     pub fn from_flat(flat: &[u32]) -> Option<Self> {
-        if flat.len() % 2 != 0 {
+        if !flat.len().is_multiple_of(2) {
             return None;
         }
         let ranges: Vec<(u32, u32)> = flat
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| (pair[0], pair[1]))
             .collect();
         let ordered = ranges

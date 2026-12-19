@@ -410,10 +410,10 @@ impl AgentSide {
                 // this client, beside reading (TP15, #900): not listed, and
                 // a key of it refused, before the core is asked.
                 let library = self.grants.reads_library(&client, &session);
-                if let Request::Pattern(asked) = &request {
-                    if let Some(key) = asked.library.as_ref().filter(|_| !library) {
-                        return Err(Refusal::new(codes::LIBRARY_NOT_SHARED, vec![key.clone()]));
-                    }
+                if let Request::Pattern(asked) = &request
+                    && let Some(key) = asked.library.as_ref().filter(|_| !library)
+                {
+                    return Err(Refusal::new(codes::LIBRARY_NOT_SHARED, vec![key.clone()]));
                 }
                 // The review's place, with this client's questions then
                 // (AU7).
@@ -443,10 +443,10 @@ impl AgentSide {
                     self.events.push(AgentEvent::Changed);
                 }
                 let mut answered = answered?;
-                if let af_agent::Answer::Patterns(listed) = &mut answered {
-                    if !library {
-                        listed.library.clear();
-                    }
+                if let af_agent::Answer::Patterns(listed) = &mut answered
+                    && !library
+                {
+                    listed.library.clear();
                 }
                 let mut answer = answered.to_value();
                 // Counted once it is filed: a finding's id is in the answer.

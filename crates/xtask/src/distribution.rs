@@ -460,10 +460,10 @@ fn check(root: &Value, schema: &Value, value: &Value, at: &str, problems: &mut V
                 }
             }
             "minLength" => {
-                if let (Some(least), Value::String(text)) = (rule.as_u64(), value) {
-                    if (text.chars().count() as u64) < least {
-                        problems.push(format!("{at_or_root}: shorter than {least}"));
-                    }
+                if let (Some(least), Value::String(text)) = (rule.as_u64(), value)
+                    && (text.chars().count() as u64) < least
+                {
+                    problems.push(format!("{at_or_root}: shorter than {least}"));
                 }
             }
             "format" => {

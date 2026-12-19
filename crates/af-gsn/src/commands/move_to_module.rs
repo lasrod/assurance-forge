@@ -505,12 +505,12 @@ impl Fit {
                 }
             }
             if let Some(away) = node.away.as_ref().filter(|away| away.file.is_none()) {
-                if moving.contains(away.cites.as_str()) {
-                    if let Some(module) = &node.module {
-                        fit.own_citation
-                            .entry(module.clone())
-                            .or_insert_with(|| node.identifier.clone());
-                    }
+                if moving.contains(away.cites.as_str())
+                    && let Some(module) = &node.module
+                {
+                    fit.own_citation
+                        .entry(module.clone())
+                        .or_insert_with(|| node.identifier.clone());
                 }
                 if moves {
                     fit.own_citation
