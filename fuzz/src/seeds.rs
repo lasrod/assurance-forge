@@ -102,7 +102,7 @@ fn calls() -> Vec<(String, Value)> {
         ("review_packet", json!({ "node": "G2" })),
         (
             "file_finding",
-            json!({ "packet": reference, "pass": pass, "guidelines": [guideline],
+            json!({ "packet": reference, "pass": pass, "guideline": guideline,
                     "problem": "Vague.", "repair": "Say which hazard." }),
         ),
         (
