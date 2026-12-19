@@ -906,7 +906,7 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     let finding = json!({
         "packet": packet["packet_ref"],
         "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]],
+        "guideline": pass["guideline_ids"][0],
         "problem": "Vague."
     });
     let (code, asked) = client.refused("file_finding", finding.clone());
@@ -1050,7 +1050,7 @@ fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
         json!({
             "packet": packet["packet_ref"],
             "pass": passes[0]["id"],
-            "guidelines": [passes[0]["guideline_ids"][0]],
+            "guideline": passes[0]["guideline_ids"][0],
             "problem": "Vague."
         }),
     );
@@ -1118,8 +1118,7 @@ fn a_change_the_connection_closed_during_is_never_sent_again() {
         page_answering(port, "prechecks.sacm.xmi")
     });
     client.answered("pair", json!({ "code": CODE }));
-    let finding =
-        json!({ "packet": "G3", "pass": "p", "guidelines": ["CL.1"], "problem": "Vague." });
+    let finding = json!({ "packet": "G3", "pass": "p", "guideline": "CL.1", "problem": "Vague." });
     assert_eq!(
         client.refused("file_finding", finding),
         ("AF-MCP-014".to_owned(), Vec::new())

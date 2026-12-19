@@ -136,7 +136,11 @@ export function reviewMarkdown(input: MarkdownInput): string {
     ].join(t('listSeparator'));
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     // Tagged as the Review tab's list tags it.
-    const again = (said ? t('listSeparator') + t('mdCitedAgain') : '') + (notNow ? t('listSeparator') + t('mdSaidNoLonger') : '');
+    const again =
+      (said ? t('listSeparator') + t('mdCitedAgain') : '') +
+      (notNow ? t('listSeparator') + t('mdSaidNoLonger') : '') +
+      // Several guidelines, saved before SCCG 0.12 (D2): tagged as the Review tab tags it.
+      (each.guidelines.length > 1 ? t('listSeparator') + t('reviewSeveralTag') : '');
     const cited = each.guidelines.map((id) => {
       const title = input.guidelineTitle(id);
       return title ? `${plain(id)} ${plain(title)}` : plain(id);

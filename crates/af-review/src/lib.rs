@@ -87,6 +87,11 @@ pub const NO_GUIDELINE: &str = "AF-REVIEW-007";
 pub const NO_PROBLEM: &str = "AF-REVIEW-008";
 /// No finding with this id.
 pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
+/// More than one guideline given: a finding cites one (D1 of the SCCG 0.12
+/// plan), and a finding saved citing several, from before SCCG 0.12, is
+/// edited to cite one of them (D2). The guidelines given, each once, are the
+/// arguments.
+pub const SEVERAL_GUIDELINES: &str = "AF-REVIEW-060";
 /// Nothing found refused: the pass has an open finding on the node (PK7).
 pub const PASS_HAS_FINDINGS: &str = "AF-REVIEW-022";
 /// No such mark (PK7).
@@ -787,7 +792,7 @@ impl Review {
         let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
-        let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
+        let (guidelines, pass) = checked_one(case, at_node, &content.guidelines)?;
         let problem = problem(&content.problem)?;
         // CR4: an agent filing on a node of the challenge request active
         // says which kind of doubt it is.
@@ -838,7 +843,7 @@ impl Review {
         let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
-        checked(case, at_node, &content.guidelines)?;
+        checked_one(case, at_node, &content.guidelines)?;
         problem(&content.problem)?;
         // CR4: an agent filing on a node of the challenge request active
         // says which kind of doubt it is.
@@ -855,6 +860,15 @@ impl Review {
     /// checked again are cited from the catalogue built in, whose version
     /// the finding then carries. The node it was filed against is kept:
     /// **Still applies** ([`Review::confirm`]) takes the node as it is.
+    ///
+    /// A finding cites one guideline (D1 of the SCCG 0.12 plan): one saved
+    /// citing several, from before SCCG 0.12, is kept as it is until an edit,
+    /// which chooses one of them, or another (D2).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-060` for more than one guideline, also when they are the
+    /// several the finding cites; otherwise what [`Review::file`] refuses.
     pub fn edit(
         &mut self,
         case: Case<'_>,
@@ -864,6 +878,7 @@ impl Review {
     ) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
+        one(&content.guidelines)?;
         let finding = &self.findings[index];
         let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
         let asked: BTreeSet<&str> = content.guidelines.iter().map(String::as_str).collect();
@@ -880,7 +895,7 @@ impl Review {
             if role(case.view, at_node).is_none() {
                 return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
             }
-            let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
+            let (guidelines, pass) = checked_one(case, at_node, &content.guidelines)?;
             (guidelines, pass, case.catalogue.sccg_version.clone())
         };
         let problem = problem(&content.problem)?;
@@ -1333,8 +1348,37 @@ impl Review {
     }
 }
 
+/// The one guideline `asked`, checked for `node` as [`checked`] checks it:
+/// what a finding filed or edited cites (D1 of the SCCG 0.12 plan).
+fn checked_one(
+    case: Case<'_>,
+    node: &Node,
+    asked: &[String],
+) -> Result<(Vec<String>, Option<String>), Refusal> {
+    one(asked)?;
+    checked(case, node, asked)
+}
+
+/// Refuses more than one guideline (D1 of the SCCG 0.12 plan): the same id
+/// given twice is one. None is refused where the guidelines are checked
+/// (`AF-REVIEW-007`).
+fn one(asked: &[String]) -> Result<(), Refusal> {
+    let mut given: Vec<String> = Vec::new();
+    for id in asked {
+        if !given.contains(id) {
+            given.push(id.clone());
+        }
+    }
+    if given.len() > 1 {
+        return Err(Refusal::new(SEVERAL_GUIDELINES, given));
+    }
+    Ok(())
+}
+
 /// The guidelines `asked`, checked for `node` (FI2, FI3), in its profile's
-/// order with each once, and the pass that carries them.
+/// order with each once, and the pass that carries them. Several are
+/// checked only for a finding saved citing them, from before SCCG 0.12
+/// ([`Review::state`]): a filing or an edit cites one ([`checked_one`]).
 fn checked(
     case: Case<'_>,
     node: &Node,

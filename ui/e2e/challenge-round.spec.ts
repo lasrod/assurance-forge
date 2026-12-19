@@ -81,7 +81,7 @@ async function packet(page: Page, node: string) {
 /** A challenge on `node` by the scripted agent: its id, or the refusal's code. */
 async function challenge(page: Page, node: string, doubt: string, problem: string): Promise<Reply> {
   const read = await packet(page, node);
-  return call(page, 'file_finding', { packet: read.ref, pass: read.pass, guidelines: ['SU.1'], problem, repair: 'Show it holds.', doubt });
+  return call(page, 'file_finding', { packet: read.ref, pass: read.pass, guideline: 'SU.1', problem, repair: 'Show it holds.', doubt });
 }
 
 interface Read {
@@ -113,12 +113,12 @@ async function fileChallenge(page: Page, doubt: RegExp, problem: string) {
   };
   // Backed out of, a kind of doubt takes back the SU.1 it cited.
   await choose(/^Rebutting/);
-  await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /^SU\.1 / })).toBeChecked();
   await choose(/^None$/);
-  await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).not.toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /^SU\.1 / })).not.toBeChecked();
   await choose(doubt);
   // A kind of doubt cites SU.1 where nothing else is chosen.
-  await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /^SU\.1 / })).toBeChecked();
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -231,7 +231,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   expect(own.guidelines).toEqual(['SU.1']);
   // An ordinary finding: no kind of doubt, not counted as a challenge.
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
 

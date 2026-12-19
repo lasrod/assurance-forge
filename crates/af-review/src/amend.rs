@@ -95,7 +95,8 @@ impl Review {
     /// # Errors
     ///
     /// What [`Review::amendable`] refuses; [`crate::NO_PROBLEM`] for a
-    /// blank problem; for guidelines, what [`Review::edit`] refuses.
+    /// blank problem; for guidelines, what [`Review::edit`] refuses, so
+    /// `AF-REVIEW-060` for more than one, given or, none given, cited.
     pub fn amend_by(
         &mut self,
         case: Case<'_>,
@@ -107,6 +108,9 @@ impl Review {
         self.amendable(id)?;
         let index = self.index(id)?;
         let finding = &self.findings[index];
+        // A finding cites one guideline (D1): one citing several, from
+        // before SCCG 0.12, is amended to cite one (D2).
+        crate::one(amend.guidelines.as_ref().unwrap_or(&finding.guidelines))?;
         let (guidelines, pass, version) = match &amend.guidelines {
             Some(asked)
                 if asked.iter().collect::<BTreeSet<_>>()

@@ -91,7 +91,7 @@ fn file_a_finding(server: &mut Server) {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Vague."
         }),
     );

@@ -97,7 +97,7 @@ Where no agents can be started, review each pass yourself in turn: call
 for the one pass with no id), and judge from that packet, citing only that
 pass's guidelines. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
-problem with one guideline alone in `guidelines`, written as
+problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
 two findings. Mark the pass with `mark_nothing_found` only when every
 guideline is `no_finding` or `not_applicable`; a guideline that is

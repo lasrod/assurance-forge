@@ -262,7 +262,7 @@ fn a_pass_reviewer_that_never_took_the_request_is_heard_on_its_nodes() {
         &mut side,
         "pass-1",
         "file_finding",
-        json!({ "packet": reference, "pass": pass, "guidelines": [guideline], "problem": "Vague." }),
+        json!({ "packet": reference, "pass": pass, "guideline": guideline, "problem": "Vague." }),
         AT + 70.0,
     )
     .unwrap_or_else(|code| panic!("{code}"));

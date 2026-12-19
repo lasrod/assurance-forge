@@ -21,6 +21,7 @@ const finding = (more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
     id: 'F1',
     node: { id: 'id-G2', identifier: 'G2', kind: 'goal' },
+    // Two, as saved before SCCG 0.12 (D2): tagged so.
     guidelines: ['EV.4', 'CL.3'],
     pass: null,
     problem: 'The claim is vague, e.g. it names no hazard. Nor does its context.\nSecond line.',
@@ -71,7 +72,7 @@ describe('a finding in Element Properties (#1098)', () => {
     const item = host.querySelector('li')!;
     expect(item.querySelector('[data-testid="element-finding-summary"]')?.textContent).toBe('The claim is vague, e.g. it names no hazard.');
     // The element is the one selected: not said again, as under its heading in the Review tab.
-    expect(item.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · undermining');
+    expect(item.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
     expect(item.textContent).not.toContain('claude-code');
     expect(item.textContent).not.toContain('agent');
     expect(item.textContent).not.toContain('Nor does its context');
@@ -87,13 +88,13 @@ describe('a finding in Element Properties (#1098)', () => {
 
   it('says its status in the Review tab’s words', () => {
     show(finding({ state: { state: 'stale', changes: [{ change: 'statement' }] } as ReviewFinding['state'], amended: [{ at: 1, client: null, guidelines: ['CL.1'], problem: 'Was.', repair: null }] as ReviewFinding['amended'] }));
-    expect(host.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · amended · element changed since');
+    expect(host.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · amended · element changed since');
     expect(host.querySelector('[data-testid="element-finding-status"]')?.textContent).toBe('amended · element changed since');
   });
 
   it('breaks a line only between its marks, never inside one (#1098)', () => {
     show(finding({ doubt: 'undermining', state: { state: 'stale', changes: [{ change: 'statement' }] } as ReviewFinding['state'] }));
     const marks = [...host.querySelectorAll<HTMLElement>('.af-element-finding-mark')];
-    expect(marks.map((mark) => mark.textContent)).toEqual(['F1', 'EV.4', 'CL.3', 'undermining', 'element changed since']);
+    expect(marks.map((mark) => mark.textContent)).toEqual(['F1', 'EV.4', 'CL.3', 'before SCCG 0.12', 'undermining', 'element changed since']);
   });
 });

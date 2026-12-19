@@ -96,6 +96,8 @@ export { Dialog, type DialogProps } from './Dialog';
 export { FieldLabelRow } from './FieldLabelRow';
 // Until DATUM has a radio group with a (?) for each choice: its stand-in.
 export { ChoiceGroup, type Choice } from './ChoiceGroup';
+// Until DATUM has a radio: its stand-in, one radio of a group named by `name`.
+export { Radio } from './Radio';
 export {
   Check,
   CircleHelp,

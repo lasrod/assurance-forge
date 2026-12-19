@@ -141,7 +141,7 @@ note('case_overview, granted', overview.of);
 note('status after', await tool('status'));
 const packet = await tool('review_packet', { node: 'G3' });
 const pass = packet.packet.passes[0];
-const finding = { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'The claim names no bound for “acceptably”.' };
+const finding = { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'The claim names no bound for “acceptably”.' };
 const filing = await tool('file_finding', finding);
 note('file_finding, not allowed', filing);
 await question.waitFor();

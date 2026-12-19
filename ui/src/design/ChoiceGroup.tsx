@@ -8,6 +8,7 @@
 import { useId, type ReactNode } from 'react';
 
 import { HelpTip } from './HelpTip';
+import { Radio } from './Radio';
 
 export interface Choice<V extends string> {
   value: V;
@@ -42,10 +43,7 @@ export function ChoiceGroup<V extends string>({
       <legend className="datum-field-label">{legend}</legend>
       {choices.map((choice) => (
         <span key={choice.value} className="datum-checkbox-group af-choice" data-choice={choice.value}>
-          <label className="datum-checkbox af-radio">
-            <input type="radio" name={group} value={choice.value} checked={choice.value === value} onChange={() => onChange(choice.value)} />
-            <span>{choice.label}</span>
-          </label>
+          <Radio name={group} value={choice.value} checked={choice.value === value} onChange={() => onChange(choice.value)} label={choice.label} />
           {choice.tip && <HelpTip label={choice.tip.label} text={choice.tip.text} data-testid={testId ? `${testId}-tip-${choice.value}` : undefined} />}
         </span>
       ))}

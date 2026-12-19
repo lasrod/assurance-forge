@@ -7,6 +7,7 @@
 
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { toggletipSaid } from './patterns';
 import { copies, copiesVersion, reports } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
 import { testTime, wait } from './waits';
@@ -30,7 +31,7 @@ async function select(page: Page, name: RegExp, id: string) {
 
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -239,7 +240,7 @@ test('File ▸ Save asked at once after an agent’s finding saves the review wi
         const read = await call('review_packet', { node: 'G3' });
         const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
         const pass = packet.packet.passes[0];
-        const filed = await call('file_finding', { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.', repair: 'Say how.' });
+        const filed = await call('file_finding', { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'Vague.', repair: 'Say how.' });
         if (filed.code !== null) throw new Error(filed.code);
         // In the same task: the page has not read the review again yet.
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }));
@@ -679,4 +680,46 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   await expect(row).not.toContainText('claude-code');
   await row.click();
   await expect(page.getByTestId('review-finding-filed')).toContainText('Filed by the agent claude-code');
+});
+
+// D2 of the SCCG 0.12 plan: a review saved before SCCG 0.12 with a finding
+// citing two guidelines opens as it is, tagged so; an edit says what it
+// cites, chooses none, and is saved only once one is chosen (D1).
+test('a finding saved citing two guidelines is kept, tagged, and edited to cite one', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  const report = await downloaded(page, 'Save Review');
+  const json = JSON.parse(report.text);
+  json.findings[0].guidelines = ['CL.1', 'CL.2'];
+  json.findings[0].sccgVersion = '0.11.0';
+  await openReport(page, JSON.stringify(json));
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
+  const row = page.getByTestId('review-panel').getByRole('option').first();
+  await expect(row).toContainText('CL.1, CL.2 · before SCCG 0.12');
+  // Element Properties tags it the same.
+  await expect(page.getByTestId('element-review-findings')).toContainText('before SCCG 0.12');
+  await row.click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Edit F1 on Goal G3');
+  await expect(page.getByTestId('finding-earlier')).toContainText('Cites CL.1, CL.2, from before SCCG 0.12.');
+  await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(0);
+  const save = page.getByTestId('finding-file');
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(save).toHaveAccessibleDescription('Choose a guideline.');
+  const tip = page.getByTestId('finding-earlier-tip');
+  await tip.getByRole('button', { name: 'Why one is chosen' }).click();
+  await expect(await toggletipSaid(tip)).toContainText('Since SCCG 0.12 a finding cites one guideline.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('radio', { name: /^CL\.2 / }).check();
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toContainText('CL.2');
+  await expect(row).not.toContainText('before SCCG 0.12');
+  await expect(row).not.toContainText('CL.1');
 });

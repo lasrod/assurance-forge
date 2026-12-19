@@ -857,7 +857,7 @@ async function scriptedChallenge(session, log, target, whileBuilding) {
   };
   const file = async (node, doubt, problem, repair) => {
     const read = await packet(node);
-    const filed = await session.until('file_finding', { packet: read.ref, pass: read.pass, guidelines: ['SU.1'], doubt, problem, repair });
+    const filed = await session.until('file_finding', { packet: read.ref, pass: read.pass, guideline: 'SU.1', doubt, problem, repair });
     if (filed.code) throw new Error(`file_finding refused: ${filed.code} ${JSON.stringify(filed.arguments)}`);
     return filed.finding;
   };

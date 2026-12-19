@@ -89,7 +89,7 @@ fn file(core: &mut Core, session: &'static str, problem: &str) -> String {
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass),
-            guidelines: guidelines[..1].to_vec(),
+            guideline: guidelines[0].clone(),
             problem: problem.to_owned(),
             repair: None,
             reviewer: None,
