@@ -310,6 +310,26 @@ test('the score refuses while any unit is not completed, never scoring a failed 
   assert.throws(() => scoreEval({ ...evalOf(), failures: ['a session ran on claude-other'] }), /claude-other/);
 });
 
+// A slip run again until it closes is never hidden (#1428): the attempt
+// set aside counts as a pass not closed in M5, and what it took in M7.
+test('an incomplete attempt run again counts against M5 and in M7', () => {
+  const clean = scoreEval(evalOf({ planted: 4 }));
+  const slipped = evalOf({ planted: 4 });
+  const one = slipped.records.find(({ unit }) => unit.side === 'candidate');
+  one.record.passes[0].earlier = [{ outcome: 'incomplete', seconds: 10, turns: 5, costUsd: 0.05 }];
+  // A harness error run again is not the reviewer's: neither counts it.
+  slipped.records.find(({ unit }) => unit.side === 'baseline').record.passes[0].earlier = [{ outcome: 'error', seconds: null, turns: null, costUsd: null }];
+  const score = scoreEval(slipped);
+  assert.equal(score.measures.M5.candidate.passes, clean.measures.M5.candidate.passes + 1);
+  assert.equal(score.measures.M5.candidate.closed, clean.measures.M5.candidate.closed);
+  assert.ok(score.measures.M5.candidate.closedShare < 1);
+  assert.equal(score.measures.M5.baseline.closedShare, 1);
+  const passes = clean.measures.M5.candidate.passes;
+  assert.ok(Math.abs(score.measures.M7.costUsd.candidate - (0.05 * passes + 0.05) / passes) < 1e-12);
+  assert.ok(Math.abs(score.measures.M7.costUsd.baseline - 0.05) < 1e-12);
+  assert.equal(score.measures.M7.seconds.candidate, (10 * passes + 10) / passes);
+});
+
 test('the score refuses a key it cannot read whole, never reading one with a default', () => {
   const broken = evalOf();
   delete broken.keys[0].key.defects[0].countOn;

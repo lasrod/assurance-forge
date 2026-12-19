@@ -27,6 +27,8 @@ import {
   planFailures,
   planNodes,
   resumeAction,
+  earlierAttempts,
+  slips,
   RETRIED_OUTCOMES,
   schedule,
   sessionTools,
@@ -255,6 +257,19 @@ test('an incomplete pass is run again when the run goes on, never kept as nothin
   // Run again and still incomplete: the outcome is incomplete, never
   // completed, so the run and the report fail with it.
   assert.equal(passOutcome({ exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: true, covered: false }), 'incomplete');
+});
+
+test('the attempts set aside are kept on the pass that replaces them, oldest first', () => {
+  assert.deepEqual(earlierAttempts(null), []);
+  const first = { outcome: 'incomplete', seconds: 9, turns: 4, costUsd: 0.04, findings: [] };
+  assert.deepEqual(earlierAttempts(first), [{ outcome: 'incomplete', seconds: 9, turns: 4, costUsd: 0.04 }]);
+  const second = { outcome: 'error', seconds: null, turns: null, costUsd: null, earlier: earlierAttempts(first) };
+  assert.deepEqual(
+    earlierAttempts(second).map((attempt) => attempt.outcome),
+    ['incomplete', 'error'],
+  );
+  assert.deepEqual(slips({ earlier: earlierAttempts(second) }), [{ outcome: 'incomplete', seconds: 9, turns: 4, costUsd: 0.04 }]);
+  assert.deepEqual(slips({}), []);
 });
 
 // Another candidate on a finished <out> (#1415, fifth review): every stage
@@ -659,6 +674,13 @@ test("a record lacking a field a pass's entry has is damaged", () => {
   assert.ok(!validRecord({ ...record, passes: [{ ...pass, pass: undefined }] }));
   assert.ok(!validRecord({ ...record, passes: [{ ...pass, findings: null }] }));
   assert.ok(!validRecord(null));
+  // The attempts set aside: absent (a record from before #1428) or a list,
+  // each with its outcome, time, turns and cost.
+  assert.ok(validRecord({ ...record, passes: [{ ...pass, earlier: [] }] }));
+  assert.ok(validRecord({ ...record, passes: [{ ...pass, earlier: [{ outcome: 'incomplete', seconds: 9, turns: 4, costUsd: null }] }] }));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, earlier: null }] }));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, earlier: [{ outcome: 'incomplete', seconds: 9, turns: 4 }] }] }));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, earlier: [{ seconds: 9, turns: 4, costUsd: 0 }] }] }));
 });
 
 test('a tree answer without rows, or a row without its node or level, is refused', async () => {
