@@ -5,4 +5,6 @@
   having found nothing only when every guideline in it found nothing or
   does not apply. A guideline it could not judge on the data it was given
   leaves the pass unmarked, and the agent says which guideline and what
-  data was missing (#1397).
+  data was missing. Until such an assessment is recorded, that node stays
+  "being checked" and its review request does not finish: mark the pass
+  as having found nothing from its row to finish it (#1397).

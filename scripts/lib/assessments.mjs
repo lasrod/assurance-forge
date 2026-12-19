@@ -13,11 +13,11 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // its code: "CL.5: cannot_judge", "- **CL.5**: `cannot_judge`",
 // "| CL.5 | cannot judge |", "CL.5 - cannot-judge". The code anywhere else on
 // the line is not read, so "CL.1: no_finding (none cannot_judge)" states
-// nothing. None for an answer that is not text.
+// nothing, and nor is the next line: the separators never cross a line. None for an answer that is not text.
 export function cannotJudgeStated(text, guidelines) {
   if (typeof text !== 'string') return [];
   return guidelines.filter((id) =>
-    new RegExp(`(^|[^A-Za-z0-9.])${escaped(id)}(?![0-9A-Za-z])[\\s*_\`|:=\\-–—]*cannot[-_ ]judge`, 'im').test(text),
+    new RegExp(`(^|[^A-Za-z0-9.])${escaped(id)}(?![0-9A-Za-z])[ \\t*_\`|:=\\-–—]*cannot[-_ ]judge`, 'im').test(text),
   );
 }
 

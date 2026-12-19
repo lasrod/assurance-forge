@@ -423,7 +423,17 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      - `cannot_judge` is not recorded: the reviewer leaves the pass
        unmarked and says in its answer which guideline, and the package
        that stopped it with its state (L6c, `assess`). A pass so left reads
-       "not reviewed" in the interface until then;
+       "not reviewed" in the interface until then, and its node stays
+       "being checked" (RP2 of the review-progress plan): a review request
+       holding it does not finish (RP10) until the person marks the pass
+       from its row, or L6c records the assessment. No sample case gives
+       a packet a `partial` package or a required one `not_implemented`
+       today; a crafted case (a claim with 31 contexts, `DIRECT_CONTEXT`
+       partial) made a real Sonnet pass reviewer leave its wording pass
+       open with "CL.5: cannot_judge";
+     - the review eval records such a pass `cannot-judge`, and the
+       nightly's agent check accepts it, both from the agent's answer
+       (`scripts/lib/assessments.mjs`), until L6c records it;
    - L6b (M): one guideline per filing, and how older findings are shown;
    - L6c (L): per-guideline assessments, report v14, recovery v17, the
      interface, and the nightly's agent check;

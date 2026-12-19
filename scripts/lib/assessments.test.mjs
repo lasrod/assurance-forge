@@ -25,6 +25,9 @@ test('a guideline is stated cannot_judge only by its id followed by the code', (
     assert.deepEqual(cannotJudgeStated(line, ['CL.1', 'CL.5']), [], line);
   }
   assert.deepEqual(cannotJudgeStated('CL.10: cannot_judge', ['CL.1']), []);
+  // Grouped by code, an id at a line's end is not read with the next line.
+  assert.deepEqual(cannotJudgeStated('- no_finding: CL.1, CL.4, CL.5\n- cannot_judge: none', ['CL.1', 'CL.4', 'CL.5']), []);
+  assert.deepEqual(cannotJudgeStated('Judged: CL.1, CL.5\r\n\r\nCannot judge: nothing', ['CL.1', 'CL.5']), []);
   assert.deepEqual(cannotJudgeStated(undefined, ['CL.1']), []);
 });
 
