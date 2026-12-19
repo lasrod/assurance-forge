@@ -7,7 +7,8 @@
 // differs from it, so a later edit shows in review.
 //
 // Pure, but for the reads of the repository's files at the end: the
-// scorer (L9's third PR) reads the keys through here.
+// scorer (score.mjs, through the runner's report stage) reads the keys
+// and the cases' trees through here.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -82,6 +83,40 @@ export function caseNodes(xmi) {
     }
   }
   return nodes;
+}
+
+// Each node's parents in a seeded case, by SACM id, as the GSN diagram
+// places it: a premise of an inference under its strategy (the
+// inference's reasoning) and the strategy under the conclusion, or the
+// premise under the conclusion where no strategy is named; a Solution
+// under the claim it supports; a Context, an Assumption or a Justification
+// under the node it is the context of. The scorer climbs these (aboveOf)
+// to count a finding filed above a defect's nodes. Like caseNodes, it reads
+// the cases as they are written, and refuses a relation it does not: one
+// with no source or target, or an end that is not a node of the case.
+export function caseParents(xmi) {
+  const kinds = caseNodes(xmi);
+  const parents = new Map([...kinds.keys()].map((id) => [id, new Set()]));
+  const node = (id, tag) => {
+    if (!parents.has(id)) throw new Error(`${attribute(tag, 'xmi:id')} names ${id}, which is not a node of the case`);
+    return id;
+  };
+  for (const [tag] of xmi.matchAll(/<argumentElement\b[^>]*>/g)) {
+    const type = attribute(tag, 'xmi:type') ?? '';
+    if (!/^sacm:Asserted(Inference|Evidence|Context)$/.test(type)) {
+      if (/^sacm:Asserted/.test(type)) throw new Error(`${attribute(tag, 'xmi:id')} is a ${type}, which the seeded cases do not use`);
+      continue;
+    }
+    const sources = (attribute(tag, 'source') ?? '').split(/\s+/).filter(Boolean);
+    const targets = (attribute(tag, 'target') ?? '').split(/\s+/).filter(Boolean);
+    if (sources.length === 0 || targets.length !== 1) throw new Error(`${attribute(tag, 'xmi:id')} has no source or not one target`);
+    const target = node(targets[0], tag);
+    const reasoning = attribute(tag, 'reasoning');
+    const above = reasoning ? node(reasoning, tag) : target;
+    if (reasoning) parents.get(reasoning).add(target);
+    for (const source of sources) parents.get(node(source, tag)).add(above);
+  }
+  return { kinds, parents };
 }
 
 const unescape = (text) =>

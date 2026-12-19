@@ -351,7 +351,16 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       and compares two releases' plans by what their catalogues add and
       remove under the profile each packet names, so 0.12.1 needs no
       change.
-   3. **The scorer and its statistics.**
+   3. **The scorer and its statistics.** Built
+      ([the review eval](../testing/review-eval.md#the-score-and-the-verdict)):
+      the report stage matches each finding to the keys as the challenge
+      trial does (on a node of `countOn` or above one, with a word of
+      `match`), respecting `sinceBy` and scoring D5's changed readings
+      apart; M1 to M7; a seeded paired bootstrap over defects, then runs,
+      with a 90 % interval and the decided margins; the verdict per measure
+      and overall; the A/A check; and `score.json`. It refuses while any
+      unit is not completed. Findings about no planted defect are left
+      unjudged for the fourth PR.
    4. **Judging and the spot-check pack.**
    5. **The docs, the self-comparison, then the baseline run.**
 
