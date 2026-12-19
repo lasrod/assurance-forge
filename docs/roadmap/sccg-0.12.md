@@ -340,6 +340,24 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
        them gives a packet without them. No conformance gap moved: the
        stopgaps had added nothing to 0.12.0's profiles.
    - **L8, attestation (S)**: G7.
+     - Built 19 December 2026: `cargo xtask sccg-verify`
+       (`xtask::sccg_verify`) finds the tag at the gitlink from the SCCG
+       repository's tags rather than the submodule's, which a shallow
+       checkout lacks; downloads the release's `sccg.full.json`,
+       `SHA256SUMS` and `manifest.json`; verifies the attestations of the
+       submodule's `dist/sccg.full.json` and of the two lists that give its
+       hash; and checks the SHA-256 against both lists and the downloaded
+       file, and the manifest's tag and commit against the tag and the
+       gitlink.
+     - The recorded download is `testdata/sccg/release/` (the two lists),
+       written by `--record` once all of that passes; without it the
+       command fails while they are not the release's. Offline,
+       `af-sccg/tests/release.rs` compares the catalogue built in, and
+       `xtask/tests/sccg_verify.rs` the gitlink and the submodule's file,
+       with them, in every `cargo test`.
+     - CI's **SCCG release** job runs the command when the submodule, the
+       recorded release, the command or `ci.yml` changes, and on main, with
+       the job's own token: no secret is added.
 
    L2 and L3 both touch `meanings.rs` and the mapping record, in different
    rows.

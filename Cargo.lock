@@ -227,6 +227,7 @@ dependencies = [
  "sacm",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
 ]
 
 [[package]]
@@ -5175,6 +5176,7 @@ dependencies = [
  "af-rebuild",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "syn 3.0.10",
  "toml 1.2.3+spec-1.1.0",
 ]

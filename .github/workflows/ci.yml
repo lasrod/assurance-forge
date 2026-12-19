@@ -38,6 +38,7 @@ jobs:
       website: ${{ steps.filter.outputs.website }}
       assurance: ${{ steps.filter.outputs.assurance }}
       scripts: ${{ steps.filter.outputs.scripts }}
+      sccg: ${{ steps.filter.outputs.sccg }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +55,7 @@ jobs:
             echo "packages=true" >> "$GITHUB_OUTPUT"
             echo "assurance=true" >> "$GITHUB_OUTPUT"
             echo "scripts=true" >> "$GITHUB_OUTPUT"
+            echo "sccg=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -66,6 +68,7 @@ jobs:
           packages=false
           assurance=false
           scripts=false
+          sccg=false
           # distribution/ and what the bundle and the plugin carry beside af-mcp;
           # ui/src/core/, which af-rebuild's RB2 test reads (#1328).
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|ui/src/core/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
@@ -97,7 +100,12 @@ jobs:
           # The nightly's and the review eval's scripts, whose pure parts
           # have tests of their own (docs/testing/review-eval.md).
           if echo "$changed" | grep -qE '^(scripts/|testdata/review-eval(-answers)?/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then scripts=true; fi
+          # The SCCG release the submodule points at (G7 of
+          # docs/roadmap/sccg-0.12.md): the submodule, what records its
+          # release, and the command that verifies it.
+          if echo "$changed" | grep -qE '^(external/safety-case-core-guidelines$|testdata/sccg/release/|crates/xtask/(src/(main|sccg_verify)\.rs|Cargo\.toml)$|\.github/workflows/ci\.yml$)'; then sccg=true; fi
           echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
+          echo "sccg=$sccg" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
@@ -131,6 +139,31 @@ jobs:
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
       # The pure crates must build for the browser. Add each new pure crate here.
       - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
+
+  # The SCCG catalogue built in is the attested release file for the tag
+  # the submodule points at (G7 of docs/roadmap/sccg-0.12.md, SG1):
+  # `cargo xtask sccg-verify` finds the tag at the gitlink, downloads the
+  # release's sccg.full.json, SHA256SUMS and manifest.json, verifies their
+  # attestations with the release workflow as signer and the tag as source
+  # ref, compares the hashes with the submodule's dist/sccg.full.json, and
+  # checks testdata/sccg/release/ records that release, which the Rust
+  # job's tests compare offline. The network is used here only; the job's
+  # own token reads the public release, and no secret is added.
+  sccg-release:
+    name: SCCG release (attestation, hashes)
+    needs: changes
+    if: needs.changes.outputs.sccg == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo xtask sccg-verify
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The capability file the website reads (issue #561): every available row
   # cites a test that exists, a planned row none, ids are unique, and
