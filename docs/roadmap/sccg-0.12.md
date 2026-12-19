@@ -315,6 +315,30 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
          the index it took 170-380 ms. The bench times no packet.
      - L2b: the field types and the schema check (L1 already sends
        `cites`, and `module` on `EVIDENCE_PATH`).
+       - Built 19 December 2026: `af-review`'s tests check every package
+         of every packet against `dist/data_package_payloads.schema.json`
+         at `definitions/<id>` (D6): every node of the 58 samples that
+         read, in English and Japanese (1,990 packets), every node of every
+         conformance case (1,680), and a history with findings and
+         proposals. The checker is `boon` 0.6.1, a dev-dependency only
+         (MIT or Apache-2.0; seven crates in all, no HTTP client; it
+         passes `cargo deny check` and builds on Rust 1.85). `jsonschema`
+         was not taken: its default features bring reqwest, which
+         `deny.toml` bans in Forge's crates; `boon` has none to turn off.
+       - Two kinds of packet failed, and are fixed: `element_type` was
+         `null` for a module or contract reference, a choice and a node
+         whose kind the file does not say (R7), in every list (CHILDREN,
+         PARENT, EVIDENCE_PATH, DIRECT_CONTEXT, INHERITED_CONTEXT,
+         `strategy_context`); it is now `GSN Module Reference`, `GSN
+         Contract Reference` (as SCCG's own cases type them), `GSN Choice`
+         and `""`. An away element whose element the case does not hold is
+         typed by the kind it is drawn as. A term with no definition sent
+         `null`; it sends `""`. No other field failed.
+       - Conformance: 135 of 140 items pass, with 5 gaps, as before; no
+         gap was L2b's.
+       - Read where SCCG is silent: `""` for a node of unknown kind, as
+         `selectable_elements` names none, and `GSN Choice`, which
+         `selectable_elements` does not name either.
    - **L3, pre-checks (S–M)**: G3's EV.10 alone, `check-evidence-restated`
      (L1 runs the other five by 0.12.0's readings).
      - Built 18 December 2026: `af_sccg::prechecks` runs it (V36), and

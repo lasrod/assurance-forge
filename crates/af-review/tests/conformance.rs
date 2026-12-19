@@ -15,8 +15,8 @@
 //! `testdata/sccg/conformance-gaps.toml`, each entry by its case and item
 //! with the lane that closes it. The test fails on an item that fails and
 //! is not listed, and on one listed that passes or is not there: a lane
-//! that closes a gap takes its entry off. The payload schema check of every
-//! package (D6) is lane L2b's.
+//! that closes a gap takes its entry off. Every packet of every node of
+//! every case is checked against SCCG's payload schema too (D6), apart.
 //!
 //! How a case is written (the mapping of `docs/standards/sacm-gsn-mapping.md`,
 //! as the editor writes it):
@@ -63,6 +63,8 @@ use af_sccg::{Catalogue, built_in};
 use af_terms::glossary;
 use serde::Deserialize;
 use serde_json::Value;
+
+mod payload_schema;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -957,4 +959,51 @@ fn g6_forge_answers_every_sccg_conformance_case_but_the_gaps_listed() {
         gaps.len(),
         problems.join("\n")
     );
+}
+
+/// Every packet Forge builds of every node of every conformance case, not
+/// only those a case expects one of, matches SCCG's published payload
+/// schema (D6; #1397, L2b): each field of each package the type and shape
+/// contract 4.0.0 gives it.
+#[test]
+fn d6_every_packet_of_every_conformance_case_matches_sccgs_payload_schema() {
+    let payloads = payload_schema::Payloads::published(catalogue());
+    let review = Review::new();
+    let current = BTreeSet::new();
+    let (mut checked, mut problems) = (0, Vec::new());
+    for (case, file) in fixtures() {
+        let (file, _) = gsn_only(file);
+        let Ok(held) = read(&file) else {
+            continue;
+        };
+        let terms = glossary(&held.document, "en");
+        for node in &held.view.nodes {
+            let built = packet(
+                Case {
+                    document: &held.document,
+                    view: &held.view,
+                    catalogue: catalogue(),
+                },
+                Sources {
+                    glossary: &terms,
+                    review: &review,
+                    current: &current,
+                },
+                &node.id,
+                None,
+            );
+            let Ok(built) = built else {
+                continue;
+            };
+            checked += 1;
+            problems.extend(
+                payloads
+                    .problems(&built)
+                    .into_iter()
+                    .map(|wrong| format!("{case}: {wrong}")),
+            );
+        }
+    }
+    assert!(checked > 500, "setup: {checked} packets");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

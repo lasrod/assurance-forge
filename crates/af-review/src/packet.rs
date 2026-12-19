@@ -372,6 +372,44 @@ fn element_type(case: Case<'_>, role: Role) -> Option<String> {
         .map(|element| element.element.clone())
 }
 
+/// The type of `node` as a package's list names it, always a string
+/// (contract 4.0.0's `element`): the `selectable_elements` name of its role;
+/// for a node with none, of the kind it is drawn as (a goal a challenge line
+/// leaves a counter claim), which for an away element whose element the
+/// case does not hold is that element's (MX3); a module or contract
+/// reference, and a choice, by its GSN name, as SCCG's own conformance cases
+/// name a reference; `""` for a node whose kind the file does not say (R7),
+/// as `selectable_elements` names none for it.
+fn gsn_type(case: Case<'_>, node: &Node) -> String {
+    if let Some(found) = role(case.view, node).and_then(|found| element_type(case, found)) {
+        return found;
+    }
+    let drawn = match node.kind {
+        // A goal a challenge line leaves is a counter claim, as `role`
+        // reads one.
+        NodeKind::Goal
+            if case
+                .view
+                .edges
+                .iter()
+                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id) =>
+        {
+            Role::Challenge
+        }
+        NodeKind::Goal => Role::Claim,
+        NodeKind::Strategy => Role::Strategy,
+        NodeKind::Solution => Role::Evidence,
+        NodeKind::Context => Role::Context,
+        NodeKind::Assumption => Role::Assumption,
+        NodeKind::Justification => Role::Justification,
+        NodeKind::ModuleReference => return "GSN Module Reference".to_owned(),
+        NodeKind::ContractReference => return "GSN Contract Reference".to_owned(),
+        NodeKind::Choice => return "GSN Choice".to_owned(),
+        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => return String::new(),
+    };
+    element_type(case, drawn).unwrap_or_default()
+}
+
 /// What a package's builder gives: its fields, or why it has none.
 enum Built {
     Fields(Map<String, Value>),
@@ -619,7 +657,7 @@ impl<'a> Builder<'a> {
             }),
             Some(away) => json!({
                 "element_id": node.id,
-                "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
+                "element_type": self.type_of(self.node(&away.cites).unwrap_or(node)),
                 "text": text(node),
                 "cites": away.cites,
                 "away": {
@@ -657,9 +695,7 @@ impl<'a> Builder<'a> {
     }
 
     fn type_of(&self, node: &Node) -> Value {
-        role(self.case.view, node)
-            .and_then(|found| element_type(self.case, found))
-            .map_or(Value::Null, Value::String)
+        Value::String(gsn_type(self.case, node))
     }
 
     fn selected(&self, definition: Option<&DataPackage>) -> Built {
@@ -1334,7 +1370,13 @@ impl<'a> Builder<'a> {
             .iter()
             .flat_map(|package| &package.terms)
             .filter(|term| used.contains(&term.id))
-            .map(|term| json!({ "term": term.value, "definition": term.definition }))
+            // A term with no definition has "" (contract 4.0.0's `term`).
+            .map(|term| {
+                json!({
+                    "term": term.value,
+                    "definition": term.definition.as_deref().unwrap_or_default(),
+                })
+            })
             .collect();
         fields([("terms", Value::Array(terms))])
     }

@@ -20,6 +20,8 @@ use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::{Value, json};
 
+mod payload_schema;
+
 const SAMPLE: &str = include_str!("../../../testdata/sacm/review-packets.sacm.xmi");
 
 fn parse(text: &str) -> Document {
@@ -1565,9 +1567,11 @@ fn pk2_an_away_element_is_typed_as_what_it_repeats_and_marked_away_with_its_modu
         item(children, "away_goal_interface")["away"],
         json!({ "cites": "BG2", "module": "api_braking", "module_name": "BrakingInterface" })
     );
-    // A node that is no away element is as it was: no type, no mark.
+    // A node that is no away element, whose kind the file does not say
+    // (R7): no mark, and the type `selectable_elements` names for it, none,
+    // as a string (contract 4.0.0; #1397, L2b).
     let neutral = item(children, "declared_otherwise");
-    assert_eq!(neutral["element_type"], Value::Null);
+    assert_eq!(neutral["element_type"], "");
     assert!(neutral.get("away").is_none(), "{neutral}");
     // An away solution among a claim's evidence, an away context and
     // assumption among its context; each typed as what it repeats.
@@ -2239,6 +2243,8 @@ fn l1_an_away_element_and_a_reference_cite_what_they_stand_for() {
     let reference = item(field(&g1, "EVIDENCE_PATH", "path_elements"), "ref_braking");
     assert!(reference["cites"].is_string(), "{reference}");
     assert!(reference.get("away").is_none(), "{reference}");
+    // Typed by its GSN name, as SCCG's own cases type one (#1397, L2b).
+    assert_eq!(reference["element_type"], "GSN Module Reference");
     let children = field(&g1, "CHILDREN", "child_elements");
     assert_eq!(item(children, "ref_braking")["cites"], reference["cites"]);
     // A contract reference cites its contract module.
@@ -2246,6 +2252,60 @@ fn l1_an_away_element_and_a_reference_cite_what_they_stand_for() {
     let g2 = held.built("G2");
     let reference = item(field(&g2, "EVIDENCE_PATH", "path_elements"), "ref_contract");
     assert!(reference["cites"].is_string(), "{reference}");
+    assert_eq!(reference["element_type"], "GSN Contract Reference");
+}
+
+/// A term with no definition is sent with `""`, a string, as contract
+/// 4.0.0's `term` has it, never `null` (#1397, L2b).
+#[test]
+fn l2b_a_term_without_a_definition_has_an_empty_one() {
+    let held = Held::new(
+        parse(include_str!("../../../testdata/sacm/terms.sacm.xmi")),
+        "en",
+    );
+    let built = held.built("G1");
+    let terms = field(&built, "PROJECT_GLOSSARY", "terms")
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        terms.iter().all(|term| term["definition"].is_string()),
+        "{terms:?}"
+    );
+    assert!(
+        terms.iter().any(|term| term["definition"] == ""),
+        "setup: every term of G1 has a definition: {terms:?}"
+    );
+}
+
+/// GSN's choice, between a goal and its alternatives, is typed by its GSN
+/// name in the lists that name it, never `null` (#1397, L2b).
+#[test]
+fn l2b_a_choice_is_typed_by_its_gsn_name() {
+    let held = Held::new(
+        parse(include_str!(
+            "../../../testdata/sacm/pattern-choice.sacm.xmi"
+        )),
+        "en",
+    );
+    let choice = held
+        .view
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Choice)
+        .unwrap_or_else(|| panic!("setup: no choice"));
+    let parent = held
+        .view
+        .edges
+        .iter()
+        .find(|edge| edge.to == choice.id)
+        .map(|edge| edge.from.clone())
+        .unwrap_or_else(|| panic!("setup: the choice hangs from nothing"));
+    let built = held.built(&parent);
+    assert_eq!(
+        item(field(&built, "CHILDREN", "child_elements"), &choice.id)["element_type"],
+        "GSN Choice"
+    );
 }
 
 /// A confidence claim walked from several assurance claim points' `from`
@@ -2626,4 +2686,162 @@ fn l2a_a_later_parents_shorter_way_up_sets_the_distance() {
     // C3 is on G3 (2) and G5 (1).
     assert_eq!(reached(contexts, "C3"), (json!(1), json!(["G2", "G5"])));
     assert_eq!(reached(contexts, "C1"), (json!(2), json!(["G2", "G5"])));
+}
+
+/// Every SACM file the repository holds: the samples, and the example
+/// projects, which a checkout without the `examples` submodule leaves out.
+fn every_sample() -> Vec<(String, Document)> {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut found = Vec::new();
+    let mut stack = vec![root.join("testdata/sacm"), root.join("examples/projects")];
+    while let Some(directory) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            let name = path.to_string_lossy().into_owned();
+            if path.is_dir() {
+                if !name.ends_with(".af") {
+                    stack.push(path);
+                }
+            } else if name.ends_with(".xmi") || name.ends_with(".sacm") {
+                let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
+                // A file the application opens only as it opens any file.
+                if let Ok(output) = xmi::read(&bytes, &ReadOptions::default()) {
+                    found.push((name, output.into_document()));
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
+/// Every packet Forge builds of every node of every sample, in English and
+/// in Japanese, matches SCCG's published payload schema (D6; #1397, L2b):
+/// each field of each package the type and shape contract 4.0.0 gives it.
+#[test]
+fn d6_every_packet_of_every_sample_matches_sccgs_payload_schema() {
+    let payloads = payload_schema::Payloads::published(catalogue());
+    let samples = every_sample();
+    assert!(samples.len() >= 50, "setup: {} samples", samples.len());
+    let mut checked = 0;
+    let mut problems = Vec::new();
+    for (name, document) in samples {
+        for language in ["en", "ja"] {
+            let held = Held::new(document.clone(), language);
+            for node in &held.view.nodes {
+                let built = match held.packet(&Review::new(), &node.id, Some("Check it.")) {
+                    Ok(built) => built,
+                    Err(refusal)
+                        if [af_review::NO_PACKET, af_review::ACP_DESCRIPTION]
+                            .contains(&refusal.code) =>
+                    {
+                        continue;
+                    }
+                    Err(refusal) => panic!("{name} {}: {refusal:?}", node.id),
+                };
+                checked += 1;
+                problems.extend(
+                    payloads
+                        .problems(&built)
+                        .into_iter()
+                        .map(|wrong| format!("{name} ({language}) {wrong}")),
+                );
+            }
+        }
+    }
+    assert!(checked > 1000, "setup: {checked} packets");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The package only a review fills matches the schema too (D6): a prior
+/// finding, open and resolved, one said no longer to apply,
+/// and proposals with and without a summary, on every node of the sample.
+#[test]
+fn d6_the_history_matches_sccgs_payload_schema() {
+    let payloads = payload_schema::Payloads::published(catalogue());
+    let held = Held::sample();
+    let mut review = Review::new();
+    for (node, problem) in [("G2", "Mitigated how far?"), ("G1", "Too broad.")] {
+        review
+            .file(
+                held.case(),
+                node,
+                Content {
+                    guidelines: vec!["CL.1".to_owned()],
+                    problem: problem.to_owned(),
+                    repair: None,
+                    doubt: None,
+                },
+                Some("Ada"),
+                1.0,
+            )
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    review
+        .no_longer_applies_by("F1", "G2", Some("wording"), "Reworded.", None, None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .resolve("F2", Some("Ada"), None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut draft = Session::unbounded(held.document.clone(), 0);
+    let now = view(draft.document(), "en");
+    if let Err(error) = draft.set_text(&now, "G2", TextField::Statement, "Reworded.", "en") {
+        panic!("{error}");
+    }
+    for why in [Some("The hazard log names it."), None] {
+        review
+            .propose(
+                &held.document,
+                &draft,
+                None,
+                Some("Ada"),
+                None,
+                None,
+                why,
+                1.0,
+            )
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    let mut problems = Vec::new();
+    let mut histories = 0;
+    for node in &held.view.nodes {
+        let Ok(built) = held.packet(&review, &node.id, None) else {
+            continue;
+        };
+        if built
+            .data_packages
+            .iter()
+            .any(|each| each.id == "CHANGE_HISTORY" && each.state == Availability::Available)
+        {
+            histories += 1;
+        }
+        problems.extend(payloads.problems(&built));
+    }
+    assert!(histories > 0, "setup: no history");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A citation of an element in another file, which the case does not hold,
+/// is drawn neutral (AF-VIEW, `CitesAnotherFile`): its kind is not known,
+/// so its type is `""`, a string, never `null`, and never a guess such as a
+/// plain goal for what may be a counter claim (#1397, L2b).
+#[test]
+fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" isCitation="true" assertionDeclaration="asCited"><name content="A1"/><citedElement href="elsewhere.sacm.xmi#X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="A1" target="G1"><name content="I1"/></argumentElement>"#,
+    );
+    let a1 = held
+        .view
+        .nodes
+        .iter()
+        .find(|node| node.id == "A1")
+        .unwrap_or_else(|| panic!("setup: no A1"));
+    assert_eq!(a1.kind, af_gsn::view::NodeKind::Neutral, "setup");
+    let g1 = held.built("G1");
+    let children = field(&g1, "CHILDREN", "child_elements");
+    assert_eq!(item(children, "A1")["element_type"], "");
 }

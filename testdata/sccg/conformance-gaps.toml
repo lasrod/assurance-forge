@@ -14,8 +14,9 @@
 # with its `issue`; `sccg` where SCCG's case looks wrong (to be raised
 # with SCCG); `out-of-scope` for what Forge does not do (CAE).
 #
-# The payload schema check of every package (D6) is not run yet: lane L2b
-# adds it.
+# The payload schema check of every package (D6) is a test of its own in
+# the same file, over every packet of every node of every case: it lists
+# no gap.
 
 # L7: the Confidence Argument, an ACP's description (D4).
 
