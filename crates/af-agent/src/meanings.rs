@@ -271,10 +271,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "Findings are not filed or changed while a proposal is open.",
     ),
     (
-        "AF-REVIEW-019",
-        "Not implemented: the node or an ancestor has several parents, so its inherited context is not built. It tells the review nothing about the case.",
-    ),
-    (
         "AF-REVIEW-020",
         "Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case.",
     ),

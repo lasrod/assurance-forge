@@ -516,13 +516,9 @@ fn v21_v25_every_parent_and_strategy_is_listed_in_argument_order() {
             ("S3".to_owned(), "SupportedBy".to_owned())
         ]
     );
-    // Its ancestors are not one chain: INHERITED_CONTEXT still is not
-    // implemented until it walks every path (#1397, L2).
-    assert_eq!(
-        state(&g4, "INHERITED_CONTEXT"),
-        Availability::NotImplemented
-    );
-    assert_eq!(reason(&g4, "INHERITED_CONTEXT").0, "AF-REVIEW-019");
+    // Its ancestors are not one chain: INHERITED_CONTEXT walks both ways
+    // up (#1397, L2a).
+    assert_eq!(state(&g4, "INHERITED_CONTEXT"), Availability::Available);
     // G3 is developed through both Strategies: both listed, each with its
     // context, sent even when empty.
     let g3 = held.built("G3");
@@ -542,16 +538,16 @@ fn v21_v25_every_parent_and_strategy_is_listed_in_argument_order() {
             ("G3".to_owned(), "InContextOf".to_owned())
         ]
     );
-    // No package of any node gives AF-REVIEW-019 but INHERITED_CONTEXT.
+    // No package of any node gives AF-REVIEW-019, which is retired.
     for node in NODES {
         for each in &held.built(node).data_packages {
-            if each
-                .reason
-                .as_ref()
-                .is_some_and(|reason| reason.code == "AF-REVIEW-019")
-            {
-                assert_eq!(each.id, "INHERITED_CONTEXT", "{node}");
-            }
+            assert!(
+                each.reason
+                    .as_ref()
+                    .is_none_or(|reason| reason.code != "AF-REVIEW-019"),
+                "{node}: {}",
+                each.id
+            );
         }
     }
     // G6, below only S3, has one parent, and its ancestors are one chain
@@ -2073,14 +2069,6 @@ fn l1_an_inherited_item_says_how_far_up_it_is_and_through_which_parent() {
     for each in ["C1", "C2"] {
         assert_eq!(item(items, each)["through"], json!(["G2"]), "{each}");
     }
-    // Several parents: not built until L2, with its code, never empty.
-    let several = Held::sample();
-    let g4 = several.built("G4");
-    assert_eq!(
-        state(&g4, "INHERITED_CONTEXT"),
-        Availability::NotImplemented
-    );
-    assert_eq!(reason(&g4, "INHERITED_CONTEXT").0, "AF-REVIEW-019");
 }
 
 const ACPS: &str = include_str!("../../../testdata/sacm/acps.sacm.xmi");
@@ -2374,4 +2362,268 @@ fn l1_a_list_over_its_max_items_is_cut_and_the_package_partial() {
         .map(|candidate| candidate.element)
         .collect();
     assert_eq!(fired, ["G0"]);
+}
+
+/// A case of `elements`, written as one argument package.
+fn small(elements: &str) -> Held {
+    Held::new(
+        parse(&format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+{elements}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+        )),
+        "en",
+    )
+}
+
+/// An inherited item's `distance` and `through`, by its id.
+fn reached(items: &Value, id: &str) -> (Value, Value) {
+    let found = item(items, id);
+    (found["distance"].clone(), found["through"].clone())
+}
+
+/// One report under a dry-road claim and a wet-road claim: each claim's
+/// scope reaches it through that claim alone, and the top claim's through
+/// both, in `PARENT`'s order (SCCG 0.12.1's `shared-evidence-two-scopes`;
+/// #1397, L2a). Never AF-REVIEW-019.
+#[test]
+fn l2a_evidence_of_two_claims_inherits_each_scope_through_its_own_parent() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C3"><name content="C3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A2" assertionDeclaration="assumed"><name content="A2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" reasoning="S1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G2"><name content="X2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X4" source="A2" target="G2"><name content="X4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C3" target="G3"><name content="X3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn1" target="G2"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn1" target="G3"><name content="E3"/></argumentElement>"#,
+    );
+    let sn1 = held.built("Sn1");
+    // G3 comes first in the case, so first in PARENT and in each `through`.
+    assert_eq!(
+        parents(&sn1),
+        [
+            ("G3".to_owned(), "SupportedBy".to_owned()),
+            ("G2".to_owned(), "SupportedBy".to_owned())
+        ]
+    );
+    let inherited = package(&sn1, "INHERITED_CONTEXT");
+    assert_eq!(inherited.state, Availability::Available);
+    assert!(inherited.reason.is_none());
+    let contexts = field(&sn1, "INHERITED_CONTEXT", "ancestor_context");
+    // Nearest first, then in argument order: C3 before C2.
+    assert_eq!(ids(contexts), ["C3", "C2", "C1"]);
+    assert_eq!(reached(contexts, "C3"), (json!(1), json!(["G3"])));
+    assert_eq!(reached(contexts, "C2"), (json!(1), json!(["G2"])));
+    assert_eq!(reached(contexts, "C1"), (json!(3), json!(["G3", "G2"])));
+    let assumptions = field(&sn1, "INHERITED_CONTEXT", "ancestor_assumptions");
+    assert_eq!(ids(assumptions), ["A2"]);
+    assert_eq!(reached(assumptions, "A2"), (json!(1), json!(["G2"])));
+}
+
+/// A claim under two strategies of one claim inherits along both: each
+/// ancestor once, at its fewest links, through both strategies (the
+/// sample's G4, which was AF-REVIEW-019 until L2a).
+#[test]
+fn l2a_a_claim_under_two_strategies_inherits_along_both() {
+    let held = Held::sample();
+    let g4 = held.built("G4");
+    assert_eq!(state(&g4, "INHERITED_CONTEXT"), Availability::Available);
+    let contexts = field(&g4, "INHERITED_CONTEXT", "ancestor_context");
+    // G4, S2 and S3 (1), G3 (2), S1 (3), G1 (4).
+    assert_eq!(ids(contexts), ["C2", "C1"]);
+    assert_eq!(reached(contexts, "C2"), (json!(2), json!(["S2", "S3"])));
+    assert_eq!(reached(contexts, "C1"), (json!(4), json!(["S2", "S3"])));
+    let assumptions = field(&g4, "INHERITED_CONTEXT", "ancestor_assumptions");
+    assert_eq!(ids(assumptions), ["A1"]);
+    assert_eq!(reached(assumptions, "A1"), (json!(4), json!(["S2", "S3"])));
+}
+
+/// A context on two ancestors is listed once, at the nearer, and through
+/// every parent whose way up reaches either of them.
+#[test]
+fn l2a_a_context_on_two_ancestors_is_listed_once_at_the_nearer() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C1" target="G2"><name content="X2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn1" target="G2"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn1" target="G3"><name content="E3"/></argumentElement>"#,
+    );
+    let sn1 = held.built("Sn1");
+    let contexts = field(&sn1, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(contexts), ["C1"]);
+    assert_eq!(reached(contexts, "C1"), (json!(1), json!(["G2", "G3"])));
+}
+
+/// A cycle through one of several parents ends the walk: each ancestor
+/// once, and the node never its own ancestor, nor its own inherited
+/// context.
+#[test]
+fn l2a_a_cycle_through_several_parents_ends_the_walk() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C3"><name content="C3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G1" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G2" target="G3"><name content="I3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" source="G3" target="G1"><name content="I4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G2"><name content="X2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C3" target="G3"><name content="X3"/></argumentElement>"#,
+    );
+    // G2 hangs from G1 and G3, G3 from G1, G1 from G2 itself.
+    let g2 = held.built("G2");
+    assert_eq!(
+        parents(&g2),
+        [
+            ("G1".to_owned(), "SupportedBy".to_owned()),
+            ("G3".to_owned(), "SupportedBy".to_owned())
+        ]
+    );
+    let contexts = field(&g2, "INHERITED_CONTEXT", "ancestor_context");
+    // G1 hangs from G2 again, but G2 is not its own ancestor: its context
+    // C2 is DIRECT_CONTEXT, not inherited.
+    assert_eq!(ids(contexts), ["C1", "C3"]);
+    assert_eq!(reached(contexts, "C1"), (json!(1), json!(["G1", "G3"])));
+    // G3 is reached from G3 alone: G1 hangs only from G2.
+    assert_eq!(reached(contexts, "C3"), (json!(1), json!(["G3"])));
+    // Nor is a context its own inherited context: C3 hangs from G3, whose
+    // way up reaches G1 (2) and G2 (3).
+    let c3 = held.built("C3");
+    let inherited = field(&c3, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(inherited), ["C1", "C2"]);
+    assert_eq!(reached(inherited, "C1"), (json!(2), json!(["G3"])));
+    assert_eq!(reached(inherited, "C2"), (json!(3), json!(["G3"])));
+}
+
+/// A confidence claim above the node, with claim points on two lines,
+/// stands on both lines' `from` ends: the walk goes on up each (was
+/// AF-REVIEW-019).
+#[test]
+fn l2a_a_confidence_claim_above_with_two_claim_points_is_walked_through_both() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5"><name content="G5"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C5"><name content="C5"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5"><name content="Sn5"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP"><name content="ACP"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="G9"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G9" target="ACP"><name content="I9"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C5" target="G5"><name content="X5"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2" metaClaim="ACP"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="G5" metaClaim="ACP"><name content="E5"/></argumentElement>"#,
+    );
+    let g9 = held.built("G9");
+    parent_is(&g9, "ACP", "SupportedBy");
+    assert_eq!(state(&g9, "INHERITED_CONTEXT"), Availability::Available);
+    let contexts = field(&g9, "INHERITED_CONTEXT", "ancestor_context");
+    // ACP (1), G2 and G5 (2), G1 (3).
+    assert_eq!(ids(contexts), ["C5", "C1"]);
+    assert_eq!(reached(contexts, "C5"), (json!(2), json!(["ACP"])));
+    assert_eq!(reached(contexts, "C1"), (json!(3), json!(["ACP"])));
+}
+
+/// Over `max_items`, the walk's list is cut keeping the nearest, and the
+/// package is `partial` with how many it left out (SCCG 0.12.0).
+#[test]
+fn l2a_inherited_context_over_its_max_items_keeps_the_nearest() {
+    let most = catalogue()
+        .data_package("INHERITED_CONTEXT")
+        .and_then(|package| package.max_items.get("ancestor_context").copied())
+        .unwrap_or_else(|| panic!("INHERITED_CONTEXT publishes no max_items"));
+    let mut elements = String::from(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G0"><name content="G0"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C0"><name content="C0"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn"><name content="Sn"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X0" source="C0" target="G0"><name content="X0"/></argumentElement>
+"#,
+    );
+    // Every claim under G0, with a context of its own, supported by Sn.
+    for each in 1..=most + 1 {
+        elements.push_str(&format!(
+            "    <argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"G{each}\"><name content=\"G{each}\"/></argumentElement>\n    \
+             <argumentElement xmi:type=\"sacm:ArtifactReference\" xmi:id=\"C{each}\"><name content=\"C{each}\"/></argumentElement>\n    \
+             <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"I{each}\" source=\"G{each}\" target=\"G0\"><name content=\"I{each}\"/></argumentElement>\n    \
+             <argumentElement xmi:type=\"sacm:AssertedContext\" xmi:id=\"X{each}\" source=\"C{each}\" target=\"G{each}\"><name content=\"X{each}\"/></argumentElement>\n    \
+             <argumentElement xmi:type=\"sacm:AssertedEvidence\" xmi:id=\"E{each}\" source=\"Sn\" target=\"G{each}\"><name content=\"E{each}\"/></argumentElement>\n"
+        ));
+    }
+    let held = small(&elements);
+    let sn = held.built("Sn");
+    let inherited = package(&sn, "INHERITED_CONTEXT");
+    assert_eq!(inherited.state, Availability::Partial);
+    // most + 1 contexts one link up, and C0 two: two left out, C0 one.
+    assert_eq!(
+        inherited.omitted,
+        BTreeMap::from([("ancestor_context".to_owned(), 2)])
+    );
+    let contexts = field(&sn, "INHERITED_CONTEXT", "ancestor_context");
+    let kept = ids(contexts);
+    assert_eq!(kept.len(), usize::try_from(most).unwrap_or(usize::MAX));
+    assert_eq!(kept.first(), Some(&"C1"));
+    assert!(!kept.contains(&"C0"), "{kept:?}");
+    assert!(
+        contexts
+            .as_array()
+            .into_iter()
+            .flatten()
+            .all(|each| each["distance"] == 1),
+        "{contexts}"
+    );
+}
+
+/// The fewest links up hold whichever parent's way up is walked first: a
+/// later parent's shorter way sets an ancestor's distance, and an item's.
+#[test]
+fn l2a_a_later_parents_shorter_way_up_sets_the_distance() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5"><name content="G5"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C3"><name content="C3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G3 G5" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G2" target="G3"><name content="I3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C3" target="G3"><name content="X3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C3" target="G5"><name content="X5"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn1" target="G2"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn1" target="G5"><name content="E5"/></argumentElement>"#,
+    );
+    let sn1 = held.built("Sn1");
+    // Up from G2 first: G3 (2), G1 (3); then from G5: G5 (1), G1 (2).
+    let contexts = field(&sn1, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(contexts), ["C3", "C1"]);
+    // C3 is on G3 (2) and G5 (1).
+    assert_eq!(reached(contexts, "C3"), (json!(1), json!(["G2", "G5"])));
+    assert_eq!(reached(contexts, "C1"), (json!(2), json!(["G2", "G5"])));
 }

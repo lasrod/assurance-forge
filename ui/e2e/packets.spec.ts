@@ -1,9 +1,10 @@
 // Review packets (milestone 4, step 3, G3; PK6, PK7, PK8): a node's packet
 // from Element Properties, each package with its state and what it holds,
-// several parents and strategies listed, the pre-checks, Copy as
-// JSON with the user's intent; a pass marked as having found nothing, taken
-// away by a finding filed in it, stale when the node changes; the closing
-// question and the recovery copy counting marks; and Japanese.
+// several parents and strategies listed, inherited context up every path,
+// the pre-checks, Copy as JSON with the user's intent; a pass marked as
+// having found nothing, taken away by a finding filed in it, stale when the
+// node changes; the closing question and the recovery copy counting marks;
+// and Japanese.
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
@@ -79,8 +80,12 @@ test('several parents and strategies are listed, and every pre-check runs, EV.10
   await expect(pkg(page, 'PARENT')).toContainText('S2');
   await expect(pkg(page, 'PARENT')).toContainText('S3');
   await expect(pkg(page, 'PARENT')).toContainText('relationship_type: SupportedBy');
-  // Its inherited context is not yet walked over every path (#1397, L2).
-  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-reason')).toContainText('G4 has several parents (S2, S3)');
+  // Its inherited context is walked up every path, each item saying how
+  // far up and through which parents (#1397, L2a): C2, on G3, through both.
+  await expect(pkg(page, 'INHERITED_CONTEXT')).toHaveAttribute('data-state', 'available');
+  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-reason')).toHaveCount(0);
+  await expect(pkg(page, 'INHERITED_CONTEXT')).toContainText('distance: 2');
+  await expect(pkg(page, 'INHERITED_CONTEXT')).toContainText('through: S2S3');
   await close(page);
   await packetOf(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(pkg(page, 'STRATEGY')).toHaveAttribute('data-state', 'available');
@@ -257,7 +262,7 @@ test('in Japanese', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('ゴール G4 のレビューパケット');
   await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('各センサーは 80 m 以内の停止車両を検知する。');
   await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'available');
-  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-state')).toHaveText('未実装');
+  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-state')).toHaveText('提供あり');
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
   await close(page);

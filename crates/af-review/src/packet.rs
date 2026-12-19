@@ -8,11 +8,10 @@
 //! catalogue, and holds no time and no sentence of the application's own.
 //!
 //! A package the case has no carrier for is `not_implemented` with a code,
-//! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy
-//! (contract 4.0.0); `INHERITED_CONTEXT` is still not implemented for an
-//! ancestor of several parents (PK5) until it walks every path (#1397, L2).
+//! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy,
+//! and `INHERITED_CONTEXT` walks every path up (contract 4.0.0, PK5).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
@@ -24,11 +23,6 @@ use serde_json::{Map, Value, json};
 
 use crate::{Case, Refusal, Review, Status};
 
-/// Not implemented: `INHERITED_CONTEXT` of a node or an ancestor with
-/// several parents (PK5). `PARENT` and `STRATEGY` no longer give it (SCCG
-/// 0.12.0 lists every parent and strategy); a review file saved before may
-/// still name it for them.
-pub const SEVERAL: &str = "AF-REVIEW-019";
 /// Not implemented: the case has no carrier for the package (PK2).
 pub const NO_CARRIER: &str = "AF-REVIEW-020";
 /// No packet: the node has no profile (V14).
@@ -767,12 +761,24 @@ impl<'a> Builder<'a> {
     /// term context, and a node whose kind is not known, among them),
     /// assumptions, justifications.
     fn context_of(&self, of: &str) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+        self.context_in(
+            self.case.view.edges.iter().filter(|edge| {
+                edge.kind == EdgeKind::InContextOf && edge.from == of && !edge.to_relationship
+            }),
+            |id| self.node(id),
+        )
+    }
+
+    /// The nodes `lines` reach, by kind, as [`Self::context_of`] gives them.
+    fn context_in<'e>(
+        &self,
+        lines: impl Iterator<Item = &'e Edge>,
+        node: impl Fn(&str) -> Option<&'a Node>,
+    ) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
         let (mut contexts, mut assumptions, mut justifications) =
             (Vec::new(), Vec::new(), Vec::new());
-        for edge in self.case.view.edges.iter().filter(|edge| {
-            edge.kind == EdgeKind::InContextOf && edge.from == of && !edge.to_relationship
-        }) {
-            let Some(target) = self.node(&edge.to) else {
+        for edge in lines {
+            let Some(target) = node(&edge.to) else {
                 continue;
             };
             let element = self.element_by(target, edge);
@@ -794,113 +800,158 @@ impl<'a> Builder<'a> {
         ])
     }
 
-    /// The contexts and assumptions of each ancestor, nearest first, up a
-    /// chain of single parents (PK5), each an `inherited_element`: its
-    /// `distance`, the fewest links up to the ancestor it is attached to
-    /// (1 for the parent), and `through`, the parent whose way up reaches
-    /// it. At the top of a confidence argument, where the claim has no
-    /// parent, the walk starts at each assurance claim point's `from` end,
-    /// in `CONFIDENCE_OF`'s order, which stands in for the parent (SCCG
-    /// 0.12.0). Not implemented (`AF-REVIEW-019`) where the node or an
-    /// ancestor has several parents: that walk is lane L2's.
+    /// The contexts and assumptions of every ancestor, reached by following
+    /// parents up along every path (PK5), each an `inherited_element`:
+    /// `distance`, the fewest links up to an ancestor it is attached to (1
+    /// for a parent), and `through`, the node's parents whose ways up reach
+    /// an ancestor it is attached to, in `PARENT`'s order. At the top of a
+    /// confidence argument, where the claim has no parent, each assurance
+    /// claim point's `from` end stands in for a parent, in
+    /// `CONFIDENCE_OF`'s order; so it does for a confidence claim above the
+    /// node (SCCG 0.12.0). Each ancestor is visited once from each parent,
+    /// so a cycle ends the walk, and the node is never its own ancestor.
+    /// Each item is listed once, nearest first, then in argument order.
     fn inherited_context(&self) -> Built {
         let view = self.case.view;
-        let up = parents(view, &self.node.id);
-        let starts: Vec<String> = match up.as_slice() {
-            [] => {
-                let mut froms: Vec<String> = Vec::new();
-                for acp in self.acp_of() {
-                    if let Some(from) = acp.from["element_id"].as_str()
-                        && !froms.iter().any(|had| had == from)
-                    {
-                        froms.push(from.to_owned());
-                    }
+        let up = in_argument_order(view, parents(view, &self.node.id));
+        let starts: Vec<String> = if up.is_empty() {
+            let mut froms: Vec<String> = Vec::new();
+            for acp in self.acp_of() {
+                if let Some(from) = acp.from["element_id"].as_str()
+                    && !froms.iter().any(|had| had == from)
+                {
+                    froms.push(from.to_owned());
                 }
-                froms
             }
-            [(parent, _)] => vec![parent.clone()],
-            several => return several_parents(&self.node.id, several),
+            froms
+        } else {
+            up.into_iter().map(|(id, _)| id).collect()
         };
-        let selected = json!(self.node.id);
-        let (mut contexts, mut assumptions): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
-        for start in &starts {
-            let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
-            let mut at = start.clone();
-            let mut distance: u64 = 1;
-            while let Some(ancestor) = self.node(&at) {
-                if !seen.insert(ancestor.id.as_str()) {
-                    // A cycle: each ancestor once.
-                    break;
+        // The case read once, so the walk costs no more than its reach on a
+        // large case: each node by id with its place in argument order,
+        // what each hangs from, and the InContextOf lines leaving each.
+        // The first node of an id, as `Case::node` finds it.
+        let mut nodes: HashMap<&str, (usize, &Node)> = HashMap::new();
+        for (at, node) in view.nodes.iter().enumerate() {
+            nodes.entry(node.id.as_str()).or_insert((at, node));
+        }
+        let mut hangs_from: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut context_lines: HashMap<&str, Vec<&Edge>> = HashMap::new();
+        for edge in &view.edges {
+            if let Some((node, parent, _)) = hangs(view, edge) {
+                let list = hangs_from.entry(node).or_default();
+                if !list.contains(&parent) {
+                    list.push(parent);
                 }
-                let (found, assumed, _) = self.context_of(&at);
-                let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
-                    [(&mut contexts, found), (&mut assumptions, assumed)];
-                for (list, more) in pairs {
-                    for mut each in more {
-                        // Never the node itself.
-                        if each["element_id"] == selected {
-                            continue;
-                        }
-                        // Each once, at its nearest ancestor, through
-                        // every start whose way up reaches it.
-                        if let Some(had) = list
-                            .iter_mut()
-                            .find(|had| had["element_id"] == each["element_id"])
-                        {
-                            if had["distance"].as_u64().is_some_and(|d| d > distance) {
-                                had["distance"] = json!(distance);
-                            }
-                            if let Some(through) = had["through"].as_array_mut()
-                                && !through.contains(&json!(start))
-                            {
-                                through.push(json!(start));
-                            }
-                            continue;
-                        }
-                        if let Some(map) = each.as_object_mut() {
-                            map.insert("distance".to_owned(), json!(distance));
-                            map.insert("through".to_owned(), json!([start]));
-                        }
-                        list.push(each);
-                    }
-                }
-                match parents(view, &at).as_slice() {
-                    // A confidence claim above the node stands, as the
-                    // node itself does, on its claim points' `from` ends:
-                    // everything below a confidence argument reads the
-                    // scope of what it is about (SCCG 0.12.0).
-                    [] => match self.acp_froms(&at).as_slice() {
-                        [] => break,
-                        [from] => at = from.clone(),
-                        several => {
-                            let several: Vec<(String, &'static str)> =
-                                several.iter().map(|from| (from.clone(), "acp")).collect();
-                            return several_parents(&at, &several);
-                        }
-                    },
-                    [(parent, _)] => at = parent.clone(),
-                    several => return several_parents(&at, several),
-                }
-                distance += 1;
+            }
+            if edge.kind == EdgeKind::InContextOf && !edge.to_relationship {
+                context_lines
+                    .entry(edge.from.as_str())
+                    .or_default()
+                    .push(edge);
             }
         }
-        // Nearest first by distance, then in argument order (SCCG
-        // 0.12.0): walks from several starts append in walk order, and a
-        // distance lowered later does not move an item.
+        // What an ancestor hangs from: its parents, or, for a confidence
+        // claim with none, its claim points' `from` ends, so everything
+        // below a confidence argument reads the scope of what it is about
+        // (SCCG 0.12.0).
+        let mut froms: HashMap<String, Vec<String>> = HashMap::new();
+        let mut ups = |at: &str| -> Vec<String> {
+            match hangs_from.get(at) {
+                Some(found) => found.iter().map(|id| (*id).to_owned()).collect(),
+                None => froms
+                    .entry(at.to_owned())
+                    .or_insert_with(|| self.acp_froms(at))
+                    .clone(),
+            }
+        };
+        // Each ancestor once, in the order first reached, with its fewest
+        // links up and the starts whose ways up reach it.
+        let mut ancestors: Vec<(String, u64, BTreeSet<usize>)> = Vec::new();
+        let mut index: HashMap<String, usize> = HashMap::new();
+        for (from, start) in starts.iter().enumerate() {
+            if *start == self.node.id {
+                continue;
+            }
+            let mut seen: HashSet<String> = HashSet::from([self.node.id.clone(), start.clone()]);
+            let mut queue: VecDeque<(String, u64)> = VecDeque::from([(start.clone(), 1)]);
+            while let Some((at, distance)) = queue.pop_front() {
+                if !nodes.contains_key(at.as_str()) {
+                    continue;
+                }
+                match index.get(&at) {
+                    Some(&known) => {
+                        let (_, least, through) = &mut ancestors[known];
+                        *least = (*least).min(distance);
+                        through.insert(from);
+                    }
+                    None => {
+                        index.insert(at.clone(), ancestors.len());
+                        ancestors.push((at.clone(), distance, BTreeSet::from([from])));
+                    }
+                }
+                for next in ups(&at) {
+                    if seen.insert(next.clone()) {
+                        queue.push_back((next, distance + 1));
+                    }
+                }
+            }
+        }
+        let mut lists: [Vec<(Value, u64, BTreeSet<usize>)>; 2] = [Vec::new(), Vec::new()];
+        let mut listed: [HashMap<String, usize>; 2] = [HashMap::new(), HashMap::new()];
+        for (at, distance, through) in &ancestors {
+            let lines = context_lines
+                .get(at.as_str())
+                .into_iter()
+                .flatten()
+                .copied();
+            let (found, assumed, _) =
+                self.context_in(lines, |id| nodes.get(id).map(|(_, node)| *node));
+            for ((list, index), more) in lists.iter_mut().zip(&mut listed).zip([found, assumed]) {
+                for each in more {
+                    let Some(id) = each["element_id"].as_str().map(str::to_owned) else {
+                        continue;
+                    };
+                    // Never the node itself: its own are DIRECT_CONTEXT.
+                    if id == self.node.id {
+                        continue;
+                    }
+                    // Each once, at its nearest ancestor, through every
+                    // start whose way up reaches an ancestor it is on.
+                    if let Some(&known) = index.get(&id) {
+                        let (_, least, by) = &mut list[known];
+                        *least = (*least).min(*distance);
+                        by.extend(through.iter().copied());
+                        continue;
+                    }
+                    index.insert(id, list.len());
+                    list.push((each, *distance, through.clone()));
+                }
+            }
+        }
+        // Nearest first by distance, then in argument order (SCCG 0.12.0).
         let position = |item: &Value| {
-            view.nodes
-                .iter()
-                .position(|node| item["element_id"] == node.id.as_str())
-                .unwrap_or(usize::MAX)
+            item["element_id"]
+                .as_str()
+                .and_then(|id| nodes.get(id))
+                .map_or(usize::MAX, |(at, _)| *at)
         };
-        for list in [&mut contexts, &mut assumptions] {
-            list.sort_by_key(|item| {
-                (
-                    item["distance"].as_u64().unwrap_or(u64::MAX),
-                    position(item),
-                )
-            });
-        }
+        let [contexts, assumptions] = lists.map(|mut list| {
+            list.sort_by_key(|(item, distance, _)| (*distance, position(item)));
+            list.into_iter()
+                .map(|(mut item, distance, through)| {
+                    if let Some(map) = item.as_object_mut() {
+                        map.insert("distance".to_owned(), json!(distance));
+                        let through: Vec<&String> = through
+                            .iter()
+                            .filter_map(|from| starts.get(*from))
+                            .collect();
+                        map.insert("through".to_owned(), json!(through));
+                    }
+                    item
+                })
+                .collect::<Vec<Value>>()
+        });
         fields([
             ("ancestor_context", Value::Array(contexts)),
             ("ancestor_assumptions", Value::Array(assumptions)),
@@ -1448,32 +1499,31 @@ fn named_elements(node: &str, packages: &[PacketPackage]) -> Vec<String> {
 /// it challenges (for a line, the node the line leaves).
 fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
     let mut found: Vec<(String, &'static str)> = Vec::new();
-    let mut add = |id: &str, kind: &'static str| {
-        if !found.iter().any(|(each, _)| each == id) {
-            found.push((id.to_owned(), kind));
-        }
-    };
-    for edge in &view.edges {
-        match edge.kind {
-            EdgeKind::SupportedBy if edge.to == node && !edge.to_relationship => {
-                add(&edge.from, "SupportedBy");
-            }
-            EdgeKind::InContextOf if edge.to == node && !edge.to_relationship => {
-                add(&edge.from, "InContextOf");
-            }
-            EdgeKind::Challenge if edge.from == node => {
-                if edge.to_relationship {
-                    if let Some(line) = first_edge(view, &edge.to) {
-                        add(&line.from, "Challenges");
-                    }
-                } else {
-                    add(&edge.to, "Challenges");
-                }
-            }
-            _ => {}
+    for (below, parent, kind) in view.edges.iter().filter_map(|edge| hangs(view, edge)) {
+        if below == node && !found.iter().any(|(each, _)| each == parent) {
+            found.push((parent.to_owned(), kind));
         }
     }
     found
+}
+
+/// The node `edge` puts under another, that parent, and the relationship
+/// as GSN names it, as [`parents`] reads them: the lower end of a
+/// `SupportedBy` or `InContextOf` line, under its upper end; a challenge,
+/// under what it challenges (for a line, the node the line leaves).
+fn hangs<'v>(view: &'v View, edge: &'v Edge) -> Option<(&'v str, &'v str, &'static str)> {
+    match edge.kind {
+        EdgeKind::SupportedBy if !edge.to_relationship => {
+            Some((&edge.to, &edge.from, "SupportedBy"))
+        }
+        EdgeKind::InContextOf if !edge.to_relationship => {
+            Some((&edge.to, &edge.from, "InContextOf"))
+        }
+        EdgeKind::Challenge if edge.to_relationship => first_edge(view, &edge.to)
+            .map(|line| (edge.from.as_str(), line.from.as_str(), "Challenges")),
+        EdgeKind::Challenge => Some((&edge.from, &edge.to, "Challenges")),
+        _ => None,
+    }
 }
 
 /// `found` in argument order: the order of the view's nodes, which is the
@@ -1599,17 +1649,6 @@ fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Built {
             .map(|(name, value)| (name.to_owned(), value))
             .collect(),
     )
-}
-
-/// `INHERITED_CONTEXT` not implemented: `at` has several parents (PK5).
-fn several_parents(at: &str, several: &[(String, &'static str)]) -> Built {
-    Built::Not(Reason {
-        code: SEVERAL,
-        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
-            .chain(std::iter::once(at.to_owned()))
-            .chain(several.iter().map(|(id, _)| id.clone()))
-            .collect(),
-    })
 }
 
 fn no_carrier(id: &str) -> Built {
