@@ -39,6 +39,7 @@
 
 import { aboveOf, namedIn, wordsIn } from '../../ui/scripts/challenge-score.mjs';
 import { caseParents } from './keys.mjs';
+import { slips } from './eval-lib.mjs';
 
 export const SCORE_FORMAT = 'assurance-forge-review-eval-score';
 export const SCORE_VERSION = 1;
@@ -522,7 +523,9 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], itera
 }
 
 // M5: each side's passes closed, and where the report gives an assessment
-// per guideline (D3), the share of the planned guidelines assessed.
+// per guideline (D3), the share of the planned guidelines assessed. An
+// attempt that ended incomplete and was run again counts as a pass not
+// closed (#1428): a retry never hides a reviewer's slip.
 function coverage(manifest, records) {
   const out = {};
   for (const side of SIDES) {
@@ -534,7 +537,7 @@ function coverage(manifest, records) {
       if (unit.side !== side) continue;
       const planned = manifest.plan.find((entry) => entry.side === side && entry.case === unit.case).nodes.find((node) => node.identifier === unit.node);
       for (const pass of record.passes) {
-        passes += 1;
+        passes += 1 + slips(pass).length;
         if (pass.coverage?.covered === true) closed += 1;
         if (pass.shape === 'per-guideline' && typeof pass.coverage?.assessed === 'number') {
           guidelines += planned.passes.find((one) => one.id === pass.pass).guidelines.length;
@@ -549,13 +552,17 @@ function coverage(manifest, records) {
 
 // M7: time, turns and notional cost per pass, each side's mean of those
 // known, and the candidate's flagged when over COST_FLAG times the
-// baseline's.
+// baseline's. A pass's own includes what its attempts that ended
+// incomplete and were run again took (#1428): what closing it cost.
 function costs(records) {
   const out = {};
+  const known = (value) => typeof value === 'number';
   for (const field of ['seconds', 'turns', 'costUsd']) {
     const means = {};
     for (const side of SIDES) {
-      const values = records.filter(({ unit }) => unit.side === side).flatMap(({ record }) => record.passes.map((pass) => pass[field])).filter((value) => typeof value === 'number');
+      const values = records
+        .filter(({ unit }) => unit.side === side)
+        .flatMap(({ record }) => record.passes.filter((pass) => known(pass[field])).map((pass) => slips(pass).reduce((sum, attempt) => sum + (known(attempt[field]) ? attempt[field] : 0), pass[field])));
       means[side] = values.length ? mean(values) : null;
     }
     const ratio = means.baseline && means.candidate !== null ? means.candidate / means.baseline : null;

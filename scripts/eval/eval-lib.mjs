@@ -334,11 +334,16 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   return covered ? 'completed' : 'incomplete';
 }
 
-// The outcomes of a session that did not run as a review: it did not start,
-// claude ended in an error of its own (the plan's limit, the network), or
-// the harness failed to check it. A unit with one is run again when the run
-// goes on; any other outcome is a result of the review, and kept.
-export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed'];
+// The outcomes of a session that gave no result to compare: it did not
+// start, claude ended in an error of its own (the plan's limit, the
+// network), the harness failed to check it, or the review it saved neither
+// files a finding nor marks nothing found for the pass (incomplete: the
+// reviewer slipped, as when it called a tool by a name it does not have,
+// #1428). A unit with one is run again when the run goes on, once in each
+// run; one still incomplete then fails the run and the report, never read
+// as "nothing found". Any other outcome is a result of the review, and
+// kept.
+export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed', 'incomplete'];
 
 // review_packet's refusals for a node that has no review here, as af-mcp
 // gives them on the samples: AF-REVIEW-021, no SCCG profile (a neutral
@@ -528,10 +533,22 @@ export const PASS_FIELDS = [
   'resultSubtype', 'caseChanged', 'toolsCalled', 'refusals', 'coverage', 'report', 'reportError', 'shape', 'findings', 'withdrawn', 'marks',
 ];
 
+// An attempt of a pass set aside to run it again, as earlierAttempts
+// writes it.
+const validAttempt = (attempt) =>
+  attempt !== null &&
+  typeof attempt === 'object' &&
+  typeof attempt.outcome === 'string' &&
+  ['seconds', 'turns', 'costUsd'].every((name) => name in attempt && (attempt[name] === null || typeof attempt[name] === 'number'));
+
 const validPass = (pass) =>
   pass !== null &&
   typeof pass === 'object' &&
   PASS_FIELDS.every((name) => name in pass) &&
+  // Absent in a record written before #1428: then no attempt of the pass
+  // was incomplete and run again, since the runner kept every incomplete
+  // pass.
+  (!('earlier' in pass) || (Array.isArray(pass.earlier) && pass.earlier.every(validAttempt))) &&
   (pass.pass === null || typeof pass.pass === 'string') &&
   typeof pass.outcome === 'string' &&
   Array.isArray(pass.findings) &&
@@ -566,6 +583,20 @@ export function resumeAction(before) {
   if (!RETRIED_OUTCOMES.includes(before.outcome)) return 'keep';
   return before.outcome === 'check-failed' ? 'recheck' : 'run';
 }
+
+// The attempts of a pass set aside before the one now recorded, oldest
+// first: those `before` carried, then `before` itself, each with its
+// outcome, time, turns and cost. Kept on the pass that replaces them, so
+// the report counts a reviewer's slips (incomplete) and what they cost,
+// never only the attempt that closed the pass (#1428).
+export function earlierAttempts(before) {
+  if (!before) return [];
+  const { outcome, seconds, turns, costUsd } = before;
+  return [...(before.earlier ?? []), { outcome, seconds, turns, costUsd }];
+}
+
+// A pass's earlier attempts that were the reviewer's own slips: incomplete.
+export const slips = (pass) => (pass.earlier ?? []).filter((attempt) => attempt.outcome === 'incomplete');
 
 // Every row of an argument tree, however deep. `tree(args)` answers
 // argument_tree: `{ rows, next }`, each row with `node.id` and `level` (1

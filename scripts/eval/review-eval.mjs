@@ -19,7 +19,8 @@
 //   alternate in a shuffled order. Each unit writes
 //   runs/<case>/<node>/<side>/run<k>/record.json. A record already there is
 //   kept, so a run stopped part way goes on where it stopped; one with a
-//   session that did not start or ended in an error is run again.
+//   session that did not start, ended in an error, or saved a review that
+//   does not cover its pass (incomplete) is run again.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
 // all: build, run, then report, each only if the one before succeeded.
@@ -64,6 +65,7 @@ import {
   planFailures,
   planNodes,
   resumeAction,
+  earlierAttempts,
   PROMPT_TEMPLATE,
   schedule,
   sccgMatches,
@@ -508,7 +510,8 @@ const sameUnit = (unit, record) => record.side === unit.side && record.casePath 
 // each pass a reviewer that has not seen the others' work. A run going on
 // keeps each pass's result, checks again a pass the harness failed to
 // check (its session and saved review kept), and runs again only a session
-// that did not run as a review, or whose saved review is gone.
+// that did not run as a review, saved a review that does not cover its
+// pass, or whose saved review is gone.
 async function runUnit(unit, context) {
   const { build, plan, node } = unit;
   const unitDir = join(out, unit.dir);
@@ -556,7 +559,8 @@ async function runUnit(unit, context) {
       // Gone, the saved review cannot be checked: the session runs again.
       if (checked.outcome !== 'not-saved') {
         log(`${unit.key} ${pass.id ?? 'one'}: checked again, ${checked.outcome}`);
-        pushPass(checked);
+        // The same session: the attempts before it are its own.
+        pushPass({ ...checked, earlier: before.earlier ?? [] });
         continue;
       }
     }
@@ -571,7 +575,7 @@ async function runUnit(unit, context) {
     const ran = options.dryRun
       ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
-    pushPass(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }));
+    pushPass({ ...(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })), earlier: earlierAttempts(before) });
   }
   const done = record();
   writeJson(recordPath, done);
@@ -846,6 +850,10 @@ function report(manifest) {
         costUsdMean: round(mean(own.map((session) => session.costUsd)), 4),
         costUsdTotal: round(knownSum(own.map((session) => session.costUsd)), 4),
       },
+      // Each attempt set aside and run again, by its outcome: the
+      // reviewer's own failures (incomplete) are counted, never hidden by the
+      // attempt that closed the pass (#1428).
+      runAgain: own.flatMap((session) => session.earlier ?? []).reduce((counts, attempt) => ({ ...counts, [attempt.outcome]: (counts[attempt.outcome] ?? 0) + 1 }), {}),
       findings: own.reduce((sum, session) => sum + session.findings.length, 0),
       passesMarkedNothingFound: own.filter((session) => session.coverage !== null && session.coverage.marked).length,
       guidelinesCited: guidelines,
@@ -893,6 +901,7 @@ function report(manifest) {
     `| Units (node reviews) | ${sides.baseline.units} | ${sides.candidate.units} |`,
     `| Pass sessions | ${sides.baseline.sessions} | ${sides.candidate.sessions} |`,
     `| Outcomes | ${JSON.stringify(sides.baseline.outcomes)} | ${JSON.stringify(sides.candidate.outcomes)} |`,
+    `| Attempts run again, by their outcome | ${JSON.stringify(sides.baseline.runAgain)} | ${JSON.stringify(sides.candidate.runAgain)} |`,
     `| Seconds per pass, mean (median) | ${sides.baseline.perPass.secondsMean} (${sides.baseline.perPass.secondsMedian}) | ${sides.candidate.perPass.secondsMean} (${sides.candidate.perPass.secondsMedian}) |`,
     `| Turns per pass, mean | ${sides.baseline.perPass.turnsMean ?? '-'} | ${sides.candidate.perPass.turnsMean ?? '-'} |`,
     `| Notional cost per pass, mean USD | ${sides.baseline.perPass.costUsdMean ?? '-'} | ${sides.candidate.perPass.costUsdMean ?? '-'} |`,

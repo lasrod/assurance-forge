@@ -85,10 +85,23 @@ the run succeeded.
     client or the report reader failed) keeps its session. Only the check
     is repeated, on the saved review. The session is run again only when
     that review is gone.
+  - A pass whose saved review neither files a finding nor marks nothing
+    found for it (`incomplete`: the reviewer slipped, as when it called a
+    tool by a name it does not have) gave no result to compare, and is run
+    again the same way. A pass still incomplete then fails the run and the
+    report with its outcome, as any pass that did not complete does; it is
+    never read as having found nothing (#1428).
+  - Each run going on runs each such pass once more; a pass that fails
+    again waits for the next run going on, which someone starts by hand.
+  - A pass run again keeps the attempts set aside before it in its entry
+    (`earlier`: each one's outcome, seconds, turns and cost), so a retry
+    never hides a slip. The report counts them per side ("Attempts run
+    again"). M5 counts each incomplete attempt as a pass not closed, and
+    M7 adds its time, turns and cost to the pass that replaced it.
   - A session stopped before its first event names no model or version,
     so it pins nothing.
-  - Any other outcome is a result of the review and is kept: `incomplete`,
-    `not-saved`, `timed-out`, `over-budget` and `over-turns`.
+  - Any other outcome is a result of the review and is kept: `not-saved`,
+    `timed-out`, `over-budget` and `over-turns`.
 - **The exit code** is 0 only when the pins hold and every session
   completed; 1 otherwise or when a stage is refused, and 2 on a usage error.
 - **The night.** Do not run it between 01:30 and 03:00, when the
@@ -346,9 +359,9 @@ each of its nodes:
 | M2 | Found citing the right guideline | A finding that states it cites, on a node of `countOn`, a guideline of a pair its side reviews there; above, the defect's guideline or one of `also` that its side's plan reviews on that node | interval only: no margin was decided |
 | M3 | False findings per clean node | Every finding on a clean node, per run; the share the judges call refuted waits on the judging (L9's fourth PR) | margin 0.10 more |
 | M4 | Found on the right node | A finding on a node of `countOn` states it, not only one above | margin 5 points lower |
-| M5 | Coverage | Each side's passes closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
+| M5 | Coverage | Each side's passes closed, each incomplete attempt run again counted as a pass not closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
 | M6 | Run-to-run agreement | Per defect, the share of pairs of runs that agree on found or missed | secondary |
-| M7 | Time, turns and notional cost per pass | Each side's mean | flagged over 1.25 times the baseline's |
+| M7 | Time, turns and notional cost per pass | Each side's mean, a pass's own with its incomplete attempts run again | flagged over 1.25 times the baseline's |
 
 **The comparison** is by non-inferiority. A paired bootstrap draws the
 defects (for M3 the clean nodes) with replacement, then each drawn
