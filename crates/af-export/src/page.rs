@@ -1312,10 +1312,10 @@ pub fn page(
     )?;
     let drawings = drawings(&shown, language);
     let mut data = data(main, modules, &drawings, language, reading);
-    if let Value::Object(data) = &mut data {
-        if !pieces.is_empty() {
-            data.insert("legend".into(), legend_data(&pieces, language));
-        }
+    if let Value::Object(data) = &mut data
+        && !pieces.is_empty()
+    {
+        data.insert("legend".into(), legend_data(&pieces, language));
     }
     let mut style = colours();
     style.push_str(&svg::style(Theme::Light, FAMILIES));

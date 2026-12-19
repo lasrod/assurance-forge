@@ -277,10 +277,10 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
             edge.to_relationship && drawn_in.get(edge.to.as_str()) == Some(&fragment)
         };
         for edge in view.edges.iter().filter(|edge| challenges(edge)) {
-            if let Some(&from) = index.get(edge.from.as_str()) {
-                if home[from] != fragment {
-                    copies.insert(from);
-                }
+            if let Some(&from) = index.get(edge.from.as_str())
+                && home[from] != fragment
+            {
+                copies.insert(from);
             }
         }
         drawn.extend(&copies);

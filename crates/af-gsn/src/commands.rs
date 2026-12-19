@@ -1472,13 +1472,13 @@ pub fn add_in(
             }
         }
         // W11.
-        if plan.develops {
-            if let Parent::Goal(goal) = &plan.parent {
-                tx.apply(SetAssertionDeclaration::new(
-                    goal.clone(),
-                    AssertionDeclaration::Asserted,
-                ))?;
-            }
+        if plan.develops
+            && let Parent::Goal(goal) = &plan.parent
+        {
+            tx.apply(SetAssertionDeclaration::new(
+                goal.clone(),
+                AssertionDeclaration::Asserted,
+            ))?;
         }
         made = Some(element.as_str().to_owned());
         Ok(())

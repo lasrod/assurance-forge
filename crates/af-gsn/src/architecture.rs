@@ -149,10 +149,10 @@ pub fn architecture(
     of: Option<&str>,
     language: &str,
 ) -> Option<Architecture> {
-    if let Some(id) = of {
-        if !document.get(id).is_some_and(view::holds_modules) {
-            return None;
-        }
+    if let Some(id) = of
+        && !document.get(id).is_some_and(view::holds_modules)
+    {
+        return None;
     }
     let names = view::ModuleNames::new(document);
     let symbols: Vec<Symbol> = document

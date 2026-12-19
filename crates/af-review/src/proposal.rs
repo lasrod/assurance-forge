@@ -930,17 +930,16 @@ impl Review {
                 }
                 // W63 (MX13): a removal refused for the away elements that
                 // cite what it would delete names them, after the code.
-                if let af_session::Command::Remove { element } = &command {
-                    if refusal.arguments.get(1).map(String::as_str)
+                if let af_session::Command::Remove { element } = &command
+                    && refusal.arguments.get(1).map(String::as_str)
                         == Some(af_gsn::commands::Refusal::CitedByAway.code())
-                    {
-                        let view = af_gsn::view::view(session.document(), language);
-                        refusal.arguments.extend(af_gsn::commands::removal_citers(
-                            session.document(),
-                            &view,
-                            element,
-                        ));
-                    }
+                {
+                    let view = af_gsn::view::view(session.document(), language);
+                    refusal.arguments.extend(af_gsn::commands::removal_citers(
+                        session.document(),
+                        &view,
+                        element,
+                    ));
                 }
                 // W67 (MX16): clearing a public mark refused for the away
                 // elements that cite its interface citations names them.
@@ -948,17 +947,15 @@ impl Review {
                     element,
                     public: false,
                 } = &command
-                {
-                    if refusal.arguments.get(1).map(String::as_str)
+                    && refusal.arguments.get(1).map(String::as_str)
                         == Some(af_gsn::commands::Refusal::PublicCitedByAway.code())
-                    {
-                        let view = af_gsn::view::view(session.document(), language);
-                        refusal.arguments.extend(af_gsn::commands::public_citers(
-                            session.document(),
-                            &view,
-                            element,
-                        ));
-                    }
+                {
+                    let view = af_gsn::view::view(session.document(), language);
+                    refusal.arguments.extend(af_gsn::commands::public_citers(
+                        session.document(),
+                        &view,
+                        element,
+                    ));
                 }
                 refusal
             })?;

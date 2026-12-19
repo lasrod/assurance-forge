@@ -375,12 +375,11 @@ fn every_response(headers: &str, name: &str) -> Option<String> {
             in_all = line.trim() == "/*";
             continue;
         }
-        if in_all {
-            if let Some((key, value)) = line.trim().split_once(':') {
-                if key.eq_ignore_ascii_case(name) {
-                    return Some(value.trim().to_owned());
-                }
-            }
+        if in_all
+            && let Some((key, value)) = line.trim().split_once(':')
+            && key.eq_ignore_ascii_case(name)
+        {
+            return Some(value.trim().to_owned());
         }
     }
     None

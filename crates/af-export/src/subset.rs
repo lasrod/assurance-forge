@@ -503,7 +503,9 @@ fn names(name: &[u8], naming: Naming<'_>) -> Read<Vec<u8>> {
         let offset = strings + usize::from(u16_at(name, record + 10)?);
         let bytes = slice(name, offset, offset + length)?;
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
             .collect();
         own.insert(id, String::from_utf16_lossy(&units));

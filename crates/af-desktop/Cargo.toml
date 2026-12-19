@@ -3,7 +3,8 @@ name = "af-desktop"
 description = "The desktop application: the interface in a Tauri window, on af-api, with the file system and native dialogs."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# Tauri's and muda's; the other crates keep the workspace's.
+rust-version = "1.90"
 license.workspace = true
 repository.workspace = true
 publish = false

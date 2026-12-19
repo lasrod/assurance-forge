@@ -3,8 +3,7 @@ name = "af-mcp"
 description = "The MCP server an agent launches: Assurance Forge's tools over stdio, on a case file in the folders the user allowed (milestone 5, step 1)."
 version.workspace = true
 edition.workspace = true
-# rmcp's; the other crates keep the workspace's.
-rust-version = "1.88"
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false

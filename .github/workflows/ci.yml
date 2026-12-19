@@ -140,6 +140,57 @@ jobs:
       # The pure crates must build for the browser. Add each new pure crate here.
       - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
 
+  # The workspace builds on the Rust it declares (#1436): rust-version in
+  # Cargo.toml, 1.88, for every crate but af-desktop, whose own is Tauri's,
+  # in crates/af-desktop/Cargo.toml. Each version is read from the manifest,
+  # so raising one moves this job with it. A check, not a test: the Rust job
+  # tests on stable. af-desktop needs WebKitGTK on Linux, so it is checked on
+  # Windows, as the desktop job builds it.
+  rust-version:
+    name: Rust version (${{ matrix.crates }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crates: workspace
+            os: ubuntu-latest
+            manifest: Cargo.toml
+          - crates: af-desktop
+            os: windows-latest
+            manifest: crates/af-desktop/Cargo.toml
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - id: declared
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^rust-version = "([0-9.]+)"$/\1/p' "${{ matrix.manifest }}")
+          if [ -z "$version" ]; then echo "no rust-version in ${{ matrix.manifest }}"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # rust-toolchain.toml names stable; this overrides it for every
+          # cargo after this step.
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.declared.outputs.version }}
+          targets: ${{ matrix.crates == 'workspace' && 'wasm32-unknown-unknown' || '' }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-version-${{ matrix.crates }}
+      # The check runs on the declared version, not on stable.
+      - shell: bash
+        run: cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."
+      - if: matrix.crates == 'workspace'
+        run: cargo check --workspace --exclude af-desktop --all-targets
+      - if: matrix.crates == 'workspace'
+        run: cargo check -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
+      - if: matrix.crates == 'af-desktop'
+        run: cargo check -p af-desktop --all-targets
+
   # The SCCG catalogue built in is the attested release file for the tag
   # the submodule points at (G7 of docs/roadmap/sccg-0.12.md, SG1):
   # `cargo xtask sccg-verify` finds the tag at the gitlink, downloads the

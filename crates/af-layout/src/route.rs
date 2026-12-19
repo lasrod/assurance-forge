@@ -767,10 +767,10 @@ fn search(request: &Request<'_>, window: Rect) -> Option<Vec<Point>> {
     while let Some(Reverse((_, state))) = heap.pop() {
         let (k, dir) = (state / 4, DIRS[state % 4]);
         let cost = best[state];
-        if let Some((_, _, bound)) = found {
-            if cost + estimate(k) >= bound {
-                break;
-            }
+        if let Some((_, _, bound)) = found
+            && cost + estimate(k) >= bound
+        {
+            break;
         }
         for &(g, e) in &goals {
             if g == k {

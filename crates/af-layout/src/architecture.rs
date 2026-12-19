@@ -704,15 +704,15 @@ fn edge(link: &af_gsn::architecture::Link, mut points: Vec<Point>) -> DiagramEdg
         x: (head.points[1].x + head.points[2].x) / 2.0,
         y: (head.points[1].y + head.points[2].y) / 2.0,
     };
-    if let [only] = forward.as_slice() {
-        if only.arrowhead != Arrowhead::Open {
-            points[n - 1] = base(only);
-        }
+    if let [only] = forward.as_slice()
+        && only.arrowhead != Arrowhead::Open
+    {
+        points[n - 1] = base(only);
     }
-    if let [only] = backward.as_slice() {
-        if only.arrowhead != Arrowhead::Open {
-            points[0] = base(only);
-        }
+    if let [only] = backward.as_slice()
+        && only.arrowhead != Arrowhead::Open
+    {
+        points[0] = base(only);
     }
     let mut forward = forward.into_iter();
     let main = forward.next().unwrap_or(Head {

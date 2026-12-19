@@ -267,12 +267,10 @@ fn reach(schema: &Value, definitions: &BTreeMap<String, Value>, found: &mut BTre
                 .get("$ref")
                 .and_then(Value::as_str)
                 .and_then(ref_name)
+                && found.insert(name.to_owned())
+                && let Some(definition) = definitions.get(name)
             {
-                if found.insert(name.to_owned())
-                    && let Some(definition) = definitions.get(name)
-                {
-                    reach(definition, definitions, found);
-                }
+                reach(definition, definitions, found);
             }
             object
                 .values()

@@ -29,9 +29,16 @@ finding, why, and an issue:
 cargo deny check   # advisories, licences, sources, no HTTP client (deny.toml)
 ```
 
-`cargo update` resolves for the workspace's Rust 1.85 and takes back fixed
-versions that need a newer one (time, plist, serde_with); the Security workflow
-names them, and `cargo update -p <crate> --precise <version>` restores each.
+The workspace declares Rust 1.88 (`rust-version` in `Cargo.toml`) and
+af-desktop its own 1.90, Tauri's; CI's Rust version job checks each on its
+version. `cargo update` keeps to versions 1.88 accepts; a dependency update
+that needs a newer Rust fails that job, and
+`cargo update -p <crate> --precise <version>` takes it back:
+
+```bash
+cargo +1.88 check --workspace --exclude af-desktop --all-targets
+cargo +1.90 check -p af-desktop --all-targets
+```
 
 A move of the SCCG submodule records its release: the command finds the tag
 at the gitlink, verifies the release's attestations with `gh` and compares
