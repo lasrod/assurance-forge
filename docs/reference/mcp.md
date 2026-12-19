@@ -2331,7 +2331,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 383 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 382 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2387,7 +2387,7 @@ The 383 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-048 | You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review\_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken. |
 | AF-MCP-049 | The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on. |
 
-### AF-REVIEW (60)
+### AF-REVIEW (59)
 
 | Code | Meaning |
 |---|---|
@@ -2408,7 +2408,6 @@ The 383 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
 | AF-REVIEW-018 | Findings are not filed or changed while a proposal is open. |
-| AF-REVIEW-019 | Not implemented: the node or an ancestor has several parents, so its inherited context is not built. It tells the review nothing about the case. |
 | AF-REVIEW-020 | Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case. |
 | AF-REVIEW-021 | The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review\_packet on that id. |
 | AF-REVIEW-022 | The pass has an open finding on this node, so it is not marked as having found nothing. Its id follows; when this session filed it in the review under way, element and review\_packet leave it out, and review lists it. |

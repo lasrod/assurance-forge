@@ -291,7 +291,28 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      - L2a: INHERITED_CONTEXT over several parents (every path, so
        AF-REVIEW-019 leaves; L1 already sends `distance` and `through`
        along one chain and from the ACP stand-in, and cuts lists at their
-       `max_items`);
+       `max_items`).
+       - Built 19 December 2026: every path up is walked, breadth first
+         from each parent in `PARENT`'s order, each ancestor once from
+         each, so a cycle ends it and the node is never its own ancestor.
+         An item's `distance` is the fewest links to an ancestor it is on,
+         `through` every parent whose way up reaches one (V24). A
+         confidence claim above the node with claim points on several
+         lines goes on up each `from` end. AF-REVIEW-019 is retired: no
+         case needs it. Its meaning, its words in the packet dialog and
+         the dialog's three `packetSeveral` strings went with it.
+       - Conformance: 135 of 140 items pass, with 5 gaps (was 132 with
+         8); the three L2a gaps (`shared-evidence-two-scopes` Sn1,
+         `scale-shared-50` SnShared twice) are gone.
+       - Read where SCCG is silent: a context attached to two ancestors
+         takes the fewer links and the parents of both (no case attaches
+         one item to two).
+       - R5: the walk reads the case once (nodes, parents and context
+         lines indexed), so on a generated 5,000-node case where every
+         claim has two parents and nearly all are ancestors of the one
+         reviewed, its whole packet takes 48-50 ms in a release build,
+         against 45-50 ms on main, which sent AF-REVIEW-019 there; without
+         the index it took 170-380 ms. The bench times no packet.
      - L2b: the field types and the schema check (L1 already sends
        `cites`, and `module` on `EVIDENCE_PATH`).
    - **L3, pre-checks (S–M)**: G3's EV.10 alone, `check-evidence-restated`

@@ -54,16 +54,10 @@ export function standingText(standing: PassStanding, t: T): string {
 /** A node's GSN identifier, by its SACM id; the id itself for one not drawn. */
 export type IdentifierOf = (id: string) => string;
 
-/** Why a package is not implemented, in words (PK5, PK2), its nodes by identifier. */
-function reasonText(packageShown: PacketPackageShown, t: T, identifierOf: IdentifierOf): string {
+/** Why a package is not implemented, in words (PK2). */
+function reasonText(packageShown: PacketPackageShown, t: T): string {
   const reason = packageShown.reason;
   if (!reason) return '';
-  if (reason.code === 'AF-REVIEW-019') {
-    const named = (ids: string[]) => ids.map(identifierOf).join(t('listSeparator'));
-    return packageShown.id === 'INHERITED_CONTEXT'
-      ? t('packetSeveralAncestors', { node: identifierOf(reason.arguments[1] ?? ''), ids: named(reason.arguments.slice(2)) })
-      : t('packetSeveral', { ids: named(reason.arguments.slice(1)) });
-  }
   return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(t('listSeparator')) }) : t('packetNoCarrier');
 }
 
@@ -416,7 +410,7 @@ export function PacketDialog({
                     )}
                     {shown.reason && (
                       <p className="datum-meta" data-testid="packet-package-reason">
-                        {reasonText(shown, t, identifierOf)}
+                        {reasonText(shown, t)}
                       </p>
                     )}
                   </div>

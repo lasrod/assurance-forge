@@ -46,26 +46,6 @@ lane = "defect"
 issue = 1416
 reason = "An evidence item's owner has no SACM carrier (V18), so a recorded owner still makes an EV.7 candidate"
 
-# L2a: INHERITED_CONTEXT over several parents.
-
-[[gap]]
-case = "shared-evidence-two-scopes"
-item = "INHERITED_CONTEXT of Sn1"
-lane = "L2a"
-reason = "Sn1 supports two claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
-
-[[gap]]
-case = "scale-shared-50"
-item = "INHERITED_CONTEXT of SnShared"
-lane = "L2a"
-reason = "SnShared supports 50 claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
-
-[[gap]]
-case = "scale-shared-50"
-item = "INHERITED_CONTEXT of SnShared (2)"
-lane = "L2a"
-reason = "SnShared supports 50 claims, and INHERITED_CONTEXT is not implemented for a node of several parents (AF-REVIEW-019) until it walks every path; evidence_review requires it since SCCG 0.12.1"
-
 # Out of scope.
 
 [[gap]]
