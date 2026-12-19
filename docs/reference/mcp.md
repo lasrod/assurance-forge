@@ -734,12 +734,12 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
 
-> Files a finding on the packet's node, citing one guideline of one pass of its profile, checked against the packet: guidelines holds that guideline alone, and two problems under one guideline are two findings, as the packet's review\_result says. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1 alone, in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. In the application, once a session has filed a batch of findings (50, unless the user set another number), the next is refused while the user is asked whether it may file more (AF-MCP-048). Write a finding's main point first, briefly, then why it matters. Cite an SCCG guideline by its id; do not restate its text. Brevity never drops scope, assumptions, qualifications or evidence references. Name missing support.
+> Files a finding on the packet's node, citing one guideline of one pass of its profile, by its id in guideline, checked against the packet: two problems under one guideline are two findings, as the packet's review\_result says. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1, in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. In the application, once a session has filed a batch of findings (50, unless the user set another number), the next is refused while the user is asked whether it may file more (AF-MCP-048). Write a finding's main point first, briefly, then why it matters. Cite an SCCG guideline by its id; do not restate its text. Brevity never drops scope, assumptions, qualifications or evidence references. Name missing support.
 
 **Arguments**
 
 - `doubt` ([`Doubt`](#doubt-type), optional, default null): For a challenge, its kind of doubt (CR4): `rebutting` (the claim may be false), `undercutting` (the reasoning may not follow, or a part of the sources is not argued) or `undermining` (the evidence may not show what is claimed). Required on a node of an active challenge request (AF-REVIEW-045); taken as the user's setting allows (AF-MCP-029).
-- `guidelines` (array of string, required): The one guideline it cites, as a list of its id alone: a finding cites one guideline, as SCCG 0.12's `review_result` says, and two problems under one guideline are two findings (D1 of the SCCG 0.12 plan). It is in the pass named of the node's profile, checked against the packet (RA4, PK9).
+- `guideline` (string, required): The id of the one guideline it cites: a finding cites one guideline, as SCCG 0.12's `review_result` says, and two problems under one guideline are two findings (D1 of the SCCG 0.12 plan). It is in the pass named of the node's profile, checked against the packet (RA4, PK9).
 - `packet` (string, required): The `packet` reference `review_packet` gave.
 - `pass` (string, optional): The pass it was found in; absent where the profile has none.
 - `problem` (string, required): What is wrong (RA3).
@@ -890,12 +890,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
 
-> Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guidelines, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has. A challenge keeps its kind of doubt: filed with the wrong kind, withdraw it and file it again.
+> Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guideline, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has. A challenge keeps its kind of doubt: filed with the wrong kind, withdraw it and file it again.
 
 **Arguments**
 
 - `finding` (string, required): The finding's id, as `file_finding` gave it.
-- `guidelines` (array of string, optional): The one guideline it cites, in place of what it cites, as a list of its id alone (a finding cites one guideline, D1 of the SCCG 0.12 plan): in one pass of the node's profile, checked against the node as it is now.
+- `guideline` (string, optional): The id of the one guideline it cites, in place of what it cites (a finding cites one guideline, D1 of the SCCG 0.12 plan): in one pass of the node's profile, checked against the node as it is now.
 - `problem` (string, optional): What is wrong, in place of what it said.
 - `repair` (string, optional): The repair, in place of what it said; blank to take it away.
 
@@ -2331,7 +2331,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 382 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 383 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2387,7 +2387,7 @@ The 382 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-048 | You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review\_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken. |
 | AF-MCP-049 | The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on. |
 
-### AF-REVIEW (59)
+### AF-REVIEW (60)
 
 | Code | Meaning |
 |---|---|
@@ -2397,9 +2397,10 @@ The 382 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-004 | The guideline is retired; the guidelines that replace it follow it in the arguments. Cite one of those. |
 | AF-REVIEW-005 | The guideline is not in the node's profile: cite one its review packet lists. |
 | AF-REVIEW-006 | The guidelines given are of more than one pass: file one finding for each pass, citing only that pass's guidelines. |
-| AF-REVIEW-007 | No guideline was given: a finding cites at least one. |
+| AF-REVIEW-007 | No guideline was given: a finding cites one. |
 | AF-REVIEW-008 | The problem is blank: say what is wrong. |
 | AF-REVIEW-009 | No finding has this id. |
+| AF-REVIEW-060 | More than one guideline was given: a finding cites one, and two problems under one guideline are two findings. A finding saved citing several, from before SCCG 0.12, is kept as it is until it is changed, and a change cites one of them. The guidelines given follow. |
 | AF-REVIEW-010 | Nothing is open to review, or the SCCG catalogue is not there. |
 | AF-REVIEW-012 | No proposal has this id. |
 | AF-REVIEW-013 | The proposal is stale: the case has changed since it was made. |

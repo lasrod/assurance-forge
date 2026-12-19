@@ -63,7 +63,7 @@ async function keptProposal(page: Page) {
 async function file(page: Page) {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

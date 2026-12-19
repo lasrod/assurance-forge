@@ -74,7 +74,7 @@ fn file(core: &mut Core, session: &'static str, problem: &str) -> Filed {
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass.id.clone()),
-            guidelines: pass.guideline_ids[..1].to_vec(),
+            guideline: pass.guideline_ids[0].clone(),
             problem: problem.to_owned(),
             repair: Some("Cite clippy.toml.".to_owned()),
             reviewer: None,
@@ -89,7 +89,7 @@ fn amend(finding: &str, problem: &str) -> Request {
         finding: finding.to_owned(),
         problem: Some(problem.to_owned()),
         repair: None,
-        guidelines: None,
+        guideline: None,
     })
 }
 
@@ -347,7 +347,7 @@ fn the_page_is_told_of_what_changed_and_not_of_an_amendment_of_nothing() {
         &mut side,
         "file_finding",
         serde_json::json!({ "packet": packet["packet_ref"], "pass": pass["id"],
-                            "guidelines": [pass["guideline_ids"][0]], "problem": "Vague." }),
+                            "guideline": pass["guideline_ids"][0], "problem": "Vague." }),
     );
     assert!(matches!(filed, Reply::Answer { .. }), "{filed:?}");
     let told = |side: &mut AgentSide| -> Vec<(String, Option<String>)> {

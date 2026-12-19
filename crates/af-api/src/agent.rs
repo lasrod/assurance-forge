@@ -1182,7 +1182,7 @@ impl Core {
                 let of = self.of(&context)?;
                 let id = asked.finding.clone();
                 let amend = af_review::amend::Amend {
-                    guidelines: asked.guidelines,
+                    guidelines: asked.guideline.map(|id| cited(&id)),
                     problem: asked.problem,
                     repair: asked.repair,
                 };
@@ -3046,7 +3046,7 @@ impl Core {
                 &packet,
                 &node,
                 asked.pass.as_deref(),
-                &asked.guidelines,
+                &cited(&asked.guideline),
             )
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
         }
@@ -3054,7 +3054,7 @@ impl Core {
             self.challenge_taken(&node)?;
         }
         let content = af_review::Content {
-            guidelines: asked.guidelines,
+            guidelines: cited(&asked.guideline),
             problem: asked.problem,
             repair: asked.repair,
             doubt: asked.doubt.map(review_doubt),
@@ -3423,6 +3423,17 @@ const PASSES_ONLY: &[&str] = &[
 fn abridge_guidelines(packet: &mut Value) {
     if let Some(guidelines) = packet.get_mut("guidelines").and_then(Value::as_array_mut) {
         guidelines.iter_mut().for_each(abridge);
+    }
+}
+
+/// The one guideline an agent's finding cites (D1 of the SCCG 0.12 plan),
+/// as the core takes it: none when blank, so refused as none given
+/// (`AF-REVIEW-007`).
+fn cited(guideline: &str) -> Vec<String> {
+    if guideline.trim().is_empty() {
+        Vec::new()
+    } else {
+        vec![guideline.to_owned()]
     }
 }
 

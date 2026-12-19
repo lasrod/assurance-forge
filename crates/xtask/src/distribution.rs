@@ -1048,7 +1048,7 @@ const A_DESCRIPTION_READ: &[&str] = &[
 /// mark over a guideline that could not be judged.
 const ASSESSED: &[&str] = &[
     "`review_result`",
-    "alone in `guidelines`",
+    "as `guideline`",
     "two problems under one guideline are two findings",
     "`cannot_judge` leaves the pass unmarked",
 ];
@@ -1425,7 +1425,7 @@ mod tests {
         for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
             for (said, instead) in [
                 ("`review_result`", "`review`"),
-                ("in `guidelines`", "in the guidelines"),
+                ("as `guideline`", "as the guideline"),
                 ("two findings", "one finding"),
                 ("leaves the pass", "marks the pass"),
             ] {

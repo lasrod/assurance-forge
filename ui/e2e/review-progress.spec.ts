@@ -70,7 +70,7 @@ async function g3Packet(page: Page, session = 's1') {
 async function fileIn(page: Page, index: number, session = 's1') {
   const { ref, passes } = await g3Packet(page, session);
   const pass = passes[index]!;
-  return call(page, 'file_finding', { packet: ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: `Found in pass ${index + 1}.` }, session);
+  return call(page, 'file_finding', { packet: ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: `Found in pass ${index + 1}.` }, session);
 }
 
 /** Marks G3's pass at `index` as having found nothing: its reply. */

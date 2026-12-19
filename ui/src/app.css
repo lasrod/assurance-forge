@@ -1172,8 +1172,14 @@
     color: var(--datum-text-secondary);
   }
 
-  .af-finding-pass:disabled {
-    opacity: 0.6;
+  /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
+     said above the picker, its (?) beside it. */
+  .af-finding-earlier {
+    margin: var(--datum-space-4) 0;
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    color: var(--datum-text-primary);
   }
 
   .af-finding-guideline .datum-meta {

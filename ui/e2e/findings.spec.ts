@@ -1,10 +1,10 @@
 // Filing review findings (milestone 4, step 1, G3; FI7, FI8, FI10): from
 // Element Properties' Review section, from a pre-check candidate, and from a
-// guideline in the Guidelines tab; the picker by pass, one pass at a time;
-// the finding listed on its node and as a warning in the Problems list.
+// guideline in the Guidelines tab; the picker by pass, one guideline chosen
+// (D1 of the SCCG 0.12 plan); the finding listed on its node and as a
+// warning in the Problems list.
 
 import { expect, test, type Page } from '@playwright/test';
-import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -24,8 +24,8 @@ async function select(page: Page, name: RegExp, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-/** The guideline checkbox whose label starts with `id`. */
-const guideline = (page: Page, id: string) => dialog(page).getByRole('checkbox', { name: new RegExp(`^${id.replace('.', '\\.')} `) });
+/** The guideline radio whose label starts with `id`. */
+const guideline = (page: Page, id: string) => dialog(page).getByRole('radio', { name: new RegExp(`^${id.replace('.', '\\.')} `) });
 
 test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
   await opened(page);
@@ -39,23 +39,24 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(page.getByTestId('finding-picker-legend')).toBeVisible();
   const file = page.getByTestId('finding-file');
   await expect(file).toHaveAttribute('aria-disabled', 'true');
-  await expect(file).toHaveAccessibleDescription('Choose at least one guideline.');
+  await expect(file).toHaveAccessibleDescription('Choose a guideline.');
   // Typing finds a guideline.
   await page.getByTestId('finding-search').fill('CL.1');
   await expect(guideline(page, 'CL.1')).toBeVisible();
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-search').fill('');
-  // Once one is chosen, the other passes cannot be (FI2).
-  // Each says why behind a (?) in its legend; the group's name is the pass's alone (DF2).
-  const others = page.getByTestId('finding-pass').filter({ has: page.getByTestId('finding-other-pass') });
-  await expect(others).toHaveCount(3);
-  await expect(others.first().getByRole('checkbox').first()).toBeDisabled();
-  await expect(others.first()).toHaveAccessibleName('Structure');
-  const why = others.first().getByTestId('finding-other-pass');
-  await why.getByRole('button', { name: 'Why this check cannot be chosen' }).click();
-  await expect(await toggletipSaid(why)).toHaveText('One check per finding.');
-  await page.keyboard.press('Escape');
-  await expect(dialog(page)).toBeVisible();
+  // One guideline (D1): another, in any pass, takes its place; each pass
+  // stays open, named by the pass alone.
+  await expect(page.getByTestId('finding-pass').nth(1)).toHaveAccessibleName('Structure');
+  await guideline(page, 'AR.1').check();
+  await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
+  await expect(guideline(page, 'CL.1')).not.toBeChecked();
+  // The arrow keys move the one choice, as in any radio group.
+  await guideline(page, 'AR.1').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(guideline(page, 'RD.5')).toBeChecked();
+  await guideline(page, 'CL.1').check();
+  await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(file).toHaveAccessibleDescription('Say what is wrong.');
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
   await expect(file).not.toHaveAttribute('aria-disabled', 'true');
@@ -86,7 +87,7 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
   expect(words).not.toMatch(/Sn2|candidate|EV\.\d/);
   await candidates.getByRole('button', { name: 'New finding…' }).first().click();
   await expect(dialog(page)).toContainText('File a finding on Solution Sn2');
-  const chosen = dialog(page).getByRole('checkbox', { checked: true });
+  const chosen = dialog(page).getByRole('radio', { checked: true });
   await expect(chosen).toHaveCount(1);
   // The finding starts from the same words.
   await expect(page.getByTestId('finding-problem')).toHaveValue(words);

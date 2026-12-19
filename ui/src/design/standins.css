@@ -37,6 +37,22 @@
     clip-path: circle(50%);
   }
 
+  /* A radio of a group with none chosen matches :indeterminate, which
+     DATUM's checkbox draws as a mixed state: a radio has none, so it is
+     drawn unchosen, with the hover of one. */
+  .af-radio.datum-checkbox > input:indeterminate:not(:checked) {
+    border-color: var(--datum-line-control);
+    background: var(--datum-surface-canvas);
+  }
+
+  .af-radio.datum-checkbox > input:indeterminate:not(:checked)::before {
+    scale: 0;
+  }
+
+  .af-radio.datum-checkbox:hover > input:indeterminate:not(:checked, :disabled, [aria-disabled="true"]) {
+    border-color: var(--datum-text-primary);
+  }
+
   /* A choice's (?) is centred on its row, not on its text's middle, which
      sits lower: its target, a list row tall (24px, WCAG 2.5.8, #1292), is
      the row's height and ends where the next choice starts. */

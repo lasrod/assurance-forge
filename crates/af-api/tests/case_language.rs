@@ -150,12 +150,10 @@ fn a_finding_written_in_japanese_is_kept_as_written() {
         Request::FileFinding(FileFinding {
             packet: read["packet_ref"].as_str().unwrap_or_default().to_owned(),
             pass: pass["id"].as_str().map(str::to_owned),
-            guidelines: vec![
-                pass["guideline_ids"][0]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            ],
+            guideline: pass["guideline_ids"][0]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
             problem: problem.to_owned(),
             repair: Some(repair.to_owned()),
             reviewer: None,

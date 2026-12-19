@@ -597,7 +597,7 @@ fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
     let finding = |doubt: serde_json::Value| {
         call(
             "file_finding",
-            Some(&json!({ "packet": "p", "guidelines": ["SU.1"], "problem": "x", "doubt": doubt })),
+            Some(&json!({ "packet": "p", "guideline": "SU.1", "problem": "x", "doubt": doubt })),
         )
     };
     assert!(matches!(
@@ -808,8 +808,8 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     assert!(description("review_packet").contains("Its review_result is SCCG's instruction"));
     assert!(
         description("file_finding").contains("citing one guideline of one pass")
-            && description("file_finding").contains("guidelines holds that guideline alone")
-            && description("file_finding").contains("cite SU.1 alone")
+            && description("file_finding").contains("by its id in guideline")
+            && description("file_finding").contains("cite SU.1, in the pass that has it")
     );
     assert!(
         description("mark_nothing_found")
@@ -817,17 +817,25 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
             && description("mark_nothing_found")
                 .contains("an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked")
     );
-    // The field an agent fills says one guideline, in file_finding's schema
-    // and amend_finding's.
+    // The field an agent fills is one guideline, a string, in file_finding's
+    // schema and amend_finding's (D1 of the SCCG 0.12 plan): no list to give
+    // several in.
     for name in ["file_finding", "amend_finding"] {
         let found = tool(name).unwrap_or_else(|| panic!("{name}"));
         let input = serde_json::to_value((found.input)()).unwrap_or_default();
-        let said = input["properties"]["guidelines"]["description"]
-            .as_str()
-            .unwrap_or_default();
+        let field = &input["properties"]["guideline"];
+        let said = field["description"].as_str().unwrap_or_default();
         assert!(
-            said.contains("The one guideline it cites") && said.contains("its id alone"),
+            said.contains("The id of the one guideline it cites"),
             "{name}: {said}"
+        );
+        assert!(
+            field["type"] == "string" || field["type"] == serde_json::json!(["string", "null"]),
+            "{name}: {field}"
+        );
+        assert!(
+            input["properties"]["guidelines"].is_null(),
+            "{name}: {input}"
         );
     }
 }

@@ -220,7 +220,7 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
     let finding = json!({
         "packet": packet["packet_ref"],
         "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]],
+        "guideline": pass["guideline_ids"][0],
         "problem": "Vague."
     });
     let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
@@ -816,7 +816,7 @@ fn an_agent_files_while_the_user_looks_at_a_proposal() {
     let finding = json!({
         "packet": packet["packet_ref"],
         "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]],
+        "guideline": pass["guideline_ids"][0],
         "problem": "Vague."
     });
     let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
@@ -1205,7 +1205,7 @@ fn grants_and_filings_are_logged_without_the_cases_text() {
     let finding = json!({
         "packet": packet["packet_ref"],
         "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]],
+        "guideline": pass["guideline_ids"][0],
         "problem": "Vague and secret."
     });
     let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
@@ -1300,7 +1300,7 @@ fn a_question_answered_by_raising_the_cap_is_logged_and_the_page_told() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": format!("Problem {n}.")
         })
     };
@@ -1404,7 +1404,7 @@ fn always_withdrawn_asks_at_the_next_filing_and_is_logged() {
     let finding = json!({
         "packet": packet["packet_ref"],
         "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]],
+        "guideline": pass["guideline_ids"][0],
         "problem": "Vague."
     });
     let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));

@@ -77,8 +77,8 @@ look for them: judge the node as its review packet gives it.
    in the node's own terms: what changed, or why the problem is not there.
    The finding stays open: its person decides whether to resolve it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
-   `packet`, the pass id, the one guideline of this pass it breaks, alone
-   in `guidelines` (where a problem fits two, the one their
+   `packet`, the pass id, the one guideline of this pass it breaks,
+   as `guideline` (where a problem fits two, the one their
    `distinguish_from` notes assign it to), the problem in the node's own
    terms, and the repair, written in the language
    the node's texts are read in, as the packet gives them. Write them as

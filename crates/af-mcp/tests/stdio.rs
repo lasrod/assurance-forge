@@ -542,7 +542,7 @@ fn af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token() {
     let pass = &packet["packet"]["passes"][0];
     let finding = json!({
         "packet": packet["packet_ref"], "pass": pass["id"],
-        "guidelines": [pass["guideline_ids"][0]], "problem": "Vague."
+        "guideline": pass["guideline_ids"][0], "problem": "Vague."
     });
     let log = client.log();
     let lines = log_lines(&log);
@@ -915,7 +915,7 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         json!({
             "packet": reference,
             "pass": pass["id"],
-            "guidelines": [guideline],
+            "guideline": guideline,
             "problem": "Vague."
         }),
     );
@@ -983,7 +983,7 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
                 json!({
                     "packet": reference,
                     "pass": pass["id"],
-                    "guidelines": [guideline],
+                    "guideline": guideline,
                     "problem": "Again."
                 })
             )
@@ -998,7 +998,7 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [guideline],
+            "guideline": guideline,
             "problem": "Again."
         }),
     );
@@ -1095,7 +1095,7 @@ fn an_acps_description_is_read_and_not_reviewed() {
             "file_finding",
             json!({
                 "packet": forged.to_string(), "pass": pass["id"],
-                "guidelines": [pass["guideline_ids"][0]], "problem": "Vague."
+                "guideline": pass["guideline_ids"][0], "problem": "Vague."
             }),
         ),
         (
@@ -1116,7 +1116,7 @@ fn file_in_pass(client: &mut Client, packet: &Value, pass: usize, problem: &str)
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": problem
         }),
     );
@@ -1185,7 +1185,7 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Cites crates/sacm/clippy.toml for Sn15.",
             "repair": "Cite clippy.toml."
         }),
@@ -1514,7 +1514,7 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
             .map(|pass| pass["id"].clone())
             .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
         json!({
-            "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+            "packet": packet["packet_ref"], "pass": pass, "guideline": "SU.1",
             "problem": "Driver commands may be lost on a CAN fault.",
             "repair": "Show the bus fault analysis.", "doubt": "rebutting"
         })
@@ -1621,7 +1621,7 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
             .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
         (
             json!({
-                "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+                "packet": packet["packet_ref"], "pass": pass, "guideline": "SU.1",
                 "problem": "The claim may not hold in rain.", "doubt": doubt
             }),
             json!({ "packet": packet["packet_ref"], "challenge": true }),
@@ -1722,7 +1722,7 @@ fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
         let filed = client.answered(
             "file_finding",
             json!({
-                "packet": packet["packet_ref"], "guidelines": ["SU.1"],
+                "packet": packet["packet_ref"], "guideline": "SU.1",
                 "problem": "It may not hold in service.", "doubt": doubt
             }),
         );
@@ -1836,7 +1836,7 @@ fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet
     );
     let filing = |packet: &Value| {
         json!({
-            "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+            "packet": packet["packet_ref"], "pass": pass, "guideline": "SU.1",
             "problem": "The claim may not hold in rain.", "doubt": "rebutting"
         })
     };
@@ -1896,7 +1896,7 @@ fn in_the_application_a_cancelled_or_replaced_request_stops_the_agent() {
                 "file_finding",
                 json!({
                     "packet": packet["packet_ref"], "pass": pass["id"],
-                    "guidelines": [pass["guideline_ids"][0]], "problem": "For R1."
+                    "guideline": pass["guideline_ids"][0], "problem": "For R1."
                 }),
             )
             .0,
@@ -3573,7 +3573,7 @@ fn a_read_is_tried_again_and_a_change_is_never_sent_twice() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Vague."
         }),
     );
@@ -3619,7 +3619,7 @@ fn a_review_not_saved_on_a_file_keeps_af_mcp_there_until_it_is() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Vague."
         }),
     );
@@ -4112,10 +4112,10 @@ const ENTRIES: &[Entry] = &[
         calls: |probe| match &probe.packet {
             Some((packet, pass, guideline)) => {
                 let mut calls = vec![
-                    json!({ "packet": packet, "pass": pass, "guidelines": [guideline], "problem": "Vague." }),
-                    json!({ "packet": packet, "pass": pass, "guidelines": ["NOPE"], "problem": "Vague." }),
-                    json!({ "packet": packet, "pass": "NOPE", "guidelines": [guideline], "problem": "Vague." }),
-                    json!({ "packet": "{}", "guidelines": [guideline], "problem": "Vague." }),
+                    json!({ "packet": packet, "pass": pass, "guideline": guideline, "problem": "Vague." }),
+                    json!({ "packet": packet, "pass": pass, "guideline": "NOPE", "problem": "Vague." }),
+                    json!({ "packet": packet, "pass": "NOPE", "guideline": guideline, "problem": "Vague." }),
+                    json!({ "packet": "{}", "guideline": guideline, "problem": "Vague." }),
                 ];
                 // The packet's reference made to name each ACP's
                 // description: refused (AF-REVIEW-040), by its id.
@@ -4124,11 +4124,11 @@ const ENTRIES: &[Entry] = &[
                         serde_json::from_str(packet.as_str().unwrap_or("{}")).unwrap_or_default();
                     named["node"] = json!(claim);
                     calls.push(json!({ "packet": named.to_string(), "pass": pass,
-                                       "guidelines": [guideline], "problem": "Vague." }));
+                                       "guideline": guideline, "problem": "Vague." }));
                 }
                 calls
             }
-            None => vec![json!({ "packet": "{}", "guidelines": [], "problem": "Vague." })],
+            None => vec![json!({ "packet": "{}", "guideline": "", "problem": "Vague." })],
         },
         case_text: NONE,
     },
@@ -4428,12 +4428,10 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
         Request::FileFinding(FileFinding {
             packet: reference.clone(),
             pass: first["id"].as_str().map(str::to_owned),
-            guidelines: vec![
-                first["guideline_ids"][0]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            ],
+            guideline: first["guideline_ids"][0]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
             problem: "INJECTED-finding-problem".to_owned(),
             repair: Some("INJECTED-finding-repair".to_owned()),
             reviewer: Some("INJECTED-finding-reviewer".to_owned()),
@@ -6205,7 +6203,7 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": problem
         }),
     );
@@ -6384,7 +6382,7 @@ fn on_a_file_status_says_whether_the_review_is_saved_and_when() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Vague."
         }),
     );
@@ -6450,7 +6448,7 @@ fn on_a_file_save_is_save_review_and_never_writes_the_case() {
         json!({
             "packet": packet["packet_ref"],
             "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
+            "guideline": pass["guideline_ids"][0],
             "problem": "Vague."
         }),
     );

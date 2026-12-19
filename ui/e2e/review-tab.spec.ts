@@ -31,7 +31,7 @@ async function select(page: Page, name: RegExp, id: string) {
 /** Files a finding on the node selected, citing `guideline`, from Element Properties. */
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

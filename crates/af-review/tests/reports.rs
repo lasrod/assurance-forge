@@ -1926,3 +1926,48 @@ fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
         );
     }
 }
+
+/// D2 of the SCCG 0.12 plan: a report saved before SCCG 0.12 with a finding
+/// citing several guidelines, of version 1 and of the version this build
+/// writes, reads with each kept, and is written back as it was read. The
+/// format holds a list, so it needs no new version: a finding filed or
+/// edited since cites one (D1).
+#[test]
+fn d2_a_finding_saved_citing_several_guidelines_reads_and_writes_as_it_was() {
+    let several = serde_json::json!(["CL.1", "CL.2"]);
+    // Version 1, of the case it was written for.
+    let path = format!(
+        "{}/tests/fixtures/report-v1.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut v1: Value = serde_json::from_slice(
+        &std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        v1["findings"][0]["guidelines"],
+        serde_json::json!(["CL.1"]),
+        "setup"
+    );
+    v1["findings"][0]["guidelines"] = several.clone();
+    let base = parse();
+    let back = read_back(&serde_json::to_vec(&v1).unwrap_or_default(), &base);
+    assert_eq!(back.findings()[0].guidelines, vec!["CL.1", "CL.2"]);
+    let again: Value =
+        serde_json::from_slice(&written(&back, &base)).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(again["findings"][0]["guidelines"], several);
+
+    // The version this build writes.
+    let (review, case) = refuted_recorded();
+    let mut now: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(now["version"], report::VERSION);
+    now["findings"][0]["guidelines"] = several.clone();
+    let bytes = serde_json::to_vec(&now).unwrap_or_default();
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.findings()[0].guidelines, vec!["CL.1", "CL.2"]);
+    let again: Value = serde_json::from_slice(&written(&back, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(again["findings"], now["findings"]);
+    assert_eq!(again["version"], report::VERSION);
+}

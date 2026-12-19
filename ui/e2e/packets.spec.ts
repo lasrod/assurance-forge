@@ -144,7 +144,7 @@ test('a pass marked as having found nothing; a finding filed in it takes the mar
   await expect(standing(page, 'structure')).toHaveText('Not reviewed');
   // A finding in the wording pass: the mark goes, and the status says so.
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Mitigated how far?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: mark removed, a finding is open.');
@@ -181,7 +181,7 @@ test('a pass is marked from its row in Element Properties, with no packet, and i
   await expect(standing(page, 'structure')).toHaveText('Not reviewed');
   // A finding in the pass takes the mark away, and the pass offers no mark while it is open.
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Mitigated how far?');
   await page.getByTestId('finding-file').click();
   await expect(standing(page, 'wording')).toHaveText('1 open finding');

@@ -153,14 +153,14 @@ describe('a finding’s row (#1031)', () => {
     const row = findingRow('F1');
     expect(label(row)).toBe('The claim is vague, e.g. it names no hazard.');
     // Under its element's heading, by element: the element is not said again.
-    expect(description(row)).toBe('F1 · EV.4, CL.3 · undermining');
+    expect(description(row)).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
     expect(row.textContent).not.toContain('Claude Code');
     // The description describes the row; the summary names it.
     expect(row.getAttribute('aria-labelledby')).not.toContain(row.getAttribute('aria-describedby'));
     expect(label(findingRow('F2'))).toBe('No evidence for G1');
     expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
     // In another order, it is.
-    expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · undermining · new');
+    expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · before SCCG 0.12 · undermining · new');
   });
 });
 
@@ -181,8 +181,8 @@ describe('a finding’s row’s name (#1104)', () => {
 
   it('is not said again by its description, which still shows it (#1117)', () => {
     show();
-    expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · undermining');
-    expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · undermining');
+    expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
+    expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · before SCCG 0.12 · undermining');
     expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · said no longer to apply');
   });
 });

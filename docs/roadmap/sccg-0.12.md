@@ -416,7 +416,7 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      each code is recorded until L6b and L6c. Gaps those lanes close:
      - `file_finding` and `amend_finding` still take a list, `guidelines`,
        and do not refuse more than one; the words ask for a list of one
-       (L6b);
+       (L6b; closed by L6b, below);
      - `no_finding` and `not_applicable` are recorded only for a whole
        pass, by `mark_nothing_found`, when every guideline of it is one of
        them (L6c);
@@ -437,7 +437,19 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      - the review eval records such a pass `cannot-judge`, and the
        nightly's agent check accepts it, both from the agent's answer
        (`scripts/lib/assessments.mjs`), until L6c records it;
-   - L6b (M): one guideline per filing, and how older findings are shown;
+   - L6b (M): one guideline per filing, and how older findings are shown.
+     Built (ARCHITECTURE's FI16): `file_finding` and `amend_finding` take
+     `guideline`, one id, in place of `guidelines`; the core refuses more
+     than one with AF-REVIEW-060 in a filing, the check before an agent's,
+     an edit and an amendment (D1). The finding dialog is one choice,
+     native radios across the passes. A finding saved citing several is
+     read and written back as it is: the store keeps the list, so neither
+     the report (v13) nor the recovery copy takes a new version. The
+     Review tab, Element Properties and the Markdown export tag it "before
+     SCCG 0.12"; an edit or an amendment keeping several is refused with
+     AF-REVIEW-060, and the dialog says what it cites and chooses none until
+     the user does (D2). The eval and the nightly read the saved review, so
+     they are unchanged: a finding there cites a list of one;
    - L6c (L): per-guideline assessments, report v14, recovery v17, the
      interface, and the nightly's agent check;
    - L6d (S–M): the result export, if wanted.

@@ -10,6 +10,8 @@ describe('review refusals (FI3)', () => {
     expect(reviewRefusal('AF-REVIEW-005', ['EV.4', 'claim_review'], en)).toBe('EV.4 is not a guideline of this node’s profile.');
     expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one check.');
     expect(reviewRefusal('AF-REVIEW-008', [], en)).toBe('Say what is wrong.');
+    // A finding cites one guideline (D1 of the SCCG 0.12 plan).
+    expect(reviewRefusal('AF-REVIEW-060', ['CL.1', 'CL.2'], en)).toBe('A finding cites one guideline.');
     // Built on one rejected, removed or stale (AU4, #976): not 'Nothing is open to review'.
     expect(reviewRefusal('AF-REVIEW-033', ['P3', 'P2'], en)).toBe('P3 is built on P2, which is rejected, removed or stale.');
     // Given without its ids, it leaves no blanks.
@@ -34,9 +36,9 @@ describe('review refusals (FI3)', () => {
 // #1217: why File finding is unavailable, the first thing missing in the form's order.
 describe('what a finding still needs', () => {
   it('is a guideline, then the problem, then nothing', () => {
-    expect(findingMissing([], '')).toBe('reviewRefusedNoGuideline');
-    expect(findingMissing([], 'Vague.')).toBe('reviewRefusedNoGuideline');
-    expect(findingMissing(['CL.1'], ' ')).toBe('reviewRefusedNoProblem');
-    expect(findingMissing(['CL.1'], 'Vague.')).toBeNull();
+    expect(findingMissing(null, '')).toBe('reviewRefusedNoGuideline');
+    expect(findingMissing(null, 'Vague.')).toBe('reviewRefusedNoGuideline');
+    expect(findingMissing('CL.1', ' ')).toBe('reviewRefusedNoProblem');
+    expect(findingMissing('CL.1', 'Vague.')).toBeNull();
   });
 });

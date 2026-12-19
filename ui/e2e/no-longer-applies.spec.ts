@@ -45,7 +45,7 @@ async function packet(page: Page, session: string) {
 /** A finding on G3 by session s1; then session s2 says it no longer applies. Its id. */
 async function saidNoLonger(page: Page): Promise<string> {
   const first = await packet(page, 's1');
-  const filed = await call(page, 's1', 'file_finding', { packet: first.ref, pass: first.pass.id, guidelines: [first.pass.guideline_ids[0]], problem: 'Vague.' });
+  const filed = await call(page, 's1', 'file_finding', { packet: first.ref, pass: first.pass.id, guideline: first.pass.guideline_ids[0], problem: 'Vague.' });
   expect(filed.code).toBeNull();
   const id = (filed.answer as { finding: string }).finding;
   // Its own session withdraws it instead.

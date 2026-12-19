@@ -124,7 +124,7 @@ fn file(
         Request::FileFinding(FileFinding {
             packet,
             pass: Some(pass),
-            guidelines: guidelines[..1].to_vec(),
+            guideline: guidelines[0].clone(),
             problem: "Acceptably safe by whose measure?".to_owned(),
             repair: None,
             reviewer: None,
@@ -281,7 +281,7 @@ fn rp6_a_cancelled_requests_nodes_are_refused_to_every_session_until_a_new_reque
                 finding: f1.clone(),
                 problem: Some("Reworded.".to_owned()),
                 repair: None,
-                guidelines: None,
+                guideline: None,
             })
         )),
         std::slice::from_ref(&r1)

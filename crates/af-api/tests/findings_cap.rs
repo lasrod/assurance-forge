@@ -102,7 +102,7 @@ impl Side {
             &json!({
                 "packet": packet,
                 "pass": pass,
-                "guidelines": [guideline],
+                "guideline": guideline,
                 "problem": format!("Problem {n}.")
             }),
         )
@@ -220,7 +220,7 @@ fn a_challenges_doubts_are_counted_as_findings() {
             &json!({
                 "packet": packet,
                 "pass": pass,
-                "guidelines": ["SU.1"],
+                "guideline": "SU.1",
                 "problem": format!("Doubt {n}."),
                 "doubt": "undermining"
             }),
@@ -245,7 +245,7 @@ fn a_finding_refused_anyway_at_the_cap_asks_nothing() {
         &json!({
             "packet": packet,
             "pass": passes[0].0,
-            "guidelines": ["NO.SUCH.GUIDELINE"],
+            "guideline": "NO.SUCH.GUIDELINE",
             "problem": "Problem 2."
         }),
     ));
