@@ -293,9 +293,9 @@ verdict, and says so.
 | `runs/<case>-<hash>/<node>-<hash>/<side>/run<k>/record.json` | One unit, its folders named by the case path and node identifier made safe, with the first 8 digits of each name's SHA-256 so that two names never share one. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
 | `runs/…/pass-<id>/` | That pass's `transcript.jsonl` (stream-json), `claude-stderr.log`, `mcp.json`, `agents.json`, `prompt.txt`, and the scratch case with its saved review under `case/` |
 | `report.md`, `report.json` | The report, with the verdict section |
-| `score.json` | The score: each measure, the verdict, each defect's runs, the clean nodes, each judged finding with both judges' answers (`judged`), the judges' agreement (`judging`), and the findings of cases with no key (`unjudged`). Removed when a later report refuses to score |
+| `score.json` | The score: each measure, the verdict, each defect's runs, the clean nodes, each judged finding with each judge's answer (`judged`), the judges' agreement (`judging`), and the findings of cases with no key (`unjudged`). Removed when a later report refuses to score |
 | `judging/manifest.json` | The judges' pins, written before their first session: the model, the SHA-256 of their system prompt and of the kept catalogue it holds |
-| `judging/findings/<item>.judge<k>.json` | One judge's ruling on one finding: the SHA-256 of its prompt, the system prompt and the catalogue, the model, the billing, the time and cost, and its answer |
+| `judging/findings/<item>.judge<k>.json` | One judge's ruling on one finding (judge 3 only on a split): the SHA-256 of its prompt, the system prompt and the catalogue, the model, the billing, the time and cost, and its answer |
 | `judging/spot-check.html`, `spot-check.json` | The maintainer's spot-check pack, written by the report, and which side and run each of its items is |
 
 **`manifest.json` pins** (`pins` holds those the arguments give, compared
@@ -332,8 +332,9 @@ says "No verdict" and why, and the stage exits 1.
 
 **Matching is the judges'** (#1429, decided by the maintainer on 19
 December 2026; [the judging](#the-judging)). Two blind Opus judges say
-which planted defect, if any, each finding states. A finding they agree
-states a defect counts for it; one they split on is unresolved, never
+which planted defect, if any, each finding states, and a third breaks a
+tie. A finding counts for a defect only once settled: the two agree, or
+the majority of three names it. One with no majority is unresolved, never
 counted as found. A finding on a clean node never states a defect, even
 one below it: a finding there is false (M3), as the keys say, and the
 judges say only whether it is upheld or refuted. The match words of
@@ -362,7 +363,7 @@ each of its nodes:
 |---|---|---|---|
 | M1 | Defects found (the headline) | A finding states it | margin 5 points lower |
 | M2 | Found citing the right guideline | A finding that states it cites, on a node of `countOn`, a guideline of a pair its side reviews there; above, the defect's guideline or one of `also` that its side's plan reviews on that node | interval only: no margin was decided |
-| M3 | False findings per clean node | Every finding on a clean node, per run; and the share of them the judges refuted, of those they agree on | margin 0.10 more; the share is reported |
+| M3 | False findings per clean node | Every finding on a clean node, per run; and the share of them the judges refuted, of those ruled | margin 0.10 more; the share is reported |
 | M4 | Found on the right node | A finding on a node of `countOn` states it, not only one above | margin 5 points lower |
 | M5 | Coverage | Each side's passes closed, each incomplete attempt run again counted as a pass not closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
 | M6 | Run-to-run agreement | Per defect, the share of pairs of runs that agree on found or missed | secondary |
@@ -393,7 +394,7 @@ lies within the margin on both sides of 0, that is whether the margin is
 wider than the noise between runs.
 
 **Judged.** Every finding on a seeded case is in `score.json`'s `judged`,
-with its ruling and both judges' answers. One that states no planted
+with its ruling and each judge's answer. One that states no planted
 defect, on a planted, clean or other node, is upheld or refuted; only one
 on a clean node counts in M3. The findings of a case with no key (tier T3)
 are listed as `unjudged` until T3 is built.
@@ -404,32 +405,42 @@ are listed as `unjudged` until T3 is built.
 `scripts/eval/judging.mjs` holds what they are given and how their answers
 are read; the scorer reads them through it.
 
-- **Two blind Opus judges** by the model's full id, each one `claude -p`
-  session per finding on the Claude plan (no API key; a session whose init
+- **Two blind Opus judges** by the model's full id, and a third where they
+  split, each one `claude -p` session per finding on the Claude plan (no API key; a session whose init
   event reports another billing source, or another model, stops every
   session), with no tool and no MCP server, started outside any project.
   No session starts between 01:30 and 03:00.
 - **Blind.** A judge never sees the side, the commit, the run, the
   finding's id or the guidelines it cites: only the finding's problem and
   repair, the case as a tree from its frozen copy with the node marked, and
-  the defects it may name. The material is the same for both sides.
+  the defects it may name. The material is the same for both sides, and
+  for all three judges.
 - **The shortlist.** A finding on a node of a defect's `countOn`, or above
   one, is asked which of those defects it states, or none. The match words
   only shortlist: the defects whose nodes it is on or above and whose
   `match` it uses; with none of them, every defect whose nodes it is on or
   above. The judge reads each one's `say`, guideline and nodes. A finding on
   a clean node, or on a node with no defect on or below it, is asked only
-  whether it is upheld or refuted.
+  whether it is upheld or refuted. Kept as decided after the review of
+  #1431: a finding whose words shortlist one defect is not asked about the
+  others it reaches, so one that states another of them in other words is
+  ruled none. In the three-case sample 18 findings were narrowed so and 12
+  of them ruled none; none of those read as a hidden defect.
 - **Upheld or refuted.** A finding that states no defect is upheld (a real
   problem a careful reviewer applying SCCG would accept) or refuted
   (false). The judges read the guidelines of the kept SCCG release the keys
   were written against (`sccg-written-profiles.json`), never the
   submodule's.
-- **The ruling.** Both judges naming the same defect, or both none with
-  the same verdict, rule; any other answer is a split, unresolved: never
-  counted as found nor as false, and in the spot-check pack. Whether the
+- **The ruling.** Judges 1 and 2 naming the same defect, or both none
+  with the same verdict, rule. Any other answer is a split (on the defect,
+  or on upheld or refuted), and goes to a third judge with the same prompt
+  (decided by the maintainer on 19 December 2026). The majority of the
+  three is the ruling: the defect two of them name, or none with the
+  verdict two of those saying none give. With no majority (all three
+  differ on the defect, or the two saying none differ on the verdict) the
+  finding is unresolved: never counted as found nor as false. Whether the
   side may count the defect on that node is the scorer's (`sinceBy`), not
-  the judges'.
+  the judges'. The agreement `report.md` gives is of judges 1 and 2.
 - **Stored per finding**, each record written whole, after
   `judging/manifest.json`: the model, the SHA-256 of the finding's prompt,
   of the system prompt and of the catalogue, the billing source, and the
@@ -437,22 +448,26 @@ are read; the scorer reads them through it.
   refused.
 - **Going on.** A finding judged on the same prompt, system prompt and
   model is never judged again; one whose inputs changed (its key's
-  shortlist, its case) is. `--estimate` says how many sessions are still
-  to run and starts none; `--cases` judges a sample of the cases.
+  shortlist, its case) is. Judges 1 and 2 run first, then the third on
+  the splits they left, in the same start. `--estimate` says how many
+  sessions are still to run and starts none; `--cases` judges a sample of
+  the cases.
 - **Fail closed.** The score refuses while any finding on a seeded case
-  lacks a judgement of both judges as pinned: a missing record, one of
+  lacks a judgement it needs as pinned, of judges 1 and 2 and, on a split,
+  of the third: a missing record, one of
   another prompt, system prompt or model, one off the plan, one that gave
   no judgement, or one whose answer is not in the form asked.
 
 **The spot check.** The report writes `judging/spot-check.html`, a page
-for the maintainer with every split and 12 other rulings: for each defect
-the new version stopped finding, a finding of the old one that the judges
-say states it; up to 4 rulings a judge was unsure of; then rulings drawn
-at random from each side in turn, with the manifest's seed. Each item shows
-the node's neighbourhood in the case as a tree, the finding, the defects
-the judges were asked about and both judges' answers and reasons. The page
-names no side; `spot-check.json` does. If the maintainer overturns more
-than 2 of 15, the judged measures are marked unreliable.
+for the maintainer with 12 rulings: up to 4 the third judge broke a tie on,
+settled or unresolved, drawn at random; for each defect the new version
+stopped finding, a finding of the old one that the judges say states it;
+up to 3 rulings a judge was unsure of; then rulings drawn at random from
+each side in turn, with the manifest's seed. Each item shows the node's
+neighbourhood in the case as a tree, the finding, the defects the judges
+were asked about and each judge's answer and reason. The page names no
+side; `spot-check.json` does. If the maintainer overturns more than 2 of
+them, the judged measures are marked unreliable.
 
 **The verdict section of `report.md`:**
 

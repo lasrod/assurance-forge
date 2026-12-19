@@ -1,8 +1,9 @@
 // The review eval's judges (L9's fourth PR, #1397, with #1429;
 // docs/testing/review-eval.md, "The judging"): two blind Opus judges rule
 // on every finding an eval's run filed on a seeded case, as judging.mjs
-// says. Run after the run stage and before the report, which refuses to
-// score while any finding on a keyed case lacks a ruling of both judges.
+// says, and a third, with the same prompt, on each finding the two split
+// on. Run after the run stage and before the report, which refuses to
+// score while any finding on a keyed case lacks a record it needs.
 //
 //   node scripts/eval/judge-findings.mjs <out> --model <Opus full id>
 //     [--concurrency 2] [--cases name,...] [--budget-usd 1]
@@ -12,7 +13,8 @@
 // prompt's and the kept catalogue's SHA-256), then one record per finding
 // and judge in <out>/judging/findings/, each written whole. It goes on
 // where it stopped: a finding judged on the same prompt, system prompt and
-// model is never judged again; one whose inputs changed is. --estimate
+// model is never judged again; one whose inputs changed is. Judges 1 and 2
+// run first; then the third on each split they left. --estimate
 // says how many sessions are still to run, and starts none. --cases judges
 // only those cases (a sample): the report still refuses to score the
 // others.
@@ -31,7 +33,7 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { billingFailure, billingSourceLabel, claudeVersion, killTree, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { validRecord } from './eval-lib.mjs';
-import { JUDGING_FOLDER, JUDGING_FORMAT, JUDGING_VERSION, inNightlyWindow, isOpus, judgeAnswer, judgeRecord, judgeSystem, judgingItems, pendingJobs, pinOf, recordName, validJudgingManifest } from './judging.mjs';
+import { JUDGING_FOLDER, JUDGING_FORMAT, JUDGING_VERSION, TIE_BREAKER, inNightlyWindow, isOpus, judgeAnswer, judgeRecord, judgeSystem, judgingItems, pendingJobs, pinOf, recordName, validJudgingManifest } from './judging.mjs';
 import { WRITTEN_PROFILES, repo, sha256 } from './keys.mjs';
 import { readJsonSafe, runPool, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
@@ -129,7 +131,7 @@ function readJudgeRecords(folder) {
 // The judging's manifest: written first, then compared with each later
 // start. A start with another model, system prompt or catalogue is refused.
 export function judgingManifest({ model, system, claudeCode, date = new Date().toISOString() }) {
-  return { format: JUDGING_FORMAT, version: JUDGING_VERSION, date, model, judges: 2, systemSha256: system.sha256, catalogueVersion: system.catalogueVersion, catalogueSha256: system.catalogueSha256, catalogue: WRITTEN_PROFILES, claudeCodeVersion: claudeCode };
+  return { format: JUDGING_FORMAT, version: JUDGING_VERSION, date, model, judges: 2, tieBreaker: TIE_BREAKER, systemSha256: system.sha256, catalogueVersion: system.catalogueVersion, catalogueSha256: system.catalogueSha256, catalogue: WRITTEN_PROFILES, claudeCodeVersion: claudeCode };
 }
 
 export function manifestDifference(pinned, asked) {
@@ -186,11 +188,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   const pin = pinOf(asked);
-  const records = existing?.records ?? new Map();
-  const jobs = pendingJobs(items, (id, judge) => records.get(id)?.[judge], pin);
+  const jobsNow = () => {
+    const records = readJudging(out)?.records ?? new Map();
+    return pendingJobs(items, (id, judge) => records.get(id)?.[judge], pin);
+  };
+  const first = jobsNow();
   const byQuestion = {};
   for (const item of items) byQuestion[item.question] = (byQuestion[item.question] ?? 0) + 1;
-  console.log(`${items.length} finding(s) to judge (${Object.entries(byQuestion).map(([question, count]) => `${count} ${question}`).join(', ')}), ${items.length * 2} judge session(s) in all, ${jobs.length} still to run`);
+  const third = first.filter(({ judge }) => judge === TIE_BREAKER).length;
+  console.log(`${items.length} finding(s) to judge (${Object.entries(byQuestion).map(([question, count]) => `${count} ${question}`).join(', ')}), ${items.length * 2} session(s) of judges 1 and 2 and one of the third per split; ${first.length - third} of judges 1 and 2 and ${third} of the third still to run, and a third for each split they leave`);
   if (options.estimate) process.exit(0);
   if (!existing) writeJsonAtomic(join(folder, 'manifest.json'), asked);
   const promptFolder = mkdtempSync(join(tmpdir(), 'review-eval-judging-'));
@@ -200,60 +206,67 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let stopped = null;
   let done = 0;
   const started = Date.now();
-  const results = await runPool(
-    jobs,
-    options.concurrency,
-    async ({ item, judge }) => {
-      const work = mkdtempSync(join(tmpdir(), 'review-eval-judge-'));
-      try {
-        const transcriptPath = join(work, 'transcript.jsonl');
-        const ran = await runClaude({
-          claudeCommand: options.claude,
-          args: ['-p', item.prompt, '--model', options.model, '--system-prompt-file', promptFile, '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--max-budget-usd', String(options.budgetUsd), '--output-format', 'stream-json', '--verbose'],
-          prompt: item.prompt,
-          cwd: work,
-          transcriptPath,
-          stderrPath: join(work, 'stderr.log'),
-          timeoutMinutes: options.timeoutMinutes,
-          onSpawn: (child) => live.add(child),
-          onClose: (child) => live.delete(child),
-          onInit: (init, child) => {
-            const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: billingSourceLabel(init.apiKeySource) });
-            const wrong = billing ?? (init.model !== options.model ? `a judge ran on ${init.model}, not ${options.model}` : null);
-            if (wrong) {
-              stopped = wrong;
-              for (const one of live) killTree(one);
-              killTree(child);
-            }
-          },
-        });
-        const summary = summarizeTranscript(readTranscript(transcriptPath));
-        const text = summary.final?.result ?? '';
-        const answer = stopped ? null : judgeAnswer(text, item);
-        const record = judgeRecord({ item, judge, pin, catalogueVersion: system.catalogueVersion, summary, ran, answer, text, stopped });
-        writeJsonAtomic(join(folder, 'findings', recordName(item.id, judge)), record);
-        done += 1;
-        if (done % 20 === 0 || done === jobs.length) console.log(`${done}/${jobs.length} judged, ${Math.round((Date.now() - started) / 60000)} min`);
-        return record.outcome;
-      } finally {
-        rmSync(work, { recursive: true, force: true });
-      }
-    },
-    () => stopped !== null || inNightlyWindow(),
-  );
-  rmSync(promptFolder, { recursive: true, force: true });
   const outcomes = {};
-  for (const { value, error } of results) {
-    const outcome = error ? `error: ${error.message ?? error}` : value;
-    outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+  // Judges 1 and 2, then the third on the splits they leave: a second round
+  // of the jobs left, which also takes again a session that failed.
+  for (let round = 1; round <= 2 && !stopped && !inNightlyWindow(); round += 1) {
+    const jobs = round === 1 ? first : jobsNow();
+    if (!jobs.length) break;
+    if (round === 2) console.log(`${jobs.filter(({ judge }) => judge === TIE_BREAKER).length} split(s) for the third judge, ${jobs.filter(({ judge }) => judge !== TIE_BREAKER).length} session(s) of judges 1 and 2 again`);
+    done = 0;
+    const results = await runPool(
+      jobs,
+      options.concurrency,
+      async ({ item, judge }) => {
+        const work = mkdtempSync(join(tmpdir(), 'review-eval-judge-'));
+        try {
+          const transcriptPath = join(work, 'transcript.jsonl');
+          const ran = await runClaude({
+            claudeCommand: options.claude,
+            args: ['-p', item.prompt, '--model', options.model, '--system-prompt-file', promptFile, '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project', '--no-session-persistence', '--max-budget-usd', String(options.budgetUsd), '--output-format', 'stream-json', '--verbose'],
+            prompt: item.prompt,
+            cwd: work,
+            transcriptPath,
+            stderrPath: join(work, 'stderr.log'),
+            timeoutMinutes: options.timeoutMinutes,
+            onSpawn: (child) => live.add(child),
+            onClose: (child) => live.delete(child),
+            onInit: (init, child) => {
+              const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: billingSourceLabel(init.apiKeySource) });
+              const wrong = billing ?? (init.model !== options.model ? `a judge ran on ${init.model}, not ${options.model}` : null);
+              if (wrong) {
+                stopped = wrong;
+                for (const one of live) killTree(one);
+                killTree(child);
+              }
+            },
+          });
+          const summary = summarizeTranscript(readTranscript(transcriptPath));
+          const text = summary.final?.result ?? '';
+          const answer = stopped ? null : judgeAnswer(text, item);
+          const record = judgeRecord({ item, judge, pin, catalogueVersion: system.catalogueVersion, summary, ran, answer, text, stopped });
+          writeJsonAtomic(join(folder, 'findings', recordName(item.id, judge)), record);
+          done += 1;
+          if (done % 20 === 0 || done === jobs.length) console.log(`${done}/${jobs.length} judged, ${Math.round((Date.now() - started) / 60000)} min`);
+          return record.outcome;
+        } finally {
+          rmSync(work, { recursive: true, force: true });
+        }
+      },
+      () => stopped !== null || inNightlyWindow(),
+    );
+    for (const { value, error } of results) {
+      const outcome = error ? `error: ${error.message ?? error}` : value;
+      outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+    }
   }
+  rmSync(promptFolder, { recursive: true, force: true });
   console.log(`sessions: ${JSON.stringify(outcomes)}; ${Math.round((Date.now() - started) / 60000)} min`);
   if (stopped) {
     console.error(`stopped: ${stopped}`);
     process.exit(1);
   }
-  const after = readJudging(out);
-  const left = pendingJobs(items, (id, judge) => after?.records.get(id)?.[judge], pin).length;
+  const left = jobsNow().length;
   if (left) {
     console.error(`${left} judge session(s) still to run${inNightlyWindow() ? ': stopped for the nightly; start again after 03:00' : ''}`);
     process.exit(1);

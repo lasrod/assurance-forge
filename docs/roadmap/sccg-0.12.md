@@ -391,9 +391,10 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       Opus judges decide which planted defect, if any, each finding
       states, the match words only shortlisting (none of them a generic
       word alone), and whether a finding that states none is upheld or
-      refuted; a split is unresolved, never found, and goes to the
-      maintainer's spot-check pack with every split and 12 other rulings,
-      each with its node's neighbourhood as a tree. Records per finding,
+      refuted; a split goes to a third blind judge and the majority of
+      the three rules, with no majority unresolved, never found; the
+      maintainer's spot-check pack has 12 rulings, a sample of the
+      tie-broken among them, each with its node's neighbourhood as a tree. Records per finding,
       by the prompt's hash, resumable; the score fails closed without
       them. M3 gives the refuted share.
    5. **The docs, the self-comparison, then the baseline run.**

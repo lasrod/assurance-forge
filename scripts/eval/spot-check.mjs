@@ -1,23 +1,24 @@
 // The maintainer's spot check of the judges (L9, #1397; docs/testing/review-eval.md,
-// "The spot check"): 10 to 15 of the judges' rulings, and every finding
-// the two judges split on, each shown with the node's neighbourhood in the
+// "The spot check"): 10 to 15 of the judges' rulings, each shown with the node's neighbourhood in the
 // case as a tree, the finding, the defects the judges were asked about and
-// both judges' answers. Written by the report stage beside the score, as
+// each judge's answers. Written by the report stage beside the score, as
 // judging/spot-check.html, self-contained, and judging/spot-check.json,
 // which says which side and run each item is from. The page names neither:
 // the maintainer checks the rulings blind too.
 //
-// The pick, as the design says: every split; for each defect the new
+// The pick (decided on 19 December 2026): a sample of the rulings the third
+// judge broke a tie on, settled or unresolved; for each defect the new
 // version stopped finding, a finding of the old one that found it; the
 // rulings a judge was unsure of; then rulings drawn at random from each
-// side in turn, to `size`. Drawn with the manifest's seed, so the same
-// score gives the same pack. Pure.
+// side in turn, to `size` in all. Drawn with the manifest's seed, so the
+// same score gives the same pack. Pure.
 
 import { generator } from './score.mjs';
 import { caseOutline } from './judging.mjs';
 
 export const SPOT_CHECK_SIZE = 12;
-export const UNSURE_AT_MOST = 4;
+export const TIE_BROKEN_AT_MOST = 4;
+export const UNSURE_AT_MOST = 3;
 
 const shuffled = (list, draw) => {
   const out = [...list];
@@ -28,25 +29,25 @@ const shuffled = (list, draw) => {
   return out;
 };
 
-// The items of the pack: [{ reason, entry }], entry one of score.judged.
-// Splits come first and are not counted in `size`.
+// The items of the pack: [{ reason, shown, entry }], entry one of
+// score.judged, `size` of them at most.
 export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
   const draw = generator(seed);
   const judged = score.judged ?? [];
-  const picks = judged.filter((entry) => entry.state === 'disagreed').map((entry) => {
-    const reason = entry.disagreedOn === 'defect' ? 'The judges split on which defect it states.' : 'The judges split on upheld or refuted.';
-    return { reason, shown: reason, entry };
-  });
-  const taken = new Set(picks.map(({ entry }) => entry.item));
-  let others = 0;
+  const picks = [];
+  const taken = new Set();
   const take = (entry, reason, shown = reason) => {
-    if (taken.has(entry.item) || others >= size) return false;
+    if (taken.has(entry.item) || picks.length >= size) return false;
     taken.add(entry.item);
     picks.push({ reason, shown, entry });
-    others += 1;
     return true;
   };
-  const agreed = judged.filter((entry) => entry.state === 'agreed');
+  const tieBroken = shuffled(judged.filter((entry) => entry.state === 'settled' || entry.state === 'unresolved'), draw).slice(0, TIE_BROKEN_AT_MOST);
+  for (const entry of tieBroken) {
+    const split = entry.splitOn === 'defect' ? 'which defect it states' : 'upheld or refuted';
+    take(entry, `Judges 1 and 2 split on ${split}; ${entry.state === 'settled' ? 'the third broke the tie' : 'the three have no majority'}.`);
+  }
+  const agreed = judged.filter((entry) => entry.state === 'agreed' || entry.state === 'settled');
   for (const flip of (score.flips ?? []).filter((one) => one.flip === 'lost')) {
     const found = shuffled(agreed.filter((entry) => entry.side === 'baseline' && entry.case === flip.case && entry.defect === flip.id), draw)[0];
     // The page's reason names no side (`shown`); spot-check.json keeps the
@@ -59,7 +60,7 @@ export function spotCheckPicks(score, { seed, size = SPOT_CHECK_SIZE }) {
     if (take(entry, 'A judge was unsure of this ruling.')) unsure += 1;
   }
   const pools = Object.fromEntries(['baseline', 'candidate'].map((side) => [side, shuffled(agreed.filter((entry) => entry.side === side), draw)]));
-  for (let turn = 0; others < size && (pools.baseline.length || pools.candidate.length); turn += 1) {
+  for (let turn = 0; picks.length < size && (pools.baseline.length || pools.candidate.length); turn += 1) {
     const pool = pools[turn % 2 ? 'candidate' : 'baseline'];
     if (pool.length) take(pool.shift(), 'Drawn at random.');
   }
@@ -70,7 +71,7 @@ const escape = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g,
 const caseName = (path) => path.split('/').pop().replace(/\.sacm\.xmi$/, '');
 
 function rulingText(entry) {
-  if (entry.state === 'disagreed') return 'Unresolved: the judges split. Counted neither found nor false.';
+  if (entry.state === 'unresolved') return 'Unresolved: the three judges have no majority. Counted neither found nor false.';
   if (entry.defect) return `States ${entry.defect}.`;
   return `States no planted defect: ${entry.verdict}.`;
 }
@@ -119,9 +120,9 @@ pre { background: #f3f3ee; padding: .75rem; overflow-x: auto; font-size: 13px; w
 </head>
 <body>
 <h1>${escape(title)}</h1>
-<p>Each item is one ruling of the two blind judges on a finding of the review eval. The page does not say which version or run filed it (judging/spot-check.json does). For each, say whether you agree with the ruling. If you overturn more than 2 of the first 15 that are not splits, the judged measures are marked unreliable. Every split is listed: the score counts it neither as found nor as false until you rule on it.</p>
+<p>Each item is one ruling of the blind judges on a finding of the review eval: judges 1 and 2 judge every finding, and where they split a third breaks the tie, the majority of the three being the ruling. The page does not say which version or run filed it (judging/spot-check.json does). For each, say whether you agree with the ruling. If you overturn more than 2 of them, the judged measures are marked unreliable.</p>
 ${note ? `<p>${escape(note)}</p>` : ''}
-<p>${picks.length} item(s): ${picks.filter(({ entry }) => entry.state === 'disagreed').length} split(s), ${picks.filter(({ entry }) => entry.state !== 'disagreed').length} other ruling(s).</p>
+<p>${picks.length} item(s): ${picks.filter(({ entry }) => entry.state !== 'agreed').length} where the third judge broke a tie, ${picks.filter(({ entry }) => entry.state === 'agreed').length} where judges 1 and 2 agreed.</p>
 ${items.join('\n')}
 </body>
 </html>

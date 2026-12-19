@@ -14,9 +14,10 @@
 //
 // Matching (#1429, decided on 19 December 2026): two blind Opus judges
 // decide which planted defect, if any, each finding states (judging.mjs);
-// the match words only shortlist the defects they are asked about. A
-// finding the two judges disagree on is unresolved: never counted as found,
-// and listed for the maintainer's spot check. A finding on a clean node is
+// the match words only shortlist the defects they are asked about. Where
+// the two split, a third judge breaks the tie and the majority of the three
+// is the ruling; with no majority the finding is unresolved, never counted
+// as found. A split without its third record refuses the score. A finding on a clean node is
 // never about a defect: it is a false finding (M3), and the judges say
 // whether it is upheld or refuted, as they do for every finding that states
 // no defect.
@@ -301,10 +302,11 @@ function refusals({ manifest, records, keys, cases, failures }) {
 // manifest pins as read now; `cases` a Map of each keyed case's path to its
 // frozen copy, { sha256, xmi }; `failures` the runner's own reasons the two
 // sides may not be compared; `judging` the judges' rulings (judging.mjs):
-// { manifest, records: Map of item id to { 1: record, 2: record }, system:
-// judgeSystem() of the kept catalogue as read now }, or null when nothing
-// was judged. Every finding on a keyed case must be judged by both judges
-// as pinned: one that is not refuses the score. Throws ScoreRefusal with
+// { manifest, records: Map of item id to { 1: record, 2: record, 3: record
+// on a split }, system: judgeSystem() of the kept catalogue as read now },
+// or null when nothing was judged. Every finding on a keyed case must be
+// judged by judges 1 and 2 as pinned, and a split by the third: one that is
+// not refuses the score. Throws ScoreRefusal with
 // every reason it may not be made.
 export function scoreEval({ manifest, records, keys, cases, failures = [], judging = null, iterations = BOOTSTRAP_ITERATIONS }) {
   const refused = refusals({ manifest, records, keys, cases, failures });
@@ -433,7 +435,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
             shortlistBy: ruled.item.shortlistBy,
             state: ruled.state,
             // For a split: on which question the judges differ.
-            disagreedOn: ruled.on ?? null,
+            splitOn: ruled.on ?? null,
             defect: ruled.defect ?? null,
             verdict: ruled.verdict ?? null,
             lowConfidence: ruled.lowConfidence,
@@ -441,7 +443,9 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
             counted: null,
           };
           judged.push(entry);
-          if (ruled.state !== 'agreed' || ruled.defect === null) continue;
+          // Counted as found only once settled: the two agreed, or the
+          // third broke their tie.
+          if (!isRuled(ruled) || ruled.defect === null) continue;
           const defect = own.find((one) => one.id === ruled.defect);
           const credit = creditOf(finding, defect, { release: releases[unit.side], reviews: reviews[unit.side] });
           // A defect the side's release does not review where the finding
@@ -487,7 +491,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
     }
     for (const [id, counts] of cleanTally) cleanItems.push({ case: key.case, node: identifiers.get(id) ?? id, ...counts });
   }
-  if (faults.missing) problems.push(`${faults.missing} finding(s) on a keyed case have no ruling of both judges: run node scripts/eval/judge-findings.mjs <out> --model <Opus full id>, which goes on where it stopped (${faults.examples.join('; ')})`);
+  if (faults.missing) problems.push(`${faults.missing} finding(s) on a keyed case lack a judge's record (judges 1 and 2 always, the third where they split): run node scripts/eval/judge-findings.mjs <out> --model <Opus full id>, which goes on where it stopped (${faults.examples.join('; ')})`);
   if (faults.damaged) problems.push(`${faults.damaged} finding(s) have a judge's record that is not a judgement of the finding as it is now: judge them again (${faults.examples.join('; ')})`);
   if (problems.length) throw new ScoreRefusal(problems);
 
@@ -561,7 +565,7 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
       notReviewed: notReviewed.length,
       cleanNodes: cleanItems.length,
       unjudged: Object.fromEntries(SIDES.map((side) => [side, unjudged.filter((one) => one.side === side).length])),
-      unresolved: Object.fromEntries(SIDES.map((side) => [side, judged.filter((one) => one.side === side && one.state === 'disagreed').length])),
+      unresolved: Object.fromEntries(SIDES.map((side) => [side, judged.filter((one) => one.side === side && one.state === 'unresolved').length])),
     },
     flips: defects.filter((defect) => defect.flip !== null).sort(order).map(({ runs: _, ...rest }) => rest),
     categories,
@@ -573,28 +577,34 @@ export function scoreEval({ manifest, records, keys, cases, failures = [], judgi
   };
 }
 
+// A ruling that stands: judges 1 and 2 agreed, or the third broke their tie.
+function isRuled(one) {
+  return one.state === 'agreed' || one.state === 'settled';
+}
+
 // M3's judged part: of each side's findings on clean nodes, how many the
-// judges upheld, refuted or split on, and the refuted share of those they
-// agree on (null with none).
+// judges upheld, refuted or left unresolved, and the refuted share of those
+// ruled (null with none).
 function cleanVerdicts(judged) {
   const out = { judged: {}, refutedShare: {} };
   for (const side of SIDES) {
     const own = judged.filter((one) => one.side === side && one.role === 'clean');
-    const upheld = own.filter((one) => one.state === 'agreed' && one.verdict === 'upheld').length;
-    const refuted = own.filter((one) => one.state === 'agreed' && one.verdict === 'refuted').length;
-    out.judged[side] = { findings: own.length, upheld, refuted, unresolved: own.filter((one) => one.state === 'disagreed').length };
+    const upheld = own.filter((one) => isRuled(one) && one.verdict === 'upheld').length;
+    const refuted = own.filter((one) => isRuled(one) && one.verdict === 'refuted').length;
+    out.judged[side] = { findings: own.length, upheld, refuted, unresolved: own.filter((one) => one.state === 'unresolved').length };
     out.refutedShare[side] = upheld + refuted ? refuted / (upheld + refuted) : null;
   }
   return out;
 }
 
 // What the judges did: their model and pins, how often they agreed on each
-// question, and what they ruled on each side's findings.
+// question (judges 1 and 2, who judge every finding), and what they ruled
+// on each side's findings.
 function judgingSummary(judged, judging) {
   const share = (agreed, asked) => ({ asked, agreed, share: asked ? agreed / asked : null });
   const defectAsked = judged.filter((one) => one.question === 'defect');
   const defectAgreed = defectAsked.filter((one) => one.answers[0].defect === one.answers[1].defect);
-  // The verdict is asked when both judges said the finding states no defect.
+  // The verdict is asked when judges 1 and 2 both said the finding states no defect.
   const verdictAsked = judged.filter((one) => one.answers[0].defect === 'none' && one.answers[1].defect === 'none');
   const verdictAgreed = verdictAsked.filter((one) => one.answers[0].verdict === one.answers[1].verdict);
   const sides = Object.fromEntries(SIDES.map((side) => {
@@ -602,11 +612,12 @@ function judgingSummary(judged, judging) {
     const count = (test) => own.filter(test).length;
     return [side, {
       findings: own.length,
-      statesDefect: count((one) => one.state === 'agreed' && one.defect !== null),
+      statesDefect: count((one) => isRuled(one) && one.defect !== null),
       statedNotCounted: count((one) => one.counted === false),
-      upheld: count((one) => one.state === 'agreed' && one.verdict === 'upheld'),
-      refuted: count((one) => one.state === 'agreed' && one.verdict === 'refuted'),
-      unresolved: count((one) => one.state === 'disagreed'),
+      upheld: count((one) => isRuled(one) && one.verdict === 'upheld'),
+      refuted: count((one) => isRuled(one) && one.verdict === 'refuted'),
+      tieBroken: count((one) => one.state === 'settled'),
+      unresolved: count((one) => one.state === 'unresolved'),
       lowConfidence: count((one) => one.lowConfidence),
     }];
   }));
@@ -621,6 +632,8 @@ function judgingSummary(judged, judging) {
       verdict: share(verdictAgreed.length, verdictAsked.length),
       all: share(judged.filter((one) => one.state === 'agreed').length, judged.length),
     },
+    // Of the splits, how many the third judge settled.
+    tieBreaks: { splits: judged.filter((one) => one.state !== 'agreed').length, settled: judged.filter((one) => one.state === 'settled').length },
     sides,
   };
 }
@@ -783,7 +796,7 @@ function judgesMarkdown(score) {
     '',
     j.findings === 0
       ? 'No finding on a keyed case: nothing was judged.'
-      : `Two blind judges (\`${j.model}\`, SCCG ${j.catalogueVersion}'s guidelines) ruled on ${j.findings} finding(s) on the keyed cases: which planted defect each states, of those its match words or its node shortlist, and whether one that states none is upheld or refuted. They agreed on the defect ${share(j.agreement.defect)}, on upheld or refuted ${share(j.agreement.verdict)}, and on the whole ruling ${share(j.agreement.all)}. A split is unresolved: never counted as found, and in the spot-check pack (\`judging/spot-check.html\`).`,
+      : `Two blind judges (\`${j.model}\`, SCCG ${j.catalogueVersion}'s guidelines) ruled on ${j.findings} finding(s) on the keyed cases: which planted defect each states, of those its match words or its node shortlist, and whether one that states none is upheld or refuted. They agreed on the defect ${share(j.agreement.defect)}, on upheld or refuted ${share(j.agreement.verdict)}, and on the whole ruling ${share(j.agreement.all)}. A third blind judge, with the same prompt, broke each of their ${j.tieBreaks.splits} split(s), and the majority of the three is the ruling: ${j.tieBreaks.settled} settled; with no majority a finding is unresolved, never counted as found. The maintainer's spot check is \`judging/spot-check.html\`.`,
     '',
     ...(j.findings === 0
       ? []
@@ -795,7 +808,8 @@ function judgesMarkdown(score) {
           row('Of them, a defect the side does not review there', 'statedNotCounted'),
           row('State none: upheld', 'upheld'),
           row('State none: refuted', 'refuted'),
-          row('Unresolved (the judges split)', 'unresolved'),
+          row('Settled by the third judge', 'tieBroken'),
+          row('Unresolved (no majority of three)', 'unresolved'),
           row('A judge unsure', 'lowConfidence'),
           '',
         ]),

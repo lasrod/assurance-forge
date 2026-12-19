@@ -106,26 +106,28 @@ function evalOf({ planted = 10, clean = 4, runs = 5, finds = () => false, falseO
   return { manifest, records, keys, cases, judging: judgingOf({ records, keys, cases, judge }), iterations: 2000 };
 }
 
-// Both judges' records of every finding, as judge-findings.mjs writes them.
-// By default a judge says a finding states the shortlisted defect whose
-// own node it is on, and one that states none is upheld, or refuted on a
-// clean node; `judge(item, judge)` may answer otherwise (a partial answer,
-// or null for the default).
+// The judges' records of every finding, as judge-findings.mjs writes them:
+// judges 1 and 2, and the third where they split (unless `third` is
+// false). By default a judge says a finding states the shortlisted defect
+// whose own node it is on, and one that states none is upheld, or refuted
+// on a clean node; `judge(item, judge)` may answer otherwise (a partial
+// answer, or null for the default).
 const SYSTEM = { sha256: 'system-sha', catalogueSha256: 'catalogue-sha', catalogueVersion: '0.12.0', titles: new Map() };
-function judgingOf({ records, keys, cases, judge = () => null }) {
+function judgingOf({ records, keys, cases, judge = () => null, third = true }) {
   const manifest = { format: JUDGING_FORMAT, version: JUDGING_VERSION, model: 'claude-opus-5-5', systemSha256: SYSTEM.sha256, catalogueSha256: SYSTEM.catalogueSha256, catalogueVersion: SYSTEM.catalogueVersion };
   const byKey = new Map(keys.map(({ key }) => [key.case, key]));
   const out = new Map();
   for (const item of judgingItems({ records, keys, cases })) {
     const key = byKey.get(item.case);
     const own = item.shortlist.find((id) => key.defects.find((defect) => defect.id === id).countOn.includes(item.node));
-    const both = {};
-    for (const number of [1, 2]) {
+    const all = {};
+    for (const number of [1, 2, 3]) {
       const answer = { defect: own ?? 'none', verdict: own ? null : item.question === 'real' ? 'refuted' : 'upheld', confidence: 'high', reason: 'synthetic', ...(judge(item, number) ?? {}) };
       if (answer.defect !== 'none') answer.verdict = null;
-      both[number] = { item: item.id, judge: number, outcome: 'judged', promptSha256: item.promptSha256, systemSha256: SYSTEM.sha256, catalogueSha256: SYSTEM.catalogueSha256, model: manifest.model, billingSource: 'none', answer };
+      if (number === 3 && (!third || (all[1].answer.defect === all[2].answer.defect && all[1].answer.verdict === all[2].answer.verdict))) continue;
+      all[number] = { item: item.id, judge: number, outcome: 'judged', promptSha256: item.promptSha256, systemSha256: SYSTEM.sha256, catalogueSha256: SYSTEM.catalogueSha256, model: manifest.model, billingSource: 'none', answer };
     }
-    out.set(item.id, both);
+    out.set(item.id, all);
   }
   return { manifest, records: out, system: SYSTEM };
 }
@@ -224,35 +226,52 @@ test('with no defect shortlisted by its words, the judges are asked about every 
   }
 });
 
-test('a finding the judges split on is unresolved: never found, never false', () => {
-  const judge = (item, judgeNumber) => (item.unitDir.includes('Sn1') && judgeNumber === 2 ? { defect: 'none', verdict: 'refuted' } : null);
-  const score = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge }));
-  assert.deepEqual(score.defects.find((defect) => defect.id === 'D1').found, { baseline: 0, candidate: 0 });
-  assert.equal(score.counts.unresolved.baseline, 2);
-  assert.equal(score.judged.filter((one) => one.state === 'disagreed').every((one) => one.disagreedOn === 'defect'), true);
-  assert.equal(score.judging.agreement.defect.agreed, score.judging.agreement.defect.asked - 4);
+test('a split the third judge settles counts as the majority rules; one with no majority is never found, never false', () => {
+  const judge2 = (item, judgeNumber) => (item.unitDir.includes('Sn1') && judgeNumber === 2 ? { defect: 'none', verdict: 'refuted' } : null);
+  // The third agrees with judge 1: the finding states D1, and is found.
+  const settled = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge: judge2 }));
+  assert.deepEqual(settled.defects.find((defect) => defect.id === 'D1').found, { baseline: 2, candidate: 2 });
+  assert.deepEqual([settled.counts.unresolved.baseline, settled.judging.sides.baseline.tieBroken], [0, 2]);
+  assert.equal(settled.judged.filter((one) => one.state === 'settled').every((one) => one.splitOn === 'defect' && one.answers.length === 3), true);
+  assert.equal(settled.judging.agreement.defect.agreed, settled.judging.agreement.defect.asked - 4, 'agreement is of judges 1 and 2');
+  assert.deepEqual(settled.judging.tieBreaks, { splits: 4, settled: 4 });
+  // The third agrees with judge 2: none, refuted; D1 is not found there.
+  const against = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge: (item, n) => (n === 3 && item.unitDir.includes('Sn1') ? { defect: 'none', verdict: 'refuted' } : judge2(item, n)) }));
+  assert.deepEqual(against.defects.find((defect) => defect.id === 'D1').found, { baseline: 0, candidate: 0 });
+  // The third says none and upheld: none by two to one, but no majority on
+  // upheld or refuted. Unresolved: never found.
+  const tied = scoreEval(evalOf({ planted: 3, runs: 2, finds: () => true, judge: (item, n) => (n === 3 && item.unitDir.includes('Sn1') ? { defect: 'none', verdict: 'upheld' } : judge2(item, n)) }));
+  assert.deepEqual(tied.defects.find((defect) => defect.id === 'D1').found, { baseline: 0, candidate: 0 });
+  assert.equal(tied.counts.unresolved.baseline, 2);
 });
 
 test('M3 counts every finding on a clean node, and gives the share the judges refuted', () => {
-  const judge = (item, judgeNumber) => (item.question === 'real' ? { defect: 'none', verdict: item.run === 1 ? 'refuted' : judgeNumber === 1 ? 'upheld' : 'refuted' } : null);
+  // Run 1 both refute; runs 2 and 3 split, and the third refutes run 2's
+  // and upholds run 3's.
+  const judge = (item, judgeNumber) => (item.question === 'real' ? { defect: 'none', verdict: item.run === 1 ? 'refuted' : judgeNumber === 1 ? 'upheld' : judgeNumber === 2 ? 'refuted' : item.run === 2 ? 'refuted' : 'upheld' } : null);
   const score = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 1, judge }));
   assert.equal(score.measures.M3.baseline, 1);
-  assert.deepEqual(score.measures.M3.judged.baseline, { findings: 6, upheld: 0, refuted: 2, unresolved: 4 });
-  assert.equal(score.measures.M3.refutedShare.baseline, 1);
+  assert.deepEqual(score.measures.M3.judged.baseline, { findings: 6, upheld: 2, refuted: 4, unresolved: 0 });
+  assert.equal(score.measures.M3.refutedShare.baseline, 4 / 6);
 });
 
 test('the score fails closed on a finding not judged, or judged on other inputs', () => {
   const run = evalOf({ planted: 3, runs: 2, finds: () => true });
   const [first] = run.judging.records.keys();
   const missing = { ...run, judging: { ...run.judging, records: new Map([...run.judging.records].filter(([id]) => id !== first)) } };
-  assert.throws(() => scoreEval(missing), (error) => error instanceof ScoreRefusal && /1 finding\(s\) on a keyed case have no ruling of both judges/.test(error.message));
+  assert.throws(() => scoreEval(missing), (error) => error instanceof ScoreRefusal && /1 finding\(s\) on a keyed case lack a judge's record/.test(error.message));
   const one = (change) => ({ ...run, judging: { ...run.judging, records: new Map([...run.judging.records].map(([id, both]) => [id, id === first ? { ...both, 2: { ...both[2], ...change } } : both])) } });
   assert.throws(() => scoreEval(one({ promptSha256: 'other' })), /judged on another prompt/);
   assert.throws(() => scoreEval(one({ model: 'claude-sonnet-5-5' })), /judged on claude-sonnet-5-5/);
   assert.throws(() => scoreEval(one({ billingSource: 'ANTHROPIC_API_KEY' })), /billed ANTHROPIC_API_KEY/);
   assert.throws(() => scoreEval(one({ outcome: 'no-judgement', reason: 'timed out' })), /no judgement \(timed out\)/);
   assert.throws(() => scoreEval(one({ answer: { defect: 'D9', verdict: null, confidence: 'high' } })), /not in the form asked/);
-  assert.throws(() => scoreEval({ ...run, judging: null }), /have no ruling of both judges/);
+  assert.throws(() => scoreEval({ ...run, judging: null }), /lack a judge's record/);
+  // A split without its third record refuses the score.
+  const split = (item, n) => (item.unitDir.includes('Sn1') && n === 2 ? { defect: 'none', verdict: 'refuted' } : null);
+  const noThird = evalOf({ planted: 3, runs: 2, finds: () => true, judge: split });
+  noThird.judging = judgingOf({ records: noThird.records, keys: noThird.keys, cases: noThird.cases, judge: split, third: false });
+  assert.throws(() => scoreEval(noThird), (error) => error instanceof ScoreRefusal && /4 finding\(s\) on a keyed case lack a judge's record.*judge 3 has no record: judges 1 and 2 split/.test(error.message));
   assert.throws(() => scoreEval({ ...run, judging: { ...run.judging, system: { ...run.judging.system, sha256: 'new' } } }), /system prompt or catalogue is not the one/);
   // With no finding on a keyed case there is nothing to judge.
   assert.doesNotThrow(() => scoreEval({ ...evalOf({ planted: 3, runs: 2 }), judging: null }));

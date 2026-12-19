@@ -1,20 +1,22 @@
 // node --test scripts/eval/judging.test.mjs
 // The review eval's judging (judging.mjs, judge-findings.mjs,
 // spot-check.mjs): what a judge is given and may answer, when a record
-// counts, the two judges' ruling, resuming, and the spot-check pack.
+// counts, the judges' ruling with the third breaking a tie, resuming, and
+// the spot-check pack.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { judgingManifest, loadEval, manifestDifference, parseJudgeArguments, readJudging } from './judge-findings.mjs';
-import { caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, pendingJobs, recordProblem, ruling } from './judging.mjs';
+import { caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, majorityOf, pendingJobs, recordProblem, ruling } from './judging.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
 
 const item = { id: 'abc', question: 'defect', shortlist: ['D1', 'D2'], promptSha256: 'P' };
 const pin = { model: 'claude-opus-5-5', systemSha256: 'S', catalogueSha256: 'C' };
 const record = (judge, answer, fields = {}) => ({ item: 'abc', judge, outcome: 'judged', promptSha256: 'P', systemSha256: 'S', catalogueSha256: 'C', model: 'claude-opus-5-5', billingSource: 'none', answer, ...fields });
 const d1 = { defect: 'D1', verdict: null, confidence: 'high', reason: 'r' };
+const d2 = { ...d1, defect: 'D2' };
 const none = (verdict, confidence = 'high') => ({ defect: 'none', verdict, confidence, reason: 'r' });
 
 test('an answer names a shortlisted defect or none, with a verdict only for none', () => {
@@ -41,17 +43,37 @@ test('a record counts only for its item, judge, prompt, system prompt, Opus mode
   assert.equal(isOpus('claude-sonnet-5-5'), false);
 });
 
-test('the ruling: agreed on a defect, agreed on none and a verdict, or split', () => {
-  assert.deepEqual(ruling(item, { 1: record(1, d1), 2: record(2, d1) }, pin).defect, 'D1');
+test('the ruling: judges 1 and 2 agreed on a defect, or on none and a verdict', () => {
+  const both = ruling(item, { 1: record(1, d1), 2: record(2, d1) }, pin);
+  assert.deepEqual([both.state, both.defect, both.answers.length], ['agreed', 'D1', 2]);
   const nothing = ruling(item, { 1: record(1, none('refuted')), 2: record(2, none('refuted', 'low')) }, pin);
   assert.deepEqual([nothing.state, nothing.defect, nothing.verdict, nothing.lowConfidence], ['agreed', null, 'refuted', true]);
-  const split = ruling(item, { 1: record(1, d1), 2: record(2, none('upheld')) }, pin);
-  assert.deepEqual([split.state, split.on], ['disagreed', 'defect']);
-  const verdicts = ruling(item, { 1: record(1, none('upheld')), 2: record(2, none('refuted')) }, pin);
-  assert.deepEqual([verdicts.state, verdicts.on], ['disagreed', 'verdict']);
+  assert.equal(ruling(item, { 1: record(1, d1), 2: record(2, d1), 3: record(3, d2) }, pin).defect, 'D1', 'a third record where they agree changes nothing');
   assert.equal(ruling(item, { 1: record(1, d1) }, pin).state, 'missing');
   assert.equal(ruling(item, undefined, pin).state, 'missing');
   assert.equal(ruling(item, { 1: record(1, d1), 2: record(2, d1, { promptSha256: 'old' }) }, pin).state, 'damaged');
+});
+
+test('the ruling: a split goes to the third judge, and the majority of three is the ruling', () => {
+  const settled = ruling(item, { 1: record(1, d1), 2: record(2, none('upheld')), 3: record(3, d1) }, pin);
+  assert.deepEqual([settled.state, settled.on, settled.defect, settled.verdict, settled.answers.length], ['settled', 'defect', 'D1', null, 3]);
+  const toNone = ruling(item, { 1: record(1, d1), 2: record(2, none('refuted')), 3: record(3, none('refuted', 'low')) }, pin);
+  assert.deepEqual([toNone.state, toNone.defect, toNone.verdict, toNone.lowConfidence], ['settled', null, 'refuted', true]);
+  const verdict = ruling(item, { 1: record(1, none('upheld')), 2: record(2, none('refuted')), 3: record(3, none('refuted')) }, pin);
+  assert.deepEqual([verdict.state, verdict.on, verdict.defect, verdict.verdict], ['settled', 'verdict', null, 'refuted']);
+  // A defect named by two of three wins even where the third says none.
+  assert.equal(ruling(item, { 1: record(1, none('upheld')), 2: record(2, d2), 3: record(3, d2) }, pin).defect, 'D2');
+  // All three differ on the defect: unresolved, never found.
+  const apart = ruling(item, { 1: record(1, d1), 2: record(2, d2), 3: record(3, none('upheld')) }, pin);
+  assert.deepEqual([apart.state, apart.on, apart.defect], ['unresolved', 'defect', undefined]);
+  // None by two, but they differ on upheld or refuted: unresolved.
+  assert.equal(ruling(item, { 1: record(1, d1), 2: record(2, none('upheld')), 3: record(3, none('refuted')) }, pin).state, 'unresolved');
+  // A split without its third record, or with a bad one, is no ruling.
+  const missing = ruling(item, { 1: record(1, d1), 2: record(2, d2) }, pin);
+  assert.deepEqual([missing.state, missing.why], ['missing', 'judge 3 has no record: judges 1 and 2 split']);
+  assert.match(ruling(item, { 1: record(1, d1), 2: record(2, d2), 3: record(3, d1, { model: 'claude-sonnet-5-5' }) }, pin).why, /judge 3: judged on claude-sonnet-5-5/);
+  assert.equal(ruling(item, { 1: record(1, d1), 2: record(2, d2), 3: record(2, d1) }, pin).state, 'damaged', "judge 2's record filed as the third's");
+  assert.equal(majorityOf([d1, d2, none('upheld')]), null);
 });
 
 test('resuming: a finding judged on the same inputs is never judged again; one whose inputs changed is', () => {
@@ -60,6 +82,13 @@ test('resuming: a finding judged on the same inputs is never judged again; one w
   const jobs = pendingJobs(items, (id, judge) => held[id]?.[judge], pin);
   assert.deepEqual(jobs.map(({ item: one, judge }) => `${one.id}/${judge}`), ['def/1', 'def/2']);
   assert.equal(pendingJobs(items, () => undefined, { ...pin, model: 'claude-opus-6' }).length, 4);
+  // The third judge is a job only once judges 1 and 2 both judged a split.
+  const split = { abc: { 1: record(1, d1), 2: record(2, d2) }, def: { 1: { ...record(1, d1), item: 'def' } } };
+  assert.deepEqual(pendingJobs(items, (id, judge) => split[id]?.[judge], pin).map(({ item: one, judge }) => `${one.id}/${judge}`), ['abc/3', 'def/2']);
+  split.abc[3] = record(3, d1);
+  assert.deepEqual(pendingJobs([item], (id, judge) => split[id]?.[judge], pin), [], 'never judged again');
+  const agreed = { abc: { 1: record(1, d1), 2: record(2, d1) } };
+  assert.deepEqual(pendingJobs([item], (id, judge) => agreed[id]?.[judge], pin), [], 'no third where they agree');
 });
 
 test('a record of a session that gave no answer in the form asked is no judgement', () => {
@@ -154,14 +183,18 @@ test('the judges read an output only with the keys and frozen cases its manifest
 
 // ===== the spot check =====
 
-const entry = (n, fields = {}) => ({ item: `i${n}`, side: n % 2 ? 'baseline' : 'candidate', case: 'c/x.sacm.xmi', run: 1, node: 'G2', identifier: 'G2', pass: 'p', id: `F${n}`, problem: `Problem <${n}>`, repair: null, shortlist: ['D1'], state: 'agreed', disagreedOn: null, defect: 'D1', verdict: null, lowConfidence: false, answers: [d1, d1], ...fields });
+const entry = (n, fields = {}) => ({ item: `i${n}`, side: n % 2 ? 'baseline' : 'candidate', case: 'c/x.sacm.xmi', run: 1, node: 'G2', identifier: 'G2', pass: 'p', id: `F${n}`, problem: `Problem <${n}>`, repair: null, shortlist: ['D1'], state: 'agreed', splitOn: null, defect: 'D1', verdict: null, lowConfidence: false, answers: [d1, d1], ...fields });
 
-test('the pack holds every split, the lost defects, the unsure rulings and random ones, to its size', () => {
-  const judged = [...Array.from({ length: 40 }, (_, n) => entry(n)), entry(40, { state: 'disagreed', disagreedOn: 'defect', defect: null, answers: [d1, none('upheld')] }), entry(41, { state: 'disagreed', disagreedOn: 'verdict', defect: null, answers: [none('upheld'), none('refuted')] }), entry(42, { lowConfidence: true }), entry(43, { side: 'baseline', defect: 'D3' })];
+test('the pack: a sample of the tie-broken rulings, the lost defects, the unsure rulings and random ones, 10 to 15 in all', () => {
+  const tieBroken = Array.from({ length: 10 }, (_, n) => entry(50 + n, n % 2 ? { state: 'settled', splitOn: 'defect', answers: [d1, none('upheld'), d1] } : { state: 'unresolved', splitOn: 'verdict', defect: null, answers: [none('upheld'), none('refuted'), d1] }));
+  const judged = [...Array.from({ length: 40 }, (_, n) => entry(n)), ...tieBroken, entry(42, { lowConfidence: true }), entry(43, { side: 'baseline', defect: 'D3' })];
   const score = { judged, flips: [{ flip: 'lost', case: 'c/x.sacm.xmi', id: 'D3' }] };
   const picks = spotCheckPicks(score, { seed: 7 });
-  assert.equal(picks.length, 14, 'two splits and twelve others');
-  assert.deepEqual(picks.slice(0, 2).map(({ entry: one }) => one.item), ['i40', 'i41']);
+  assert.equal(picks.length, 12, 'twelve in all, not every split');
+  const broken = picks.filter(({ reason }) => /^Judges 1 and 2 split/.test(reason));
+  assert.equal(broken.length, 4, 'a sample of the tie-broken');
+  assert.ok(broken.every(({ entry: one }) => one.state === 'settled' || one.state === 'unresolved'));
+  assert.ok(picks.some(({ entry: one }) => one.state === 'unresolved'));
   assert.ok(picks.some(({ entry: one, reason }) => one.item === 'i43' && /stopped finding D3/.test(reason)));
   assert.ok(picks.some(({ entry: one, reason }) => one.item === 'i42' && /unsure/.test(reason)));
   assert.equal(new Set(picks.map(({ entry: one }) => one.item)).size, picks.length, 'no item twice');
@@ -175,7 +208,7 @@ test('the pack holds every split, the lost defects, the unsure rulings and rando
   assert.ok(sides.includes('baseline') && sides.includes('candidate'));
 });
 
-test('the page shows each item with its tree and both answers, escaped, and names no side', () => {
+test('the page shows each item with its tree and every answer, escaped, and names no side', () => {
   const picks = [{ reason: 'Drawn at random.', entry: entry(1) }];
   const html = spotCheckHtml({ picks, cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [{ id: 'D1', say: 'The say.', guideline: 'EV.1', countOn: ['G2'] }] }]]), title: 'T' });
   assert.match(html, /^<!DOCTYPE html>/);

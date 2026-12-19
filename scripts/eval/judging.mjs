@@ -15,9 +15,10 @@
 // - **Blind.** A judge never sees the side, the commit, the run, the
 //   finding's id or the guidelines it cites: only what the finding says.
 //   The questions and the material are the same for both sides.
-// - **Disagreement.** When the two judges differ, the finding is
-//   unresolved: never counted as found, and put in the maintainer's
-//   spot-check pack.
+// - **Disagreement.** When the two judges differ, a third judge, given
+//   the same prompt, breaks the tie, and the majority of the three is the
+//   ruling (decided on 19 December 2026). With no majority the finding is
+//   unresolved: never counted as found.
 //
 // Pure: judge-findings.mjs runs the sessions and writes the records, and
 // the scorer (score.mjs) reads them through here. A record counts only for
@@ -33,7 +34,9 @@ export const JUDGING_FORMAT = 'assurance-forge-review-eval-judging';
 export const JUDGING_VERSION = 1;
 // Under the eval's output folder.
 export const JUDGING_FOLDER = 'judging';
+// Judges 1 and 2 judge every finding; the third only where they split.
 export const JUDGES = [1, 2];
+export const TIE_BREAKER = 3;
 export const ANSWERS = { defect: 'defect', real: 'real' };
 export const VERDICTS = ['upheld', 'refuted'];
 export const CONFIDENCE = ['high', 'low'];
@@ -133,7 +136,7 @@ function renderGuidelines(catalogue) {
     .join('\n\n');
 }
 
-// The system prompt, the same for every finding and both judges (so the
+// The system prompt, the same for every finding and every judge (so the
 // model's prompt cache holds it): the instructions and the guidelines of
 // the kept catalogue the keys were written against
 // (sccg-written-profiles.json), never the submodule's, which moves on.
@@ -266,28 +269,72 @@ export function recordProblem(record, item, judge, pin) {
   return null;
 }
 
-// The two judges' ruling on one item. `records` holds each judge's record
-// ({ 1: record, 2: record }, a missing one absent). Returns:
-//   { state: 'missing' | 'damaged', why } when a judge's record is not there
-//     or is not a judgement of this item as pinned (the score fails closed);
-//   { state: 'agreed', defect, verdict, lowConfidence } when both name the
-//     same defect, or both none with the same verdict;
-//   { state: 'disagreed', on: 'defect' | 'verdict', answers, lowConfidence }.
+// Where judges 1 and 2 differ, or null: on the defect, or, both saying
+// none, on upheld or refuted.
+export function splitOn(a, b) {
+  if (a.defect !== b.defect) return 'defect';
+  if (a.defect === 'none' && a.verdict !== b.verdict) return 'verdict';
+  return null;
+}
+
+// The majority of three answers: the defect two or three of them name,
+// and for none the verdict two of those saying none give. Null when there
+// is none: all three name another defect, or the two saying none differ.
+export function majorityOf(answers) {
+  const count = (pick) => {
+    const tally = new Map();
+    for (const value of answers.map(pick)) tally.set(value, (tally.get(value) ?? 0) + 1);
+    return [...tally].find(([, n]) => n >= 2)?.[0] ?? null;
+  };
+  const defect = count((answer) => answer.defect);
+  if (defect === null) return null;
+  if (defect !== 'none') return { defect, verdict: null };
+  const nones = answers.filter((answer) => answer.defect === 'none');
+  const verdicts = new Map();
+  for (const one of nones) verdicts.set(one.verdict, (verdicts.get(one.verdict) ?? 0) + 1);
+  const verdict = [...verdicts].find(([, n]) => n >= 2)?.[0] ?? null;
+  return verdict === null ? null : { defect: 'none', verdict };
+}
+
+// The judges' ruling on one item. `records` holds each judge's record
+// ({ 1: record, 2: record, 3: record }, a missing one absent). Judges 1
+// and 2 judge every finding; where they split, the third breaks the tie
+// (decided by the maintainer on 19 December 2026), and the majority of the
+// three is the ruling. Returns:
+//   { state: 'missing' | 'damaged', why } when a record that is needed is
+//     not there, or is not a judgement of this item as pinned (the score
+//     fails closed): judges 1 and 2 always, the third on a split;
+//   { state: 'agreed', defect, verdict } when judges 1 and 2 agree;
+//   { state: 'settled', on, defect, verdict } when they split and the
+//     third gave a majority;
+//   { state: 'unresolved', on } when they split and the three have no
+//     majority: never counted as found.
+// Each with `answers` (the two, or three) and `lowConfidence`. A defect of
+// null is none.
 export function ruling(item, records, pin) {
-  const answers = [];
-  for (const judge of JUDGES) {
+  const answerOf = (judge) => {
     const record = records?.[judge];
-    if (record === undefined) return { state: 'missing', why: `judge ${judge} has no record` };
+    if (record === undefined) return { state: 'missing', why: `judge ${judge} has no record${judge === TIE_BREAKER ? ': judges 1 and 2 split' : ''}` };
     const problem = recordProblem(record, item, judge, pin);
     if (problem) return { state: 'damaged', why: `judge ${judge}: ${problem}` };
-    answers.push(record.answer);
+    return { answer: record.answer };
+  };
+  const answers = [];
+  for (const judge of JUDGES) {
+    const one = answerOf(judge);
+    if (!one.answer) return one;
+    answers.push(one.answer);
+  }
+  const on = splitOn(answers[0], answers[1]);
+  if (on !== null) {
+    const third = answerOf(TIE_BREAKER);
+    if (!third.answer) return third;
+    answers.push(third.answer);
   }
   const lowConfidence = answers.some((answer) => answer.confidence === 'low');
-  const [a, b] = answers;
-  if (a.defect !== b.defect) return { state: 'disagreed', on: 'defect', answers, lowConfidence };
-  if (a.defect !== 'none') return { state: 'agreed', defect: a.defect, verdict: null, answers, lowConfidence };
-  if (a.verdict !== b.verdict) return { state: 'disagreed', on: 'verdict', answers, lowConfidence };
-  return { state: 'agreed', defect: null, verdict: a.verdict, answers, lowConfidence };
+  const ruled = on === null ? { defect: answers[0].defect, verdict: answers[0].verdict } : majorityOf(answers);
+  if (ruled === null) return { state: 'unresolved', on, answers, lowConfidence };
+  return { state: on === null ? 'agreed' : 'settled', on, defect: ruled.defect === 'none' ? null : ruled.defect, verdict: ruled.defect === 'none' ? ruled.verdict : null, answers, lowConfidence };
 }
 
 // The pins of a judging folder's manifest that its records must match.
@@ -337,11 +384,20 @@ export function judgeRecord({ item, judge, pin, catalogueVersion, summary, ran, 
 }
 
 // The jobs still to run: each item and judge whose record is not a
-// judgement of the item as pinned. A judged finding is never judged again
-// unless its prompt, the system prompt or the model changed.
+// judgement of the item as pinned, judges 1 and 2 first; and the third
+// judge of each item whose judges 1 and 2 both judged it and split. A
+// judged finding is never judged again unless its prompt, the system
+// prompt or the model changed. Run again once the first two are done, it
+// gives the third judges their jobs.
 export function pendingJobs(items, existing, pin) {
   const jobs = [];
-  for (const item of items) for (const judge of JUDGES) if (recordProblem(existing(item.id, judge), item, judge, pin) !== null) jobs.push({ item, judge });
+  for (const item of items) {
+    const missing = JUDGES.filter((judge) => recordProblem(existing(item.id, judge), item, judge, pin) !== null);
+    for (const judge of missing) jobs.push({ item, judge });
+    if (missing.length) continue;
+    if (splitOn(existing(item.id, 1).answer, existing(item.id, 2).answer) === null) continue;
+    if (recordProblem(existing(item.id, TIE_BREAKER), item, TIE_BREAKER, pin) !== null) jobs.push({ item, judge: TIE_BREAKER });
+  }
   return jobs;
 }
 
