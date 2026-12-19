@@ -386,17 +386,55 @@ fn pk2_the_carriers_of_the_top_claim() {
     assert_eq!(state(&g1, "CHANGE_HISTORY"), Availability::Empty);
 }
 
+/// SCCG 0.12.1: `evidence_review` requires INHERITED_CONTEXT, and
+/// `justification_review` may send it. Evidence and a justification get it
+/// by the same walk as a claim, each item with its `distance` and
+/// `through`.
 #[test]
-fn pk2_challenges_are_below_a_claim_and_ancestors_give_their_context() {
+fn pk2_evidence_and_a_justification_inherit_their_ancestors_context() {
+    let held = Held::sample();
+    let sn1 = held.built("Sn1");
+    let inherited = package(&sn1, "INHERITED_CONTEXT");
+    assert!(inherited.required, "evidence_review requires it");
+    assert_eq!(inherited.state, Availability::Available);
+    // C2 is G2's own, one link up; C1 and A1 are G1's, three links up
+    // through S1; each reaches Sn1 through its parent G2.
+    let contexts = field(&sn1, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(contexts), ["C2", "C1"]);
+    assert_eq!(entry(contexts, "C2")["distance"], 1);
+    assert_eq!(entry(contexts, "C1")["distance"], 3);
+    assert_eq!(entry(contexts, "C1")["through"], json!(["G2"]));
+    let assumptions = field(&sn1, "INHERITED_CONTEXT", "ancestor_assumptions");
+    assert_eq!(ids(assumptions), ["A1"]);
+    assert_eq!(entry(assumptions, "A1")["distance"], 3);
+    // J1 is attached in context of S1: G1's context, two links up.
+    let j1 = held.built("J1");
+    let inherited = package(&j1, "INHERITED_CONTEXT");
+    assert!(
+        !inherited.required,
+        "justification_review sends it if it can"
+    );
+    assert_eq!(inherited.state, Availability::Available);
+    let contexts = field(&j1, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(contexts), ["C1"]);
+    assert_eq!(entry(contexts, "C1")["distance"], 2);
+    assert_eq!(entry(contexts, "C1")["through"], json!(["S1"]));
+    assert_eq!(
+        ids(field(&j1, "INHERITED_CONTEXT", "ancestor_assumptions")),
+        ["A1"]
+    );
+}
+
+#[test]
+fn pk2_a_challenge_is_no_child_and_ancestors_give_their_context() {
     let held = Held::sample();
     let g2 = held.built("G2");
-    assert_eq!(
-        ids(field(&g2, "CHILDREN", "child_elements")),
-        ["Sn1", "CG1"]
-    );
+    // CG1 challenges G2, and is not its child (SCCG 0.12.1, V22): it is
+    // reviewed in its own packet, with G2 as its PARENT.
+    assert_eq!(ids(field(&g2, "CHILDREN", "child_elements")), ["Sn1"]);
     assert_eq!(
         field(&g2, "CHILDREN", "relationship_types"),
-        &json!(["SupportedBy", "Challenges"])
+        &json!(["SupportedBy"])
     );
     // Its parent is the Strategy it is under, by support.
     parent_is(&g2, "S1", "SupportedBy");
@@ -1676,7 +1714,11 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
     );
     assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
     // With no line between them, each away goal is a top goal, and the one
-    // citing BG1 leads on to its report through its citation alone.
+    // citing BG1 leads on to its report through its citation. The one
+    // citing G2 is on the path too: G2 reaches evidence, and SCCG counts
+    // every element below that reaches evidence by any way down, a way
+    // back through the selected claim among them (0.12.1's
+    // `scale-cycles-50`).
     let apart = CONTRACT.replace(
         r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">
       <name content="inf_contract" />
@@ -1688,7 +1730,7 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
     let g2 = held.built("G2");
     assert_eq!(
         ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
-        ["ref_contract", "away_provided", "BG1"]
+        ["ref_contract", "away_required", "away_provided", "BG1"]
     );
     assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
 }
@@ -1796,9 +1838,9 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     assert!(g2.element.defeated);
     let element = serde_json::to_value(&g2.element).unwrap_or_default();
     assert_eq!(element["defeated"], true);
-    // Its challenge CH1 stands: the counter goal is listed as it was.
-    let challengers = field(&g2, "CHILDREN", "child_elements");
-    assert!(entry(challengers, "CG1").get("line_defeated").is_none());
+    // Its challenge CH1 stands, and is no child of it (V22).
+    let children = field(&g2, "CHILDREN", "child_elements");
+    assert!(!ids(children).contains(&"CG1"), "{children}");
     // The counter goal's parent is the defeated goal, marked as any list's
     // element is; its challenge stands, so its line is not.
     let cg1 = held.built("CG1");
@@ -1848,11 +1890,12 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     assert_eq!(line_defeated("CG1"), [false]);
     let element = serde_json::to_value(&g4.element).unwrap_or_default();
     assert!(element.get("line_defeated").is_none(), "{element}");
-    // G6: its evidence's line E1 is defeated, and so is the challenge CH4.
+    // G6: its evidence's line E1 is defeated. The challenge CH4 is too, as
+    // CG3's PARENT says; CG3 is no child of G6 (V22).
     let g6 = held.built("G6");
     let children = field(&g6, "CHILDREN", "child_elements");
     assert_eq!(entry(children, "Sn1")["line_defeated"], true);
-    assert_eq!(entry(children, "CG3")["line_defeated"], true);
+    assert_eq!(ids(children), ["Sn1"]);
     // A defeated line supports nothing: the evidence path does not go
     // through it, as EV.1's trace does not (DF4).
     assert_eq!(
@@ -1921,8 +1964,11 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // SU.1 was the application's in these before SCCG published it (#1024).
     assert_eq!(marked("A1", None, "0.11.0"), State::Current);
     assert_eq!(marked("C1", None, "0.11.0"), State::Current);
-    // Made against this catalogue: current; against one not known: stale.
+    // Made against this catalogue, or 0.12.0, which differs from it in no
+    // pass: current; against one not known: stale.
+    assert_eq!(marked("G1", Some("structure"), "0.12.2"), State::Current);
     assert_eq!(marked("G1", Some("structure"), "0.12.0"), State::Current);
+    assert_eq!(marked("Sn1", None, "0.12.1"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.10.0"), stale);
     assert_eq!(marked("G1", Some("wording"), "0.13.0"), stale);
 }

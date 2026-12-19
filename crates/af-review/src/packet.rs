@@ -754,15 +754,9 @@ impl<'a> Builder<'a> {
                 kinds.push(json!("SupportedBy"));
             }
         }
-        let challenging = view.edges.iter().filter(|edge| {
-            edge.kind == EdgeKind::Challenge && edge.to == self.node.id && !edge.to_relationship
-        });
-        for edge in challenging {
-            if let Some(challenger) = self.node(&edge.from) {
-                elements.push(self.element_by(challenger, edge));
-                kinds.push(json!("Challenges"));
-            }
-        }
+        // A challenge is not a child (SCCG 0.12.1, V22): it is reviewed in
+        // its own packet, under challenge_review, with what it challenges
+        // as its PARENT.
         fields([
             ("child_elements", Value::Array(elements)),
             ("relationship_types", Value::Array(kinds)),
@@ -1168,6 +1162,67 @@ impl<'a> Builder<'a> {
             &mut path,
             &mut evidence,
         );
+        // On a cycle the walk meets a node still being walked, not yet
+        // known to reach evidence, and drops the way back to it. Every node
+        // walked that reaches evidence by any way down is on the path (SCCG
+        // 0.12.1, `scale-cycles-50`): the selected node does when anything
+        // was found, and so does each node one of whose steps down reaches
+        // a node that does.
+        if !evidence.is_empty() {
+            reaching.insert(self.node.id.as_str());
+        }
+        let mut above: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for edge in view.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::SupportedBy
+                && !edge.defeated
+                && visited.contains(edge.from.as_str())
+        }) {
+            above
+                .entry(edge.to.as_str())
+                .or_default()
+                .push(edge.from.as_str());
+        }
+        for node in view
+            .nodes
+            .iter()
+            .filter(|node| visited.contains(node.id.as_str()))
+        {
+            match &node.away {
+                Some(away) if node.kind == NodeKind::Goal => {
+                    above
+                        .entry(away.cites.as_str())
+                        .or_default()
+                        .push(node.id.as_str());
+                }
+                None if node.kind.is_reference() => {
+                    let names = node
+                        .reference
+                        .as_ref()
+                        .map(|reference| reference.names.as_str());
+                    for goal in names
+                        .map(|module| af_gsn::view::referenced_goals(document, view, module))
+                        .unwrap_or_default()
+                    {
+                        above.entry(goal).or_default().push(node.id.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut queue: Vec<&str> = reaching.iter().copied().collect();
+        while let Some(done) = queue.pop() {
+            for &at in above.get(done).into_iter().flatten() {
+                if reaching.insert(at) {
+                    queue.push(at);
+                }
+            }
+        }
+        let had: HashSet<&str> = path.iter().copied().collect();
+        for id in visited.iter().copied() {
+            if id != self.node.id && reaching.contains(id) && !had.contains(id) {
+                path.push(id);
+            }
+        }
         // Nearest first, then in argument order (SCCG 0.12.0): the walk
         // finds them depth first.
         let depth = depths_down(document, view, self.node.id.as_str());

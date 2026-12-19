@@ -30,7 +30,7 @@
       "problem": "“Acceptably safe” is not defined.",
       "repair": "Name the risk acceptance criteria.",
       "reviewer": "Alice Example",
-      "sccgVersion": "0.12.0",
+      "sccgVersion": "0.12.2",
       "status": {
         "state": "open"
       }
@@ -62,7 +62,7 @@
       "problem": "Two claims in one.",
       "repair": null,
       "reviewer": null,
-      "sccgVersion": "0.12.0",
+      "sccgVersion": "0.12.2",
       "status": {
         "state": "open"
       }
@@ -93,7 +93,7 @@
       "problem": "Says nothing of how far.",
       "repair": null,
       "reviewer": "Bob Example",
-      "sccgVersion": "0.12.0",
+      "sccgVersion": "0.12.2",
       "status": {
         "at": 1764000000001.0,
         "by": "Bob Example",
@@ -127,7 +127,7 @@
       "problem": "Cites the whole report.",
       "repair": "Give the section and the table.",
       "reviewer": "Alice Example",
-      "sccgVersion": "0.12.0",
+      "sccgVersion": "0.12.2",
       "status": {
         "state": "open"
       }
@@ -147,6 +147,6 @@
     "Bob Example"
   ],
   "savedAt": 1764000000002.0,
-  "sccgVersion": "0.12.0",
+  "sccgVersion": "0.12.2",
   "version": 5
 }

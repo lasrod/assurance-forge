@@ -1,4 +1,4 @@
-//! The built-in catalogue (SG1, SG2): SCCG 0.12.0, read and checked; each
+//! The built-in catalogue (SG1, SG2): SCCG 0.12.2, read and checked; each
 //! check refusing an altered copy; and the role and profile of each kind of
 //! node (SG3).
 
@@ -23,7 +23,7 @@ fn sg1_the_built_in_catalogue_is_the_pinned_release() {
             catalogue.sccg_version.as_str(),
             catalogue.schema_version.as_str()
         ),
-        ("0.12.0", "4.0.0")
+        ("0.12.2", "4.0.0")
     );
     assert_eq!(catalogue.guidelines.len(), 46);
     assert_eq!(catalogue.categories.len(), 6);

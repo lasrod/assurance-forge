@@ -261,6 +261,30 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
    - A nothing-found mark whose pass's guidelines differ in the current
      catalogue is stale (R1).
    - The counts and fixtures the new content changes.
+   - **L1b, SCCG 0.12.2 (S–M)**, built 19 December 2026: the submodule moves
+     from 0.12.0 to tag `0.12.2` (ad6a7f99), contract 4.0.0 unchanged.
+     `gh attestation verify` passes on its `sccg.full.json` with the signer
+     workflow and `--source-ref refs/tags/0.12.2`, and the file's SHA-256,
+     `740cbd3ca062d9074e8b28ee29d4bad7fc18e4ab89dd64c4510ab78c07b24085`, is
+     the release's `SHA256SUMS`, its `manifest.json` and the tag's
+     `dist/sccg.full.json`.
+     - 0.12.1: `evidence_review` requires `INHERITED_CONTEXT` and
+       `justification_review` may send it, by the same walk as other nodes;
+       `CHILDREN` holds only supported-by children, so a challenger leaves
+       it (V22 reversed) and is seen in its own packet, where what it
+       challenges is its `PARENT`.
+     - 0.12.2: EV.10's letter is ASCII, as Forge read it; a URL's host is
+       no file, in any token holding `//`, and Forge's list of host
+       domains is SCCG's seven (`info` and `biz` dropped; V17, V36).
+     - `EVIDENCE_PATH` now holds every node walked that reaches evidence
+       by any way down, one back through the selected claim on a cycle
+       included, as 0.12.1's `scale-cycles-50` reads it.
+     - Conformance: 122 of 137 items passed on 0.12.0, with 15 gaps; 132
+       of 140 pass on 0.12.2, with 8. Every `sccg` gap is gone. Three are
+       now L2a's (evidence of several parents, AF-REVIEW-019), three L7's,
+       one a defect (#1416), one out of scope (CAE).
+     - The eval's candidate is any 0.12.x release (`--expect-sccg`
+       `0.11.0,0.12.x`).
 2. **After L1, in parallel:**
    - **L2, packets (L)**: the rest of G2. If it grows, split it in two, one
      after the other:

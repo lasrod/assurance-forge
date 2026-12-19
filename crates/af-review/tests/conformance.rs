@@ -674,15 +674,16 @@ fn prechecks_compared(file: &Value, held: &Read) -> Vec<Outcome> {
 }
 
 /// The ids a field of a package carries: an element's `element_id`, an
-/// assurance claim point's `to`.
+/// assurance claim point's `to`, and a list of names (`CHILDREN`'s
+/// `relationship_types`) as they are, so that its count is compared too.
 fn ids_of(value: &Value) -> Vec<String> {
     match value {
         Value::String(id) => vec![id.clone()],
         Value::Array(items) => items
             .iter()
             .filter_map(|item| {
-                item["element_id"]
-                    .as_str()
+                item.as_str()
+                    .or_else(|| item["element_id"].as_str())
                     .or_else(|| item["to"]["element_id"].as_str())
                     .map(str::to_owned)
             })

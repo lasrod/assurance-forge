@@ -24,7 +24,7 @@ the baseline run follow in the last two.
 ```bash
 node scripts/eval/review-eval.mjs all <out> --baseline <sha> --candidate <sha> \
   --model claude-sonnet-5-5 [--cases <path[#ID+ID],...>] [--runs 5] [--concurrency 2] \
-  [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.0]
+  [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
 ```
 
 The stages can also run one at a time: `build`, then `run`, then `report`,
@@ -108,10 +108,12 @@ of its own. One commit compared with itself is built once.
 Each af-mcp is then asked for its `status`. The run stops unless:
 
 - the baseline reports `sccg_version` 0.11.0;
-- the candidate reports 0.12.0.
+- the candidate reports a 0.12 release, 0.12.0 or a later patch such as
+  0.12.2 (`0.12.x`).
 
 When the two commits are the same (the self-comparison), both must report
-0.11.0. `--expect-sccg` overrides the versions expected.
+0.11.0. `--expect-sccg` overrides the versions expected; a version ending
+in `.x` takes any release of that minor version.
 
 The first build that passes pins each commit's build in the manifest: its
 submodule commit, the versions it reports, the hashes of af-mcp and of

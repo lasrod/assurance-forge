@@ -61,7 +61,7 @@ fn pk6_the_packet_as_shown_and_as_json() {
         ("claim", "GSN Goal")
     );
     assert_eq!(g3.profile, "claim_review");
-    assert_eq!(g3.sccg_version, "0.12.0");
+    assert_eq!(g3.sccg_version, "0.12.2");
     assert_eq!(g3.passes.len(), 4);
     let strategy = g3
         .packages

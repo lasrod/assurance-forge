@@ -42,8 +42,8 @@
       <name content="Safety plan" />
       <description xmi:id="d_J1"><content><value lang="en" content="The safety plan requires an argument over hazards." /><value lang="ja" content="安全計画はハザードに関する議論を求めている。" /></content></description>
     </argumentElement>
-    <!-- Supported directly by evidence and challenged by a counter goal
-         (CHILDREN with a challenge); a context it shares with G3. -->
+    <!-- Supported directly by evidence and challenged by a counter goal,
+         which is no child of it (CG1's PARENT); a context it shares with G3. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
       <name content="Unintended braking" />
       <description xmi:id="d_G2"><content><value lang="en" content="Unintended braking is mitigated." /><value lang="ja" content="意図しない制動は軽減されている。" /></content></description>

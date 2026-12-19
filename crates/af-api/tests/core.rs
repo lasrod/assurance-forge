@@ -3017,7 +3017,7 @@ fn the_sccg_catalogue_is_given_with_no_case_open() {
             guidelines.sccg_version.as_str(),
             guidelines.schema_version.as_str()
         ),
-        ("0.12.0", "4.0.0")
+        ("0.12.2", "4.0.0")
     );
     assert_eq!(guidelines.guidelines.len(), 46);
     assert_eq!(guidelines.licence.id, "CC-BY-4.0");
