@@ -334,11 +334,16 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   return covered ? 'completed' : 'incomplete';
 }
 
-// The outcomes of a session that did not run as a review: it did not start,
-// claude ended in an error of its own (the plan's limit, the network), or
-// the harness failed to check it. A unit with one is run again when the run
-// goes on; any other outcome is a result of the review, and kept.
-export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed'];
+// The outcomes of a session that gave no result to compare: it did not
+// start, claude ended in an error of its own (the plan's limit, the
+// network), the harness failed to check it, or the review it saved neither
+// files a finding nor marks nothing found for the pass (incomplete: the
+// reviewer slipped, as when it called a tool by a name it does not have,
+// #1428). A unit with one is run again when the run goes on, once in each
+// run; one still incomplete then fails the run and the report, never read
+// as "nothing found". Any other outcome is a result of the review, and
+// kept.
+export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed', 'incomplete'];
 
 // review_packet's refusals for a node that has no review here, as af-mcp
 // gives them on the samples: AF-REVIEW-021, no SCCG profile (a neutral

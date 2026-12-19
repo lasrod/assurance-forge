@@ -240,9 +240,21 @@ test("a pass's outcome", () => {
   assert.equal(passOutcome({ ...ok, dryRun: true, final: null }), 'completed');
 });
 
-test('only a session that did not run as a review is tried again', () => {
-  assert.deepEqual(RETRIED_OUTCOMES, ['not-started', 'no-result', 'error', 'check-failed']);
-  for (const kept of ['completed', 'incomplete', 'not-saved', 'timed-out', 'over-budget', 'over-turns']) assert.ok(!RETRIED_OUTCOMES.includes(kept));
+test('only a session that gave no result to compare is tried again', () => {
+  assert.deepEqual(RETRIED_OUTCOMES, ['not-started', 'no-result', 'error', 'check-failed', 'incomplete']);
+  for (const kept of ['completed', 'not-saved', 'timed-out', 'over-budget', 'over-turns']) assert.ok(!RETRIED_OUTCOMES.includes(kept));
+});
+
+// One reviewer's slip in 1,536 sessions blocked the verdict for good
+// (#1428): an incomplete pass was kept, and the report refuses it.
+test('an incomplete pass is run again when the run goes on, never kept as nothing found', () => {
+  assert.ok(RETRIED_OUTCOMES.includes('incomplete'));
+  assert.equal(resumeAction({ outcome: 'incomplete' }), 'run');
+  // Its unit is not done, so the run goes into it again.
+  assert.equal(unitDone([{ id: 'sufficiency' }], { passes: [{ pass: 'sufficiency', outcome: 'incomplete' }] }), false);
+  // Run again and still incomplete: the outcome is incomplete, never
+  // completed, so the run and the report fail with it.
+  assert.equal(passOutcome({ exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: true, covered: false }), 'incomplete');
 });
 
 // Another candidate on a finished <out> (#1415, fifth review): every stage
@@ -516,7 +528,9 @@ test('a session stopped before its init event pins nothing, and is tried again',
 test('a run going on keeps results, checks again what the harness failed to check, and reruns the rest', () => {
   assert.equal(resumeAction(null), 'run');
   assert.equal(resumeAction({ outcome: 'completed' }), 'keep');
-  assert.equal(resumeAction({ outcome: 'incomplete' }), 'keep');
+  assert.equal(resumeAction({ outcome: 'not-saved' }), 'keep');
+  assert.equal(resumeAction({ outcome: 'timed-out' }), 'keep');
+  assert.equal(resumeAction({ outcome: 'incomplete' }), 'run');
   assert.equal(resumeAction({ outcome: 'check-failed' }), 'recheck');
   assert.equal(resumeAction({ outcome: 'error' }), 'run');
   assert.equal(resumeAction({ outcome: 'not-started' }), 'run');
@@ -590,7 +604,8 @@ test('a unit is done only when every planned pass has a kept result', () => {
   // Written after its second pass, then interrupted.
   assert.equal(unitDone(planned, { passes: [done('wording'), done('structure')] }), false);
   assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'error')] }), false);
-  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'incomplete')] }), true);
+  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'incomplete')] }), false);
+  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'timed-out')] }), true);
   assert.equal(unitDone([{ id: null }], { passes: [done(null)] }), true);
 });
 
@@ -616,10 +631,11 @@ test('a unit the harness failed keeps its finished passes, and marks only the ot
     failedPasses(planned, []).map((pass) => pass.outcome),
     ['error', 'error', 'error'],
   );
-  // A run going on keeps the finished two, and runs the third again.
+  // A run going on keeps the completed one, and runs the incomplete one and
+  // the third again.
   assert.deepEqual(
     passes.map((pass) => resumeAction(pass)),
-    ['keep', 'keep', 'run'],
+    ['keep', 'run', 'run'],
   );
 });
 

@@ -19,7 +19,8 @@
 //   alternate in a shuffled order. Each unit writes
 //   runs/<case>/<node>/<side>/run<k>/record.json. A record already there is
 //   kept, so a run stopped part way goes on where it stopped; one with a
-//   session that did not start or ended in an error is run again.
+//   session that did not start, ended in an error, or saved a review that
+//   does not cover its pass (incomplete) is run again.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
 // all: build, run, then report, each only if the one before succeeded.
@@ -508,7 +509,8 @@ const sameUnit = (unit, record) => record.side === unit.side && record.casePath 
 // each pass a reviewer that has not seen the others' work. A run going on
 // keeps each pass's result, checks again a pass the harness failed to
 // check (its session and saved review kept), and runs again only a session
-// that did not run as a review, or whose saved review is gone.
+// that did not run as a review, saved a review that does not cover its
+// pass, or whose saved review is gone.
 async function runUnit(unit, context) {
   const { build, plan, node } = unit;
   const unitDir = join(out, unit.dir);

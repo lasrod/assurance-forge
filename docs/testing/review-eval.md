@@ -85,10 +85,18 @@ the run succeeded.
     client or the report reader failed) keeps its session. Only the check
     is repeated, on the saved review. The session is run again only when
     that review is gone.
+  - A pass whose saved review neither files a finding nor marks nothing
+    found for it (`incomplete`: the reviewer slipped, as when it called a
+    tool by a name it does not have) gave no result to compare, and is run
+    again the same way. A pass still incomplete then fails the run and the
+    report with its outcome, as any pass that did not complete does; it is
+    never read as having found nothing (#1428).
+  - Each run going on runs each such pass once more; a pass that fails
+    again waits for the next run going on, which someone starts by hand.
   - A session stopped before its first event names no model or version,
     so it pins nothing.
-  - Any other outcome is a result of the review and is kept: `incomplete`,
-    `not-saved`, `timed-out`, `over-budget` and `over-turns`.
+  - Any other outcome is a result of the review and is kept: `not-saved`,
+    `timed-out`, `over-budget` and `over-turns`.
 - **The exit code** is 0 only when the pins hold and every session
   completed; 1 otherwise or when a stage is refused, and 2 on a usage error.
 - **The night.** Do not run it between 01:30 and 03:00, when the
