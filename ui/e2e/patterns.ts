@@ -29,3 +29,21 @@ export async function menuReason(item: Locator): Promise<{ shown: Locator; said:
   const said = item.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " datum-menu ")][1]/following-sibling::*[@role="status"][1]');
   return { shown, said };
 }
+
+/**
+ * The lines of DATUM's list in a table cell (TableList), as a reader sees
+ * them: each item's reference and its text, without its marks, whose
+ * meanings are hidden text read with the reference (#1444). The marks are
+ * checked through the reference's description.
+ */
+export function listLines(items: Locator): Promise<string[]> {
+  return items.evaluateAll((all) =>
+    all.map((item) =>
+      [...item.children]
+        .filter((part) => !part.classList.contains('datum-table-list-mark'))
+        .map((part) => (part.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' '),
+    ),
+  );
+}

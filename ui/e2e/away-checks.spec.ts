@@ -8,7 +8,7 @@
 // away solution's line, marked as away (MX20).
 
 import { expect, test, type Page } from '@playwright/test';
-import { toggletipSaid } from './patterns';
+import { listLines, toggletipSaid } from './patterns';
 
 const CHECKS = 'modular-checks.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
@@ -190,17 +190,19 @@ test('the Claims and evidence tab lists the cited evidence in the local claim\'s
   await claimsAndEvidence(page);
   await expect.poll(() => cseIds(page)).toEqual(['G1', 'BG1']);
   // The evidence is the cited test report; the claim is the vehicle module's.
-  await expect(cseRow(page, 'BG1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport']);
-  await expect(cseRow(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  await expect.poll(() => listLines(cseRow(page, 'BG1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport']);
+  await expect.poll(() => listLines(cseRow(page, 'G1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
   // Its button selects the away solution's line, in the vehicle module.
   await cseRow(page, 'G1').getByRole('button', { name: 'BSn1' }).nth(1).click();
   await expect.poll(() => selected(page)).toBe('ev_vehicle G1 away_solution_interface');
+  // The piece cited twice in the row: only the line chosen is current, not both of BSn1's (#1444).
+  await expect(cseRow(page, 'G1').locator('[aria-current="true"]')).toHaveCount(1);
 
   // Kept on for the user: its tab, in Japanese.
   await opened(page, MODULAR, '&lang=ja');
   await page.getByRole('tab', { name: '主張と証拠' }).click();
   await expect(page.getByTestId('cse-panel')).toBeVisible();
-  await expect(cseRow(page, 'G1', '主張と証拠').getByTestId('cse-piece').first()).toHaveText('BSn1 BrakeTestReport 外部（Braking から）');
+  await expect.poll(async () => (await listLines(cseRow(page, 'G1', '主張と証拠').getByTestId('cse-piece')))[0]).toBe('BSn1 BrakeTestReport 外部（Braking から）');
 });
 
 test('the Evidence tab lists what the cited evidence supports through away solutions, marked as away, in either language', async ({ page }) => {
