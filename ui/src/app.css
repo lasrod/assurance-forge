@@ -2676,6 +2676,16 @@
     scroll-margin-block-end: calc(var(--datum-type-metadata-line-height) + 2 * var(--datum-space-4));
   }
 
+  /* Claims and evidence: an item's text keeps 10ch (at most half its cell)
+     beside a long reference that cannot break, such as an ACP's
+     "ACP2[FmeaConfidence]", which then wraps instead; DATUM's track gives
+     the text no minimum, so it fell to one letter a line (#1447). A fixed
+     minimum is set before an auto track grows. Until DATUM keeps one
+     itself: lasrod/datum-ui#330. */
+  .af-cse .datum-table-list {
+    grid-template-columns: [mark] minmax(var(--_datum-table-mark-slot, 0px), auto) [reference] auto [text] minmax(min(10ch, 50%), 1fr);
+  }
+
   .af-evidence-counter,
   .af-cse-defeated {
     display: inline-flex;

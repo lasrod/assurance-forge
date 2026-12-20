@@ -235,6 +235,24 @@ export function claimShown(claim: CseClaim, t: T): ReactNode {
   );
 }
 
+/**
+ * An ACP's label with a place to break before its confidence argument's
+ * name, as in "ACP2[FmeaConfidence]", so a narrow cell wraps it there and
+ * not mid-word (#1447).
+ */
+export function breakable(label: string): ReactNode {
+  const at = label.indexOf('[');
+  return at > 0 ? (
+    <>
+      {label.slice(0, at)}
+      <wbr />
+      {label.slice(at)}
+    </>
+  ) : (
+    label
+  );
+}
+
 /** GSN's cross (DF10), named by `words`. */
 function defeatedMark(words: string, testId: string) {
   return (
@@ -426,7 +444,7 @@ export function CsePanel({
                 <TableListItem
                   key={`a${index}`}
                   data-testid="cse-acp"
-                  reference={acp.label}
+                  reference={breakable(acp.label)}
                   mono
                   onOpen={pressed(acp.claim, () => act.current.acp(row, acp))}
                   selected={current(row, acp.claim)}
