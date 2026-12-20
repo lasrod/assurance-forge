@@ -4770,26 +4770,32 @@ export function App({
   // are the interface's words, in its language.
   const { newCase: newCaseWith } = doc;
   // A new case opens ready to type (#1449): once it is drawn, its one Goal
-  // is selected and its statement takes the focus.
-  const freshCase = useRef(false);
+  // is selected and its statement takes the focus. Asked with the count of
+  // files opened then: the next file opened is the new case, if it is the
+  // one of that name; else (refused, or another opened first) nothing is done.
+  const freshCase = useRef<{ opened: number; name: string } | null>(null);
   const newCase = useCallback(
     () =>
       guardSettled(() => {
-        freshCase.current = true;
+        freshCase.current = { opened, name: t('newCaseFile') };
         newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'));
       }),
-    [guardSettled, newCaseWith, t],
+    [guardSettled, newCaseWith, t, opened],
   );
   const [statementWanted, setStatementWanted] = useState<string | null>(null);
   useEffect(() => {
-    if (!freshCase.current || !diagram) return;
-    freshCase.current = false;
+    const asked = freshCase.current;
+    if (!asked || opened === asked.opened) return;
+    freshCase.current = null;
+    if (!diagram || fileName !== asked.name) return;
     const goals = diagram.diagram.nodes.filter((node) => node.kind === 'goal');
     if (diagram.diagram.nodes.length !== 1 || goals.length !== 1) return;
     setSelected(goals[0].id);
     setStatementWanted(goals[0].id);
     showPanelRef.current('elementProperties');
-  }, [diagram, setSelected]);
+    // Only when a file opens: not at each change of the diagram.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
   // The statement field, once Element Properties shows the Goal: tried at the next frames, as Enter's focus is.
   useEffect(() => {
     if (statementWanted === null) return;
@@ -4797,6 +4803,8 @@ export function App({
       setStatementWanted(null);
       return;
     }
+    // Not before the details are the Goal's: a field of an element shown before would take it.
+    if (details?.type !== 'element' || details.element.id !== statementWanted) return;
     let frames = 10;
     let frame = 0;
     const attempt = () => {
