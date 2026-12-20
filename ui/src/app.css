@@ -213,6 +213,25 @@
     min-inline-size: 0;
   }
 
+  /* A segmented control's shown legend (Support, Split): DATUM spaces it
+     from the segments by the grid's gap, but WebKit lays a fieldset's
+     legend out of the grid, so there the segments start on the legend's
+     bottom edge and the (?)'s 24px target, hung 4px under the legend's
+     line, overlaps them (WCAG 2.5.8). The legend's own margin is the same
+     in every engine; the rows after it keep their gap. Until DATUM does
+     this itself: lasrod/datum-ui#326. */
+  .datum-segmented-group:has(> legend:not(.datum-visually-hidden)) {
+    row-gap: 0;
+  }
+
+  .datum-segmented-group > legend:not(.datum-visually-hidden) {
+    margin-block-end: var(--datum-space-4);
+  }
+
+  .datum-segmented-group:has(> legend:not(.datum-visually-hidden)) > .datum-segmented ~ * {
+    margin-block-start: var(--datum-space-4);
+  }
+
   /* A heading with a (?) after it (EP19). */
   .af-heading-tip {
     display: flex;
