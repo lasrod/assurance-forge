@@ -1297,6 +1297,18 @@ export function DiagramCanvas({
           pointProblem(null);
           pointLink(null);
         }}
+        // Double-click on a node does what Enter does: its details take the
+        // focus, to edit it (#1449). The first click selected it; not while
+        // a move is being chosen, and the empty canvas does nothing.
+        onDoubleClick={(event) => {
+          if (!viewport || !diagram || move || !onDetails || event.button !== 0) return;
+          const point = local(event);
+          const node = hitTest(diagram.diagram, viewport, point.x, point.y);
+          if (!node || node.id !== selected) return;
+          event.preventDefault();
+          rested();
+          onDetails();
+        }}
         onAuxClick={(event) => event.preventDefault()}
         onContextMenu={onContext}
       />

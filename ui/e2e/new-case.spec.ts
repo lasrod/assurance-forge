@@ -78,15 +78,19 @@ test('New case on the welcome page opens a case of one goal, G1, which the user 
   await expect(explorer).toContainText('New assurance case');
   await expect(explorer).toContainText('Main argument');
 
-  // G1 says nothing yet: its text is the author's.
-  const point = await nodeCentre(page, goal);
-  await page.mouse.click(point.x, point.y);
+  // Ready to type (#1449): G1 is selected and its statement has the focus, empty: its text is the author's.
+  await expect.poll(async () => (await hook(page))?.selected).toBe(goal);
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1');
   await expect(page.getByTestId('element-name')).toHaveValue('');
   await expect(page.getByTestId('element-statement')).toHaveValue('');
+  await expect(page.getByTestId('element-statement')).toBeFocused();
+  const point = await nodeCentre(page, goal);
+  await page.mouse.click(point.x, point.y);
 
   await addStrategy(page, goal);
   await expect(page).toHaveTitle(`● ${NAME} – Assurance Forge`);
+  // The node added is selected, its details shown (#1449).
+  await expect(page.getByTestId('element-identifier')).toHaveValue('S1');
 
   // Save downloads it under its name, and what it downloads opens again.
   const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
