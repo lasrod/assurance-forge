@@ -9,23 +9,23 @@ importers:
   .:
     dependencies:
       '@assurance-forge/datum-charts':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.5.1
+        version: 0.5.1
       '@assurance-forge/datum-css':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.5.1
+        version: 0.5.1
       '@assurance-forge/datum-fonts':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.5.1
+        version: 0.5.1
       '@assurance-forge/datum-quantity':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.5.1
+        version: 0.5.1
       '@assurance-forge/datum-react':
-        specifier: 0.5.0
-        version: 0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.5.1
+        version: 0.5.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@assurance-forge/datum-tokens':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.5.1
+        version: 0.5.1
       '@tauri-apps/api':
         specifier: 2.12.4
         version: 2.12.4
@@ -93,26 +93,26 @@ importers:
 
 packages:
 
-  '@assurance-forge/datum-charts@0.5.0':
-    resolution: {integrity: sha512-Te7aHDIfmYu9PHklLgw0puooQWIAuQPnCInzYC2A3p7SNQU9LoMKBcn8SDoUj8JdKsQTb2l/PFCHDTLGMk9H1Q==}
+  '@assurance-forge/datum-charts@0.5.1':
+    resolution: {integrity: sha512-GjukBuoXzBw4g7z8VsuRVEsIBmGFd9d+tS1WibdAOgLoWNdYIrjssh/2ycTuv/QaODdcb5rKq7DIxeX6Wl614Q==}
 
-  '@assurance-forge/datum-css@0.5.0':
-    resolution: {integrity: sha512-WPuqRlC4CxPNOtDo62jZhsKOo7k0SfFORgAC3fVMRE9pbDs2c5iTsqwicygFBm0pwN+wMXjOlwL0E89wBdF+Xg==}
+  '@assurance-forge/datum-css@0.5.1':
+    resolution: {integrity: sha512-b5kZOwyHUTwQSrhH2Bsj0Ga0dBUYBhZQDH4dE/b7gPqWUXlVat5MRicvV3LaiF/UgFs70jZunx3v2/rwkvoZfg==}
 
-  '@assurance-forge/datum-fonts@0.5.0':
-    resolution: {integrity: sha512-fblMCj7Ipikkh6xXtFxfNALjNvht+2KsaUwYuSxzO9lht/Qat/+4GWtTjYjSrwoYc8hHGo3NhRpGz6h7kSO4dQ==}
+  '@assurance-forge/datum-fonts@0.5.1':
+    resolution: {integrity: sha512-2bL9P/XLef/fRViWCH/NdBTIXyhEgbRAa93Mo5bwjasxo3I8re6myBwQURk2iArI0NpLDUKeDXecfoQ7me3yJA==}
 
-  '@assurance-forge/datum-quantity@0.5.0':
-    resolution: {integrity: sha512-xre2oIPXUIWKqpa7HCjR+JpHxHoPX4Zz8DafUDU0kdYe47wYbyyYU8BYSqBWnBToUgYDx6pd63CDu0imCb8NLw==}
+  '@assurance-forge/datum-quantity@0.5.1':
+    resolution: {integrity: sha512-5JX3v+6mT8mLwVbZwFbW1hVDFqILYasTg1LV1/hfmiZUqjlpJzcqhd6ulOZglFpbNm/5ziGhLtim9ioT6qbPXg==}
 
-  '@assurance-forge/datum-react@0.5.0':
-    resolution: {integrity: sha512-jKAV7p8Nc/w1mRxVmR9SP4LeN1MtdOCtxjGVHpi3GZB/MVSM0u1DYhFRfq1da94QEU882GVMaklwhPchPmu19A==}
+  '@assurance-forge/datum-react@0.5.1':
+    resolution: {integrity: sha512-r2Y4ugTeFaChL3p7DFuercAVMxwslgRi/m8u7BncAmhLccUGfWrF94jZFg9kezyokDwteqUjgjY/DaKI8mGFcg==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@assurance-forge/datum-tokens@0.5.0':
-    resolution: {integrity: sha512-dPVVFyTW4ZNl9X3mG48HX3v6v/rliCkMDDuXW/jPUpSwYZFKLxxF1A8guC1nytpSv1Hle0Zushrrm7a03glWvA==}
+  '@assurance-forge/datum-tokens@0.5.1':
+    resolution: {integrity: sha512-kiyjDc8HK7LMlHFPoRurcTtubJlYOmcHD8/VEpt/ZY8xAbUWMCVBKZoc42oQK1FvSmPqC+NouPk08GYnHufpOA==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -1539,24 +1539,24 @@ packages:
 
 snapshots:
 
-  '@assurance-forge/datum-charts@0.5.0':
+  '@assurance-forge/datum-charts@0.5.1':
     dependencies:
-      '@assurance-forge/datum-quantity': 0.5.0
+      '@assurance-forge/datum-quantity': 0.5.1
 
-  '@assurance-forge/datum-css@0.5.0':
+  '@assurance-forge/datum-css@0.5.1':
     dependencies:
-      '@assurance-forge/datum-tokens': 0.5.0
+      '@assurance-forge/datum-tokens': 0.5.1
 
-  '@assurance-forge/datum-fonts@0.5.0': {}
+  '@assurance-forge/datum-fonts@0.5.1': {}
 
-  '@assurance-forge/datum-quantity@0.5.0': {}
+  '@assurance-forge/datum-quantity@0.5.1': {}
 
-  '@assurance-forge/datum-react@0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@assurance-forge/datum-react@0.5.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@assurance-forge/datum-charts': 0.5.0
-      '@assurance-forge/datum-css': 0.5.0
-      '@assurance-forge/datum-quantity': 0.5.0
-      '@assurance-forge/datum-tokens': 0.5.0
+      '@assurance-forge/datum-charts': 0.5.1
+      '@assurance-forge/datum-css': 0.5.1
+      '@assurance-forge/datum-quantity': 0.5.1
+      '@assurance-forge/datum-tokens': 0.5.1
       react: 19.3.1
       react-aria: 3.54.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-aria-components: 1.23.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1564,7 +1564,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@assurance-forge/datum-tokens@0.5.0': {}
+  '@assurance-forge/datum-tokens@0.5.1': {}
 
   '@babel/code-frame@7.29.7':
     dependencies:
