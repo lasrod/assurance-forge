@@ -5998,7 +5998,9 @@ export function App({
             {!nodeGrouped && instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
             {addMenu?.parent &&
               !moving &&
-              addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0 && <MenuSeparator />}
+              (nodeGrouped
+                ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
+                : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
             {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
               <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
                 {challengeSubItems(addMenu.challenges ?? [], t).map((item) => (
