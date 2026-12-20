@@ -184,16 +184,23 @@ test('choosing a row selects its claim; a piece selects its line and the row sta
   await row(page, 'G2').getByRole('button', { name: 'Sn1', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('AE1 G2 Sn1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  // The piece is the row's current item (#1444): its reference says so, and no other does.
+  const current = row(page, 'G2').locator('[aria-current="true"]');
+  await expect(current).toHaveText(['Sn1']);
   await row(page, 'G2').getByRole('button', { name: 'CE2', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('K2 CE2 AE1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await expect(current).toHaveText(['CE2']);
   // A Justification: selected, Element Properties shows it, the row stays chosen.
   await row(page, 'G2').getByRole('button', { name: 'J1', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('J1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await expect(current).toHaveText(['J1']);
   // A line clicked on the diagram chooses the row of the claim it supports.
   await choose(page, 'G1');
   await expect.poll(() => selected(page)).toBe('G1');
+  // The claim is selected, not an item: none is current.
+  await expect(table(page).locator('[aria-current="true"]')).toHaveCount(0);
   const at = await onLine(page, 'K1', 'CE1', 'G2');
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => selected(page)).toBe('K1 CE1 G2');
@@ -203,6 +210,11 @@ test('choosing a row selects its claim; a piece selects its line and the row sta
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bC1( ?[,、]|$)/ }).click();
   await expect.poll(() => selected(page)).toBe('C1');
   await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
+  // A Solution alone chooses no row (it can support several claims), so no item of a row is current.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ }).click();
+  await expect.poll(() => selected(page)).toBe('Sn1');
+  await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
+  await expect(table(page).locator('[aria-current="true"]')).toHaveCount(0);
 });
 
 test('a challenge of a challenge counters it: neither for nor against the claim (GSN v3 §1:6.3.14)', async ({ page }) => {

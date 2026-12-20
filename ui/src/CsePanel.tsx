@@ -26,7 +26,7 @@
 // What a node says is in a span of its own with its language (WCAG 3.1.2,
 // #1190): the identifiers and the tab's words keep the interface's.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { edgeKey } from './canvas/draw';
 import type { CseAcp, CseClaim, CseJustification, CsePiece, CseRegister, CseSide } from './core/Core';
 import { caseText } from './caseText';
@@ -250,11 +250,12 @@ function defeatedMark(words: string, testId: string) {
  * defeated line or a defeated support it challenges (DF10).
  */
 function pieceMarks(piece: CsePiece, t: T): TableListMark[] {
+  // DATUM's slot colours them, and greys them in an unavailable row: no class of the app's.
   const marks: TableListMark[] = [];
   if (piece.counter) {
     marks.push({
       mark: (
-        <span className="af-evidence-counter" data-testid="cse-counter-mark">
+        <span data-testid="cse-counter-mark">
           <CircleMinus aria-hidden />
         </span>
       ),
@@ -262,7 +263,7 @@ function pieceMarks(piece: CsePiece, t: T): TableListMark[] {
     });
   }
   const cross = (testId: string) => (
-    <span className="af-cse-defeated" data-testid={testId}>
+    <span data-testid={testId}>
       <X aria-hidden />
     </span>
   );
@@ -334,6 +335,16 @@ export function CsePanel({
     run();
   };
   const modular = register?.modular ?? false;
+  const all = useMemo(() => register?.rows ?? [], [register]);
+  const rows = useMemo(() => sortedClaims(all, sort, language, t), [all, sort, language, t]);
+  // The row last picked here, which stays chosen while what is selected is something it names.
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = chosenClaim(rows, selected, picked);
+  // An item is the current one of its row, what is selected, while the row stays chosen (CA-4).
+  const current = useCallback(
+    (row: CseClaim, ...targets: string[]) => selected !== null && claimId(row) === chosen && targets.includes(selected),
+    [selected, chosen],
+  );
   const columns = useMemo<TableColumn<CseClaim>[]>(
     () => [
       {
@@ -374,6 +385,7 @@ export function CsePanel({
                 mono
                 onOpen={pressed(edgeKey(piece.line), () => act.current.piece(row, piece))}
                 marks={pieceMarks(piece, t)}
+                selected={current(row, edgeKey(piece.line), piece.evidence.id)}
                 meta={pieceNote(row, piece, t) || undefined}
               >
                 {said(piece.evidence) ?? undefined}
@@ -400,6 +412,7 @@ export function CsePanel({
                   reference={each.node.identifier}
                   mono
                   onOpen={pressed(each.node.id, () => act.current.justification(row, each))}
+                  selected={current(row, each.node.id)}
                   meta={justificationNote(each, t)}
                 />
               ))}
@@ -410,6 +423,7 @@ export function CsePanel({
                   reference={acp.label}
                   mono
                   onOpen={pressed(acp.claim, () => act.current.acp(row, acp))}
+                  selected={current(row, acp.claim)}
                   meta={acpNote(acp, t)}
                 />
               ))}
@@ -423,13 +437,8 @@ export function CsePanel({
       { id: 'for', header: t('cseFor'), cell: (row) => counts(row).for, width: '3.5rem', align: 'end', sortable: true },
       { id: 'against', header: t('cseAgainst'), cell: (row) => counts(row).against, width: '4.5rem', align: 'end', sortable: true },
     ],
-    [t, modular],
+    [t, modular, current],
   );
-  const all = useMemo(() => register?.rows ?? [], [register]);
-  const rows = useMemo(() => sortedClaims(all, sort, language, t), [all, sort, language, t]);
-  // The row last picked here, which stays chosen while what is selected is something it names.
-  const [picked, setPicked] = useState<string | null>(null);
-  const chosen = chosenClaim(rows, selected, picked);
   const table = useRef<TableHandle<string>>(null);
   // A row chosen by a selection made elsewhere, as on the diagram, is
   // brought into view (D3 of the proposal). One this tab asked for is in
