@@ -250,25 +250,30 @@ function defeatedMark(words: string, testId: string) {
  * defeated line or a defeated support it challenges (DF10).
  */
 function pieceMarks(piece: CsePiece, t: T): TableListMark[] {
-  // DATUM's slot colours them, and greys them in an unavailable row: no class of the app's.
+  // DATUM's slot colours them, and greys them in an unavailable row: no class of the app's. Each says what it means
+  // on hover too, as the Evidence tab's mark does; a screen reader is told by DATUM, with the reference.
   const marks: TableListMark[] = [];
   if (piece.counter) {
+    const words = t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter');
     marks.push({
       mark: (
-        <span data-testid="cse-counter-mark">
+        <span data-testid="cse-counter-mark" title={words}>
           <CircleMinus aria-hidden />
         </span>
       ),
-      label: t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter'),
+      label: words,
     });
   }
-  const cross = (testId: string) => (
-    <span data-testid={testId}>
-      <X aria-hidden />
-    </span>
-  );
-  if (piece.defeated) marks.push({ mark: cross('cse-relationship-defeated'), label: t('cseRelationshipDefeated') });
-  if (piece.against?.defeated) marks.push({ mark: cross('cse-support-defeated'), label: t('cseSupportDefeated') });
+  const cross = (words: string, testId: string) => ({
+    mark: (
+      <span data-testid={testId} title={words}>
+        <X aria-hidden />
+      </span>
+    ),
+    label: words,
+  });
+  if (piece.defeated) marks.push(cross(t('cseRelationshipDefeated'), 'cse-relationship-defeated'));
+  if (piece.against?.defeated) marks.push(cross(t('cseSupportDefeated'), 'cse-support-defeated'));
   return marks;
 }
 
@@ -340,7 +345,8 @@ export function CsePanel({
   // The row last picked here, which stays chosen while what is selected is something it names.
   const [picked, setPicked] = useState<string | null>(null);
   const chosen = chosenClaim(rows, selected, picked);
-  // An item is the current one of its row, what is selected, while the row stays chosen (CA-4).
+  // An item is the current one of its row, what is selected, while the row stays chosen (CA-4). A piece is its
+  // line, which its button selects: a Solution selected itself is no one item, as it can be cited twice in a row.
   const current = useCallback(
     (row: CseClaim, ...targets: string[]) => selected !== null && claimId(row) === chosen && targets.includes(selected),
     [selected, chosen],
@@ -385,7 +391,7 @@ export function CsePanel({
                 mono
                 onOpen={pressed(edgeKey(piece.line), () => act.current.piece(row, piece))}
                 marks={pieceMarks(piece, t)}
-                selected={current(row, edgeKey(piece.line), piece.evidence.id)}
+                selected={current(row, edgeKey(piece.line))}
                 meta={pieceNote(row, piece, t) || undefined}
               >
                 {said(piece.evidence) ?? undefined}

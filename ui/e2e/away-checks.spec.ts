@@ -195,6 +195,8 @@ test('the Claims and evidence tab lists the cited evidence in the local claim\'s
   // Its button selects the away solution's line, in the vehicle module.
   await cseRow(page, 'G1').getByRole('button', { name: 'BSn1' }).nth(1).click();
   await expect.poll(() => selected(page)).toBe('ev_vehicle G1 away_solution_interface');
+  // The piece cited twice in the row: only the line chosen is current, not both of BSn1's (#1444).
+  await expect(cseRow(page, 'G1').locator('[aria-current="true"]')).toHaveCount(1);
 
   // Kept on for the user: its tab, in Japanese.
   await opened(page, MODULAR, '&lang=ja');

@@ -137,6 +137,7 @@ test('a row is a claim: its evidence, one line per piece, its argument, and the 
     'CE2 Rig not representative against the support by Sn1, Sn2',
   ]);
   await expect(row(page, 'G2').getByTestId('cse-counter-mark')).toHaveCount(2);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark').first()).toHaveAttribute('title', 'Counter evidence');
   await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-justification'))).toEqual(['J1 on G2']);
   await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-acp'))).toEqual(['ACP1 on Sn1, Sn2']);
   await expect(cells(page, 'G2').nth(3)).toHaveText('2');
