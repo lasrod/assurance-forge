@@ -4,6 +4,7 @@
 // is selected, and is one undo step.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -57,9 +58,11 @@ test('a node is challenged by a Goal from its menu, and Undo takes it back', asy
   const at = await nodeCentre(page, 'cl_sub_1');
   await page.mouse.click(at.x, at.y, { button: 'right' });
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem', { name: 'Add Counter Goal' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Add Counter Evidence' })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Add Counter Goal' }).click();
+  // Under Challenge ▸ (#1450).
+  const counterGoal = await subItem(menu, 'Challenge', 'Counter Goal');
+  await expect(counterGoal).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Challenge', exact: true }).getByRole('menuitem', { name: 'Counter Evidence', exact: true })).toBeVisible();
+  await counterGoal.click();
 
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const challenger = (await hook(page)).selected!;
@@ -137,15 +140,15 @@ test('the challenge items are worded in Japanese', async ({ page }) => {
   const at = await nodeCentre(page, 'cl_sub_1');
   await page.mouse.click(at.x, at.y, { button: 'right' });
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem', { name: '反論ゴールを追加' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: '反証を追加' })).toBeVisible();
+  await expect(await subItem(menu, '異議', '反論ゴール')).toBeVisible();
+  await expect(page.getByRole('menu', { name: '異議', exact: true }).getByRole('menuitem', { name: '反証', exact: true })).toBeVisible();
 });
 
 /** Adds a counter goal to `at` from its menu; its SACM id. */
 async function counterGoal(page: Page, at: string) {
   const centre = await nodeCentre(page, at);
   await page.mouse.click(centre.x, centre.y, { button: 'right' });
-  await page.getByRole('menu').getByRole('menuitem', { name: 'Add Counter Goal' }).click();
+  await (await subItem(page.getByRole('menu'), 'Challenge', 'Counter Goal')).click();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   return (await hook(page)).selected!;
 }

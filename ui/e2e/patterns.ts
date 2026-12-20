@@ -47,3 +47,15 @@ export function listLines(items: Locator): Promise<string[]> {
     ),
   );
 }
+
+/**
+ * An item of a node menu's submenu (#1450): the rarer additions are under
+ * Add ▸ and the challenges under Challenge ▸ (in Japanese 追加 and 異議).
+ * The submenu is opened from `menu` first.
+ */
+export async function subItem(menu: Locator, submenu: string, name: string | RegExp): Promise<Locator> {
+  await menu.first().getByRole('menuitem', { name: submenu, exact: true }).click();
+  const sub = menu.page().getByRole('menu', { name: submenu, exact: true });
+  await sub.waitFor();
+  return sub.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name });
+}

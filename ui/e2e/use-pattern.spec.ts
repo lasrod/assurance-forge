@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
@@ -67,7 +68,7 @@ async function nodeMenu(page: Page, id: string) {
 async function usePattern(page: Page, id: string, file = PATTERN) {
   const menu = await nodeMenu(page, id);
   const chooser = page.waitForEvent('filechooser');
-  await menu.getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await subItem(menu, 'Add', 'Use pattern…')).click();
   await (await chooser).setFiles(file);
   await expect(dialog(page)).toBeVisible();
 }
@@ -138,7 +139,7 @@ test('A Goal with support below it cannot take a pattern, and says why', async (
   await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
   const again = await nodeMenu(page, goal);
-  const item = again.getByRole('menuitem', { name: 'Use pattern…' });
+  const item = await subItem(again, 'Add', 'Use pattern…');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('It has support below it');
 });
@@ -212,7 +213,7 @@ async function chooseAnother(page: Page, file: string, by: 'mouse' | 'keyboard')
 test('Use pattern… whose dialog opens before the menu gave the focus back gives it back to the canvas', async ({ page }) => {
   const goal = await newCase(page);
   const menu = await nodeMenu(page, goal);
-  await withLateFrames(page, () => menu.getByRole('menuitem', { name: 'Use pattern…' }).click(), PATTERN);
+  await withLateFrames(page, async () => (await subItem(menu, 'Add', 'Use pattern…')).click(), PATTERN);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator('.af-canvas-host')).toBeFocused();

@@ -5,6 +5,7 @@
 // which tab is chosen, and are kept for the user, never in a file.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -174,7 +175,7 @@ test('a counter goal added with Element Properties off turns it on, its name rea
   await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY, {
     button: 'right',
   });
-  await page.getByRole('menu').getByRole('menuitem', { name: 'Add Counter Goal' }).click();
+  await (await subItem(page.getByRole('menu'), 'Challenge', 'Counter Goal')).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-name')).toBeFocused();
   expect(await checked(page)).toContain('Element Properties');

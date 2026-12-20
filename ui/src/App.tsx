@@ -22,7 +22,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './CiteEvidenceDialog';
@@ -275,6 +275,9 @@ const ASK_CHALLENGE = 'askChallenge';
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
+// A node's menu's submenus (#1450): the rarer additions, and the challenges.
+const ADD_MORE = 'add-more';
+const CHALLENGE_MENU = 'challenge-menu';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -4997,6 +5000,19 @@ export function App({
       ? `${kindName(menuNode.kind, t)} ${menuOutline.identifier}`
       : t('addMenu');
   const hasFile = diagram !== null;
+  // A node's menu, grouped (#1450); the empty canvas's and a line's are not.
+  const nodeGrouped = Boolean(addMenu?.parent) && !addMenu?.line && !moving;
+  // Use pattern…: where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81).
+  const usePatternShown =
+    !!addMenu &&
+    !addMenu.line &&
+    !moving &&
+    patternOffered() &&
+    (addMenu.parent === null ? addItems(addMenu.choices, t).some((item) => item.kind === 'goal') : menuNode?.kind === 'goal' && addItems(addMenu.choices, t).length > 0);
+  const instantiateShown = !!addMenu?.parent && !addMenu.line && !moving && patternOffered() && !!diagram && instantiateOffered(diagram.diagram, addMenu.parent);
+  const addMoreOffered =
+    !!addMenu &&
+    (moreAddItems(addMenu.choices, t).length > 0 || awayItems(addMenu.away?.kinds ?? [], t).length > 0 || referenceOffered(addMenu.away) || usePatternShown || instantiateShown);
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
   const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
@@ -5924,7 +5940,9 @@ export function App({
             {citeOffered && <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>}
             {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
             {((menuOpen && (menuOpen.items.length > 0 || menuOpen.none)) || citeOffered) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
-            {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
+            {/* A node's menu groups (#1450): the core kinds first, the rarer additions under Add ▸, the
+                challenges under Challenge ▸. The empty canvas's and a line's menus stay as they were. */}
+            {addMenu && (nodeGrouped ? firstAddItems : addItems)(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
             {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
             {addMenu &&
               !moving &&
@@ -5933,35 +5951,76 @@ export function App({
                   {item.label}
                 </MenuItem>
               ))}
-            {(addMenu?.parent || addMenu?.awayParent) &&
+            {nodeGrouped && addMenu && addMoreOffered && (
+              <Submenu id={ADD_MORE} label={t('menuAdd')}>
+                {moreAddItems(addMenu.choices, t).map((item) => (
+                  <MenuItem key={item.kind} id={item.kind}>
+                    {item.label}
+                  </MenuItem>
+                ))}
+                {awaySubItems(addMenu.away?.kinds ?? [], t).map((item) => (
+                  <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
+                    {item.label}
+                  </MenuItem>
+                ))}
+                {referenceOffered(addMenu.away) && (
+                  <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
+                    {t('moduleReferenceItem')}
+                  </MenuItem>
+                )}
+                {usePatternShown && (
+                  <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
+                    {t('usePattern')}
+                  </MenuItem>
+                )}
+                {instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
+              </Submenu>
+            )}
+            {!nodeGrouped &&
+              (addMenu?.parent || addMenu?.awayParent) &&
               !moving &&
               awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
                 <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
                   {item.label}
                 </MenuItem>
               ))}
-            {addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
+            {!nodeGrouped && addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
               <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
                 {t('addModuleReference')}
               </MenuItem>
             )}
             {/* Where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81). */}
-            {addMenu &&
-              !addMenu.line &&
-              !moving &&
-              patternOffered() &&
-              (addMenu.parent === null ? addItems(addMenu.choices, t).some((item) => item.kind === 'goal') : menuNode?.kind === 'goal' && addItems(addMenu.choices, t).length > 0) && (
+            {!nodeGrouped && addMenu && usePatternShown && (
               <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
                 {t('usePattern')}
               </MenuItem>
             )}
-            {addMenu?.parent && !addMenu.line && !moving && patternOffered() && diagram && instantiateOffered(diagram.diagram, addMenu.parent) && (
-              <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>
-            )}
+            {!nodeGrouped && instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
             {addMenu?.parent &&
               !moving &&
-              addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0 && <MenuSeparator />}
-            {addMenu &&
+              (nodeGrouped
+                ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
+                : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
+            {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
+              <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
+                {challengeSubItems(addMenu.challenges ?? [], t).map((item) => (
+                  <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
+                    {item.label}
+                  </MenuItem>
+                ))}
+                {addMenu.defeat && (
+                  <MenuItem
+                    id={DEFEAT}
+                    unavailable={addMenu.defeat.refusal !== null}
+                    reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
+                  >
+                    {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
+                  </MenuItem>
+                )}
+              </Submenu>
+            )}
+            {!nodeGrouped &&
+              addMenu &&
               !moving &&
               challengeItems(addMenu.challenges ?? [], t).map((item) => (
                 <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
@@ -5970,7 +6029,7 @@ export function App({
               ))}
             {/* Defeat follows a challenge (DF6): beside the challenges, and
                 unavailable with its reason where it cannot be marked. */}
-            {addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
+            {!nodeGrouped && addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
               <MenuItem
                 id={DEFEAT}
                 unavailable={addMenu.defeat.refusal !== null}

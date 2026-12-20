@@ -6,6 +6,7 @@
 // One test for each behaviour, on a dialog that shows it: they share the code.
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { middleOf } from './canvasPoint';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -112,7 +113,7 @@ test('opened from the diagram’s menu, a dialog gives the focus back to the dia
   const point = await middleOf(page, goal.bounds, 'G1');
   for (const done of [false, true]) {
     await page.mouse.click(point.x, point.y, { button: 'right' });
-    await page.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+    await (await subItem(page.getByRole('menu'), 'Add', 'Module Reference…')).click();
     await expect(dialog(page)).toBeVisible();
     if (done) await dialog(page).getByTestId('reference-confirm').click();
     else await page.keyboard.press('Escape');

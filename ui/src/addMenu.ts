@@ -264,3 +264,31 @@ export function addItems(choices: readonly AddChoice[], t: T): AddItem[] {
     .filter((choice) => choice.refusal === null)
     .map((choice) => ({ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }) }));
 }
+
+/**
+ * The kinds a node's menu keeps on its first level (#1450): GSN's core
+ * structure, the ones most added. The rest are under Add ▸.
+ */
+const FIRST: readonly ElementKind[] = ['goal', 'strategy', 'solution', 'context'];
+
+/** A node's menu, first level: of `addItems`, the core kinds (#1450). */
+export function firstAddItems(choices: readonly AddChoice[], t: T): AddItem[] {
+  return addItems(choices, t).filter((item) => FIRST.includes(item.kind));
+}
+
+/** A node's Add ▸ submenu: the other kinds that can be added, named by their kind alone (#1450). */
+export function moreAddItems(choices: readonly AddChoice[], t: T): AddItem[] {
+  return choices
+    .filter((choice) => choice.refusal === null && !FIRST.includes(choice.kind))
+    .map((choice) => ({ kind: choice.kind, label: t(KINDS[choice.kind]) }));
+}
+
+/** A node's Add ▸ submenu: the away kinds, without "Add" (#1450). */
+export function awaySubItems(choices: readonly AwayChoice[], t: T): AddItem[] {
+  return awayItems(choices, t).map((item) => ({ kind: item.kind, label: t('awayKindItem', { kind: t(KINDS[item.kind]) }) }));
+}
+
+/** A node's Challenge ▸ submenu: its challenges, without "Add" (#1450). */
+export function challengeSubItems(choices: readonly AddChoice[], t: T): AddItem[] {
+  return challengeItems(choices, t).map((item) => ({ kind: item.kind, label: t(item.kind === 'solution' ? 'counterEvidenceItem' : 'counterGoalItem') }));
+}
