@@ -335,3 +335,18 @@ test('a case with no evidence says so, and has nothing to export', async ({ page
   await expect(page.getByTestId('cse-count')).toHaveText('0 claims, 0 pieces of evidence');
   await expect(page.getByTestId('cse-export')).toHaveAttribute('aria-disabled', 'true');
 });
+
+test('a long ACP label wraps beside its note, which keeps its width (#1447)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await turnedOn(page, 'assurance-forge-example.sacm.xmi', '&lang=en');
+  const acp = row(page, 'G2').getByTestId('cse-acp');
+  await expect.poll(() => listLines(acp)).toEqual(['ACP2[FmeaConfidence] on Sn1']);
+  // The note is one line at least 10ch wide, not a letter a line; the label wraps before its bracket instead.
+  const box = await acp.evaluate((item) => {
+    const text = item.querySelector('.datum-table-list-text')!;
+    const style = getComputedStyle(text);
+    return { width: text.getBoundingClientRect().width, height: text.getBoundingClientRect().height, line: parseFloat(style.lineHeight), ch: parseFloat(style.fontSize) * 0.5 };
+  });
+  expect(box.width).toBeGreaterThanOrEqual(box.ch * 10);
+  expect(box.height).toBeLessThanOrEqual(box.line * 1.5);
+});
