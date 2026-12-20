@@ -4769,10 +4769,49 @@ export function App({
   // answered. The file's and the packages' names
   // are the interface's words, in its language.
   const { newCase: newCaseWith } = doc;
+  // A new case opens ready to type (#1449): once it is drawn, its one Goal
+  // is selected and its statement takes the focus.
+  const freshCase = useRef(false);
   const newCase = useCallback(
-    () => guardSettled(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
+    () =>
+      guardSettled(() => {
+        freshCase.current = true;
+        newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'));
+      }),
     [guardSettled, newCaseWith, t],
   );
+  const [statementWanted, setStatementWanted] = useState<string | null>(null);
+  useEffect(() => {
+    if (!freshCase.current || !diagram) return;
+    freshCase.current = false;
+    const goals = diagram.diagram.nodes.filter((node) => node.kind === 'goal');
+    if (diagram.diagram.nodes.length !== 1 || goals.length !== 1) return;
+    setSelected(goals[0].id);
+    setStatementWanted(goals[0].id);
+    showPanelRef.current('elementProperties');
+  }, [diagram, setSelected]);
+  // The statement field, once Element Properties shows the Goal: tried at the next frames, as Enter's focus is.
+  useEffect(() => {
+    if (statementWanted === null) return;
+    if (selected !== statementWanted) {
+      setStatementWanted(null);
+      return;
+    }
+    let frames = 10;
+    let frame = 0;
+    const attempt = () => {
+      const field = document.querySelector<HTMLElement>('[data-testid="element-properties"]:not([inert]) [data-testid="element-statement"]');
+      if (field) {
+        field.focus();
+        setStatementWanted(null);
+        return;
+      }
+      if (--frames > 0) frame = requestAnimationFrame(attempt);
+      else setStatementWanted(null);
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [statementWanted, selected, details]);
   // File ▸ New pattern… and the welcome page's New pattern (W64): its name,
   // identifier and version asked for first, then made as a new case is.
   const [patternAsk, setPatternAsk] = useState<PatternAsked | null>(null);
