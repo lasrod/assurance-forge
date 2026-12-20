@@ -9,6 +9,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { listLines } from './patterns';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
@@ -129,24 +130,28 @@ test('a row is a claim: its evidence, one line per piece, its argument, and the 
   await expect(page.getByTestId('cse-count')).toHaveText('3 claims, 6 pieces of evidence');
   // G2: both pieces of one relationship, then the counter evidence of G2 and of the line to Sn1.
   await expect(cells(page, 'G2').first()).toHaveText('G2 Loss of steering assist is mitigated.');
-  await expect(row(page, 'G2').getByTestId('cse-piece')).toHaveText([
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-piece'))).toEqual([
     'Sn1 Fault injection results',
     'Sn2 Vehicle test results',
     'CE1 Field report of assist loss against G2',
     'CE2 Rig not representative against the support by Sn1, Sn2',
   ]);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence' })).toHaveCount(2);
-  await expect(row(page, 'G2').getByTestId('cse-justification')).toHaveText(['J1 on G2']);
-  await expect(row(page, 'G2').getByTestId('cse-acp')).toHaveText(['ACP1 on Sn1, Sn2']);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark')).toHaveCount(2);
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-justification'))).toEqual(['J1 on G2']);
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-acp'))).toEqual(['ACP1 on Sn1, Sn2']);
   await expect(cells(page, 'G2').nth(3)).toHaveText('2');
   await expect(cells(page, 'G2').nth(4)).toHaveText('2');
   // Through the Strategy: the Goal is the claim, and the Strategy's Justification is its argument.
-  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log through S1']);
-  await expect(row(page, 'G1').getByTestId('cse-justification')).toHaveText(['J2 on S1']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-piece'))).toEqual(['Sn4 Hazard log through S1']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-justification'))).toEqual(['J2 on S1']);
   // No argument beyond the link itself.
   await expect(cells(page, 'G4').nth(2)).toHaveText('None');
-  // Each piece is a button that names it, described by its whole line (WCAG 1.3.1).
-  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription(/^Counter evidence\s+CE2\sRig not representative against the support by\sSn1,\sSn2$/);
+  // Each piece is a button that names it, described by its marks and its text (WCAG 1.3.1, lasrod/datum-ui#322).
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription('Counter evidence Rig not representative against the support by Sn1, Sn2');
+  await expect(row(page, 'G2').getByRole('button', { name: 'Sn1', exact: true })).toHaveAccessibleDescription('Fault injection results');
+  await expect(row(page, 'G2').getByRole('button', { name: 'J1', exact: true })).toHaveAccessibleDescription('on G2');
+  // A list a screen reader counts: the pieces of G2.
+  await expect(row(page, 'G2').getByRole('list').first().getByRole('listitem')).toHaveCount(4);
 });
 
 test('a heading sorts the rows, and again the other way', async ({ page }) => {
@@ -205,10 +210,11 @@ test('a challenge of a challenge counters it: neither for nor against the claim 
   // CE3 challenges K2, CE2's challenge of the support by Sn2.
   const pieces = row(page, 'G2').getByTestId('cse-piece');
   const piece = (name: string) => pieces.filter({ has: page.getByRole('button', { name, exact: true }) });
-  await expect(piece('CE2')).toHaveText(/CE2 RigCalibrationExpired against the support by\sSn2$/);
-  await expect(piece('CE3')).toHaveText(/CE3 CalibrationRenewed against the challenge by\sCE2$/);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence countering a challenge' })).toHaveCount(1);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence', exact: true })).toHaveCount(1);
+  await expect.poll(async () => (await listLines(piece('CE2')))[0]).toMatch(/^CE2 RigCalibrationExpired against the support by\sSn2$/);
+  await expect.poll(async () => (await listLines(piece('CE3')))[0]).toMatch(/^CE3 CalibrationRenewed against the challenge by\sCE2$/);
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE3', exact: true })).toHaveAccessibleDescription(/^Counter evidence countering a challenge /);
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription(/^Counter evidence RigCalibrationExpired /);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark')).toHaveCount(2);
   // Five pieces for G2, CE2 against it; CE3 in neither count.
   await expect(cells(page, 'G2').nth(3)).toHaveText('5');
   await expect(cells(page, 'G2').nth(4)).toHaveText('1');
@@ -251,7 +257,7 @@ test('in a case with modules, a row shows its module, and choosing it shows its 
   await expect.poll(() => ids(page)).toEqual(['G1', 'BG1']);
   await expect(cells(page, 'G1').nth(1)).toHaveText('Vehicle');
   // One piece cited through two away solutions: two lines, each marked as away.
-  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
   await expect(cells(page, 'G1').nth(4)).toHaveText('2');
   await choose(page, 'BG1');
   await expect.poll(() => shownPackage(page)).toBe('pkg_braking');
@@ -303,8 +309,8 @@ test('in Japanese: the menu, the tab, the headings and the words', async ({ page
   const name = '主張と証拠';
   await expect(table(page, name).getByRole('columnheader')).toHaveText(['主張', '証拠', '論証', '支持', '異議']);
   await expect(page.getByTestId('cse-count')).toHaveText('主張 3 件、証拠 6 件');
-  await expect(row(page, 'G1', name).getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log S1 を通じて']);
-  await expect(row(page, 'G2', name).getByTestId('cse-piece').nth(3)).toHaveText('CE2 Rig not representative Sn1、Sn2 による支持への異議');
+  await expect.poll(() => listLines(row(page, 'G1', name).getByTestId('cse-piece'))).toEqual(['Sn4 Hazard log S1 を通じて']);
+  await expect.poll(async () => (await listLines(row(page, 'G2', name).getByTestId('cse-piece')))[3]).toBe('CE2 Rig not representative Sn1、Sn2 による支持への異議');
   await expect(cells(page, 'G4', name).nth(2)).toHaveText('なし');
   await expect(page.getByTestId('cse-export')).toHaveText('CSV として書き出し…');
 });

@@ -92,7 +92,8 @@ describe('a row is a claim with its evidence (CA-2)', () => {
     // A Strategy under another: the uppermost first.
     expect(pieceNote(g1, { ...sn4, via: ref('S2'), through: [ref('S1')] }, t)).toBe('through\u00a0S1, S2');
     expect(pieceNote(g2, ce1, t)).toBe('against G2');
-    expect(pieceNote(g2, ce2, t)).toBe('against the support by Sn1, Sn2');
+    // The identifiers break between them as words do: in DATUM's list a wrapped line stays in the item's text column (#1444).
+    expect(pieceNote(g2, ce2, t)).toBe('against the support by Sn1, Sn2');
     const away = piece('BSn1', ['ev', 'G1', 'away_solution'], { away: { id: 'away_solution', module: 'Braking' } });
     expect(pieceNote(g1, away, t)).toBe('away, from Braking');
     expect(pieceNote(g2, ce2, ja)).toBe('Sn1、Sn2 による支持への異議');

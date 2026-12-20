@@ -18,19 +18,19 @@
 // tab shows it as CSV (CA-5, cseExport.ts). Its (?) names AVSC-D-04-2025 and
 // quotes none of it (CA-6).
 //
-// The Evidence and Argument cells list several items, one per line. DATUM's
-// list in a cell (TableList, lasrod/datum-ui#261) neither describes an item's
-// reference by its line nor holds a piece's several marks (lasrod/datum-ui#322):
-// until it does, each item is a line of the cell's own text box, after a line break.
+// The Evidence and Argument cells list several items, one per line, as DATUM's
+// list in a cell (TableList, lasrod/datum-ui#261): a piece's marks are the
+// item's, and its reference is described by them and by its text, so moving
+// along a row's references reads each item whole (lasrod/datum-ui#322, #1444).
 //
 // What a node says is in a span of its own with its language (WCAG 3.1.2,
 // #1190): the identifiers and the tab's words keep the interface's.
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { edgeKey } from './canvas/draw';
 import type { CseAcp, CseClaim, CseJustification, CsePiece, CseRegister, CseSide } from './core/Core';
 import { caseText } from './caseText';
-import { Button, CircleMinus, FieldLabelRow, HelpTip, ReferenceLink, Table, X, type TableColumn, type TableHandle, type TableSort } from './design';
+import { Button, CircleMinus, FieldLabelRow, HelpTip, Table, TableList, TableListItem, X, type TableColumn, type TableHandle, type TableListMark, type TableSort } from './design';
 import { sortedRows } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
 import { saidBeside, saidBesideLanguage } from './outline';
@@ -153,8 +153,7 @@ export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
     else if (piece.against.by.length === 0) {
       notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : piece.against.context ? 'cseAgainstUndrawnContext' : 'cseAgainstUndrawn'));
     } else {
-      // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#322).
-      const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0'));
+      const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator'));
       notes.push(t(challenge ? 'cseAgainstChallenge' : piece.against.context ? 'cseAgainstContext' : 'cseAgainstSupport', { by }));
     }
   }
@@ -245,14 +244,31 @@ function defeatedMark(words: string, testId: string) {
   );
 }
 
-/** Items one per line in a cell: a line break between them until DATUM's list cell can take them (lasrod/datum-ui#322). */
-function lines(items: ReactNode[]): ReactNode {
-  return items.map((item, index) => (
-    <Fragment key={index}>
-      {index > 0 && <br />}
-      {item}
-    </Fragment>
-  ));
+/**
+ * A piece's marks, in its list item's slot, each with what it means: its
+ * counter evidence (or that it counters a challenge), and GSN's cross for a
+ * defeated line or a defeated support it challenges (DF10).
+ */
+function pieceMarks(piece: CsePiece, t: T): TableListMark[] {
+  const marks: TableListMark[] = [];
+  if (piece.counter) {
+    marks.push({
+      mark: (
+        <span className="af-evidence-counter" data-testid="cse-counter-mark">
+          <CircleMinus aria-hidden />
+        </span>
+      ),
+      label: t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter'),
+    });
+  }
+  const cross = (testId: string) => (
+    <span className="af-cse-defeated" data-testid={testId}>
+      <X aria-hidden />
+    </span>
+  );
+  if (piece.defeated) marks.push({ mark: cross('cse-relationship-defeated'), label: t('cseRelationshipDefeated') });
+  if (piece.against?.defeated) marks.push({ mark: cross('cse-support-defeated'), label: t('cseSupportDefeated') });
+  return marks;
 }
 
 /**
@@ -318,9 +334,6 @@ export function CsePanel({
     run();
   };
   const modular = register?.modular ?? false;
-  // Each item's button is described by its whole line: its marks, its text and its note (WCAG 1.3.1).
-  const base = useId();
-  const itemId = useCallback((row: CseClaim, kind: string, index: number) => `${base}-${row.node.id}-${kind}${index}`, [base]);
   const columns = useMemo<TableColumn<CseClaim>[]>(
     () => [
       {
@@ -348,45 +361,26 @@ export function CsePanel({
       {
         id: 'evidence',
         header: t('cseEvidence'),
-        cell: (row) =>
-          lines(
-            row.evidence.map((piece, index) => {
-              const note = pieceNote(row, piece, t);
-              const text = said(piece.evidence);
-              return (
-                <span
-                  id={itemId(row, 'e', index)}
-                  data-testid="cse-piece"
-                  data-counter={(piece.counter && !counters(piece)) || undefined}
-                  data-counters={counters(piece) || undefined}
-                >
-                  {piece.counter && (
-                    <span
-                      className="af-evidence-counter"
-                      role="img"
-                      aria-label={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
-                      title={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
-                    >
-                      <CircleMinus aria-hidden size="1em" />
-                    </span>
-                  )}
-                  {piece.defeated && defeatedMark(t('cseRelationshipDefeated'), 'cse-relationship-defeated')}
-                  {piece.against?.defeated && defeatedMark(t('cseSupportDefeated'), 'cse-support-defeated')}
-                  {(piece.counter || piece.defeated) && ' '}
-                  <ReferenceLink mono inline aria-describedby={itemId(row, 'e', index)} onClick={pressed(edgeKey(piece.line), () => act.current.piece(row, piece))}>
-                    {piece.evidence.identifier}
-                  </ReferenceLink>
-                  {text && <> {text}</>}
-                  {note && (
-                    <>
-                      {' '}
-                      <span className="datum-meta">{note}</span>
-                    </>
-                  )}
-                </span>
-              );
-            }),
-          ),
+        // The mark's slot is kept in every row, so the references of the column line up.
+        cell: (row) => (
+          <TableList marks>
+            {row.evidence.map((piece, index) => (
+              <TableListItem
+                key={index}
+                data-testid="cse-piece"
+                data-counter={(piece.counter && !counters(piece)) || undefined}
+                data-counters={counters(piece) || undefined}
+                reference={piece.evidence.identifier}
+                mono
+                onOpen={pressed(edgeKey(piece.line), () => act.current.piece(row, piece))}
+                marks={pieceMarks(piece, t)}
+                meta={pieceNote(row, piece, t) || undefined}
+              >
+                {said(piece.evidence) ?? undefined}
+              </TableListItem>
+            ))}
+          </TableList>
+        ),
         share: 3.5,
         minWidth: '12rem',
         links: true,
@@ -398,24 +392,28 @@ export function CsePanel({
           row.justifications.length + row.acps.length === 0 ? (
             <span className="datum-meta">{t('cseNothing')}</span>
           ) : (
-            lines([
-              ...row.justifications.map((each, index) => (
-                <span id={itemId(row, 'j', index)} data-testid="cse-justification">
-                  <ReferenceLink mono inline aria-describedby={itemId(row, 'j', index)} onClick={pressed(each.node.id, () => act.current.justification(row, each))}>
-                    {each.node.identifier}
-                  </ReferenceLink>{' '}
-                  <span className="datum-meta">{justificationNote(each, t)}</span>
-                </span>
-              )),
-              ...row.acps.map((acp, index) => (
-                <span id={itemId(row, 'a', index)} data-testid="cse-acp">
-                  <ReferenceLink mono inline aria-describedby={itemId(row, 'a', index)} onClick={pressed(acp.claim, () => act.current.acp(row, acp))}>
-                    {acp.label}
-                  </ReferenceLink>{' '}
-                  <span className="datum-meta">{acpNote(acp, t)}</span>
-                </span>
-              )),
-            ])
+            <TableList>
+              {row.justifications.map((each, index) => (
+                <TableListItem
+                  key={`j${index}`}
+                  data-testid="cse-justification"
+                  reference={each.node.identifier}
+                  mono
+                  onOpen={pressed(each.node.id, () => act.current.justification(row, each))}
+                  meta={justificationNote(each, t)}
+                />
+              ))}
+              {row.acps.map((acp, index) => (
+                <TableListItem
+                  key={`a${index}`}
+                  data-testid="cse-acp"
+                  reference={acp.label}
+                  mono
+                  onOpen={pressed(acp.claim, () => act.current.acp(row, acp))}
+                  meta={acpNote(acp, t)}
+                />
+              ))}
+            </TableList>
           ),
         share: 1.5,
         minWidth: '8rem',
@@ -425,7 +423,7 @@ export function CsePanel({
       { id: 'for', header: t('cseFor'), cell: (row) => counts(row).for, width: '3.5rem', align: 'end', sortable: true },
       { id: 'against', header: t('cseAgainst'), cell: (row) => counts(row).against, width: '4.5rem', align: 'end', sortable: true },
     ],
-    [t, modular, itemId],
+    [t, modular],
   );
   const all = useMemo(() => register?.rows ?? [], [register]);
   const rows = useMemo(() => sortedClaims(all, sort, language, t), [all, sort, language, t]);
