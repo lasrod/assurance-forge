@@ -8,8 +8,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { judgingManifest, loadEval, manifestDifference, parseJudgeArguments, readJudging } from './judge-findings.mjs';
-import { caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, majorityOf, pendingJobs, recordProblem, ruling } from './judging.mjs';
+import { judgeBatch, judgingManifest, loadEval, manifestDifference, parseJudgeArguments, readJudging } from './judge-findings.mjs';
+import { batchAnswers, batchesOf, batchPrompt, caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, majorityOf, pendingJobs, recordProblem, ruling } from './judging.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
 
 const item = { id: 'abc', question: 'defect', shortlist: ['D1', 'D2'], promptSha256: 'P' };
@@ -218,4 +218,119 @@ test('the page shows each item with its tree and every answer, escaped, and name
   assert.match(html, /Judge 2: D1 \(high\)/);
   assert.doesNotMatch(html, /baseline|candidate|<script/);
   assert.deepEqual(spotCheckIndex(picks)[0].side, 'baseline');
+});
+
+// ===== batched judging (19 December 2026, "a cheaper deciding eval") =====
+
+const batchItem = (id, fields = {}) => ({
+  id,
+  unitDir: 'runs/c/G2/candidate/run3',
+  node: 'G2',
+  question: 'defect',
+  shortlist: ['D1'],
+  promptSha256: `P-${id}`,
+  ask: { outline: '- G1 (Goal): Top\n  - G2 (Goal): Sub  <== the finding is on this node', kind: 'Goal', shortlist: [{ id: 'D1', say: 'Say one.', guideline: 'CL.5', countOn: ['G2'] }], problem: `Problem of ${id}.`, repair: null },
+  ...fields,
+});
+const ruled = (finding, answer) => ({ finding, ...answer });
+
+test('a batch prompt: the case once, each finding labelled by its place, and nothing of side, run, id or the guidelines cited', () => {
+  const items = [batchItem('aaa'), batchItem('bbb', { question: 'real', shortlist: [], ask: { ...batchItem('bbb').ask, shortlist: [], repair: 'Fix it.' } })];
+  const prompt = batchPrompt(items, { titles: new Map([['CL.5', 'Bounded qualifiers']]) });
+  assert.equal(prompt.split('<== the finding is on this node').length, 2, 'the case once');
+  assert.match(prompt, /- D1: Say one\.\n {2}Its guideline: CL\.5 \(Bounded qualifiers\)/);
+  assert.match(prompt, /### F1\nIt may name: D1, or "none"\.\nProblem: Problem of aaa\.\nRepair: \(none given\)/);
+  assert.match(prompt, /### F2\nNo defect is listed for it: answer "none", with a verdict\.\nProblem: Problem of bbb\.\nRepair: Fix it\./);
+  assert.match(prompt, /one ruling for each of F1, F2\.$/);
+  for (const hidden of ['candidate', 'run3', 'aaa', 'bbb', 'runs/']) assert.equal(prompt.replaceAll('Problem of aaa', '').replaceAll('Problem of bbb', '').includes(hidden), false, `${hidden} is not in the prompt`);
+  assert.throws(() => batchPrompt([batchItem('a'), batchItem('b', { unitDir: 'runs/c/G2/baseline/run1' })]), /one unit's findings/);
+  const system = judgeSystem(Buffer.from(JSON.stringify({ sccg_version: '0.12.0', guidelines: [] })), { mode: 'batched' });
+  assert.notEqual(system.sha256, judgeSystem(Buffer.from(JSON.stringify({ sccg_version: '0.12.0', guidelines: [] }))).sha256, 'the mode is in the system prompt, so in its pin');
+  assert.match(system.prompt, /Judge each finding on its own/);
+  assert.throws(() => judgeSystem(Buffer.from('{}'), { mode: 'grouped' }), /mode is one of/);
+});
+
+test('a batch answer is read per finding; a malformed one gives no ruling at all', () => {
+  const items = [batchItem('aaa'), batchItem('bbb')];
+  const whole = batchAnswers(JSON.stringify({ rulings: [ruled('F2', none('refuted')), ruled('F1', d1)] }), items);
+  assert.equal(whole.malformed, null);
+  assert.deepEqual([whole.answers.get('aaa').defect, whole.answers.get('bbb').verdict, whole.failed], ['D1', 'refuted', []]);
+  const partial = batchAnswers(JSON.stringify({ rulings: [ruled('F1', d1), ruled('F2', { ...d1, defect: 'D7' })] }), items);
+  assert.deepEqual([[...partial.answers.keys()], partial.failed], [['aaa'], ['bbb']], 'a ruling not in the form asked is failed, the other kept');
+  assert.deepEqual(batchAnswers(JSON.stringify({ rulings: [ruled('F1', d1)] }), items).failed, ['bbb'], 'a finding with no ruling');
+  for (const [text, why] of [
+    ['no JSON here', /no JSON object/],
+    ['{"rulings": {"F1": 1}}', /no rulings list/],
+    [JSON.stringify({ rulings: [ruled('F1', d1), ruled('F1', d1), ruled('F2', d1)] }), /F1 ruled twice/],
+    [JSON.stringify({ rulings: [ruled('F1', d1), ruled('F3', d1)] }), /not a finding of the batch/],
+  ]) {
+    const read = batchAnswers(text, items);
+    assert.match(read.malformed, why);
+    assert.equal(read.answers.size, 0);
+    assert.deepEqual(read.failed, ['aaa', 'bbb']);
+  }
+});
+
+test('batches: one per judge and unit, never two units or two judges in one', () => {
+  const a = batchItem('a');
+  const b = batchItem('b');
+  const c = batchItem('c', { unitDir: 'runs/c/G2/baseline/run1' });
+  const batches = batchesOf([{ item: a, judge: 1 }, { item: b, judge: 1 }, { item: a, judge: 2 }, { item: c, judge: 1 }]);
+  assert.deepEqual(batches.map((batch) => `${batch.judge}:${batch.unitDir}:${batch.items.map((one) => one.id).join('')}`), ['1:runs/c/G2/candidate/run3:ab', '2:runs/c/G2/candidate/run3:a', '1:runs/c/G2/baseline/run1:c']);
+});
+
+const session = (text, ran = {}) => ({ ran: { exitCode: 0, timedOut: false, spawnError: null, seconds: 8, ...ran }, summary: { model: 'claude-opus-5-5', claudeCodeVersion: '2.1.322', billingSource: 'none', turns: 1, costUsd: 0.08, final: { result: text } }, text, stopped: null });
+const batchPin = { model: 'claude-opus-5-5', systemSha256: 'S', catalogueSha256: 'C' };
+
+test('a batch fails closed: a partial answer is asked again once for what it left, then recorded as no judgement', async () => {
+  const items = [batchItem('aaa'), batchItem('bbb'), batchItem('ccc')];
+  const asked = [];
+  const answers = [
+    // F2 ruled out of the form asked, F3 not at all.
+    JSON.stringify({ rulings: [ruled('F1', d1), ruled('F2', { ...d1, defect: 'D9' })] }),
+    // The retry holds bbb as F1 and ccc as F2; still nothing in the form asked for ccc.
+    JSON.stringify({ rulings: [ruled('F1', none('upheld')), ruled('F2', { defect: 'D1', confidence: 'certain' })] }),
+  ];
+  const judged = await judgeBatch({ batch: { judge: 2, unitDir: items[0].unitDir, items }, pin: batchPin, catalogueVersion: '0.12.0', prompt: (left) => left.map((one) => one.id).join(','), ask: async (left) => (asked.push(left.map((one) => one.id).join(',')), session(answers.shift())) });
+  assert.deepEqual(asked, ['aaa,bbb,ccc', 'bbb,ccc'], 'asked again once, for the findings left alone');
+  assert.equal(judged.sessions, 2);
+  const [a, b, c] = judged.records;
+  assert.equal(recordProblem(a, items[0], 2, batchPin), null);
+  assert.equal(recordProblem(b, items[1], 2, batchPin), null);
+  assert.deepEqual([b.answer.verdict, b.batch.attempt, b.batch.label, b.batch.size], ['upheld', 2, 'F1', 2]);
+  assert.equal(c.outcome, 'no-judgement');
+  assert.match(c.reason, /no ruling in the form asked for it, after 1 retry/);
+  assert.match(recordProblem(c, items[2], 2, batchPin), /no judgement/, 'the score fails closed on it');
+  assert.equal(a.notionalCostUsd, 0.08 / 3, "each finding holds its share of the batch's session");
+  assert.equal(a.batch.notionalCostUsd, 0.08);
+  assert.equal(a.promptSha256, 'P-aaa', "a record holds its own question's hash, as the scorer reads it");
+});
+
+test('a malformed batch answer is asked again whole, and never read in part', async () => {
+  const items = [batchItem('aaa'), batchItem('bbb')];
+  const answers = [JSON.stringify({ rulings: [ruled('F1', d1), ruled('F1', d1)] }), 'Sorry, no JSON.'];
+  const judged = await judgeBatch({ batch: { judge: 1, unitDir: items[0].unitDir, items }, pin: batchPin, catalogueVersion: '0.12.0', prompt: () => 'p', ask: async () => session(answers.shift()) });
+  assert.equal(judged.sessions, 2);
+  for (const record of judged.records) {
+    assert.equal(record.outcome, 'no-judgement');
+    assert.match(record.reason, /malformed \(no JSON object\), after 1 retry/);
+  }
+  const good = await judgeBatch({ batch: { judge: 1, unitDir: items[0].unitDir, items }, pin: batchPin, catalogueVersion: '0.12.0', prompt: () => 'p', ask: async () => session(JSON.stringify({ rulings: [ruled('F1', d1), ruled('F2', none('refuted'))] })) });
+  assert.deepEqual([good.sessions, ...good.records.map((record) => record.answer.defect)], [1, 'D1', 'none'], 'a whole answer is asked once');
+  const timedOut = await judgeBatch({ batch: { judge: 1, unitDir: items[0].unitDir, items }, pin: batchPin, catalogueVersion: '0.12.0', prompt: () => 'p', ask: async () => session('', { timedOut: true, exitCode: null }) });
+  assert.equal(timedOut.records[0].reason, 'timed out', "a session's own failure in its own words");
+  const stopped = await judgeBatch({ batch: { judge: 1, unitDir: items[0].unitDir, items }, pin: batchPin, catalogueVersion: '0.12.0', prompt: () => 'p', ask: async () => ({ ...session(JSON.stringify({ rulings: [ruled('F1', d1), ruled('F2', d2)] })), stopped: 'billed an API account' }) });
+  assert.deepEqual([stopped.sessions, stopped.records[0].reason], [1, 'stopped: billed an API account'], 'a stopped batch is never asked again, nor read');
+});
+
+test('the judging pins its mode: a batched start into a per-finding folder is refused', () => {
+  const catalogue = Buffer.from(JSON.stringify({ sccg_version: '0.12.0', guidelines: [] }));
+  const per = judgingManifest({ model: 'claude-opus-5-5', system: judgeSystem(catalogue), claudeCode: '2.1.322' });
+  const batched = judgingManifest({ model: 'claude-opus-5-5', system: judgeSystem(catalogue, { mode: 'batched' }), claudeCode: '2.1.322' });
+  assert.equal(batched.mode, 'batched');
+  assert.match(manifestDifference(per, batched), /pins the per-finding mode, and this start asks for batched/);
+  assert.equal(manifestDifference(batched, batched), null);
+  const { mode: _, ...older } = per;
+  assert.equal(manifestDifference(older, per), null, 'a manifest from before the modes is per-finding');
+  assert.equal(parseJudgeArguments(['out', '--model', 'claude-opus-5-5', '--batched']).batched, true);
 });

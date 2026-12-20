@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mcpClient } from '../lib/claude-session.mjs';
 import {
+  stageTwoNodes,
   allTreeRows,
+  keyedNodes,
+  keyedPlan,
+  keysChanged,
+  reuseProblems,
+  reusedUnits,
   argumentPins,
   expectedSccg,
   failedPasses,
@@ -322,6 +328,9 @@ test('a stage goes on only with the arguments the manifest pins', () => {
     timeoutMinutesPerSession: 15,
     seed: 7,
     promptTemplateSha256: 'p',
+    keyedOnly: false,
+    stage2Runs: 0,
+    reuseBaseline: null,
   });
   assert.deepEqual(pinDifferences(pinned, argumentPins(options, shas, 'p')), []);
   assert.deepEqual(pinDifferences(pinned, argumentPins(options, { ...shas, candidate: 'c'.repeat(40) }, 'p')), ['candidate']);
@@ -335,6 +344,9 @@ test('a stage goes on only with the arguments the manifest pins', () => {
     [['--timeout-minutes', '10'], 'timeoutMinutesPerSession'],
     [['--seed', '8'], 'seed'],
     [['--expect-sccg', '0.11.0,0.11.0'], 'expectedSccg'],
+    [['--keyed-only'], 'keyedOnly'],
+    [['--stage2', '2'], 'stage2Runs'],
+    [['--reuse-baseline', 'C:/tmp/earlier'], 'reuseBaseline'],
   ]) {
     const other = parseArguments([...base, '--model', 'claude-sonnet-5-5', '--seed', '7', ...extra]);
     assert.deepEqual(pinDifferences(pinned, argumentPins(other, shas, 'p')), [name], name);
@@ -347,6 +359,11 @@ test('a stage goes on only with the arguments the manifest pins', () => {
   const { runs, ...withoutRuns } = pinned;
   assert.equal(runs, 1);
   assert.deepEqual(pinDifferences(withoutRuns, pinned), ['runs']);
+  // A manifest from before the deciding run's pins holds their defaults.
+  const { keyedOnly, stage2Runs, reuseBaseline, ...older } = pinned;
+  assert.deepEqual([keyedOnly, stage2Runs, reuseBaseline], [false, 0, null]);
+  assert.deepEqual(pinDifferences(older, pinned), []);
+  assert.deepEqual(pinDifferences(older, argumentPins(parseArguments([...base, '--model', 'claude-sonnet-5-5', '--seed', '7', '--keyed-only']), shas, 'p')), ['keyedOnly']);
 });
 
 test("the harness's own failure after a session is check-failed, tried again; a review not saved is the reviewer's", () => {
@@ -742,4 +759,114 @@ test('a case named twice is one case with the nodes of both', () => {
   assert.deepEqual(cases('a.xmi#G1+G1'), [{ path: 'a.xmi', nodes: ['G1'] }]);
   assert.throws(() => cases('a.xmi,a.xmi#G1'), /both whole and by node/);
   assert.throws(() => cases('a.xmi#G1,a.xmi'), /both whole and by node/);
+});
+
+// ===== the deciding run (19 December 2026, "a cheaper deciding eval") =====
+
+test('--deciding is keyed nodes only, 3 runs and 2 more in stage 2; what is given beside it wins', () => {
+  const options = parseArguments([...base, '--model', 'claude-sonnet-5-5', '--deciding']);
+  assert.deepEqual([options.keyedOnly, options.runs, options.stage2Runs, options.reuseBaseline], [true, 3, 2, null]);
+  const given = parseArguments([...base, '--model', 'claude-sonnet-5-5', '--deciding', '--runs', '4', '--stage2', '0', '--reuse-baseline', 'C:/tmp/q']);
+  assert.deepEqual([given.runs, given.stage2Runs, given.reuseBaseline], [4, 0, 'C:/tmp/q']);
+  assert.equal(parseArguments([...base, '--model', 'claude-sonnet-5-5']).stage2Runs, 0, 'one stage by default');
+  assert.throws(() => parseArguments(['run', 'out', '--baseline', A, '--candidate', A, '--model', 'claude-sonnet-5-5', '--stage2', '2']), /baseline against itself is run in one stage/);
+  assert.throws(() => parseArguments(['run', 'out', '--baseline', A, '--candidate', A, '--model', 'claude-sonnet-5-5', '--reuse-baseline', 'x']), /not the baseline against itself/);
+  assert.throws(() => parseArguments([...base, '--model', 'claude-sonnet-5-5', '--stage2', 'two']), UsageError);
+  assert.equal(parseArguments(['stage2', 'out', '--baseline', A, '--candidate', B, '--model', 'claude-sonnet-5-5']).stage, 'stage2');
+});
+
+const keyOf = { case: 'c.xmi', clean: ['K1', 'K2'], defects: [{ id: 'D1', countOn: ['G2', 'Sn1'] }, { id: 'D2', countOn: ['Sn2'] }] };
+
+test('only the keyed nodes: every countOn node and every clean node, and a keyed node not planned is refused', () => {
+  assert.deepEqual([...keyedNodes(keyOf)].sort(), ['G2', 'K1', 'K2', 'Sn1', 'Sn2']);
+  const node = (id) => ({ identifier: `I-${id}`, sacmId: id, passes: [] });
+  const plan = { casePath: 'c.xmi', nodes: ['G1', 'G2', 'S1', 'Sn1', 'Sn2', 'K1', 'K2', 'Sn9'].map(node) };
+  assert.deepEqual(keyedPlan(plan, keyOf).nodes.map((one) => one.sacmId), ['G2', 'Sn1', 'Sn2', 'K1', 'K2'], "in the plan's order");
+  assert.throws(() => keyedPlan({ ...plan, nodes: plan.nodes.filter((one) => one.sacmId !== 'K2') }, keyOf), /keyed node\(s\) K2 are not planned/);
+});
+
+const reusedManifest = () => ({
+  pins: { baseline: 'a'.repeat(40), candidate: 'c'.repeat(40), model: 'claude-sonnet-5-5', dryRun: false, budgetUsdPerSession: 1, timeoutMinutesPerSession: 15, promptTemplateSha256: 'p', concurrency: 2, seed: 1397, expectedSccg: { baseline: '0.11.0', candidate: '0.12.x' }, runs: 2 },
+  finished: '2026-12-19T04:00:00Z',
+  pinFailures: [],
+  billing: 'the Claude plan',
+  claudeCodeVersion: '2.1.322 (Claude Code)',
+  sides: { baseline: { sha: 'a'.repeat(40), sccgVersion: '0.11.0' } },
+  cases: [{ path: 'c.xmi', sha256: 'cs', folderSha256: 'fs' }],
+  keys: [{ case: 'c.xmi', sha256: 'ks' }],
+  plan: [{ side: 'baseline', case: 'c.xmi', nodes: [] }],
+  units: [1, 2].flatMap((run) => ['I-G2', 'I-K1', 'I-G1'].flatMap((node) => ['baseline', 'candidate'].map((side) => ({ dir: `runs/c/${node}/${side}/run${run}`, side, case: 'c.xmi', node, run })))),
+});
+
+test("the reuse is refused on any pin of the baseline's reviews but Claude Code: commit, model, limits, prompt, seed and cases", () => {
+  const asked = { baseline: 'a'.repeat(40), candidate: 'b'.repeat(40), model: 'claude-sonnet-5-5', dryRun: false, budgetUsdPerSession: 1, timeoutMinutesPerSession: 15, promptTemplateSha256: 'p', concurrency: 2, seed: null, expectedSccg: { baseline: '0.11.0', candidate: '0.12.x' }, runs: 3 };
+  const cases = [{ path: 'c.xmi', sha256: 'cs', folderSha256: 'fs' }];
+  const ok = { reused: reusedManifest(), asked, cases, sccgBaseline: (version) => version === '0.11.0' };
+  assert.deepEqual(reuseProblems(ok), [], 'another candidate, runs and Claude Code version are no reason');
+  for (const [change, why] of [
+    [(m) => (m.pins.baseline = 'd'.repeat(40)), /its baseline is/],
+    [(m) => (m.pins.model = 'claude-opus-5-5'), /its model is/],
+    [(m) => (m.pins.budgetUsdPerSession = 2), /budgetUsdPerSession/],
+    [(m) => (m.pins.timeoutMinutesPerSession = 10), /timeoutMinutesPerSession/],
+    [(m) => (m.pins.promptTemplateSha256 = 'q'), /promptTemplateSha256/],
+    [(m) => (m.pins.concurrency = 4), /concurrency/],
+    [(m) => (m.pins.dryRun = true), /dryRun/],
+    [(m) => (m.cases[0].sha256 = 'other'), /c\.xmi is not this run's/],
+    [(m) => (m.cases[0].folderSha256 = 'other'), /c\.xmi is not this run's/],
+    [(m) => (m.cases = []), /did not run c\.xmi/],
+    [(m) => (m.finished = null), /did not finish/],
+    [(m) => (m.pinFailures = ['a session ran on another model']), /its pins failed/],
+    [(m) => (m.billing = null), /billing was never checked/],
+    [(m) => (m.pins.expectedSccg.baseline = '0.10.0'), /expected the baseline on SCCG 0\.10\.0/],
+    [(m) => (m.sides.baseline.sccgVersion = '0.11.1'), /reported SCCG 0\.11\.1/],
+  ]) {
+    const reused = reusedManifest();
+    change(reused);
+    const problems = reuseProblems({ ...ok, reused });
+    assert.equal(problems.length, 1, `${why}: ${problems.join('; ')}`);
+    assert.match(problems[0], why);
+  }
+  assert.match(reuseProblems({ ...ok, asked: { ...asked, seed: 5 } })[0], /its seed is 1397/, 'a seed given must be the reused one');
+  // A key no reviewer reads: changed since, it is listed for the report, never refused.
+  const rekeyed = reusedManifest();
+  rekeyed.keys[0].sha256 = 'older';
+  assert.deepEqual(reuseProblems({ ...ok, reused: rekeyed }), []);
+  assert.deepEqual(keysChanged(rekeyed, [{ case: 'c.xmi', sha256: 'ks' }]), ['c.xmi']);
+  assert.deepEqual(keysChanged(reusedManifest(), [{ case: 'c.xmi', sha256: 'ks' }]), []);
+  assert.match(reuseProblems({ ...ok, reused: { pins: {} } })[0], /plans no units/);
+});
+
+test("keyed-node selection takes the reused run's baseline units of the planned nodes, every run, and none of the candidate's", () => {
+  const units = reusedUnits(reusedManifest(), [{ case: 'c.xmi', nodes: [{ identifier: 'I-G2' }, { identifier: 'I-K1' }] }]);
+  assert.deepEqual(units.map((unit) => unit.dir).sort(), ['runs/c/I-G2/baseline/run1', 'runs/c/I-G2/baseline/run2', 'runs/c/I-K1/baseline/run1', 'runs/c/I-K1/baseline/run2']);
+  assert.throws(() => reusedUnits(reusedManifest(), [{ case: 'c.xmi', nodes: [{ identifier: 'I-Sn7' }] }]), /no baseline review of c\.xmi I-Sn7/);
+});
+
+test("a reused side's sessions are pinned to its own run's Claude Code, and may differ from this run's", () => {
+  const builds = { baseline: { sccgVersion: '0.11.0' }, candidate: { sccgVersion: '0.12.2' } };
+  const session = (side, claudeCodeVersion) => ({ side, model: 'claude-sonnet-5-5', claudeCodeVersion, billingSource: 'none' });
+  const sessions = [session('baseline', '2.1.322'), session('candidate', '2.1.330')];
+  const args = { expected: { baseline: '0.11.0', candidate: '0.12.x' }, builds, model: 'claude-sonnet-5-5', claudeVersions: ['2.1.330 (Claude Code)'], sessions };
+  assert.match(pinFailures(args).join('; '), /several Claude Code versions/, 'without the reuse, two versions fail');
+  assert.deepEqual(pinFailures({ ...args, reused: { side: 'baseline', claudeCodeVersion: '2.1.322 (Claude Code)' } }), []);
+  assert.match(pinFailures({ ...args, reused: { side: 'baseline', claudeCodeVersion: '2.1.321 (Claude Code)' } }).join(), /reused baseline session ran on Claude Code 2\.1\.322/);
+  assert.match(pinFailures({ ...args, sessions: [...sessions, session('candidate', '2.1.331')], reused: { side: 'baseline', claudeCodeVersion: '2.1.322' } }).join(), /several Claude Code versions/, "this run's side is still one version");
+  // The version itself, never a prefix of it.
+  assert.match(pinFailures({ ...args, sessions: [session('baseline', '2.1.32'), session('candidate', '2.1.330')], reused: { side: 'baseline', claudeCodeVersion: '2.1.322 (Claude Code)' } }).join(), /reused baseline session ran on Claude Code 2\.1\.32,/);
+});
+
+test('stage 2 runs a picked defect on every planned node that can credit it, never a clean one, and a clean node itself', () => {
+  const key = { clean: ['K1', 'G1'], defects: [{ id: 'D1', countOn: ['Sn1'] }, { id: 'D2', countOn: ['Sn2', 'G3'] }] };
+  const plan = { nodes: ['G1', 'G2', 'G3', 'Sn1', 'Sn2', 'K1'].map((id) => ({ sacmId: id, identifier: `I-${id}` })) };
+  // G1 over G2 over Sn1; G3 over Sn2; G9 is not planned.
+  const parents = { Sn1: ['G2'], G2: ['G1'], Sn2: ['G3'], G3: ['G9'] };
+  const above = (ids) => {
+    const out = new Set();
+    const walk = (id) => (parents[id] ?? []).forEach((parent) => { if (!out.has(parent)) { out.add(parent); walk(parent); } });
+    ids.forEach(walk);
+    return [...out];
+  };
+  assert.deepEqual(stageTwoNodes({ picks: ['c#D1'], key, plan, above }), ['I-G2', 'I-Sn1'], 'G2 above it, G1 clean');
+  assert.deepEqual(stageTwoNodes({ picks: ['c#D2', 'c@I-K1', 'c#D1'], key, plan, above }), ['I-G3', 'I-Sn2', 'I-K1', 'I-G2', 'I-Sn1']);
+  assert.throws(() => stageTwoNodes({ picks: ['c#D7'], key, plan, above }), /no defect of/);
 });

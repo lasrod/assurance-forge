@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { caseParents } from './keys.mjs';
 import { JUDGING_FORMAT, JUDGING_VERSION, judgingItems } from './judging.mjs';
-import { agreement, creditOf, overallVerdict, pairedBootstrap, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
+import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
 
 const CASE = 'testdata/review-eval/synthetic/synthetic.sacm.xmi';
 const KEY_PATH = 'testdata/review-eval-answers/synthetic.answers.json';
@@ -245,14 +245,43 @@ test('a split the third judge settles counts as the majority rules; one with no 
   assert.equal(tied.counts.unresolved.baseline, 2);
 });
 
-test('M3 counts every finding on a clean node, and gives the share the judges refuted', () => {
+test('M3 counts only the findings on clean nodes the judges refuted, and gives the share refuted', () => {
   // Run 1 both refute; runs 2 and 3 split, and the third refutes run 2's
   // and upholds run 3's.
   const judge = (item, judgeNumber) => (item.question === 'real' ? { defect: 'none', verdict: item.run === 1 ? 'refuted' : judgeNumber === 1 ? 'upheld' : judgeNumber === 2 ? 'refuted' : item.run === 2 ? 'refuted' : 'upheld' } : null);
   const score = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 1, judge }));
-  assert.equal(score.measures.M3.baseline, 1);
+  // Each clean node: one finding a run, refuted in runs 1 and 2 only.
+  assert.equal(score.measures.M3.baseline, 2 / 3);
+  assert.deepEqual(score.clean[0].baseline, [1, 1, 0]);
   assert.deepEqual(score.measures.M3.judged.baseline, { findings: 6, upheld: 2, refuted: 4, unresolved: 0 });
   assert.equal(score.measures.M3.refutedShare.baseline, 4 / 6);
+  // Every one upheld: nothing counts, however many there are.
+  const upheld = scoreEval(evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: () => 4, judge: (item) => (item.question === 'real' ? { defect: 'none', verdict: 'upheld' } : null) }));
+  assert.equal(upheld.measures.M3.baseline, 0);
+  assert.equal(upheld.measures.M3.verdict, 'as good');
+});
+
+test('M3\'s margin is relative: the candidate at most 10 % above the baseline, the baseline floored', () => {
+  assert.equal(M3_FLOOR, 0.1);
+  const at = (interval, differenceInterval) => ratioVerdict({ interval, differenceInterval }, MARGINS.M3);
+  assert.equal(at([0.95, 1.1], [-0.1, 0.1]), 'as good', 'the upper bound on 1.10');
+  assert.equal(at([0.95, 1.11], [-0.1, 0.1]), 'inconclusive');
+  assert.equal(at([1.11, 1.5], [0.1, 0.5]), 'worse');
+  assert.equal(at([0.5, 0.9], [-0.5, -0.1]), 'better');
+  assert.equal(ratioVerdict(null, MARGINS.M3), 'not measured');
+  // Ten times the refuted findings of a baseline of 1 a node: worse.
+  const many = Array.from({ length: 20 }, () => ({ baseline: [1, 1], candidate: [10, 10, 10] }));
+  assert.equal(ratioVerdict(ratioBootstrap(many, { seed: 1, iterations: 500 }), MARGINS.M3), 'worse');
+  // A baseline of 0: the floor divides, so a candidate of 0.05 a node is
+  // as good, and 0.5 a node worse, never an infinite ratio.
+  const zero = (value) => Array.from({ length: 20 }, () => ({ baseline: [0, 0], candidate: [value, value, value] }));
+  const low = ratioBootstrap(zero(0.05), { seed: 1, iterations: 500 });
+  assert.ok(Math.abs(low.ratio - 0.5) < 1e-9);
+  assert.equal(ratioVerdict(low, MARGINS.M3), 'as good');
+  assert.equal(ratioVerdict(ratioBootstrap(zero(0.5), { seed: 1, iterations: 500 }), MARGINS.M3), 'worse');
+  assert.equal(ratioVerdict(ratioBootstrap(zero(0), { seed: 1, iterations: 500 }), MARGINS.M3), 'as good', 'both 0');
+  // The same rate on both sides with no noise: as good, not better.
+  assert.equal(ratioVerdict(ratioBootstrap(Array.from({ length: 20 }, () => ({ baseline: [2, 2], candidate: [2, 2, 2] })), { seed: 1, iterations: 500 }), MARGINS.M3), 'as good');
 });
 
 test('the score fails closed on a finding not judged, or judged on other inputs', () => {
@@ -379,7 +408,11 @@ test('A/A: the baseline against itself reports whether each margin is wider than
   const pattern = [[1, 0, 1, 0, 1], [0, 1, 0, 1, 1]];
   const loud = scoreEval(evalOf({ planted: 3, same: true, finds: (side, at, run) => pattern[side === 'baseline' ? 0 : 1][(run + at) % 5] === 1 }));
   assert.equal(loud.aa.M1.marginWiderThanNoise, false);
-  assert.match(verdictMarkdown(loud).join('\n'), /noise between runs is as wide as the margin of M1/);
+  const text = verdictMarkdown(loud).join('\n');
+  assert.match(text, /noise between runs is as wide as the margin of M1/);
+  // The width in points, as the interval and margin beside it.
+  const row = text.split('\n').find((line) => line.startsWith('| M1 |'));
+  assert.equal(row.split('|')[3].trim(), (loud.aa.M1.width * 100).toFixed(1));
 });
 
 // ===== refusals =====
@@ -473,4 +506,110 @@ test('every seeded case reads as a tree, with each node its key names in it', as
     // One top goal: every other node has a parent.
     assert.equal([...parents.values()].filter((above) => above.size === 0).length, 1, key.case);
   }
+});
+
+// ===== the deciding run: keyed nodes, two stages, a reused baseline =====
+
+test('runs per item: a defect has the runs every node it counts on has, and a run some of its nodes lack is not its run', () => {
+  // D1 counts on Sn1 and G2; stage 2 gave G2 runs 4 and 5 for another item.
+  const one = evalOf({ planted: 2, clean: 1, runs: 3, finds: () => true, defects: [{ ...defectOn(1), countOn: ['Sn1', 'G2'], sinceBy: [...defectOn(1).sinceBy, { node: 'G2', guideline: 'CL.1', since: '0.11' }] }, defectOn(2)] });
+  const extra = [];
+  for (const side of ['baseline', 'candidate']) for (const run of [4, 5]) for (const node of ['G2', 'Sn2']) {
+    const unit = { dir: `runs/x/${node}/${side}/run${run}`, side, case: CASE, node, run };
+    extra.push(unit);
+    const like = one.records.find((entry) => entry.unit.node === node && entry.unit.side === side && entry.unit.run === 1).record;
+    one.records.push({ unit, record: { ...like, run, passes: like.passes.map((pass) => ({ ...pass, findings: pass.findings.map((f) => ({ ...f, id: `${f.id}-r${run}` })) })) } });
+  }
+  one.manifest.units.push(...extra);
+  one.judging = judgingOf(one);
+  const score = scoreEval(one);
+  const d1 = score.defects.find((defect) => defect.id === 'D1');
+  const d2 = score.defects.find((defect) => defect.id === 'D2');
+  assert.deepEqual([d1.n.baseline, d1.n.candidate], [3, 3], 'Sn1 has no run 4 or 5');
+  assert.deepEqual([d2.n.baseline, d2.n.candidate], [5, 5]);
+  assert.deepEqual(d2.runs.candidate.map((run) => run.run), [1, 2, 3, 4, 5]);
+});
+
+// A staged eval: `runs` stage-1 runs, then with `stage2` the units of the
+// picked items' nodes for runs runs+1 to runs+2.
+function stagedEval({ runs = 3, finds, falseOn = () => 0, planted = 6, clean = 3, stage2 = null, reused = false }) {
+  const all = evalOf({ planted, clean, runs: runs + 2, finds, falseOn });
+  all.manifest.pins.runs = runs;
+  all.manifest.pins.stage2Runs = 2;
+  if (reused) all.manifest.baselineFrom = { out: 'C:/tmp/earlier', manifestSha256: 'm'.repeat(64), claudeCodeVersion: '2.1.300', records: [] };
+  const keepUnit = (unit) => {
+    if (reused && unit.side === 'baseline') return unit.run <= 2;
+    if (unit.run <= runs) return true;
+    return stage2 !== null && stage2.nodes.includes(unit.node);
+  };
+  all.manifest.units = all.manifest.units.filter(keepUnit);
+  all.records = all.records.filter(({ unit }) => keepUnit(unit));
+  if (stage2) all.manifest.stage2 = { needed: stage2.picks.length > 0, picks: stage2.picks, nodes: stage2.nodes };
+  all.judging = judgingOf(all);
+  return all;
+}
+
+test('stage 2 picks only the items of an undecided measure whose runs do not all agree, and the verdict waits for it', () => {
+  // D1 and D2 are found in some runs only on the candidate; the others
+  // always, on both sides. The clean nodes draw no finding.
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  const first = scoreEval(stagedEval({ finds }));
+  assert.equal(first.stages.stageOneVerdict, 'inconclusive');
+  assert.equal(first.stages.stageOne.M3.verdict, 'as good', 'no finding on a clean node: M3 is decided');
+  assert.deepEqual(first.stages.picks, [`${CASE}#D1`, `${CASE}#D2`], 'D3 to D6 agree in every run, and no clean node is picked for a decided M3');
+  assert.equal(first.stages.stageTwo, 'needed');
+  assert.equal(first.verdict, 'inconclusive', 'never a pass while stage 2 is to run');
+  assert.match(verdictMarkdown(first).join('\n'), /Stage 2 is still to run\*\* on 2 item\(s\)/);
+});
+
+test('no stage 2 when stage 1 decides: as good, or worse', () => {
+  const same = scoreEval(stagedEval({ finds: () => true }));
+  assert.deepEqual([same.stages.stageOneVerdict, same.stages.picks, same.stages.stageTwo, same.verdict], ['as good or better', [], 'not needed', 'as good or better']);
+  const lost = scoreEval(stagedEval({ finds: (side) => side === 'baseline' }));
+  assert.deepEqual([lost.stages.stageOneVerdict, lost.stages.picks, lost.verdict], ['worse', [], 'worse']);
+});
+
+test('after stage 2, a measure stage 1 decided keeps its verdict, and an undecided one is decided on all runs at 95 %', () => {
+  // Stage 1: D1 and D2 missed on the candidate in runs 1 and 3; in stage 2
+  // (runs 4 and 5) found on both sides.
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && (run === 1 || run === 3));
+  const picks = [`${CASE}#D1`, `${CASE}#D2`];
+  const score = scoreEval(stagedEval({ finds, stage2: { picks, nodes: ['Sn1', 'Sn2'] } }));
+  assert.equal(score.stages.stageTwo, 'ran');
+  assert.equal(score.measures.M3.stage, 1, 'M3 was decided at stage 1');
+  assert.equal(score.measures.M3.level, 0.9);
+  for (const name of ['M1', 'M4']) {
+    assert.equal(score.measures[name].stage, 2);
+    assert.equal(score.measures[name].level, 0.95, 'the stricter interval once stage 2 ran');
+  }
+  // The same runs at 90 % give a narrower interval than the verdict used.
+  const d1 = score.defects.find((defect) => defect.id === 'D1');
+  assert.deepEqual([d1.n.baseline, d1.n.candidate, d1.found.candidate], [5, 5, 3]);
+  assert.match(verdictMarkdown(score).join('\n'), /Stage 2 gave 2 more run\(s\) to 2 item\(s\)/);
+  assert.match(verdictMarkdown(score).join('\n'), /\(95 %\)/);
+});
+
+test('stage 2 run on other items than stage 1 picks refuses the score', () => {
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  assert.throws(() => scoreEval(stagedEval({ finds, stage2: { picks: [`${CASE}#D1`, `${CASE}#D3`], nodes: ['Sn1', 'Sn3'] } })), (error) => error instanceof ScoreRefusal && /stage 2 ran on other items/.test(error.message));
+  assert.throws(() => scoreEval(stagedEval({ finds, stage2: { picks: [`${CASE}#D1`, `${CASE}#D2`], nodes: ['Sn1'] } })), (error) => error instanceof ScoreRefusal && /D2 was picked for stage 2 and has no run of it on the baseline/.test(error.message));
+});
+
+test('a reused baseline: its own runs count in stage 1, it gets no stage-2 runs, and the report names both Claude Code versions', () => {
+  const finds = (side, at, run) => !(side === 'candidate' && at <= 2 && run % 2 === 1);
+  const first = scoreEval(stagedEval({ finds, reused: true }));
+  const d3 = first.defects.find((defect) => defect.id === 'D3');
+  assert.deepEqual([d3.n.baseline, d3.n.candidate], [2, 3]);
+  assert.deepEqual(first.stages.picks, [`${CASE}#D1`, `${CASE}#D2`]);
+  const after = scoreEval(stagedEval({ finds, reused: true, stage2: { picks: first.stages.picks, nodes: ['Sn1', 'Sn2'] } }));
+  assert.deepEqual([after.defects.find((defect) => defect.id === 'D1').n.baseline, after.defects.find((defect) => defect.id === 'D1').n.candidate], [2, 5]);
+  const text = verdictMarkdown(after).join('\n');
+  assert.match(text, /The baseline's reviews are reused\*\* from `C:\/tmp\/earlier`/);
+  assert.match(text, /different Claude Code versions: the baseline on 2\.1\.300, the candidate on 2\.1\.322/);
+});
+
+test("a dry run's judging never scores a real eval, nor a judge's a dry run", () => {
+  const real = evalOf({ planted: 2, clean: 1, runs: 2, finds: () => true });
+  real.judging.manifest.dryRun = true;
+  assert.throws(() => scoreEval(real), /the judging is a dry run's, and the eval is real/);
 });
