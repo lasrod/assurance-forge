@@ -6,6 +6,7 @@
 // a participant's interface publishes; and, once empty, removed.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 
 const SAMPLE = 'contract.sacm.xmi';
 
@@ -141,9 +142,11 @@ test('a contract module is made between two modules, given away elements, emptie
   // interface publishes.
   const top = await nodeId(page, 'G2');
   menu = await menuOf(page, top);
-  await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Context…', 'Add Away Assumption…']);
   await expect(menu.getByRole('menuitem', { name: /^Add (Goal|Strategy|Solution)/ })).toHaveCount(0);
-  await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  // Under Add ▸ (#1450).
+  const awayGoal = await subItem(menu, 'Add', 'Away Goal…');
+  await expect(page.getByRole('menu', { name: 'Add', exact: true }).getByRole('menuitem', { name: /^Away/ })).toHaveText(['Away Goal…', 'Away Context…', 'Away Assumption…']);
+  await awayGoal.click();
   await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BG1' }).click();
@@ -151,7 +154,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(4);
   menu = await menuOf(page, top);
-  await menu.getByRole('menuitem', { name: 'Add Away Context…' }).click();
+  await (await subItem(menu, 'Add', 'Away Context…')).click();
   await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BC1' }).click();

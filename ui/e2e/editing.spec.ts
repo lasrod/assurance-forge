@@ -3,12 +3,13 @@
 // added there, with no notes, and Move… and Remove for a node.
 
 import { expect, test, type Page } from '@playwright/test';
-import { consequence } from './patterns';
+import { consequence, subItem } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
 import { wait } from './waits';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
-const KINDS = ['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context', 'Add Assumption', 'Add Justification'];
+// A node's menu offers the four core kinds first, and the rest under Add ▸ (#1450).
+const KINDS = ['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context'];
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 // Found by its class: its name follows the language.
@@ -51,24 +52,29 @@ async function editMenu(page: Page, item: 'Undo' | 'Redo') {
   return page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: item });
 }
 
-test('a right-click on a goal lists the six kinds, the two counters, Move and Remove (no uninstantiated mark in a case); choosing one adds it, selected, and Undo and Redo take it back and bring it again', async ({ page }) => {
+test('a right-click on a goal lists the four core kinds, Add and Challenge, Move and Remove (no uninstantiated mark in a case); choosing one adds it, selected, and Undo and Redo take it back and bring it again', async ({ page }) => {
   await opened(page);
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Mark Defeated', 'Move…', 'Connect to Parent…', 'Connect Child…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS.map((kind) => `${kind}$`), 'Add$', 'Challenge$', 'Move…', 'Connect to Parent…', 'Connect Child…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
-  // Nothing challenges it, so it is not marked defeated (DF6).
-  await expect(menu.getByRole('menuitem', { name: 'Mark Defeated' })).toHaveAttribute('aria-disabled', 'true');
-  // Use pattern… takes a Goal with no support below it (TP10): this one has some.
-  const usePattern = menu.getByRole('menuitem', { name: 'Use pattern…' });
-  await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
-  for (const item of await menu.getByRole('menuitem').all()) {
-    if (!['Use pattern…', 'Mark Defeated'].includes((await item.locator('[slot="label"]').textContent()) ?? '')) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
-  }
+  for (const item of await menu.getByRole('menuitem').all()) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   // No notes: an add item says only what it adds. Remove names its key.
   for (const kind of KINDS) await expect(menu.getByRole('menuitem', { name: kind })).toHaveAccessibleDescription('');
   await expect(menu.getByRole('menuitem', { name: 'Remove' })).toHaveAccessibleDescription('Delete');
+  // The rarer kinds are under Add ▸, by their kind alone, with Use pattern…,
+  // which takes a Goal with no support below it (TP10): this one has some.
+  await subItem(menu, 'Add', 'Assumption');
+  const more = page.getByRole('menu', { name: 'Add', exact: true });
+  await expect(more.getByRole('menuitem')).toHaveText([/^Assumption$/, /^Justification$/, /^Use pattern…/]);
+  await expect(more.getByRole('menuitem', { name: 'Use pattern…' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(more.getByRole('menuitem', { name: 'Assumption' })).toHaveAccessibleDescription('');
+  // The challenges are under Challenge ▸; nothing challenges it, so it is not marked defeated (DF6).
+  await subItem(menu, 'Challenge', 'Counter Goal');
+  const challenge = page.getByRole('menu', { name: 'Challenge', exact: true });
+  await expect(challenge.getByRole('menuitem')).toHaveText([/^Counter Goal$/, /^Counter Evidence$/, /^Mark Defeated/]);
+  await expect(challenge.getByRole('menuitem', { name: 'Mark Defeated' })).toHaveAttribute('aria-disabled', 'true');
   // The right-clicked node is selected.
   expect((await hook(page)).selected).toBe('cl_top');
   const topBefore = await nodeCentre(page, 'cl_top');
@@ -116,9 +122,7 @@ test('a leaf offers nothing to add, only its counters, an ACP, Move and Remove',
   await expect(menu.getByRole('menuitem')).toHaveText([
     // What the file holds, cited (W101, #1380), first, where Open evidence is.
     /^Cite existing evidence…/,
-    /^Add Counter Goal/,
-    /^Add Counter Evidence/,
-    /^Mark Defeated/,
+    /^Challenge$/,
     /^Add ACP$/,
     /^Select Line/,
     /^Move…/,
@@ -151,11 +155,8 @@ test('a Strategy is added alone, takes only Goals under it, and develops an unde
   await expect(menu.getByRole('menuitem')).toHaveText([
     /^Add Goal/,
     /^Add Context/,
-    /^Add Assumption/,
-    /^Add Justification/,
-    /^Add Counter Goal/,
-    /^Add Counter Evidence/,
-    /^Mark Defeated/,
+    /^Add$/,
+    /^Challenge$/,
     /^Select Line/,
     /^Move…/,
     /^Connect Child…/,
@@ -377,7 +378,7 @@ test('an edit keeps the Argument Navigator’s closed branches closed', async ({
 
 test('a new element’s ID is in the Argument Navigator’s ID column, not where its description goes', async ({ page }) => {
   await opened(page);
-  await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Add Assumption' }).click();
+  await (await subItem((await menuOf(page, 'cl_top')), 'Add', 'Assumption')).click();
   await expect(status(page)).toHaveText('Assumption A1 added.');
   // Its name starts with its kind, as it has no text (#1294).
   const row = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Assumption A1( ?,|$)/ });
@@ -388,9 +389,9 @@ test('a new element’s ID is in the Argument Navigator’s ID column, not where
 test('the menu and the edits are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   const menu = await menuOf(page, 'ev_1');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^既存の証拠を引用…/, /^反論ゴールを追加/, /^反証を追加/, /^反駁済みにする/, /^ACP を追加$/, /^線を選択/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^既存の証拠を引用…/, /^異議$/, /^ACP を追加$/, /^線を選択/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
   await page.keyboard.press('Escape');
-  await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: '仮定を追加' }).click();
+  await (await subItem((await menuOf(page, 'cl_top')), '追加', '仮定')).click();
   await expect(status(page)).toHaveText('仮定 A1 を追加しました。');
   await page.keyboard.press('Control+z');
   await expect(status(page)).toHaveText('元に戻しました。');

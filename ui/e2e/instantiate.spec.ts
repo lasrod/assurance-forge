@@ -7,6 +7,7 @@
 // instances where it was, one undo step.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 
 const PATTERN = 'pattern.sacm.xmi';
 
@@ -45,16 +46,21 @@ test('Instantiate… on pattern notation in a case asks its balls on the Goal ab
 
   // Offered on a node of the pattern and on the Goal above it; not on a
   // node that is neither.
+  // It is under Add ▸ (#1450), which a context, taking nothing under it, does not have.
   let menu = await nodeMenu(page, 'C1');
-  await expect(menu.getByRole('menuitem', { name: 'Instantiate…' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Add', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Instantiate…' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   menu = await nodeMenu(page, 'G1');
-  await expect(menu.getByRole('menuitem', { name: 'Instantiate…' })).toBeVisible();
+  await expect(await subItem(menu, 'Add', 'Instantiate…')).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   menu = await nodeMenu(page, 'G2');
-  await expect(menu.getByRole('menuitem', { name: 'Instantiate…' })).toBeVisible();
+  const instantiate = await subItem(menu, 'Add', 'Instantiate…');
+  await expect(instantiate).toBeVisible();
   await shot(page, 'instantiate-menu.png');
-  await menu.getByRole('menuitem', { name: 'Instantiate…' }).click();
+  await instantiate.click();
 
   // Use pattern…'s dialog, on G1: the pattern the branch makes, named by
   // G1's identifier at version 1, with no other file to choose and G1

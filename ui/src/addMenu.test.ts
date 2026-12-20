@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpChoice, AcpGoal, AddChoice, ElementDetails, ElementKind, HeldLine, RemovalCiter } from './core/Core';
-import { acpGoalItems, acpItems, addItems, citerNames, contractOffered, heldAddItems, heldText, reasonPhrase, publicOffered, refusalText } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awaySubItems, challengeSubItems, citerNames, firstAddItems, moreAddItems, contractOffered, heldAddItems, heldText, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -66,6 +66,26 @@ describe('the add menu', () => {
     expect(refusalText('AF-EDIT-068', null, en, citerNames(twins, en))).toBe(
       'Away elements cite it or what goes with it: BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface). Remove them first.',
     );
+  });
+});
+
+describe('a node menu, grouped (#1450)', () => {
+  it('offers the four core kinds first and the rest under Add, by their kind alone', () => {
+    const all = choices(() => null);
+    expect(firstAddItems(all, en).map((item) => item.label)).toEqual(['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context']);
+    expect(moreAddItems(all, en).map((item) => item.label)).toEqual(['Assumption', 'Justification']);
+    expect(moreAddItems(all, ja).map((item) => item.label)).toEqual([ja('kindAssumption'), ja('kindJustification')]);
+    // What cannot be added is in neither.
+    const underStrategy = choices((kind) => (kind === 'strategy' || kind === 'solution' || kind === 'justification' ? 'AF-EDIT-003' : null));
+    expect(firstAddItems(underStrategy, en).map((item) => item.kind)).toEqual(['goal', 'context']);
+    expect(moreAddItems(underStrategy, en).map((item) => item.kind)).toEqual(['assumption']);
+  });
+
+  it('names the away kinds and the challenges without Add', () => {
+    expect(awaySubItems([{ kind: 'goal', refusal: null, contextRefusal: null }, { kind: 'context', refusal: null, contextRefusal: null }] as never, en).map((item) => item.label)).toEqual(['Away Goal…', 'Away Context…']);
+    const challenges: AddChoice[] = (['goal', 'solution'] as ElementKind[]).map((kind) => ({ kind, refusal: null, develops: false, described: [], held: null }));
+    expect(challengeSubItems(challenges, en).map((item) => item.label)).toEqual(['Counter Goal', 'Counter Evidence']);
+    expect(challengeSubItems(challenges, ja).map((item) => item.label)).toEqual(['反論ゴール', '反証']);
   });
 });
 

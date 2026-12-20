@@ -6,6 +6,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
@@ -55,7 +56,7 @@ async function used(page: Page, commands: string, assumption: boolean, nodes: nu
   const point = await nodeCentre(page, goal);
   await page.mouse.click(point.x, point.y, { button: 'right' });
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menu').first().getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await subItem(page.getByRole('menu').first(), 'Add', 'Use pattern…')).click();
   await (await chooser).setFiles(PATTERN);
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByLabel('{list}', { exact: true }).fill('the shell’s command table');

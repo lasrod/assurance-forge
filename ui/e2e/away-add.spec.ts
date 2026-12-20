@@ -7,7 +7,7 @@
 // and a removal refused naming the away elements that cite it.
 
 import { expect, test, type Page } from '@playwright/test';
-import { toggletipSaid } from './patterns';
+import { toggletipSaid, subItem } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular.sacm.xmi';
@@ -97,15 +97,16 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   await opened(page, '&theme=light&lang=en');
   const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
-  // The away kinds follow the kinds, each opening the dialog.
-  await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText([
-    'Add Away Goal…',
-    'Add Away Solution…',
-    'Add Away Context…',
-    'Add Away Assumption…',
-    'Add Away Justification…',
+  // The away kinds are under Add ▸, after the kinds, each opening the dialog.
+  const goal = await subItem(menu, 'Add', 'Away Goal…');
+  await expect(page.getByRole('menu', { name: 'Add', exact: true }).getByRole('menuitem', { name: /^Away/ })).toHaveText([
+    'Away Goal…',
+    'Away Solution…',
+    'Away Context…',
+    'Away Assumption…',
+    'Away Justification…',
   ]);
-  await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await goal.click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away goal under G1');
   // The first module with goals to cite is chosen; the filter has the focus.
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
@@ -162,7 +163,9 @@ test('an away goal is added from a module and a row of its table, read-only, ope
 
   // Nothing is added under it (W61): its menu adds only what challenges it.
   const awayMenu = await menuOf(page, (await hook(page)).selected!);
-  await expect(awayMenu.getByRole('menuitem', { name: /^Add / })).toHaveText(['Add Counter Goal', 'Add Counter Evidence']);
+  await expect(awayMenu.getByRole('menuitem', { name: 'Add', exact: true })).toHaveCount(0);
+  await subItem(awayMenu, 'Challenge', 'Counter Goal');
+  await expect(page.getByRole('menu', { name: 'Challenge', exact: true }).getByRole('menuitem')).toHaveText([/^Counter Goal$/, /^Counter Evidence$/, /^Mark Defeated/]);
   await page.keyboard.press('Escape');
 
   // Edit in Braking: the package that holds the cited goal, with it selected.
@@ -186,7 +189,7 @@ test('All modules adds a Module column and filters every module; a module with n
   const start = (await revision(page))!;
 
   // An away assumption: Steering has none, so it is listed and cannot be chosen.
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Assumption…')).click();
   await moduleField(page).click();
   await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*1 assumption$/, /^Braking\s*1 assumption$/, /^Steering\s*No assumptions$/]);
   const none = listbox(page).getByRole('option', { name: 'Steering' });
@@ -206,7 +209,7 @@ test('All modules adds a Module column and filters every module; a module with n
   await expect(dialog(page)).toBeHidden();
 
   // An away goal from every module: the table gains a Module column.
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   await expect(count(page)).toHaveText('2 goals');
   await chooseModule(page, 'All modules');
   await expect(headings(page)).toHaveText(['Identifier', 'Module', 'Name', 'Statement']);
@@ -268,7 +271,7 @@ test('a new, empty module is listed and says it has no goals', async ({ page }) 
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
   await moduleField(page).click();
   await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*2 goals$/, /^Braking\s*2 goals$/, /^Empty\s*No goals$/]);
@@ -283,7 +286,7 @@ test('a new, empty module is listed and says it has no goals', async ({ page }) 
 test('with the keyboard alone, every module is chosen, then a row, and Enter adds it', async ({ page }) => {
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   await expect(filter(page)).toBeFocused();
   // Back to the module select; Enter opens it on Braking, Up goes to All modules.
   await page.keyboard.press('Shift+Tab');
@@ -313,7 +316,7 @@ test('with the keyboard alone, every module is chosen, then a row, and Enter add
 test('an away goal may be joined as context, and an away assumption is joined as one, each taken back by undo', async ({ page }) => {
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   await dialog(page).getByRole('radiogroup', { name: 'Joined' }).getByRole('radio', { name: 'As context' }).check();
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('Away Goal BG1 of module Braking added.');
@@ -321,7 +324,7 @@ test('an away goal may be joined as context, and an away assumption is joined as
   const added = context.selected!;
   expect(context.diagram!.diagram.edges.some((edge) => edge.kind === 'inContextOf' && edge.from === 'G1' && edge.to === added)).toBe(true);
 
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Assumption…')).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away assumption under G1');
   await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   expect(await rowTexts(page)).toEqual([['BA1', 'DriverAttentive', 'The driver can brake when warned.']]);
@@ -354,8 +357,9 @@ test('an away justification is added in Japanese, and taken back by undo', async
   await opened(page, '&theme=light&lang=ja');
   const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
-  await expect(menu.getByRole('menuitem', { name: /^外部/ })).toHaveText(['外部ゴールを追加…', '外部ソリューションを追加…', '外部コンテキストを追加…', '外部仮定を追加…', '外部正当化を追加…']);
-  await menu.getByRole('menuitem', { name: '外部正当化を追加…' }).click();
+  const justification = await subItem(menu, '追加', '外部正当化…');
+  await expect(page.getByRole('menu', { name: '追加', exact: true }).getByRole('menuitem', { name: /^外部/ })).toHaveText(['外部ゴール…', '外部ソリューション…', '外部コンテキスト…', '外部仮定…', '外部正当化…']);
+  await justification.click();
   await expect(dialog(page)).toHaveAccessibleName('G1 の下に外部正当化を追加');
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*モジュール/);
   await expect(filter(page)).toHaveAttribute('placeholder', '識別子、名前、記述');
@@ -384,11 +388,13 @@ test('an away solution and an away context are added, read-only, opened in their
   const before = await nodes(page);
   // Under a Strategy no solution goes (W4), a context does (W5).
   const strategy = await menuOf(page, 'S1');
-  await expect(strategy.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Context…', 'Add Away Assumption…', 'Add Away Justification…']);
+  await subItem(strategy, 'Add', 'Away Goal…');
+  await expect(page.getByRole('menu', { name: 'Add', exact: true }).getByRole('menuitem', { name: /^Away/ })).toHaveText(['Away Goal…', 'Away Context…', 'Away Assumption…', 'Away Justification…']);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
   // An away solution under G1: evidence, with no choice of join.
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Solution…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Solution…')).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away solution under G1');
   await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   await expect(table(page)).toHaveAccessibleName('The solution to cite, from Braking');
@@ -414,11 +420,13 @@ test('an away solution and an away context are added, read-only, opened in their
   // Nothing is added under it (W61): only what challenges it, and the ACP
   // any Solution offers to say why it has none (SACM 2.3 cannot hold it).
   const awayMenu = await menuOf(page, solution);
-  await expect(awayMenu.getByRole('menuitem', { name: /^Add / })).toHaveText(['Add Counter Goal', 'Add Counter Evidence', 'Add ACP']);
+  await expect(awayMenu.getByRole('menuitem', { name: /^Add / })).toHaveText(['Add ACP']);
+  await subItem(awayMenu, 'Challenge', 'Counter Goal');
+  await expect(page.getByRole('menu', { name: 'Challenge', exact: true }).getByRole('menuitem')).toHaveText([/^Counter Goal$/, /^Counter Evidence$/, /^Mark Defeated/]);
   await page.keyboard.press('Escape');
 
   // An away context under S1, joined as context.
-  await (await menuOf(page, 'S1')).getByRole('menuitem', { name: 'Add Away Context…' }).click();
+  await (await subItem((await menuOf(page, 'S1')), 'Add', 'Away Context…')).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away context under S1');
   await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   expect(await rowTexts(page)).toEqual([['BC1', 'OperatingConditions', 'Public roads, dry and wet.']]);
@@ -460,7 +468,7 @@ test('removing a solution that away solutions cite is refused, naming them apart
 test('an away context is added in Japanese, and taken back by undo', async ({ page }) => {
   await opened(page, '&theme=light&lang=ja');
   const before = await nodes(page);
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部コンテキストを追加…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), '追加', '外部コンテキスト…')).click();
   await expect(dialog(page)).toHaveAccessibleName('G1 の下に外部コンテキストを追加');
   await expect(table(page)).toHaveAccessibleName('Braking から引用するコンテキスト');
   await expect(count(page)).toHaveText('コンテキスト 1 件');
