@@ -28,6 +28,7 @@ import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, t
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './CiteEvidenceDialog';
 import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
+import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import type { FurtherDescriptionEdits } from './FurtherDescriptions';
@@ -184,6 +185,8 @@ const REMOVE = 'remove';
 const OPEN_ADDRESS = 'open-address:';
 /** Open evidence where no location is a web address: unavailable, with why. */
 const OPEN_NONE = 'open-none';
+// The Element menu's one item when the selection offers nothing (#1453).
+const ELEMENT_NOTHING = 'element-nothing';
 /** Remove an ACP of the line, by its Claim's SACM id. */
 const REMOVE_ACP = 'removeAcp:';
 /** Remove an ACP of the line and its confidence argument, by its Claim's SACM id (R6). */
@@ -2412,6 +2415,14 @@ export function App({
     choiceRemoval?: { refusal: string | null } | null;
     /** For a node GSN lets an away element repeat, or one public: its public mark (W67, MX16). */
     public?: PublicOffer | null;
+    /**
+     * The empty canvas's menu where the module shown has its top goal
+     * (#1453, MB2): a Goal added there would be a second top goal, so Add
+     * Goal is not offered, and New Module… and Use pattern… are.
+     */
+    goalHidden?: boolean;
+    /** The Element menu (#1453) for a selection that offers nothing: why. */
+    nothing?: string | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
@@ -2871,6 +2882,20 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
+  // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
+  const hasTopGoal = useMemo(() => {
+    if (!diagram) return false;
+    const supported = new Set(diagram.diagram.edges.filter((edge) => edge.kind === 'supportedBy').map((edge) => edge.to));
+    return diagram.diagram.nodes.some((node) => node.kind === 'goal' && !supported.has(node.id));
+  }, [diagram]);
+  // The empty canvas offers New Module… (#1453, MB2), as the Case Explorer's rows do.
+  // Not on a contract module's canvas, which holds its away goal, nor where
+  // the canvas takes no Goal (a module of modules), whose menu does not open.
+  const canvasModuleOffered = diagram !== null && !isPattern && !shownArchitecture && !shownContract && !moving;
+  // The Element menu of the menu bar (#1453) is open: it shows the menu the
+  // selection's context menu would, asked of the core as that is.
+  const [elementOpen, setElementOpen] = useState(false);
+  const elementOpenRef = useRef(false);
   const openAddMenu = useCallback(
     (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
       const request = ++menuRequest.current;
@@ -2901,6 +2926,11 @@ export function App({
           // status says why. A contract module's canvas offers its away
           // goal instead, so its own refusal is not said.
           const goal = answer.choices.find((choice) => choice.kind === 'goal')?.refusal;
+          // The Element menu opens all the same, and says why (#1453).
+          if (elementOpenRef.current) {
+            setAddMenu({ revision: answer.revision, parent, about: null, at, source, choices: [], nothing: goal ?? null });
+            return;
+          }
           if (goal && !shownContract) moveRefused(goal, null);
           return;
         }
@@ -2922,6 +2952,8 @@ export function App({
           awayParent,
           acpNode: about === 'solution' || about === 'context',
           rowLine: parent ? rowLine : null,
+          // Not in a pattern, which has no module to lead to: there a Goal is all the canvas offers.
+          goalHidden: !parent && hasTopGoal && canvasModuleOffered,
         };
         if (!parent || about === null || about === 'neutral' || !core) {
           setAddMenu(menu);
@@ -2975,7 +3007,7 @@ export function App({
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t],
+    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -3029,6 +3061,11 @@ export function App({
         // status says why. A line that may be removed offers that alone.
         const refused = all.find((choice) => choice.refusal !== null);
         if (all.every((choice) => choice.refusal !== null) && acpsOn.length === 0 && !removable) {
+          // The Element menu opens all the same, and says why (#1453).
+          if (elementOpenRef.current) {
+            setAddMenu({ revision: answer.revision, parent: null, about: null, at, source, choices: [], nothing: refused?.refusal ?? null });
+            return;
+          }
           if (refused?.refusal) moveRefused(refused.refusal, null);
           return;
         }
@@ -3452,6 +3489,17 @@ export function App({
     // Opened inside the choice, as a click opens a link (CS5).
     if (id.startsWith(OPEN_ADDRESS)) {
       opener.open(id.slice(OPEN_ADDRESS.length));
+      return;
+    }
+    // New Module… on the empty canvas (#1453): beside the module shown, or
+    // inside it where it holds modules (MX21 a), as on its Case Explorer row.
+    if (id === NEW_MODULE) {
+      if (fileReadOnly !== null) return;
+      const shown = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern) ?? null;
+      const fresh = freshModuleName(t('newModuleName'), packages);
+      if (shown?.holdsModules && shown.insideRefusal === null)
+        setModuleAsk({ mode: 'add', beside: null, inside: { id: shown.id, name: shown.name?.trim() || null, language: shown.nameLanguage }, name: fresh });
+      else setModuleAsk({ mode: 'add', beside: shown?.id ?? null, name: fresh });
       return;
     }
     if (id === REMOVE) {
@@ -4870,6 +4918,16 @@ export function App({
       }
       // Not when something else has the key: a component that handled it, an
       // open menu or dialog, or a field being typed in.
+      // F10 takes the keyboard to the menu bar (#1453), from anywhere but a
+      // dialog, as a desktop application's does; Shift+F10 stays the context menu's.
+      if (event.key === 'F10' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !target?.closest('[role="dialog"], [role="alertdialog"]')) {
+        const title = document.querySelector<HTMLElement>('.af-menubar .datum-menubar-item[tabindex="0"]');
+        if (title) {
+          event.preventDefault();
+          title.focus();
+        }
+        return;
+      }
       const busy = target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="alertdialog"]');
       if (event.defaultPrevented || busy) return;
       // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say.
@@ -5015,6 +5073,315 @@ export function App({
   const addMoreOffered =
     !!addMenu &&
     (moreAddItems(addMenu.choices, t).length > 0 || awayItems(addMenu.away?.kinds ?? [], t).length > 0 || referenceOffered(addMenu.away) || usePatternShown || instantiateShown);
+  // The menu bar's Element menu (#1453, MB2), opened or closed: it asks the
+  // core for the selection's menu as its context menu does, with the
+  // selection's place for what a choice opens beside it.
+  const elementMenu = (open: boolean) => {
+    elementOpenRef.current = open;
+    setElementOpen(open);
+    menuRequest.current += 1;
+    setAddMenu(null);
+    if (!open || !diagram) return;
+    const line = selected ? findEdge(diagram.diagram, selected) : null;
+    const node = selected && diagram.diagram.nodes.some((item) => item.id === selected) ? selected : null;
+    const box = selected ? drawnAt(selected) : null;
+    const at = box ? { x: box.x, y: box.y + box.height + 4 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    if (line) {
+      if (!readOnlyView) openLineMenu(line, at, 'keyboard');
+      return;
+    }
+    // As the canvas: the read-only menu of a file open read only (GF-1) or a pattern's copy (TP14).
+    if ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture) openReviewMenu(node, at, 'keyboard');
+    // With the line that places its row, as the canvas gives it (#1291): the first row of a shared leaf's.
+    else if (!readOnlyView) openAddMenu(node, at, 'keyboard', node ? rowLine(canvasRows(outline, diagram.diagram), node, null) : null);
+  };
+  // The selection's menu: on a right-click, Shift+F10 or the menu key, and
+  // as the menu bar's Element menu (#1453, MB2). One list, two ways in.
+  const selectionMenuItems = (
+    <>
+      {menuOpen?.items.map((item) => (
+        <MenuItem key={`open-${item.href}`} id={`${OPEN_ADDRESS}${item.href}`} textValue={item.label} note={item.href} noteMono>
+          {item.label}
+        </MenuItem>
+      ))}
+      {menuOpen?.none && (
+        <MenuItem id={OPEN_NONE} unavailable reason={menuOpen.none}>
+          {menuOpen.noneLabel}
+        </MenuItem>
+      )}
+      {/* With what it opens, what a Solution of this case cites from the file (W101, #1380); an away one's evidence is the cited one's. */}
+      {citeOffered && <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>}
+      {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
+      {((menuOpen && (menuOpen.items.length > 0 || menuOpen.none)) || citeOffered) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
+      {/* A node's menu groups (#1450): the core kinds first, the rarer additions under Add ▸, the
+          challenges under Challenge ▸. The empty canvas's and a line's menus stay as they were. */}
+      {addMenu &&
+        (nodeGrouped ? firstAddItems : addItems)(addMenu.choices, t)
+          .filter((item) => !(addMenu.goalHidden && item.kind === 'goal'))
+          .map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
+      {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
+      {addMenu &&
+        !moving &&
+        heldAddItems(addMenu.choices, t).map((item) => (
+          <MenuItem key={`held-${item.kind}`} id={`held-${item.kind}`} unavailable reason={item.reason}>
+            {item.label}
+          </MenuItem>
+        ))}
+      {nodeGrouped && addMenu && addMoreOffered && (
+        <Submenu id={ADD_MORE} label={t('menuAdd')}>
+          {moreAddItems(addMenu.choices, t).map((item) => (
+            <MenuItem key={item.kind} id={item.kind}>
+              {item.label}
+            </MenuItem>
+          ))}
+          {awaySubItems(addMenu.away?.kinds ?? [], t).map((item) => (
+            <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
+              {item.label}
+            </MenuItem>
+          ))}
+          {referenceOffered(addMenu.away) && (
+            <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
+              {t('moduleReferenceItem')}
+            </MenuItem>
+          )}
+          {usePatternShown && (
+            <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
+              {t('usePattern')}
+            </MenuItem>
+          )}
+          {instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
+        </Submenu>
+      )}
+      {!nodeGrouped &&
+        (addMenu?.parent || addMenu?.awayParent) &&
+        !moving &&
+        awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
+          <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
+            {item.label}
+          </MenuItem>
+        ))}
+      {!nodeGrouped && addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
+        <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
+          {t('addModuleReference')}
+        </MenuItem>
+      )}
+      {/* Where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81). */}
+      {!nodeGrouped && addMenu && usePatternShown && (
+        <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
+          {t('usePattern')}
+        </MenuItem>
+      )}
+      {!nodeGrouped && instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
+      {/* The empty canvas leads to a module, beside Use pattern… (#1453, MB2). */}
+      {addMenu && !addMenu.parent && !addMenu.line && addMenu.nothing === undefined && canvasModuleOffered && (
+        <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly ?? undefined}>
+          {t('newModule')}
+        </MenuItem>
+      )}
+      {addMenu?.parent &&
+        !moving &&
+        (nodeGrouped
+          ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
+          : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
+      {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
+        <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
+          {challengeSubItems(addMenu.challenges ?? [], t).map((item) => (
+            <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
+              {item.label}
+            </MenuItem>
+          ))}
+          {addMenu.defeat && (
+            <MenuItem
+              id={DEFEAT}
+              unavailable={addMenu.defeat.refusal !== null}
+              reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
+            >
+              {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
+            </MenuItem>
+          )}
+        </Submenu>
+      )}
+      {!nodeGrouped &&
+        addMenu &&
+        !moving &&
+        challengeItems(addMenu.challenges ?? [], t).map((item) => (
+          <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
+            {item.label}
+          </MenuItem>
+        ))}
+      {/* Defeat follows a challenge (DF6): beside the challenges, and
+          unavailable with its reason where it cannot be marked. */}
+      {!nodeGrouped && addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
+        <MenuItem
+          id={DEFEAT}
+          unavailable={addMenu.defeat.refusal !== null}
+          reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
+        >
+          {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
+        </MenuItem>
+      )}
+      {addMenu?.line && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && acpItems(addMenu.acps?.choices ?? [], t).length > 0 && (
+        <MenuSeparator />
+      )}
+      {addMenu?.line &&
+        !moving &&
+        acpItems(addMenu.acps?.choices ?? [], t).map((item) => (
+          <MenuItem key={`${ACP}${item.kind}`} id={`${ACP}${item.kind}`}>
+            {item.label}
+          </MenuItem>
+        ))}
+      {addMenu?.line && !moving && acpGoalItems(addMenu.acps?.goals ?? []).length > 0 && (
+        <Submenu id={LINK_ACP} label={t('linkAcp')}>
+          {acpGoalItems(addMenu.acps?.goals ?? []).map((goal) => (
+            <MenuItem key={`${LINK_ACP}${goal.claim}`} id={`${LINK_ACP}${goal.claim}`}>
+              {goal.label}
+            </MenuItem>
+          ))}
+        </Submenu>
+      )}
+      {addMenu?.line && !moving && addMenu.multiplicity && (
+        challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
+      ) && <MenuSeparator />}
+      {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
+      {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
+        challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
+      ) && <MenuSeparator />}
+      {addMenu?.line &&
+        !moving &&
+        (addMenu.acpsOn ?? []).flatMap((acp) => [
+          <MenuItem key={`${REMOVE_ACP}${acp.claim}`} id={`${REMOVE_ACP}${acp.claim}`} danger>
+            {t('removeAcp', { label: acp.label })}
+          </MenuItem>,
+          ...(acp.argument !== null
+            ? [
+                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
+                  {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
+                </MenuItem>,
+              ]
+            : []),
+        ])}
+      {addMenu?.line &&
+        !moving &&
+        addMenu.removable &&
+        (addMenu.acpsOn ?? []).length === 0 &&
+        (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
+      {addMenu?.line && !moving && addMenu.removable && (
+        <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
+          {t('removeLine')}
+        </MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.acpNode && <MenuItem id={ACP_NODE}>{t('addAcp')}</MenuItem>}
+      {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || addMenu.acpNode) && <MenuSeparator />}
+      {addMenu?.parent && !moving && addMenu.undeveloped && (
+        <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.contract && (
+        <MenuItem id={CONTRACT}>{t(addMenu.contract.marked ? 'clearSupportedByContract' : 'markSupportedByContract')}</MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.uninstantiated && (
+        <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.public && (
+        <MenuItem
+          id={PUBLIC}
+          unavailable={addMenu.public.refusal !== null}
+          reason={addMenu.public.refusal ? reasonPhrase(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
+        >
+          {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
+        </MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.choice && (
+        <MenuItem
+          id={ADD_CHOICE}
+          unavailable={addMenu.choice.refusal !== null}
+          reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
+        >
+          {t('addChoice')}
+        </MenuItem>
+      )}
+      {/* The line that places the node's row, with its key (#1291); a root has none.
+          It starts the group of the node's place under its parent, apart from
+          the marks before it. */}
+      {addMenu?.parent &&
+        !moving &&
+        Boolean(addMenu.rowLine) &&
+        (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
+      {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
+        <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
+          {t('selectLine')}
+        </MenuItem>
+      )}
+      {/* A choice is not moved, connected or reviewed: it is the
+          reasoning of the lines below its Goal (AF-EDIT-114). */}
+      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+      {/* W105 (#1359): into another module, in a case of several; why not, where it cannot be. */}
+      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
+        <MenuItem
+          id={MOVE_TO_MODULE}
+          unavailable={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) !== null}
+          reason={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) ?? undefined}
+          data-testid="move-to-module-item"
+        >
+          {t('moveToModule')}
+        </MenuItem>
+      )}
+      {/* Offered only where W47 may allow it: not on a Strategy, a
+          node of no known kind or a challenger; under none, its first
+          parent (#1324). */}
+      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && (
+        <MenuItem id={CONNECT}>{t(connectable(addMenu.parent) === 'first' ? 'connectParent' : 'connect')}</MenuItem>
+      )}
+      {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
+      {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
+      {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
+      {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
+        <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
+          {t('askReview')}
+        </MenuItem>
+      )}
+      {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
+          node whose profile has SU.1: a claim, strategy, evidence, assumption,
+          justification or context of this case, never a counter goal (CR6, #1024). */}
+      {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
+        <MenuItem id={ASK_CHALLENGE} icon={<AgentIcon aria-hidden="true" />} textValue={t('askChallenge')}>
+          {t('askChallenge')}
+        </MenuItem>
+      )}
+      {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
+        <MenuItem
+          id={REMOVE_CHOICE}
+          danger
+          unavailable={addMenu.choiceRemoval.refusal !== null}
+          reason={addMenu.choiceRemoval.refusal ? reasonPhrase(addMenu.choiceRemoval.refusal, 'choice', t) : undefined}
+        >
+          {t('removeChoice')}
+        </MenuItem>
+      )}
+      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && (
+        <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
+          {t('remove')}
+        </MenuItem>
+      )}
+      {addMenu &&
+        moving &&
+        (addMenu.line
+          ? moveMarks?.lines?.has(edgeKey(addMenu.line))
+          : addMenu.parent
+            ? moveMarks?.allowed.has(addMenu.parent)
+            : moving.targets.canvas === null) && (
+        <MenuItem id={MOVE_HERE}>
+          {t(moving.connect === 'child' ? 'connectChildHere' : moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
+        </MenuItem>
+      )}
+      {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
+      {/* The Element menu for a selection that offers nothing, saying why. */}
+      {addMenu?.nothing !== undefined && (
+        <MenuItem id={ELEMENT_NOTHING} unavailable reason={addMenu.nothing ?? undefined}>
+          {t('elementNothing')}
+        </MenuItem>
+      )}
+    </>
+  );
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
   const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
@@ -5141,6 +5508,18 @@ export function App({
         onDevelopmentChange={setDevelopment}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
+        element={
+          hasFile
+            ? {
+                items: elementOpen ? selectionMenuItems : null,
+                // Asked of the core while open: unavailable, checking, until it answers.
+                checking: elementOpen && addMenu === null,
+                unavailable: readOnlyView && !(fileReadOnly !== null || shownCopy !== null) ? t('elementReadOnly') : null,
+                onOpenChange: elementMenu,
+                onAction: (id) => chooseMenu(id),
+              }
+            : null
+        }
       />
       <input
         ref={patternInput}
@@ -5911,7 +6290,7 @@ export function App({
           // Beside the canvas, not in it: the menu's keys must not reach the canvas.
           <ContextMenu
             label={addMenuLabel}
-            open={addMenu !== null}
+            open={addMenu !== null && !elementOpen}
             position={addMenu?.at ?? null}
             // Opened on the canvas: only a scroll that moves it closes the menu,
             // not one of a panel beside it, such as the tree bringing a row into view.
@@ -5928,272 +6307,7 @@ export function App({
             }}
             onAction={(id) => chooseMenu(String(id))}
           >
-            {menuOpen?.items.map((item) => (
-              <MenuItem key={`open-${item.href}`} id={`${OPEN_ADDRESS}${item.href}`} textValue={item.label} note={item.href} noteMono>
-                {item.label}
-              </MenuItem>
-            ))}
-            {menuOpen?.none && (
-              <MenuItem id={OPEN_NONE} unavailable reason={menuOpen.none}>
-                {menuOpen.noneLabel}
-              </MenuItem>
-            )}
-            {/* With what it opens, what a Solution of this case cites from the file (W101, #1380); an away one's evidence is the cited one's. */}
-            {citeOffered && <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>}
-            {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
-            {((menuOpen && (menuOpen.items.length > 0 || menuOpen.none)) || citeOffered) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
-            {/* A node's menu groups (#1450): the core kinds first, the rarer additions under Add ▸, the
-                challenges under Challenge ▸. The empty canvas's and a line's menus stay as they were. */}
-            {addMenu && (nodeGrouped ? firstAddItems : addItems)(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
-            {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
-            {addMenu &&
-              !moving &&
-              heldAddItems(addMenu.choices, t).map((item) => (
-                <MenuItem key={`held-${item.kind}`} id={`held-${item.kind}`} unavailable reason={item.reason}>
-                  {item.label}
-                </MenuItem>
-              ))}
-            {nodeGrouped && addMenu && addMoreOffered && (
-              <Submenu id={ADD_MORE} label={t('menuAdd')}>
-                {moreAddItems(addMenu.choices, t).map((item) => (
-                  <MenuItem key={item.kind} id={item.kind}>
-                    {item.label}
-                  </MenuItem>
-                ))}
-                {awaySubItems(addMenu.away?.kinds ?? [], t).map((item) => (
-                  <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
-                    {item.label}
-                  </MenuItem>
-                ))}
-                {referenceOffered(addMenu.away) && (
-                  <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
-                    {t('moduleReferenceItem')}
-                  </MenuItem>
-                )}
-                {usePatternShown && (
-                  <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
-                    {t('usePattern')}
-                  </MenuItem>
-                )}
-                {instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
-              </Submenu>
-            )}
-            {!nodeGrouped &&
-              (addMenu?.parent || addMenu?.awayParent) &&
-              !moving &&
-              awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
-                <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
-                  {item.label}
-                </MenuItem>
-              ))}
-            {!nodeGrouped && addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
-              <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
-                {t('addModuleReference')}
-              </MenuItem>
-            )}
-            {/* Where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81). */}
-            {!nodeGrouped && addMenu && usePatternShown && (
-              <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
-                {t('usePattern')}
-              </MenuItem>
-            )}
-            {!nodeGrouped && instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
-            {addMenu?.parent &&
-              !moving &&
-              (nodeGrouped
-                ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
-                : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
-            {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
-              <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
-                {challengeSubItems(addMenu.challenges ?? [], t).map((item) => (
-                  <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
-                    {item.label}
-                  </MenuItem>
-                ))}
-                {addMenu.defeat && (
-                  <MenuItem
-                    id={DEFEAT}
-                    unavailable={addMenu.defeat.refusal !== null}
-                    reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
-                  >
-                    {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
-                  </MenuItem>
-                )}
-              </Submenu>
-            )}
-            {!nodeGrouped &&
-              addMenu &&
-              !moving &&
-              challengeItems(addMenu.challenges ?? [], t).map((item) => (
-                <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
-                  {item.label}
-                </MenuItem>
-              ))}
-            {/* Defeat follows a challenge (DF6): beside the challenges, and
-                unavailable with its reason where it cannot be marked. */}
-            {!nodeGrouped && addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
-              <MenuItem
-                id={DEFEAT}
-                unavailable={addMenu.defeat.refusal !== null}
-                reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
-              >
-                {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
-              </MenuItem>
-            )}
-            {addMenu?.line && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && acpItems(addMenu.acps?.choices ?? [], t).length > 0 && (
-              <MenuSeparator />
-            )}
-            {addMenu?.line &&
-              !moving &&
-              acpItems(addMenu.acps?.choices ?? [], t).map((item) => (
-                <MenuItem key={`${ACP}${item.kind}`} id={`${ACP}${item.kind}`}>
-                  {item.label}
-                </MenuItem>
-              ))}
-            {addMenu?.line && !moving && acpGoalItems(addMenu.acps?.goals ?? []).length > 0 && (
-              <Submenu id={LINK_ACP} label={t('linkAcp')}>
-                {acpGoalItems(addMenu.acps?.goals ?? []).map((goal) => (
-                  <MenuItem key={`${LINK_ACP}${goal.claim}`} id={`${LINK_ACP}${goal.claim}`}>
-                    {goal.label}
-                  </MenuItem>
-                ))}
-              </Submenu>
-            )}
-            {addMenu?.line && !moving && addMenu.multiplicity && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
-            ) && <MenuSeparator />}
-            {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
-            {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
-            ) && <MenuSeparator />}
-            {addMenu?.line &&
-              !moving &&
-              (addMenu.acpsOn ?? []).flatMap((acp) => [
-                <MenuItem key={`${REMOVE_ACP}${acp.claim}`} id={`${REMOVE_ACP}${acp.claim}`} danger>
-                  {t('removeAcp', { label: acp.label })}
-                </MenuItem>,
-                ...(acp.argument !== null
-                  ? [
-                      <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
-                        {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
-                      </MenuItem>,
-                    ]
-                  : []),
-              ])}
-            {addMenu?.line &&
-              !moving &&
-              addMenu.removable &&
-              (addMenu.acpsOn ?? []).length === 0 &&
-              (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
-            {addMenu?.line && !moving && addMenu.removable && (
-              <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
-                {t('removeLine')}
-              </MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.acpNode && <MenuItem id={ACP_NODE}>{t('addAcp')}</MenuItem>}
-            {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || addMenu.acpNode) && <MenuSeparator />}
-            {addMenu?.parent && !moving && addMenu.undeveloped && (
-              <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.contract && (
-              <MenuItem id={CONTRACT}>{t(addMenu.contract.marked ? 'clearSupportedByContract' : 'markSupportedByContract')}</MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.uninstantiated && (
-              <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.public && (
-              <MenuItem
-                id={PUBLIC}
-                unavailable={addMenu.public.refusal !== null}
-                reason={addMenu.public.refusal ? reasonPhrase(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
-              >
-                {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
-              </MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.choice && (
-              <MenuItem
-                id={ADD_CHOICE}
-                unavailable={addMenu.choice.refusal !== null}
-                reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
-              >
-                {t('addChoice')}
-              </MenuItem>
-            )}
-            {/* The line that places the node's row, with its key (#1291); a root has none.
-                It starts the group of the node's place under its parent, apart from
-                the marks before it. */}
-            {addMenu?.parent &&
-              !moving &&
-              Boolean(addMenu.rowLine) &&
-              (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
-            {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
-              <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
-                {t('selectLine')}
-              </MenuItem>
-            )}
-            {/* A choice is not moved, connected or reviewed: it is the
-                reasoning of the lines below its Goal (AF-EDIT-114). */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
-            {/* W105 (#1359): into another module, in a case of several; why not, where it cannot be. */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
-              <MenuItem
-                id={MOVE_TO_MODULE}
-                unavailable={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) !== null}
-                reason={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) ?? undefined}
-                data-testid="move-to-module-item"
-              >
-                {t('moveToModule')}
-              </MenuItem>
-            )}
-            {/* Offered only where W47 may allow it: not on a Strategy, a
-                node of no known kind or a challenger; under none, its first
-                parent (#1324). */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && (
-              <MenuItem id={CONNECT}>{t(connectable(addMenu.parent) === 'first' ? 'connectParent' : 'connect')}</MenuItem>
-            )}
-            {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
-            {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
-            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
-              <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
-                {t('askReview')}
-              </MenuItem>
-            )}
-            {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
-                node whose profile has SU.1: a claim, strategy, evidence, assumption,
-                justification or context of this case, never a counter goal (CR6, #1024). */}
-            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
-              <MenuItem id={ASK_CHALLENGE} icon={<AgentIcon aria-hidden="true" />} textValue={t('askChallenge')}>
-                {t('askChallenge')}
-              </MenuItem>
-            )}
-            {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
-              <MenuItem
-                id={REMOVE_CHOICE}
-                danger
-                unavailable={addMenu.choiceRemoval.refusal !== null}
-                reason={addMenu.choiceRemoval.refusal ? reasonPhrase(addMenu.choiceRemoval.refusal, 'choice', t) : undefined}
-              >
-                {t('removeChoice')}
-              </MenuItem>
-            )}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && (
-              <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
-                {t('remove')}
-              </MenuItem>
-            )}
-            {addMenu &&
-              moving &&
-              (addMenu.line
-                ? moveMarks?.lines?.has(edgeKey(addMenu.line))
-                : addMenu.parent
-                  ? moveMarks?.allowed.has(addMenu.parent)
-                  : moving.targets.canvas === null) && (
-              <MenuItem id={MOVE_HERE}>
-                {t(moving.connect === 'child' ? 'connectChildHere' : moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
-              </MenuItem>
-            )}
-            {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
+            {selectionMenuItems}
           </ContextMenu>
         )}
         {hasFile && (

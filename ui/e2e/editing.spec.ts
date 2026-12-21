@@ -332,17 +332,16 @@ test('Ctrl+Z held down undoes every add and ends on Undone, not on a refusal', a
   await expect(status(page)).toHaveText('Undone.');
 });
 
-test('on the empty canvas only a top-level Goal can be added, and a line’s menu is its own', async ({ page }) => {
+test('the empty canvas leads to a pattern or a module, not a second top goal, and a line’s menu is its own', async ({ page }) => {
   await opened(page);
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + 12, box.y + box.height - 12, { button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toHaveAccessibleName('Add');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Add Goal/, /^Use pattern…/]);
-  await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
-  await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 7 });
-  const added = (await hook(page)).selected!;
-  expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.to === added)).toBe(false);
+  // The module has its top goal: a Goal added here would be a second (#1453, MB2).
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Use pattern…/, /^New Module…/]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   // The line from cl_sub_1 down to ev_1, at its middle, in view as the Goal
   // added beside the tree is brought in: its menu is the line's (R4), not
