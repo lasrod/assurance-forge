@@ -125,3 +125,18 @@ test('Escape on a menu title gives focus back to where F10 took it from', async 
   await page.keyboard.press('Escape');
   await expect(host).toBeFocused();
 });
+
+test('in Japanese, a title’s and an item’s English letter reaches it: ファイル(F), レビュー(R), 保存(S)', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('F10');
+  await expect(bar(page).getByRole('menuitem', { name: 'ファイル' })).toBeFocused();
+  await page.keyboard.press('r');
+  await expect(bar(page).getByRole('menuitem', { name: 'レビュー' })).toBeFocused();
+  await page.keyboard.press('f');
+  await expect(bar(page).getByRole('menuitem', { name: 'ファイル' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu').getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('s');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: '保存', exact: true })).toBeFocused();
+});
