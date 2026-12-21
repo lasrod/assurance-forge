@@ -1,11 +1,12 @@
-// The menu bar, arranged as the C++ application's (plan decision D9): File,
-// Edit and View. File starts a new case, opens a file, a recent one, saves what is open (Save As…
+// The menu bar: File, Edit, Element and View, on the way to the plan of
+// docs/roadmap/menu-bar.md (#1453), which replaces D9's File, Edit and View. Element
+// is the selection's context menu, the same items. File starts a new case, opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), exports the diagram, and closes it.
 // Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, each on or off for the user
 // (Claims and evidence off at first, CS11), Development mode (DL18), and Appearance ▸ Theme and
 // Language, as in the C++ application. At the bar's end, which build this is (#1266).
 
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
@@ -95,6 +96,19 @@ interface MenuBarProps {
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
+  /**
+   * Element (#1453, MB2): the selection's menu, the items its context menu
+   * has, asked of the core when the menu opens. `items` is null while it is
+   * closed; `checking` while the core has not answered; `unavailable` says
+   * why a view offers nothing. Null while nothing is open.
+   */
+  element?: {
+    items: ReactNode;
+    checking: boolean;
+    unavailable: string | null;
+    onOpenChange: (open: boolean) => void;
+    onAction: (id: string) => void;
+  } | null;
 }
 
 /**
@@ -167,6 +181,7 @@ function Menus({
   onDevelopmentChange,
   sharedOnce,
   onSharedOnceChange,
+  element = null,
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
@@ -324,6 +339,24 @@ function Menus({
         <MenuItem id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>
+      </MenuBarMenu>
+      <MenuBarMenu id="element" label={t('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>
+        {!element && (
+          <MenuItem id="element-none" unavailable reason={t('elementNoFile')}>
+            {t('elementNothing')}
+          </MenuItem>
+        )}
+        {element?.unavailable && (
+          <MenuItem id="element-read-only" unavailable reason={element.unavailable}>
+            {t('elementNothing')}
+          </MenuItem>
+        )}
+        {element && !element.unavailable && element.checking && (
+          <MenuItem id="element-checking" unavailable reason={t('checking')}>
+            {t('checking')}
+          </MenuItem>
+        )}
+        {element && !element.unavailable && !element.checking && element.items}
       </MenuBarMenu>
       <MenuBarMenu id="view" label={t('view')}>
         {panels && (

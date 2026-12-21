@@ -470,3 +470,14 @@ test('a confidence argument is worded in Japanese', async ({ page }) => {
   await select(page, 'Sn3');
   await expect(page.getByTestId('element-confidence')).toHaveText('ACP2[Confidence] の確信論証');
 });
+
+test('with an ACP selected, Element has nothing to do, and closing it leaves no menu behind (#1453)', async ({ page }) => {
+  await opened(page);
+  const described = await onAcp(page, 'ACP1');
+  await page.mouse.click(described.x, described.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Element' }).click();
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Nothing to do here' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});

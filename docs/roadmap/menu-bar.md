@@ -41,10 +41,10 @@ keyboard user reaches only by knowing Shift+F10.
 | MB2 | **Element** lists the selected element's commands, the same items and order as its context menu (#1450): the four core kinds, Add ▸, Challenge ▸, then Move…, Connect…, Remove. With nothing selected, it offers **New Module…** and **Use pattern…**, not Add Goal: on a case that has its top goal, a goal added there would be a second top goal, so the menu leads to a module or a pattern instead (decided by the user, 21 December 2026); with a line selected, the line's menu. One function makes both menus, so they cannot drift | A context menu is a shortcut to the menu bar. One list, two ways in |
 | MB3 | **Review** holds: Ask an agent to review…, Ask an agent to challenge… (each on the selection, unavailable with its reason as now); New finding…; then Open Review…, Save Review, Save Review As…, Export Review…; then Your name for reviews… and Agents…. "Agents (MCP)…" is named **Agents…** (エージェント…): MCP is the protocol, not the task | Everything about the review in one place. Its file commands move out of File |
 | MB4 | **File** keeps the case's files: New Case, New Pattern, Open…, Open Recent ▸, Import GSN…, Save, Save As…, Linked Files…, **Second language…**, Export ▸, Close | Second language changes the case's file (its texts' languages), as Linked Files does |
-| MB5 | **Edit** keeps Undo and Redo, and Use pattern… while a Goal or the canvas is selected. It may stay short | Edit is where a user looks for Undo; a near-empty Edit is not a defect |
+| MB5 | **Edit** keeps Undo and Redo. Use pattern… leaves it for Element, which offers it on a Goal and with nothing selected (step 1). It may stay short | Edit is where a user looks for Undo; a near-empty Edit is not a defect |
 | MB6 | **View** keeps Panels, Draw shared elements once, Development mode and Appearance ▸. Agents… leaves it (MB3) | View is the window |
 | MB7 | **Help** holds **Keyboard Shortcuts** (a dialog listing the canvas's and the application's keys, from the same table the canvas reads, so it cannot drift), **Open the Example**, and **About Assurance Forge…**, a dialog (decided by the user, 21 December 2026) stating the version, the build, the licences (the application's and its dependencies'), the source link, and that it is made by Jesper Brännström | The canvas's keys are listed nowhere; the licences must be reachable in the application |
-| MB8 | No command is removed. Every command that moves keeps its id and its unavailable reason; a context menu is unchanged by this plan | The simplification is in finding, not in less |
+| MB8 | No command is removed. Every command that moves keeps its id and its unavailable reason; a context menu is unchanged by this plan, except the empty canvas's, which follows MB2 (step 1) | The simplification is in finding, not in less |
 | MB9 | The desktop application uses the same menu bar, in the window (DATUM's `MenuBar`), as now: no native menu | One interface for both shells (CLAUDE.md); the native menu is a separate decision |
 
 ## Answered questions
@@ -56,7 +56,28 @@ keyboard user reaches only by knowing Shift+F10.
 
 ## Steps
 
-1. **The interaction**, before anything is built: the
+1. **The interaction** (done 21 December 2026): the interaction designer
+   found DATUM's `MenuBar` carries the plan, and settled:
+   - **F10** takes the keyboard to the menu bar, from anywhere but a
+     dialog; a lone Alt and Alt+letter are not promised, as a browser
+     takes them.
+   - **Japanese titles** cannot be reached by typing their first letter;
+     the arrows reach every item. A mnemonic is asked of DATUM
+     (lasrod/datum-ui#333).
+   - **Element always opens**: a selection that offers nothing shows
+     "Nothing to do here", unavailable, with why, where its context menu
+     does not open and the status bar says why.
+   - **The empty canvas's menu** follows MB2 as Element does: Add Goal
+     only while the module shown has no top goal (in a pattern, always),
+     then Use pattern… and New Module….
+   - **Duplicates are deliberate** where a context menu has a command the
+     menu bar also lists elsewhere (Ask an agent… in Element and Review):
+     Element is the context menu.
+   - **Step 4 needs** a typed table of the canvas's keys, which `KEYS`,
+     the key handler and the dialog all read, and a list of the
+     dependencies' licences made at build time.
+
+   What it was asked: the
    `datum-ui-experts:ui-interaction-designer` checks MB1 to MB7 against
    DATUM's `MenuBar`, the menus' lengths, and the keyboard path (F10 or
    Alt to the menu bar, arrows, and the menu bar's accelerators in
