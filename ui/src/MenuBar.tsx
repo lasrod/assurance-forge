@@ -10,7 +10,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
-import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
+import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, StatusBarButton, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
@@ -108,6 +108,12 @@ interface MenuBarProps {
    * null while no agent can be reached, and filing a finding on it; with why
    * not, when one cannot be. Null while nothing is open.
    */
+  /**
+   * The agents button at the bar's end (#1464): the state in words, its
+   * glyph's tone, and why it waits, if it does. Null where the shell has no
+   * link to agents.
+   */
+  agentsButton?: { label: string; tone: 'neutral' | 'success' | 'warning' | 'error'; unavailable: string | null; onClick: () => void } | null;
   review?: {
     askReview: { reason: string | null; onAction: () => void } | null;
     askChallenge: { reason: string | null; onAction: () => void } | null;
@@ -123,8 +129,23 @@ export function MenuBar(props: MenuBarProps) {
   return (
     <header className="af-menubar">
       <Menus {...props} />
-      {/* Always there, so that a screenshot says which build it is of (#1266). */}
-      <Build t={props.t} />
+      <div className="af-menubar-end">
+        {/* Whether agents are on, and which is at work, always in view (#1464): opens Agents…. */}
+        {props.agentsButton && (
+          <StatusBarButton
+            tone={props.agentsButton.tone}
+            unavailable={props.agentsButton.unavailable !== null}
+            reason={props.agentsButton.unavailable ?? undefined}
+            title={props.t('agentsStatusTip')}
+            onClick={props.agentsButton.unavailable === null ? props.agentsButton.onClick : undefined}
+            data-testid="agents-button"
+          >
+            {props.agentsButton.label}
+          </StatusBarButton>
+        )}
+        {/* Always there, so that a screenshot says which build it is of (#1266). */}
+        <Build t={props.t} />
+      </div>
     </header>
   );
 }

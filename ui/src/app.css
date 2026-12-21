@@ -134,9 +134,21 @@
     align-items: center;
   }
 
+  /* The bar's end (#1464): the agents button, then the build. They wrap as
+     one under the menus, at the end, and the build under the button where
+     both do not fit a line (lasrod/datum-ui#337 asks DATUM for the region). */
+  .af-menubar-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--datum-space-16);
+    margin-inline-start: auto;
+    padding-inline-start: var(--datum-space-12);
+  }
+
   .af-build {
     margin: 0;
-    margin-inline-start: auto;
     padding: var(--datum-space-4) var(--datum-space-12);
     overflow-wrap: anywhere;
     text-align: end;
