@@ -10,6 +10,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
+import { MESSAGES } from './i18n/messages';
 import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, StatusBarButton, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
@@ -125,6 +126,14 @@ interface MenuBarProps {
  * The window's banner: a landmark, so a screen reader that moves by
  * landmark reaches the menus as it does the page and the status bar (#1068).
  */
+/**
+ * A menu's or an item's mnemonic (DATUM decisions/0073): the first letter of its English label, so English draws
+ * no mark and typing reaches what English typeahead reaches, and Japanese shows it after the label, ファイル(F).
+ */
+function mnemonic(key: MessageKey): string | undefined {
+  return /^[A-Za-z0-9]/.exec(MESSAGES.en[key])?.[0];
+}
+
 export function MenuBar(props: MenuBarProps) {
   return (
     <header className="af-menubar">
@@ -212,8 +221,8 @@ function Menus({
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
-      <MenuBarMenu id="file" label={t('file')}>
-        <MenuItem
+      <MenuBarMenu id="file" label={t('file')} mnemonic={mnemonic('file')}>
+        <MenuItem mnemonic={mnemonic('newCaseMenu')}
           id="newCase"
           shortcut={newCaseShortcut ? newCaseKey() : undefined}
           textValue={t('newCaseMenu')}
@@ -223,7 +232,7 @@ function Menus({
         >
           {t('newCaseMenu')}
         </MenuItem>
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('newPatternMenu')}
           id="newPattern"
           textValue={t('newPatternMenu')}
           unavailable={!canOpen}
@@ -232,7 +241,7 @@ function Menus({
         >
           {t('newPatternMenu')}
         </MenuItem>
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('open')}
           id="open"
           shortcut={openShortcut()}
           textValue={t('open')}
@@ -243,7 +252,7 @@ function Menus({
           {t('open')}
         </MenuItem>
         {recent.length > 0 ? (
-          <Submenu id="recent" label={t('openRecent')}>
+          <Submenu id="recent" label={t('openRecent')} mnemonic={mnemonic('openRecent')}>
             {recent.map((file) => (
               <MenuItem key={file.id} id={`recent:${file.id}`} textValue={file.name} unavailable={!canOpen} onAction={() => onRecent(file.id)}>
                 {file.name}
@@ -251,11 +260,11 @@ function Menus({
             ))}
           </Submenu>
         ) : (
-          <MenuItem id="recent" unavailable reason={t('noRecent')}>
+          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t('noRecent')}>
             {t('openRecent')}
           </MenuItem>
         )}
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('importGsnMenu')}
           id="importGsn"
           textValue={t('importGsnMenu')}
           unavailable={importGsn === null || importGsn.reason !== null}
@@ -265,16 +274,16 @@ function Menus({
           {t('importGsnMenu')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
+        <MenuItem mnemonic={mnemonic('save')} id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
           {t('save')}
         </MenuItem>
         {onSaveAs && (
-          <MenuItem id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSaveAs}>
+          <MenuItem mnemonic={mnemonic('saveAs')} id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSaveAs}>
             {t('saveAs')}
           </MenuItem>
         )}
         <MenuSeparator />
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('linkedMenu')}
           id="linkedFiles"
           textValue={t('linkedMenu')}
           unavailable={!onLinkedFiles}
@@ -285,12 +294,12 @@ function Menus({
         </MenuItem>
         {/* The languages the case is written in change its file, as its links do (MB4). */}
         {secondLanguage && (
-          <MenuItem id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
+          <MenuItem mnemonic={mnemonic('secondLanguageMenu')} id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
             {t('secondLanguageMenu')}
           </MenuItem>
         )}
-        <Submenu id="export" label={t('exportMenu')}>
-          <MenuItem
+        <Submenu id="export" label={t('exportMenu')} mnemonic={mnemonic('exportMenu')}>
+          <MenuItem mnemonic={mnemonic('exportSvgMenu')}
             id="exportSvg"
             textValue={t('exportSvgMenu')}
             unavailable={!canClose || exportReason !== null}
@@ -299,7 +308,7 @@ function Menus({
           >
             {t('exportSvgMenu')}
           </MenuItem>
-          <MenuItem
+          <MenuItem mnemonic={mnemonic('exportPageMenu')}
             id="exportPage"
             textValue={t('exportPageMenu')}
             unavailable={!canClose || exportReason !== null}
@@ -308,7 +317,7 @@ function Menus({
           >
             {t('exportPageMenu')}
           </MenuItem>
-          <MenuItem
+          <MenuItem mnemonic={mnemonic('exportKitMenu')}
             id="exportKit"
             textValue={t('exportKitMenu')}
             unavailable={!canClose || exportReason !== null}
@@ -319,12 +328,12 @@ function Menus({
           </MenuItem>
         </Submenu>
         <MenuSeparator />
-        <MenuItem id="close" unavailable={!canClose} onAction={onClose}>
+        <MenuItem mnemonic={mnemonic('close')} id="close" unavailable={!canClose} onAction={onClose}>
           {t('close')}
         </MenuItem>
       </MenuBarMenu>
-      <MenuBarMenu id="edit" label={t('edit')}>
-        <MenuItem
+      <MenuBarMenu id="edit" label={t('edit')} mnemonic={mnemonic('edit')}>
+        <MenuItem mnemonic={mnemonic('undo')}
           id="undo"
           shortcut={undoShortcut()}
           textValue={t('undo')}
@@ -333,7 +342,7 @@ function Menus({
         >
           {t('undo')}
         </MenuItem>
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('redo')}
           id="redo"
           shortcut={redoShortcut()}
           textValue={t('redo')}
@@ -343,28 +352,28 @@ function Menus({
           {t('redo')}
         </MenuItem>
       </MenuBarMenu>
-      <MenuBarMenu id="element" label={t('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>
+      <MenuBarMenu id="element" label={t('menuElement')} mnemonic={mnemonic('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>
         {!element && (
-          <MenuItem id="element-none" unavailable reason={t('elementNoFile')}>
+          <MenuItem mnemonic={mnemonic('elementNothing')} id="element-none" unavailable reason={t('elementNoFile')}>
             {t('elementNothing')}
           </MenuItem>
         )}
         {element?.unavailable && (
-          <MenuItem id="element-read-only" unavailable reason={element.unavailable}>
+          <MenuItem mnemonic={mnemonic('elementNothing')} id="element-read-only" unavailable reason={element.unavailable}>
             {t('elementNothing')}
           </MenuItem>
         )}
         {element && !element.unavailable && element.checking && (
-          <MenuItem id="element-checking" unavailable reason={t('checking')}>
+          <MenuItem mnemonic={mnemonic('checking')} id="element-checking" unavailable reason={t('checking')}>
             {t('checking')}
           </MenuItem>
         )}
         {element && !element.unavailable && !element.checking && element.items}
       </MenuBarMenu>
-      <MenuBarMenu id="review" label={t('menuReview')}>
+      <MenuBarMenu id="review" label={t('menuReview')} mnemonic={mnemonic('menuReview')}>
         {/* Asking an agent, on the element selected, while one can be reached (DL16). */}
         {review?.askReview && (
-          <MenuItem
+          <MenuItem mnemonic={mnemonic('askReview')}
             id="askReview"
             icon={<AgentIcon aria-hidden="true" />}
             textValue={t('askReview')}
@@ -376,7 +385,7 @@ function Menus({
           </MenuItem>
         )}
         {review?.askChallenge && (
-          <MenuItem
+          <MenuItem mnemonic={mnemonic('askChallenge')}
             id="askChallenge"
             icon={<AgentIcon aria-hidden="true" />}
             textValue={t('askChallenge')}
@@ -387,7 +396,7 @@ function Menus({
             {t('askChallenge')}
           </MenuItem>
         )}
-        <MenuItem
+        <MenuItem mnemonic={mnemonic('reviewNewFinding')}
           id="newFinding"
           unavailable={!review || review.newFinding.reason !== null}
           reason={review ? (review.newFinding.reason ?? undefined) : t('reviewNoFile')}
@@ -396,31 +405,31 @@ function Menus({
           {t('reviewNewFinding')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem id="openReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onOpenReview}>
+        <MenuItem mnemonic={mnemonic('openReview')} id="openReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onOpenReview}>
           {t('openReview')}
         </MenuItem>
-        <MenuItem id="saveReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReview}>
+        <MenuItem mnemonic={mnemonic('saveReview')} id="saveReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReview}>
           {t('saveReview')}
         </MenuItem>
         {onSaveReviewAs && (
-          <MenuItem id="saveReviewAs" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReviewAs}>
+          <MenuItem mnemonic={mnemonic('saveReviewAs')} id="saveReviewAs" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReviewAs}>
             {t('saveReviewAs')}
           </MenuItem>
         )}
-        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
+        <MenuItem mnemonic={mnemonic('exportReview')} id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
           {t('exportReview')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem id="reviewerName" onAction={onReviewerName}>
+        <MenuItem mnemonic={mnemonic('reviewerNameMenu')} id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>
         {onAgents && (
-          <MenuItem id="agents" onAction={onAgents}>
+          <MenuItem mnemonic={mnemonic('agentsMenu')} id="agents" onAction={onAgents}>
             {t('agentsMenu')}
           </MenuItem>
         )}
       </MenuBarMenu>
-      <MenuBarMenu id="view" label={t('view')}>
+      <MenuBarMenu id="view" label={t('view')} mnemonic={mnemonic('view')}>
         {panels && (
           <MenuSection
             title={t('panels')}
@@ -442,7 +451,7 @@ function Menus({
           selected={sharedOnce ? ['sharedOnce'] : []}
           onSelectionChange={(on) => onSharedOnceChange(on.includes('sharedOnce'))}
         >
-          <MenuItem id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
+          <MenuItem mnemonic={mnemonic('drawSharedOnce')} id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
         </MenuSection>
         <MenuSection
           label={t('developmentMode')}
@@ -450,10 +459,10 @@ function Menus({
           selected={development ? ['development'] : []}
           onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
         >
-          <MenuItem id="development">{t('developmentMode')}</MenuItem>
+          <MenuItem mnemonic={mnemonic('developmentMode')} id="development">{t('developmentMode')}</MenuItem>
         </MenuSection>
-        <Submenu id="appearance" label={t('appearance')}>
-          <Submenu id="theme" label={t('theme')}>
+        <Submenu id="appearance" label={t('appearance')} mnemonic={mnemonic('appearance')}>
+          <Submenu id="theme" label={t('theme')} mnemonic={mnemonic('theme')}>
             <MenuSection
               label={t('theme')}
               selection="single"
@@ -462,12 +471,12 @@ function Menus({
                 if (next === 'system' || next === 'light' || next === 'dark') onThemeChange(next);
               }}
             >
-              <MenuItem id="system">{t('themeSystem')}</MenuItem>
-              <MenuItem id="light">{t('themeLight')}</MenuItem>
-              <MenuItem id="dark">{t('themeDark')}</MenuItem>
+              <MenuItem mnemonic={mnemonic('themeSystem')} id="system">{t('themeSystem')}</MenuItem>
+              <MenuItem mnemonic={mnemonic('themeLight')} id="light">{t('themeLight')}</MenuItem>
+              <MenuItem mnemonic={mnemonic('themeDark')} id="dark">{t('themeDark')}</MenuItem>
             </MenuSection>
           </Submenu>
-          <Submenu id="language" label={t('language')}>
+          <Submenu id="language" label={t('language')} mnemonic={mnemonic('language')}>
             <MenuSection
               label={t('language')}
               selection="single"
@@ -476,8 +485,8 @@ function Menus({
                 if (next === 'en' || next === 'ja') onLanguageChange(next);
               }}
             >
-              <MenuItem id="en">{t('english')}</MenuItem>
-              <MenuItem id="ja">{t('japanese')}</MenuItem>
+              <MenuItem mnemonic={mnemonic('english')} id="en">{t('english')}</MenuItem>
+              <MenuItem mnemonic={mnemonic('japanese')} id="ja">{t('japanese')}</MenuItem>
             </MenuSection>
           </Submenu>
         </Submenu>
