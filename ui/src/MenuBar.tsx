@@ -67,6 +67,10 @@ interface MenuBarProps {
   onRedo: () => void;
   /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
+  /** Help ▸ Open the Example (MB7): the welcome page's example case. */
+  onExample: () => void;
+  /** Help ▸ About Assurance Forge… (MB7). */
+  onAbout: () => void;
   /**
    * File ▸ Second language… (#1322, MB4): the language the case is written in
    * besides English, for the session; with why not, when it cannot be
@@ -205,6 +209,8 @@ function Menus({
   onUndo,
   onRedo,
   onReviewerName,
+  onExample,
+  onAbout,
   secondLanguage = null,
   panels,
   theme,
@@ -490,6 +496,15 @@ function Menus({
             </MenuSection>
           </Submenu>
         </Submenu>
+      </MenuBarMenu>
+      <MenuBarMenu id="help" label={t('menuHelp')} mnemonic={mnemonic('menuHelp')}>
+        <MenuItem mnemonic={mnemonic('openExample')} id="openExample" unavailable={!canOpen} reason={!canOpen && starting ? t('starting') : undefined} onAction={onExample}>
+          {t('openExample')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('aboutMenu')} id="about" onAction={onAbout}>
+          {t('aboutMenu')}
+        </MenuItem>
       </MenuBarMenu>
     </DatumMenuBar>
   );

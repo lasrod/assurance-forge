@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
+import { AboutDialog, SOURCE } from './AboutDialog';
+import { inDesktop } from './core/tauriCore';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { StartupSplash } from './StartupSplash';
 import type { StartProgress } from './startProgress';
@@ -991,6 +993,8 @@ export function App({
   // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
   const [agentsHandOverFailed, setAgentsHandOverFailed] = useState(false);
   const [agentsShown, setAgentsShown] = useState(false);
+  // Help ▸ About (MB7).
+  const [aboutShown, setAboutShown] = useState(false);
   const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
@@ -5579,6 +5583,8 @@ export function App({
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
+        onExample={doc.openExample}
+        onAbout={() => setAboutShown(true)}
         secondLanguage={hasFile && editLanguages ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
         theme={theme}
@@ -7139,6 +7145,7 @@ export function App({
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
         {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
+      <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&

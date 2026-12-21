@@ -11,6 +11,7 @@ import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
 import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
 import { keptOnce, woff2Of } from './scripts/woff2.mjs';
+import { licences } from './scripts/licences.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -129,6 +130,36 @@ function version(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ product: 'Assurance Forge', ...BUILD }, null, 2)}\n` });
+    },
+  };
+}
+
+/**
+ * `/licences.json`: what Assurance Forge is made of and under which licences
+ * (#1453, MB7), read by Help ▸ About when it opens: made by a build from the
+ * packages it is built of (scripts/licences.mjs), and by the development
+ * server when asked.
+ */
+function licencesListed(): Plugin {
+  const json = () => `${JSON.stringify(licences())}\n`;
+  return {
+    name: 'assurance-forge-licences',
+    generateBundle() {
+      if (process.env.VITEST) return;
+      this.emitFile({ type: 'asset', fileName: 'licences.json', source: json() });
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== '/licences.json') return next();
+        try {
+          const body = json();
+          response.setHeader('Content-Type', 'application/json');
+          response.end(body);
+        } catch (error) {
+          response.statusCode = 500;
+          response.end(String(error));
+        }
+      });
     },
   };
 }
@@ -317,7 +348,7 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), startSizesKnown()],
+  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

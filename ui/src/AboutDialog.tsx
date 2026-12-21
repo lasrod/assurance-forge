@@ -1,0 +1,145 @@
+import { useEffect, useState } from 'react';
+import { Button, Dialog, ExternalLink, PropertyGrid, PropertyRow, Section } from './design';
+import { BUILD, buildLine, type BuildInfo } from './build';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** Where the application's source is, which About links to. */
+export const SOURCE = 'https://github.com/lasrod/assurance-forge';
+
+/** One component, as `/licences.json` lists it (scripts/licences.mjs): its text an index into `texts`, or −1. */
+export interface Component {
+  name: string;
+  version: string;
+  licence: string;
+  source: string;
+  text: number;
+}
+
+/** What `/licences.json` holds. */
+export interface Licences {
+  application: string;
+  notices: string;
+  texts: string[];
+  interface: Component[];
+  desktop: Component[];
+}
+
+/** Whether `value` is what `/licences.json` holds, in its shape. */
+export function isLicences(value: unknown): value is Licences {
+  if (typeof value !== 'object' || value === null) return false;
+  const given = value as Record<string, unknown>;
+  const list = (each: unknown) => Array.isArray(each) && each.every((item) => typeof item === 'object' && item !== null && typeof (item as Component).name === 'string' && typeof (item as Component).text === 'number');
+  return typeof given.application === 'string' && typeof given.notices === 'string' && Array.isArray(given.texts) && list(given.interface) && list(given.desktop);
+}
+
+type Read = { kind: 'reading' } | { kind: 'read'; licences: Licences } | { kind: 'failed' };
+
+/**
+ * Help ▸ About Assurance Forge… (#1453, MB7 of docs/roadmap/menu-bar.md):
+ * the version, the build, who made it, its source and its licence, and the
+ * licences of what it is made of, as the build listed them
+ * (`/licences.json`, read as the dialog opens). In the desktop application
+ * also the crates only it and af-mcp are built from.
+ */
+export function AboutDialog({
+  open,
+  t,
+  desktop,
+  build = BUILD,
+  openSource,
+  onClose,
+}: {
+  open: boolean;
+  t: T;
+  /** Whether this is the desktop application, whose own crates are listed too. */
+  desktop: boolean;
+  build?: BuildInfo;
+  /** How the source link opens: the desktop's shell, or a new tab. */
+  openSource: Partial<Parameters<typeof ExternalLink>[0]>;
+  onClose: () => void;
+}) {
+  const [read, setRead] = useState<Read>({ kind: 'reading' });
+  useEffect(() => {
+    if (!open || read.kind === 'read') return;
+    let current = true;
+    setRead({ kind: 'reading' });
+    fetch(new URL('licences.json', document.baseURI))
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(
+        (value: unknown) => {
+          if (current) setRead(isLicences(value) ? { kind: 'read', licences: value } : { kind: 'failed' });
+        },
+        () => {
+          if (current) setRead({ kind: 'failed' });
+        },
+      );
+    return () => {
+      current = false;
+    };
+    // Read once a session: the build's list does not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const list = (components: Component[], licences: Licences) => (
+    <ul className="af-about-components">
+      {components.map((component) => (
+        <li key={`${component.name} ${component.version}`}>
+          <details>
+            <summary>
+              {component.name} {component.version} · {component.licence || t('aboutNoLicence')}
+            </summary>
+            {component.source !== '' && <p className="datum-meta af-about-source">{component.source}</p>}
+            <pre className="af-about-text">{component.text >= 0 ? licences.texts[component.text] : t('aboutNoText')}</pre>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <Dialog
+      title={t('aboutTitle')}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      actions={(close) => (
+        <Button variant="primary" onClick={close} data-testid="about-close">
+          {t('close')}
+        </Button>
+      )}
+    >
+      <div className="af-about" data-testid="about">
+        <PropertyGrid>
+          <PropertyRow label={t('aboutVersion')} value={build.version} mono />
+          <PropertyRow label={t('aboutBuild')} value={buildLine(t, build)} mono />
+          <PropertyRow label={t('aboutMadeBy')} value="Jesper Brännström" />
+          <PropertyRow label={t('aboutSource')}>
+            <ExternalLink href={SOURCE} mono {...openSource} />
+          </PropertyRow>
+          <PropertyRow label={t('aboutLicence')} value="MIT" />
+        </PropertyGrid>
+        {read.kind === 'reading' && <p className="datum-meta">{t('aboutReading')}</p>}
+        {read.kind === 'failed' && <p className="datum-meta">{t('aboutFailed')}</p>}
+        {read.kind === 'read' && (
+          <>
+            <Section title={t('aboutApplicationLicence')} defaultOpen={false}>
+              <pre className="af-about-text">{read.licences.application}</pre>
+            </Section>
+            <Section title={t('aboutNotices')} defaultOpen={false}>
+              <pre className="af-about-text">{read.licences.notices}</pre>
+            </Section>
+            <Section title={t('aboutComponents')} defaultOpen={false}>
+              {list(read.licences.interface, read.licences)}
+            </Section>
+            {desktop && (
+              <Section title={t('aboutDesktopComponents')} defaultOpen={false}>
+                {list(read.licences.desktop, read.licences)}
+              </Section>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

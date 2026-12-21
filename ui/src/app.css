@@ -137,6 +137,35 @@
   /* The bar's end (#1464): the agents button, then the build. They wrap as
      one under the menus, at the end, and the build under the button where
      both do not fit a line (lasrod/datum-ui#337 asks DATUM for the region). */
+  /* Help ▸ About (#1453, MB7): the licences, each text as written. */
+  .af-about {
+    display: grid;
+    gap: var(--datum-space-12);
+    min-inline-size: min(36rem, 80vw);
+  }
+  .af-about-components {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .af-about-components summary {
+    cursor: pointer;
+    padding-block: var(--datum-space-4);
+  }
+  .af-about-source {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .af-about-text {
+    margin: 0 0 var(--datum-space-8);
+    max-block-size: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--datum-font-family-mono);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+  }
   .af-menubar-end {
     display: flex;
     flex-wrap: wrap;
