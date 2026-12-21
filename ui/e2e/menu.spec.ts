@@ -10,10 +10,10 @@ async function viewMenu(page: Page) {
   await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
 }
 
-test('the menu bar is a menu bar: File, Edit, Element, Review and View, moved between by the arrow keys', async ({ page }) => {
+test('the menu bar is a menu bar: File, Edit, Element, Review, View and Help, moved between by the arrow keys', async ({ page }) => {
   await opened(page);
   const bar = page.getByRole('menubar', { name: 'Menu' });
-  await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Edit', 'Element', 'Review', 'View']);
+  await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Edit', 'Element', 'Review', 'View', 'Help']);
   await bar.getByRole('menuitem', { name: 'File' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
@@ -23,6 +23,8 @@ test('the menu bar is a menu bar: File, Edit, Element, Review and View, moved be
   await expect(bar.getByRole('menuitem', { name: 'Review' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('menuitem', { name: 'View', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('menuitem', { name: 'Help' })).toBeFocused();
 });
 
 test('File ▸ Open… opens the file chooser, and the file opens', async ({ page }) => {

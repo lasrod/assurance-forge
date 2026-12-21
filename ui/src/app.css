@@ -134,6 +134,28 @@
     align-items: center;
   }
 
+  /* Help ▸ About (#1453, MB7): the licences, each text as written. */
+  .datum-dialog.af-about-dialog {
+    inline-size: min(48rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-about {
+    display: grid;
+    gap: var(--datum-space-12);
+    min-inline-size: 0;
+  }
+  .af-about-components {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .af-about-component {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+  .af-about-source {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
   /* The bar's end (#1464): the agents button, then the build. They wrap as
      one under the menus, at the end, and the build under the button where
      both do not fit a line (lasrod/datum-ui#337 asks DATUM for the region). */

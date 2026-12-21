@@ -50,14 +50,19 @@ pub fn checked(core: &Core, address: &str) -> Result<String, &'static str> {
     Ok(href)
 }
 
+/// The application's source, which Help ▸ About links to (#1453, MB7).
+pub const SOURCE: &str = "https://github.com/lasrod/assurance-forge";
+
 /// The product's own addresses, which the interface links to apart from a
-/// case (#1081, CS12): the SCCG catalogue's licence, the one there is now.
-/// A fixed list, built into the application with the catalogue: the page
-/// cannot add to it.
+/// case (#1081, CS12): the SCCG catalogue's licence and the application's
+/// source. A fixed list, built into the application: the page cannot add
+/// to it.
 pub fn product() -> Vec<String> {
-    af_sccg::built_in()
+    let mut addresses: Vec<String> = af_sccg::built_in()
         .map(|catalogue| vec![catalogue.document.license.url.clone()])
-        .unwrap_or_default()
+        .unwrap_or_default();
+    addresses.push(SOURCE.to_owned());
+    addresses
 }
 
 /// `address` if the shell may open it as one of the product's own: an

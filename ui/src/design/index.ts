@@ -12,6 +12,7 @@ import './styles.css';
 export {
   Button,
   Checkbox,
+  CodeBlock,
   ChoiceField,
   ContextMenu,
   DatumRoot,
