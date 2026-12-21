@@ -46,7 +46,7 @@ async function opened(page: Page, query: string, server?: AgentServer | null) {
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
 
-async function agentsDialog(page: Page, menu = 'View', item = 'Agents (MCP)…', title = 'Agents (MCP)') {
+async function agentsDialog(page: Page, menu = 'Review', item = 'Agents…', title = 'Agents (MCP)') {
   await page.getByRole('menuitem', { name: menu, exact: true }).click();
   await page.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item }).click();
   return page.getByRole('dialog', { name: title });
@@ -404,7 +404,7 @@ test('a translocated macOS application says to move it, and still offers the bun
 
 test('the setup is in Japanese, the clients by their own names', async ({ page }) => {
   await opened(page, '&lang=ja&agents=fake');
-  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  const dialog = await agentsDialog(page, 'レビュー', 'エージェント…', 'エージェント (MCP)');
   await expect(dialog.getByRole('heading', { name: 'エージェントの設定' })).toBeVisible();
   const clients = dialog.getByRole('radiogroup', { name: 'あなたのエージェント' });
   await expect(clients.getByRole('radio')).toHaveCount(7);
@@ -446,7 +446,7 @@ test('in Japanese, the pairing code’s Copy is named for what it copies (#1121)
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page, '&lang=ja&agents=fake');
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
-  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  const dialog = await agentsDialog(page, 'レビュー', 'エージェント…', 'エージェント (MCP)');
   await expect(dialog.getByRole('button', { name: 'コピー', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'ペアリングコードをコピー' })).toHaveText('コピー');
 });
@@ -511,7 +511,7 @@ test('in Japanese, a Copy’s result is shown beside it (#1133)', async ({ page 
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page, '&lang=ja&agents=fake');
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
-  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  const dialog = await agentsDialog(page, 'レビュー', 'エージェント…', 'エージェント (MCP)');
   const copy = dialog.getByRole('button', { name: 'ペアリングコードをコピー' });
   await copy.click();
   await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('ペアリングコードをコピーしました。');

@@ -2791,7 +2791,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         PairRequest,
         Paired,
-        "Pairs with Assurance Forge open in a web browser on this computer: the code is the one the page shows under View, Agents (MCP). Call it when the user gives you such a code. Afterwards your calls go to that page, which asks its user before you read or file."
+        "Pairs with Assurance Forge open in a web browser on this computer: the code is the one the page shows under Review, Agents…. Call it when the user gives you such a code. Afterwards your calls go to that page, which asks its user before you read or file."
     ),
     tool!(
         "outcome",

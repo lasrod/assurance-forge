@@ -120,7 +120,7 @@ async function opened(page: Page, port: number, settings = '&lang=en&theme=light
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
 
-async function agentsDialog(page: Page, title = 'Agents (MCP)', view = 'View', item = 'Agents (MCP)…') {
+async function agentsDialog(page: Page, title = 'Agents (MCP)', view = 'Review', item = 'Agents…') {
   await page.getByRole('menuitem', { name: view, exact: true }).click();
   await page.getByRole('menu', { name: view }).getByRole('menuitem', { name: item }).click();
   return page.getByRole('dialog', { name: title });
@@ -335,7 +335,7 @@ test('the library choice in Japanese', async ({ page, baseURL }) => {
   test.skip(!shots, 'screenshots only');
   const port = await freePort();
   agent = await Agent.start(port, [new URL(baseURL!).origin]);
-  await paired(page, port, '&lang=ja&theme=light', ['エージェント (MCP)', '表示', 'エージェント (MCP)…']);
+  await paired(page, port, '&lang=ja&theme=light', ['エージェント (MCP)', 'レビュー', 'エージェント…']);
   await agent.refused('patterns');
   const question = page.getByRole('alertdialog');
   await expect(question.getByRole('checkbox', { name: 'パターンライブラリも含める' })).not.toBeChecked();
@@ -348,7 +348,7 @@ test('the library choice in Japanese', async ({ page, baseURL }) => {
   await shot(page, 'consent-ticked-ja');
   await question.getByTestId('agent-ask-once').click();
   await agent.answered('case_overview');
-  const dialog = await agentsDialog(page, 'エージェント (MCP)', '表示', 'エージェント (MCP)…');
+  const dialog = await agentsDialog(page, 'エージェント (MCP)', 'レビュー', 'エージェント…');
   await expect(dialog.getByTestId('agents-client-library')).toBeVisible();
   await shot(page, 'agents-library-ja');
 });
@@ -470,7 +470,7 @@ test('the dialog in Japanese and in the dark theme', async ({ page, baseURL }) =
     agent = await Agent.start(port, [new URL(baseURL!).origin]);
     await opened(page, port, `&lang=${language}&theme=${theme}`);
     const japanese = language === 'ja';
-    const dialog = await agentsDialog(page, japanese ? 'エージェント (MCP)' : 'Agents (MCP)', japanese ? '表示' : 'View', japanese ? 'エージェント (MCP)…' : 'Agents (MCP)…');
+    const dialog = await agentsDialog(page, japanese ? 'エージェント (MCP)' : 'Agents (MCP)', japanese ? 'レビュー' : 'Review', japanese ? 'エージェント…' : 'Agents…');
     await shot(page, `off-${theme}-${language}`);
     await turn(dialog, true);
     await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();

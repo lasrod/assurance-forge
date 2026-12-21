@@ -86,8 +86,8 @@ test('opening a case, exporting and dialling the web link break no rule of the C
   expect((await download).suggestedFilename()).toMatch(/\.svg$/);
 
   // View ▸ Agents (MCP)…, turned on: the page dials af-mcp's port on the loopback address (WL4).
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
   await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();

@@ -38,8 +38,10 @@ async function file(page: Page, guideline: string, problem: string) {
 }
 
 async function fileMenu(page: Page, item: string) {
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item, exact: true }).click();
+  // The review's own files are in Review (#1453, MB3).
+  const menu = ['Open Review…', 'Save Review', 'Save Review As…', 'Export Review as Markdown…', 'レビューを開く…', 'レビューを保存', 'レビューを Markdown で書き出す…'].includes(item) ? 'Review' : 'File';
+  await page.getByRole('menuitem', { name: menu, exact: true }).click();
+  await page.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /** Chooses `item` in the File menu and gives what the browser downloaded. */
@@ -393,7 +395,7 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
   await select(page, /\bG1( ?[,、]|$)/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
-  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'Review ▸ Save Review keeps it.');
 });
 
 test('a new case’s File ▸ Save downloads its report and says the review is still not saved, which closing asks about', async ({ page }) => {
@@ -405,7 +407,7 @@ test('a new case’s File ▸ Save downloads its report and says the review is s
   await file(page, 'CL.1', 'Vague.');
   const said = () =>
     expect(status(page)).toHaveText(
-      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. File ▸ Save Review keeps it\.$/,
+      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. Review ▸ Save Review keeps it\.$/,
     );
   const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
   expect(got.map((each) => each.name).filter((name) => name.endsWith('.review.json'))).toHaveLength(1);
@@ -610,7 +612,7 @@ test('the review report is worded in Japanese', async ({ page }) => {
   await file(page, 'CL.1', '曖昧。');
   await expect(unsavedReview(page)).toHaveText('レビュー未保存');
   const download = page.waitForEvent('download');
-  await page.getByRole('menuitem', { name: 'ファイル', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'レビュー', exact: true }).click();
   await page.getByRole('menuitem', { name: 'レビューを保存' }).click();
   expect((await download).suggestedFilename()).toBe('prechecks.review.json');
   await expect(unsavedReview(page)).toHaveCount(0);

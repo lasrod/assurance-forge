@@ -124,8 +124,8 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null } }));
   await expect(reviewStatus(page)).toHaveText('Review R1: pairing lost');
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ pairing: null }));
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
   const reach = agents.getByRole('checkbox', { name: 'Let my agents reach this case' });
   await reach.click();
@@ -248,8 +248,8 @@ test('once picked up, Cancel review asks first with focus on Keep reviewing; the
   expect((await call(page, 'review_request')).code).toBeNull();
   expect((await call(page, 'review_packet', { node: 'G3' })).code).toBe('AF-MCP-024');
   // The user sees the refusal with its code among the agent's requests.
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
   await expect(listed.locator('li').first()).toContainText('review_packet');
   await expect(listed.locator('li').first()).toContainText('refused (AF-MCP-024)');

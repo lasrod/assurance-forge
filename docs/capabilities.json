@@ -864,7 +864,7 @@
     {
       "id": "AF-ENG-012",
       "title": "Content in several languages",
-      "description": "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, marked English wherever it is shown, and tagged only when it is edited; Problems offers to give every such text the language the person chooses, and an agent can propose giving them the language the person names. A statement's text held under the wrong language is moved to the other, swapped with it or made to replace it, and a text in any language removed, from its menu in Element Properties, one undo step each, and an agent can propose the same; clearing a field removes its value.",
+      "description": "A case's texts are held in English and one second language, read from the file or chosen with File ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, marked English wherever it is shown, and tagged only when it is edited; Problems offers to give every such text the language the person chooses, and an agent can propose giving them the language the person names. A statement's text held under the wrong language is moved to the other, swapped with it or made to replace it, and a text in any language removed, from its menu in Element Properties, one undo step each, and an agent can propose the same; clearing a field removes its value.",
       "status": "available",
       "milestone": 2,
       "tests": [
@@ -1824,7 +1824,7 @@
         "ui/e2e/use-pattern.spec.ts::Use pattern… on a Goal asks every answer, previews the branch, and applies as one undo step",
         "ui/e2e/use-pattern.spec.ts::A file that is not a pattern is refused with why, and another can be chosen",
         "ui/e2e/use-pattern.spec.ts::A file that cannot be read is refused, and another can be chosen for the same Goal",
-        "ui/e2e/use-pattern.spec.ts::Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node",
+        "ui/e2e/use-pattern.spec.ts::Element ▸ Use pattern… is offered on a Goal or the canvas, and not on another node (#1453)",
         "ui/e2e/use-pattern.spec.ts::The copy is listed under Patterns and opens as the pattern’s diagram, read only",
         "ui/e2e/use-pattern.spec.ts::A node of the copy reads in Element Properties as values, nothing editable and no review",
         "ui/e2e/use-pattern.spec.ts::Use pattern… on the empty canvas makes a new top-level Goal",

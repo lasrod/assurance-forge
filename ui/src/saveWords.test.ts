@@ -58,8 +58,8 @@ describe('the "Review not saved" item’s tip', () => {
   it('names File ▸ Save where it keeps the review, and Save Review where it cannot', () => {
     expect(translate('en', reviewModifiedTip(false, true))).toBe('File ▸ Save keeps it.');
     // Read-only (#1027); a new case or a browser that keeps nothing: Save only downloads its report.
-    expect(translate('en', reviewModifiedTip(true, true))).toBe('File ▸ Save Review keeps it.');
-    expect(translate('en', reviewModifiedTip(false, false))).toBe('File ▸ Save Review keeps it.');
+    expect(translate('en', reviewModifiedTip(true, true))).toBe('Review ▸ Save Review keeps it.');
+    expect(translate('en', reviewModifiedTip(false, false))).toBe('Review ▸ Save Review keeps it.');
   });
 });
 

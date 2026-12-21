@@ -43,7 +43,7 @@ async function headingOrder(dialog: Locator) {
 test('a dialog’s sections are headings one level under its title (#1146)', async ({ page }) => {
   await opened(page, 'review-packets.sacm.xmi', true);
   // Agents (MCP): its setup and the agents that have called.
-  await menu(page, ['View', 'Agents (MCP)…']);
+  await menu(page, ['Review', 'Agents…']);
   let dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await expect(dialog.getByRole('heading', { level: 2, name: 'Agents (MCP)' })).toBeVisible();
   await expect(dialog.getByRole('heading', { level: 3, name: 'Set up your agent' })).toBeVisible();

@@ -5574,20 +5574,6 @@ export function App({
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
         secondLanguage={hasFile && editLanguages ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
-        usePattern={
-          hasFile && !isPattern && proposalOpen === null
-            ? {
-                // The pattern's copy shown is read only (TP14): nothing is built on it.
-                // Asked of the core while the menu is shown: available only once it answers.
-                reason: readOnlyView ? (editReadOnly ?? t('patternReadOnly')) : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
-                onAction: () => {
-                  if (!readOnlyView && editPatternReason() === null) {
-                    startUsePattern(editPatternGoal);
-                  }
-                },
-              }
-            : null
-        }
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
         theme={theme}
         onThemeChange={setTheme}
@@ -5608,6 +5594,26 @@ export function App({
                 onOpenChange: elementMenu,
                 onAction: chooseElement,
               }
+            : null
+        }
+        review={
+          hasFile
+            ? (() => {
+                // The element selected, as Element's menu has it (#1453, MB3).
+                const node = selected ? diagram?.diagram.nodes.find((item) => item.id === selected) : undefined;
+                // A read-only file asks an agent too, but not a pattern's copy (as its context menu).
+                const askableHere = !readOnlyView || (fileReadOnly !== null && shownCopy === null);
+                const askReason =
+                  !node || node.kind === 'neutral' || node.kind === 'choice' ? t('reviewSelectElement') : proposalOpen ? t('previewingReason') : !askableHere ? (editReadOnly ?? t('patternReadOnly')) : null;
+                const challengeReason =
+                  askReason ?? (challengeable(node!, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) ? null : t('reviewNotChallengeable'));
+                const fileReason = !selectedElement || !node ? t('reviewSelectElement') : proposalOpen ? t('previewingReason') : !selectedElement.sccg?.profile ? t('reviewNoProfile') : null;
+                return {
+                  askReview: agentsReach ? { reason: askReason, onAction: () => node && startAskReview(node.id) } : null,
+                  askChallenge: agentsReach ? { reason: challengeReason, onAction: () => node && startAskReview(node.id, 'challenge') } : null,
+                  newFinding: { reason: fileReason, onAction: () => startFiling([], '') },
+                };
+              })()
             : null
         }
       />

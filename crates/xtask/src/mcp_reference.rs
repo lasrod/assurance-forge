@@ -93,7 +93,7 @@ modes:
   saved, af-mcp stays on the file even when an application is found, its
   answers saying one waits, until `save_review` (DL3, WL7).
 - **Over the desktop link.** While the desktop application runs with
-  **View ▸ Agents (MCP)** on (off until the user turns it on, DL5), it
+  **Review ▸ Agents…** on (off until the user turns it on, DL5), it
   writes an instance record readable by the user alone, and af-mcp
   connects to it over a named pipe or Unix socket for the current user
   only, with a 256-bit token (DL1, DL2, DL13). The application answers on
@@ -104,7 +104,7 @@ modes:
   review alone (SG6 to SG8). With several applications running with the
   setting on, af-mcp chooses none (AF-MCP-007, DL4).
 - **Over the web link.** Assurance Forge in a browser shows a pairing code
-  under **View ▸ Agents (MCP)**; the user gives it to the agent, which
+  under **Review ▸ Agents…**; the user gives it to the agent, which
   calls `pair` (WL5). Only then does af-mcp listen, on 127.0.0.1 alone,
   port 47613 unless `--web-port` names another (WL4); the page dials it
   over a WebSocket, only while Agents (MCP) is on there (WL2). af-mcp

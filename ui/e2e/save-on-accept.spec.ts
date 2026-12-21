@@ -28,8 +28,8 @@ async function reviewTab(page: Page) {
 
 test('the browser offers no Save when I accept a proposal in the Agents dialog', async ({ page }) => {
   await opened(page, 'on');
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   // The challenge setting is there; the save setting beside it is not.
   await expect(dialog.getByTestId('agents-challenges')).toBeVisible();

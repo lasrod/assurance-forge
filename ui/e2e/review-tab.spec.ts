@@ -228,8 +228,8 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('review-view').click();
   await expect(page.getByRole('menuitemcheckbox', { name: '完了も表示 (0)' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('menuitem', { name: '編集', exact: true }).click();
-  await expect(page.getByRole('menu', { name: '編集' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'レビュー', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'レビュー' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
   await page.keyboard.press('Escape');
   await rows(page).first().click();
   await expect(page.getByTestId('review-resolve-start')).toHaveText('解決…');

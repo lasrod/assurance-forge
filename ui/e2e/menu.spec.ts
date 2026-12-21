@@ -10,17 +10,19 @@ async function viewMenu(page: Page) {
   await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
 }
 
-test('the menu bar is a menu bar: File, Edit, Element and View, moved between by the arrow keys', async ({ page }) => {
+test('the menu bar is a menu bar: File, Edit, Element, Review and View, moved between by the arrow keys', async ({ page }) => {
   await opened(page);
   const bar = page.getByRole('menubar', { name: 'Menu' });
-  await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Edit', 'Element', 'View']);
+  await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Edit', 'Element', 'Review', 'View']);
   await bar.getByRole('menuitem', { name: 'File' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('menuitem', { name: 'Element' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(bar.getByRole('menuitem', { name: 'View' })).toBeFocused();
+  await expect(bar.getByRole('menuitem', { name: 'Review' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('menuitem', { name: 'View', exact: true })).toBeFocused();
 });
 
 test('File ▸ Open… opens the file chooser, and the file opens', async ({ page }) => {
@@ -40,13 +42,12 @@ test('Ctrl+O opens the file chooser', async ({ page }) => {
   expect(await chooser).toBeTruthy();
 });
 
-test('View holds the panels, the Legend among them, Draw shared elements once, Agents (MCP)… and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Import GSN Metamodel File…, Save, Linked Files…, the review items, Export and Close', async ({ page }) => {
+test('View holds the panels, the Legend among them, Draw shared elements once and Appearance; File holds the case’s files; Review the review’s (#1453)', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
   await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode']);
-  // Agents (MCP)… in the browser too, since milestone 5, step 3.
-  await expect(view.getByRole('menuitem')).toHaveText(['Agents (MCP)…', 'Appearance']);
+  await expect(view.getByRole('menuitem')).toHaveText(['Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   // From the start of each: an unavailable item's reason is its description, inside it.
@@ -58,12 +59,26 @@ test('View holds the panels, the Legend among them, Draw shared elements once, A
     /^Import GSN Metamodel File…/,
     /^Save/,
     /^Linked Files…/,
-    /^Open Review…/,
-    /^Save Review/,
-    /^Export Review as Markdown…/,
+    /^Second language…/,
     /^Export/,
     /^Close/,
   ]);
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem')).toHaveText([/^Undo/, /^Redo/]);
+  await page.keyboard.press('Escape');
+  // Asking an agent waits for one to be reached (DL16): in the browser, none is.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Review' }).getByRole('menuitem')).toHaveText([
+    /^New finding…/,
+    /^Open Review…/,
+    /^Save Review/,
+    /^Export Review as Markdown…/,
+    /^Your name for reviews…/,
+    /^Agents…/,
+  ]);
+  // Nothing selected: no finding is filed, and it says why.
+  await expect(page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: /^New finding…/ })).toHaveAccessibleDescription('Select an element of the argument first.');
 });
 
 test('View ▸ Appearance ▸ Theme and Language switch them', async ({ page }) => {
