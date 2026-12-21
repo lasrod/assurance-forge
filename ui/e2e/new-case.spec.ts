@@ -70,6 +70,10 @@ test('New case on the welcome page opens a case of one goal, G1, which the user 
   await welcome(page).getByRole('button', { name: 'New case' }).click();
   const goal = await oneGoal(page);
   await expect(welcome(page)).toBeHidden();
+  // Its problems are information only, so the Problems tab shows no count.
+  await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 0 warnings');
+  // Its dock is closed: its rail's button carries the tab's name.
+  await expect(page.getByRole('button', { name: 'Problems', exact: true })).toBeVisible();
   // Named until it is saved; nothing to lose yet.
   await expect(page).toHaveTitle(`${NAME} – Assurance Forge`);
   await expect(page.getByTestId('modified')).toHaveCount(0);
