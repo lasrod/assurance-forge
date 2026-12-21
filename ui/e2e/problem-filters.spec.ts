@@ -44,7 +44,8 @@ test('turning a severity off hides its problems; the tab and the status bar stil
   await expect(line(page)).toContainText('Showing 2 of 20.');
   // A severity alone names no kind.
   await expect(hiddenKinds(page)).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Problems (20)' })).toBeVisible();
+  // The tab counts errors and warnings alone, whatever the filters show.
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toBeVisible();
   await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 2 warnings');
   // Everything off: the panel says so.
   await toggle(page, 'Warnings').click();

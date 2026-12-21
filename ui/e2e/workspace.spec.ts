@@ -137,10 +137,8 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   for (const title of ['ケースエクスプローラー', '論証ナビゲーター', '要素プロパティ']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
-  // Problems carries its count: the sample breaks two GSN rules, its two
-  // pieces of evidence have no location, and each cites nothing, a candidate
-  // for EV.4 and EV.7 under SCCG 0.12.0.
-  await expect(page.getByRole('tab', { name: '問題 (9)', exact: true })).toBeVisible();
+  // Problems carries its count of errors and warnings: the sample breaks two GSN rules.
+  await expect(page.getByRole('tab', { name: '問題 (2)', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: '用語集', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'ファイル', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('ノード 8 個、エッジ 7 本');
@@ -152,7 +150,7 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   for (const title of ['Case Explorer', 'Argument Navigator', 'Element Properties']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('tab', { name: 'Problems (9)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('8 nodes, 7 edges');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
 });

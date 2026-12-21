@@ -116,7 +116,7 @@ function undersized(page: Page) {
 test('menu items, tree rows, list options and table rows are at least 24px high (WCAG 2.5.8, #1292)', async ({ page }) => {
   await opened(page);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /cl_sub_2/ }).click();
-  await page.getByRole('button', { name: 'Problems (9)', exact: true }).click();
+  await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(9);
   let heights = await rowHeights(page);
   // The Case Explorer's and the Navigator's rows, the Problems list's options.
@@ -153,7 +153,7 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   // A node whose Support has its (?) over the choice, and the Problems list.
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /cl_sub_2/ }).click();
   await expect(page.getByTestId('element-support-tip')).toBeVisible();
-  await page.getByRole('button', { name: 'Problems (9)', exact: true }).click();
+  await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(9);
   expect(await undersized(page), 'case open, Problems').toEqual([]);
 

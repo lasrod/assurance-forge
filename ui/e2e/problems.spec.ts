@@ -26,7 +26,8 @@ test('the status bar counts the problems and opens the panel, which lists them e
   await expect(list(page)).toBeHidden();
   await counts(page).click();
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Problems (9)', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // The tab counts the error and the warning, as the status bar does; the list holds all nine.
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
   await expect(rows).toHaveCount(9);
   await expect(rows.nth(0)).toContainText('is supported by Assumption cl_assumption_1');

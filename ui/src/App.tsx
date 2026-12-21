@@ -4304,7 +4304,9 @@ export function App({
     return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
   // The dock's tab and rail carry the count (P7).
-  const problemCount = doc.problems?.problems.length ?? 0;
+  // The tab counts what needs fixing, as the status bar does: errors and
+  // warnings. Information, guideline candidates among it, is counted in the panel.
+  const problemCount = doc.problems ? doc.problems.counts.errors + doc.problems.counts.warnings : 0;
   const problemsTitle = problemCount > 0 ? t('problemsCount', { count: problemCount }) : t('problems');
   // A term opened (L5, L6): shown in the Glossary tab, which opens if it is
   // hidden. From the canvas its node is selected too and the focus stays
