@@ -134,7 +134,7 @@ test('menu items, tree rows, list options and table rows are at least 24px high 
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
   heights = await rowHeights(page);
-  expect(heights.menuitem.count).toBeGreaterThan(10);
+  expect(heights.menuitem.count).toBeGreaterThan(8);
   expect(heights.menuitem.lowest).toBeGreaterThanOrEqual(24);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
@@ -193,8 +193,8 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   await expect(page.getByRole('dialog')).toBeHidden();
 
   // Agents (MCP)…: radios each with a (?).
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeVisible();
-  expect(await undersized(page), 'Agents (MCP)…').toEqual([]);
+  expect(await undersized(page), 'Agents…').toEqual([]);
 });

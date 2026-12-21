@@ -44,8 +44,8 @@ async function reviewTab(page: Page) {
 
 /** Sets the user's name for reviews in Edit ▸ Your name for reviews… (RT10). */
 async function setName(page: Page, name: string) {
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
   await dialog.getByTestId('reviewer-name').fill(name);
   await dialog.getByTestId('reviewer-name-save').click();
@@ -138,8 +138,8 @@ test('your name for reviews says where it is used, and each place it is recorded
   await reviewTab(page);
   // No longer in the tab's bar.
   await expect(panel(page)).not.toContainText('Reviewing as');
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
   // Where it is used: behind a (?) by the field, not under it (DRv1, DRv2).
   const where = dialog.getByTestId('reviewer-name-where');

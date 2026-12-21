@@ -10,7 +10,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
-import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
+import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
@@ -45,7 +45,7 @@ interface MenuBarProps {
   saveReason?: string | null;
   /** File ▸ Save As…, or null where the shell has no save dialog (the browser). */
   onSaveAs: (() => void) | null;
-  /** File ▸ Save Review, Save Review As… (null in the browser), Open Review… and Export Review as Markdown… (RR6, RR7, RR10). */
+  /** Review ▸ Save Review, Save Review As… (null in the browser), Open Review… and Export Review as Markdown… (RR6, RR7, RR10; MB3). */
   onSaveReview: () => void;
   onSaveReviewAs: (() => void) | null;
   onOpenReview: () => void;
@@ -64,16 +64,10 @@ interface MenuBarProps {
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
   onRedo: () => void;
-  /** Edit ▸ Your name for reviews… (RT10): the name what the user files and decides is recorded under. */
+  /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
   /**
-   * Edit ▸ Use pattern… (W80): on the Goal selected, or on a new top-level
-   * Goal when nothing is; with why not, when it cannot be. Null where it is
-   * not offered: nothing open, or a pattern file.
-   */
-  usePattern?: { reason: string | null; onAction: () => void } | null;
-  /**
-   * Edit ▸ Second language… (#1322): the language the case is written in
+   * File ▸ Second language… (#1322, MB4): the language the case is written in
    * besides English, for the session; with why not, when it cannot be
    * chosen. Null while nothing is open.
    */
@@ -88,7 +82,7 @@ interface MenuBarProps {
   onThemeChange: (theme: ThemeChoice) => void;
   language: Language;
   onLanguageChange: (language: Language) => void;
-  /** View ▸ Agents (MCP)… (milestone 5, step 2, DL5); null where the shell has no link to agents. */
+  /** Review ▸ Agents… (milestone 5, step 2, DL5; MB3); null where the shell has no link to agents. */
   onAgents: (() => void) | null;
   /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
   development: boolean;
@@ -108,6 +102,16 @@ interface MenuBarProps {
     unavailable: string | null;
     onOpenChange: (open: boolean) => void;
     onAction: (id: string) => void;
+  } | null;
+  /**
+   * Review (#1453, MB3): asking an agent about the element selected, each
+   * null while no agent can be reached, and filing a finding on it; with why
+   * not, when one cannot be. Null while nothing is open.
+   */
+  review?: {
+    askReview: { reason: string | null; onAction: () => void } | null;
+    askChallenge: { reason: string | null; onAction: () => void } | null;
+    newFinding: { reason: string | null; onAction: () => void };
   } | null;
 }
 
@@ -169,7 +173,6 @@ function Menus({
   onUndo,
   onRedo,
   onReviewerName,
-  usePattern = null,
   secondLanguage = null,
   panels,
   theme,
@@ -182,6 +185,7 @@ function Menus({
   sharedOnce,
   onSharedOnceChange,
   element = null,
+  review = null,
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
@@ -256,21 +260,12 @@ function Menus({
         >
           {t('linkedMenu')}
         </MenuItem>
-        <MenuSeparator />
-        <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
-          {t('openReview')}
-        </MenuItem>
-        <MenuItem id="saveReview" unavailable={!canClose} onAction={onSaveReview}>
-          {t('saveReview')}
-        </MenuItem>
-        {onSaveReviewAs && (
-          <MenuItem id="saveReviewAs" unavailable={!canClose} onAction={onSaveReviewAs}>
-            {t('saveReviewAs')}
+        {/* The languages the case is written in change its file, as its links do (MB4). */}
+        {secondLanguage && (
+          <MenuItem id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
+            {t('secondLanguageMenu')}
           </MenuItem>
         )}
-        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
-          {t('exportReview')}
-        </MenuItem>
         <Submenu id="export" label={t('exportMenu')}>
           <MenuItem
             id="exportSvg"
@@ -324,21 +319,6 @@ function Menus({
         >
           {t('redo')}
         </MenuItem>
-        <MenuSeparator />
-        {usePattern && (
-          <MenuItem id="usePattern" unavailable={usePattern.reason !== null} reason={usePattern.reason ?? undefined} onAction={usePattern.onAction}>
-            {t('usePattern')}
-          </MenuItem>
-        )}
-        {usePattern && <MenuSeparator />}
-        {secondLanguage && (
-          <MenuItem id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
-            {t('secondLanguageMenu')}
-          </MenuItem>
-        )}
-        <MenuItem id="reviewerName" onAction={onReviewerName}>
-          {t('reviewerNameMenu')}
-        </MenuItem>
       </MenuBarMenu>
       <MenuBarMenu id="element" label={t('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>
         {!element && (
@@ -357,6 +337,65 @@ function Menus({
           </MenuItem>
         )}
         {element && !element.unavailable && !element.checking && element.items}
+      </MenuBarMenu>
+      <MenuBarMenu id="review" label={t('menuReview')}>
+        {/* Asking an agent, on the element selected, while one can be reached (DL16). */}
+        {review?.askReview && (
+          <MenuItem
+            id="askReview"
+            icon={<AgentIcon aria-hidden="true" />}
+            textValue={t('askReview')}
+            unavailable={review.askReview.reason !== null}
+            reason={review.askReview.reason ?? undefined}
+            onAction={review.askReview.onAction}
+          >
+            {t('askReview')}
+          </MenuItem>
+        )}
+        {review?.askChallenge && (
+          <MenuItem
+            id="askChallenge"
+            icon={<AgentIcon aria-hidden="true" />}
+            textValue={t('askChallenge')}
+            unavailable={review.askChallenge.reason !== null}
+            reason={review.askChallenge.reason ?? undefined}
+            onAction={review.askChallenge.onAction}
+          >
+            {t('askChallenge')}
+          </MenuItem>
+        )}
+        <MenuItem
+          id="newFinding"
+          unavailable={!review || review.newFinding.reason !== null}
+          reason={review ? (review.newFinding.reason ?? undefined) : t('reviewNoFile')}
+          onAction={() => review?.newFinding.onAction()}
+        >
+          {t('reviewNewFinding')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="openReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onOpenReview}>
+          {t('openReview')}
+        </MenuItem>
+        <MenuItem id="saveReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReview}>
+          {t('saveReview')}
+        </MenuItem>
+        {onSaveReviewAs && (
+          <MenuItem id="saveReviewAs" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReviewAs}>
+            {t('saveReviewAs')}
+          </MenuItem>
+        )}
+        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
+          {t('exportReview')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="reviewerName" onAction={onReviewerName}>
+          {t('reviewerNameMenu')}
+        </MenuItem>
+        {onAgents && (
+          <MenuItem id="agents" onAction={onAgents}>
+            {t('agentsMenu')}
+          </MenuItem>
+        )}
       </MenuBarMenu>
       <MenuBarMenu id="view" label={t('view')}>
         {panels && (
@@ -382,12 +421,6 @@ function Menus({
         >
           <MenuItem id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
         </MenuSection>
-        <MenuSeparator />
-        {onAgents && (
-          <MenuItem id="agents" onAction={onAgents}>
-            {t('agentsMenu')}
-          </MenuItem>
-        )}
         <MenuSection
           label={t('developmentMode')}
           selection="multiple"

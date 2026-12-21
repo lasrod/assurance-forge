@@ -1107,8 +1107,8 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PairRequest {
-    /// The code Assurance Forge shows in the browser, under View, Agents
-    /// (MCP): 26 letters and digits, in groups of four and a last of two.
+    /// The code Assurance Forge shows in the browser, under Review,
+    /// Agents…: 26 letters and digits, in groups of four and a last of two.
     /// A code of 16 is from an earlier version and is refused: ask the user
     /// for the code the page shows now.
     pub code: String,
@@ -2791,7 +2791,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         PairRequest,
         Paired,
-        "Pairs with Assurance Forge open in a web browser on this computer: the code is the one the page shows under View, Agents (MCP). Call it when the user gives you such a code. Afterwards your calls go to that page, which asks its user before you read or file."
+        "Pairs with Assurance Forge open in a web browser on this computer: the code is the one the page shows under Review, Agents…. Call it when the user gives you such a code. Afterwards your calls go to that page, which asks its user before you read or file."
     ),
     tool!(
         "outcome",

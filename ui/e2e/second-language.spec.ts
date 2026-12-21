@@ -58,7 +58,7 @@ async function choose(page: Page, name: RegExp | string) {
   await expect(listbox(page)).toBeHidden();
 }
 
-async function editMenu(page: Page, edit = 'Edit', item = 'Second language…') {
+async function editMenu(page: Page, edit = 'File', item = 'Second language…') {
   await page.getByRole('menuitem', { name: edit, exact: true }).click();
   await page.getByRole('menu', { name: edit }).getByRole('menuitem', { name: item }).click();
 }
@@ -155,7 +155,7 @@ test('in the Japanese interface German chosen wins over Japanese, and stays when
   // Japanese is the interface's: a field for it, and no Add a language….
   await expect(second(page)).toHaveAttribute('lang', 'ja');
   await expect(addLanguage(page)).toHaveCount(0);
-  await editMenu(page, '編集', '第 2 言語…');
+  await editMenu(page, 'ファイル', '第 2 言語…');
   await expect(dialog(page)).toHaveAccessibleName('第 2 言語');
   await expect(languageField(page)).toContainText('日本語');
   await choose(page, /^ドイツ語/);

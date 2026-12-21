@@ -323,8 +323,8 @@ test('a challenge ended, or its ending cancelled, by keyboard leaves focus on wh
 
 test('when an agent may challenge is set in Agents (MCP), kept, and taken by the core', async ({ page }) => {
   await opened(page);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const setting = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-challenges');
   await expect(setting.getByRole('radio', { name: 'When I ask' })).toBeChecked();
   // Without a request, an agent's challenge is refused.
@@ -393,8 +393,8 @@ for (const language of ['en', 'ja'] as const) {
       await expect(panel(page).getByTestId('review-challenge-group')).toHaveCount(4);
       await panel(page).screenshot({ path: shot('groups') });
 
-      await page.getByRole('menuitem', { name: language === 'en' ? 'View' : '表示', exact: true }).click();
-      await page.getByRole('menu').getByRole('menuitem', { name: /Agents \(MCP\)|エージェント/ }).click();
+      await page.getByRole('menuitem', { name: language === 'en' ? 'Review' : 'レビュー', exact: true }).click();
+      await page.getByRole('menu').getByRole('menuitem', { name: /^(Agents…|エージェント…)$/ }).click();
       await expect(page.getByTestId('agents-challenges')).toBeVisible();
       await page.getByRole('dialog').screenshot({ path: shot('setting') });
     });
