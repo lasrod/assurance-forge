@@ -150,9 +150,9 @@ await question.getByRole('button', { name: 'Always for this client' }).click();
 note('file_finding, allowed', await tool('file_finding', finding));
 await page.getByTestId('status').filter({ hasText: 'filed' }).waitFor({ timeout: 10000 });
 note('status bar', await page.getByTestId('status').textContent());
-note('agent named', await page.getByTestId('agent-connected').textContent());
+note('agent named', await page.getByTestId('agents-button').textContent());
 await shot('4-filed-live');
-await page.getByTestId('agent-connected').getByRole('button').click();
+await page.getByTestId('agents-button').click();
 await dialog.waitFor();
 await shot('5-agents-listed');
 

@@ -23,18 +23,22 @@ export interface AgentsButtonState {
  * start, the browser's pairing refused or blocked or waiting, an agent at
  * work lately (named), the browser paired, on.
  *
+ * A link not listening, with no reason given, is starting, never "on".
  * The desktop sees no af-mcp until it calls: "Agent: {client}" means it
  * called within the last two minutes, and the words never say "connected"
  * there. Only the browser's pairing is a link it can see.
  */
-export function agentsButtonState(agents: Agents | null, now: number): AgentsButtonState {
-  if (agents === null) return { key: 'agentsButtonStarting', tone: 'neutral', starting: true };
+export function agentsButtonState(agents: Agents | null, now: number, handOverFailed = false): AgentsButtonState {
+  // The shell never answered: its link could not be handed the setting.
+  if (agents === null) return handOverFailed ? { key: 'agentsButtonFailed', tone: 'error', starting: false } : { key: 'agentsButtonStarting', tone: 'neutral', starting: true };
   if (!agents.on) return { key: 'agentsButtonOff', tone: 'neutral', starting: false };
   if (agents.failed !== null) return { key: 'agentsButtonFailed', tone: 'error', starting: false };
   const pairing = agents.pairing ?? null;
   if (pairing?.state === 'blocked') return { key: 'agentsButtonBlocked', tone: 'error', starting: false };
   if (pairing?.state === 'refused') return { key: 'agentsButtonRefused', tone: 'warning', starting: false };
   if (pairing?.state === 'dialing') return { key: 'agentsButtonDialing', tone: 'neutral', starting: false };
+  // On, but the link does not listen yet, and has not said why not.
+  if (pairing === null && !agents.listening) return { key: 'agentsButtonStarting', tone: 'neutral', starting: false };
   const client = connectedAgent(agents, now);
   if (client !== null) return { key: 'agentsStatus', values: { client }, tone: 'success', starting: false };
   if (pairing?.state === 'connected') return { key: 'agentsButtonPaired', tone: 'success', starting: false };

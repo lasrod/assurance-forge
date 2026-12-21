@@ -25,8 +25,10 @@ describe('the agents button (#1464)', () => {
     expect(state({ ...base, on: false, clients: [called(NOW - 1000)] }).key).toBe('agentsButtonOff');
   });
 
-  it('says a link that did not start, as an error', () => {
+  it('says a link that did not start, as an error, and one not listening yet as starting', () => {
     expect(state({ ...base, listening: false, failed: 'AF-MCP-001' })).toMatchObject({ key: 'agentsButtonFailed', tone: 'error' });
+    expect(agentsButtonState(null, NOW, true)).toMatchObject({ key: 'agentsButtonFailed', tone: 'error', starting: false });
+    expect(state({ ...base, listening: false })).toMatchObject({ key: 'agentsButtonStarting', starting: false });
   });
 
   it('names the agent at work lately, and only lately', () => {
