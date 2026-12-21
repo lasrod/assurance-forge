@@ -84,7 +84,7 @@ test('with nothing selected, Element and the canvas lead to a module or a patter
 
 test('F10 takes the keyboard to the menu bar, and the arrows reach Element', async ({ page }) => {
   await opened(page);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('F10');
   await expect(bar(page).getByRole('menuitem', { name: 'File' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -98,4 +98,30 @@ test('Element is 要素 in Japanese, and says why while nothing is open', async 
   await expect(title).toBeVisible();
   await title.click();
   await expect(page.getByRole('menu').getByRole('menuitem', { name: 'ここで行える操作はありません' })).toBeVisible();
+});
+
+test('by keyboard, Element’s first item takes focus once the core answers, and a move from it keeps the canvas’s keys', async ({ page }) => {
+  await opened(page);
+  const at = await nodeCentre(page, 'cl_sub_1');
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
+  await page.keyboard.press('F10');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Add Goal' })).toBeFocused();
+  await menu.getByRole('menuitem', { name: 'Move…' }).click();
+  // The canvas has the keys again: Escape there cancels the move.
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
+});
+
+test('Escape on a menu title gives focus back to where F10 took it from', async ({ page }) => {
+  await opened(page);
+  const host = page.locator('.af-canvas-host');
+  await host.focus();
+  await page.keyboard.press('F10');
+  await expect(bar(page).getByRole('menuitem', { name: 'File' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(host).toBeFocused();
 });

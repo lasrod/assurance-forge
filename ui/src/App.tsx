@@ -2886,7 +2886,8 @@ export function App({
   const hasTopGoal = useMemo(() => {
     if (!diagram) return false;
     const supported = new Set(diagram.diagram.edges.filter((edge) => edge.kind === 'supportedBy').map((edge) => edge.to));
-    return diagram.diagram.nodes.some((node) => node.kind === 'goal' && !supported.has(node.id));
+    const challengers = new Set(diagram.diagram.edges.filter((edge) => edge.kind === 'challenge').map((edge) => edge.from));
+    return diagram.diagram.nodes.some((node) => node.kind === 'goal' && node.away === null && !supported.has(node.id) && !challengers.has(node.id));
   }, [diagram]);
   // The empty canvas offers New Module… (#1453, MB2), as the Case Explorer's rows do.
   // Not on a contract module's canvas, which holds its away goal, nor where
@@ -2896,6 +2897,18 @@ export function App({
   // selection's context menu would, asked of the core as that is.
   const [elementOpen, setElementOpen] = useState(false);
   const elementOpenRef = useRef(false);
+  // The request the Element menu made: closing it drops only its own, not a
+  // context menu's asked meanwhile.
+  const elementRequest = useRef<number | null>(null);
+  /** Where no menu opens, the Element menu opens all the same and says so, with why if there is a why. */
+  const elementNothing = useCallback(
+    (reason: string | null) => {
+      if (!elementOpenRef.current) return false;
+      setAddMenu({ revision: diagram?.revision ?? 0, parent: null, about: null, at: { x: 0, y: 0 }, source: 'keyboard', choices: [], nothing: reason });
+      return true;
+    },
+    [diagram],
+  );
   const openAddMenu = useCallback(
     (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
       const request = ++menuRequest.current;
@@ -2908,7 +2921,10 @@ export function App({
       // And marks it defeated, or clears its defeat (W87, W88).
       const defeats = parent && !moving ? defeatChoice(parent, null) : Promise.resolve(null);
       void Promise.all([addChoices(parent), challengers, aways, defeats]).then(([answer, challenged, away, defeat]) => {
-        if (!answer || request !== menuRequest.current) return;
+        if (!answer || request !== menuRequest.current) {
+          if (request === menuRequest.current) elementNothing(null);
+          return;
+        }
         // While a move is chosen the selection stays the node moved, and
         // the menu opens even with nothing to add: it holds the move.
         if (moving) {
@@ -3007,7 +3023,7 @@ export function App({
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal],
+    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal, elementNothing],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -3020,7 +3036,10 @@ export function App({
       // menu holds the move: Move here, where the line takes it, and Cancel.
       // Only a challenge goes onto a line: for another node, nothing opens.
       if (moving) {
-        if (!moving.targets.lines.length) return;
+        if (!moving.targets.lines.length) {
+          elementNothing(null);
+          return;
+        }
         setAddMenu({
           revision: moving.targets.revision,
           parent: null,
@@ -3046,7 +3065,10 @@ export function App({
         Promise.all(edge.acps.map((acp) => core?.acpRemoval(edge.relationship, acp.claim).catch(() => null) ?? null)),
       ]).then(([answer, acps, defeated, balls, acpRemovals]) => {
         // A move begun meanwhile changed the request: the answer is dropped.
-        if (!answer || request !== menuRequest.current) return;
+        if (!answer || request !== menuRequest.current) {
+          if (request === menuRequest.current) elementNothing(null);
+          return;
+        }
         // ACPs of another revision than the challenges are not offered.
         const acpChoices = acps && acps.revision === answer.revision ? acps : null;
         const defeat = defeated && defeated.revision === answer.revision ? defeated : null;
@@ -3087,7 +3109,7 @@ export function App({
         });
       });
     },
-    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core],
+    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core, elementNothing],
   );
 
   // An away element being chosen: a module, then an element of it (W60).
@@ -3385,10 +3407,16 @@ export function App({
   // opens on nothing else, and not at all with nothing to offer.
   const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
-    if (!parent || !node || !diagram || proposalOpen) return;
+    if (!parent || !node || !diagram || proposalOpen) {
+      elementNothing(null);
+      return;
+    }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
     const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
-    if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) return;
+    if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
+      elementNothing(null);
+      return;
+    }
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
@@ -4897,6 +4925,8 @@ export function App({
   const closeFile = () => guard(doc.closeFile);
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
+  // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
+  const beforeMenuBar = useRef<Element | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -4924,8 +4954,16 @@ export function App({
         const title = document.querySelector<HTMLElement>('.af-menubar .datum-menubar-item[tabindex="0"]');
         if (title) {
           event.preventDefault();
+          if (!target?.closest('.af-menubar') && target !== document.body) beforeMenuBar.current = target;
           title.focus();
         }
+        return;
+      }
+      // Escape on a menu bar's title goes back to where F10 came from.
+      if (event.key === 'Escape' && target?.matches('.af-menubar .datum-menubar-item') && beforeMenuBar.current?.isConnected) {
+        event.preventDefault();
+        (beforeMenuBar.current as HTMLElement).focus();
+        beforeMenuBar.current = null;
         return;
       }
       const busy = target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="alertdialog"]');
@@ -5079,21 +5117,67 @@ export function App({
   const elementMenu = (open: boolean) => {
     elementOpenRef.current = open;
     setElementOpen(open);
+    if (!open) {
+      // Its own request alone: a context menu asked for meanwhile stays.
+      if (elementRequest.current === menuRequest.current) {
+        menuRequest.current += 1;
+        setAddMenu(null);
+      }
+      elementRequest.current = null;
+      return;
+    }
     menuRequest.current += 1;
     setAddMenu(null);
-    if (!open || !diagram) return;
+    if (!diagram) {
+      elementNothing(null);
+      return;
+    }
     const line = selected ? findEdge(diagram.diagram, selected) : null;
     const node = selected && diagram.diagram.nodes.some((item) => item.id === selected) ? selected : null;
     const box = selected ? drawnAt(selected) : null;
     const at = box ? { x: box.x, y: box.y + box.height + 4 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    // An ACP selected has no menu of its own.
+    if (selected && !line && !node) {
+      elementNothing(null);
+      return;
+    }
     if (line) {
-      if (!readOnlyView) openLineMenu(line, at, 'keyboard');
+      if (readOnlyView) elementNothing(null);
+      else openLineMenu(line, at, 'keyboard');
+      elementRequest.current = menuRequest.current;
       return;
     }
     // As the canvas: the read-only menu of a file open read only (GF-1) or a pattern's copy (TP14).
     if ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture) openReviewMenu(node, at, 'keyboard');
     // With the line that places its row, as the canvas gives it (#1291): the first row of a shared leaf's.
     else if (!readOnlyView) openAddMenu(node, at, 'keyboard', node ? rowLine(canvasRows(outline, diagram.diagram), node, null) : null);
+    else elementNothing(null);
+    elementRequest.current = menuRequest.current;
+  };
+  // A file closed or another opened while Element is open: it closes, so the
+  // canvas's own menu opens again.
+  if (elementOpen && !diagram) {
+    elementOpenRef.current = false;
+    setElementOpen(false);
+  }
+  // The core's answer replaces Checking…: focus, on it while the menu was
+  // checking, goes to the first item rather than to the menu itself.
+  useEffect(() => {
+    if (!elementOpen || addMenu === null) return;
+    requestAnimationFrame(() => {
+      const list = document.querySelector<HTMLElement>('.datum-popover[data-kind="menu"] [role="menu"]');
+      if (list && document.activeElement === list) list.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+    });
+  }, [elementOpen, addMenu]);
+  // A choice of Element: once the menu bar has put focus back on its title,
+  // the canvas takes it where nothing else did (a dialog, a field), as after
+  // a context menu, so its keys go on working (a move, a node added).
+  const chooseElement = (id: string) => {
+    chooseMenu(id);
+    window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active === null || active === document.body || active.closest('.af-menubar')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
+    }, 50);
   };
   // The selection's menu: on a right-click, Shift+F10 or the menu key, and
   // as the menu bar's Element menu (#1453, MB2). One list, two ways in.
@@ -5516,7 +5600,7 @@ export function App({
                 checking: elementOpen && addMenu === null,
                 unavailable: readOnlyView && !(fileReadOnly !== null || shownCopy !== null) ? t('elementReadOnly') : null,
                 onOpenChange: elementMenu,
-                onAction: (id) => chooseMenu(id),
+                onAction: chooseElement,
               }
             : null
         }
