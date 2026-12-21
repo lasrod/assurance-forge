@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog, ExternalLink, PropertyGrid, PropertyRow, Section } from './design';
+import { Button, CodeBlock, Dialog, ExternalLink, PropertyGrid, PropertyRow, Section } from './design';
 import { BUILD, buildLine, type BuildInfo } from './build';
 import type { MessageKey } from './i18n/messages';
 
@@ -85,12 +85,17 @@ export function AboutDialog({
     <ul className="af-about-components">
       {components.map((component) => (
         <li key={`${component.name} ${component.version}`}>
-          <details>
-            <summary>
+          {/* DATUM's native disclosure form (panel-and-section.css). */}
+          <details className="datum-section">
+            <summary className="datum-section-header">
               {component.name} {component.version} · {component.licence || t('aboutNoLicence')}
             </summary>
-            {component.source !== '' && <p className="datum-meta af-about-source">{component.source}</p>}
-            <pre className="af-about-text">{component.text >= 0 ? licences.texts[component.text] : t('aboutNoText')}</pre>
+            <div className="datum-section-body af-about-component">
+              {component.source !== '' && <p className="datum-meta af-about-source">{component.source}</p>}
+              <CodeBlock label={component.name} hideLabel>
+                {component.text >= 0 ? licences.texts[component.text] : t('aboutNoText')}
+              </CodeBlock>
+            </div>
           </details>
         </li>
       ))}
@@ -111,9 +116,9 @@ export function AboutDialog({
       )}
     >
       <div className="af-about" data-testid="about">
-        <PropertyGrid>
+        <PropertyGrid data-values="text">
           <PropertyRow label={t('aboutVersion')} value={build.version} mono />
-          <PropertyRow label={t('aboutBuild')} value={buildLine(t, build)} mono />
+          <PropertyRow label={t('aboutBuild')} value={buildLine(t, { ...build, version: '' })} mono />
           <PropertyRow label={t('aboutMadeBy')} value="Jesper Brännström" />
           <PropertyRow label={t('aboutSource')}>
             <ExternalLink href={SOURCE} mono {...openSource} />
@@ -125,10 +130,14 @@ export function AboutDialog({
         {read.kind === 'read' && (
           <>
             <Section title={t('aboutApplicationLicence')} defaultOpen={false}>
-              <pre className="af-about-text">{read.licences.application}</pre>
+              <CodeBlock label={t('aboutApplicationLicence')} hideLabel>
+                {read.licences.application}
+              </CodeBlock>
             </Section>
             <Section title={t('aboutNotices')} defaultOpen={false}>
-              <pre className="af-about-text">{read.licences.notices}</pre>
+              <CodeBlock label={t('aboutNotices')} hideLabel>
+                {read.licences.notices}
+              </CodeBlock>
             </Section>
             <Section title={t('aboutComponents')} defaultOpen={false}>
               {list(read.licences.interface, read.licences)}
