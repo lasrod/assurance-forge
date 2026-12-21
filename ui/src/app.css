@@ -138,10 +138,13 @@
      one under the menus, at the end, and the build under the button where
      both do not fit a line (lasrod/datum-ui#337 asks DATUM for the region). */
   /* Help ▸ About (#1453, MB7): the licences, each text as written. */
+  .datum-dialog.af-about-dialog {
+    inline-size: min(48rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
   .af-about {
     display: grid;
     gap: var(--datum-space-12);
-    min-inline-size: min(36rem, 80vw);
+    min-inline-size: 0;
   }
   .af-about-components {
     margin: 0;

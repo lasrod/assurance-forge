@@ -99,6 +99,7 @@ export function AboutDialog({
   return (
     <Dialog
       title={t('aboutTitle')}
+      className="af-about-dialog"
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
