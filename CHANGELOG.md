@@ -21,6 +21,554 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- **An away element's own text can be cleared.** When a file gives an away
+  element an identifier, name or statement of its own that differs from the
+  element it cites (AF-GSN-015), the Problems panel offers to clear it, in
+  one undo step, so only the cited element's text remains; the diagram, which
+  already drew the cited text, does not change. An agent can propose the same
+  (`clearAwayText`) (#742).
+
+- **How accessible the interface is.** The website has a first assessment
+  of the interface against WCAG 2.2 Level AA, criterion by criterion, with
+  what was checked, what was not, and an issue for each gap found (#1019).
+
+- **A quick start, and a guide to installing and securing Assurance Forge.**
+  The website has a quick start, from download to an agent's first review,
+  and a guide for whoever installs the application or decides whether it
+  may be used: how to check a package's checksum and where it was built,
+  what the application keeps on your computer and in your browser and
+  where, how to let an agent reach your cases and no further, what leaves
+  your computer, and how to remove everything it keeps (#1278).
+
+- **Lines by keyboard.** With a node active on the canvas, Alt+↑ (⌥↑ on
+  macOS) selects the line that joins it to the node above, and Alt+↓ goes
+  back; the node's menu offers the same as Select Line. The line is drawn
+  with a focus ring, a screen reader is told its kind and the nodes it
+  joins, and Delete, Shift+F10 and the context-menu key act on it as on a
+  line clicked. Removing a selected line selects the node it joined. Every
+  line on the diagram can be reached so: the Argument Navigator now also
+  lists a node again under the other end of each challenge or neutral line
+  that does not place it, as it did for a second parent (#1291).
+
+- **The diagram by keyboard and screen reader.** With the canvas focused,
+  the arrow keys move from node to node in the order the Argument Navigator
+  lists them: ↓ and ↑ to the next and previous, → to the first node under
+  it, ← to the node it is under, Home and End to the first and last, and
+  typing goes to the node whose name or ID begins with what was typed. The
+  node selected follows, the view keeps it in sight, and it is drawn with a
+  focus ring. Enter goes to its first field in Element Properties. Holding
+  an arrow key moves at once, and Element Properties shows the node once the
+  key is let go. A screen reader is told each node as the Navigator names
+  its row: its text, kind and ID, its marks, its line to its parent and its
+  problems. Delete on a node listed again under a second parent removes the
+  node (#1293).
+
+- **Change a description's language.** In Element Properties, the "⋯"
+  menu at the end of each description field's label moves its text to the
+  other language: **Move to German** where that holds none, else **Swap
+  with the German text** or **Move to German, replacing its text**, which a
+  popup says with Undo. A text in another language, or in none, is made the
+  English or the German text from its own menu, and each menu removes its
+  own text. Each is one undo step, and the status line says when the
+  diagram then shows the statement in another language. An agent can
+  propose the same (`setStatementLanguage`, `removeStatementText`) (#1307).
+
+- **A legend of GSN's symbols.** A Legend panel, off at first, lists the
+  symbols and arrows the diagram draws, or all of them, each drawn as the
+  diagram draws it with its name and what it means: elements,
+  relationships, decorators, modules, and confidence and challenge. Turn it
+  on from View ▸ Panels or with the Legend button beside Fit; it opens as a
+  tab beside Element Properties. An exported interactive diagram and the
+  website kit have a Legend button beside Glossary that shows the symbols
+  their diagrams draw (#1320).
+
+- **Codex, Cursor and Gemini CLI in the agent setup, and VS Code and Cursor
+  in one click.** View ▸ Agents (MCP) gives the setup for Codex, Cursor
+  and Gemini CLI beside Claude Code, Claude Desktop and VS Code. For VS
+  Code and Cursor, Install opens the client, which asks you before it adds
+  af-mcp; the link carries only af-mcp's path and its name (#1321).
+- **af-mcp on each release.** A release offers af-mcp for each system and
+  processor on its own, with the Claude Desktop bundle and the Claude Code
+  plugin as a zip, each in SHA256SUMS and with its SBOM, so a client can
+  be set up without the desktop application. In the web application, Get
+  af-mcp beside the agent setup's (?) leads to them (#1321).
+
+- **Choose a case's second language.** **Edit ▸ Second language…**, and
+  **Add a language…** under the first text in Element Properties, choose the
+  language the case is written in besides English: German, French, Japanese,
+  one of ten others or a language tag. Element Properties then has a field
+  for it, which takes the focus. Nothing is stored in the file until a text
+  is written in the language; until then **None (English only)** or Undo
+  takes it back. The choice holds while the case is open, even if the
+  interface language changes, and an agent working on the case may write in
+  it too. A case whose texts are written in another second language keeps
+  it, and says how many texts hold it (#1322).
+
+- **Connect an element that is already there.** Connect Child… on a goal or
+  strategy marks the elements that can go under it, and a click draws the
+  line: Supported by for a goal or solution, In context of for a context,
+  assumption or justification. Connect to Parent… does the same for an
+  element joined to nothing. In the whole case, choosing an element of
+  another module adds an away element for it in the parent's module, or
+  reuses one there that is joined to nothing. For an away goal or a module
+  reference, which can be either, you are asked which line each time.
+  Choose from list… does all of this from the keyboard (#1324).
+- **An away element joined to nothing is a warning.** Removing the last line
+  to an away element leaves it in place, and Problems says so (AF-GSN-036),
+  with a repair that removes it (#1324).
+
+- **Claims and evidence is a register to assess from.** Each row is a claim
+  with all of its evidence, one line per piece, marked for or against it,
+  with the Strategy it comes through, where it is cited from and the support
+  it challenges; and the argument the case gives for it, its Justifications
+  and its assurance claim points, with the count for and against. In a case
+  with modules a row names its module, and choosing it shows the claim in
+  that module, never the whole case. Each piece, Justification and ACP in a
+  row selects what it names. **Export as CSV…** in the tab's bar writes the
+  register as the tab shows it, a line per claim and piece of evidence with
+  each element's SACM id and the evidence's location, for an assessment of
+  claims supported by evidence (AVSC-D-04-2025) kept in a spreadsheet
+  (#1330).
+
+- **The description of a module, a contract module and the case.** With
+  nothing selected, Element Properties shows the module, contract module or
+  case whose diagram is open: its kind, its name with Rename…, and its
+  description in English and the case's second language, written as a
+  node's statement is and taken back by one undo. A module's and a contract
+  module's description is drawn on its symbol in the architecture view; the
+  case's is drawn nowhere. An agent proposes the same change as
+  `setPackageDescription` (#1358).
+
+- **Move to Module… on a node.** A node in the wrong module is moved into
+  another from its menu, with what is drawn under it only through it; its
+  line to the parent then joins the two modules. The dialog lists the
+  case's modules, and one that cannot take the node says why: a public
+  node, one an away element there cites, or an identifier the module
+  already has. One undo step takes it back (#1359).
+
+- **An artifact's name in Element Properties.** A Solution's evidence has an
+  Artifact name field beside its version and date. Typing a name records the
+  artifact the Solution cites, holding that name alone, in the language you
+  choose; what the Solution cites then reads *Artifact "Independent
+  Assessment 13"*. Clearing the name keeps the artifact. An agent can name
+  one too (#1362).
+
+- **A node's further descriptions, shown and edited.** SACM lets a node
+  hold more than one description, and the diagram draws only the first.
+  Element Properties now shows the others under the statement, as
+  Description 2, 3 and on, in English and the case's second language, and
+  adds, edits and removes them, each one undo step; an agent can propose
+  the same. A node with two or more descriptions is still reported in
+  Problems as a warning, since SACM 2.3's text allows one (#1364).
+
+- **Cite evidence the case already holds.** A Solution can now cite a
+  report another Solution cites, or one nothing cites any more, instead of
+  typing it again: **Cite existing evidence…** at the end of its Evidence
+  section, on its menu in the diagram and on its row in the Evidence
+  register lists every artifact and resource of the file, with who cites
+  each. An edit of shared evidence changes it for every Solution citing it,
+  and each one named under "Shared with" is a link to it (#1380).
+- **An artifact nothing in the file cites is a problem you can repair.**
+  Removing a Solution never removes the report it cited, which another
+  Solution may cite too. An artifact nothing in the file cites any more is
+  listed in Problems, with **Remove the artifact**, as a resource nothing
+  cites already was; the status says that another file citing it by
+  reference would then name nothing. It is refused while anything in the
+  file still refers to it. An artifact that takes part in how modules
+  link, such as a citation or one an interface publishes, is not listed.
+  A case linked with other files, which may cite its artifacts, lists none, nor does one holding a reference into itself
+  that cannot be followed, which may cite them; such a reference keeps a
+  resource from being listed too (#1380).
+- **Stop citing evidence without deleting it.** At the end of the first
+  field's label row of each artifact or resource a Solution cites, in its
+  Evidence section, **Stop citing** ends
+  that Solution's citation of it alone: the report stays in the file, and
+  every other Solution citing it still does. The status says who still
+  cites it, or that no Solution does, when it is then listed in Problems to
+  remove. Undo restores the citation (#1380).
+
+- **The Problems panel finds evidence that restates its work product.**
+  SCCG 0.12.0's new pre-check for EV.10 lists, as information, a piece of
+  evidence whose text holds two of three signs of restated detail: two or
+  more requirement identifiers, a file path, and four or more numbers. Its
+  review packet now reports the check, where it said "Not run" (#1397).
+
+- **An Element menu in the menu bar.** It lists what the selected element's
+  context menu lists, so every command on a node or a line is found without
+  a right-click; with nothing selected it offers Use pattern… and New
+  Module…, as the empty canvas's menu now does once the module has its top
+  goal. F10 takes the keyboard to the menu bar. A **Review menu**
+  holds what is about the review: asking an agent about the element selected, New
+  finding…, the review's files, your name for reviews and **Agents…** (once
+  Agents (MCP)…, in View). Second language… moves to File, and Use pattern…
+  is found in Element. In Japanese, each menu and item is reached by its
+  English letter, shown after its name, as ファイル(F) (#1453).
+
+- **An agents button on the menu bar.** It is always in view, says whether
+  agents are on ("Agents: on", "Agents: off"), names the agent at work
+  ("Agent: Claude Code"), and in the browser says the pairing's state; it
+  opens the Agents dialog. It replaces the status bar's agent item, which
+  showed only an agent at work (#1464).
+
+### Changed
+
+- **A GSN Metamodel file no longer marks every node.** Opened read-only,
+  its notes about the file's format that the diagram already draws as they
+  say (each element's `xsi:type` and GSN class, a GSN attribute drawn as its
+  decorator, a line into a Context, Choice or AwayContext) are information:
+  still in Problems with their element and line, but no longer marking the
+  canvas. Only what is about the argument, such as a Strategy between two
+  Goals, or content that is not drawn, still marks a node (#1023).
+
+- **Rows are 24 pixels high.** Menu items, the rows of the Case Explorer and
+  the Argument Navigator, and the rows of the Problems, Review, Evidence,
+  Glossary and other lists are 4 pixels taller, so each is large enough to
+  press on its own (WCAG 2.2 2.5.8, Target Size). The text keeps its size,
+  and fewer rows fit in a panel (#1292).
+
+- **A mouse's wheel zooms the diagram.** It zooms about the pointer, as
+  Ctrl and the wheel did; a touchpad's two-finger scroll still pans, Shift
+  and the wheel pan sideways, and a pinch zooms. The two are told apart by
+  the wheel's steps, so a mouse that scrolls in small steps (on macOS, most)
+  still pans, and Ctrl or ⌘ with its wheel zooms. On a touchscreen, the
+  zoom of a pinch now stays when one finger lifts before the other (#1303).
+
+- **A case of several modules opens on its modules.** Opening it, and
+  choosing its file's row in the Case Explorer, shows the case's
+  architecture view; a case of one module still shows its argument. The
+  whole case drawn on one canvas is **Whole Case View** on the file's row's
+  menu, beside **Architecture View**, the one shown checked (#1304).
+
+- Element Properties ▸ Review: each pass (Wording, Structure, Sufficiency, Reasoning) can be marked **Nothing found**, and the mark removed, from its own row, without the review packet; what a pass covers is behind its (?). **File finding…** and **File as finding…** are one command, **New finding…**, which on a pre-check candidate starts from that candidate. The section's commands are grouped, what you do by hand and what you ask an agent, and **Ask an agent to review…** and **Ask an agent to challenge…** carry an agent mark there and in a node's menu (#1305).
+
+- A text with no language is read as English: Element Properties shows it in the English field, and an untagged name as English in its language choice. Nothing in the file changes until the text is edited or its language chosen, which tags it English (or the language chosen). **Edit ▸ Set language of untagged texts…** has left the Edit menu (#1307).
+- A text with no language is marked English (`lang="en"`) wherever it is shown, as Element Properties reads it: the Argument Navigator, the Case Explorer, the Evidence tab, the problems and status messages, the canvas's words and the exported website kit. A term's text stays in no language. Nothing is written to the file (#1307).
+- Problems says when a case has texts with no language (AF-LANG-001, information), and its repair, **Set language of untagged texts…**, opens the dialog that tags them with the language you choose (#1307).
+- **Use pattern…** builds a pattern's texts with no language tagged English, the language they are read in, so a case made in the editor does not then say it has texts with no language. The pattern's copy in the case keeps them as the pattern has them (#1307).
+- Clearing a text's field now removes its value: the saved file holds no
+  empty value for that language, and a description left with none is
+  removed (#1307).
+
+- **A mouse's wheel zooms an interactive export too.** In a diagram exported
+  as an interactive page, the wheel now does what it does on the canvas: a
+  mouse's wheel zooms about the pointer, a touchpad's two-finger scroll pans,
+  Shift and the wheel pan sideways, and a pinch, or Ctrl or ⌘ with the
+  wheel, zooms as fast as on the canvas. Where the page scrolls (a narrow
+  window, or a website kit's diagram on its page), the wheel still scrolls
+  it (#1318).
+
+- **A goal with nothing under it is listed once.** The Claims and evidence
+  tab no longer adds its own problem for such a goal, nor a Claims and
+  evidence filter to the Problems panel: SCCG's pre-checks already list
+  each claim with no evidence below it as a candidate for EV.1. A counter
+  goal with nothing under it, which EV.1 does not cover, is now listed as
+  information whether the tab is on or not, as GSN asks a
+  challenge to be argued and evidenced; not once the challenge is defeated
+  (#1329).
+
+- **The Problems panel hides a kind of problem, not a checker.** The
+  Argument, File, Diagram, Evidence, Glossary, Guidelines and Review
+  toggles are gone; the severity toggles stay. To quiet a kind, right-click
+  a problem, or press Shift+F10 or the Menu key, or use the ⋯ on the chosen
+  problem, and choose Hide problems like this: every problem of that code
+  goes, and its marks on the diagram. The line under the toggles says how
+  many are shown, and Hidden kinds lists each kind hidden, by its words and
+  code, to show it again; Show all brings back everything. Source filters
+  kept from before are dropped once, the severities kept, so problems a
+  source hid are listed again (#1329).
+
+- **DATUM 0.4.4.** A menu item's shortcut is no longer read as part of its
+  name; a field's error that comes while it has the focus is said once; the
+  row a context menu is open for is outlined. In a menu where only some
+  items have an icon, every label now starts after the icon's room: with
+  agents reachable, the diagram's context menu, whose "Ask an agent to …"
+  items have icons, moves all its labels right and is wider
+  (lasrod/datum-ui#241, lasrod/datum-ui#251, lasrod/datum-ui#252,
+  lasrod/datum-ui#248; #1390).
+- **Enter on a refused name sends it again only once it is changed.** In a
+  case with two languages, a name refused when Enter was pressed, and
+  pressed Enter on again unchanged, stays marked and is not sent, even
+  after the case has changed; change it, or press Escape and type it again
+  (lasrod/datum-ui#255; #1390, #1394).
+
+- **A selected node is outlined twice.** Its outline is doubled, a second
+  thin line just inside it, in place of a heavier outline, so a selection
+  is seen without its colour and the node keeps its size, as DATUM draws a
+  selection; in forced colours too, and in the interactive diagram an
+  export makes (#1391).
+
+- **A description's commands are DATUM's field actions.** In Element
+  Properties, the "⋯" on a description's field is quieter until it is
+  pointed at or focused, and is reached after the field's (?) and before
+  its text. **Add a language…** and **Add a description** are text actions
+  under the text, not buttons (#1393).
+
+- **Reviews use the Safety Case Core Guidelines 0.12.2.** A claim is now
+  reviewed against 35 guidelines, with the new EV.10 (name and locate the
+  evidence; do not restate it) and SU.7, and a strategy's and a piece of
+  evidence's review gains EV.10. A node with several parents or strategies
+  now gets them all in its review packet instead of none, and a confidence
+  claim's packet says which assurance claim point it is about and the
+  context it inherits through it. A list too long for SCCG is cut at its
+  limit and the packet says how many were left out. A pass marked as having
+  found nothing before the update, whose check has since gained a
+  guideline, is shown as stale, so it can be marked again (#1397).
+- **The Problems panel's guideline checks follow SCCG 0.12.2.** Evidence
+  that cites nothing is now a candidate for EV.4 and EV.7; a test, source
+  or data file, or any file but a document, is a precise citation wherever
+  it is, and a file path in the evidence's text counts; a dated reference
+  is fixed for EV.8; a counter goal under a claim no longer makes it an AR.2
+  candidate; and a claim whose support goes into a module the case does not
+  hold is no longer an EV.1 candidate. A web address's host, or a location
+  such as `intranet.example.com`, is never taken for a file (#1397).
+- **A piece of evidence is reviewed within the scope of the claim it
+  supports.** Its review packet now carries the context and assumptions
+  inherited from above, each saying through which claim it comes, and a
+  justification's packet carries them too. A node with several parents,
+  such as evidence shared by claims of different scopes, inherits along
+  every branch, each item naming the parents it comes through, where its
+  packet said before that this was not built. A counter goal or counter
+  evidence is no longer listed among the children of what it challenges:
+  it is reviewed in its own packet, with what it challenges as its parent
+  (#1397).
+
+- **A finding cites one guideline.** As SCCG 0.12 asks, the finding dialog
+  chooses one guideline, and a finding with several, from an agent or the
+  interface, is refused. A finding saved before SCCG 0.12 citing several is
+  kept as it is and tagged "before SCCG 0.12"; editing it means choosing the
+  one it cites (#1397).
+
+- **An agent's review follows SCCG 0.12's rules for what a review
+  returns.** Each review packet now carries SCCG's instruction and its four
+  assessment codes. An agent cites one guideline in each finding, and files
+  two findings for two problems under one guideline. It marks a pass as
+  having found nothing only when every guideline in it found nothing or
+  does not apply. A guideline it could not judge on the data it was given
+  leaves the pass unmarked, and the agent says which guideline and what
+  data was missing. Until Assurance Forge records that assessment, the
+  pass shows as not reviewed, its node stays "being checked" and a review
+  request holding it does not finish: the pass was not fully judged, so
+  nothing claims it was. **Cancel review** ends such a request and keeps
+  everything filed (#1397).
+
+- **A review packet names the type of every element it lists.** A module
+  or contract reference and a choice are now typed by their GSN names,
+  where the packet gave no type, and a term with no definition has an empty
+  one, so every packet has the shape SCCG 0.12.2 publishes (#1397).
+
+- **DATUM 0.5.0.** Tab and Shift+Tab in an open menu close it and move on.
+  A button that opens a menu shows its arrow at its end, after its words.
+  Stop citing is one button at the end of the field's label row, not a menu
+  of one item. In forced colours the diagram's focus ring is one 2px ring
+  (lasrod/datum-ui#273, lasrod/datum-ui#281, lasrod/datum-ui#309,
+  lasrod/datum-ui#290; #1426).
+
+- **Claims and evidence: each piece and argument is a list item.** A screen
+  reader counts the pieces in a cell, and moving along a row's references
+  with ← and → reads each with its marks (counter evidence, defeated) and
+  its text. The piece, Justification or ACP you chose from a row is marked
+  in it while the row stays chosen. A long note wraps beside its piece,
+  not under the identifiers (#1444).
+
+- **DATUM 0.5.1.** A field's command button (such as Stop citing) now sits
+  on its label's line, and Shift+Tab from a menu opened on the diagram goes
+  back to the control before the diagram (#1445).
+
+- **A new case opens ready to type.** New case selects its Goal G1 and puts
+  the cursor in its statement. A double-click on a node takes you to its
+  Element Properties, as Enter does (#1449).
+
+- **A node's context menu is shorter.** It offers Goal, Strategy, Solution
+  and Context first; the other kinds, away elements, a module reference,
+  Use pattern… and Instantiate… under Add; and the counter goal, counter
+  evidence and Mark Defeated under Challenge. The empty canvas's and a
+  line's menus are as they were (#1450).
+
+- **The Problems tab counts errors and warnings only,** as the status bar
+  does. Information, guideline candidates among it, is still listed in the
+  panel and counted there (#1455).
+
+- **DATUM 0.6.0.** In Safari, a segmented choice (such as Support or the
+  theme) keeps its focus ring after an arrow key moves it (#1461).
+
+### Removed
+
+- **Architecture View is gone from a case's row's menu.** Choosing the row
+  shows it already. A module of modules that holds an argument keeps the
+  item, since its row shows the argument (#1306).
+
+### Fixed
+
+- **A diagram with many assurance claim points and balls is laid out
+  faster.** Each place tried for a point's square or label, or a ball's
+  label, is checked only against the nodes, lines and marks near it, and
+  every mark goes where it went before: at 5,000 nodes with a point and a
+  ball on most lines, drawing the diagram again after an edit takes about a
+  seventh of the time it did (#858).
+
+- **A GSN Metamodel file open read-only no longer offers edits in the
+  Glossary or the Evidence register.** Add term, Add category and Remove are
+  unavailable and say why; a term or a category shows its values, as
+  Element Properties shows a node of the file; and Enter on a row of
+  evidence no longer offers to edit its location (#972).
+
+- **A problem mark no longer covers the end of a defeated node's cross.** On
+  the diagram and in the interactive export, the mark of a defeated node
+  with a problem moves down the node's outline, or above its corner where
+  there is no room, until it is clear of both strokes; the cross is drawn
+  whole, from corner to corner (#1035).
+
+- **Node outlines and lines are crisp at every zoom and screen.** The
+  straight sides of a node's outline, a line's straight runs, the selection
+  and focus outlines and the proposal and review marks are drawn on whole
+  device pixels, as the underlines already were, instead of blurring over
+  two at a fractional position or scaling. A 1px line is as heavy as the
+  underline beside it, and a selected or hovered one stays a whole multiple
+  of it (#1090).
+
+- **A name refused while the one before it is on its way no longer shows the
+  name before both.** In a case of two languages, Element Properties shows
+  the name still on its way, also where the panel is drawn anew, and the
+  name before typed back is sent (#1271).
+
+- **Element Properties lines up its texts.** A Location read only, in another
+  language or none, is in the monospace face as the Location field is, with
+  its label on its first line; the links under a Location or a description
+  start at the field's text, and stay close to their field in a case of two
+  languages; and in Add a module reference, Joined is spaced from the Module
+  field as fields are in the other dialogs (#1272).
+
+- **A label in Element Properties is on its value's first line.** A text
+  shown read only beside its label, such as the Resource a Solution cites,
+  had its label between its lines when it wrapped (#1281).
+
+- **A text refused while the one before it is on its way no longer shows the
+  text before both.** A single-line field of Element Properties, a name in a
+  case of one language included, shows the text still on its way, also
+  where the panel is drawn anew, and the text before typed back is sent
+  (#1286).
+
+- **The Argument Navigator says what the diagram draws.** A screen reader
+  hears each row's kind, its marks (undeveloped, to be supported by
+  contract, uninstantiated, public, away, defeated), whether it is in its
+  parent's context or challenges it or the line to it, whether that line is
+  defeated or not drawn as GSN, and its errors and warnings, in English and Japanese. Support,
+  the usual line, goes unsaid, but for a context, assumption or
+  justification that supports its parent. Typing a letter in the Navigator
+  goes to the next row whose text starts with it, or whose identifier does
+  when the row has no text; it no longer matches the identifier of a row
+  that has text (#1294).
+
+- **A selected node is seen without its colour.** On the diagram, the
+  selected node's outline is now twice as heavy as the others, in the light
+  and dark themes as it already was in forced colours, so the selection no
+  longer depends on telling two blues apart. Nothing moves and the shapes
+  are unchanged (#1296).
+
+- **Your name for reviews says what it is to the browser.** The field now
+  asks for a name (`autocomplete="name"`), so a browser or an assistive
+  tool can fill it in (#1297).
+
+- **Element Properties' read-only values and SCCG role are read with their
+  names.** A screen reader now hears each value Element Properties shows
+  read only (Type, Module, Pattern, Term and the rest) as part of a group
+  named by its label, and the SCCG role as "SCCG role: Claim" (#1298).
+
+- **A refused ID or name is said at its field, and what you typed stays.**
+  In Element Properties, an ID or name that cannot be used (for example,
+  one another element of the module has) now stays in the field while the
+  field is in view, marked invalid, with the reason under it, so you can
+  correct it. Escape puts the old text back (#1300).
+
+- **New Contract Module… says what to do.** Its dialog says to choose at
+  least two modules for the contract to relate, beside the list and on
+  Create, and a (?) beside the list says what a contract module is. In a
+  case of fewer than two modules the menu item is unavailable and says a
+  contract needs two modules to relate (#1308).
+
+- **An argument interface's row shows its module.** Choosing it shows the
+  module the interface belongs to, the elements the interface publishes in
+  full and the rest faint, so the canvas always shows what the selected row
+  names, and the Diagram / Table switch no longer stays from a contract
+  module chosen before (#1309).
+
+- **A web address in Element Properties keeps its arrow beside it.** Where
+  an address ends at the end of a line, its arrow no longer stands alone on
+  the next line, or covers the last character in Firefox; and a Location
+  read only, in the monospace face, breaks between any two characters, as
+  an address does, so it fills its lines. Both come with DATUM 0.4.2
+  (lasrod/datum-ui#238, lasrod/datum-ui#239; #1310).
+
+- **A location, an identifier or a code shown read only breaks as an
+  address.** In a case of one language a Location broke as prose, after a
+  hyphen; it now breaks between any two characters, as it does in a case of
+  two. The codes the view gives an element break between codes, not inside
+  one (#1311).
+
+- **A public element is no longer listed as something the diagram does not
+  draw.** Problems listed each interface of a modular case, and each of its
+  citations, as "a kind the diagram does not draw" (AF-VIEW-006), though the
+  diagram shows them as the public decorator on the element they publish,
+  and Make public added two such problems. They are no longer listed; an
+  interface or a citation that publishes nothing still is (#1327).
+
+- **The review's Markdown is downloaded as Markdown.** In the browser,
+  Export Review as Markdown… sent the report as XML, which a browser or a
+  save dialog could take for an XML file; it is now sent as Markdown, as
+  Export Findings as Markdown… already was (#1342).
+
+- **A selected choice is seen without its colour.** On the diagram, a
+  selected choice, GSN's solid diamond, is now ringed by the selected
+  outline, with a narrow gap of the ground between, in the light and dark
+  themes and in forced colours. A heavier outline, as other nodes have when
+  selected, does not show on a solid diamond. Nothing moves, and the ring
+  is not drawn in an export (#1353).
+
+- **A repair that would be refused is no longer offered.** Removing a line
+  that is the only one making a Solution or a Context what it is, such as
+  the line from an away goal to its context, is shown in the Problems panel
+  as not available, with the reason, instead of being offered and then
+  refused when chosen (#1365).
+
+- **An agent can no longer give an away element its own text.** A proposal
+  that sets the identifier, name or statement of an away element of a
+  linked file, including one the same proposal adds, is refused when it is
+  made, as the same edit is refused in the application. The diagram draws
+  only the cited element's text, so an own text would be stored but never
+  shown (#1366).
+
+- **The (?) beside Split and Module sits on its word's line.** In
+  Diagram as SVG… the (?) by Split was 2px above the word; it is now level
+  with it, as the add-away dialog's (?) by Module is, and pressing either
+  never reaches the choice under it (#1392).
+
+- **Support's (?) is inside its choice.** In Element Properties, Support's
+  word and (?) are now the choice's own legend, 4px over it as the other
+  labels are, and a screen reader meets the (?) within the "Support" group,
+  with no stray character before it (#1395).
+
+- **In Safari, the (?) over Support and Split no longer covers the choice
+  under it.** WebKit left out the space between the label and the
+  segments, so pressing the top of None, Undeveloped or a Split segment
+  could open the tip instead (#1442).
+
+- **Claims and evidence: a long ACP label no longer squeezes its note.**
+  "on Sn1" beside `ACP2[FmeaConfidence]` read one letter a line; the note
+  now keeps its width and the label wraps at its bracket (#1447).
+
+### Security
+
+- **Always for this client can be withdrawn.** View ▸ Agents (MCP)… lists
+  every agent you always allow to file under **Always allowed to file**,
+  whether it has called in this session or not, with agents on or off, and
+  **Ask before filing** beside it withdraws that at once: its next filing
+  asks you again. The desktop's security event log records the withdrawal.
+  Before, only clearing every setting withdrew it (#1280).
+
 ## [0.4.0-alpha.2] - 2026-12-14
 
 ### Added
@@ -833,7 +1381,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.4.0-alpha.2...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.5.0...main
+[0.5.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.5.0
 [0.4.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1
 [0.3.0-alpha.3]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3
