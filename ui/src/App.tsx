@@ -2904,6 +2904,8 @@ export function App({
   const elementNothing = useCallback(
     (reason: string | null) => {
       if (!elementOpenRef.current) return false;
+      // Element's own, so that closing it clears it.
+      elementRequest.current = menuRequest.current;
       setAddMenu({ revision: diagram?.revision ?? 0, parent: null, about: null, at: { x: 0, y: 0 }, source: 'keyboard', choices: [], nothing: reason });
       return true;
     },
@@ -5159,6 +5161,10 @@ export function App({
   if (elementOpen && !diagram) {
     elementOpenRef.current = false;
     setElementOpen(false);
+    // Nor does an answer asked for it arrive, nor what it said stay.
+    menuRequest.current += 1;
+    elementRequest.current = null;
+    setAddMenu(null);
   }
   // The core's answer replaces Checking…: focus, on it while the menu was
   // checking, goes to the first item rather than to the menu itself.
