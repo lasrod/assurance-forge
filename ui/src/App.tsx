@@ -9,6 +9,7 @@ import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
+import { agentsButtonState } from './agentsButton';
 import { agentsKeptChanged, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
@@ -987,6 +988,8 @@ export function App({
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
+  // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
+  const [agentsHandOverFailed, setAgentsHandOverFailed] = useState(false);
   const [agentsShown, setAgentsShown] = useState(false);
   const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -1072,7 +1075,10 @@ export function App({
         (state) => {
           if (live) setAgents(state);
         },
-        () => undefined,
+        // The agents button says so, rather than starting for ever (#1464).
+        () => {
+          if (live) setAgentsHandOverFailed(true);
+        },
       );
     agentsHandedOver.current = link
       .listen(
@@ -5580,6 +5586,17 @@ export function App({
         language={language}
         onLanguageChange={setLanguage}
         onAgents={core?.agents ? showAgents : null}
+        agentsButton={
+          // Always in view (#1464), while the shell is starting too: in place of
+          // the status bar's item, which showed only an agent at work.
+          core === null || core.agents
+            ? (() => {
+                const state = agentsButtonState(agents, now, agentsHandOverFailed);
+                const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
+                return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: showAgents };
+              })()
+            : null
+        }
         development={development}
         onDevelopmentChange={setDevelopment}
         sharedOnce={sharedOnce}
@@ -7018,12 +7035,6 @@ export function App({
             t={t}
             onOpen={() => showPanel('review')}
           />
-        )}
-        {connected !== null && (
-          // An agent called lately (DL10): the dialog says what it did.
-          <StatusBarButton title={t('agentsStatusTip')} onClick={showAgents} data-testid="agent-connected">
-            {t('agentsStatus', { client: clientName(connected, t) })}
-          </StatusBarButton>
         )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
