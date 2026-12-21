@@ -140,6 +140,8 @@ export function MenuBar(props: MenuBarProps) {
             onClick={props.agentsButton.unavailable === null ? props.agentsButton.onClick : undefined}
             data-testid="agents-button"
           >
+            {/* Found by its shape in every state, as the menus' agent items are. */}
+            <AgentIcon aria-hidden="true" className="af-agents-button-icon" />
             {props.agentsButton.label}
           </StatusBarButton>
         )}

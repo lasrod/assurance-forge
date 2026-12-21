@@ -42,5 +42,6 @@ export function agentsButtonState(agents: Agents | null, now: number, handOverFa
   const client = connectedAgent(agents, now);
   if (client !== null) return { key: 'agentsStatus', values: { client }, tone: 'success', starting: false };
   if (pairing?.state === 'connected') return { key: 'agentsButtonPaired', tone: 'success', starting: false };
-  return { key: 'agentsButtonOn', tone: 'neutral', starting: false };
+  // On and listening: marked as a link that is up, apart from off at a glance (#1464).
+  return { key: 'agentsButtonOn', tone: 'success', starting: false };
 }

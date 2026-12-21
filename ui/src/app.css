@@ -147,6 +147,13 @@
     padding-inline-start: var(--datum-space-12);
   }
 
+  .af-agents-button-icon {
+    inline-size: 1em;
+    block-size: 1em;
+    margin-inline-end: var(--datum-space-4);
+    vertical-align: -0.125em;
+  }
+
   .af-build {
     margin: 0;
     padding: var(--datum-space-4) var(--datum-space-12);

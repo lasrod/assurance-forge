@@ -855,7 +855,6 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
-
     case 'agentChallengesNotSet':
       return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'agentFindingsCapNotSet':

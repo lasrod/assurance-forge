@@ -33,7 +33,7 @@ describe('the agents button (#1464)', () => {
 
   it('names the agent at work lately, and only lately', () => {
     expect(state({ ...base, clients: [called(NOW - 1000)] })).toMatchObject({ key: 'agentsStatus', values: { client: 'Claude Code' }, tone: 'success' });
-    expect(state({ ...base, clients: [called(NOW - CONNECTED_FOR - 1)] })).toMatchObject({ key: 'agentsButtonOn', tone: 'neutral' });
+    expect(state({ ...base, clients: [called(NOW - CONNECTED_FOR - 1)] })).toMatchObject({ key: 'agentsButtonOn', tone: 'success' });
   });
 
   it('in the browser, says the pairing: blocked, refused, waiting, paired', () => {
