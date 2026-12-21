@@ -1,8 +1,10 @@
 // node --test scripts/lib/claude-session.test.mjs
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { billingFailure, isApiBillingVariable, killTree, mcpClient, planOnlyEnv, quoteForWindows, readTranscript, refusalCode, runClaude, summarizeTranscript } from './claude-session.mjs';
 
@@ -105,6 +107,53 @@ test('a server that exits fails every request at once, and every later one', asy
     client.stop();
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+// A stand-in for af-mcp's process, driven by the test: `initialize` is
+// answered, and every other request is left to `onRequest` (#1424). On Linux
+// a server that exits can break its input before its exit is seen; a real
+// process cannot be made to do that here, nor on Windows at all.
+function standIn(onRequest) {
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.signalCode = null;
+  child.stdout = new PassThrough();
+  child.stdin = new EventEmitter();
+  child.stdin.writable = true;
+  child.stdin.write = (line) => {
+    const message = JSON.parse(line);
+    if (message.method === 'initialize') child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} })}\n`);
+    else if (message.id !== undefined) onRequest(child);
+  };
+  child.exit = (code) => {
+    child.exitCode = code;
+    child.emit('exit', code, null);
+  };
+  child.kill = () => {};
+  return child;
+}
+
+const broken = () => Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+
+test('a server that breaks its input as it exits is reported as exited', async () => {
+  const child = standIn((child) => {
+    child.stdin.emit('error', broken());
+    setTimeout(() => child.exit(3), 50);
+  });
+  const client = mcpClient({ command: 'af-mcp', start: () => child });
+  await client.start();
+  await assert.rejects(Promise.all([client.tool('status', {}), client.tool('status', {})]), /af-mcp exited \(3\)/);
+  await assert.rejects(client.tool('status', {}), /af-mcp exited \(3\)/);
+});
+
+test('a server that breaks its input and keeps running fails on its input, not after 60 s', async () => {
+  const child = standIn((child) => child.stdin.emit('error', broken()));
+  const client = mcpClient({ command: 'af-mcp', start: () => child });
+  await client.start();
+  const started = Date.now();
+  await assert.rejects(client.tool('status', {}), /af-mcp's input: write EPIPE/);
+  await assert.rejects(client.tool('status', {}), /af-mcp's input: write EPIPE/);
+  assert.ok(Date.now() - started < 10_000, 'not left waiting out the 60 s');
 });
 
 test('a server that does not start fails start(), and crashes nothing', async () => {
