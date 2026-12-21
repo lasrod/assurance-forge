@@ -5601,13 +5601,32 @@ export function App({
             ? (() => {
                 // The element selected, as Element's menu has it (#1453, MB3).
                 const node = selected ? diagram?.diagram.nodes.find((item) => item.id === selected) : undefined;
-                // A read-only file asks an agent too, but not a pattern's copy (as its context menu).
-                const askableHere = !readOnlyView || (fileReadOnly !== null && shownCopy === null);
-                const askReason =
-                  !node || node.kind === 'neutral' || node.kind === 'choice' ? t('reviewSelectElement') : proposalOpen ? t('previewingReason') : !askableHere ? (editReadOnly ?? t('patternReadOnly')) : null;
+                // A read-only file asks an agent too, but not a pattern's copy (TP14) nor the
+                // architecture view (CA13), as their context menus do not.
+                const askableHere = !shownArchitecture && (!readOnlyView || (fileReadOnly !== null && shownCopy === null));
+                const askReason = !node
+                  ? t('reviewSelectElement')
+                  : node.kind === 'neutral' || node.kind === 'choice'
+                    ? t('reviewOnlyArgument')
+                    : proposalOpen
+                      ? t('previewingReason')
+                      : !askableHere
+                        ? (editReadOnly ?? t('patternReadOnly'))
+                        : null;
                 const challengeReason =
                   askReason ?? (challengeable(node!, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) ? null : t('reviewNotChallengeable'));
-                const fileReason = !selectedElement || !node ? t('reviewSelectElement') : proposalOpen ? t('previewingReason') : !selectedElement.sccg?.profile ? t('reviewNoProfile') : null;
+                // Filed where Element Properties files, and once its details are of the selection.
+                const fileReason = !node
+                  ? t('reviewSelectElement')
+                  : !askableHere
+                    ? (editReadOnly ?? t('patternReadOnly'))
+                    : proposalOpen
+                      ? t('previewingReason')
+                      : !selectedElement || detailsBehind
+                        ? t('checking')
+                        : !selectedElement.sccg?.profile
+                          ? t('reviewNoProfile')
+                          : null;
                 return {
                   askReview: agentsReach ? { reason: askReason, onAction: () => node && startAskReview(node.id) } : null,
                   askChallenge: agentsReach ? { reason: challengeReason, onAction: () => node && startAskReview(node.id, 'challenge') } : null,

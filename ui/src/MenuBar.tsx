@@ -10,7 +10,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
-import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
+import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
@@ -341,36 +341,50 @@ function Menus({
       <MenuBarMenu id="review" label={t('menuReview')}>
         {/* Asking an agent, on the element selected, while one can be reached (DL16). */}
         {review?.askReview && (
-          <MenuItem id="askReview" unavailable={review.askReview.reason !== null} reason={review.askReview.reason ?? undefined} onAction={review.askReview.onAction}>
+          <MenuItem
+            id="askReview"
+            icon={<AgentIcon aria-hidden="true" />}
+            textValue={t('askReview')}
+            unavailable={review.askReview.reason !== null}
+            reason={review.askReview.reason ?? undefined}
+            onAction={review.askReview.onAction}
+          >
             {t('askReview')}
           </MenuItem>
         )}
         {review?.askChallenge && (
-          <MenuItem id="askChallenge" unavailable={review.askChallenge.reason !== null} reason={review.askChallenge.reason ?? undefined} onAction={review.askChallenge.onAction}>
+          <MenuItem
+            id="askChallenge"
+            icon={<AgentIcon aria-hidden="true" />}
+            textValue={t('askChallenge')}
+            unavailable={review.askChallenge.reason !== null}
+            reason={review.askChallenge.reason ?? undefined}
+            onAction={review.askChallenge.onAction}
+          >
             {t('askChallenge')}
           </MenuItem>
         )}
         <MenuItem
           id="newFinding"
           unavailable={!review || review.newFinding.reason !== null}
-          reason={review?.newFinding.reason ?? undefined}
+          reason={review ? (review.newFinding.reason ?? undefined) : t('reviewNoFile')}
           onAction={() => review?.newFinding.onAction()}
         >
           {t('reviewNewFinding')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
+        <MenuItem id="openReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onOpenReview}>
           {t('openReview')}
         </MenuItem>
-        <MenuItem id="saveReview" unavailable={!canClose} onAction={onSaveReview}>
+        <MenuItem id="saveReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReview}>
           {t('saveReview')}
         </MenuItem>
         {onSaveReviewAs && (
-          <MenuItem id="saveReviewAs" unavailable={!canClose} onAction={onSaveReviewAs}>
+          <MenuItem id="saveReviewAs" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReviewAs}>
             {t('saveReviewAs')}
           </MenuItem>
         )}
-        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
+        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
           {t('exportReview')}
         </MenuItem>
         <MenuSeparator />

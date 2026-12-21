@@ -95,3 +95,12 @@ test('View ▸ Appearance ▸ Theme and Language switch them', async ({ page }) 
   await expect(page.getByRole('menuitem', { name: '表示', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('ノード 8 個');
 });
+
+test('with no file open, Review’s items say why they are unavailable (#1453)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  const review = page.getByRole('menu', { name: 'Review' });
+  for (const name of [/^New finding…/, /^Open Review…/, /^Save Review/, /^Export Review as Markdown…/]) {
+    await expect(review.getByRole('menuitem', { name })).toHaveAccessibleDescription('Open a file to review it.');
+  }
+});

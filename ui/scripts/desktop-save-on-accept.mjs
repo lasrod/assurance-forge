@@ -1,6 +1,6 @@
 // Save when I accept a proposal, in the real desktop application (SG9 of
 // the agent save plan, option 1 of #1045), driven over WebView2's CDP as its
-// user would: the setting turned on in View ▸ Agents (MCP)…, a proposal
+// user would: the setting turned on in Review ▸ Agents…, a proposal
 // made in the Review tab and accepted, and the case and its review then on
 // disk with no dialog; then a second accept whose save is refused, as the
 // file changed on disk, which leaves the accept made and says both. The
@@ -79,8 +79,8 @@ try {
   await clean();
 
   // The user turns the setting on, beside the challenge setting.
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   const box = dialog.getByRole('checkbox', { name: 'Save when I accept a proposal' });
   await expect(box).not.toBeChecked();

@@ -1107,8 +1107,8 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PairRequest {
-    /// The code Assurance Forge shows in the browser, under View, Agents
-    /// (MCP): 26 letters and digits, in groups of four and a last of two.
+    /// The code Assurance Forge shows in the browser, under Review,
+    /// Agents…: 26 letters and digits, in groups of four and a last of two.
     /// A code of 16 is from an earlier version and is refused: ask the user
     /// for the code the page shows now.
     pub code: String,
