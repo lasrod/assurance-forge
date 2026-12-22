@@ -7,12 +7,7 @@
 set -eu
 out=${1:?usage: sh scripts/reproduce.sh <out>}
 cd "$(dirname "$0")/.."
-root=$(pwd -P)
-cargo_home=${CARGO_HOME:-$HOME/.cargo}
-
-# The names of the folders a build is made in reach the binary, in the
-# messages of a panic: these give them one name everywhere.
-RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$root=/assurance-forge"
+RUSTFLAGS=$(sh scripts/rustflags.sh)
 export RUSTFLAGS
 
 cargo build --release --locked -p af-mcp

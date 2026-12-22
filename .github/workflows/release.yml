@@ -169,6 +169,10 @@ jobs:
       # refuses a stale lock below.
       - run: cargo metadata --locked --format-version 1 > "${{ runner.temp }}/metadata.json"
         shell: bash
+      # The runner's folders are left out of what is given out, so that a
+      # build elsewhere can be the same.
+      - run: echo "RUSTFLAGS=$(sh scripts/rustflags.sh)" >> "$GITHUB_ENV"
+        shell: bash
       # DATUM and the Tauri CLI at the versions ui/package.json pins.
       - run: pnpm --dir ui install --frozen-lockfile
       # The interface the application embeds, as `pnpm --dir ui build`

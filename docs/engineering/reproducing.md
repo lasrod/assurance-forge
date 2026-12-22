@@ -41,4 +41,28 @@ week and on a change to the pins. It is not a required check.
 
 ## What it shows, and what it does not
 
-RESULT
+**First compared on 22 December 2026**
+([the run](https://github.com/lasrod/assurance-forge/actions/runs/51146895351)):
+two builds of one commit, on two Linux runners, in the folders `one/` and
+`another/place/two/` and with two different Cargo folders. All 391 files were
+the same, af-mcp and both WebAssembly modules among them.
+
+So, for af-mcp on Linux and the web application, neither the folder, the
+machine nor the moment changes the result, with the tools pinned above and
+the same runner image.
+
+It does not show:
+
+- **that the desktop packages can be made again.** The installers, the `.dmg`
+  and the `.deb` hold time stamps, and af-desktop itself has not been
+  compared;
+- **anything for Windows and macOS**, where nothing has been compared;
+- **that another Linux gives the same af-mcp**: the linker and the C compiler
+  come from the runner's image;
+- **that the web application as deployed is the same files**: a deployment is
+  built with its channel (`AF_BUILD_CHANNEL`) and which agents it tells of,
+  which a build made by hand leaves empty.
+
+A release's own evidence is its attestations
+([checking a download](../security/guide.md)): that its files came from this
+repository's workflow, at that commit.
