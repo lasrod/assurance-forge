@@ -64,6 +64,8 @@ import type {
   Rebasing,
   Review,
   ReviewOpened,
+  ChangeImpact,
+  ChangesOpened,
   ReviewResult,
   TermField,
   TermUses,
@@ -1157,6 +1159,17 @@ export interface Core {
    * gives it to `openReviewBytes`.
    */
   readonly openReviewDialog: ((at: number) => Promise<ReviewOpened | null>) | null;
+  /**
+   * Review ▸ Open Change File… by the shell's own dialog (#1489): null when
+   * it is cancelled. Null in the browser, as `openReviewDialog` is.
+   */
+  readonly openChangesDialog: (() => Promise<ChangesOpened | null>) | null;
+  /** A change file's bytes, held beside the open case in place of any before; one refused leaves that. */
+  openChangesBytes(bytes: Uint8Array): Promise<ChangesOpened>;
+  /** Lets the change file go; whether there was one. */
+  closeChanges(): Promise<boolean>;
+  /** What the change file held affects in the case as it is now; null with no case or no file. */
+  changeImpact(): Promise<ChangeImpact | null>;
   /** A report's bytes, in place of the review (RR6). */
   openReviewBytes(bytes: Uint8Array, at: number): Promise<ReviewOpened>;
   /**

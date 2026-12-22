@@ -2968,6 +2968,7 @@
 
   /* The Assurance Overview (#1488) covers the canvas as the contract table does. */
   .af-overview {
+    container: af-overview / inline-size;
     position: absolute;
     inset: 0;
     z-index: 1;
@@ -3203,6 +3204,157 @@
     .af-overview-bar > i,
     .af-overview-legend i[data-review='reviewed'] {
       background: CanvasText;
+    }
+  }
+
+  /* What a change file affects (#1489), over the groups it is told in. */
+  .af-change-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8) var(--datum-space-16);
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 6px;
+    background: var(--datum-surface-raised, var(--datum-surface-panel));
+  }
+
+  .af-change-head > div:first-child {
+    flex: 1 1 16rem;
+  }
+
+  .af-change-head p,
+  .af-change-for,
+  .af-change-thing > :last-child {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-change-head h3 {
+    inline-size: fit-content;
+  }
+
+  /* What is to be done has the most room; the head says there is a change, so no second line over it. */
+  .af-overview-groups.af-change-groups {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  @container af-overview (min-width: 44rem) {
+    .af-overview-groups.af-change-groups {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
+      gap: var(--datum-space-24);
+    }
+  }
+
+  .af-change-thing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--datum-space-12);
+    padding-block: var(--datum-space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .af-change-thing[data-compared='changed'] > * {
+    color: var(--datum-text-primary);
+    font-weight: 600;
+  }
+
+  .af-overview .af-change-report {
+    padding-block: var(--datum-space-4);
+  }
+
+  .af-change-said {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--datum-space-12);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-change-report > svg {
+    flex: none;
+  }
+
+  .af-change-report[aria-expanded='false'] > svg {
+    rotate: -90deg;
+  }
+
+  .af-change-opened {
+    display: grid;
+    gap: var(--datum-space-4);
+    padding: 0 0 var(--datum-space-8) var(--datum-space-24);
+  }
+
+  .af-change-opened p > span {
+    font-weight: 600;
+  }
+
+  .af-change-opened .af-change-note {
+    display: block;
+    color: var(--datum-text-secondary);
+    font-weight: 400;
+  }
+
+  .af-overview i.af-change-key {
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    inline-size: 1rem;
+    block-size: 0.625rem;
+    border: 1px solid var(--af-diagram-line);
+    background: var(--af-diagram-fill);
+    font-style: normal;
+  }
+
+  .af-overview i.af-change-key[data-mark='again'] {
+    border-color: var(--af-diagram-warning);
+    background: var(--af-diagram-warning);
+  }
+
+  .af-overview i.af-change-key[data-mark='rests'] {
+    border: 2px solid var(--af-diagram-warning);
+  }
+
+  .af-overview i.af-change-key[data-mark='unknown'] {
+    block-size: auto;
+    border: 0;
+    background: none;
+    color: var(--datum-text-primary);
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .af-overview i.af-change-key[data-mark='rest'] {
+    opacity: 0.35;
+  }
+
+  .af-overview-table[data-shows='change'] thead th:is(:nth-child(2), :nth-child(3), :nth-child(4)) {
+    inline-size: 8rem;
+  }
+
+  @media (forced-colors: active) {
+    .af-overview i.af-change-key {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .af-overview i.af-change-key[data-mark='again'] {
+      border-color: CanvasText;
+      background: Mark;
+    }
+
+    .af-overview i.af-change-key[data-mark='rests'] {
+      border-color: CanvasText;
+    }
+
+    .af-overview i.af-change-key[data-mark='unknown'] {
+      color: CanvasText;
     }
   }
 

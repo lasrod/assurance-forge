@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { palette } from '../canvas/DiagramCanvas';
-import { draw, hitTest, type OverviewMark, type ProblemMarkSeverity } from '../canvas/draw';
+import { draw, hitTest, type ChangeMarks, type OverviewMark, type ProblemMarkSeverity } from '../canvas/draw';
 import type { Diagram, OverviewElement } from '../core/Core';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 
@@ -39,7 +39,7 @@ export function Picture({
   onShow,
 }: {
   diagram: Diagram;
-  marks: ReturnType<typeof marksOf>;
+  marks: ReturnType<typeof marksOf> | { change: ChangeMarks };
   /** What a screen reader is told it is. */
   label: string;
   onShow: (id: string) => void;

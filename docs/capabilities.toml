@@ -906,6 +906,19 @@ tests = [
 docs = ["docs/roadmap/change-impact.md"]
 
 [[capability]]
+id = "AF-ENG-117"
+title = "What a change affects"
+description = "Review ▸ Open Change File… reads a small JSON file of the versions a product's parts are now at, and the Overview shows each report that examined another version, the goals that rest on it, and what is not known, in the diagrams and in lists. Nothing is called wrong, and the case is not changed."
+status = "available"
+milestone = 3
+tests = [
+  "ui/e2e/changes.spec.ts::a change file shows the reports to look at again, why, and what is not known",
+  "ui/e2e/changes.spec.ts::a file that is not a change file is refused with why, and leaves the one held",
+  "crates/af-api/tests/changes.rs::a_change_file_is_held_followed_by_edits_and_gone_with_the_case",
+]
+docs = ["docs/roadmap/change-impact.md"]
+
+[[capability]]
 id = "AF-ENG-111"
 title = "Open a web address from the case"
 description = "An http or https address in a Solution's location, or written in a node's name or statement, opens in a new tab or the system's browser from Element Properties, the node's menu, the canvas and the evidence register; the desktop opens only an address the open case holds, and anything else stays text."

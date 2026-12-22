@@ -105,7 +105,7 @@ import {
   type WorkspaceLayout,
   type WorkspaceMeasure,
 } from './design';
-import { initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { initialTheme, isExportRefusal, isMessageKey, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { IN_NO_LANGUAGE, quoting, slot, type Quoted } from './shared/caseText';
 import { wordRefusal } from './i18n/refusals';
 import {
@@ -164,12 +164,13 @@ import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { OverviewView } from './overview/OverviewView';
-import { useOverview } from './overview/useOverview';
+import type { ChangeShown } from './overview/ChangeView';
+import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
 import type { FacesWait } from './core/facesOnDemand';
-import { CASE_BYTES_MAX, PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
+import { CASE_BYTES_MAX, CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -381,6 +382,11 @@ function reportReason(code: string, args: readonly string[], t: T): string {
     return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
+}
+
+/** Why a change file was not opened (#1489), in words. */
+function changesReason(code: string, args: readonly string[], t: T): string {
+  return isMessageKey(code) ? t(code, { 0: args[0] ?? '' }) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -797,6 +803,12 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     }
     case 'reviewOpenRefused':
       return { text: t('reviewNotOpened', { reason: reportReason(state.code, state.arguments, t) }), tone: 'error' };
+    case 'changesOpened':
+      return { text: t('changesOpened', { name: state.name, again: t('changesReports', { count: state.again }), unknown: t('changesReports', { count: state.unknown }) }) };
+    case 'changesRefused':
+      return { text: t('changesNotOpened', { reason: changesReason(state.code, state.arguments, t) }), tone: 'error' };
+    case 'changesClosed':
+      return { text: t('changesClosed') };
     case 'restored':
       return { text: t('restored') };
     case 'findingsRestored':
@@ -972,6 +984,9 @@ export function App({
   // or a package shown from elsewhere is shown in the diagram, which comes
   // back for it, also when it was the one shown or selected already.
   const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
+  // A change file held beside the file it was opened for (#1489), counted so
+  // that another in its place is read, and which of the two is shown.
+  const [changes, setChanges] = useState<{ of: typeof opened; at: number; shown: ChangeShown } | null>(null);
   const showPackage = (id: string | null) => {
     setOverviewOf(null);
     focusOnShow.current = null;
@@ -2974,6 +2989,15 @@ export function App({
   }, [moving]);
   const overviewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
   const overview = useOverview(core, overviewShown, overviewVersion);
+  const changesHeld = changes !== null && changes.of === opened;
+  const impact = useImpact(core, overviewShown && changesHeld, `${overviewVersion}|${changes?.at ?? 0}`);
+  // The overview opened for a change file takes the focus once it says what it affects.
+  const changeFocus = useRef(false);
+  useEffect(() => {
+    if (!changeFocus.current || !impact) return;
+    changeFocus.current = false;
+    document.getElementById('overview-change')?.focus();
+  }, [impact, overview]);
   // What covers the canvas, which stays as it was beneath it.
   const canvasCovered = tableShown || overviewShown;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
@@ -4852,6 +4876,21 @@ export function App({
     else go();
   }, [core, openReviewWith, followEdit]);
   const reviewInput = useRef<HTMLInputElement>(null);
+  // Review ▸ Open Change File… (#1489): held, never written to the file, and
+  // shown by the overview. It replaces only another change file.
+  const { openChanges: openChangesWith, closeChanges } = doc;
+  const changesInput = useRef<HTMLInputElement>(null);
+  const showChanges = async (read: Parameters<typeof openChangesWith>[0]) => {
+    if (!(await openChangesWith(read))) return;
+    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1, shown: 'change' }));
+    changeFocus.current = true;
+    showOverview(true);
+  };
+  const openChanges = () => {
+    const dialog = core?.openChangesDialog;
+    if (dialog) void showChanges(() => dialog());
+    else changesInput.current?.click();
+  };
   // The report beside a case the desktop opens (RR9): offered once the
   // recovery question is answered, while the review holds nothing.
   const [beside, setBeside] = useState<string | null>(null);
@@ -5701,6 +5740,7 @@ export function App({
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
+        changes={{ reason: !hasFile ? t('changesNoFile') : hasOverview ? null : t('changesNotHere'), onOpen: openChanges }}
         onLinkedFiles={hasFile && linked.length > 0 ? () => setLinkedShown(true) : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
@@ -5835,6 +5875,20 @@ export function App({
               ),
             followEdit,
           );
+        }}
+      />
+      <input
+        ref={changesInput}
+        type="file"
+        accept=".json"
+        hidden
+        data-testid="open-changes-file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          // One over its cap is refused by its size, unread (SD14).
+          void showChanges((on) => readCapped(file, CHANGES_BYTES_MAX).then((read) => (read.kind === 'bytes' ? on.openChangesBytes(read.bytes) : changesTooLarge())));
         }}
       />
       <input
@@ -6532,6 +6586,19 @@ export function App({
                 // Not while a proposal is shown, when the core refuses a request.
                 onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
                 unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
+                change={
+                  changesHeld && impact
+                    ? {
+                        impact,
+                        shown: changes.shown,
+                        onShown: (shown) => setChanges({ ...changes, shown }),
+                        onClose: () => {
+                          setChanges(null);
+                          void closeChanges();
+                        },
+                      }
+                    : null
+                }
               />
             )}
             {tableShown && !overviewShown && (

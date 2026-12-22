@@ -2,6 +2,7 @@
 //! lock. None takes a path from the page (`tests/commands.rs`, TM2).
 
 pub(crate) mod agents;
+pub(crate) mod changes;
 pub(crate) mod editing;
 pub(crate) mod modules;
 pub(crate) mod opening;

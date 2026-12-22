@@ -17,6 +17,7 @@ import type {
   PatternUseAsk,
   BallGone,
   ReviewOpened,
+  ChangesOpened,
   SaveResult,
   SvgExport,
   PageExport,
@@ -328,6 +329,10 @@ type Said =
   /** A review report opened in place of the review (RR6), with what came back. */
   | { kind: 'reviewOpened'; findings: number; marks: number; proposals: number; stale: number; orphaned: number }
   | { kind: 'reviewOpenRefused'; code: string; arguments: string[] }
+  /** A change file held beside the file open (#1489): its reports to look at again, and those not known. */
+  | { kind: 'changesOpened'; name: string; again: number; unknown: number }
+  | { kind: 'changesRefused'; code: string; arguments: string[] }
+  | { kind: 'changesClosed' }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
@@ -3189,6 +3194,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
 
+  /**
+   * A change file held beside the file open (#1489), by `read`: the shell's
+   * dialog or bytes the page read; null is a dialog cancelled. Answers
+   * whether one was opened. Nothing in the file open changes.
+   */
+  const openChanges = useCallback(async (read: (on: Core) => Promise<ChangesOpened | null>): Promise<boolean> => {
+    const on = coreRef.current;
+    if (!on) return false;
+    const request = latest.current;
+    const answer = await read(on).catch((): ChangesOpened => ({ result: 'refused', code: 'AF-CHANGE-010', arguments: [] }));
+    const impact = answer?.result === 'opened' ? await on.changeImpact() : null;
+    if (request !== latest.current || answer === null) return false;
+    if (answer.result === 'refused') {
+      setState({ kind: 'changesRefused', code: answer.code, arguments: answer.arguments });
+      return false;
+    }
+    if (impact === null) return false;
+    const count = (state: string) => impact.reports.filter((report) => report.state === state).length;
+    setState({ kind: 'changesOpened', name: impact.name, again: count('lookAgain'), unknown: count('notKnown') });
+    return true;
+  }, []);
+  const closeChanges = useCallback(async (): Promise<void> => {
+    if (await coreRef.current?.closeChanges()) setState({ kind: 'changesClosed' });
+  }, []);
+
   /** Restores the copy offered, as one change that Edit ▸ Undo takes back (R5). */
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
@@ -3632,6 +3662,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     exportSvg,
     exportPage,
     openReview,
+    openChanges,
+    closeChanges,
     recovery,
     restoreRecovery,
     discardRecovery,

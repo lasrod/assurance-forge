@@ -41,6 +41,7 @@ pub mod recovery;
 pub mod security_log;
 
 mod cases;
+mod changes;
 mod commands;
 mod copies;
 mod saving;
@@ -486,6 +487,10 @@ pub fn run(args: Args) -> i32 {
             commands::saving::save_review,
             commands::saving::save_review_as,
             commands::saving::open_review_dialog,
+            commands::changes::open_changes_dialog,
+            commands::changes::open_changes_bytes,
+            commands::changes::close_changes,
+            commands::changes::change_impact,
             commands::saving::open_review_bytes,
             commands::saving::review_beside,
             commands::saving::open_review_beside,

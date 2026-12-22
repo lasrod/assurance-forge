@@ -8,6 +8,27 @@ use crate::contract::{
 };
 use crate::refusals::NOTHING_OPEN;
 
+/// The largest change file read, in bytes: a shell reads one at most to this
+/// and one byte more (SD14).
+#[must_use]
+pub fn changes_bytes_max() -> u64 {
+    af_changes::file::LARGEST as u64
+}
+
+/// The answer to a change file a shell found larger than
+/// [`changes_bytes_max`]: the one held stays.
+#[must_use]
+pub fn changes_too_large() -> ChangesOpened {
+    refused(&af_changes::Refusal::TooLarge)
+}
+
+fn refused(refusal: &af_changes::Refusal) -> ChangesOpened {
+    ChangesOpened::Refused {
+        code: refusal.code().to_owned(),
+        arguments: refusal.arguments(),
+    }
+}
+
 impl Core {
     /// Holds the change file `bytes` beside the open case, in place of any
     /// held before; one refused leaves that one. The case is not changed,
@@ -24,10 +45,7 @@ impl Core {
                 open.changes = Some(file);
                 ChangesOpened::Opened
             }
-            Err(refusal) => ChangesOpened::Refused {
-                code: refusal.code().to_owned(),
-                arguments: refusal.arguments(),
-            },
+            Err(refusal) => refused(&refusal),
         }
     }
 

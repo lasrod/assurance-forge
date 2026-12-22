@@ -179,6 +179,10 @@ fn the_pages_caps_are_the_cores() {
     assert_eq!(cap("CASE_BYTES_MAX"), Some(af_api::case_bytes_max()));
     assert_eq!(cap("REPORT_BYTES_MAX"), Some(af_review::report::BYTES_MAX));
     assert_eq!(cap("PATTERN_BYTES_MAX"), Some(library::MAX_BYTES));
+    assert_eq!(
+        cap("CHANGES_BYTES_MAX"),
+        Some(af_api::changes::changes_bytes_max())
+    );
 }
 
 #[test]

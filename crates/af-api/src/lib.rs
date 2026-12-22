@@ -33,7 +33,7 @@
 
 mod agent;
 pub mod agents;
-mod changes;
+pub mod changes;
 mod choices;
 pub mod contract;
 mod convert;
