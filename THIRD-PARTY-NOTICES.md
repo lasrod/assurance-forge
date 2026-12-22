@@ -39,8 +39,8 @@ File ▸ Export ▸ Diagram as SVG… puts subsets of the faces the diagram is
 measured with, IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, in the file
 it writes: only the characters drawn, renamed "AF Export Sans", "AF Export
 Sans JP" and "AF Export Mono", since "Plex" is a Reserved Font Name. The
-faces come from DATUM at run time and are not in this repository; the
-licence each exported file carries is `crates/af-export/fonts/OFL.txt`.
+faces come from DATUM at run time; the licence each exported file carries is
+`crates/af-export/fonts/OFL.txt`.
 
 The website's files in `docs/af/` (the example cases' website kits) hold
 such subsets too. The command that makes them, `ui/website/files.mjs`, takes
@@ -48,6 +48,10 @@ the faces from IBM's own npm packages (`@ibm/plex-sans` 1.1.0,
 `@ibm/plex-sans-jp` 3.0.0, `@ibm/plex-mono` 1.1.0), each checked by its npm
 integrity and each face by its SHA-256 (`ui/website/plex.json`); `OFL.txt`
 beside them is their licence.
+
+The tests' faces, `testdata/fonts/`, are in the source only: IBM Plex Sans and
+Mono unchanged, and subsets of IBM Plex Sans JP renamed "AF Test Sans JP",
+each with its licence beside it.
 
 - Copyright: © 2017 IBM Corp. with Reserved Font Name "Plex"
 - Licence: [SIL Open Font License 1.1](https://openfontlicense.org)

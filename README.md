@@ -104,7 +104,8 @@ may be used, changed and shared as part of Assurance Forge or a modified
 version of it, commercial use included, and not in other products. So the
 application as shipped is not wholly open source in the OSI's sense; the
 core, the shells and the interface's own code are.
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
+[Licences](docs/engineering/licences.md) says which file of a release holds
+what, and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
 
 ## Contributing
 
