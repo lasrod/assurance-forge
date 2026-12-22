@@ -4857,6 +4857,8 @@ export function App({
   const { chooseFile: chooseWith, editsPending } = doc;
   const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
   const openRecent = (id: string) => guard(() => doc.openRecent(id));
+  // Help ▸ Open the example takes the place of the case open, so it asks first as they do (#1480).
+  const openExample = () => guardSettled(doc.openExample);
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -5583,7 +5585,7 @@ export function App({
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
-        onExample={doc.openExample}
+        onExample={openExample}
         onAbout={() => setAboutShown(true)}
         secondLanguage={hasFile && editLanguages ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
