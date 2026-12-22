@@ -5,7 +5,8 @@
 use std::fmt::Write as _;
 
 use super::label_room_tests::{every_sample, fonts, with_balls, with_points};
-use super::{layout, layout_with, scan};
+use super::near::scan;
+use super::{layout, layout_with};
 use crate::check::check;
 use crate::copies::SharedLeaves;
 use crate::text::Shaper;
