@@ -73,6 +73,26 @@ nav:
     - The review-quality eval: testing/review-eval.md
     - Code coverage: testing/coverage.md
     - "A live review, by hand": testing/live-review.md
+  - Architecture:
+    - Crates and folders: architecture/crates.md
+    - "Who owns what state": architecture/state.md
+    - "From a file to pixels": architecture/file-to-pixels.md
+    - "How it is checked": architecture/checks.md
+    - "A new case": architecture/new-case.md
+    - "A second parent": architecture/second-parent.md
+    - "Shared leaves": architecture/shared-leaves.md
+    - "Japanese faces on demand": architecture/japanese-faces.md
+    - "Review findings": architecture/review-findings.md
+    - "Review proposals": architecture/review-proposals.md
+    - "Review packets": architecture/review-packets.md
+    - "The Review tab as one list": architecture/review-tab.md
+    - "Review reports": architecture/review-reports.md
+    - "Saving what an agent's work changed": architecture/agent-save.md
+    - "Agents over MCP on a file": architecture/agents-on-a-file.md
+    - "Agents over MCP on the desktop": architecture/agents-on-the-desktop.md
+    - "The web link": architecture/web-link.md
+    - "Distribution": architecture/distribution.md
+    - Milestones: architecture/milestones.md
   - Roadmap and design records:
     - roadmap/index.md
     - Direction:

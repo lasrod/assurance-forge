@@ -687,7 +687,7 @@ gains its boundary.
 
 The web link was built on 6 December 2026 (milestone 5, step 3), with its
 open details proposed for the user to decide (WL3, WL4, WL5, WL7 and WL10 in
-[ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#the-web-link)).
+[ARCHITECTURE.md](../architecture/web-link.md)).
 Its threats, controls and tests are [the OWASP plan's](../security/owasp.md#the-web-link):
 V4.4.2 and V4.4.3 are held by tests; V4.4.1 is a recorded gap (`ws://` on
 the loopback address); V16.3.1 is met only as far as af-mcp's log on stderr

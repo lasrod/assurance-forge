@@ -389,7 +389,7 @@
       ],
       "docs": [
         "docs/roadmap/rust-rebuild-phase-0.md",
-        "ARCHITECTURE.md#distribution"
+        "docs/architecture/distribution.md"
       ]
     },
     {
@@ -405,7 +405,7 @@
       ],
       "docs": [
         "docs/security/web-hosting.md",
-        "ARCHITECTURE.md#distribution"
+        "docs/architecture/distribution.md"
       ]
     },
     {
@@ -561,7 +561,7 @@
         "ui/e2e/shared-leaves.spec.ts::View ▸ Draw shared elements once draws each shared leaf once, at the same revision, and is kept per user"
       ],
       "docs": [
-        "ARCHITECTURE.md#shared-leaves"
+        "docs/architecture/shared-leaves.md"
       ]
     },
     {
@@ -1383,7 +1383,7 @@
       ],
       "docs": [
         "docs/roadmap/review-and-agents.md",
-        "ARCHITECTURE.md#distribution"
+        "docs/architecture/distribution.md"
       ]
     },
     {
@@ -1428,7 +1428,7 @@
         "ui/e2e/amended-finding.spec.ts::a finding the person resolved is not amended by its agent"
       ],
       "docs": [
-        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+        "docs/architecture/agents-on-a-file.md"
       ]
     },
     {
@@ -1478,7 +1478,7 @@
         "crates/af-api/tests/no_longer_applies.rs::the_page_is_told_an_agent_said_a_finding_no_longer_applies"
       ],
       "docs": [
-        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+        "docs/architecture/agents-on-a-file.md"
       ]
     },
     {
@@ -1496,7 +1496,7 @@
         "crates/af-mcp/tests/stdio.rs::on_a_file_status_says_whether_the_review_is_saved_and_when"
       ],
       "docs": [
-        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+        "docs/architecture/agents-on-a-file.md"
       ]
     },
     {
@@ -1518,7 +1518,7 @@
         "ui/e2e/agents.spec.ts::what an agent saves while a dialog is open is heard"
       ],
       "docs": [
-        "ARCHITECTURE.md#saving-what-an-agents-work-changed"
+        "docs/architecture/agent-save.md"
       ]
     },
     {
@@ -1544,7 +1544,7 @@
         "ui/e2e/agents.spec.ts::reading the files the case cites is asked apart, never for always, and Escape is Not now"
       ],
       "docs": [
-        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+        "docs/architecture/agents-on-a-file.md"
       ]
     },
     {
@@ -1569,7 +1569,7 @@
         "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser"
       ],
       "docs": [
-        "ARCHITECTURE.md#saving-what-an-agents-work-changed"
+        "docs/architecture/agent-save.md"
       ]
     },
     {

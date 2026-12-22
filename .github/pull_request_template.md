@@ -17,5 +17,5 @@ what you checked in the running application.
 - [ ] `cargo fmt`, `cargo clippy` and `cargo test --workspace` pass
 - [ ] New or changed behaviour has a test
 - [ ] A change a user would notice has its changelog fragment in `changes/` (`changes/README.md`)
-- [ ] `ARCHITECTURE.md` is updated if the shape of the code changed
+- [ ] `ARCHITECTURE.md`, or the page of the part in `docs/architecture/`, is updated if what it describes changed
 - [ ] For a change to the interface or the layout: `pnpm --dir ui verify` passed, and its summary and before and after images are here

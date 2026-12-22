@@ -355,7 +355,7 @@ tests = [
   "crates/af-desktop/src/agent_setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
   "crates/af-desktop/tests/packaging.rs::the_linux_desktop_entry_and_mime_type_name_the_sacm_association",
 ]
-docs = ["docs/roadmap/rust-rebuild-phase-0.md", "ARCHITECTURE.md#distribution"]
+docs = ["docs/roadmap/rust-rebuild-phase-0.md", "docs/architecture/distribution.md"]
 
 [[capability]]
 id = "AF-PLAT-110"
@@ -368,7 +368,7 @@ tests = [
   "ui/src/build.test.ts::says a daily build is one, with its version, date and commit",
   "crates/xtask/tests/web_hosting.rs::the_hosting_holds_the_decisions_of_5_and_8_december",
 ]
-docs = ["docs/security/web-hosting.md", "ARCHITECTURE.md#distribution"]
+docs = ["docs/security/web-hosting.md", "docs/architecture/distribution.md"]
 
 [[capability]]
 id = "AF-PLAT-111"
@@ -510,7 +510,7 @@ tests = [
   "ui/e2e/shared-leaves.spec.ts::a Solution five Goals use is drawn under each, and selecting one marks every copy as the one element",
   "ui/e2e/shared-leaves.spec.ts::View ▸ Draw shared elements once draws each shared leaf once, at the same revision, and is kept per user",
 ]
-docs = ["ARCHITECTURE.md#shared-leaves"]
+docs = ["docs/architecture/shared-leaves.md"]
 
 [[capability]]
 id = "AF-ENG-106"
@@ -1255,7 +1255,7 @@ tests = [
   "crates/af-mcp/tests/distribution.rs::the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list",
   "crates/af-mcp/tests/distribution.rs::the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list",
 ]
-docs = ["docs/roadmap/review-and-agents.md", "ARCHITECTURE.md#distribution"]
+docs = ["docs/roadmap/review-and-agents.md", "docs/architecture/distribution.md"]
 
 [[capability]]
 id = "AF-AI-108"
@@ -1296,7 +1296,7 @@ tests = [
   "ui/src/ReviewPanel.test.ts::is tagged amended, withdrawn, or both",
   "ui/e2e/amended-finding.spec.ts::a finding the person resolved is not amended by its agent",
 ]
-docs = ["ARCHITECTURE.md#agents-over-mcp-on-a-file"]
+docs = ["docs/architecture/agents-on-a-file.md"]
 
 [[capability]]
 id = "AF-AI-114"
@@ -1342,7 +1342,7 @@ tests = [
   "ui/src/ReviewPanel.test.ts::is tagged and said while open, stale or not, and not once resolved",
   "crates/af-api/tests/no_longer_applies.rs::the_page_is_told_an_agent_said_a_finding_no_longer_applies",
 ]
-docs = ["ARCHITECTURE.md#agents-over-mcp-on-a-file"]
+docs = ["docs/architecture/agents-on-a-file.md"]
 
 [[capability]]
 id = "AF-AI-116"
@@ -1358,7 +1358,7 @@ tests = [
   "crates/af-mcp/tests/web.rs::over_the_web_link_the_agent_is_told_what_is_unsaved_and_hears_the_save",
   "crates/af-mcp/tests/stdio.rs::on_a_file_status_says_whether_the_review_is_saved_and_when",
 ]
-docs = ["ARCHITECTURE.md#agents-over-mcp-on-a-file"]
+docs = ["docs/architecture/agents-on-a-file.md"]
 
 [[capability]]
 id = "AF-AI-117"
@@ -1378,7 +1378,7 @@ tests = [
   "ui/e2e/agents.spec.ts::what an agent saves is said in the status bar",
   "ui/e2e/agents.spec.ts::what an agent saves while a dialog is open is heard",
 ]
-docs = ["ARCHITECTURE.md#saving-what-an-agents-work-changed"]
+docs = ["docs/architecture/agent-save.md"]
 
 [[capability]]
 id = "AF-AI-119"
@@ -1402,7 +1402,7 @@ tests = [
   "crates/af-desktop/tests/link.rs::a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it",
   "ui/e2e/agents.spec.ts::reading the files the case cites is asked apart, never for always, and Escape is Not now",
 ]
-docs = ["ARCHITECTURE.md#agents-over-mcp-on-a-file"]
+docs = ["docs/architecture/agents-on-a-file.md"]
 
 [[capability]]
 id = "AF-AI-118"
@@ -1425,7 +1425,7 @@ tests = [
   "ui/e2e/save-on-accept.spec.ts::the browser offers no Save when I accept a proposal in the Agents dialog",
   "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser",
 ]
-docs = ["ARCHITECTURE.md#saving-what-an-agents-work-changed"]
+docs = ["docs/architecture/agent-save.md"]
 
 [[capability]]
 id = "AF-AI-110"
