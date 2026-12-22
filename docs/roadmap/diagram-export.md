@@ -832,7 +832,7 @@ As decided:
       `af-export` alone does not hold, and the viewer and the words are the
       interface's TypeScript; **the cases**: the user guide's sample
       (`sacm_example_core_argument`) and the welcome page's example
-      (`assurance-forge-example`, every element and mark the editor draws, in
+      of then (`assurance-forge-example`, every element and mark the editor draws, in
       two modules), in English, with everything the kit can show: the
       descriptions, the glossary, the SACM details, which #564's switch
       between GSN and SACM needs, and the modules where a case has more than

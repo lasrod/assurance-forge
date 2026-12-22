@@ -1,0 +1,437 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_braking">
+  <name lang="en" content="Braking safety case (example)" />
+  <description xmi:id="d_case"><content><value lang="en" content="A fictional example: the safety case of a car's braking function, in three modules. The system, the documents and every figure are invented. One goal is left open on purpose until the winter test WT-01, and one doubt is answered." /><value lang="ja" content="架空の例: 自動車の制動機能のセーフティケース。3 つのモジュールからなる。システム、文書、数値はすべて架空である。ゴールの 1 つは冬期試験 WT-01 まで意図的に未展開のままとし、疑義の 1 つには回答を示している。" /></content></description>
+  <argumentPackage xmi:id="pkg_braking">
+    <name lang="en" content="Braking function" />
+    <description xmi:id="d_pkg_braking"><content><value lang="en" content="The main argument: each braking hazard is controlled." /><value lang="ja" content="主となる論証: 各制動ハザードは制御されている。" /></content></description>
+    <!-- The top goal, what it means and where it holds. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="en" content="Braking is acceptably safe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking function of the car is acceptably safe in its operating conditions." /><value lang="ja" content="自動車の制動機能は、その運用条件において許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name lang="en" content="Acceptably safe" />
+      <description xmi:id="d_C1"><content><value lang="en" content="Every safety goal set by the hazard analysis HARA-BRK-01, SG1 to SG3, is met." /><value lang="ja" content="ハザード分析 HARA-BRK-01 が定めた安全目標 SG1～SG3 がすべて満たされていること。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2">
+      <name lang="en" content="Operating conditions" />
+      <description xmi:id="d_C2"><content><value lang="en" content="Paved roads, dry or wet, up to 130 km/h, from −20 °C to +45 °C." /><value lang="ja" content="乾燥または湿潤の舗装路、時速 130 km まで、−20 °C から +45 °C まで。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C3">
+      <name lang="en" content="Braking function" />
+      <description xmi:id="d_C3"><content><value lang="en" content="Pedal sensors, brake control unit, electric actuators and hydraulic backup, design baseline 4.2." /><value lang="ja" content="ペダルセンサー、ブレーキ制御ユニット、電動アクチュエーター、油圧バックアップ。設計ベースライン 4.2。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name lang="en" content="Over the hazards" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argue that the hazards and their causes are known, then that each hazard is controlled." /><value lang="ja" content="ハザードとその原因が把握されていること、続いて各ハザードが制御されていることを論じる。" /></content></description>
+    </argumentElement>
+    <!-- Argued in the modules of their own. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_HG1" isCitation="true" citedElement="HG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_FG1" isCitation="true" citedElement="FG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Loss of braking. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name lang="en" content="Loss of braking is controlled" />
+      <description xmi:id="d_G2"><content><value lang="en" content="When the driver requests 5.0 m/s² or more, no single failure keeps braking below 5.0 m/s² for more than 300 ms (safety goal SG1)." /><value lang="ja" content="運転者が 5.0 m/s² 以上の制動を要求したとき、単一故障によって制動が 5.0 m/s² を下回る時間は 300 ms を超えない（安全目標 SG1）。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed">
+      <name lang="en" content="One failure at a time" />
+      <description xmi:id="d_A1"><content><value lang="en" content="The backup, checked at every start, is working when a failure occurs, and no second, independent failure follows before the car has stopped." /><value lang="ja" content="バックアップは始動のたびに点検されており、故障の発生時に正常である。また、車両が停止するまでに独立した 2 つ目の故障は起きない。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
+      <name lang="en" content="Detect, back up, stay independent" />
+      <description xmi:id="d_S2"><content><value lang="en" content="Argue that a failure is detected, that the backup then brakes, and that no shared cause disables both." /><value lang="ja" content="故障が検出されること、次にバックアップが制動すること、両者を同時に失わせる共通の原因がないことを論じる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
+      <name lang="en" content="Time budget" />
+      <description xmi:id="d_J1"><content><value lang="en" content="100 ms to detect a failure and 200 ms for the backup to reach 5.0 m/s² make up the 300 ms of SG1." /><value lang="ja" content="故障の検出に 100 ms、バックアップが 5.0 m/s² に達するまでに 200 ms、合わせて SG1 の 300 ms となる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name lang="en" content="Failures are detected" />
+      <description xmi:id="d_G3"><content><value lang="en" content="The brake control unit detects each failure the FMEA links to SG1 within 100 ms." /><value lang="ja" content="ブレーキ制御ユニットは、FMEA が SG1 に関連付けた各故障を 100 ms 以内に検出する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="ART_FIT RES_Sn1">
+      <name lang="en" content="Fault injection, loss of braking" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Test report FIT-07, issue 2, section 4: every failure linked to SG1 injected; slowest detection 82 ms." /><value lang="ja" content="試験報告書 FIT-07 第 2 版 第 4 章: SG1 に関連する故障をすべて注入。最も遅い検出は 82 ms。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name lang="en" content="Bench matches the car" />
+      <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="The FIT-07 bench ran the released software of baseline 4.2 on production control units." /><value lang="ja" content="FIT-07 の試験台では、量産の制御ユニット上でベースライン 4.2 のリリース版ソフトウェアを動かした。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name lang="en" content="The backup brakes the car" />
+      <description xmi:id="d_G4"><content><value lang="en" content="The hydraulic backup reaches 5.0 m/s² within 200 ms of a detected failure." /><value lang="ja" content="油圧バックアップは、故障の検出から 200 ms 以内に 5.0 m/s² に達する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="ART_TT RES_Sn2">
+      <name lang="en" content="Track test of the backup" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Test report TT-12, issue 3, table 3: baseline 4.2, stops from up to 130 km/h on dry and wet road on the backup alone, brake fluid from −20 °C to +45 °C; slowest 170 ms from detection to 5.0 m/s²." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 3: ベースライン 4.2。最高 130 km/h から、乾燥路と湿潤路でのバックアップだけによる停止、ブレーキ液温 −20 °C～+45 °C。検出から 5.0 m/s² 到達まで最長 170 ms。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name lang="en" content="No shared cause" />
+      <description xmi:id="d_G5"><content><value lang="en" content="No single fault in shared power, wiring, location, software or maintenance disables both the electric brakes and the hydraulic backup." /><value lang="ja" content="共有する電源、配線、配置、ソフトウェア、整備のいずれにおける単一の不具合も、電動ブレーキと油圧バックアップの両方を失わせることはない。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="ART_DFA RES_Sn3">
+      <name lang="en" content="Dependent failure analysis" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="Analysis DFA-03, issue 4, section 5: shared power, wiring, location, software and maintenance on baseline 4.2; each has a measure, and none is left open." /><value lang="ja" content="従属故障分析 DFA-03 第 4 版 第 5 章: ベースライン 4.2 で共有する電源、配線、配置、ソフトウェア、整備。それぞれに対策があり、未解決のものはない。" /></content></description>
+    </argumentElement>
+    <!-- Unrequested braking, with a doubt that is answered. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name lang="en" content="Excess braking is controlled" />
+      <description xmi:id="d_G6"><content><value lang="en" content="No single failure causes braking more than 2.0 m/s² above the request for longer than 150 ms (safety goal SG2)." /><value lang="ja" content="単一故障によって、要求を 2.0 m/s² を超えて上回る制動が 150 ms を超えて続くことはない（安全目標 SG2）。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="ART_FIT RES_Sn4">
+      <name lang="en" content="Fault injection, excess braking" />
+      <description xmi:id="d_Sn4"><content><value lang="en" content="Test report FIT-07, issue 2, section 5: every failure linked to SG2 injected; longest braking over the limit of 2.0 m/s² above the request 118 ms." /><value lang="ja" content="試験報告書 FIT-07 第 2 版 第 5 章: SG2 に関連する故障をすべて注入。要求を 2.0 m/s² を超えて上回る制動は最長 118 ms。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG1" assertionDeclaration="defeated">
+      <name lang="en" content="Excess braking can last longer" />
+      <taggedValue xmi:id="tv_CG1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+      <description xmi:id="d_CG1"><content><value lang="en" content="Braking more than 2.0 m/s² above the request can last 400 ms." /><value lang="ja" content="要求を 2.0 m/s² を超えて上回る制動が、400 ms 続くことがある。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="ART_FR RES_Sn5">
+      <name lang="en" content="Field report" />
+      <description xmi:id="d_Sn5"><content><value lang="en" content="Field report FR-118, issue 1, section 2: a prototype braked at 3.0 m/s² for 400 ms with no request." /><value lang="ja" content="フィールド報告書 FR-118 第 1 版 第 2 章: 試作車が、要求なしに 3.0 m/s² で 400 ms 制動した。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG2">
+      <name lang="en" content="The cause is removed" />
+      <description xmi:id="d_CG2"><content><value lang="en" content="The software fault behind FR-118 is not in baseline 4.2." /><value lang="ja" content="FR-118 の原因となったソフトウェアの不具合は、ベースライン 4.2 にはない。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="ART_INV RES_Sn6">
+      <name lang="en" content="Investigation of the field report" />
+      <description xmi:id="d_Sn6"><content><value lang="en" content="Investigation INV-118, issue 2, section 5: the fault was located in the prototype's software and corrected; the same test on baseline 4.2 does not show it." /><value lang="ja" content="調査報告書 INV-118 第 2 版 第 5 章: 不具合の原因を試作車のソフトウェアで特定し、修正した。ベースライン 4.2 での同じ試験では再現しない。" /></content></description>
+    </argumentElement>
+    <!-- Too little braking: the cold part is open. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name lang="en" content="Weak braking is controlled" />
+      <description xmi:id="d_G7"><content><value lang="en" content="For requests below 5.0 m/s², no single failure keeps braking more than 20 % below the request for longer than 300 ms (safety goal SG3)." /><value lang="ja" content="5.0 m/s² 未満の要求に対し、単一故障によって制動が要求値を 20 % を超えて下回る時間は 300 ms を超えない（安全目標 SG3）。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S3">
+      <name lang="en" content="Over the temperature range" />
+      <description xmi:id="d_S3"><content><value lang="en" content="Argue over the operating temperatures, above and below freezing." /><value lang="ja" content="運用温度の範囲を、氷点以上と氷点未満に分けて論じる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name lang="en" content="Above freezing" />
+      <description xmi:id="d_G8"><content><value lang="en" content="SG3 is met from 0 °C to +45 °C." /><value lang="ja" content="0 °C から +45 °C までで SG3 が満たされる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="ART_TT RES_Sn7">
+      <name lang="en" content="Track test of braking force" />
+      <description xmi:id="d_Sn7"><content><value lang="en" content="Test report TT-12, issue 3, table 5: baseline 4.2, stops from up to 130 km/h on dry and wet road from 0 °C to +45 °C with every failure linked to SG3; none over the limit." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 5: ベースライン 4.2。SG3 に関連する各故障を与え、0 °C～+45 °C の乾燥路と湿潤路で、最高 130 km/h からの停止試験を実施。限度を超えたものはない。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9" assertionDeclaration="needsSupport">
+      <name lang="en" content="Below freezing" />
+      <description xmi:id="d_G9"><content><value lang="en" content="SG3 is met from −20 °C to 0 °C." /><value lang="ja" content="−20 °C から 0 °C までで SG3 が満たされる。" /></content></description>
+    </argumentElement>
+    <!-- The relationships. -->
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1 C2 C3" target="G1">
+      <name lang="en" content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="away_HG1 away_FG1 G2 G6 G7" target="G1" reasoning="S1">
+      <name lang="en" content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="A1" target="G2">
+      <name lang="en" content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="J1" target="S2">
+      <name lang="en" content="X3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3 G4 G5" target="G2" reasoning="S2">
+      <name lang="en" content="I2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G3" metaClaim="ACP1">
+      <name lang="en" content="E1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G4">
+      <name lang="en" content="E2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn3" target="G5">
+      <name lang="en" content="E3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="G6">
+      <name lang="en" content="E4" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH1" source="CG1" target="G6" isCounter="true">
+      <name lang="en" content="CH1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="CG1">
+      <name lang="en" content="E5" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH2" source="CG2" target="CG1" isCounter="true">
+      <name lang="en" content="CH2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E6" source="Sn6" target="CG2">
+      <name lang="en" content="E6" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G8 G9" target="G7" reasoning="S3">
+      <name lang="en" content="I3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E7" source="Sn7" target="G8">
+      <name lang="en" content="E7" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_hazards">
+    <name lang="en" content="Hazard analysis" />
+    <description xmi:id="d_pkg_hazards"><content><value lang="en" content="Why the hazards are known." /><value lang="ja" content="ハザードが把握されている理由。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="HG1">
+      <name lang="en" content="The hazards are covered" />
+      <description xmi:id="d_HG1"><content><value lang="en" content="Safety goals SG1 to SG3 cover every hazardous event with an ASIL that the braking function can cause in its operating conditions." /><value lang="ja" content="安全目標 SG1～SG3 は、制動機能が運用条件において引き起こしうる、ASIL が付くすべての危険事象をカバーしている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="HC1">
+      <name lang="en" content="Method" />
+      <description xmi:id="d_HC1"><content><value lang="en" content="Hazard analysis and risk assessment HARA-BRK-01, issue D, following ISO 26262-3:2018." /><value lang="ja" content="ハザード分析とリスクアセスメント HARA-BRK-01 D 版。ISO 26262-3:2018 に従う。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="HS1">
+      <name lang="en" content="Over the steps of the analysis" />
+      <description xmi:id="d_HS1"><content><value lang="en" content="Argue that the malfunctions, the driving situations, and the ratings with their safety goals were each worked through." /><value lang="ja" content="機能不全、運転状況、評価と安全目標のそれぞれが検討されたことを論じる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="HG2">
+      <name lang="en" content="Malfunctions are covered" />
+      <description xmi:id="d_HG2"><content><value lang="en" content="Each braking function was examined for no, too much, too little, late and unrequested braking." /><value lang="ja" content="各制動機能について、制動なし、過大、過小、遅れ、要求なしを検討した。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="HSn1" referencedArtifactElement="ART_HARA RES_HSn1">
+      <name lang="en" content="Guide word table" />
+      <description xmi:id="d_HSn1"><content><value lang="en" content="HARA-BRK-01, issue D, section 3: a table of functions by guide words, each cell answered." /><value lang="ja" content="HARA-BRK-01 D 版 第 3 章: 機能とガイドワードの表。すべての欄に回答がある。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="HG3">
+      <name lang="en" content="Driving situations are covered" />
+      <description xmi:id="d_HG3"><content><value lang="en" content="Each malfunction was examined in every driving situation of the operating conditions." /><value lang="ja" content="各機能不全を、運用条件に含まれるすべての運転状況で検討した。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="HSn2" referencedArtifactElement="ART_HARA RES_HSn2">
+      <name lang="en" content="Malfunctions by situation" />
+      <description xmi:id="d_HSn2"><content><value lang="en" content="HARA-BRK-01, issue D, section 4: each malfunction against each driving situation, the situations traced to the operating conditions." /><value lang="ja" content="HARA-BRK-01 D 版 第 4 章: 各機能不全と各運転状況の組み合わせ表。運転状況は運用条件まで追跡できる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="HG4">
+      <name lang="en" content="Each event is rated and covered" />
+      <description xmi:id="d_HG4"><content><value lang="en" content="Each hazardous event is rated, and each one with an ASIL has a safety goal." /><value lang="ja" content="各危険事象は評価され、ASIL が付くものにはすべて安全目標がある。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="HSn3" referencedArtifactElement="ART_HARA RES_HSn3">
+      <name lang="en" content="Ratings and safety goals" />
+      <description xmi:id="d_HSn3"><content><value lang="en" content="HARA-BRK-01, issue D, annex B: each hazardous event with its severity, exposure and controllability, the reasons, its ASIL and its safety goal." /><value lang="ja" content="HARA-BRK-01 D 版 附属書 B: 各危険事象と、そのシビアリティ、エクスポージャー、コントローラビリティ、評価の理由、ASIL、安全目標。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="HX1" source="HC1" target="HG1">
+      <name lang="en" content="HX1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="HI1" source="HG2 HG3 HG4" target="HG1" reasoning="HS1">
+      <name lang="en" content="HI1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="HE1" source="HSn1" target="HG2">
+      <name lang="en" content="HE1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="HE2" source="HSn2" target="HG3">
+      <name lang="en" content="HE2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="HE3" source="HSn3" target="HG4">
+      <name lang="en" content="HE3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_hazards" implements="pkg_hazards">
+      <name lang="en" content="Hazard analysis interface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_hazards_HG1" isCitation="true" citedElement="HG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_fmea">
+    <name lang="en" content="Brake FMEA" />
+    <description xmi:id="d_pkg_fmea"><content><value lang="en" content="Why the FMEA can be relied on." /><value lang="ja" content="FMEA を信頼できる理由。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG1">
+      <name lang="en" content="The failures are known" />
+      <description xmi:id="d_FG1"><content><value lang="en" content="The brake FMEA analyses the single failures that can lead to a braking hazard, and those rated high action priority are acted on." /><value lang="ja" content="ブレーキの FMEA は、制動ハザードにつながりうる単一故障を分析しており、処置優先度が「高」とされたものは処置されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FC1">
+      <name lang="en" content="Method" />
+      <description xmi:id="d_FC1"><content><value lang="en" content="Design FMEA FMEA-BRK-12, issue 5, following the seven steps of the AIAG &amp; VDA FMEA Handbook (2019): planning, structure, function, failure and risk analysis, optimization, and results documentation." /><value lang="ja" content="設計 FMEA FMEA-BRK-12 第 5 版。AIAG &amp; VDA FMEA ハンドブック（2019 年）の 7 ステップ（計画、構造分析、機能分析、故障分析、リスク分析、最適化、結果の文書化）に従う。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FC2">
+      <name lang="en" content="Scope" />
+      <description xmi:id="d_FC2"><content><value lang="en" content="The hardware and software parts of design baseline 4.2. Shared causes are outside the FMEA: the dependent failure analysis DFA-03 covers them." /><value lang="ja" content="設計ベースライン 4.2 のハードウェアとソフトウェアの構成部品。共通の原因は FMEA の対象外で、従属故障分析 DFA-03 で扱う。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="FS1">
+      <name lang="en" content="Over how the FMEA was done" />
+      <description xmi:id="d_FS1"><content><value lang="en" content="Argue over how the FMEA was planned, carried out and followed up." /><value lang="ja" content="FMEA の計画、実施、フォローアップのそれぞれについて論じる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FJ1" assertionDeclaration="axiomatic">
+      <name lang="en" content="Why not the method alone" />
+      <description xmi:id="d_FJ1"><content><value lang="en" content="Following a handbook does not show that the result is right, so its coverage, team and review are argued too." /><value lang="ja" content="ハンドブックに従っただけでは結果の正しさは示されない。そのため、対象範囲、チーム、レビューも論じる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG2">
+      <name lang="en" content="The team fits the task" />
+      <description xmi:id="d_FG2"><content><value lang="en" content="The FMEA team covered hydraulics, electronics, software, production and service." /><value lang="ja" content="FMEA のチームは、油圧、電子、ソフトウェア、生産、サービスの各分野を含んでいた。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn1" referencedArtifactElement="ART_FMEA RES_FSn1">
+      <name lang="en" content="Planning sheet" />
+      <description xmi:id="d_FSn1"><content><value lang="en" content="FMEA-BRK-12, issue 5, section 1 (planning): members, roles and FMEA training." /><value lang="ja" content="FMEA-BRK-12 第 5 版 第 1 章（計画）: メンバー、役割、FMEA 研修。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG3">
+      <name lang="en" content="Every part is covered" />
+      <description xmi:id="d_FG3"><content><value lang="en" content="The FMEA contains every part of baseline 4.2 with its functions." /><value lang="ja" content="FMEA は、ベースライン 4.2 のすべての部品とその機能を含む。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn2" referencedArtifactElement="ART_FMEA RES_FSn2">
+      <name lang="en" content="Structure and functions" />
+      <description xmi:id="d_FSn2"><content><value lang="en" content="FMEA-BRK-12, issue 5, sections 2 and 3 (structure and function analysis): checked against the parts list, none missing." /><value lang="ja" content="FMEA-BRK-12 第 5 版 第 2 章、第 3 章（構造分析、機能分析）: 部品表と照合し、漏れはない。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG4">
+      <name lang="en" content="Failures are linked to hazards" />
+      <description xmi:id="d_FG4"><content><value lang="en" content="Each function has its failure modes, effects and causes, linked to the safety goals they affect." /><value lang="ja" content="各機能に故障モード、影響、原因があり、影響する安全目標に関連付けられている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn3" referencedArtifactElement="ART_FMEA RES_FSn3">
+      <name lang="en" content="Failure analysis" />
+      <description xmi:id="d_FSn3"><content><value lang="en" content="FMEA-BRK-12, issue 5, section 4 (failure analysis): each failure mode with its effect, cause and safety goal." /><value lang="ja" content="FMEA-BRK-12 第 5 版 第 4 章（故障分析）: 各故障モードと、その影響、原因、安全目標。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG5">
+      <name lang="en" content="Actions are closed" />
+      <description xmi:id="d_FG5"><content><value lang="en" content="Each failure rated high action priority (AP) has a completed action, checked by test or analysis." /><value lang="ja" content="処置優先度（AP）が「高」とされた各故障に、試験または分析で確認した完了済みの処置がある。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn4" referencedArtifactElement="ART_FMEA RES_FSn4">
+      <name lang="en" content="Risk ratings and actions" />
+      <description xmi:id="d_FSn4"><content><value lang="en" content="FMEA-BRK-12, issue 5, sections 5 and 6 (risk analysis and optimization): each action closed with its proof." /><value lang="ja" content="FMEA-BRK-12 第 5 版 第 5 章、第 6 章（リスク分析、最適化）: 各処置は証拠とともに完了。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG6">
+      <name lang="en" content="The FMEA is up to date" />
+      <description xmi:id="d_FG6"><content><value lang="en" content="Every design change up to baseline 4.2 was assessed in the FMEA." /><value lang="ja" content="ベースライン 4.2 までの設計変更は、すべて FMEA で評価した。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn5" referencedArtifactElement="ART_CL RES_FSn5">
+      <name lang="en" content="Change log" />
+      <description xmi:id="d_FSn5"><content><value lang="en" content="Change log CL-4.2, issue 9, table 1: each design change with its FMEA update, or the reason for none." /><value lang="ja" content="変更履歴 CL-4.2 第 9 版 表 1: 各設計変更と、FMEA の更新、または不要とした理由。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="FG7">
+      <name lang="en" content="An independent review is resolved" />
+      <description xmi:id="d_FG7"><content><value lang="en" content="All findings on the FMEA by a reviewer from outside the brake project are resolved." /><value lang="ja" content="ブレーキのプロジェクト外のレビュアーによる FMEA への指摘は、すべて解決している。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn6" referencedArtifactElement="ART_RR RES_FSn6">
+      <name lang="en" content="Review report" />
+      <description xmi:id="d_FSn6"><content><value lang="en" content="Review report RR-31, issue 2, section 3: each finding with its resolution; three added a failure mode." /><value lang="ja" content="レビュー報告書 RR-31 第 2 版 第 3 章: 各指摘とその解決。うち 3 件で故障モードを追加。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="FX1" source="FC1 FC2" target="FG1">
+      <name lang="en" content="FX1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="FX2" source="FJ1" target="FS1">
+      <name lang="en" content="FX2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="FI1" source="FG2 FG3 FG4 FG5 FG6 FG7" target="FG1" reasoning="FS1">
+      <name lang="en" content="FI1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE1" source="FSn1" target="FG2">
+      <name lang="en" content="FE1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE2" source="FSn2" target="FG3">
+      <name lang="en" content="FE2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE3" source="FSn3" target="FG4">
+      <name lang="en" content="FE3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE4" source="FSn4" target="FG5">
+      <name lang="en" content="FE4" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE5" source="FSn5" target="FG6">
+      <name lang="en" content="FE5" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="FE6" source="FSn6" target="FG7">
+      <name lang="en" content="FE6" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_fmea" implements="pkg_fmea">
+      <name lang="en" content="Brake FMEA interface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_fmea_FG1" isCitation="true" citedElement="FG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+    <!-- The documents the evidence cites, each with its issue and date, and where in it each Solution looks. -->
+  <artifactPackage xmi:id="pkg_documents">
+    <name lang="en" content="Documents" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_HARA" version="D" date="2026-02-13">
+      <name lang="en" content="Hazard analysis HARA-BRK-01" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_FIT" version="2" date="2026-09-18">
+      <name lang="en" content="Fault injection test report FIT-07" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_TT" version="3" date="2026-10-02">
+      <name lang="en" content="Track test report TT-12" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_DFA" version="4" date="2026-09-04">
+      <name lang="en" content="Dependent failure analysis DFA-03" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_FR" version="1" date="2026-03-27">
+      <name lang="en" content="Field report FR-118" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_INV" version="2" date="2026-09-11">
+      <name lang="en" content="Investigation report INV-118" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_FMEA" version="5" date="2026-08-07">
+      <name lang="en" content="Design FMEA FMEA-BRK-12" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_CL" version="9" date="2026-08-28">
+      <name lang="en" content="Change log CL-4.2" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_RR" version="2" date="2026-08-14">
+      <name lang="en" content="Review report RR-31" />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn1">
+      <name />
+      <location xmi:id="l_Sn1"><value lang="en" content="https://example.org/braking/fit-07-issue-2#section-4" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn2">
+      <name />
+      <location xmi:id="l_Sn2"><value lang="en" content="https://example.org/braking/tt-12-issue-3#table-3" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn3">
+      <name />
+      <location xmi:id="l_Sn3"><value lang="en" content="https://example.org/braking/dfa-03-issue-4#section-5" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn4">
+      <name />
+      <location xmi:id="l_Sn4"><value lang="en" content="https://example.org/braking/fit-07-issue-2#section-5" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn5">
+      <name />
+      <location xmi:id="l_Sn5"><value lang="en" content="https://example.org/braking/fr-118-issue-1#section-2" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn6">
+      <name />
+      <location xmi:id="l_Sn6"><value lang="en" content="https://example.org/braking/inv-118-issue-2#section-5" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_Sn7">
+      <name />
+      <location xmi:id="l_Sn7"><value lang="en" content="https://example.org/braking/tt-12-issue-3#table-5" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_HSn1">
+      <name />
+      <location xmi:id="l_HSn1"><value lang="en" content="https://example.org/braking/hara-brk-01-issue-d#section-3" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_HSn2">
+      <name />
+      <location xmi:id="l_HSn2"><value lang="en" content="https://example.org/braking/hara-brk-01-issue-d#section-4" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_HSn3">
+      <name />
+      <location xmi:id="l_HSn3"><value lang="en" content="https://example.org/braking/hara-brk-01-issue-d#annex-b" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn1">
+      <name />
+      <location xmi:id="l_FSn1"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-1" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn2">
+      <name />
+      <location xmi:id="l_FSn2"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-2" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn3">
+      <name />
+      <location xmi:id="l_FSn3"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-4" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn4">
+      <name />
+      <location xmi:id="l_FSn4"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-5" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn5">
+      <name />
+      <location xmi:id="l_FSn5"><value lang="en" content="https://example.org/braking/cl-4.2-issue-9#table-1" /></location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn6">
+      <name />
+      <location xmi:id="l_FSn6"><value lang="en" content="https://example.org/braking/rr-31-issue-2#section-3" /></location>
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

@@ -4,8 +4,8 @@ import { toggletipSaid } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
-/** The example the welcome page opens (testdata/sacm/assurance-forge-example.sacm.xmi). */
-const EXAMPLE = 'assurance-forge-example.sacm.xmi';
+/** The example the welcome page opens (testdata/sacm/assurance-forge-braking-example.sacm.xmi). */
+const EXAMPLE = 'assurance-forge-braking-example.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge);
 const welcome = (page: Page) => page.getByTestId('welcome');
@@ -151,10 +151,10 @@ test('a file the page starts with, and no question, leaves focus where it was', 
 test('the example opens, File ▸ Close returns to the welcome page, and the file is recent', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the example' }).click();
-  // A case of two modules: it opens on them (#1304), and its file's row's menu draws the whole case.
+  // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
-  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 15, edges: 13 });
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 54, edges: 51 });
 
   await fileMenu(page, 'Close');
   await expect(welcome(page)).toBeVisible();
@@ -162,7 +162,7 @@ test('the example opens, File ▸ Close returns to the welcome page, and the fil
   await expect(page).toHaveTitle('Assurance Forge');
   await expect(recent(page).getByRole('option')).toHaveCount(1);
   await expect(recent(page).getByRole('option')).toContainText(EXAMPLE);
-  await expect(recent(page).getByRole('option')).toContainText('15 nodes, 13 edges');
+  await expect(recent(page).getByRole('option')).toContainText('54 nodes, 51 edges');
   // The browser keeps a copy, and says so behind a (?) by the heading (W5).
   await expect(welcome(page)).not.toContainText('This browser keeps a copy');
   const tip = page.getByTestId('welcome-recent-tip');
@@ -470,10 +470,10 @@ test('a recent file still being read does not replace a file chosen after it', a
 test('Clear recent files empties the list, and it stays empty', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the example' }).click();
-  // A case of two modules: it opens on them (#1304), and its file's row's menu draws the whole case.
+  // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
-  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 15, edges: 13 });
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 54, edges: 51 });
   await fileMenu(page, 'Close');
   await page.getByRole('button', { name: 'Clear recent files' }).click();
   await expect(welcome(page)).toContainText('No recent files');
