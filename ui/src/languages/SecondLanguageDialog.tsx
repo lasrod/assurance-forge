@@ -134,7 +134,7 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
     <Dialog
       title={t(adding ? 'secondLanguageAddTitle' : 'secondLanguageTitle')}
       description={t('secondLanguageDescription')}
-      toggletip={<HelpTip label={t('secondLanguageAbout')} text={t('secondLanguageTip')} data-testid="second-language-tip" />}
+      toggletip={<HelpTip label={t('secondLanguageAbout')} text={t(adding ? 'secondLanguageAddTip' : 'secondLanguageTip')} data-testid="second-language-tip" />}
       open={ask !== null}
       // The language is the one thing asked: it starts there.
       initialFocus={LANGUAGE_ID}

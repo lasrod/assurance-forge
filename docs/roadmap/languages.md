@@ -412,9 +412,10 @@ designer's three, yes to both questions), and built in 1.0:
   first text, there until then, read as adding one to that element.
 - **Chosen,** the fields of LG2 and LG6 follow (Name EN | DE, Description ·
   EN, Description · DE); the focus goes to the new language's field, and a
-  popup there says the language can now be written, with Undo. With no
-  such field on the page (nothing selected, the panel hidden, a view read
-  only), the status bar says it, and says English alone too.
+  popup there says the language can now be written, with Undo. The
+  status bar shows it too, and says it where no such field is seen (nothing
+  selected, the panel or its section closed, an element read only); it says
+  English alone, and an Undo, always.
 - **The choice is the session's, in the core** (`Core::choose_second_language`,
   `Core::clear_second_language`, in af-wasm and af-desktop), never stored in
   the file: the file holds the language once a text is written in it, and

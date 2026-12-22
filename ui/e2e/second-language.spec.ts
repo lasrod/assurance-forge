@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 import { wait } from './waits';
+import { wholeCase } from './wholeCase';
 
 const SEVERAL = 'languages.sacm.xmi';
 /** The File menu's item while the case has no second language. */
@@ -153,6 +154,71 @@ test('with no field on the page to say it at, the status bar says the language c
   await choose(page, 'None (English only)');
   await confirm(page).click();
   await expect(page.getByTestId('status')).toHaveText('Texts are now written in English only.');
+});
+
+test('a choice changed at a field, or taken back there, is what the status bar shows', async ({ page }) => {
+  const status = page.getByTestId('status');
+  await opened(page, 'languages-en.sacm.xmi');
+  await fileMenu(page, ADD);
+  await choose(page, /^German/);
+  await confirm(page).click();
+  await expect(status).toContainText('written in German');
+  await select(page, 'G1');
+  await fileMenu(page);
+  await choose(page, /^French/);
+  await confirm(page).click();
+  // Said by the popup alone: the status bar shows it, silent.
+  await expect(consequence(page)).toContainText('written in French');
+  await expect(status).toContainText('written in French');
+  await expect(status).toHaveAttribute('aria-hidden', 'true');
+  // Undo goes back to the choice before, in its field, and the status bar says so.
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(second(page)).toHaveAttribute('lang', 'de');
+  await expect(second(page)).toBeFocused();
+  await expect(status).toContainText('written in German');
+  await expect(status).not.toHaveAttribute('aria-hidden', 'true');
+  // English alone takes the field with it: the status bar says it.
+  await fileMenu(page);
+  await choose(page, 'None (English only)');
+  await confirm(page).click();
+  await expect(second(page)).toHaveCount(0);
+  await expect(status).toHaveText('Texts are now written in English only.');
+});
+
+test('a choice whose field is in a closed section is said by the status bar', async ({ page }) => {
+  await newCase(page);
+  const section = page.getByTestId('element-properties').getByRole('button', { expanded: true }).first();
+  await section.click();
+  await expect(page.getByTestId('element-properties').getByRole('button', { expanded: false }).first()).toBeVisible();
+  await fileMenu(page, ADD);
+  await choose(page, /^German/);
+  await confirm(page).click();
+  await expect(page.getByTestId('status')).toContainText('written in German');
+  await expect(page.getByTestId('status')).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(consequence(page)).toBeHidden();
+});
+
+test('a choice made with an away element selected, whose texts are read only, is said by the status bar', async ({ page }) => {
+  // The sample in English alone, so the case has no second language.
+  await page.route('**/samples/modular.sacm.xmi', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replaceAll('lang="ja"', 'lang="en"') });
+  });
+  await opened(page, 'modular.sacm.xmi');
+  await wholeCase(page, { ifModules: true });
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const rect = state.diagram!.diagram.nodes.find((node) => node.id === 'away_goal_cited')!.shape.rect;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (rect.x + rect.width / 2) * view.scale + view.offsetX, box.y + (rect.y + rect.height / 4) * view.scale + view.offsetY);
+  await expect.poll(async () => (await hook(page)).selected).toBe('away_goal_cited');
+  await expect(page.getByTestId('element-statement')).toBeVisible();
+  await fileMenu(page, ADD);
+  await choose(page, /^German/);
+  await confirm(page).click();
+  await expect(page.getByTestId('status')).toContainText('written in German');
+  await expect(page.getByTestId('status')).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(consequence(page)).toBeHidden();
 });
 
 test('a file that holds German refuses French, saying how many texts hold German; German is the one it has', async ({ page }) => {
