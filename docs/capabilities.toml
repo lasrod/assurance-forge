@@ -891,6 +891,21 @@ tests = [
 docs = ["docs/standards/sacm-gsn-mapping.md"]
 
 [[capability]]
+id = "AF-ENG-116"
+title = "What a report covers"
+description = "Element Properties shows what each cited report examined: components, requirements or conditions, each at a version, kept in the SACM file. The version is changed, an item is no longer covered, and one is added from those the case has or as a new one with the key a change file will use, one undo step each. An agent proposes the same."
+status = "available"
+milestone = 3
+tests = [
+  "ui/e2e/covers.spec.ts::a report’s version of what it covers is changed, never emptied, and Undo takes it back",
+  "ui/e2e/covers.spec.ts::Stop covering takes a row away, the focus to the one beside it, then to the button",
+  "ui/e2e/covers.spec.ts::what the case has already is chosen, its version filled in, what is covered already refused",
+  "ui/e2e/covers.spec.ts::a new item is named, its key made from the name, and a key the case has is refused at its field",
+  "crates/af-problems/tests/welcome_example.rs::its_reports_say_what_they_cover",
+]
+docs = ["docs/roadmap/change-impact.md"]
+
+[[capability]]
 id = "AF-ENG-111"
 title = "Open a web address from the case"
 description = "An http or https address in a Solution's location, or written in a node's name or statement, opens in a new tab or the system's browser from Element Properties, the node's menu, the canvas and the evidence register; the desktop opens only an address the open case holds, and anything else stays text."

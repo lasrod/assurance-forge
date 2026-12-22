@@ -301,9 +301,21 @@
 
   /* Cite existing evidence… ends the Evidence section (#1380), across the
      grid as the action that ends a list of descriptions is. */
-  .af-cite-existing {
+  .af-cite-existing,
+  .af-covers-add {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  /* What a report covers (#1489): the heading across the grid, and what it
+     covers set in under it, their versions in the fields' own column. */
+  .af-covers-label {
+    grid-column: 1 / -1;
+    margin-block-start: var(--datum-space-4);
+  }
+
+  .af-covered .af-text-property > :first-child {
+    padding-inline-start: var(--datum-space-12);
   }
 
   /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */

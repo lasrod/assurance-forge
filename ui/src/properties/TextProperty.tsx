@@ -14,7 +14,8 @@ import { afterAnswer, followAnswer, followValue, standing, toSend, type TextAnsw
 import { langOf } from '../shared/caseText';
 
 export interface TextPropertyProps {
-  label: string;
+  /** The interface's words, or a text of the case in its language, as what a report covers (#1489). */
+  label: ReactNode;
   /** The element's text, as the core gave it. */
   value: string;
   /**
