@@ -4,7 +4,7 @@
 and #1489: a user opens a file that says what changed in the product, and
 the Assurance Overview shows which evidence needs another look and which
 goals rest on it. On 22 December 2026 the maintainer asked for this page and
-its screenshots. CI1 to CI11 are proposed, not decided. Nothing here is
+its screenshots. WC1 to WC11 are proposed, not decided. Nothing here is
 built.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
@@ -47,17 +47,17 @@ as its documents are.
 
 | | Question | Proposed | Why |
 |---|---|---|---|
-| CI1 | What is a dependency? | A report depends on the things it examined, each at a version: "FIT-07 covers the brake control unit, 4.2". Here such a thing is called an **input**: a component, a requirement, a set of conditions | It is what an engineer can say of a report without judging the argument |
-| CI2 | Where is it kept? | In the SACM file. The input is an `Artifact` with its `version` (SACM 2.3 §12.7). The dependency is an `ArtifactAssetRelationship` (§12.14) from the report's `Artifact` to the input's | SACM has a place for it, and another tool keeps it. It is a fact about the evidence, not a review's judgement |
-| CI3 | How is it told from another relationship? | A `TaggedValue` `assuranceForge.dependsOn` = `true` on the relationship, and `assuranceForge.input` on the input's `Artifact`, holding the key the change file uses | §12.14 leaves the meaning to the relationship's name and description, which are free text. A program must not guess from those |
-| CI4 | Does GSN show it? | No. It is in Element Properties, beside the evidence's version and date: **Covers** | GSN has no symbol for it, and the maintainer ruled on 9 December 2026 against new marks on the diagram |
-| CI5 | What is a change file? | A small JSON file: the name of what is proposed, and each input's key and version. The user opens it; nothing is fetched | Any tool or CI job can write it. No data leaves the machine |
-| CI6 | What is compared? | The version the case records for an input with the file's, as text. Another version is a change; the same is not; an input the file does not name is not known | The case already says what its evidence was made for, so no second baseline has to be kept. No rule reads one version as newer than another |
-| CI7 | What is marked? | Each report with a changed input, once, with the Solutions that cite it and the goals above them, through away goals into other modules. The goals are said to **rest on it**, and are no task of their own | One decision for each report, not one for each goal above it |
-| CI8 | What can the user decide? | For each report: **Still valid**, with a reason, or **Needs new evidence**. The first takes its marks away; the second keeps them | The reason is what a later assessor asks for |
-| CI9 | Where is the decision kept? | In the review file, with who, when, and the input's versions it was about. Another version asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
-| CI10 | How does it end? | New evidence is put in the case as any edit, with the version it covers. The file then finds nothing changed for it | No command moves a baseline by itself (#1375) |
-| CI11 | What may an agent do? | Read what is affected, look into a report, and propose a decision with its reason, which a person accepts or not | As for findings: nothing an agent files decides anything |
+| WC1 | What is a dependency? | A report depends on the things it examined, each at a version: "FIT-07 covers the brake control unit, 4.2". Here such a thing is called an **input**: a component, a requirement, a set of conditions | It is what an engineer can say of a report without judging the argument |
+| WC2 | Where is it kept? | In the SACM file. The input is an `Artifact` with its `version` (SACM 2.3 §12.7). The dependency is an `ArtifactAssetRelationship` (§12.14) from the report's `Artifact` to the input's | SACM has a place for it, and another tool keeps it. It is a fact about the evidence, not a review's judgement |
+| WC3 | How is it told from another relationship? | A `TaggedValue` `assuranceForge.dependsOn` = `true` on the relationship, and `assuranceForge.input` on the input's `Artifact`, holding the key the change file uses | §12.14 leaves the meaning to the relationship's name and description, which are free text. A program must not guess from those |
+| WC4 | Does GSN show it? | No. It is in Element Properties, beside the evidence's version and date: **Covers** | GSN has no symbol for it, and the maintainer ruled on 9 December 2026 against new marks on the diagram |
+| WC5 | What is a change file? | A small JSON file: the name of what is proposed, and each input's key and version. The user opens it; nothing is fetched | Any tool or CI job can write it. No data leaves the machine |
+| WC6 | What is compared? | The version the case records for an input with the file's, as text. Another version is a change; the same is not; an input the file does not name is not known | The case already says what its evidence was made for, so no second baseline has to be kept. No rule reads one version as newer than another |
+| WC7 | What is marked? | Each report with a changed input, once, with the Solutions that cite it and the goals above them, through away goals into other modules. The goals are said to **rest on it**, and are no task of their own | One decision for each report, not one for each goal above it |
+| WC8 | What can the user decide? | For each report: **Still valid**, with a reason, or **Needs new evidence**. The first takes its marks away; the second keeps them | The reason is what a later assessor asks for |
+| WC9 | Where is the decision kept? | In the review file, with who, when, and the input's versions it was about. Another version asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
+| WC10 | How does it end? | New evidence is put in the case as any edit, with the version it covers. The file then finds nothing changed for it | No command moves a baseline by itself (#1375) |
+| WC11 | What may an agent do? | Read what is affected, look into a report, and propose a decision with its reason, which a person accepts or not | As for findings: nothing an agent files decides anything |
 
 ## The change file
 
@@ -125,9 +125,9 @@ is worth having for it, and is the first to leave out.
    was in its team, which no change to a component affects. Proposed: one
    decision for each report, and only if that proves too coarse in use, one
    for each citation.
-2. **The standard's text.** CI2 and CI3 rest on libSACM's documentation of
+2. **The standard's text.** WC2 and WC3 rest on libSACM's documentation of
    §12.7 and §12.14, which quotes the standard. The clauses themselves are to
    be read before step 1 is built, and what is written goes into
    [the mapping record](../standards/sacm-gsn-mapping.md).
-3. **The version as text.** "4.2" and "v4.2" are not the same to CI6. Proposed:
+3. **The version as text.** "4.2" and "v4.2" are not the same to WC6. Proposed:
    keep it so, as a wrong "the same" is worse than a needless look.
