@@ -47,6 +47,10 @@ on:
       - Cargo.toml
       - ui/vite.config.ts
       - ui/src/shell/build.ts
+      # The tools it is built with (#1498).
+      - rust-toolchain.toml
+      - .node-version
+      - scripts/rustflags.sh
   workflow_dispatch:
 
 permissions: {}
@@ -183,6 +187,8 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      node: ${{ steps.node.outputs.version }}
     permissions:
       contents: read
     env:
@@ -194,10 +200,12 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      # For the deploy jobs, which check nothing out: the version pinned.
+      - id: node
+        run: |
+          version=$(cat .node-version)
+          echo "version=${version:?.node-version is empty}" >> "$GITHUB_OUTPUT"
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       # Checked against taiki-e's manifest of SHA-256s.
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -207,7 +215,7 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never for what is deployed.
           package-manager-cache: false
@@ -215,6 +223,10 @@ jobs:
       - run: node deploy/web/site.mjs check
       # DATUM from npm, at the version ui/package.json pins: no secret.
       - run: pnpm --dir ui install --frozen-lockfile
+      # As a release and scripts/reproduce.sh: no folder of the runner's in it.
+      - run: |
+          flags=$(sh scripts/rustflags.sh)
+          echo "RUSTFLAGS=$flags" >> "$GITHUB_ENV"
       - run: pnpm --dir ui wasm
       # The production build, checked for test-only switches; it names
       # itself by AF_BUILD_CHANNEL, the commit and the commit's date.
@@ -333,7 +345,7 @@ jobs:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ needs.build.outputs.node }}
           package-manager-cache: false
       # Wrangler, at the version and with the integrity the site's lockfile
       # names; no package's install script runs.
@@ -395,7 +407,7 @@ jobs:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ needs.build.outputs.node }}
           package-manager-cache: false
       - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
       - name: Deploy
