@@ -185,6 +185,23 @@ test('a choice changed at a field, or taken back there, is what the status bar s
   await expect(status).toHaveText('Texts are now written in English only.');
 });
 
+test('a choice keeps the last edit and its Undo in the status bar', async ({ page }) => {
+  await opened(page, 'languages-en.sacm.xmi');
+  await select(page, 'G1');
+  await page.getByTestId('element-statement').fill('The vehicle stops.');
+  await page.getByTestId('element-statement').press('Tab');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('status-undo')).toBeVisible();
+  await fileMenu(page, ADD);
+  await choose(page, /^German/);
+  await confirm(page).click();
+  await expect(consequence(page)).toContainText('written in German');
+  await expect(page.getByTestId('status')).toContainText('written in German');
+  await page.getByTestId('status-undo').click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('element-statement')).toHaveValue('The braking system stops the vehicle within the stated distance.');
+});
+
 test('a choice whose field is in a closed section is said by the status bar', async ({ page }) => {
   await newCase(page);
   const section = page.getByTestId('element-properties').getByRole('button', { expanded: true }).first();

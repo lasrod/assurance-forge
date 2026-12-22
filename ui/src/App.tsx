@@ -40,7 +40,6 @@ import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractMod
 import { nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './modules/ModuleDialog';
 import { UntaggedDialog, type UntaggedAsk } from './languages/UntaggedDialog';
-import { shown as seen } from './properties/TextProperty';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './languages/secondLanguage';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
@@ -391,13 +390,14 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
 
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
 /**
- * The statement's field in the second language, where one can be typed in:
- * not a read-only element's, whose text is no field, nor one in a closed
- * section, which can take no focus.
+ * The statement's field in the second language, where one is seen and can be
+ * typed in: not a read-only element's, whose text is no field, nor one in a
+ * closed section (`hidden`, which WebKit's checkVisibility reads as visible).
+ * Asked while a dialog is open too, which makes the page behind it inert.
  */
 function secondField(): HTMLTextAreaElement | null {
   const field = document.querySelector(`[data-testid="${SECOND_FIELD}"]`);
-  return field instanceof HTMLTextAreaElement && !field.readOnly && field.closest('[hidden]') === null ? field : null;
+  return field instanceof HTMLTextAreaElement && !field.readOnly && field.closest('[hidden]') === null && field.checkVisibility({ visibilityProperty: true }) ? field : null;
 }
 
 const messageKeys = new WeakMap<DocumentState, number>();
@@ -4004,31 +4004,15 @@ export function App({
   // a text is written in it, the file holds it and Undo could not take it back.
   useEffect(() => setSecondChosen(null), [selected, shownRevision]);
   // Chosen, the focus goes to the new language's field (#1322), after the
-  // dialog has gone and given it back to what opened it, which a menu's item
-  // has handed on to the menu bar. The popup there says the choice, and the
-  // status bar shows it, silent; where no such field is seen (nothing
-  // selected, the panel or its section closed, an element read only), the
-  // status bar says it: the menu would seem to have done nothing (#1482).
-  const { saySecondLanguage } = doc;
+  // dialog has given it back to what opened it, which a menu's item has
+  // handed on to the menu bar.
   useEffect(() => {
     if (!secondChosen) return;
-    let frame = 0;
-    const settle = () => {
-      if (document.querySelector('[data-testid="second-language-dialog"]')) {
-        frame = requestAnimationFrame(settle);
-        return;
-      }
-      const field = secondField();
-      const atField = seen(field);
-      saySecondLanguage(secondChosen.language, atField);
-      if (atField) field?.focus();
-      else setSecondChosen(null);
-    };
-    frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(settle);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => secondField()?.focus());
     });
     return () => cancelAnimationFrame(frame);
-  }, [secondChosen, saySecondLanguage]);
+  }, [secondChosen]);
   const startSecond = () => {
     if (editLanguages) setSecondAsk(editLanguages);
   };
@@ -4043,14 +4027,15 @@ export function App({
     // focus goes straight to it rather than by what opened the dialog.
     flushSync(() => takeEditLanguages(answer.languages));
     setSecondAsk(null);
-    // A language new to the case is said once the dialog has gone, at its
-    // field where one is seen; English alone, or the one it had, here.
+    // A language new to the case is said by the popup at its field, and the
+    // status bar shows it, silent. English alone, the one it had, or one with
+    // no field seen (nothing selected, the panel or its section closed, an
+    // element read only) the status bar says: the menu alone would seem to
+    // have done nothing (#1482).
     const second = answer.languages.second;
-    if (second !== null && second !== before.second) setSecondChosen({ language: second, at: Date.now(), before });
-    else {
-      setSecondChosen(null);
-      saySecondLanguage(second, false);
-    }
+    const atField = second !== null && second !== before.second && secondField() !== null;
+    setSecondChosen(atField ? { language: second, at: Date.now(), before } : null);
+    doc.sayNews({ kind: 'secondLanguage', language: second, atField });
     return null;
   };
   const secondUndo = async () => {
@@ -4061,7 +4046,7 @@ export function App({
     const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
     if (answer.result !== 'chosen') return;
     flushSync(() => takeEditLanguages(answer.languages));
-    saySecondLanguage(answer.languages.second, false);
+    doc.sayNews({ kind: 'secondLanguage', language: answer.languages.second, atField: false });
     // The field the popup gave the focus back to has gone with the choice:
     // it goes to the second language there was before, or the first's field.
     requestAnimationFrame(() => (secondField() ?? document.querySelector<HTMLElement>(`[data-testid="${FIRST_FIELD}"]`))?.focus());

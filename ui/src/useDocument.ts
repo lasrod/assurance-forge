@@ -1075,9 +1075,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     void open(name, new TextEncoder().encode(text), request);
   };
 
-  /** Says the case's second language, null for English alone (#1482). */
-  const saySecondLanguage = useCallback((language: string | null, atField: boolean) => setState({ kind: 'secondLanguage', language, atField }), []);
-
   const clearRecent = () => {
     if (!core) return;
     // A file chosen while the list clears says its own news, not this; and
@@ -3443,7 +3440,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     openLibrary,
     openShipped,
     clearRecent,
-    saySecondLanguage,
     closeFile,
     chooseFile,
     importGsnMetamodel,
@@ -3530,7 +3526,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
-    /** Says an agent's news in the status bar, beside the user's last edit and its Undo (#1075). */
+    /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */
     sayNews: (news: DocumentState) => setState((before) => besideEdit(before, news)),
     /**
      * The review changed outside the page, by an agent (DL8): the problem
