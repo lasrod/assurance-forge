@@ -46,6 +46,22 @@ export function concerns(element: OverviewElement): Concern[] {
   ];
 }
 
+/** The first `most` of a list, in its order: of each concern in it at least one, so that a short list hides no kind. */
+export function firstOf(items: readonly Item[], most: number): Item[] {
+  if (items.length <= most) return [...items];
+  const kinds = [...new Set(items.map((item) => item.concern))];
+  const lists = kinds.map((kind) => items.filter((item) => item.concern === kind));
+  const taken = lists.map(() => 0);
+  let left = most;
+  for (let at = 0; at < lists.length && left > 0; at += 1, left -= 1) taken[at] = 1;
+  for (let at = 0; at < lists.length; at += 1) {
+    const more = Math.min(left, taken[at]! > 0 ? lists[at]!.length - 1 : 0);
+    taken[at]! += more;
+    left -= more;
+  }
+  return lists.flatMap((list, at) => list.slice(0, taken[at]));
+}
+
 /** How many there are to resolve: problems, findings and challenges, not elements. */
 export const toResolve = (counts: OverviewCounts) => counts.errors + counts.warnings + counts.findings + counts.unanswered;
 
@@ -155,7 +171,7 @@ export class Case {
   /**
    * Where a review goes on: the first claim, in the argument's order, with
    * an element never reviewed under it; of one with more than a picture
-   * shows, the first claim under it in turn. Null when every element has
+   * shows, or reviewed itself, the first claim under it in turn. Null when every element has
    * been reviewed, or none of them is under a claim.
    */
   next(): Claim | null {
@@ -165,7 +181,7 @@ export class Case {
       const claim = from.find((each) => each.counts.never > 0 && each !== found);
       if (!claim) return found;
       found = claim;
-      if (claim.nodes.length <= PICTURE_MOST) return found;
+      if (claim.nodes.length <= PICTURE_MOST && this.elements.get(claim.row.id)?.review !== 'reviewed') return found;
       from = this.claimsUnder(claim.row.id);
     }
   }

@@ -7,12 +7,12 @@
 // Everything is read from the core; choosing an element shows it in the
 // diagram.
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { Core, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
 import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
-import { Case, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
+import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { usePictures } from './useOverview';
 
@@ -34,15 +34,20 @@ const HEADINGS: Record<Concern, MessageKey> = {
   noLocation: 'overviewNoLocation',
 };
 
-type MarkShape = 'resolve' | 'gap' | 'incomplete';
+type MarkShape = 'error' | 'resolve' | 'gap' | 'incomplete';
 const shapeOf = (concern: Concern): MarkShape =>
-  (TO_RESOLVE as readonly Concern[]).includes(concern) ? 'resolve' : concern === 'undeveloped' || concern === 'byContract' ? 'gap' : 'incomplete';
+  concern === 'error' ? 'error' : (TO_RESOLVE as readonly Concern[]).includes(concern) ? 'resolve' : concern === 'undeveloped' || concern === 'byContract' ? 'gap' : 'incomplete';
 
-/** The pictures' marks, beside their words: a triangle, a filled diamond, a ring. */
+/** The pictures' marks, beside their words: a circle with a cross, a triangle, a filled diamond, a ring. */
 function Mark({ shape }: { shape: MarkShape }) {
   return (
     <svg className="af-overview-mark" data-shape={shape} viewBox="0 0 14 14" aria-hidden="true">
-      {shape === 'resolve' ? <path d="M7 1.5l6 11H1Z" /> : shape === 'gap' ? <path d="M7 1l6 6-6 6-6-6Z" /> : <circle cx={7} cy={7} r={4.5} />}
+      {shape === 'error' ? (
+        <>
+          <circle cx={7} cy={7} r={6} />
+          <path className="af-overview-cross" d="M4.75 4.75l4.5 4.5M9.25 4.75l-4.5 4.5" />
+        </>
+      ) : shape === 'resolve' ? <path d="M7 1.5l6 11H1Z" /> : shape === 'gap' ? <path d="M7 1l6 6-6 6-6-6Z" /> : <circle cx={7} cy={7} r={4.5} />}
     </svg>
   );
 }
@@ -61,15 +66,43 @@ function RowName({ row }: { row: OutlineRow }) {
   return (
     <>
       <span className="datum-mono">{row.identifier}</span>
-      <span className="af-overview-name">{says ? caseText(says, language) : null}</span>
+      <span className="af-overview-name">{says ? caseText(says, language, says) : null}</span>
     </>
   );
+}
+
+/** What Tab reaches of a part of the overview, in order. */
+const controlsOf = (part: Element) => [...part.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
+
+/**
+ * Keeps the focus in its part of the overview (WCAG 2.4.3) when a review
+ * filed meanwhile takes the control that has it away, or moves its row: to
+ * the one now in its place, else to the part's heading.
+ */
+function useFocusKept() {
+  const held = useRef<{ control: HTMLElement; part: HTMLElement; at: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!held.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    const { control, part, at } = held.current;
+    const now = controlsOf(part);
+    (control.isConnected ? control : (now[Math.min(at, now.length - 1)] ?? part.querySelector<HTMLElement>('[tabindex="-1"]')))?.focus();
+  });
+  return {
+    onFocus: ({ target }: FocusEvent<HTMLElement>) => {
+      const part = target.closest<HTMLElement>('[data-part]');
+      held.current = part ? { control: target, part, at: controlsOf(part).indexOf(target) } : null;
+    },
+    // Not told of a control taken away: React says no event of what it removes.
+    onBlur: () => {
+      held.current = null;
+    },
+  };
 }
 
 /** A list of a group, its first few until all are asked for. */
 function Items({ items, t, onShow }: { items: readonly Item[]; t: T; onShow: (id: string) => void }) {
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, FIRST);
+  const shown = all ? items : firstOf(items, FIRST);
   return (
     <>
       <div className="af-overview-items" data-all={all || undefined}>
@@ -155,6 +188,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     const solutions = read ? [...read.rows.values()].filter((row) => row.kind === 'solution' && row.away === null) : [];
     return { count: solutions.length, located: solutions.filter((row) => !read!.elements.get(row.id)!.incomplete.includes('noLocation')).length };
   }, [read]);
+  const focusKept = useFocusKept();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (overview) return;
@@ -184,17 +218,43 @@ export function OverviewView({ core, overview, outline, packages, title, version
       .join(t('overviewListComma'));
   const picture = (id: string, name: string, of: OverviewCounts): ReactNode => {
     const diagram = pictures.get(id);
-    return diagram ? <Picture diagram={diagram} marks={marks} label={t('overviewPicture', { name, reviewed: reviewed(of) })} onShow={onShow} /> : <div className="af-overview-picture" />;
+    if (!diagram) return <div className="af-overview-picture" />;
+    // What its fills and outlines say, in words: the rest of its marks are in the lists.
+    const named = (review: 'partly' | 'never') => diagram.nodes.flatMap((node) => (read.elements.get(node.id)?.review === review ? [read.rows.get(node.id)?.identifier ?? node.id] : []));
+    return (
+      <>
+        <Picture diagram={diagram} marks={marks} label={t('overviewPicture', { name, reviewed: reviewed(of) })} onShow={onShow} />
+        {(['partly', 'never'] as const).map((review) => {
+          const names = [...new Set(named(review))];
+          return names.length > 0 ? (
+            <p key={review} className="af-visually-hidden">
+              {t(review === 'partly' ? 'overviewPartlyNamed' : 'overviewNeverNamed', { names: names.join(t('overviewListComma')) })}
+            </p>
+          ) : null;
+        })}
+      </>
+    );
   };
+  const figure = (count: number, shape: MarkShape) => (
+    <td className="af-overview-count">
+      {count > 0 ? (
+        <>
+          <Mark shape={shape} /> {count}
+        </>
+      ) : (
+        '–'
+      )}
+    </td>
+  );
   const cells = (of: OverviewCounts) => (
     <>
-      <td>{toResolve(of) > 0 ? <><Mark shape="resolve" /> {toResolve(of)}</> : '–'}</td>
-      <td>{of.gaps > 0 ? <><Mark shape="gap" /> {of.gaps}</> : '–'}</td>
-      <td>{of.incomplete > 0 ? <><Mark shape="incomplete" /> {of.incomplete}</> : '–'}</td>
+      {figure(toResolve(of), of.errors > 0 ? 'error' : 'resolve')}
+      {figure(of.gaps, 'gap')}
+      {figure(of.incomplete, 'incomplete')}
       <td>
         {of.elements > 0 ? (
           <span className="af-overview-share">
-            <Bar counts={of} /> {reviewed(of)}
+            <Bar counts={of} /> <span>{reviewed(of)}</span>
           </span>
         ) : (
           '–'
@@ -202,13 +262,14 @@ export function OverviewView({ core, overview, outline, packages, title, version
       </td>
     </>
   );
-  const rows = (id: string, name: ReactNode, plain: string, of: OverviewCounts, nodes: number, claims: () => Claim[], depth: number, show: () => void, showing: string): ReactNode => (
+  const rows = (id: string, name: ReactNode, plain: string, of: OverviewCounts, nodes: number, claims: () => Claim[], depth: number, show: () => void, showing: string, under: string | null = null): ReactNode => (
     <Fragment key={id}>
       <tr data-depth={depth}>
         <th scope="row" style={{ paddingInlineStart: `calc(${depth} * var(--datum-space-16))` }}>
           <button type="button" className="af-overview-toggle" aria-expanded={open.has(id)} onClick={() => toggle(id)}>
             <ChevronDown aria-hidden size={14} />
             {name}
+            {under !== null && <span className="af-visually-hidden">{t('overviewUnder', { name: under })}</span>}
           </button>
         </th>
         {cells(of)}
@@ -224,15 +285,15 @@ export function OverviewView({ core, overview, outline, packages, title, version
             </td>
           </tr>
         ) : (
-          claims().map((claim) => claimRows(claim, depth + 1))
+          claims().map((claim) => claimRows(claim, depth + 1, plain))
         ))}
     </Fragment>
   );
-  const claimRows = (claim: Claim, depth: number): ReactNode =>
-    rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes.length, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'));
+  const claimRows = (claim: Claim, depth: number, under: string): ReactNode =>
+    rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes.length, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);
 
   return (
-    <section className="af-overview" aria-label={t('overview')} data-testid="overview" data-revision={overview.revision} data-form={pictured ? 'pictures' : 'table'}>
+    <section className="af-overview" aria-label={t('overview')} data-testid="overview" data-revision={overview.revision} data-form={pictured ? 'pictures' : 'table'} {...focusKept}>
       <header className="af-overview-head">
         <h2>{title}</h2>
         <p>
@@ -244,8 +305,8 @@ export function OverviewView({ core, overview, outline, packages, title, version
         </p>
       </header>
       <div className="af-overview-groups">
-        <section aria-labelledby="overview-resolve">
-          <h3 id="overview-resolve">{t('overviewToResolve')}</h3>
+        <section aria-labelledby="overview-resolve" data-part>
+          <h3 id="overview-resolve" tabIndex={-1}>{t('overviewToResolve')}</h3>
           <p className="af-overview-figure">{list(found) || t('overviewNothingFound')}</p>
           <Items items={lists.resolve} t={t} onShow={onShow} />
           {unplaced > 0 && (
@@ -254,8 +315,8 @@ export function OverviewView({ core, overview, outline, packages, title, version
             </Button>
           )}
         </section>
-        <section aria-labelledby="overview-unfinished">
-          <h3 id="overview-unfinished">{t('overviewNotFinished')}</h3>
+        <section aria-labelledby="overview-unfinished" data-part>
+          <h3 id="overview-unfinished" tabIndex={-1}>{t('overviewNotFinished')}</h3>
           <p className="af-overview-figure">
             {list([
               [counts.gaps, 'overviewGapCount'],
@@ -264,10 +325,13 @@ export function OverviewView({ core, overview, outline, packages, title, version
           </p>
           <Items items={lists.unfinished} t={t} onShow={onShow} />
         </section>
-        <section aria-labelledby="overview-review">
-          <h3 id="overview-review">
-            {t('overviewReview')} <HelpTip label={t('overviewReviewAbout')} text={t('overviewReviewTip')} />
-          </h3>
+        <section aria-labelledby="overview-review" data-part>
+          <div className="af-overview-title">
+            <h3 id="overview-review" tabIndex={-1}>
+              {t('overviewReview')}
+            </h3>
+            <HelpTip label={t('overviewReviewAbout')} text={t('overviewReviewTip')} />
+          </div>
           <p className="af-overview-figure">{reviewed(counts)}</p>
           <Bar counts={counts} />
           <p className="af-overview-rest">
@@ -285,7 +349,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
               </Button>
             </p>
           )}
-          {!pictured && next && (
+          {next && (
             <>
               <h4>{t('overviewNext')}</h4>
               <button type="button" className="af-overview-item" onClick={() => onShow(next.row.id)}>
@@ -306,7 +370,9 @@ export function OverviewView({ core, overview, outline, packages, title, version
           <li><i data-review="reviewed" />{t('overviewLegendReviewed')}</li>
           <li><i data-review="partly" />{t('overviewLegendPartly')}</li>
           <li><i data-review="never" />{t('overviewLegendNever')}</li>
-          <li><Mark shape="resolve" />{t('overviewToResolve')}</li>
+          {overview.elements.some((element) => element.review === null) && <li><i data-review="away" />{t('overviewLegendAway')}</li>}
+          {counts.errors > 0 && <li><Mark shape="error" />{t('overviewLegendError')}</li>}
+          <li><Mark shape="resolve" />{t(counts.errors > 0 ? 'overviewLegendOther' : 'overviewToResolve')}</li>
           <li><Mark shape="gap" />{t('overviewGap')}</li>
           <li><Mark shape="incomplete" />{t('overviewIncomplete')}</li>
         </ul>
@@ -316,9 +382,11 @@ export function OverviewView({ core, overview, outline, packages, title, version
           {overview.modules.map((module) => (
             <figure key={module.id} style={{ flexBasis: `${Math.ceil((pictures.get(module.id)?.bounds.width ?? 0) * LARGEST) + 32}px` }}>
               <figcaption>
-                <button type="button" className="af-overview-module" onClick={() => onModule(module.id)}>
-                  {moduleName(module.id, module.identifier)}
-                </button>
+                <h3>
+                  <button type="button" className="af-overview-module" onClick={() => onModule(module.id)}>
+                    {moduleName(module.id, module.identifier)}
+                  </button>
+                </h3>
                 <span>{reviewed(module.counts)}</span>
               </figcaption>
               {picture(module.id, module.identifier, module.counts)}
@@ -326,25 +394,27 @@ export function OverviewView({ core, overview, outline, packages, title, version
           ))}
         </div>
       ) : (
-        <table className="af-overview-table">
-          <caption className="af-visually-hidden">{t('overviewTable')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('overviewModule')}</th>
-              <th scope="col">{t('overviewToResolve')}</th>
-              <th scope="col">{t('overviewGaps')}</th>
-              <th scope="col">{t('overviewIncomplete')}</th>
-              <th scope="col">{t('overviewReview')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...overview.modules]
-              .sort((a, b) => Number(needs(b.counts)) - Number(needs(a.counts)))
-              .map((module) =>
-                rows(module.id, <span className="af-overview-name">{moduleName(module.id, module.identifier)}</span>, module.identifier, module.counts, read.nodesOf(module.id).length, () => read.claimsOf(module.id), 0, () => onModule(module.id), t('overviewShowModule')),
-              )}
-          </tbody>
-        </table>
+        <div className="af-overview-scroll" data-part>
+          <table className="af-overview-table">
+            <caption className="af-visually-hidden">{t('overviewTable')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('overviewModule')}</th>
+                <th scope="col" className="af-overview-count">{t('overviewToResolve')}</th>
+                <th scope="col" className="af-overview-count">{t('overviewGaps')}</th>
+                <th scope="col" className="af-overview-count">{t('overviewIncomplete')}</th>
+                <th scope="col">{t('overviewReview')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...overview.modules]
+                .sort((a, b) => Number(needs(b.counts)) - Number(needs(a.counts)))
+                .map((module) =>
+                  rows(module.id, <span className="af-overview-name">{moduleName(module.id, module.identifier)}</span>, module.identifier, module.counts, read.nodesOf(module.id).length, () => read.claimsOf(module.id), 0, () => onModule(module.id), t('overviewShowModule')),
+                )}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

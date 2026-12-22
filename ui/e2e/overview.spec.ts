@@ -6,6 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { wait } from './waits';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const EXAMPLE = 'assurance-forge-braking-example.sacm.xmi';
@@ -74,6 +75,28 @@ test('the overview follows an agent’s review as it is filed', async ({ page })
   await expect(overview(page)).toBeVisible();
 });
 
+test('the focus stays in its group when a review takes the item that has it away', async ({ page }) => {
+  await opened(page);
+  await choice(page, 'Overview').check();
+  const resolve = group(page, 'To resolve');
+  const file = async (node: string) => {
+    const read = await call(page, 'review_packet', { node });
+    const packet = read.answer as { packet_ref: string; packet: { passes: { id: string; guideline_ids: string[] }[] } };
+    const pass = packet.packet.passes[0]!;
+    expect((await call(page, 'file_finding', { packet: packet.packet_ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: `${node} names no speed.` })).code).toBeNull();
+  };
+  for (const node of ['G3', 'G4', 'G5', 'G6', 'G8']) await file(node);
+  await expect(resolve.getByRole('listitem')).toHaveCount(5);
+  const last = resolve.getByRole('listitem').last().getByRole('button');
+  await last.focus();
+  const was = await last.textContent();
+  // Above them in the argument, so it takes the last one's place among the five.
+  await file('G2');
+  await expect(resolve).toContainText('6 open findings');
+  await expect(resolve.getByRole('listitem').last().getByRole('button')).not.toHaveText(was!);
+  await expect(resolve.getByRole('listitem').last().getByRole('button')).toBeFocused();
+});
+
 test('by keyboard, an element of the overview is shown in the diagram, which takes the focus', async ({ page }) => {
   await opened(page);
   await choice(page, 'Overview').focus();
@@ -138,6 +161,55 @@ test('the overview has no accessibility violation axe finds, in either theme, an
     });
     expect(found).toEqual([]);
   }
+  // What the pictures' fills say is in words too.
+  await expect(overview(page)).toContainText(/Never reviewed: G1, /);
   await page.setViewportSize({ width: 720, height: 700 });
   await expect.poll(() => overview(page).evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('an element or a module shown already brings the diagram back too, over a contract table as well', async ({ page }) => {
+  await opened(page, 'contract-table.sacm.xmi');
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^VehicleContract/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.package).toBe('contract_vehicle');
+  await page.getByTestId('contract-form').getByRole('radio', { name: 'Table' }).check();
+  await expect(page.getByTestId('contract-table')).toBeVisible();
+  await choice(page, 'Overview').check();
+  await overview(page).getByRole('button', { name: 'VehicleContract' }).click();
+  await expect(overview(page)).toHaveCount(0);
+  await expect(page.getByTestId('contract-table')).toHaveCount(0);
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
+  // The module shown, chosen again in the Case Explorer.
+  await choice(page, 'Overview').check();
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^VehicleContract/ }).click();
+  await expect(overview(page)).toHaveCount(0);
+});
+
+test('choosing where an element moves uncovers the diagram', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G9/ }).click();
+  await choice(page, 'Overview').check();
+  await page.getByRole('menuitem', { name: 'Element', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Move…', exact: true }).click();
+  await expect(overview(page)).toHaveCount(0);
+});
+
+test('a large case is a table of modules that open into their claims, and a small claim into its picture', async ({ page }) => {
+  await opened(page, 'modular-large.sacm.xmi');
+  await choice(page, 'Overview').check();
+  await expect(overview(page)).toHaveAttribute('data-form', 'table');
+  const table = overview(page).getByRole('table', { name: 'The modules' });
+  await expect(pictures(page)).toHaveCount(0);
+  const rows = await table.getByRole('row').count();
+  const toggles = table.getByRole('button', { expanded: false });
+  // Opened one by one until a picture is small enough to show.
+  for (let at = 0; at < 6 && (await pictures(page).count()) === 0; at += 1) {
+    const depth = await table.locator('tr[data-depth]').evaluateAll((each) => Math.max(...each.map((row) => Number(row.getAttribute('data-depth')))));
+    await table.locator(`tr[data-depth="${depth}"]`).getByRole('button', { expanded: false }).first().press('Enter');
+    await expect(toggles.first()).toBeVisible();
+    await page.waitForTimeout(wait(300));
+  }
+  expect(await table.getByRole('row').count()).toBeGreaterThan(rows);
+  await expect(pictures(page)).toHaveCount(1);
+  await table.getByRole('button', { name: /^Show (in the diagram|the module)$/ }).click();
+  await expect(overview(page)).toHaveCount(0);
 });

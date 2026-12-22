@@ -12,6 +12,8 @@ import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design'
 
 /** The most a picture is enlarged: its identifiers then have about the size of a list's. */
 export const LARGEST = 0.32;
+/** The least: under it the identifiers cannot be read, so a wider picture scrolls. */
+const SMALLEST = 0.26;
 
 export function marksOf(elements: ReadonlyMap<string, OverviewElement>): {
   overview: ReadonlyMap<string, OverviewMark>;
@@ -49,7 +51,9 @@ export function Picture({
   const [hovered, setHovered] = useState<string | null>(null);
   const colours = useMemo(() => (canvas.current && style ? palette(canvas.current, style) : null), [style]);
   const { bounds } = diagram;
-  const scale = width > 0 ? Math.min(LARGEST, width / bounds.width) : 0;
+  const scale = width > 0 ? Math.max(SMALLEST, Math.min(LARGEST, width / bounds.width)) : 0;
+  const wide = Math.max(width, Math.ceil(bounds.width * scale));
+  const scrolls = wide > width;
   const height = Math.ceil(bounds.height * scale);
 
   useEffect(() => {
@@ -67,29 +71,39 @@ export function Picture({
     };
   }, []);
 
-  const viewport = useMemo(() => ({ scale, offsetX: (width - bounds.width * scale) / 2 - bounds.x * scale, offsetY: -bounds.y * scale }), [scale, width, bounds]);
+  const viewport = useMemo(() => ({ scale, offsetX: (wide - bounds.width * scale) / 2 - bounds.x * scale, offsetY: -bounds.y * scale }), [scale, wide, bounds]);
 
   useEffect(() => {
     const element = canvas.current;
     const context = element?.getContext('2d');
     if (!element || !context || !style || !colours || scale === 0) return;
     const { dpr } = style;
-    element.width = Math.round(width * dpr);
+    element.width = Math.round(wide * dpr);
     element.height = Math.round(height * dpr);
-    draw(context, diagram, viewport, { ...colours, grid: 'transparent' }, measuredFamilies, { width, height, dpr }, { selected: null, hovered, ...marks });
-  }, [diagram, viewport, style, colours, width, height, scale, hovered, marks]);
+    draw(context, diagram, viewport, { ...colours, grid: 'transparent' }, measuredFamilies, { width: wide, height, dpr }, { selected: null, hovered, ...marks });
+  }, [diagram, viewport, style, colours, wide, height, scale, hovered, marks]);
+
+  // One that scrolls starts with its top node in the middle.
+  useEffect(() => {
+    const element = host.current;
+    if (!element || !scrolls) return;
+    const top = diagram.nodes.reduce<Diagram['nodes'][number] | null>((least, node) => (least === null || node.shape.rect.y < least.shape.rect.y ? node : least), null);
+    if (top) element.scrollLeft = (top.shape.rect.x + top.shape.rect.width / 2 - bounds.x) * scale - width / 2;
+    // Again only for another size: a review filed must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrolls, scale, width]);
 
   const at = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return hitTest(diagram, viewport, event.clientX - box.left, event.clientY - box.top)?.id ?? null;
   };
   return (
-    <div ref={host} className="af-overview-picture">
+    <div ref={host} className="af-overview-picture" {...(scrolls ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}>
       <canvas
         ref={canvas}
         role="img"
         aria-label={label}
-        style={{ inlineSize: width, blockSize: height, cursor: hovered ? 'pointer' : undefined }}
+        style={{ inlineSize: wide, blockSize: height, cursor: hovered ? 'pointer' : undefined }}
         data-testid="overview-picture"
         data-nodes={diagram.nodes.length}
         onMouseMove={(event) => setHovered(at(event))}

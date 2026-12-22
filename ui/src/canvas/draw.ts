@@ -116,15 +116,15 @@ export interface Marks {
   overview?: ReadonlyMap<string, OverviewMark>;
 }
 
-/** The nodes an export's split may be cut at, and those it is (X2). */
 /** What the overview says of a node of its pictures (#1488). */
 export interface OverviewMark {
-  /** Reviewed: filled. Partly: outlined, as in the diagram. Never: a dashed outline. Null, for a node no review checks: faint. */
+  /** Reviewed: filled. Partly: outlined, as in the diagram. Never: a dashed outline. Null, for a node no review checks: not filled. */
   review: 'never' | 'partly' | 'reviewed' | null;
   /** A gap decided on: a filled diamond. Incomplete, with no mark in the argument: a ring. */
   unfinished: 'gap' | 'incomplete' | null;
 }
 
+/** The nodes an export's split may be cut at, and those it is (X2). */
 export interface CutMarks {
   candidates: ReadonlySet<string>;
   chosen: ReadonlySet<string>;
@@ -927,11 +927,15 @@ export function draw(
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
     const said = marks.overview?.get(node.id);
-    if (said?.review === null) context.globalAlpha = NOT_REVIEWED_HERE;
     // Reviewed: filled with the identifier's colour, the text in the paper's.
-    const colours = said?.review === 'reviewed' ? { ...palette, fill: palette.secondary, hover: palette.line, secondary: palette.fill, text: palette.fill } : palette;
+    // An away element, reviewed in its own module: not filled at all.
+    const colours =
+      said?.review === 'reviewed'
+        ? { ...palette, fill: palette.secondary, hover: palette.line, secondary: palette.fill, text: palette.fill }
+        : said?.review === null
+          ? { ...palette, fill: palette.ground }
+          : palette;
     drawNode(context, node, colours, families, scale, marks, pixels, snap);
-    if (said) context.globalAlpha = 1;
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
@@ -944,8 +948,6 @@ export function draw(
   return drawn;
 }
 
-/** An away element in the overview's pictures: reviewed in its own module. */
-const NOT_REVIEWED_HERE = 0.6;
 /** Half the size of the overview's mark for what is not finished, in CSS px whatever the zoom. */
 const UNFINISHED_HALF = 5;
 
@@ -967,8 +969,11 @@ function drawOverviewMarks(
     // GSN's own undeveloped diamond is covered by the mark, not doubled.
     const undeveloped = node.decorators.find((decorator) => decorator.type === 'undeveloped');
     const x = (undeveloped?.centre.x ?? rect.x + rect.width / 2) * viewport.scale + viewport.offsetX;
-    const y = (undeveloped?.centre.y ?? rect.y + rect.height) * viewport.scale + viewport.offsetY;
     const half = Math.max(UNFINISHED_HALF, (undeveloped?.half ?? 0) * viewport.scale + 1);
+    // Else below the node, off its identifier and GSN's to-be-supported-by-contract symbol.
+    const contract = node.decorators.find((decorator) => decorator.type === 'contract');
+    const below = contract ? contract.symbol.y + contract.symbol.height : rect.y + rect.height;
+    const y = (undeveloped?.centre.y ?? below) * viewport.scale + viewport.offsetY + (undeveloped ? 0 : half);
     context.beginPath();
     if (unfinished === 'gap') {
       context.moveTo(x, y - half);

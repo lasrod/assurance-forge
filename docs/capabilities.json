@@ -2430,6 +2430,8 @@
         "ui/src/overview/overview.test.ts::lists by concern, errors and decided gaps first, then in the argument’s order",
         "ui/src/overview/overview.test.ts::suggests the first claim never reviewed, of one too large for a picture the first under it",
         "ui/e2e/overview.spec.ts::the overview says what is to be resolved, not finished and reviewed, and the case opens in its diagram",
+        "crates/af-api/tests/core.rs::an_overview_picture_of_a_node_is_it_and_what_is_under_it",
+        "ui/e2e/overview.spec.ts::a large case is a table of modules that open into their claims, and a small claim into its picture",
         "ui/e2e/overview.spec.ts::the overview follows an agent’s review as it is filed",
         "ui/e2e/overview.spec.ts::by keyboard, an element of the overview is shown in the diagram, which takes the focus"
       ],

@@ -2996,7 +2996,7 @@
 
   .af-overview-groups {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: var(--datum-space-16) var(--datum-space-32);
     padding-block: var(--datum-space-12);
     border-block: 1px solid var(--datum-line-divider);
@@ -3046,8 +3046,11 @@
     cursor: pointer;
   }
 
+  /* Its mark in line with the heading over it. */
   .af-overview .af-overview-item {
-    inline-size: 100%;
+    inline-size: calc(100% + var(--datum-space-4));
+    max-inline-size: none;
+    margin-inline-start: calc(-1 * var(--datum-space-4));
   }
 
   .af-overview .af-overview-module {
@@ -3074,18 +3077,35 @@
     inline-size: 0.875rem;
     block-size: 0.875rem;
     vertical-align: -0.125rem;
-    fill: var(--datum-status-warning);
+    fill: var(--af-diagram-warning);
+  }
+
+  .af-overview-mark[data-shape='error'] {
+    fill: var(--af-diagram-error);
+  }
+
+  .af-overview-cross {
+    fill: none;
+    stroke: var(--af-diagram-on-error);
+    stroke-width: 1.5;
   }
 
   .af-overview-mark[data-shape='incomplete'] {
     fill: none;
-    stroke: var(--datum-status-warning);
+    stroke: var(--af-diagram-warning);
     stroke-width: 2;
   }
 
+  /* As the canvas draws them there. */
   @media (forced-colors: active) {
     .af-overview-mark {
-      fill: CanvasText;
+      fill: Mark;
+      stroke: CanvasText;
+      stroke-width: 1;
+    }
+
+    .af-overview-cross {
+      stroke: MarkText;
     }
 
     .af-overview-mark[data-shape='incomplete'] {
@@ -3101,13 +3121,12 @@
     border: 1px solid var(--datum-line-control);
     border-radius: 4px;
     overflow: hidden;
-    forced-color-adjust: none;
   }
 
   .af-overview-bar > i {
     display: block;
     block-size: 100%;
-    background: var(--datum-text-secondary);
+    background: var(--af-diagram-secondary);
   }
 
   .af-overview .af-overview-legend {
@@ -3126,16 +3145,34 @@
     box-sizing: border-box;
     inline-size: 1rem;
     block-size: 0.625rem;
-    border: 1px solid var(--datum-text-secondary);
-    forced-color-adjust: none;
+    border: 1px solid var(--af-diagram-line);
+    background: var(--af-diagram-fill);
   }
 
   .af-overview-legend i[data-review='reviewed'] {
-    background: var(--datum-text-secondary);
+    background: var(--af-diagram-secondary);
   }
 
   .af-overview-legend i[data-review='never'] {
     border-style: dashed;
+  }
+
+  .af-overview-legend i[data-review='away'] {
+    background: var(--af-diagram-ground);
+  }
+
+  @media (forced-colors: active) {
+    .af-overview-bar,
+    .af-overview-legend i {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .af-overview-bar > i,
+    .af-overview-legend i[data-review='reviewed'] {
+      background: CanvasText;
+    }
   }
 
   /* Each as wide as its picture needs, a row filled by those in it. */
@@ -3166,16 +3203,45 @@
 
   .af-overview-picture {
     min-block-size: 4rem;
-    overflow: hidden;
+    overflow: auto hidden;
+  }
+
+  .af-overview-picture:focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
   }
 
   .af-overview-picture > canvas {
     display: block;
   }
 
+  /* Two-way scrolling where the window is narrow: names keep their room. */
+  .af-overview-scroll {
+    overflow-x: auto;
+  }
+
+  .af-overview-title {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
   .af-overview-table {
     inline-size: 100%;
+    min-inline-size: 48rem;
     border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .af-overview-table thead th:nth-child(2) {
+    inline-size: 5.5rem;
+  }
+
+  .af-overview-table thead th:is(:nth-child(3), :nth-child(4)) {
+    inline-size: 6.5rem;
+  }
+
+  .af-overview-table thead th:last-child {
+    inline-size: 17rem;
   }
 
   .af-overview-table :is(th, td) {
@@ -3190,14 +3256,18 @@
     font-weight: 600;
   }
 
+  .af-overview-table .af-overview-count {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-overview-table :is(th, td):last-child {
+    padding-inline: var(--datum-space-12) 0;
+  }
+
   .af-overview-opened .af-overview-picture {
     border-radius: 6px;
     background: var(--af-diagram-ground);
-  }
-
-  .af-overview-table tbody th {
-    inline-size: 50%;
-    max-inline-size: 0;
   }
 
   .af-overview-toggle > svg {
@@ -3210,9 +3280,14 @@
 
   .af-overview-share {
     display: grid;
-    grid-template-columns: 6rem auto;
+    grid-template-columns: 6rem 1fr;
     align-items: center;
     gap: var(--datum-space-12);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-overview-share > :last-child {
+    text-align: end;
   }
 
   /* The contract table covers the canvas, which stays as it was beneath it:

@@ -954,11 +954,18 @@ export function App({
   // asked for since, or another file, takes that back: the diagram arriving
   // later must not take the focus from where the user went (#883 review).
   const focusOnShow = useRef<{ package: string | null } | null>(null);
+  // The Assurance Overview in place of the diagram (#1488). Held with the
+  // file it was chosen for, so another file opens in its diagram. An element
+  // or a package shown from elsewhere is shown in the diagram, which comes
+  // back for it, also when it was the one shown or selected already.
+  const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
   const showPackage = (id: string | null) => {
+    setOverviewOf(null);
     focusOnShow.current = null;
     return doc.showPackage(id);
   };
   const showArchitecture = (id: string | null) => {
+    setOverviewOf(null);
     focusOnShow.current = null;
     return doc.showArchitecture(id);
   };
@@ -966,8 +973,12 @@ export function App({
     focusOnShow.current = null;
   }, [opened]);
   const view = useViewport(diagram, opened);
-  const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
+  const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow: selectInView, refitIfFitted, followEdit } =
     view;
+  const selectAndShow = (id: string) => {
+    setOverviewOf(null);
+    selectInView(id);
+  };
   // While a key moves the selection on the canvas, what is read for it
   // waits for the key to rest (#1293): the selection follows at once.
   const [keysMoving, setKeysMoving] = useState(false);
@@ -2907,17 +2918,20 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
-  // The Assurance Overview in place of the diagram (#1488): of an argument,
-  // not of a pattern or its copy. Held with the file it was chosen for, so
-  // another file opens in its diagram. An element, a package or a proposal
-  // shown from elsewhere is shown in the diagram, which comes back for it.
-  const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
+  // The overview (#1488) is of an argument, not of a pattern or its copy.
   const hasOverview = diagram !== null && !isPattern && shownCopy === null;
   const overviewShown = hasOverview && overviewOf === opened;
   const showOverview = (shown: boolean) => setOverviewOf(shown ? opened : null);
   useEffect(() => {
     setOverviewOf(null);
   }, [selected, navigatorRow, shownPackage, shownArchitecture, proposalOpen, opened]);
+  // A place or an element to connect is chosen on the canvas, which nothing
+  // may cover then: neither the overview nor the contract table.
+  useEffect(() => {
+    if (moving === null) return;
+    setOverviewOf(null);
+    setTableOf(null);
+  }, [moving]);
   const overviewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
   const overview = useOverview(core, overviewShown, overviewVersion);
   // What covers the canvas, which stays as it was beneath it.
@@ -4243,6 +4257,8 @@ export function App({
     const already = pkg === shownPackage && !shownArchitecture;
     focusOnShow.current = already ? null : asked;
     if (already && !canvasCovered) focusCanvas();
+    // The overview leaves with this choice: the canvas takes the focus once uncovered.
+    else if (already && !tableShown) rowLeft.current = true;
     void showing.then((done) => {
       if (!done && focusOnShow.current === asked) focusOnShow.current = null;
     });
@@ -4312,6 +4328,7 @@ export function App({
   /** An element chosen in the overview (#1488): shown in the diagram, which takes the focus. */
   const showFromOverview = (id: string) => {
     showOverview(false);
+    setContractForm('diagram');
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
     if (drawn || (shownPackage === null && !shownArchitecture)) {
       rowLeft.current = true;
@@ -4320,6 +4337,7 @@ export function App({
   };
   const showModuleFromOverview = (id: string) => {
     showOverview(false);
+    setContractForm('diagram');
     if (id === shownPackage && !shownArchitecture) rowLeft.current = true;
     else focusWhenShown(id, showPackage(id));
   };
@@ -4813,14 +4831,15 @@ export function App({
       setBeside(name);
     });
   }, [core, diagram, doc.recovery, opened, fileName]);
+  // Said no longer once a review is opened, by whichever way; still when one is refused.
+  useEffect(() => {
+    if (state.kind === 'reviewOpened') setBesideLeft(null);
+  }, [state]);
   const openBeside = () => {
     setBeside(null);
     const look = core?.reviewBeside;
     if (!look) return;
-    const go = () => {
-      setBesideLeft(null);
-      void openReviewWith(() => look.open(Date.now()), followEdit);
-    };
+    const go = () => void openReviewWith(() => look.open(Date.now()), followEdit);
     // A review restored meanwhile is asked about, as Open Review… asks.
     if (findingsNow.current) setReplacing(() => go);
     else go();
@@ -6470,7 +6489,8 @@ export function App({
                 onShow={showFromOverview}
                 onModule={showModuleFromOverview}
                 onProblems={() => showPanel('problems')}
-                onAsk={core.agents ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
+                // Not while a proposal is shown, when the core refuses a request.
+                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
                 unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
               />
             )}

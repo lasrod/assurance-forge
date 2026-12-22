@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow, Overview, OverviewElement } from '../core/Core';
-import { Case, NOT_FINISHED, PICTURE_MOST, TO_RESOLVE, countsOf, toResolve } from './overview';
+import { Case, firstOf, NOT_FINISHED, PICTURE_MOST, TO_RESOLVE, countsOf, toResolve } from './overview';
 
 const row = (id: string, level: number, kind: OutlineRow['kind'] = 'goal', more: Partial<OutlineRow> = {}) =>
   ({ id, level, kind, identifier: id.toUpperCase(), name: null, statement: null, reference: false, away: null, ...more }) as OutlineRow;
@@ -57,6 +57,13 @@ describe('the overview', () => {
     expect(read.overview.counts).toMatchObject({ gaps: 1, incomplete: 2, never: 4 });
   });
 
+  it('shortens a list to some of each kind, in its order', () => {
+    const many = (concern: 'undeveloped' | 'noSupport' | 'noText', count: number) => Array.from({ length: count }, (_, at) => ({ concern, row: row(`${concern}${at}`, 1) }));
+    const first = firstOf([...many('undeveloped', 79), ...many('noSupport', 2), ...many('noText', 1)], 5);
+    expect(first.map((item) => item.row.id)).toEqual(['undeveloped0', 'undeveloped1', 'undeveloped2', 'noSupport0', 'noText0']);
+    expect(firstOf(many('noText', 5), 5)).toHaveLength(5);
+  });
+
   it('counts under a claim what its own module holds, an element shown twice once', () => {
     const outline = [
       row('g1', 1),
@@ -91,6 +98,13 @@ describe('the overview', () => {
     expect(read.next()?.row.id).toBe('b');
     const done = new Case(overviewOf(elements.map((each) => ({ ...each, review: 'reviewed' }))), outline);
     expect(done.next()).toBeNull();
+  });
+
+  it('suggests a claim under the one reviewed already, or that one when nothing under it is a claim', () => {
+    const outline = [row('g1', 1), row('g2', 2), row('g3', 2), row('sn', 3, 'solution')];
+    const reviewed = { review: 'reviewed' } as const;
+    expect(new Case(overviewOf([element('g1', 'm', reviewed), element('g2', 'm', reviewed), element('g3'), element('sn')]), outline).next()?.row.id).toBe('g3');
+    expect(new Case(overviewOf([element('g1', 'm', reviewed), element('g2', 'm', reviewed), element('g3', 'm', reviewed), element('sn')]), outline).next()?.row.id).toBe('g3');
   });
 
   it('reads an outline and figures of two revisions without failing', () => {
