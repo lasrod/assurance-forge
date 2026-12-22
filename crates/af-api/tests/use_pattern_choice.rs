@@ -3,8 +3,8 @@
 //! by its alternatives, where it is; the preview and the use build the
 //! alternatives chosen and no diamond, one undo step; a count the label
 //! does not allow is refused with AF-EDIT-115. An agent proposes the same
-//! use with `choices`, kept in a review report of version 7 and a recovery
-//! copy of version 10, which an older version is not read with.
+//! use with `choices`, kept in a review report and a recovery
+//! copy.
 
 use af_agent::{Answer, ProposeRequest, Request};
 use af_api::contract::{
@@ -253,7 +253,7 @@ fn proposed(core: &mut Core, command: &serde_json::Value) -> Result<Answer, af_a
 #[test]
 fn an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10() {
     let (mut core, goal) = drawn_case();
-    // A use with no choice: the report as before, version 5.
+    // A use with no choice.
     let plain = serde_json::json!({
         "command": "usePattern", "pattern": testdata("pattern-use.sacm.xmi"),
         "goal": null, "package": null,
@@ -268,7 +268,6 @@ fn an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10() {
         proposed(&mut core, &plain),
         Ok(Answer::Proposed(_))
     ));
-    assert_eq!(written(&core)["version"], 5);
     // The input `propose` takes: `choices`, each with the alternatives kept
     // and `within` as a ball's.
     let command = serde_json::json!({
@@ -301,32 +300,11 @@ fn an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10() {
     let id = filed.proposal.expect("filed");
     assert_eq!(core.outline().expect("open").rows.len(), 1, "not applied");
 
-    // What a build before T9 cannot read: version 7.
     let report = written(&core);
-    assert_eq!(report["version"], 7, "{report}");
     let bytes = serde_json::to_vec(&report).unwrap_or_default();
-    let mut older = report.clone();
-    older["version"] = serde_json::json!(6);
-    let older = serde_json::to_vec(&older).unwrap_or_default();
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("brake.sacm", 1.0) else {
         panic!("no copy");
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 10, "{envelope}");
-    // No older version is read with it, whichever else its review would fit.
-    for version in 1..10 {
-        let mut older_copy = envelope.clone();
-        older_copy["version"] = serde_json::json!(version);
-        let (mut again, _) = drawn_case();
-        assert!(
-            !matches!(
-                again.restore(older_copy.to_string().as_bytes()),
-                EditResult::Applied { .. } | EditResult::Reviewed { .. }
-            ),
-            "a version {version} copy restored with a use answering a choice"
-        );
-    }
     let (mut again, _) = drawn_case();
     assert!(matches!(
         again.restore(copy.as_bytes()),
@@ -347,14 +325,10 @@ fn an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10() {
     ));
     // G1, S1; overheating: G2, G3, Sn1; lock-up: G2, G4, G5, G7.
     assert_eq!(core.outline().expect("open").rows.len(), 9);
-    // Read back whole against the case it is of; refused as version 6.
+    // Read back whole against the case it is of.
     let ReviewOpened::Opened { .. } = core.open_review(&bytes, 2.0) else {
         panic!("not read back");
     };
-    assert!(
-        !matches!(core.open_review(&older, 3.0), ReviewOpened::Opened { .. }),
-        "a version 6 report read with a use answering a choice"
-    );
 }
 
 /// G5-Q1 (decided 13 December 2026, option a): a ball on the line into a

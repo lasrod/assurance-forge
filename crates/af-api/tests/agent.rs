@@ -1091,7 +1091,7 @@ fn mf18_another_sessions_citation_leaves_a_finding_as_filed() {
 /// A recovery copy keeps what an agent said still applies (MF18) as version
 /// 8, and a build before it, which would drop it, sets it aside.
 #[test]
-fn mf18_a_recovery_copy_keeps_the_word_as_version_8() {
+fn mf18_a_recovery_copy_keeps_the_word() {
     let mut core = opened();
     assert_eq!(file_on_g3(&mut core, "s1", 0, "Vague."), "F1");
     core.review_saved_by_agent();
@@ -1103,9 +1103,6 @@ fn mf18_a_recovery_copy_keeps_the_word_as_version_8() {
         af_api::RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 8);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
@@ -1122,13 +1119,6 @@ fn mf18_a_recovery_copy_keeps_the_word_as_version_8() {
         said.and_then(|said| said.client).as_deref(),
         Some("Claude Code")
     );
-    // An earlier version holding it is not read.
-    let as_seven = copy.replace("\"version\":8", "\"version\":7");
-    assert_ne!(as_seven, copy, "setup");
-    assert!(matches!(
-        opened().read_recovery(as_seven.as_bytes()),
-        af_api::FoundRecovery::Unreadable { .. }
-    ));
 }
 
 /// The id of `claim_review`'s pass at `index`.
@@ -4416,9 +4406,6 @@ fn au8_why_is_given_with_propose_and_read_back_with_each_decision() {
         af_api::RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 11);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
@@ -4432,17 +4419,6 @@ fn au8_why_is_given_with_propose_and_read_back_with_each_decision() {
             .as_deref(),
         Some("The test report gives 38 m.")
     );
-    for version in 1..11 {
-        let older = copy.replace("\"version\":11", &format!("\"version\":{version}"));
-        assert_ne!(older, copy, "setup");
-        assert!(
-            matches!(
-                opened().read_recovery(older.as_bytes()),
-                af_api::FoundRecovery::Unreadable { .. }
-            ),
-            "version {version}"
-        );
-    }
 }
 
 #[test]

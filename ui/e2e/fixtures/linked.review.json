@@ -1,6 +1,6 @@
 {
   "format": "assurance-forge-review",
-  "version": 9,
+  "version": 13,
   "sccgVersion": "0.12.2",
   "case": {
     "file": "linked-case.sacm.xmi",

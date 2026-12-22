@@ -127,7 +127,6 @@ fn an_amended_finding_says_the_new_text_and_keeps_what_it_said_before() {
     assert_eq!(was.guidelines, vec!["SU.1".to_owned()]);
     assert_eq!((was.at, was.client.as_deref()), (2.0, Some("Claude Code")));
     assert!(review.revision() > revision);
-    assert!(review.holds_amendments());
     // The same text again changes nothing, and keeps nothing.
     let revision = review.revision();
     let again = review
@@ -203,7 +202,6 @@ fn a_withdrawn_finding_is_kept_withdrawn_and_is_not_open() {
     assert_eq!(finding.status, Status::Withdrawn { at: 2.0 });
     assert_eq!(finding.problem, "Cites crates/sacm/clippy.toml.");
     assert_eq!(review.findings().len(), 1);
-    assert!(review.holds_amendments());
     // Withdrawn, it is neither amended nor withdrawn again.
     assert_eq!(
         code(review.withdraw_by("F1", 3.0)),

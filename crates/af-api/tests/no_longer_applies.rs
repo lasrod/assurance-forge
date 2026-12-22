@@ -8,7 +8,7 @@ use af_agent::{
     Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
 };
 use af_api::contract::{FindingStatus, OpenResult, ReviewResult};
-use af_api::{AgentContext, Core, FoundRecovery, RecoveryCopy};
+use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 
 const AT: f64 = 1_764_000_000_000.0;
@@ -236,7 +236,7 @@ fn another_sessions_word_leaves_a_finding_as_filed() {
 /// A recovery copy keeps the word as version 15, and a build before it,
 /// which would drop it, sets it aside.
 #[test]
-fn a_recovery_copy_keeps_the_word_as_version_15() {
+fn a_recovery_copy_keeps_the_word() {
     let mut core = opened();
     let id = file(&mut core, "s1", "Vague.");
     core.review_saved_by_agent();
@@ -245,9 +245,6 @@ fn a_recovery_copy_keeps_the_word_as_version_15() {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 15);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
@@ -259,13 +256,6 @@ fn a_recovery_copy_keeps_the_word_as_version_15() {
             .map(|said| said.reason),
         Some("Fixed in G3.".to_owned())
     );
-    // An earlier version holding it is not read.
-    let as_fourteen = copy.replace("\"version\":15", "\"version\":14");
-    assert_ne!(as_fourteen, copy, "setup");
-    assert!(matches!(
-        opened().read_recovery(as_fourteen.as_bytes()),
-        FoundRecovery::Unreadable { .. }
-    ));
 }
 
 /// The page is told of the word as of a filing, by the code both shells

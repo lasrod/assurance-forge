@@ -306,45 +306,6 @@ impl Proposal {
     pub fn is_pattern(&self) -> bool {
         self.pattern.is_some()
     }
-
-    /// Whether it holds what a build before T8 cannot read (TP15, TP18 b):
-    /// a new pattern, or a use of a pattern by its copy. A report holding
-    /// one is written as version 6, a recovery copy as version 9.
-    pub fn needs_patterns_version(&self) -> bool {
-        self.is_pattern()
-            || self.steps.iter().any(|step| {
-                matches!(
-                    step.command,
-                    af_session::Command::UsePattern { copy: Some(_), .. }
-                )
-            })
-    }
-
-    /// Whether it holds what a build before AU8 cannot read: why it is
-    /// proposed. A report holding one is written as version 8, a recovery
-    /// copy as version 11.
-    pub fn needs_why_version(&self) -> bool {
-        self.why.is_some()
-    }
-
-    /// Whether it holds what a build before SF6 cannot read: the linked
-    /// files it was made with. A report holding one is written as version
-    /// 9, a recovery copy as version 12.
-    pub fn needs_linked_version(&self) -> bool {
-        !self.linked.is_empty()
-    }
-
-    /// Whether it holds what a build before T9 cannot read: a use of a
-    /// pattern that answers a choice (usePattern's `choices`). A report
-    /// holding one is written as version 7, a recovery copy as version 10.
-    pub fn needs_choices_version(&self) -> bool {
-        self.steps.iter().any(|step| {
-            matches!(
-                &step.command,
-                af_session::Command::UsePattern { choices, .. } if !choices.is_empty()
-            )
-        })
-    }
 }
 
 /// The case as it is, compared once with each case the review's proposals
