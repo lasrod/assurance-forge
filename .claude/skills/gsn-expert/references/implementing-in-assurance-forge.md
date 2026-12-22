@@ -1,6 +1,6 @@
 # Implementing GSN in Assurance Forge
 
-Assurance Forge is being rebuilt in Rust. `ARCHITECTURE.md` at the repository
+`ARCHITECTURE.md` at the repository
 root is the description of the code; this page says where GSN work goes in it.
 
 ## Where GSN lives

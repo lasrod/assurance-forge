@@ -1652,7 +1652,6 @@ working state kept outside the file.
 | `testdata/sacm/` | Sample SACM files |
 | `testdata/rebuild/` | The core rebuild's known gaps, `gaps.toml`, each with the user's ruling (RB6) |
 | `testdata/fonts/` | Faces for the layout's tests |
-| `i18n/` | Translation catalogues carried over from the C++ application |
 | `assets/` | The brand mark, the shield (`brand/`: `shield.svg`, `shield-flat.svg` and `BRAND.md`; the website, lasrod/assurance-forge-site, copies the SVGs: assurance-forge-site#4), and the application's icons made from it by `pnpm --dir ui icons` (#563) |
 | `examples/` | Example cases (submodule) |
 | `external/safety-case-core-guidelines/` | The SCCG catalogue (submodule) |
