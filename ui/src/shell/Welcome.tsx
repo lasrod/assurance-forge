@@ -71,6 +71,8 @@ export function folderOf(location: string, name: string): string {
 
 /** Where a folder may break first: after each separator. */
 const PATH_BREAKS = /(?<=[\\/])/;
+/** Where a headline in Japanese may break: at each `|` its message marks, which is not shown. */
+const PHRASE_BREAKS = /\|/;
 /** Where a file's name may break first: after an underscore, a full stop or a hyphen. */
 const NAME_BREAKS = /(?<=[_.-])/;
 
@@ -206,7 +208,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                 Assurance Forge
               </h1>
             </div>
-            <p className="af-welcome-statement">{t('welcomeStatement')}</p>
+            <p className="af-welcome-statement">{breakable(t('welcomeStatement'), PHRASE_BREAKS)}</p>
             <p className="af-welcome-lead">{t('welcomeLead')}</p>
           </header>
           {/* Before the capabilities in the page's order, so in one column the
@@ -218,50 +220,52 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <>
                 <section key="files" className="af-welcome-files" aria-labelledby="af-welcome-recent">
                   <div className="af-welcome-heading-row">
-                    <h2 id="af-welcome-recent" className="af-welcome-heading">
-                      {t('recentFiles')}
-                    </h2>
-                    {/* What the browser keeps, beside the heading rather than in it (W5). */}
-                    {keepsCopies && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
+                    <div className="af-welcome-heading-name">
+                      <h2 id="af-welcome-recent" className="af-welcome-heading">
+                        {t('recentFiles')}
+                      </h2>
+                      {/* What the browser keeps, beside the heading rather than in it (W5). */}
+                      {keepsCopies && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
+                    </div>
                     <div className="af-welcome-heading-action">{openAction}</div>
                   </div>
-              {/* A list of things to open (DATUM's ListBox with an action, #1066):
-                  the arrows, Home and End only move, and Enter, Space or a
-                  click opens the file that has the focus. */}
-              <ListBox
-                label={t('recentFiles')}
-                className="af-welcome-recent"
-                onAction={onRecent}
-                items={recent.map((file) => {
-                  const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
-                  // Heard as one name until DATUM's items take a description
-                  // (lasrod/datum-ui#136): the parts kept apart by a pause
-                  // only a screen reader hears (#1079).
-                  const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
-                  return {
-                    value: file.id,
-                    icon: <FileText aria-hidden="true" />,
-                    label: (
-                      <span className="af-recent">
-                        <span className="af-recent-name">
-                          {breakable(file.name, NAME_BREAKS)}
-                          {pause}
-                        </span>
-                        {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
-                        <span className="datum-meta af-recent-where">
-                          {breakable(where, PATH_BREAKS)}
-                          {pause}
-                        </span>
-                      </span>
-                    ),
-                    // On one line where there is room: beside a long folder it
-                    // would shrink to a word a line. Where the block is narrow
-                    // it gives way between the counts, never inside one (#1078).
-                    meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
-                    disabled: !ready,
-                  };
-                })}
-              />
+                  {/* A list of things to open (DATUM's ListBox with an action, #1066):
+                      the arrows, Home and End only move, and Enter, Space or a
+                      click opens the file that has the focus. */}
+                  <ListBox
+                    label={t('recentFiles')}
+                    className="af-welcome-recent"
+                    onAction={onRecent}
+                    items={recent.map((file) => {
+                      const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                      // Heard as one name until DATUM's items take a description
+                      // (lasrod/datum-ui#136): the parts kept apart by a pause
+                      // only a screen reader hears (#1079).
+                      const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
+                      return {
+                        value: file.id,
+                        icon: <FileText aria-hidden="true" />,
+                        label: (
+                          <span className="af-recent">
+                            <span className="af-recent-name">
+                              {breakable(file.name, NAME_BREAKS)}
+                              {pause}
+                            </span>
+                            {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
+                            <span className="datum-meta af-recent-where">
+                              {breakable(where, PATH_BREAKS)}
+                              {pause}
+                            </span>
+                          </span>
+                        ),
+                        // On one line where there is room: beside a long folder it
+                        // would shrink to a word a line. Where the block is narrow
+                        // it gives way between the counts, never inside one (#1078).
+                        meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
+                        disabled: !ready,
+                      };
+                    })}
+                  />
                   <div className="af-welcome-foot">
                     <Button variant="ghost" onClick={clearRecent}>
                       {t('clearRecent')}
@@ -303,17 +307,23 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               </section>
             )}
           </div>
-          <ul className="af-welcome-capabilities" aria-label={t('capabilities')}>
-            {CAPABILITIES.map(({ icon: Icon, name, about }) => (
-              <li key={name}>
-                <Icon aria-hidden="true" />
-                <div>
-                  <h2>{t(name)}</h2>
-                  <p>{t(about)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <section className="af-welcome-capabilities" aria-labelledby="af-welcome-capabilities">
+            {/* Seen in the three under it; heard, it says what they are. */}
+            <h2 id="af-welcome-capabilities" className="af-visually-hidden">
+              {t('capabilities')}
+            </h2>
+            <ul>
+              {CAPABILITIES.map(({ icon: Icon, name, about }) => (
+                <li key={name}>
+                  <Icon aria-hidden="true" />
+                  <div>
+                    <h3>{t(name)}</h3>
+                    <p>{t(about)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
           <footer className="datum-meta af-welcome-footer">
             <p>{t('welcomeStandards')}</p>
             {/* Which build this is (#562): the version, the commit's date, the commit. */}

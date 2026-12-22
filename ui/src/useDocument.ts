@@ -89,6 +89,9 @@ import type { Language } from './i18n/messages';
 import type { TextOutcome } from './properties/textDraft';
 import exampleUrl from '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi?url';
 
+/** How long the welcome page waits for the recent files, in milliseconds, before it shows without them. */
+const RECENT_WAIT = 1000;
+
 /**
  * The example the welcome page opens: its name, as a file would have one.
  * The web shell keeps recent files and recovery copies by name, so it is one
@@ -655,7 +658,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     );
   }, []);
   const refreshRecent = useCallback((on: Core) => {
+    // A list that is slow, or never comes, does not keep the welcome page's
+    // actions from the user: they show, and the list when it does (#1486).
+    const waited = setTimeout(() => setRecentRead(true), RECENT_WAIT);
     const read = (files: RecentFile[]) => {
+      clearTimeout(waited);
       setRecent(files);
       setRecentRead(true);
     };

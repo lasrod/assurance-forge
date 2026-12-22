@@ -4019,8 +4019,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   zoomInTip: '拡大 (+)',
   fitTip: '全体を表示 (Shift+1)',
   welcome: 'ようこそ',
-  // The zero-width space is where it may break: a line holds whole phrases.
-  welcomeStatement: 'より良い\u200bアシュアランスケースを。',
+  // The bar is where it may break, and is not shown: a line holds whole phrases.
+  welcomeStatement: 'より良い|アシュアランスケースを。',
   welcomeLead: 'お使いの AI エージェントを接続し、Safety Case Core Guidelines（SCCG）に沿って論証を作成、レビュー、チャレンジできます。判断するのは常にあなたです。',
   capabilities: 'できること',
   capabilityBuild: '作成',

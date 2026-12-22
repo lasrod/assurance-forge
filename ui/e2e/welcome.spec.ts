@@ -49,7 +49,7 @@ test('with nothing open the window shows the welcome page, and no empty panels',
   await expect(page.getByRole('region', { name: 'Case Explorer' })).toHaveCount(0);
   // What it is, and what it is for (#1486).
   await expect(welcome(page)).toContainText('Build better assurance cases.');
-  await expect(welcome(page).getByRole('list', { name: 'What you can do' }).getByRole('heading')).toHaveText(['Build', 'Review', 'Challenge']);
+  await expect(welcome(page).getByRole('region', { name: 'What you can do' }).getByRole('heading', { level: 3 })).toHaveText(['Build', 'Review', 'Challenge']);
   await expect(welcome(page)).toContainText('GSN v3 · SACM 2.3 · SCCG · MCP · Open source');
   // The version, the commit's date and the commit (#562).
   await expect(welcome(page).getByTestId('welcome-build')).toHaveText(/^\d+\.\d+\.\d+\S* · \d{4}-\d{2}-\d{2} · [0-9a-f]{7}$/);
@@ -597,6 +597,45 @@ for (const language of ['en', 'ja'] as const) {
     }
   });
 }
+
+test('a shortcut and a (?) stay beside their button, and Recent files on one line, at every width (#1486)', async ({ page }) => {
+  await welcomeWithTwo(page);
+  await page.goto('/?lang=ja');
+  await expect(welcome(page).getByRole('option')).toHaveCount(2);
+  // The desktop shows Ctrl+N beside New case, which the browser keeps for itself: put there, to be measured.
+  await welcome(page)
+    .getByRole('button', { name: '新しいケース' })
+    .evaluate((button) => button.insertAdjacentHTML('afterend', '<kbd class="af-welcome-shortcut">Ctrl+N</kbd>'));
+  const wrapped: string[] = [];
+  for (let width = 320; width <= 1440; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    wrapped.push(
+      ...(await welcome(page).evaluate((element, at) => {
+        const said: string[] = [];
+        for (const action of element.querySelectorAll('.af-welcome-actions .af-welcome-action')) {
+          const [button, beside] = [action.children[0], action.children[1]].map((each) => each?.getBoundingClientRect());
+          if (button && beside && beside.top >= button.bottom) said.push(`${at}: ${action.textContent}`);
+        }
+        // One width, so they read as a set, where the longest label has the room.
+        const widths = [...element.querySelectorAll('.af-welcome-actions .datum-button:not(.af-help-tip *)')].map((each) => Math.round(each.getBoundingClientRect().width));
+        if (at >= 360 && Math.max(...widths) - Math.min(...widths) > 4) said.push(`${at}: ${widths.join(' ')}`);
+        const heading = element.querySelector('#af-welcome-recent')!;
+        if (heading.getBoundingClientRect().height > 40) said.push(`${at}: ${heading.textContent}`);
+        return said;
+      }, width)),
+    );
+  }
+  expect(wrapped).toEqual([]);
+});
+
+test('the actions show when the recent files never come (#1486)', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Every database asked for never answers.
+    IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest;
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Explore an example' })).toBeVisible();
+});
 
 test('the welcome page has no accessibility violation axe finds, first time and returning, light and dark (#1486)', async ({ page }) => {
   for (const files of [false, true]) {
