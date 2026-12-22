@@ -69,8 +69,8 @@ impl ChangeRecord {
     }
 }
 
-/// What one command's batches created, changed and deleted, each id once:
-/// one changed after it was created is created.
+/// What one command created, changed and deleted: of its one batch, or of all
+/// its batches together.
 pub(crate) struct Touched {
     pub(crate) created: Vec<sacm::model::ElementId>,
     pub(crate) changed: Vec<sacm::model::ElementId>,
@@ -86,26 +86,14 @@ impl Touched {
         }
     }
 
-    /// With what the later batch `mutation` touched.
-    pub(crate) fn and(&mut self, mutation: &sacm::edit::BatchMutation) {
-        for id in mutation.created_ids() {
-            if !self.created.contains(id) {
-                self.created.push(id.clone());
-            }
-        }
-        for id in mutation.changed_ids() {
-            if !self.created.contains(id) && !self.changed.contains(id) {
-                self.changed.push(id.clone());
-            }
-        }
-        for id in mutation.deleted_ids() {
-            self.changed.retain(|each| each != id);
-            // Made and taken away in one command: neither, to its record.
-            let made = self.created.len();
-            self.created.retain(|each| each != id);
-            if made == self.created.len() && !self.deleted.contains(id) {
-                self.deleted.push(id.clone());
-            }
+    /// Of a command made in several batches: what differs between the case
+    /// before the first and `after` the last.
+    pub(crate) fn between(before: &Document, after: &Document) -> Self {
+        let changes = sacm::compare::changes(before, after);
+        Self {
+            created: changes.created_ids().to_vec(),
+            changed: changes.changed_ids().to_vec(),
+            deleted: changes.deleted_ids().to_vec(),
         }
     }
 

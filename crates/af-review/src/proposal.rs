@@ -1297,58 +1297,8 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<ChangeRecord, Refusal> {
-        self.not_proposing(PROPOSAL_OPEN)?;
-        self.proposal_index(id)?;
-        // Accept carries no revision: the proposal is made again on the case
-        // first, if it waits to be, and refused as stale if that run holds
-        // it so (RS6).
-        self.settle(id, case.document(), language);
-        let index = self.proposal_index(id)?;
-        let proposal = &self.proposals[index];
-        undecided(proposal)?;
-        if proposal.is_pattern() {
-            return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.to_owned()]));
-        }
-        if let Some(after) = &proposal.after {
-            return Err(Refusal::new(
-                PROPOSAL_AFTER,
-                vec![id.to_owned(), after.clone()],
-            ));
-        }
-        if self.proposal_state(proposal, case.document()) == ProposalState::Stale {
-            return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
-        }
-        let made = Session::replayed(
-            case.document().clone(),
-            case.revision(),
-            &proposal.steps,
-            language,
-        )
-        .map_err(|replayed| not_made(id, &replayed))?;
-        let answers = proposal.answers.clone();
-        let before = case.document().clone();
-        let waits = answers
-            .as_deref()
-            .is_some_and(|answers| self.answered_waits(answers, &before, language));
-        let record = case
-            .accept(made.document().clone(), id)
-            .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]))?;
-        self.proposals[index].status = ProposalStatus::Accepted {
-            at,
-            by: text(by),
-            revision: Some(record.revision),
-        };
-        self.handed_over(id, &before, case.document());
-        self.revision += 1;
-        if let (Some(note), Some(answers)) = (resolve, answers) {
-            // A finding removed since is not there to resolve, and one
-            // resolved already keeps who resolved it and why; a challenge
-            // open again, its counter goal gone, waits as an open one does.
-            if waits {
-                self.resolve_answered(&answers, by, Some(note), at)?;
-            }
-        }
-        Ok(record)
+        let resolve = [resolve.map(str::to_owned)];
+        self.accept_chain(&[id.to_owned()], case, language, &resolve, by, at)
     }
 
     /// Accepts the chain `ids` (AU4): the first, built on none, then each

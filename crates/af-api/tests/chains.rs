@@ -1008,3 +1008,54 @@ fn au4_rejected_those_built_on_it_still_name_it_and_the_review_is_saved() {
         assert_eq!((read.state, read.after), (ProposalState::Stale, None));
     }
 }
+
+/// #1495, found by the property tests: an accept that is refused leaves the
+/// proposal open, shown as it was. It was closed first: accepted alone while
+/// built on one undecided; in a chain while it held no change, which closing
+/// drops; and in a chain once edited, which leaves the one built on it stale.
+#[test]
+fn an_accept_refused_leaves_the_proposal_open() {
+    let text = |element: &str| {
+        serde_json::json!([{ "command": "setText", "element": element,
+            "field": "Statement", "text": "It holds.", "language": "en" }])
+    };
+    let open = |core: &Core| core.review().and_then(|review| review.open);
+    let refused = |result: &EditResult, code: &str| {
+        assert!(
+            matches!(result, EditResult::Refused { code: given } if given == code),
+            "{result:?}, not {code}"
+        );
+    };
+
+    let mut core = opened();
+    let (p1, _) = propose(&mut core, &text("G4"), None).unwrap_or_else(|r| panic!("{r:?}"));
+    let (p2, _) = propose(&mut core, &text("G5"), Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let _ = core.open_proposal(&p2);
+    assert_eq!(open(&core), Some(p2.clone()), "setup");
+    refused(&core.accept_proposal(&p2, None, None, AT), "AF-REVIEW-032");
+    assert_eq!(open(&core), Some(p2.clone()));
+
+    // P1 edited while P2 is built on it.
+    let _ = core.close_proposal(AT);
+    let _ = core.open_proposal(&p1);
+    let _ = core.set_text("G3", TextField::Statement, "Edited.");
+    let chain = [p1.clone(), p2];
+    refused(
+        &core.accept_chain(&chain, &[None, None], None, AT),
+        "AF-REVIEW-013",
+    );
+    assert_eq!(open(&core), Some(p1));
+
+    // Started, with no change yet, and one built on it.
+    let mut core = opened();
+    let _ = core.start_proposal(None, None, AT);
+    let empty = open(&core).unwrap_or_else(|| panic!("setup"));
+    let (built, _) =
+        propose(&mut core, &text("G5"), Some(&empty)).unwrap_or_else(|r| panic!("{r:?}"));
+    let chain = [empty.clone(), built];
+    refused(
+        &core.accept_chain(&chain, &[None, None], None, AT),
+        "AF-REVIEW-017",
+    );
+    assert_eq!(open(&core), Some(empty));
+}

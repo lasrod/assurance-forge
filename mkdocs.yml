@@ -72,6 +72,7 @@ nav:
     - The nightly run: testing/nightly.md
     - The review-quality eval: testing/review-eval.md
     - Code coverage: testing/coverage.md
+    - What must hold after any edit: testing/properties.md
     - "A live review, by hand": testing/live-review.md
   - Engineering:
     - Building and checking: engineering/development.md

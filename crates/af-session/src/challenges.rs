@@ -3,7 +3,7 @@
 use crate::Session;
 use crate::command::Command;
 use crate::record::{ChangeRecord, Touched};
-use af_gsn::commands::{self, AcpKind, AddError, Added, Challenged, Line, TextField, TextSet};
+use af_gsn::commands::{self, AcpKind, AddError, Added, Challenged, Line, TextField};
 use af_gsn::view::View;
 use af_gsn::{ElementKind, view as gsn_view};
 use sacm::model::Document;
@@ -74,7 +74,7 @@ impl Session {
         let before = self.document.clone();
         let added = commands::challenge(&mut self.document, view, at, ElementKind::Goal)?;
         let now = gsn_view::view(&self.document, language);
-        let set = match commands::set_text(
+        if let Err(error) = commands::set_text(
             &mut self.document,
             &now,
             &added.element,
@@ -82,16 +82,10 @@ impl Session {
             statement,
             language,
         ) {
-            Ok(set) => set,
-            Err(error) => {
-                self.document = before;
-                return Err(error);
-            }
-        };
-        let mut touched = Touched::of(&added.mutation);
-        if let TextSet::Changed(mutation) = &set {
-            touched.and(mutation);
+            self.document = before;
+            return Err(error);
         }
+        let touched = Touched::between(&before, &self.document);
         let (id, line) = match at {
             Challenged::Node(id) => (id, None),
             Challenged::Line {
@@ -135,13 +129,14 @@ impl Session {
     ) -> Result<(Refuted, ChangeRecord), AddError> {
         let before = self.document.clone();
         let made = self.refuted_in(view, at, statement, refutation, language);
-        let (refuted, touched) = match made {
-            Ok(made) => made,
+        let refuted = match made {
+            Ok(refuted) => refuted,
             Err(error) => {
                 self.document = before;
                 return Err(error);
             }
         };
+        let touched = Touched::between(&before, &self.document);
         let (id, line) = match at {
             Challenged::Node(id) => (id, None),
             Challenged::Line {
@@ -169,16 +164,13 @@ impl Session {
         statement: &str,
         refutation: &str,
         language: &str,
-    ) -> Result<(Refuted, Touched), AddError> {
+    ) -> Result<Refuted, AddError> {
         let stated = |document: &mut Document, id: &str, text: &str| {
             let now = gsn_view::view(document, language);
             commands::set_text(document, &now, id, TextField::Statement, text, language)
         };
         let doubt = commands::challenge(&mut self.document, view, at, ElementKind::Goal)?;
-        let mut touched = Touched::of(&doubt.mutation);
-        if let TextSet::Changed(mutation) = stated(&mut self.document, &doubt.element, statement)? {
-            touched.and(&mutation);
-        }
+        stated(&mut self.document, &doubt.element, statement)?;
         // The first counter goal's challenge line: the first line of the
         // counter relationship it is the source of (W29's rule).
         let now = gsn_view::view(&self.document, language);
@@ -200,26 +192,14 @@ impl Session {
             to: &to,
         };
         let counter = commands::challenge(&mut self.document, &now, line, ElementKind::Goal)?;
-        touched.and(&counter.mutation);
-        if let TextSet::Changed(mutation) =
-            stated(&mut self.document, &counter.element, refutation)?
-        {
-            touched.and(&mutation);
-        }
+        stated(&mut self.document, &counter.element, refutation)?;
         let now = gsn_view::view(&self.document, language);
-        if let TextSet::Changed(mutation) =
-            commands::set_defeated(&mut self.document, &now, line, true)?
-        {
-            touched.and(&mutation);
-        }
-        Ok((
-            Refuted {
-                counter_goal: doubt.element,
-                countered_by: counter.element,
-                relationship,
-            },
-            touched,
-        ))
+        commands::set_defeated(&mut self.document, &now, line, true)?;
+        Ok(Refuted {
+            counter_goal: doubt.element,
+            countered_by: counter.element,
+            relationship,
+        })
     }
 
     /// Adds an assurance claim point of `kind` to `line` (W33, W34), as one
