@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { AgentServer } from '../src/core/Core';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
+import { exactly } from './waits';
 import { createRequire } from 'node:module';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
@@ -22,6 +23,8 @@ declare global {
   interface Window {
     /** What the page wrote to the clipboard, where the test stands one in. */
     __copied?: string[];
+    /** The addresses the page opened in a new tab, where the test stands one in. */
+    __opened?: string[];
   }
 }
 
@@ -233,16 +236,106 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const tip = dialog.getByTestId('agents-setup-web-tip');
   await tip.getByRole('button', { name: 'About af-mcp' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
-    'af-mcp comes with the desktop application; each release also offers it for each system. Not on your PATH? Give its full path.',
+    'af-mcp is the small program through which your agent reaches this page. The desktop application includes it.',
   );
   await page.keyboard.press('Escape');
   // Beside it, the release af-mcp comes from, in a new tab: this page, and the case in it, stay (#1321).
+  // This build is stamped with no release: the list of them, and no file to download (#1465).
+  await expect(dialog.getByTestId('agents-download')).toHaveCount(0);
   const release = dialog.getByRole('link', { name: /^Get af-mcp/ });
   await expect(release).toHaveAttribute('href', 'https://github.com/lasrod/assurance-forge/releases');
   const [tab] = await Promise.all([page.context().waitForEvent('page'), release.click()]);
   await tab.close();
   expect(page.url()).toContain(`sample=${SAMPLE}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+});
+
+// #1465: from the browser's dialog to a paired agent with the dialog's own
+// links. The release is what the web build is stamped with; the platform is
+// the browser's own word, stood in for here.
+const DOWNLOADS = 'https://github.com/lasrod/assurance-forge/releases/download/0.5.0/assurance-forge-0.5.0-';
+
+/** The browser says it runs on `platform`, and what the page opens in a new tab is recorded, not opened. */
+async function onPlatform(page: Page, platform: string) {
+  await page.addInitScript((platform) => {
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: platform });
+    window.__opened = [];
+    window.open = (url) => {
+      window.__opened!.push(String(url));
+      return null;
+    };
+  }, platform);
+}
+
+for (const [platform, system, bundle, program] of [
+  ['Win32', 'Windows', 'windows-x86_64.mcpb', 'windows-x86_64-af-mcp.exe'],
+  ['MacIntel', 'macOS (Apple silicon)', 'macos-aarch64.mcpb', 'macos-aarch64-af-mcp'],
+]) {
+  test(`the browser on ${system} downloads the bundle for Claude Desktop and af-mcp for any other client (#1465)`, async ({ page }) => {
+    await onPlatform(page, platform);
+    await opened(page, '&lang=en&agentsRelease=0.5.0');
+    const dialog = await agentsDialog(page);
+    const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
+    await dialog.getByRole('button', { name: `Download af-mcp for ${system}`, exact: true }).click();
+    expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program]);
+    await expect(dialog.getByTestId('agents-download-asked')).toHaveText('Asked your browser to download it.');
+    await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+    // What was said of the program is not said of the bundle.
+    await expect(dialog.getByTestId('agents-download-asked')).toHaveText('');
+    await dialog.getByRole('button', { name: `Download the bundle for ${system}`, exact: true }).click();
+    expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program, DOWNLOADS + bundle]);
+    // Known from the browser: not asked.
+    await expect(dialog.getByRole('radiogroup', { name: 'Your system' })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: /^Release 0\.5\.0/ })).toHaveAttribute('href', 'https://github.com/lasrod/assurance-forge/releases/tag/0.5.0');
+  });
+}
+
+test('a browser that does not say its system is asked for it, and Linux gets af-mcp in place of a bundle (#1465)', async ({ page }) => {
+  await onPlatform(page, 'FreeBSD amd64');
+  await opened(page, '&lang=en&agentsRelease=0.5.0');
+  const dialog = await agentsDialog(page);
+  await dialog.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Download the bundle for Windows' })).toBeVisible();
+  await dialog.getByRole('radiogroup', { name: 'Your system' }).getByRole('radio', { name: 'Linux', exact: true }).check();
+  await expect(dialog.getByTestId('agents-download-file')).toHaveAttribute('data-link', `${DOWNLOADS}linux-x86_64-af-mcp`);
+});
+
+test('the browser’s dialog is three steps, the code’s place kept while agents are off, and it says when nothing answers (#1465)', async ({ page }) => {
+  // Every dial fails at once, and the page's clock is the test's.
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.WebSocket = class {
+      onclose: (() => void) | null = null;
+      constructor() {
+        queueMicrotask(() => this.onclose?.());
+      }
+      close() {}
+    } as unknown as typeof WebSocket;
+  });
+  await opened(page, '&lang=en&agentsRelease=0.5.0');
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByTestId('agents-steps').getByRole('heading', { level: 3 })).toHaveText(['Set up your agent', 'Pair your agent', 'Agents that have called']);
+  await expect(dialog.getByTestId('agents-pairing-off')).toBeVisible();
+  const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
+  await expect(copy).toHaveAttribute('aria-disabled', 'true');
+  await expect(copy).toHaveAccessibleDescription('Turn on “Let my agents reach this case” first');
+  await dialog.getByTestId('agents-on').click();
+  await expect(dialog.getByTestId('agents-on')).toBeChecked();
+  await expect(dialog.getByTestId('agents-pairing')).toContainText('Pairing code for your agent');
+  const state = dialog.getByTestId('agents-state');
+  await expect(state).toHaveText('On: waiting for your agent to pair with this code.');
+  await expect(dialog.getByTestId('agents-unanswered-tip')).toHaveCount(0);
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    await expect(state).toHaveText('On: no af-mcp has answered. Has your agent paired with this code?', { timeout: exactly(100) });
+  }).toPass();
+  const tip = dialog.getByTestId('agents-unanswered-tip');
+  await tip.getByRole('button', { name: 'About no af-mcp answering' }).click();
+  await expect(await toggletipSaid(tip)).toContainText('older Assurance Forge server');
+  // The code given again: it waits again.
+  await copy.click();
+  await expect(state).toHaveText('On: waiting for your agent to pair with this code.');
 });
 
 // Step 1 of docs/roadmap/agent-clients.md (#1321): the browser's install

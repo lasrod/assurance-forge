@@ -74,6 +74,7 @@ jobs:
       channel: ${{ steps.decide.outputs.channel }}
       deploy: ${{ steps.decide.outputs.deploy }}
       version: ${{ steps.decide.outputs.version }}
+      agents-release: ${{ steps.agents.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,6 +159,21 @@ jobs:
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
 
+      # The release whose af-mcp the daily build offers (#1465); a release
+      # offers its own (ui/vite.config.ts). None found, or not read: the
+      # dialog links the list of releases instead, and the build goes on.
+      - id: agents
+        name: The release af-mcp is offered from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | {tag_name, draft, assets: [.assets[].name]} | tojson' |
+            node deploy/web/site.mjs agents) || release=""
+          [ -n "$release" ] || echo "::warning::no release with af-mcp was found: the Agents dialog links the list of releases"
+          echo "af-mcp is offered from: ${release:-the list of releases}"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   # The site, from a clean checkout: the core as WebAssembly, the interface's
   # production build naming itself (version.json), the header file beside it
   # and what deploys it, packed into one file. contents: read and no secret,
@@ -205,6 +221,7 @@ jobs:
       - name: The interface
         env:
           AF_BUILD_CHANNEL: ${{ needs.gate.outputs.channel }}
+          AF_AGENTS_RELEASE: ${{ needs.gate.outputs.agents-release }}
         run: pnpm --dir ui build
       - name: The site
         env:

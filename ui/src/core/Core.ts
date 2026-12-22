@@ -269,13 +269,14 @@ export type AgentAnswer = 'once' | 'whileOpen' | 'always' | 'notNow';
 
 /**
  * The web page's pairing with af-mcp (milestone 5, step 3, WL5): the code it
- * shows, and how far it got: dialing af-mcp, connected, refused with a code
+ * shows, and how far it got: dialing af-mcp, unanswered after about a
+ * minute of it (#1465; it dials on), connected, refused with a code
  * (AF-MCP-020 to AF-MCP-022), or blocked by the browser's local network
  * access (WL10).
  */
 export interface AgentsPairing {
   code: string;
-  state: 'dialing' | 'connected' | 'refused' | 'blocked';
+  state: 'dialing' | 'unanswered' | 'connected' | 'refused' | 'blocked';
   refused: string | null;
 }
 
@@ -323,6 +324,8 @@ export interface AgentsLink {
   server(): Promise<AgentServer | null>;
   /** Opens the bundle with its program, the plugin's folder in the file manager, or a client's install link: the desktop's only (DI11, #1321). */
   openFile?(which: AgentFile): Promise<void>;
+  /** The user copied the pairing code to give to their agent: the wait for af-mcp starts again (#1465). The browser's only. */
+  codeCopied?(): void;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;
   /** The user's answer to the question `id`, with `library` whether they included their pattern library in a question to read (TP15, #900). */

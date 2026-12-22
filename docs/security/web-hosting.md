@@ -26,7 +26,7 @@ version on `production` (#1266).
 | `deploy/web/wrangler.jsonc` | The Worker: static assets only, two environments, no routes, no `workers.dev` address and no preview URLs |
 | `deploy/web/package.json`, `pnpm-lock.yaml` | Wrangler, pinned, with its own lockfile |
 | `deploy/web/site.mjs` | Checks the header file, stages the site from `ui/dist`, and checks the deployed site |
-| `ui/vite.config.ts` | Names the build (`__AF_BUILD__`, `version.json`, from `AF_BUILD_CHANNEL`); with `AF_PREVIEW_HEADERS=1`, `vite preview` sends the header file's headers |
+| `ui/vite.config.ts` | Names the build (`__AF_BUILD__`, `version.json`, from `AF_BUILD_CHANNEL`, and `AF_AGENTS_RELEASE` for the release af-mcp is downloaded from); with `AF_PREVIEW_HEADERS=1`, `vite preview` sends the header file's headers |
 
 A run goes like this:
 

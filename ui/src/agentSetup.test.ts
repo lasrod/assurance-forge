@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PROGRAM, RELEASES, SERVER_NAME, SETUP_CLIENTS, cmdWord, installLink, powershellWord, quoted, releaseAddress, setupForms, setupText } from './agentSetup';
+// @ts-expect-error A script, with no types.
+import { agentFiles } from '../../deploy/web/site.mjs';
+import { AGENT_SYSTEMS, PROGRAM, RELEASES, SERVER_NAME, SETUP_CLIENTS, agentFile, agentSystem, cmdWord, installLink, powershellWord, quoted, releaseAddress, setupForms, setupText } from './agentSetup';
 import { setupClientName } from './AgentsDialog';
 import type { AgentServer } from './core/Core';
 import { MESSAGES } from './i18n/messages';
@@ -241,11 +243,41 @@ describe('Codex, Cursor and Gemini CLI, and the install links (#1321)', () => {
     }
   });
 
-  it('links a release to its own page on GitHub, and any other build to the list of releases', () => {
+  it('links the release the build is stamped with to its page on GitHub, and a build with none to the list of releases', () => {
     expect(RELEASES).toBe('https://github.com/lasrod/assurance-forge/releases');
-    expect(releaseAddress({ channel: 'release', version: '0.4.0-alpha.3' })).toBe('https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.3');
-    expect(releaseAddress({ channel: 'daily', version: '0.4.0-dev' })).toBe(RELEASES);
-    expect(releaseAddress({ channel: '', version: '0.4.0-dev' })).toBe(RELEASES);
+    expect(releaseAddress({ agents: '0.4.0-alpha.3' })).toBe('https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.3');
+    expect(releaseAddress({ agents: '' })).toBe(RELEASES);
+  });
+
+  it('downloads each file by the name the Release workflow gives it (#1465)', () => {
+    const at = 'https://github.com/lasrod/assurance-forge/releases/download/0.5.0/assurance-forge-0.5.0-';
+    expect(agentFile('bundle', 'windows', '0.5.0')).toBe(`${at}windows-x86_64.mcpb`);
+    expect(agentFile('bundle', 'macos', '0.5.0')).toBe(`${at}macos-aarch64.mcpb`);
+    expect(agentFile('program', 'windows', '0.5.0')).toBe(`${at}windows-x86_64-af-mcp.exe`);
+    expect(agentFile('program', 'macos', '0.5.0')).toBe(`${at}macos-aarch64-af-mcp`);
+    expect(agentFile('program', 'linux', '0.5.0')).toBe(`${at}linux-x86_64-af-mcp`);
+  });
+
+  it('downloads nothing without a release, and no bundle on Linux, which has no Claude Desktop', () => {
+    expect(agentFile('bundle', 'linux', '0.5.0')).toBeNull();
+    for (const system of AGENT_SYSTEMS) {
+      expect(agentFile('bundle', system, '')).toBeNull();
+      expect(agentFile('program', system, '')).toBeNull();
+    }
+  });
+
+  it('offers the files the daily build’s release is checked to have, and no other (deploy/web/site.mjs)', () => {
+    const offered = AGENT_SYSTEMS.flatMap((system) => [agentFile('program', system, '0.5.0'), agentFile('bundle', system, '0.5.0')])
+      .filter((address) => address !== null)
+      .map((address) => address.split('/').at(-1));
+    expect(offered.sort()).toEqual(agentFiles('0.5.0').sort());
+  });
+
+  it('reads the system from what the browser says, and none from a phone or a system af-mcp is not built for', () => {
+    for (const platform of ['Win32', 'Windows']) expect(agentSystem(platform)).toBe('windows');
+    for (const platform of ['MacIntel', 'macOS']) expect(agentSystem(platform)).toBe('macos');
+    for (const platform of ['Linux x86_64', 'Linux']) expect(agentSystem(platform)).toBe('linux');
+    for (const platform of ['Linux armv8l', 'Linux aarch64', 'Android', 'iPhone', 'Chrome OS', 'FreeBSD amd64', '']) expect(agentSystem(platform), platform).toBeNull();
   });
 });
 

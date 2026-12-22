@@ -18,6 +18,12 @@ export const AGENTS_PORT = 47613;
 /** How long the page waits between dials while it is not paired (WL4): af-mcp's `pair` waits five seconds for it. */
 export const DIAL_EVERY = 2000;
 
+/**
+ * How many dials in a row nothing answers before the page says so (#1465): about a minute of them. Most often the
+ * agent was not given the code, or runs an older Assurance Forge server, which has no `pair`.
+ */
+export const UNANSWERED_AFTER = 30;
+
 /** Where the page keeps its code while Agents (MCP) is on, for this tab alone: a reload dials with it again (WL8). */
 const PAIRING_KEY = 'assurance-forge.agents.pairing.v1';
 
@@ -188,6 +194,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   let pairing: AgentsPairing | null = null;
   let socket: Socket | null = null;
   let connected = false;
+  // Dials in a row that nothing answered (#1465).
+  let unanswered = 0;
   let waiting: (() => void) | null = null;
   // The instance the core answers as (MF13): new each time the link is turned on.
   let instance = '';
@@ -296,7 +304,11 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       }
       end();
     };
-    ws.onopen = () => ws.send(JSON.stringify({ pair: { page } }));
+    ws.onopen = () => {
+      unanswered = 0;
+      if (pairing?.state === 'unanswered') say('dialing');
+      ws.send(JSON.stringify({ pair: { page } }));
+    };
     ws.onmessage = (event: MessageEvent) => {
       const text = typeof event.data === 'string' ? event.data : '';
       queue = queue.then(() => handle(text)).catch(() => end());
@@ -308,8 +320,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       if (connected && wasOurs) {
         connected = false;
         say('dialing');
-      } else if (!paired && pairing?.state === 'dialing') {
+      } else if (!paired && (pairing?.state === 'dialing' || pairing?.state === 'unanswered')) {
         // Nothing answered: the browser may be what refused (WL10).
+        unanswered += 1;
+        if (unanswered >= UNANSWERED_AFTER) say('unanswered');
         void blocked().then((refused) => {
           if (refused && on && !connected) say('blocked');
         });
@@ -322,6 +336,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     const code = kept() ?? makeCode();
     storage?.setItem(PAIRING_KEY, code);
     instance = `web-${nonce().slice(0, 16)}`;
+    unanswered = 0;
     pairing = { code, state: 'dialing', refused: null };
     open();
   };
@@ -359,6 +374,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         start();
       }
       return state();
+    },
+    codeCopied: () => {
+      unanswered = 0;
+      if (pairing?.state === 'unanswered') say('dialing');
     },
     answer: async (id, answer, library) => {
       await worker.answer(id, answer, library);

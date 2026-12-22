@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, CodeBlock, Dialog, ExternalLink, PropertyGrid, PropertyRow, Section } from './design';
-import { BUILD, buildLine, type BuildInfo } from './build';
+import { BUILD, buildLine, type BuildName } from './build';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -55,7 +55,7 @@ export function AboutDialog({
   t: T;
   /** Whether this is the desktop application, whose own crates are listed too. */
   desktop: boolean;
-  build?: BuildInfo;
+  build?: BuildName;
   /** How the source link opens: the desktop's shell, or a new tab. */
   openSource: Partial<Parameters<typeof ExternalLink>[0]>;
   onClose: () => void;

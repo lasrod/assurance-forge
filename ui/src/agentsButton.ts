@@ -36,7 +36,7 @@ export function agentsButtonState(agents: Agents | null, now: number, handOverFa
   const pairing = agents.pairing ?? null;
   if (pairing?.state === 'blocked') return { key: 'agentsButtonBlocked', tone: 'error', starting: false };
   if (pairing?.state === 'refused') return { key: 'agentsButtonRefused', tone: 'warning', starting: false };
-  if (pairing?.state === 'dialing') return { key: 'agentsButtonDialing', tone: 'neutral', starting: false };
+  if (pairing?.state === 'dialing' || pairing?.state === 'unanswered') return { key: 'agentsButtonDialing', tone: 'neutral', starting: false };
   // On, but the link does not listen yet, and has not said why not.
   if (pairing === null && !agents.listening) return { key: 'agentsButtonStarting', tone: 'neutral', starting: false };
   const client = connectedAgent(agents, now);

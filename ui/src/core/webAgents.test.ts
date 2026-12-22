@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentFiled } from '../../../crates/af-api/bindings/api';
-import { AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, settingWithout, shownCode, type Socket, type WorkerAgents } from './webAgents';
+import { DIAL_EVERY, UNANSWERED_AFTER, AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, settingWithout, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
 import { POISONED, WORKER_DISPOSED } from './workerLink';
 
@@ -173,6 +173,58 @@ describe('the web link', () => {
     tick();
     expect(sockets).toHaveLength(2);
     expect(AGENTS_PORT).toBe(47613);
+  });
+
+  it('says that nothing has answered after about a minute of dials, dials on, and takes it back once af-mcp answers (#1465)', async () => {
+    const { link, sockets, tick } = setUp();
+    let changes = 0;
+    await link.listen(
+      () => void (changes += 1),
+      () => undefined,
+    );
+    await link.set(true, []);
+    const fail = (times: number) => {
+      for (let at = 0; at < times; at += 1) {
+        sockets.at(-1)!.drop();
+        tick();
+      }
+    };
+    fail(UNANSWERED_AFTER - 1);
+    expect((await link.state()).pairing?.state).toBe('dialing');
+    changes = 0;
+    fail(1);
+    expect((await link.state()).pairing?.state).toBe('unanswered');
+    expect(changes).toBe(1);
+    // Said once, and it dials on.
+    const dialled = sockets.length;
+    fail(3);
+    expect(sockets).toHaveLength(dialled + 3);
+    expect(changes).toBe(1);
+    // The code copied anew: the wait starts again, all of it.
+    link.codeCopied!();
+    expect((await link.state()).pairing?.state).toBe('dialing');
+    fail(UNANSWERED_AFTER - 1);
+    expect((await link.state()).pairing?.state).toBe('dialing');
+    fail(1);
+    expect((await link.state()).pairing?.state).toBe('unanswered');
+    // An af-mcp that answers at last is paired with.
+    expect(await pair(sockets.at(-1)!, CODE)).toBe(true);
+    expect((await link.state()).pairing?.state).toBe('connected');
+    expect(UNANSWERED_AFTER * DIAL_EVERY).toBe(60_000);
+  });
+
+  it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {
+    const { link, sockets, tick, block } = setUp();
+    await link.set(true, []);
+    for (let at = 0; at < UNANSWERED_AFTER; at += 1) {
+      sockets.at(-1)!.drop();
+      tick();
+    }
+    expect((await link.state()).pairing?.state).toBe('unanswered');
+    block();
+    sockets.at(-1)!.drop();
+    await settle();
+    expect((await link.state()).pairing?.state).toBe('blocked');
   });
 
   it('pairs once af-mcp proves the code, then answers its calls on the core and tells the page', async () => {

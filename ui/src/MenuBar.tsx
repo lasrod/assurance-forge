@@ -9,7 +9,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
-import { BUILD, buildLabel, type BuildInfo } from './build';
+import { BUILD, buildLabel, type BuildName } from './build';
 import { MESSAGES } from './i18n/messages';
 import { AgentIcon, ExternalLink, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Popover, StatusBarButton, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
@@ -201,7 +201,7 @@ export function Beta({ t, report }: { t: MenuBarProps['t']; report: Partial<Para
 }
 
 /** Which build is running (#1266). A release shows its version alone, so what the number is, is said to a screen reader. */
-export function Build({ t, build = BUILD }: { t: MenuBarProps['t']; build?: BuildInfo }) {
+export function Build({ t, build = BUILD }: { t: MenuBarProps['t']; build?: BuildName }) {
   return (
     <p className="datum-meta af-build" data-testid="build">
       {build.channel === 'release' && <span className="af-visually-hidden">{t('buildVersion')} </span>}

@@ -163,9 +163,51 @@ export function isInstallClient(client: SetupClient): client is InstallClient {
   return client === 'vscode' || client === 'cursor';
 }
 
-/** The release af-mcp comes from: this build's own, for a release; else the list of releases, the latest first. */
-export function releaseAddress(build: Pick<BuildInfo, 'channel' | 'version'>): string {
-  return build.channel === 'release' ? `${RELEASES}/tag/${encodeURIComponent(build.version)}` : RELEASES;
+/** The release af-mcp comes from: the one the build is stamped with; else the list of releases, the latest first. */
+export function releaseAddress(build: Pick<BuildInfo, 'agents'>): string {
+  return build.agents ? `${RELEASES}/tag/${encodeURIComponent(build.agents)}` : RELEASES;
+}
+
+/** The systems a release has af-mcp for, each for one processor. */
+export type AgentSystem = 'windows' | 'macos' | 'linux';
+
+export const AGENT_SYSTEMS: readonly AgentSystem[] = ['windows', 'macos', 'linux'];
+
+/** What a release calls each system and its processor; Windows on Arm runs the x64 program. */
+const SYSTEM_FILES: Record<AgentSystem, string> = { windows: 'windows-x86_64', macos: 'macos-aarch64', linux: 'linux-x86_64' };
+
+/** What the browser downloads from a release (#1465): the bundle Claude Desktop opens, or af-mcp alone. */
+export type AgentDownload = 'bundle' | 'program';
+
+/**
+ * The address of `kind` for `system` in the release `release`, as the
+ * Release workflow names its files; null without a release, and for the
+ * bundle on Linux, which has no Claude Desktop. deploy/web/site.mjs stamps
+ * the daily build with a release only if it has each of these.
+ */
+export function agentFile(kind: AgentDownload, system: AgentSystem, release: string): string | null {
+  if (!release || (kind === 'bundle' && system === 'linux')) return null;
+  const end = kind === 'bundle' ? '.mcpb' : system === 'windows' ? '-af-mcp.exe' : '-af-mcp';
+  const tag = encodeURIComponent(release);
+  return `${RELEASES}/download/${tag}/assurance-forge-${tag}-${SYSTEM_FILES[system]}${end}`;
+}
+
+/**
+ * The system the browser says it runs on, by its platform (`Win32`,
+ * `MacIntel`, `Linux x86_64`, or `Windows`, `macOS`, `Linux`); null for any
+ * other, a phone's among them, whose Linux is Arm's.
+ */
+export function agentSystem(platform: string): AgentSystem | null {
+  if (/^win/i.test(platform)) return 'windows';
+  if (/^mac/i.test(platform)) return 'macos';
+  if (/^linux(?!.*(arm|aarch))/i.test(platform)) return 'linux';
+  return null;
+}
+
+/** This browser's platform, by the newer interface where it has it. */
+export function browserPlatform(): string {
+  const { userAgentData } = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return userAgentData?.platform || navigator.platform;
 }
 
 /**
