@@ -1,5 +1,5 @@
 # Rust
-/target/
+target/
 
 # Frontend
 node_modules/

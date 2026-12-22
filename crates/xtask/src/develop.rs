@@ -426,6 +426,10 @@ fn checks(root: &Path, asked: &[&Part], changed: bool, list: bool) -> Result<Vec
             }
         }
     }
+    // The workspace's tests are the assurance part's too.
+    if scope == Scope::Workspace && parts.iter().any(|part| part.name == "core") {
+        parts.retain(|part| part.name != "assurance");
+    }
     let mut failed = Vec::new();
     for part in parts {
         let commands = commands(part.name, &scope);
@@ -571,9 +575,7 @@ fn commands(part: &str, scope: &Scope) -> Vec<Vec<String>> {
             words("xtask architecture"),
             words("xtask mcp-reference --check"),
         ],
-        // The records whose evidence is anywhere in the repository. The
-        // workspace's tests hold them.
-        "assurance" if *scope == Scope::Workspace => Vec::new(),
+        // The records whose evidence is anywhere in the repository.
         "assurance" => vec![
             words("cargo test -p af-api --test security_case"),
             words("cargo test -p xtask --tests"),
@@ -721,6 +723,18 @@ mod tests {
                 ci.lines()
                     .any(|line| line.trim() == format!("- run: cargo xtask check {part}")),
                 "CI does not run `cargo xtask check {part}`"
+            );
+        }
+    }
+
+    /// CI names one part to a job: it must never run nothing.
+    #[test]
+    fn each_part_named_alone_runs_something() {
+        for part in &PARTS {
+            assert!(
+                !commands(part.name, &Scope::Workspace).is_empty(),
+                "{}",
+                part.name
             );
         }
     }

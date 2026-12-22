@@ -46,7 +46,7 @@ website = [
 # locked dependencies, the bundle, the plugin, the icons and the notices they
 # carry, and what makes them.
 packages = [
-  "crates/af-desktop/", "crates/af-mcp/", "crates/af-link/", "crates/xtask/src/distribution.rs",
+  "crates/af-desktop/", "crates/af-mcp/", "crates/af-link/", "crates/xtask/",
   "Cargo.toml", "Cargo.lock", "assets/", "distribution/", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
   "ui/scripts/package.mjs", "ui/scripts/icons.mjs", "ui/public/favicon.ico", "ui/public/favicon.svg",
   "ui/package.json", "ui/pnpm-lock.yaml", ".github/workflows/ci.yml",
@@ -82,6 +82,7 @@ sccg = [
 "docs/af/index.json" = ["docs", "capabilities", "website", "assurance"]
 "crates/af-gsn/src/lib.rs" = ["rust", "capabilities", "ui", "website", "assurance"]
 "crates/af-mcp/src/main.rs" = ["rust", "capabilities", "ui", "website", "packages", "assurance"]
+"crates/xtask/src/lib.rs" = ["rust", "capabilities", "ui", "website", "packages", "assurance"]
 "ui/src/App.tsx" = ["capabilities", "ui", "website", "assurance"]
 "ui/src/core/Core.ts" = ["rust", "capabilities", "ui", "website", "assurance"]
 "scripts/nightly/run.ps1" = ["scripts"]
