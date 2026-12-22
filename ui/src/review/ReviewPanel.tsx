@@ -449,6 +449,7 @@ export function ReviewPanel({
   language,
   t,
   nodeOrder,
+  reviewable,
   passesOf,
   passesLoading = false,
   selected,
@@ -471,6 +472,8 @@ export function ReviewPanel({
   t: T;
   /** The nodes in the argument's order: the Argument Navigator's. */
   nodeOrder: readonly string[];
+  /** Those of them a review can check: an away element is reviewed where it belongs (#1490). */
+  reviewable: readonly string[];
   /** A review profile's passes, from the SCCG catalogue; null while it is not read: what Checked counts by (RP2). */
   passesOf: (profile: string) => readonly string[] | null;
   /** The catalogue is still being read: a count waiting on it is not said yet. */
@@ -787,7 +790,7 @@ export function ReviewPanel({
   // What Show done would add where nothing waits: under the filter and the
   // element chosen, not the whole review.
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
-  const covered = coverage(review, nodeOrder, passesOf, passesLoading);
+  const covered = coverage(review, reviewable, passesOf, passesLoading);
   const checked = checkedByNode(covered, nodeOrder, only);
   // Unknown while a checked element's passes are not read yet (RP2): not guessed.
   const checkedCount = covered.checked ?? '–';

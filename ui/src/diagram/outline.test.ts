@@ -53,6 +53,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   public: false,
   away: null,
   relation: null,
+  reviewable: true,
   lineDefeated: false,
   line: null,
   ...more,

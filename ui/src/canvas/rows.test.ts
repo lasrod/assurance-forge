@@ -20,6 +20,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   public: false,
   away: null,
   relation: level === 1 ? null : 'supports',
+  reviewable: true,
   lineDefeated: false,
   line: null,
   ...more,

@@ -214,7 +214,7 @@ export function doneCount(review: Review | null): number {
 
 /** How far the review has got: of the elements, how many were checked, and what came of it. */
 export interface Coverage {
-  /** The elements of the argument. */
+  /** The elements of the argument a review can check (#1490). */
   elements: number;
   /**
    * Those checked (`nodeChecks`, RP2): every pass of the node's profile now
@@ -244,21 +244,22 @@ export function changedSince(node: Pick<NodeChecked, 'marks' | 'findings'>): boo
  * How far the review has got, by the rule the request strip counts by
  * (`nodeChecks`). `passesOf` gives a profile's passes from the SCCG
  * catalogue, for a node the active request does not hold; null when it
- * does not have them. `loading`: the catalogue is still being read.
+ * does not have them. `reviewable`: the elements a review can check, each
+ * once. `loading`: the catalogue is still being read.
  */
 export function coverage(
   review: Review | null,
-  nodeOrder: readonly string[],
+  reviewable: readonly string[],
   passesOf: (profile: string) => readonly string[] | null,
   loading = false,
 ): Coverage {
-  const inCase = new Set(nodeOrder);
+  const inCase = new Set(reviewable);
   const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
   const nodes = new Map([...nodeChecks(review, passesOf).entries()].filter(([node]) => inCase.has(node)));
   const checks = [...nodes.values()].map((node) => node.check);
   const withFindings = new Set(findings.filter(findingOpen).map((finding) => finding.node.id));
   return {
-    elements: nodeOrder.length,
+    elements: reviewable.length,
     checked: loading && checks.includes('unknown') ? null : checks.filter((check) => check === 'checked').length,
     nodes,
     withFindings: withFindings.size,
