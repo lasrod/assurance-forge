@@ -77,6 +77,7 @@ nav:
     - Building and checking: engineering/development.md
     - Commands for particular work: engineering/commands.md
     - Licences: engineering/licences.md
+    - Making a build again: engineering/reproducing.md
     - Decisions: engineering/decisions.md
   - Architecture:
     - Crates and folders: architecture/crates.md

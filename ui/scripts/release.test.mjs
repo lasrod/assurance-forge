@@ -34,6 +34,7 @@ import {
   withControlVersion,
   workspaceRepository,
   workspaceVersion,
+  toolchainProblems,
 } from './release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -433,6 +434,7 @@ const part = (system, overrides = {}) => ({
   commit: 'abc123',
   repository: REPO,
   datum: { version: '0.4.0-rc.5', packages: ['@assurance-forge/datum-css'] },
+  inputs: { 'Cargo.lock': 'a'.repeat(64) },
   target: `${system}-triple`,
   toolchain: { rustc: 'rustc 1.92.0' },
   files: [{ name: `${system}.pkg`, sha256: '0'.repeat(64), bytes: 1 }],
@@ -444,6 +446,7 @@ test("the systems' manifests become one: the release once, each build with its t
   assert.equal(manifest.version, '0.4.0-alpha.1');
   assert.equal(manifest.commit, 'abc123');
   assert.equal(manifest.datum.version, '0.4.0-rc.5');
+  assert.deepEqual(manifest.inputs, { 'Cargo.lock': 'a'.repeat(64) });
   assert.deepEqual(manifest.builds.map((build) => build.system), ['windows', 'macos', 'linux']);
   assert.deepEqual(Object.keys(manifest.builds[0]), ['system', 'target', 'toolchain', 'files']);
 });
@@ -452,8 +455,26 @@ test('manifests that disagree, or a system missing or not built, are refused', (
   const systems = ['windows', 'linux'];
   assert.throws(() => mergeManifests([part('windows'), part('linux', { commit: 'def456' })], systems), /linux has commit def456, windows abc123/);
   assert.throws(() => mergeManifests([part('windows'), part('linux', { datum: { version: '0.4.0-rc.6', packages: [] } })], systems), /different DATUM/);
+  assert.throws(() => mergeManifests([part('windows'), part('linux', { inputs: {} })], systems), /different locks/);
   assert.throws(() => mergeManifests([part('windows')], systems), /no manifest from linux/);
   assert.throws(() => mergeManifests([part('windows'), part('linux'), part('macos')], systems), /from macos, which is not built/);
+});
+
+// #1498: a release is built with the tools the repository pins.
+test('a build with other tools than the pinned ones is refused, and so is a pin that is no one version', () => {
+  const pins = { rustToolchain: '[toolchain]\nchannel = "1.100.0"\n', nodeVersion: '24.24.0\n', uiPackage: { packageManager: 'pnpm@10.12.4' } };
+  const running = { rustc: 'rustc 1.100.0 (0ef1bc386 2026-11-09)\nhost: x', node: 'v24.24.0', pnpm: '10.12.4' };
+  assert.deepEqual(toolchainProblems(pins, running), []);
+  assert.deepEqual(toolchainProblems(pins, { ...running, rustc: 'rustc 1.101.0 (x)', node: 'v24.3.0', pnpm: '10.13.0' }), [
+    'rustc is 1.101.0, and the repository pins 1.100.0',
+    'node is 24.3.0, and the repository pins 24.24.0',
+    'pnpm is 10.13.0, and the repository pins 10.12.4',
+  ]);
+  assert.deepEqual(toolchainProblems({ ...pins, rustToolchain: 'channel = "stable"' }, running), ['rustc is not pinned to one exact version']);
+  // The repository's own are.
+  const read = (path) => readFileSync(join(root, path), 'utf8');
+  const own = toolchainProblems({ rustToolchain: read('rust-toolchain.toml'), nodeVersion: read('.node-version'), uiPackage: JSON.parse(read('ui/package.json')) }, running);
+  assert.ok(own.every((problem) => !problem.includes('not pinned')), own.join('\n'));
 });
 
 // #1321, step 1 of docs/roadmap/agent-clients.md: af-mcp, the bundle and the

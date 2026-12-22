@@ -1,0 +1,78 @@
+name: Reproducible build
+
+# Builds af-mcp and the web application twice, on machines and in folders of
+# their own, and compares the files (#1498; docs/engineering/reproducing.md).
+# Nothing here is published, and it is not a required check: it reports.
+
+on:
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - rust-toolchain.toml
+      - .node-version
+      - scripts/reproduce.sh
+      - .github/workflows/reproduce.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.place }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - place: one
+            runner: ubuntu-26.04
+            folder: one
+          - place: two
+            runner: ubuntu-26.04
+            folder: another/place/two
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ${{ matrix.folder }}
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+        working-directory: ${{ matrix.folder }}
+      # Cargo's own folder is elsewhere too: the paths in it reach a binary.
+      - run: echo "CARGO_HOME=$RUNNER_TEMP/cargo-${{ matrix.place }}" >> "$GITHUB_ENV"
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+        working-directory: ${{ matrix.folder }}
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ matrix.folder }}/ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ matrix.folder }}/.node-version
+          package-manager-cache: false
+      - run: sh scripts/reproduce.sh "$RUNNER_TEMP/made"
+        working-directory: ${{ matrix.folder }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: made-${{ matrix.place }}
+          path: ${{ runner.temp }}/made/
+          retention-days: 7
+
+  compare:
+    name: The same files
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: made
+      - run: |
+          diff made/made-one/SHA256SUMS made/made-two/SHA256SUMS && cat made/made-one/SHA256SUMS

@@ -38,10 +38,8 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          components: llvm-tools-preview
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+      - run: rustup component add llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -83,10 +81,7 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -96,7 +91,7 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm --dir ui install --frozen-lockfile

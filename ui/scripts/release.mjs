@@ -583,6 +583,23 @@ export function datumVersion(uiPackage) {
 }
 
 /**
+ * How the tools a build runs differ from the ones the repository pins:
+ * `rust-toolchain.toml`'s Rust, `.node-version`'s Node.js and the pnpm of
+ * `ui/package.json`. A release is built with those and no other (#1498).
+ */
+export function toolchainProblems({ rustToolchain, nodeVersion, uiPackage }, { rustc, node, pnpm }) {
+  const pinned = {
+    rustc: /^channel = "(\d+\.\d+\.\d+)"$/m.exec(rustToolchain)?.[1],
+    node: /^\d+\.\d+\.\d+$/.exec(nodeVersion.trim())?.[0],
+    pnpm: /^pnpm@(\d+\.\d+\.\d+)$/.exec(uiPackage.packageManager ?? '')?.[1],
+  };
+  const running = { rustc: /^rustc (\S+)/.exec(rustc)?.[1], node: node.replace(/^v/, ''), pnpm };
+  return Object.keys(pinned)
+    .filter((tool) => pinned[tool] === undefined || pinned[tool] !== running[tool])
+    .map((tool) => (pinned[tool] === undefined ? `${tool} is not pinned to one exact version` : `${tool} is ${running[tool]}, and the repository pins ${pinned[tool]}`));
+}
+
+/**
  * The systems' manifests as one: what was released, from which commit, and
  * each system's build with its toolchain and files. Throws when they do not
  * agree on the version, the commit or DATUM.
@@ -598,6 +615,7 @@ export function mergeManifests(parts, systems) {
       if (part[key] !== first[key]) problems.push(`${part.system} has ${key} ${part[key]}, ${first.system} ${first[key]}`);
     }
     if (JSON.stringify(part.datum) !== JSON.stringify(first.datum)) problems.push(`${part.system} and ${first.system} name different DATUM versions`);
+    if (JSON.stringify(part.inputs) !== JSON.stringify(first.inputs)) problems.push(`${part.system} and ${first.system} were built from different locks or guidelines`);
   }
   if (problems.length > 0) throw new Error(problems.join('\n'));
   return {
@@ -608,8 +626,9 @@ export function mergeManifests(parts, systems) {
     commit: first.commit,
     repository: first.repository,
     datum: first.datum,
+    inputs: first.inputs,
     builds: systems.map((system) => {
-      const { version: _v, debianVersion: _d, tag: _t, commit: _c, repository: _r, datum: _datum, ...build } = bySystem.get(system);
+      const { version: _v, debianVersion: _d, tag: _t, commit: _c, repository: _r, datum: _datum, inputs: _inputs, ...build } = bySystem.get(system);
       return build;
     }),
   };
@@ -776,6 +795,19 @@ function manifest(args) {
   const uiPackage = JSON.parse(readFileSync(join(root, 'ui', 'package.json'), 'utf8'));
   const windows = process.platform === 'win32';
   const rustc = run('rustc', ['-vV']);
+  const pnpm = run('pnpm', ['--version'], { shell: windows });
+  const problems = toolchainProblems(
+    { rustToolchain: readFileSync(join(root, 'rust-toolchain.toml'), 'utf8'), nodeVersion: readFileSync(join(root, '.node-version'), 'utf8'), uiPackage },
+    { rustc, node: process.version, pnpm },
+  );
+  if (problems.length > 0) fail(`the build's tools:\n${problems.join('\n')}`);
+  // As committed, whatever line endings this system checks out:
+  // `git show <commit>:Cargo.lock | sha256sum`.
+  const committed = (path) => {
+    const shown = spawnSync('git', ['show', `HEAD:${path}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+    if (shown.status !== 0) fail(`git show HEAD:${path}: ${shown.stderr}`);
+    return createHash('sha256').update(shown.stdout).digest('hex');
+  };
   const part = {
     system: opts.system,
     version: opts.version,
@@ -784,6 +816,11 @@ function manifest(args) {
     commit: opts.commit,
     repository: workspaceRepository(cargoToml),
     datum: datumVersion(uiPackage),
+    inputs: {
+      'Cargo.lock': committed('Cargo.lock'),
+      'ui/pnpm-lock.yaml': committed('ui/pnpm-lock.yaml'),
+      'external/safety-case-core-guidelines': run('git', ['rev-parse', 'HEAD:external/safety-case-core-guidelines']),
+    },
     target: /^host: (.+)$/m.exec(rustc)?.[1] ?? null,
     runner: { os: process.env.ImageOS ?? null, image: process.env.ImageVersion ?? null },
     toolchain: {
@@ -791,7 +828,7 @@ function manifest(args) {
       rustcCommit: /^commit-hash: (.+)$/m.exec(rustc)?.[1] ?? null,
       cargo: run('cargo', ['-V']),
       node: process.version,
-      pnpm: run('pnpm', ['--version'], { shell: windows }),
+      pnpm,
       wasmPack: run('wasm-pack', ['--version']),
       tauriCli: uiPackage.devDependencies?.['@tauri-apps/cli'] ?? null,
       cargoCyclonedx: run('cargo', ['cyclonedx', '--version']),

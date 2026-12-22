@@ -65,11 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          targets: wasm32-unknown-unknown
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # fmt, clippy and the tests of every crate but af-desktop, which needs
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
@@ -150,9 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask sccg-verify
         env:
@@ -174,9 +168,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Three commands: capabilities --check; architecture, what each crate
       # uses and that the pure ones name nothing outside themselves (#1493);
@@ -205,9 +197,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The security case, and xtask's own tests: the OpenSSF answers, the
       # changelog, and the web hosting's decisions (#906).
@@ -253,10 +243,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -266,7 +253,7 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm --dir ui install --frozen-lockfile
@@ -325,16 +312,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/website/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: ui/website/pnpm-lock.yaml
       # The command's pieces, with nothing installed.
@@ -357,7 +342,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       # The answer keys are checked against the SCCG catalogue (keys.test.mjs).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: node --test "scripts/**/*.test.mjs"
@@ -380,10 +365,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          components: clippy
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # clippy, and the tests, tests/smoke.rs among them, which starts the
       # debug build with the sample.
@@ -416,7 +398,7 @@ jobs:
       # application's navigation guard.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: Release build over a placeholder page
         shell: bash
         run: |
@@ -457,16 +439,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       # The Tauri CLI, pinned in ui/package.json.
@@ -528,16 +508,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info libfuse2t64
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       # The Tauri CLI, pinned in ui/package.json.
@@ -581,9 +559,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace
 

@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false
@@ -149,10 +149,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       # Each download checked against taiki-e's manifest of SHA-256s; the
       # SBOM tools at the versions the Security workflow's SBOM job pins.
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
@@ -163,10 +160,15 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false
+      # Cargo.lock is what the manifests resolve to: nothing after this can
+      # change it, and a release is of the versions it names (#1498). pnpm
+      # refuses a stale lock below.
+      - run: cargo metadata --locked --format-version 1 > "${{ runner.temp }}/metadata.json"
+        shell: bash
       # DATUM and the Tauri CLI at the versions ui/package.json pins.
       - run: pnpm --dir ui install --frozen-lockfile
       # The interface the application embeds, as `pnpm --dir ui build`
@@ -302,6 +304,9 @@ jobs:
         shell: bash
         run: |
           grep -q '"name": "widestring"' "$RUNNER_TEMP/release/$PACKAGE.cdx.json"
+      - name: The locks are as committed
+        run: git diff --exit-code -- Cargo.lock ui/pnpm-lock.yaml rust-toolchain.toml .node-version
+      # Fails with other tools than the repository pins.
       - name: The manifest
         shell: bash
         env:
@@ -339,7 +344,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false
