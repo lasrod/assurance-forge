@@ -2514,6 +2514,93 @@ name: string | null, nameLanguage: string | null,
  */
 versions: Array<string>, };
 
+export type ChangesOpened = { "result": "opened" } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ChangeImpact = { revision: number, 
+/**
+ * What is proposed, as the file names it.
+ */
+name: string, 
+/**
+ * When the file was made, as written; null when it does not say.
+ */
+madeAt: string | null, 
+/**
+ * Every report the evidence cites, in the order first cited.
+ */
+reports: Array<ChangeReport>, 
+/**
+ * The evidence that cites no report, by SACM id: of it nothing is known.
+ */
+noReport: Array<string>, 
+/**
+ * The nodes that rest on something the open file does not hold, by SACM
+ * id: whatever is said of the rest, of that nothing is known.
+ */
+elsewhere: Array<string>, 
+/**
+ * The keys of the file no report cited as evidence covers.
+ */
+unused: Array<string>, };
+
+export type ChangeReport = { 
+/**
+ * The SACM id of its `Artifact`.
+ */
+artifact: string, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, version: string | null, state: ChangeState, 
+/**
+ * What it covers; first the report itself, when the file names it.
+ */
+inputs: Array<ChangeInput>, 
+/**
+ * It covers something the open file does not hold too.
+ */
+unread: boolean, 
+/**
+ * The Solutions that cite it, by SACM id.
+ */
+evidence: Array<string>, 
+/**
+ * The goals and strategies that rest on those, by SACM id.
+ */
+rests: Array<string>, 
+/**
+ * The lines between them.
+ */
+lines: Array<ChangeLine>, };
+
+export type ChangeLine = { relationship: string, from: string, to: string, };
+
+export type ChangeState = "lookAgain" | "notAffected" | "notKnown";
+
+export type ChangeInput = { 
+/**
+ * Null for one without a key, which no file can name.
+ */
+key: string | null, name: string | null, nameLanguage: string | null, 
+/**
+ * The versions the report examined.
+ */
+examined: Array<string>, 
+/**
+ * It is covered at a version the case does not say, too or only.
+ */
+unversioned: boolean, 
+/**
+ * The version the file gives; null when it does not name it.
+ */
+now: string | null, 
+/**
+ * What changed, in the file's words.
+ */
+note: string | null, compared: Compared, };
+
+export type Compared = "changed" | "same" | "notKnown";
+
 export type CitableEvidence = { revision: number, 
 /**
  * The interface language its locations are read in.

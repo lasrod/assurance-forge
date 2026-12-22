@@ -26,6 +26,7 @@ version = "0.5.0"
 dependencies = [
  "af-agent",
  "af-api",
+ "af-changes",
  "af-export",
  "af-gsn",
  "af-layout",
@@ -43,6 +44,17 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "ts-rs",
+]
+
+[[package]]
+name = "af-changes"
+version = "0.5.0"
+dependencies = [
+ "af-gsn",
+ "af-registers",
+ "sacm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

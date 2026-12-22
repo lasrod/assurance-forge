@@ -53,6 +53,11 @@ layer = "pure"
 uses = ["af-gsn", "af-terms"]
 external = ["sacm", "schemars", "serde"]
 
+[crate.af-changes]
+layer = "pure"
+uses = ["af-gsn", "af-registers"]
+external = ["sacm", "serde", "serde_json"]
+
 [crate.af-sccg]
 layer = "pure"
 uses = ["af-gsn", "af-terms"]
@@ -93,7 +98,7 @@ external = ["brotli", "serde", "serde_json", "sha2"]
 
 [crate.af-api]
 layer = "pure"
-uses = ["af-agent", "af-export", "af-gsn", "af-layout", "af-problems", "af-registers", "af-review", "af-sccg", "af-session", "af-terms", "af-weblink"]
+uses = ["af-agent", "af-changes", "af-export", "af-gsn", "af-layout", "af-problems", "af-registers", "af-review", "af-sccg", "af-session", "af-terms", "af-weblink"]
 external = ["memchr", "sacm", "serde", "serde_json", "sha2", "ts-rs"]
 
 [crate.af-files]

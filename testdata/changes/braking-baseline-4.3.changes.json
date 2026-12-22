@@ -1,0 +1,14 @@
+{
+  "format": "assurance-forge-changes",
+  "version": 1,
+  "name": "Design baseline 4.3",
+  "madeAt": "2027-02-09",
+  "inputs": [
+    { "key": "brake-control-unit", "version": "4.3", "note": "New processor and its software" },
+    { "key": "pedal-sensors", "version": "4.2" },
+    { "key": "electric-actuators", "version": "4.2" },
+    { "key": "hydraulic-backup", "version": "4.2" },
+    { "key": "operating-conditions", "version": "C" },
+    { "key": "fmea-brk-12", "version": "5" }
+  ]
+}

@@ -5,6 +5,7 @@
 //! words them in the interface language.
 
 mod agents;
+mod changes;
 mod choices;
 mod contracts;
 mod details;
@@ -26,6 +27,9 @@ mod review;
 pub use agents::{
     AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
     ReviewAsk, ReviewScope,
+};
+pub use changes::{
+    ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState, ChangesOpened, Compared,
 };
 pub use choices::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, AwayCandidate,
@@ -265,6 +269,13 @@ pub fn typescript() -> String {
         CoveredInput::decl(&cfg),
         CaseInputs::decl(&cfg),
         CaseInput::decl(&cfg),
+        ChangesOpened::decl(&cfg),
+        ChangeImpact::decl(&cfg),
+        ChangeReport::decl(&cfg),
+        ChangeLine::decl(&cfg),
+        ChangeState::decl(&cfg),
+        ChangeInput::decl(&cfg),
+        Compared::decl(&cfg),
         CitableEvidence::decl(&cfg),
         CitableRow::decl(&cfg),
         ArtifactField::decl(&cfg),

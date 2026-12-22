@@ -237,6 +237,7 @@ impl Core {
             proposed: None,
             sessions: agent::Sessions::default(),
             linked: linked::LinkedFiles::default(),
+            changes: None,
         });
         if lay_out && self.engine.is_some() {
             watch.phase(contract::OpenPhase::LayingOut);

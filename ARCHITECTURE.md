@@ -108,6 +108,7 @@ a shell too: the agent's, with no interface.
 | [`af-weblink`](docs/architecture/crates.md#af-weblink) | Web addresses in a case's text |
 | [`af-problems`](docs/architecture/crates.md#af-problems) | The problem list, from every check |
 | [`af-registers`](docs/architecture/crates.md#af-registers) | The registers: evidence, and the claims it supports |
+| [`af-changes`](docs/architecture/crates.md#af-changes) | What a change to the product affects: the change file, and the evidence to look at again |
 | [`af-sccg`](docs/architecture/crates.md#af-sccg) | The Safety Case Core Guidelines catalogue and its pre-checks |
 | [`af-review`](docs/architecture/crates.md#af-review) | Findings, proposals, review packets and reports |
 | [`af-layout`](docs/architecture/crates.md#af-layout) | Text measurement, placement and lines; the render model and its SVG tree |

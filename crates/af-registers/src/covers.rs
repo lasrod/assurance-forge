@@ -125,6 +125,24 @@ pub fn covers(document: &Document, artifact: &str) -> Vec<Covered> {
         .collect()
 }
 
+/// Whether the report `artifact` covers something [`covers`] cannot give: a
+/// target in another file, one that names nothing, or one that is no
+/// `Artifact`. What is compared with the versions it covers is then not all
+/// of it.
+pub fn covers_unread(document: &Document, artifact: &str) -> bool {
+    dependencies(document, artifact).iter().any(|relationship| {
+        !relationship.hrefs(ReferenceEnd::ArtifactTarget).is_empty()
+            || relationship
+                .references(ReferenceEnd::ArtifactTarget)
+                .iter()
+                .any(|target| {
+                    document
+                        .get(target.as_str())
+                        .is_none_or(|element| element.kind() != SacmKind::Artifact)
+                })
+    })
+}
+
 /// Whether `element` says its sources depend on its targets (V37): an
 /// `ArtifactAssetRelationship` tagged [`DEPENDS_ON_KEY`] = `true`.
 pub fn is_dependency(element: SacmElement<'_>) -> bool {

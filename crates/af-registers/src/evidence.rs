@@ -408,6 +408,13 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
         .collect()
 }
 
+/// Each `Artifact` the `ArtifactReference` `id` cites directly, once, in the
+/// order first cited, as [`Evidence::artifacts`] has them: for a node no row
+/// is of, such as one drawn neutral.
+pub fn artifacts_of(document: &Document, id: &str) -> Vec<ArtifactDates> {
+    artifacts(document, document.get(id))
+}
+
 /// Each `Artifact` `reference` cites directly, once, in the order first
 /// cited, with its name, version and date (W53).
 fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<ArtifactDates> {
