@@ -205,6 +205,29 @@ impl Engine {
         .all(|size| size.is_finite() && *size > 0.0)
     }
 
+    /// `view` as a small picture of the argument (#1488): the diagram with
+    /// the identifiers and marks alone, no name, statement or description,
+    /// the identifiers large enough to read when it is drawn at about a
+    /// third of its size. Laid out as [`Engine::layout`] lays the diagram
+    /// out; the engine, its style and what it keeps are as they were.
+    pub fn picture(&self, view: &af_gsn::view::View) -> Diagram {
+        const STYLE: Style = Style {
+            text_size: 14.0,
+            text_line_height: 20.0,
+            identifier_size: 32.0,
+            identifier_line_height: 36.0,
+        };
+        let mut view = view.clone();
+        view.descriptions.clear();
+        for node in &mut view.nodes {
+            node.name = None;
+            node.statement = None;
+        }
+        let wanting = Cell::new(false);
+        let shaper = text::Shaper::new(&self.fonts, &wanting);
+        layout::layout(&view, &shaper, STYLE, &mut Cache::new(), &[], self.shared)
+    }
+
     /// The diagram for `view`. The same view gives the same diagram.
     pub fn layout(&mut self, view: &af_gsn::view::View) -> Diagram {
         self.unmark();

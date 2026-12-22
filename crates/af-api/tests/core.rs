@@ -4975,3 +4975,41 @@ fn an_away_goal_is_not_reviewable_in_the_outline() {
     assert_eq!(not.len(), 2, "{not:?}");
     assert!(not.iter().all(|(_, away)| *away), "{not:?}");
 }
+
+#[test]
+fn the_overview_pictures_are_the_modules_with_their_identifiers_alone() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/assurance-forge-braking-example.sacm.xmi"));
+    let before = core.diagram();
+    let layouts = core.layouts_run();
+    let modules: Vec<String> = core
+        .assurance_overview()
+        .unwrap_or_else(|| panic!("open"))
+        .modules
+        .into_iter()
+        .map(|module| module.id)
+        .collect();
+    let mut asked = modules.clone();
+    asked.push("no-such-module".to_owned());
+    let pictures = core
+        .overview_pictures(&asked)
+        .unwrap_or_else(|| panic!("open"));
+    let shown: Vec<_> = pictures
+        .iter()
+        .map(|picture| (picture.module.clone(), picture.diagram.nodes.len()))
+        .collect();
+    let expected: Vec<_> = modules.into_iter().zip([28, 9, 17]).collect();
+    assert_eq!(shown, expected);
+    // CG1 is defeated, and G9 undeveloped: the picture says so, as it gives A1 and J1 their letters.
+    let marked: Vec<_> = pictures[0]
+        .diagram
+        .nodes
+        .iter()
+        .filter(|node| !node.decorators.is_empty() && node.away.is_none())
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(marked, ["A1", "J1", "CG1", "G9"]);
+    // The diagram shown, and what the engine keeps for it, are untouched.
+    assert_eq!(core.layouts_run(), layouts);
+    assert_eq!(core.diagram(), before);
+}

@@ -15,9 +15,9 @@ use af_sccg::Role;
 
 use crate::contract::{
     Overview, OverviewCounts, OverviewElement, OverviewGap, OverviewIncomplete, OverviewModule,
-    OverviewReview, Problem, ProblemSeverity, ProblemSource,
+    OverviewPicture, OverviewReview, Problem, ProblemSeverity, ProblemSource,
 };
-use crate::{Core, count, view};
+use crate::{Core, convert, count, view};
 
 impl Core {
     /// The Assurance Overview of the open case, or `None` when nothing is
@@ -63,6 +63,30 @@ impl Core {
             modules,
             elements,
         })
+    }
+
+    /// The overview's pictures: for each of `modules`, by its SACM id, its
+    /// diagram with the identifiers alone, large enough to read when the
+    /// whole is small. The layout is the diagram's own, so a picture shows
+    /// every symbol, line and mark GSN has there. A module that is not drawn
+    /// has none; `None` when nothing is open or before the fonts are handed
+    /// in.
+    pub fn overview_pictures(&self, modules: &[String]) -> Option<Vec<OverviewPicture>> {
+        let open = self.open.as_ref()?;
+        let engine = self.engine.as_ref()?;
+        let document = open.session.document();
+        Some(
+            modules
+                .iter()
+                .filter_map(|id| {
+                    let shown = view::of_package(document, &open.view, id)?;
+                    Some(OverviewPicture {
+                        module: id.clone(),
+                        diagram: convert::diagram(&engine.picture(&shown)),
+                    })
+                })
+                .collect(),
+        )
     }
 }
 

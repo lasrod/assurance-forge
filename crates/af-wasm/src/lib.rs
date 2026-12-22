@@ -2091,6 +2091,17 @@ impl WasmCore {
             .transpose()
     }
 
+    /// The overview's pictures of `modules`, by their SACM ids:
+    /// `OverviewPicture[]` as JSON, or `None` when nothing is open or before
+    /// the fonts are handed in.
+    #[wasm_bindgen(js_name = overviewPictures)]
+    pub fn overview_pictures(&self, modules: Vec<String>) -> Result<Option<String>, JsError> {
+        self.core
+            .overview_pictures(&modules)
+            .map(|pictures| json(&pictures))
+            .transpose()
+    }
+
     /// `Outline` as JSON, or `None` when nothing is open.
     pub fn outline(&self) -> Result<Option<String>, JsError> {
         self.core

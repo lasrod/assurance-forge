@@ -1077,6 +1077,17 @@ pub struct OverviewModule {
     pub counts: OverviewCounts,
 }
 
+/// A module's diagram in the overview: its nodes with their identifiers and
+/// no other text. The page draws it as it draws the diagram.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewPicture {
+    /// The SACM id of the module.
+    pub module: String,
+    pub diagram: Diagram,
+}
+
 /// How many of each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -5530,6 +5541,7 @@ pub fn typescript() -> String {
         NodeKind::decl(&cfg),
         Overview::decl(&cfg),
         OverviewModule::decl(&cfg),
+        OverviewPicture::decl(&cfg),
         OverviewCounts::decl(&cfg),
         OverviewElement::decl(&cfg),
         OverviewGap::decl(&cfg),

@@ -2235,6 +2235,15 @@ fn overview(state: Shared<'_>) -> Result<Option<af_api::contract::Overview>, Str
     Ok(lock(&state)?.core.assurance_overview())
 }
 
+/// The overview's pictures of `modules` (#1488).
+#[tauri::command]
+fn overview_pictures(
+    state: Shared<'_>,
+    modules: Vec<String>,
+) -> Result<Option<Vec<af_api::contract::OverviewPicture>>, String> {
+    Ok(lock(&state)?.core.overview_pictures(&modules))
+}
+
 #[tauri::command]
 fn outline(state: Shared<'_>) -> Result<Option<af_api::contract::Outline>, String> {
     Ok(lock(&state)?.core.outline())
@@ -4780,6 +4789,7 @@ pub fn run(args: Args) -> i32 {
             import_gsn_metamodel,
             outline,
             overview,
+            overview_pictures,
             legend,
             problems,
             packages,
