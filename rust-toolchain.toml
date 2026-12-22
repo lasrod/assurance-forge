@@ -3,6 +3,6 @@
 # Dependabot proposes the next. The minimum supported Rust version is
 # `rust-version` in Cargo.toml.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]
