@@ -33,6 +33,7 @@
 
 mod agent;
 pub mod agents;
+mod changes;
 mod choices;
 pub mod contract;
 mod convert;
@@ -129,6 +130,9 @@ pub struct Core {
 
 struct Open {
     session: Session,
+    /// The change file held beside the case (WC5, #1489): of the session,
+    /// never stored in the case.
+    changes: Option<af_changes::ChangeFile>,
     view: View,
     /// The second language the person chose for this case, for the session
     /// (#1322): never stored in the file. LG4 falls back to it in place of

@@ -7,7 +7,8 @@ goals rest on it. On 22 December 2026 the maintainer asked for this page and
 its screenshots, saw them, and agreed the same day: one decision for each
 report (WC7, WC8), and what a report covers kept in the case file (WC2). The
 rest of WC1 to WC11 is built as proposed here. Step 1 is built: what each
-report covers is recorded in the case and edited in Element Properties.
+report covers is recorded in the case and edited in Element Properties. Step 2
+is built in the core (`af-changes`), with no screen yet.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -55,7 +56,7 @@ as its documents are.
 | WC4 | Does GSN show it? | No. It is in Element Properties, beside the evidence's version and date: **Covers** | GSN has no symbol for it, and the maintainer ruled on 9 December 2026 against new marks on the diagram |
 | WC5 | What is a change file? | A small JSON file: the name of what is proposed, and each input's key and version. The user opens it; nothing is fetched | Any tool or CI job can write it. No data leaves the machine |
 | WC6 | What is compared? | The version the case records for an input with the file's, as text. Another version is a change; the same is not; an input the file does not name is not known | The case already says what its evidence was made for, so no second baseline has to be kept. No rule reads one version as newer than another |
-| WC7 | What is marked? | Each report with a changed input, once, with the Solutions that cite it and the goals above them, through away goals into other modules. The goals are said to **rest on it**, and are no task of their own | One decision for each report, not one for each goal above it |
+| WC7 | What is marked? | Each report with a changed input, once, with the Solutions that cite it and the goals above them, through away goals, module references and contracts into other modules. An away goal in context counts too, as it stands in place of a justification. What rests on another file is said to be not known. The goals are said to **rest on it**, and are no task of their own | One decision for each report, not one for each goal above it |
 | WC8 | What can the user decide? | For each report: **Still valid**, with a reason, or **Needs new evidence**. The first takes its marks away; the second keeps them | The reason is what a later assessor asks for |
 | WC9 | Where is the decision kept? | In the review file, with who, when, and the input's versions it was about. Another version asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
 | WC10 | How does it end? | New evidence is put in the case as any edit, with the version it covers. The file then finds nothing changed for it | No command moves a baseline by itself (#1375) |
@@ -75,6 +76,11 @@ as its documents are.
   ]
 }
 ```
+
+The whole file for the example is
+`testdata/changes/braking-baseline-4.3.changes.json`. It names what did not
+change too: an input it leaves out is not known. A field it does not define is
+passed over, so a tool may add its own.
 
 A file with a key twice, an unknown format or a later version is refused,
 as a review report is.
@@ -112,7 +118,7 @@ Each is a pull request of its own.
 
 1. **Dependencies in the case** (built): read, recorded in the mapping record,
    edited in Element Properties, and in the braking example.
-2. **The change file and what it affects**, in the core, with tests over the
+2. **The change file and what it affects** (built), in the core, with tests over the
    example.
 3. **The Overview** shows it.
 4. **Decisions**, kept in the review file.

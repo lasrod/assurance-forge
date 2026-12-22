@@ -139,6 +139,14 @@ Built:
 - their problems (`problems`, step 4, G1)
 - whether a pairing's relationship and its claim are defeated (V5; challenges plan G8, DF10)
 
+## af-changes
+
+What a change to the product affects in a case (#1489): the change file read (`file`), and each report the evidence cites compared with it, with the Solutions that cite the report and the goals, strategies and lines that rest on them (`impact`): up support, through away goals, module references and contracts, from an away goal in context to what it is context of, up the line a confidence argument is of, and from the answer to a challenge to what the challenge was about; never through what is defeated, and each inference of a shared Strategy apart; no I/O. Evidence that cites no report (`no_report`), what rests on another file or on something not there (`elsewhere`), and the file's keys no cited report covers (`unused`) are each said. What the case or the file does not say is not known, never the same. The file is held by `af-api` beside the open case (`Core::open_changes`, `change_impact`, `close_changes`), and never written to it.
+
+Built:
+
+- yes, in the core (steps 1 and 2 of [the change-impact plan](../roadmap/change-impact.md)); no screen shows it yet
+
 ## af-sccg
 
 The Safety Case Core Guidelines catalogue, SCCG 0.12.2 (contract 4.0.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
