@@ -6,7 +6,14 @@
 #   sh scripts/reproduce.sh <out>
 set -eu
 out=${1:?usage: sh scripts/reproduce.sh <out>}
+if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
+  echo "$out is not empty: name a folder that is, or is not there yet" >&2
+  exit 1
+fi
+mkdir -p "$out"
+out=$(cd "$out" && pwd -P)
 cd "$(dirname "$0")/.."
+# What no build given out holds: the folders it was made in.
 RUSTFLAGS=$(sh scripts/rustflags.sh)
 export RUSTFLAGS
 
@@ -15,8 +22,6 @@ pnpm --dir ui install --frozen-lockfile
 pnpm --dir ui wasm
 pnpm --dir ui build
 
-rm -rf "$out"
-mkdir -p "$out"
 cp target/release/af-mcp "$out/"
 cp -R ui/dist "$out/web"
 cd "$out"

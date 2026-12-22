@@ -41,6 +41,10 @@ on:
       # What makes the bundle and the plugin's zip (`cargo xtask distribution`).
       - crates/xtask/src/main.rs
       - crates/xtask/src/distribution.rs
+      # The tools it is built with (#1498).
+      - rust-toolchain.toml
+      - .node-version
+      - scripts/rustflags.sh
   workflow_dispatch:
 
 permissions: {}
@@ -171,7 +175,9 @@ jobs:
         shell: bash
       # The runner's folders are left out of what is given out, so that a
       # build elsewhere can be the same.
-      - run: echo "RUSTFLAGS=$(sh scripts/rustflags.sh)" >> "$GITHUB_ENV"
+      - run: |
+          flags=$(sh scripts/rustflags.sh)
+          echo "RUSTFLAGS=$flags" >> "$GITHUB_ENV"
         shell: bash
       # DATUM and the Tauri CLI at the versions ui/package.json pins.
       - run: pnpm --dir ui install --frozen-lockfile
