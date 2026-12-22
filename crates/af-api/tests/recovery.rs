@@ -225,7 +225,7 @@ fn a_copy_that_cannot_be_read_is_told_apart_and_changes_nothing() {
         serde_json::from_str(&kept).unwrap_or_else(|error| panic!("setup: {error}"));
 
     let mut later = envelope.clone();
-    later["version"] = serde_json::json!(2);
+    later["version"] = serde_json::json!(99);
     envelope["xmi"] = serde_json::json!("<not-sacm/>");
     let cases = [
         ("not json".to_owned(), "AF-RECOVER-002"),

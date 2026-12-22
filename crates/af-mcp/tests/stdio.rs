@@ -1241,7 +1241,7 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_default();
-    assert_eq!(saved["version"], 11, "{saved}");
+    assert_eq!(saved["version"], 13, "{saved}");
     assert_eq!(
         saved["findings"][0]["amended"][0]["problem"],
         "Cites crates/sacm/clippy.toml for Sn15."
@@ -1362,7 +1362,7 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 5, "{report}");
+    assert_eq!(report["version"], 13, "{report}");
     let f1 = &report["findings"][0];
     assert_eq!(f1["problem"], "Found first.", "{f1}");
     assert_eq!(f1["status"]["state"], "open", "{f1}");
@@ -1418,7 +1418,7 @@ fn a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_repor
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 12, "{report}");
+    assert_eq!(report["version"], 13, "{report}");
     let f1 = &report["findings"][0];
     assert_eq!(f1["problem"], "Found first.", "{f1}");
     assert_eq!(f1["status"]["state"], "open", "{f1}");
@@ -3810,7 +3810,7 @@ const BAD_REPORTS: [&str; 4] = [
     r#"{"INJECTED-malformed"#,
     r#"{"format":"INJECTED-format"}"#,
     r#"{"format":"assurance-forge-review","version":"INJECTED-version"}"#,
-    r#"{"format":"assurance-forge-review","version":3,"INJECTED-field":"INJECTED-field-value"}"#,
+    r#"{"format":"assurance-forge-review","version":13,"INJECTED-field":"INJECTED-field-value"}"#,
 ];
 
 fn bad_report_case(n: usize) -> String {

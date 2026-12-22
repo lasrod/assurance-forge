@@ -266,7 +266,6 @@ fn pp11_the_recovery_copy_carries_proposals_current_as_they_were() {
     };
     let envelope: serde_json::Value =
         serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 3);
     // The case is kept, not the proposal: its text is only in P1's command.
     let xmi = envelope["xmi"].as_str().unwrap_or_default();
     assert!(xmi.contains(CASE_TEXT) && !xmi.contains(PROPOSED));
@@ -521,10 +520,9 @@ fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_e
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    // Version 5: who decided is `decidedBy`, beside the maker's `by`.
+    // Who decided is `decidedBy`, beside the maker's `by`.
     let envelope: serde_json::Value =
         serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 5);
     assert_eq!(envelope["review"]["proposals"][0]["by"], "Ana");
     assert_eq!(envelope["review"]["proposals"][0]["decidedBy"], "Bo");
     let restored = |copy: &str| {
@@ -542,45 +540,20 @@ fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_e
         decided(&again)
     };
     assert_eq!(restored(&copy), expected);
-    // As a build before version 5 wrote it: version 3, `by` twice in each
-    // decided proposal, the maker's first. Read with nothing lost.
-    let before = copy
-        .replace("\"decidedBy\"", "\"by\"")
-        .replace("\"version\":5", "\"version\":3");
-    assert_ne!(before, copy, "setup: written as before");
-    assert_eq!(restored(&before), expected);
-    // Any other key twice is not guessed at; nor is version 3 holding a
-    // decided proposal without the key twice.
-    let twice = copy.replacen("\"name\":", "\"name\":\"other\",\"name\":", 1);
-    // An open proposal with `by` twice is no copy an earlier build wrote.
-    let open_twice = before.replacen("\"status\":\"rejected\"", "\"status\":\"open\"", 1);
-    assert_ne!(open_twice, before, "setup: P2 open");
-    // A key the copy does not use, twice, is not read either.
-    let unused_twice = copy.replacen('{', "{\"extra\":1,\"extra\":2,", 1);
-    // Written before version 5, every decided proposal has `by` twice: P2
-    // with one, or with a `decidedBy`, is no copy that build wrote.
-    assert_eq!(
-        before.matches("\"by\":\"Cy\",").count(),
-        1,
-        "setup: {before}"
-    );
-    let one_by = before.replace("\"by\":\"Cy\",", "");
-    let decided_by = copy
-        .replacen("\"decidedBy\"", "\"by\"", 1)
-        .replace("\"version\":5", "\"version\":3");
-    for unread in [
-        twice,
-        copy.replace("\"version\":5", "\"version\":3"),
-        open_twice,
-        unused_twice,
-        one_by,
-        decided_by,
+    // A key given twice is not guessed at.
+    for (key, twice) in [
+        ("\"name\":", "\"name\":\"other\",\"name\":"),
+        ("\"decidedBy\":", "\"decidedBy\":\"other\",\"decidedBy\":"),
     ] {
-        let again = opened(&sample());
-        assert!(matches!(
-            again.read_recovery(unread.as_bytes()),
-            FoundRecovery::Unreadable { code } if code == "AF-RECOVER-002"
-        ));
+        let unread = copy.replacen(key, twice, 1);
+        assert_ne!(unread, copy, "setup: {key}");
+        assert!(
+            matches!(
+                opened(&sample()).read_recovery(unread.as_bytes()),
+                FoundRecovery::Unreadable { code } if code == "AF-RECOVER-002"
+            ),
+            "{key}"
+        );
     }
 }
 

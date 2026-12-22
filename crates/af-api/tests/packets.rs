@@ -203,7 +203,7 @@ fn pk7_marks_in_the_review_with_their_state() {
 }
 
 #[test]
-fn pk8_a_copy_with_marks_is_version_4_and_restores_them() {
+fn pk8_a_copy_with_marks_restores_them() {
     let bytes = sample();
     let mut core = opened(&bytes, "en");
     done(core.mark_nothing_found("Sn1", None, None, AT));
@@ -211,7 +211,6 @@ fn pk8_a_copy_with_marks_is_version_4_and_restores_them() {
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case.sacm.xmi", AT) else {
         panic!("no copy for a mark");
     };
-    assert!(copy.contains("\"version\":4"), "{copy}");
     let mut again = opened(&bytes, "en");
     assert!(matches!(
         again.read_recovery(copy.as_bytes()),
@@ -226,12 +225,6 @@ fn pk8_a_copy_with_marks_is_version_4_and_restores_them() {
     let review = again.review().unwrap_or_else(|| panic!("open"));
     assert_eq!(review.marks.len(), 1);
     assert_eq!(review.marks[0].pass, None);
-    // Written as version 3, which holds no marks, it is set aside.
-    let as_three = copy.replace("\"version\":4", "\"version\":3");
-    assert!(matches!(
-        again.read_recovery(as_three.as_bytes()),
-        FoundRecovery::Unreadable { .. }
-    ));
 }
 
 #[test]

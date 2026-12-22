@@ -91,8 +91,8 @@ wrong count is refused (AF-EDIT-115). A choice under a solid ball is
 answered per outer instance (`within`), and one inside an alternative
 only where it is chosen. A ball on the line into a choice (G5-Q1, W91) is
 asked first, named by the Goal above the choice (`FormBall.choice`), and
-the choice once per instance. A record answering a choice is a review report
-of version 7 and a recovery copy of version 10.
+the choice once per instance. A review report and a recovery copy keep the
+choices answered.
 
 A pattern drawn inside a case is instantiated through a pattern package
 (pattern templates plan, T10; TP17, W90). **Instantiate…** is offered on a

@@ -3818,7 +3818,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_15">
       <name />
       <location>
-        <value lang="en" content="crates/af-api/src/recovery.rs#an_envelope_reads_back_and_another_version_or_format_does_not" />
+        <value lang="en" content="crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_16">
@@ -4124,7 +4124,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_66">
       <name />
       <location>
-        <value lang="en" content="crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept_and_version_1_still_reads" />
+        <value lang="en" content="crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_67">

@@ -249,18 +249,6 @@ impl Finding {
 }
 
 impl Review {
-    /// Whether it holds a challenge request, a challenge or a node
-    /// challenged with nothing found: what the report's version 10 and the
-    /// recovery copy's version 13 hold, and earlier ones do not.
-    pub fn holds_challenges(&self) -> bool {
-        !self.challenged.is_empty()
-            || self.findings.iter().any(|finding| finding.doubt.is_some())
-            || self
-                .requests
-                .iter()
-                .any(|request| request.kind == RequestKind::Challenge)
-    }
-
     /// The nodes marked as challenged with nothing found (CR6), in the
     /// order marked.
     pub fn challenge_marks(&self) -> &[Mark] {

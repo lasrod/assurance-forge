@@ -1335,7 +1335,7 @@
       "milestone": 5,
       "tests": [
         "crates/af-api/tests/agent.rs::au8_why_is_given_with_propose_and_read_back_with_each_decision",
-        "crates/af-review/tests/reports.rs::au8_why_is_written_as_version_8_and_refused_before_it",
+        "crates/af-review/tests/reports.rs::au8_why_is_written_and_reads_back",
         "ui/e2e/why.spec.ts::a person says why of their own proposal, and clears it"
       ],
       "docs": [
@@ -1438,7 +1438,7 @@
         "crates/af-api/tests/amend.rs::only_a_finding_this_session_filed_in_the_review_under_way_is_amended",
         "crates/af-api/tests/amend.rs::an_identifier_no_node_has_is_warned_of_and_filed_as_asked",
         "crates/af-api/tests/amend.rs::the_recovery_copy_keeps_a_finding_amended_and_one_withdrawn",
-        "crates/af-review/tests/reports.rs::a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back",
+        "crates/af-review/tests/reports.rs::a_review_with_findings_amended_or_withdrawn_reads_back",
         "crates/af-mcp/tests/stdio.rs::a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so",
         "ui/src/review/reviewQueue.test.ts::waits no more, counts as done, and is listed after the rest of what is done, together",
         "ui/src/review/ReviewPanel.test.ts::is tagged amended, withdrawn, or both",
@@ -1487,9 +1487,9 @@
       "milestone": 5,
       "tests": [
         "crates/af-review/tests/findings.rs::an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve",
-        "crates/af-review/tests/reports.rs::a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back",
+        "crates/af-review/tests/reports.rs::a_review_with_a_finding_said_no_longer_to_apply_reads_back",
         "crates/af-api/tests/no_longer_applies.rs::a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open",
-        "crates/af-api/tests/no_longer_applies.rs::a_recovery_copy_keeps_the_word_as_version_15",
+        "crates/af-api/tests/no_longer_applies.rs::a_recovery_copy_keeps_the_word",
         "crates/af-mcp/tests/stdio.rs::a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_report_keeps_it",
         "ui/src/review/ReviewPanel.test.ts::is tagged and said while open, stale or not, and not once resolved",
         "crates/af-api/tests/no_longer_applies.rs::the_page_is_told_an_agent_said_a_finding_no_longer_applies"
@@ -1933,9 +1933,9 @@
         "crates/af-gsn/tests/use_pattern.rs::a_copy_is_taken_out_as_the_pattern_it_is",
         "crates/af-api/tests/new_pattern.rs::a_new_pattern_is_filed_named_by_what_its_file_says_and_changes_nothing",
         "crates/af-api/tests/new_pattern.rs::accepted_apart_it_opens_as_a_new_pattern_not_saved",
-        "crates/af-api/tests/new_pattern.rs::the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_with_one",
-        "crates/af-api/tests/new_pattern.rs::the_recovery_copy_keeps_a_new_pattern_in_version_9",
-        "crates/af-api/tests/new_pattern.rs::a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one",
+        "crates/af-api/tests/new_pattern.rs::the_report_keeps_a_new_pattern",
+        "crates/af-api/tests/new_pattern.rs::the_recovery_copy_keeps_a_new_pattern",
+        "crates/af-api/tests/new_pattern.rs::a_use_by_copy_is_kept",
         "crates/af-session/tests/use_pattern.rs::a_use_names_a_text_or_a_copy_and_not_both",
         "ui/e2e/pattern-proposal.spec.ts::accepted in the Review tab, a new pattern opens as a new pattern, not saved",
         "ui/e2e/pattern-proposal.spec.ts::accepted and not opened, it stays accepted, and the Review tab opens it"

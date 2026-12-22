@@ -1190,30 +1190,6 @@ impl Review {
         Ok(&self.findings[index])
     }
 
-    /// Whether it holds a finding an agent said no longer applies (#832):
-    /// what the report's version 12 and the recovery copy's version 15
-    /// hold, and earlier ones do not.
-    pub fn holds_no_longer_applies(&self) -> bool {
-        self.findings
-            .iter()
-            .any(|finding| finding.no_longer_applies.is_some())
-    }
-
-    /// Whether it holds a refuted challenge also recorded in the case
-    /// (CR8): what the report's version 13 and the recovery copy's version
-    /// 16 hold, and earlier ones do not.
-    pub fn holds_refutations_recorded(&self) -> bool {
-        self.findings.iter().any(|finding| {
-            matches!(
-                &finding.status,
-                Status::Resolved {
-                    outcome: Some(Outcome::Refuted { recorded: Some(_) }),
-                    ..
-                }
-            )
-        })
-    }
-
     /// The index of finding `id`, if an agent may say of it, from `node`'s
     /// packet and `pass`, that it still applies or no longer does: open
     /// (against `view` when given, CR7), of that node and pass, and not

@@ -254,7 +254,7 @@ fn data() -> Node {
                         ),
                         Solution(
                             "The test that a recovery copy's envelope reads back, and one of another version or format does not.",
-                            "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_another_version_or_format_does_not",
+                            "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not",
                         ),
                         Solution(
                             "The test that a recovery copy over its cap is refused, and one at it read.",
@@ -625,7 +625,7 @@ fn accountability() -> Node {
                         vec![
                             Solution(
                                 "The test that a finding's client is kept in the review report.",
-                                "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept_and_version_1_still_reads",
+                                "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept",
                             ),
                             Solution(
                                 "The test that a finding is filed from its packet with its client, and checked against it.",

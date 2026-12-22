@@ -608,14 +608,11 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
     let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
     let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
-    // The recovery copy: version 6, which an earlier build sets aside.
+    // The recovery copy.
     let copy = match core.recovery_copy("case.sacm.xmi", AT) {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 6);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
@@ -624,22 +621,11 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let restored = of(&again, &p2);
     assert_eq!(restored.after.as_deref(), Some(p1.as_str()));
     assert_eq!(restored.state, ProposalState::Current);
-    // A version 5 copy holding one is not read.
-    let as_five = copy.replace("\"version\":6", "\"version\":5");
-    let five = opened();
-    assert!(matches!(
-        five.read_recovery(as_five.as_bytes()),
-        af_api::FoundRecovery::Unreadable { .. }
-    ));
-    // The report: version 5, with requests (DL16) and what an agent said
-    // still applies (MF18).
+    // The report.
     let json = match core.write_review("case.sacm.xmi", AT) {
         af_api::contract::ReviewWrite::Written { json, .. } => json,
         other => panic!("{other:?}"),
     };
-    let report: serde_json::Value =
-        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 5);
     let mut read = opened();
     assert!(matches!(
         read.open_review(json.as_bytes(), AT),
@@ -648,14 +634,6 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let read_back = of(&read, &p2);
     assert_eq!(read_back.after.as_deref(), Some(p1.as_str()));
     assert_eq!(read_back.state, ProposalState::Current);
-    // A version 2 report has no `after`.
-    let as_two = json.replace("\"version\": 5", "\"version\": 2");
-    assert_ne!(as_two, json, "setup: {json}");
-    let mut two = opened();
-    assert!(matches!(
-        two.open_review(as_two.as_bytes(), AT),
-        af_api::contract::ReviewOpened::Refused { .. }
-    ));
 }
 
 /// The report the interface's tests open (`ui/e2e/fixtures`): P1 a Goal

@@ -303,10 +303,10 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
 fn rr1_the_format_is_held_by_a_fixture() {
     let (review, case) = reviewed();
     let bytes = written(&review, case.document());
-    fixture("report-v5.json", &bytes);
+    fixture("report-v13-reviewed.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["format"], "assurance-forge-review");
-    assert_eq!(value["version"], 5);
+    assert_eq!(value["version"], report::VERSION);
     assert_eq!(
         value["findings"][0]["stillApplies"],
         serde_json::json!({ "at": 4.05, "by": null, "client": "Claude Code" })
@@ -752,10 +752,13 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         .0,
         NOT_A_REPORT
     );
-    assert_eq!(
-        refusal(&changed(|value| value["version"] = 14.into())),
-        (VERSION_UNKNOWN, vec!["14".to_owned()])
-    );
+    // A later version, and one from before the first this build reads.
+    for version in [report::VERSION + 1, 3] {
+        assert_eq!(
+            refusal(&changed(|value| value["version"] = version.into())),
+            (VERSION_UNKNOWN, vec![version.to_string()])
+        );
+    }
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
         refusal(&changed(|value| value["comment"] = "hi".into())).0,
@@ -970,7 +973,7 @@ fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on
 }
 
 #[test]
-fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
+fn mf8_a_findings_client_is_kept() {
     // An agent's finding names its client, and the report keeps it.
     let (mut review, case) = reviewed();
     let (_, claim) = first("claim_review");
@@ -1003,25 +1006,6 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
             .and_then(|finding| finding.client.as_deref()),
         Some("Claude Code")
     );
-
-    // A report of version 1, as an earlier build wrote it, still reads.
-    let path = format!(
-        "{}/tests/fixtures/report-v1.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let v1 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    let base = parse();
-    assert!(with_case(&base, |at| report::read(&v1, at)).is_ok());
-    // ...but not with a client, which version 1 does not have.
-    let mut with_client: Value =
-        serde_json::from_slice(&v1).unwrap_or_else(|error| panic!("{error}"));
-    with_client["findings"][0]["client"] = "Claude Code".into();
-    let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
-    assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
-    // ...not even a null one.
-    with_client["findings"][0]["client"] = Value::Null;
-    let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
-    assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
 }
 
 #[test]
@@ -1072,7 +1056,7 @@ fn an_unnamed_clients_filing_is_an_agents_and_older_reports_keep_who_filed() {
     // Each older report reads as it was written: a person's finding, mark
     // and proposal with no client, an agent's with its name.
     let base = parse();
-    for version in 1..=5 {
+    for version in [4, 5, 10, 11, 12, 13] {
         let path = format!(
             "{}/tests/fixtures/report-v{version}.json",
             env!("CARGO_MANIFEST_DIR")
@@ -1110,121 +1094,24 @@ fn an_unnamed_clients_filing_is_an_agents_and_older_reports_keep_who_filed() {
 }
 
 #[test]
-fn a_version_2_report_still_reads_and_has_no_after() {
-    // As the build before AU4 wrote it.
-    let path = format!(
-        "{}/tests/fixtures/report-v2.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let v2 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    let base = parse();
-    assert!(with_case(&base, |at| report::read(&v2, at)).is_ok());
-    // ...but not with a proposal built on another, which it does not have,
-    // not even a null one.
-    let mut with_after: Value =
-        serde_json::from_slice(&v2).unwrap_or_else(|error| panic!("{error}"));
-    for after in [Value::from("P1"), Value::Null] {
-        with_after["proposals"][0]["after"] = after;
-        let bytes = serde_json::to_vec(&with_after).unwrap_or_default();
-        assert_eq!(
-            refusal(&bytes),
-            (FIELD_UNKNOWN, vec!["after".to_owned(), String::new()])
-        );
-    }
-}
-
-#[test]
-fn a_version_3_report_still_reads_and_has_no_requests() {
-    // As the build before review requests were kept (DL16) wrote it.
-    let path = format!(
-        "{}/tests/fixtures/report-v3.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let v3 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    let base = parse();
-    let read = with_case(&base, |at| report::read(&v3, at))
-        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(read.requests().is_empty());
-    assert_eq!(read.next_request(), "R1");
-    // ...but not with requests, or the next request's number, which it does
-    // not have, not even empty.
-    let given: Value = serde_json::from_slice(&v3).unwrap_or_else(|error| panic!("{error}"));
-    let mut with_requests = given.clone();
-    with_requests["requests"] = serde_json::json!([]);
-    let mut with_next = given;
-    with_next["next"]["request"] = 1.into();
-    for changed in [with_requests, with_next] {
-        let bytes = serde_json::to_vec(&changed).unwrap_or_default();
-        assert_eq!(
-            refusal(&bytes),
-            (FIELD_UNKNOWN, vec!["requests".to_owned(), String::new()])
-        );
-    }
-}
-
-#[test]
-fn a_version_4_report_still_reads_and_has_no_still_applies() {
-    // As the build before a finding was cited as still applying (MF18)
-    // wrote it.
-    let path = format!(
-        "{}/tests/fixtures/report-v4.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let v4 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
-    let base = parse();
-    let read = with_case(&base, |at| report::read(&v4, at))
-        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(
-        read.findings()
-            .iter()
-            .all(|finding| finding.still_applies.is_none())
-    );
-    // ...but not with a finding said to still apply, which it does not
-    // have, not even a null one.
-    let mut with_said: Value =
-        serde_json::from_slice(&v4).unwrap_or_else(|error| panic!("{error}"));
-    for said in [
-        serde_json::json!({ "at": 1.0, "by": null, "client": "Claude Code" }),
-        Value::Null,
-    ] {
-        with_said["findings"][0]["stillApplies"] = said;
-        let bytes = serde_json::to_vec(&with_said).unwrap_or_default();
-        assert_eq!(
-            refusal(&bytes),
-            (
-                FIELD_UNKNOWN,
-                vec!["stillApplies".to_owned(), String::new()]
-            )
-        );
-    }
-}
-
-#[test]
 fn requests_are_read_strictly() {
-    // Version 4 writes them: left out, they are not read as none.
-    let (code, arguments) = refusal(&changed(|value| {
-        value
-            .as_object_mut()
-            .map(|object| object.remove("requests"));
-    }));
-    assert_eq!((code, arguments), (MALFORMED, vec!["/requests".to_owned()]));
-    let (code, arguments) = refusal(&changed(|value| {
-        value["next"]
-            .as_object_mut()
-            .map(|object| object.remove("request"));
-    }));
-    assert_eq!(
-        (code, arguments),
-        (MALFORMED, vec!["/next/request".to_owned()])
-    );
-    // Null is not none either.
-    let (code, arguments) = refusal(&changed(|value| value["requests"] = Value::Null));
-    assert_eq!((code, arguments), (MALFORMED, vec!["/requests".to_owned()]));
-    let (code, arguments) = refusal(&changed(|value| value["next"]["request"] = Value::Null));
-    assert_eq!(
-        (code, arguments),
-        (MALFORMED, vec!["/next/request".to_owned()])
-    );
+    // A report always holds them: left out or null, they are not read as
+    // none.
+    for (holder, field) in [("", "requests"), ("/next", "request")] {
+        let without = changed(|value| {
+            value
+                .pointer_mut(holder)
+                .and_then(Value::as_object_mut)
+                .map(|object| object.remove(field));
+        });
+        assert_eq!(refusal(&without).0, MALFORMED, "{field} left out");
+        let null = changed(|value| {
+            if let Some(holder) = value.pointer_mut(holder) {
+                holder[field] = Value::Null;
+            }
+        });
+        assert_eq!(refusal(&null).0, MALFORMED, "{field} null");
+    }
     // Two active, an id twice, a scope or state it does not know.
     let (code, arguments) = refusal(&changed(|value| {
         value["requests"][0]["status"] = serde_json::json!({ "state": "active" });
@@ -1313,19 +1200,13 @@ fn a_report_over_its_cap_is_refused_and_one_at_it_read() {
 }
 
 #[test]
-fn au8_why_is_written_as_version_8_and_refused_before_it() {
+fn au8_why_is_written_and_reads_back() {
     let (mut review, case) = reviewed();
-    // A review with no why is written as before.
-    let without: Value = serde_json::from_slice(&written(&review, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(without["version"], 5);
-    assert!(without["proposals"][2].get("why").is_none());
     review
         .set_why("P3", Some("F1 asks for a softer claim."))
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let bytes = written(&review, case.document());
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 8);
     assert_eq!(value["proposals"][2]["why"], "F1 asks for a softer claim.");
     assert!(value["proposals"][1].get("why").is_none());
     // Read back strictly, with nothing lost.
@@ -1343,26 +1224,10 @@ fn au8_why_is_written_as_version_8_and_refused_before_it() {
             value["proposals"][at].get("why")
         );
     }
-    assert_eq!(again["version"], 8);
-    // A version before 8 has no why, not even a null one.
-    for version in [5, 7] {
-        for why in [Value::from("Because."), Value::Null] {
-            let (code, arguments) = refusal(&changed(|value| {
-                value["version"] = version.into();
-                value["proposals"][0]["why"] = why.clone();
-            }));
-            assert_eq!(
-                (code, arguments),
-                (FIELD_UNKNOWN, vec!["why".to_owned(), String::new()]),
-                "version {version}"
-            );
-        }
-    }
     // Blank, it is no why a build wrote.
     for blank in ["", "  "] {
         assert_eq!(
             refusal(&changed(|value| {
-                value["version"] = 8.into();
                 value["proposals"][0]["why"] = blank.into();
             })),
             (MALFORMED, vec!["/proposals/why".to_owned()])
@@ -1371,7 +1236,6 @@ fn au8_why_is_written_as_version_8_and_refused_before_it() {
     // Of the wrong type, it is not read.
     assert_eq!(
         refusal(&changed(|value| {
-            value["version"] = 8.into();
             value["proposals"][0]["why"] = 1.into();
         }))
         .0,
@@ -1446,12 +1310,11 @@ fn challenged() -> (Review, Session) {
 }
 
 #[test]
-fn cr3_cr7_a_review_with_challenges_is_version_10_and_reads_back() {
+fn cr3_cr7_a_review_with_challenges_reads_back() {
     let (review, case) = challenged();
     let bytes = written(&review, case.document());
-    fixture("report-v10.json", &bytes);
+    fixture("report-v13-challenges.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 10);
     assert_eq!(value["requests"][3]["kind"], "challenge");
     assert!(value["requests"][0].get("kind").is_none());
     assert_eq!(value["findings"][2]["doubt"], "rebutting");
@@ -1468,8 +1331,7 @@ fn cr3_cr7_a_review_with_challenges_is_version_10_and_reads_back() {
     assert_eq!(back.findings(), review.findings());
     assert_eq!(back.requests(), review.requests());
     assert_eq!(back.challenge_marks(), review.challenge_marks());
-    assert!(back.holds_challenges());
-    // The fixture is read back by this build too.
+    // So does one an earlier build wrote, of version 10.
     let held = std::fs::read(format!(
         "{}/tests/fixtures/report-v10.json",
         env!("CARGO_MANIFEST_DIR")
@@ -1482,54 +1344,10 @@ fn cr3_cr7_a_review_with_challenges_is_version_10_and_reads_back() {
 }
 
 #[test]
-fn cr3_cr7_an_earlier_version_holding_a_challenge_is_refused() {
+fn cr3_cr7_a_challenge_half_named_or_twice_is_refused() {
     let (review, case) = challenged();
     let bytes = written(&review, case.document());
-    let ten: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    // Each field of version 10, alone in a version 9 file, is one it does
-    // not have.
-    let only = |keep: &str| {
-        let mut value = ten.clone();
-        value["version"] = 9.into();
-        if keep != "kind" {
-            for request in value["requests"].as_array_mut().into_iter().flatten() {
-                request
-                    .as_object_mut()
-                    .map(|request| request.remove("kind"));
-            }
-        }
-        for finding in value["findings"].as_array_mut().into_iter().flatten() {
-            if keep != "doubt" {
-                finding
-                    .as_object_mut()
-                    .map(|finding| finding.remove("doubt"));
-            }
-            if let Some(status) = finding["status"].as_object_mut() {
-                if keep != "outcome" {
-                    status.remove("outcome");
-                }
-                if keep != "counterGoal" {
-                    status.remove("counterGoal");
-                }
-            }
-        }
-        if keep != "challenged" {
-            value
-                .as_object_mut()
-                .map(|value| value.remove("challenged"));
-        }
-        serde_json::to_vec(&value).unwrap_or_default()
-    };
-    for field in ["kind", "doubt", "outcome", "counterGoal", "challenged"] {
-        assert_eq!(
-            refusal(&only(field)),
-            (FIELD_UNKNOWN, vec![field.to_owned(), String::new()]),
-            "{field}"
-        );
-    }
-    // With none of them, version 9 reads.
-    let none = only("none");
-    assert!(with_case(case.document(), |at| report::read(&none, at)).is_ok());
+    let whole: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     // A recorded one names its counter goal, and only a challenge has an
     // outcome.
     for change in [
@@ -1546,13 +1364,13 @@ fn cr3_cr7_an_earlier_version_holding_a_challenge_is_refused() {
         },
         |value: &mut Value| value["findings"][3]["status"]["counterGoal"] = " ".into(),
     ] {
-        let mut value = ten.clone();
+        let mut value = whole.clone();
         change(&mut value);
         let (code, _) = refusal(&serde_json::to_vec(&value).unwrap_or_default());
         assert_eq!(code, MALFORMED);
     }
     // A node challenged twice.
-    let mut twice = ten.clone();
+    let mut twice = whole.clone();
     let mark = twice["challenged"][0].clone();
     if let Some(list) = twice["challenged"].as_array_mut() {
         list.push(mark);
@@ -1561,11 +1379,6 @@ fn cr3_cr7_an_earlier_version_holding_a_challenge_is_refused() {
         refusal(&serde_json::to_vec(&twice).unwrap_or_default()),
         (ID_TWICE, vec!["G1/challenge".to_owned()])
     );
-    // A review with no challenge is still written as before.
-    let (plain, case) = reviewed();
-    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 5);
 }
 
 /// [`reviewed`], with F3 on G1 amended twice by its agent and F4 on G2
@@ -1632,12 +1445,10 @@ fn amended() -> (Review, Session) {
 }
 
 #[test]
-fn a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back() {
+fn a_review_with_findings_amended_or_withdrawn_reads_back() {
     let (review, case) = amended();
     let bytes = written(&review, case.document());
-    fixture("report-v11.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 11);
     let f3 = &value["findings"][2];
     assert_eq!(f3["problem"], "Cites clippy.toml at the repository root.");
     assert!(f3.get("repair").is_some_and(Value::is_null), "{f3}");
@@ -1657,8 +1468,7 @@ fn a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back() {
     assert!(value["findings"][0].get("amended").is_none());
     let back = read_back(&bytes, case.document());
     assert_eq!(back.findings(), review.findings());
-    assert!(back.holds_amendments());
-    // The fixture is read back by this build too.
+    // So does one an earlier build wrote, of version 11.
     let held = std::fs::read(format!(
         "{}/tests/fixtures/report-v11.json",
         env!("CARGO_MANIFEST_DIR")
@@ -1668,48 +1478,6 @@ fn a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back() {
         read_back(&held, case.document()).findings(),
         review.findings()
     );
-    // A review with none is written as before.
-    let (plain, case) = reviewed();
-    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert!(
-        value["version"]
-            .as_u64()
-            .is_some_and(|version| version < 11)
-    );
-}
-
-#[test]
-fn an_earlier_version_holding_a_finding_amended_or_withdrawn_is_refused() {
-    let (review, case) = amended();
-    let eleven: Value = serde_json::from_slice(&written(&review, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    let as_ten = |keep: &str| {
-        let mut value = eleven.clone();
-        value["version"] = 10.into();
-        for finding in value["findings"].as_array_mut().into_iter().flatten() {
-            if keep != "amended" {
-                finding
-                    .as_object_mut()
-                    .map(|finding| finding.remove("amended"));
-            }
-            if keep != "withdrawn" && finding["status"]["state"] == "withdrawn" {
-                finding["status"] = serde_json::json!({ "state": "open" });
-            }
-        }
-        serde_json::to_vec(&value).unwrap_or_default()
-    };
-    for field in ["amended", "withdrawn"] {
-        assert_eq!(
-            refusal(&as_ten(field)),
-            (FIELD_UNKNOWN, vec![field.to_owned(), String::new()]),
-            "{field}"
-        );
-    }
-    // Without either, version 10 reads it.
-    let case_now = case.document();
-    let kept = with_case(case_now, |at| report::read(&as_ten(""), at));
-    assert!(kept.is_ok(), "{kept:?}");
 }
 
 /// [`amended`], with an agent of a later review saying F1 on G2 no longer
@@ -1734,12 +1502,10 @@ fn no_longer() -> (Review, Session) {
 }
 
 #[test]
-fn a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back() {
+fn a_review_with_a_finding_said_no_longer_to_apply_reads_back() {
     let (review, case) = no_longer();
     let bytes = written(&review, case.document());
-    fixture("report-v12.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 12);
     let f1 = &value["findings"][0];
     assert_eq!(
         f1["noLongerApplies"],
@@ -1764,8 +1530,7 @@ fn a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back(
     );
     let back = read_back(&bytes, case.document());
     assert_eq!(back.findings(), review.findings());
-    assert!(back.holds_no_longer_applies());
-    // The fixture is read back by this build too.
+    // So does one an earlier build wrote, of version 12.
     let held = std::fs::read(format!(
         "{}/tests/fixtures/report-v12.json",
         env!("CARGO_MANIFEST_DIR")
@@ -1775,42 +1540,14 @@ fn a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back(
         read_back(&held, case.document()).findings(),
         review.findings()
     );
-    // A review with none is written as before: amended, version 11.
-    let (plain, case) = amended();
-    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 11);
 }
 
 #[test]
-fn an_earlier_version_holding_a_finding_said_no_longer_to_apply_is_refused() {
+fn a_blank_reason_for_no_longer_applying_is_refused() {
     let (review, case) = no_longer();
-    let twelve: Value = serde_json::from_slice(&written(&review, case.document()))
+    let mut blank: Value = serde_json::from_slice(&written(&review, case.document()))
         .unwrap_or_else(|error| panic!("{error}"));
-    let as_eleven = |keep: bool| {
-        let mut value = twelve.clone();
-        value["version"] = 11.into();
-        if !keep {
-            for finding in value["findings"].as_array_mut().into_iter().flatten() {
-                finding
-                    .as_object_mut()
-                    .map(|finding| finding.remove("noLongerApplies"));
-            }
-        }
-        serde_json::to_vec(&value).unwrap_or_default()
-    };
-    assert_eq!(
-        refusal(&as_eleven(true)),
-        (
-            FIELD_UNKNOWN,
-            vec!["noLongerApplies".to_owned(), String::new()]
-        )
-    );
-    // Without it, version 11 reads it.
-    let kept = with_case(case.document(), |at| report::read(&as_eleven(false), at));
-    assert!(kept.is_ok(), "{kept:?}");
     // A blank reason is no word this build wrote.
-    let mut blank = twelve.clone();
     blank["findings"][0]["noLongerApplies"]["reason"] = " ".into();
     assert_eq!(
         refusal(&serde_json::to_vec(&blank).unwrap_or_default()),
@@ -1859,12 +1596,12 @@ fn refuted_recorded() -> (Review, Session) {
 }
 
 #[test]
-fn cr8_a_review_with_a_refuted_challenge_recorded_is_version_13_and_reads_back() {
+fn cr8_a_review_with_a_refuted_challenge_recorded_reads_back() {
     let (review, case) = refuted_recorded();
     let bytes = written(&review, case.document());
     fixture("report-v13.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 13);
+    assert_eq!(value["version"], report::VERSION);
     let status = &value["findings"][4]["status"];
     assert_eq!(status["outcome"], "refuted");
     assert_eq!(status["counterGoal"], "CG1");
@@ -1872,44 +1609,13 @@ fn cr8_a_review_with_a_refuted_challenge_recorded_is_version_13_and_reads_back()
     assert_eq!(status["note"], "Tested.");
     let back = read_back(&bytes, case.document());
     assert_eq!(back.findings(), review.findings());
-    assert!(back.holds_refutations_recorded());
-    // The fixture is read back by this build too.
-    let held = std::fs::read(format!(
-        "{}/tests/fixtures/report-v13.json",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(
-        read_back(&held, case.document()).findings(),
-        review.findings()
-    );
-    // A review with none is written as before: version 12.
-    let (plain, case) = no_longer();
-    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 12);
 }
 
 #[test]
-fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
+fn cr8_a_half_named_refutation_is_refused() {
     let (review, case) = refuted_recorded();
-    let thirteen: Value = serde_json::from_slice(&written(&review, case.document()))
+    let whole: Value = serde_json::from_slice(&written(&review, case.document()))
         .unwrap_or_else(|error| panic!("{error}"));
-    let mut as_twelve = thirteen.clone();
-    as_twelve["version"] = 12.into();
-    assert_eq!(
-        refusal(&serde_json::to_vec(&as_twelve).unwrap_or_default()),
-        (FIELD_UNKNOWN, vec!["counteredBy".to_owned(), String::new()])
-    );
-    // Without its counter goals, a refutation is as version 12 has it.
-    if let Some(status) = as_twelve["findings"][4]["status"].as_object_mut() {
-        status.remove("counterGoal");
-        status.remove("counteredBy");
-    }
-    let kept = with_case(case.document(), |at| {
-        report::read(&serde_json::to_vec(&as_twelve).unwrap_or_default(), at)
-    });
-    assert!(kept.is_ok(), "{kept:?}");
     // Both or neither; never on another outcome; never blank.
     for change in [
         |value: &mut Value| {
@@ -1926,7 +1632,7 @@ fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
         |value: &mut Value| value["findings"][4]["status"]["outcome"] = "fixed".into(),
         |value: &mut Value| value["findings"][4]["status"]["counteredBy"] = " ".into(),
     ] {
-        let mut value = thirteen.clone();
+        let mut value = whole.clone();
         change(&mut value);
         assert_eq!(
             refusal(&serde_json::to_vec(&value).unwrap_or_default()),
@@ -1936,30 +1642,30 @@ fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
 }
 
 /// D2 of the SCCG 0.12 plan: a report saved before SCCG 0.12 with a finding
-/// citing several guidelines, of version 1 and of the version this build
+/// citing several guidelines, of version 5 and of the version this build
 /// writes, reads with each kept, and is written back as it was read. The
 /// format holds a list, so it needs no new version: a finding filed or
 /// edited since cites one (D1).
 #[test]
 fn d2_a_finding_saved_citing_several_guidelines_reads_and_writes_as_it_was() {
     let several = serde_json::json!(["CL.1", "CL.2"]);
-    // Version 1, of the case it was written for.
+    // Version 5, of the case it was written for.
     let path = format!(
-        "{}/tests/fixtures/report-v1.json",
+        "{}/tests/fixtures/report-v5.json",
         env!("CARGO_MANIFEST_DIR")
     );
-    let mut v1: Value = serde_json::from_slice(
+    let mut older: Value = serde_json::from_slice(
         &std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}")),
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(
-        v1["findings"][0]["guidelines"],
+        older["findings"][0]["guidelines"],
         serde_json::json!(["CL.1"]),
         "setup"
     );
-    v1["findings"][0]["guidelines"] = several.clone();
+    older["findings"][0]["guidelines"] = several.clone();
     let base = parse();
-    let back = read_back(&serde_json::to_vec(&v1).unwrap_or_default(), &base);
+    let back = read_back(&serde_json::to_vec(&older).unwrap_or_default(), &base);
     assert_eq!(back.findings()[0].guidelines, vec!["CL.1", "CL.2"]);
     let again: Value =
         serde_json::from_slice(&written(&back, &base)).unwrap_or_else(|error| panic!("{error}"));

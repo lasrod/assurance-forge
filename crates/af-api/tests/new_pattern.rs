@@ -267,7 +267,7 @@ fn written(core: &Core) -> serde_json::Value {
 }
 
 #[test]
-fn the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_with_one() {
+fn the_report_keeps_a_new_pattern() {
     let mut core = opened();
     // With no new pattern, the report is as before: version 5.
     let state = state(&mut core);
@@ -290,10 +290,8 @@ fn the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_w
         context(),
     );
     assert!(filed_text.is_ok(), "{filed_text:?}");
-    assert_eq!(written(&core)["version"], 5);
     let id = filed(&mut core);
     let report = written(&core);
-    assert_eq!(report["version"], 6);
     let text = testdata("pattern-use.sacm.xmi");
     let kept = report["proposals"]
         .as_array()
@@ -323,15 +321,6 @@ fn the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_w
             .and_then(|pattern| pattern.version.clone()),
         Some("1.1".to_owned())
     );
-    // A version 5 report knows no new pattern: refused, not read without it.
-    let mut older = report.clone();
-    older["version"] = serde_json::json!(5);
-    let mut again = opened();
-    let bytes = serde_json::to_vec(&older).unwrap_or_default();
-    assert!(
-        !matches!(again.open_review(&bytes, 1.0), ReviewOpened::Opened { .. }),
-        "a version 5 report read with a new pattern"
-    );
     // A new pattern with commands, or built on another, is malformed.
     for (field, value) in [
         (
@@ -360,24 +349,12 @@ fn the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_w
 }
 
 #[test]
-fn the_recovery_copy_keeps_a_new_pattern_in_version_9() {
+fn the_recovery_copy_keeps_a_new_pattern() {
     let mut core = opened();
     let id = filed(&mut core);
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("prechecks.sacm.xmi", 1.0) else {
         panic!("no copy");
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 9, "{envelope}");
-    // A copy of an older version holds no new pattern: not restored, as
-    // version 3, of proposals, would be without it.
-    let mut older = envelope.clone();
-    older["version"] = serde_json::json!(3);
-    let mut again = opened();
-    assert!(!matches!(
-        again.restore(older.to_string().as_bytes()),
-        EditResult::Applied { .. } | EditResult::Reviewed { .. }
-    ));
     let mut again = opened();
     assert!(matches!(
         again.restore(copy.as_bytes()),
@@ -432,13 +409,13 @@ fn propose(
 }
 
 #[test]
-fn a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one() {
+fn a_use_by_copy_is_kept() {
     let mut core = Core::without_fonts(Style::default(), "en");
     assert!(matches!(
         core.new_case("Shell case", "Main argument"),
         OpenResult::Opened { .. }
     ));
-    // A use by text: version 5 still.
+    // A use by text.
     let Ok(Answer::Proposed(first)) = propose(
         &mut core,
         a_use(serde_json::json!({ "pattern": testdata("pattern-use.sacm.xmi") })),
@@ -446,7 +423,6 @@ fn a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one()
         panic!("a use by text");
     };
     let first = first.proposal.expect("filed");
-    assert_eq!(written(&core)["version"], 5);
     assert!(matches!(
         core.accept_proposal(&first, None, None, 1_764_000_000_001.0),
         EditResult::Applied { .. }
@@ -467,9 +443,8 @@ fn a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one()
         a_use(serde_json::json!({ "pattern": testdata("pattern-use.sacm.xmi"), "copy": null })),
     );
     assert!(matches!(&by_text, Ok(Answer::Proposed(_))), "{by_text:?}");
-    // A use by copy is what a build before T8 cannot read: version 6.
+    // Only the use by copy holds a copy.
     let report = written(&core);
-    assert_eq!(report["version"], 6, "{report}");
     let commands: Vec<&serde_json::Value> = report["proposals"]
         .as_array()
         .into_iter()
@@ -484,17 +459,10 @@ fn a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one()
             .count(),
         1
     );
-    // Read back whole; and refused as version 5.
+    // Read back whole.
     let bytes = serde_json::to_vec(&report).unwrap_or_default();
-    let mut older = report.clone();
-    older["version"] = serde_json::json!(5);
-    let older = serde_json::to_vec(&older).unwrap_or_default();
     // The report is of the case with the use accepted: read against it.
     let ReviewOpened::Opened { .. } = core.open_review(&bytes, 2.0) else {
         panic!("not read back");
     };
-    assert!(
-        !matches!(core.open_review(&older, 3.0), ReviewOpened::Opened { .. }),
-        "a version 5 report read with a use by copy"
-    );
 }

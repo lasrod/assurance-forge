@@ -34,56 +34,13 @@ use crate::{
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
-/// The version this build writes. Version 1, which has no `client`,
-/// version 2, which has no proposal's `after` (AU4), version 3, which
-/// has no review requests (DL16), and version 4, which has no finding's
-/// `stillApplies` (MF18), are still read. Version 6 holds a new pattern
-/// proposed (`pattern`, TP18 b; pattern templates plan, T8), or a use of a
-/// pattern by its copy (usePattern's `copy`, TP15), and is written only for a
-/// review that holds one: any other is written as version 5, so a build
-/// before it reads it, as the recovery copy is written. Version 7 holds a
-/// use of a pattern that answers a choice (usePattern's `choices`; pattern
-/// templates plan, T9), and is written only for a review that holds one.
-/// Version 8 holds why a proposal is proposed (`why`, AU8), and is written
-/// only for a review that holds one. Version 9 holds the linked files read
-/// beside the case and those each proposal was made with, with the digests
-/// of their bytes (`linked`; module files plan SF6), and is written only
-/// for a review saved with one read. Version 10 holds challenges (the
-/// challenge round, CR3 to CR7): a request's `kind`, a finding's `doubt`, a
-/// resolution's `outcome` and `counterGoal`, and the nodes challenged with
-/// nothing found (`challenged`); it is written only for a review that holds
-/// one. Version 11 holds a finding its reviewer amended, with what it said
-/// before (`amended`), or withdrew (state `withdrawn`; #997), and is written
-/// only for a review that holds one. Version 12 holds a finding an agent
-/// said no longer applies, with why (`noLongerApplies`; #832), and is
-/// written only for a review that holds one. Version 13 holds a refuted
-/// challenge also recorded in the case (CR8), naming its counter goal
-/// (`counterGoal`) and the counter goal that counters it (`counteredBy`),
-/// and is written only for a review that holds one.
+/// The version this build writes, and the last it reads. A field a report
+/// has only when it holds something ([`File`]) needs no new version: one a
+/// build does not know is refused by its name.
 pub const VERSION: u32 = 13;
-/// The version written for a review that holds a finding said no longer to
-/// apply, and no refuted challenge recorded in the case.
-const VERSION_NO_LONGER: u32 = 12;
-/// The version written for a review that holds a finding amended or
-/// withdrawn, and none said no longer to apply.
-const VERSION_AMENDED: u32 = 11;
-/// The version written for a review that holds a challenge, and no finding
-/// amended or withdrawn.
-const VERSION_CHALLENGES: u32 = 10;
-/// The version written for a review that holds a linked file read, and no
-/// challenge.
-const VERSION_LINKED: u32 = 9;
-/// The version written for a review that holds a proposal's why, and no
-/// linked file.
-const VERSION_WHY: u32 = 8;
-/// The version written for a review that holds a use answering a choice,
-/// and no proposal's why.
-const VERSION_CHOICES: u32 = 7;
-/// The version written for a review that holds a new pattern proposed, or
-/// a use by a copy, and no use answering a choice.
-const VERSION_PATTERN: u32 = 6;
-/// The version written for a review that holds no new pattern proposed.
-const VERSION_WITHOUT_PATTERN: u32 = 5;
+/// The first version read: one of the shape written now. A version below it
+/// lacks what every report has since.
+const VERSION_FIRST: u32 = 4;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -132,10 +89,9 @@ struct File {
     findings: Vec<FindingOut>,
     marks: Vec<MarkOut>,
     proposals: Vec<ProposalOut>,
-    /// Version 4: the user's review requests (DL16); absent before it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    requests: Option<Vec<RequestOut>>,
-    /// Version 10: the nodes a challenge found nothing in (CR6); absent for
+    /// The user's review requests (DL16).
+    requests: Vec<RequestOut>,
+    /// The nodes a challenge found nothing in (CR6); absent for
     /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     challenged: Vec<ChallengedOut>,
@@ -149,21 +105,19 @@ struct CaseOut {
     file: String,
     /// Null for a case strict writing refuses.
     digest: Option<String>,
-    /// Version 9: the linked files read beside it when the report was
+    /// The linked files read beside it when the report was
     /// saved, with their digests (SF6); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     linked: Vec<LinkedDigest>,
 }
 
-/// The numbers the next finding and proposal take.
+/// The numbers the next finding, proposal and review request take.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Next {
     finding: u32,
     proposal: u32,
-    /// Version 4: the number the next review request takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    request: Option<u32>,
+    request: u32,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -214,12 +168,12 @@ enum FindingStatusOut {
         at: f64,
         by: Option<String>,
         note: Option<String>,
-        /// Version 10: how a challenge ended (CR7); absent for a finding
+        /// How a challenge ended (CR7); absent for a finding
         /// with no doubt.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<OutcomeOut>,
-        /// Version 10: the counter goal a challenge recorded is, by its
-        /// SACM id; version 13: that of a refuted challenge recorded in the
+        /// The counter goal a challenge recorded is, by its
+        /// SACM id; that of a refuted challenge recorded in the
         /// case (CR8) too; absent for any other.
         #[serde(
             default,
@@ -227,7 +181,7 @@ enum FindingStatusOut {
             skip_serializing_if = "Option::is_none"
         )]
         counter_goal: Option<String>,
-        /// Version 13: the counter goal that counters a refuted challenge
+        /// The counter goal that counters a refuted challenge
         /// recorded in the case (CR8), by its SACM id; absent for any
         /// other.
         #[serde(
@@ -237,11 +191,11 @@ enum FindingStatusOut {
         )]
         countered_by: Option<String>,
     },
-    /// Version 11: withdrawn by its reviewer (#997).
+    /// Withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
 }
 
-/// Version 11: what a finding said before an amendment (#997).
+/// What a finding said before an amendment (#997).
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AmendmentOut {
@@ -290,22 +244,22 @@ struct FindingOut {
     sccg_version: String,
     filed_against: AgainstOut,
     status: FindingStatusOut,
-    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
-    /// Version 5: when an agent of a later review last said it still
+    /// When an agent of a later review last said it still
     /// applies (MF18), absent until one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     still_applies: Option<StillAppliesOut>,
-    /// Version 12: when an agent of a later review last said it no longer
+    /// When an agent of a later review last said it no longer
     /// applies, and why (#832), absent until one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     no_longer_applies: Option<NoLongerAppliesOut>,
-    /// Version 10: the kind of doubt a challenge is (CR4); absent for a
+    /// The kind of doubt a challenge is (CR4); absent for a
     /// finding with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     doubt: Option<Doubt>,
-    /// Version 11: what it said before each amendment by its reviewer
+    /// What it said before each amendment by its reviewer
     /// (#997), oldest first; absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     amended: Vec<AmendmentOut>,
@@ -337,7 +291,7 @@ struct MarkOut {
     at: f64,
     sccg_version: String,
     filed_against: AgainstOut,
-    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
 }
@@ -373,21 +327,21 @@ struct ProposalOut {
     against: Option<String>,
     /// Each command by name with its fields, and the ids it created (RR2).
     commands: Vec<StrictMap>,
-    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
-    /// Version 3: the proposal it is built on, absent for none (AU4).
+    /// The proposal it is built on, absent for none (AU4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<String>,
-    /// Version 6: a new pattern's file text, for a proposal that is a new
+    /// A new pattern's file text, for a proposal that is a new
     /// pattern (TP18 b), which has no commands; absent for any other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pattern: Option<String>,
-    /// Version 8: why it is proposed, as whoever proposed it wrote it
+    /// Why it is proposed, as whoever proposed it wrote it
     /// (AU8); absent for none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     why: Option<String>,
-    /// Version 9: the linked files it was made with, with their digests
+    /// The linked files it was made with, with their digests
     /// (SF6); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     linked: Vec<LinkedDigest>,
@@ -514,33 +468,9 @@ pub fn write(
     for request in &kept.requests {
         name(&request.by);
     }
-    let patterned = kept.proposals.iter().any(Proposal::needs_patterns_version);
-    let chosen = kept.proposals.iter().any(Proposal::needs_choices_version);
-    let why = kept.proposals.iter().any(Proposal::needs_why_version);
-    let linked = !review.linked_now().is_empty()
-        || kept.proposals.iter().any(Proposal::needs_linked_version);
-    let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if kept.holds_refutations_recorded() {
-            VERSION
-        } else if kept.holds_no_longer_applies() {
-            VERSION_NO_LONGER
-        } else if kept.holds_amendments() {
-            VERSION_AMENDED
-        } else if challenged {
-            VERSION_CHALLENGES
-        } else if linked {
-            VERSION_LINKED
-        } else if why {
-            VERSION_WHY
-        } else if chosen {
-            VERSION_CHOICES
-        } else if patterned {
-            VERSION_PATTERN
-        } else {
-            VERSION_WITHOUT_PATTERN
-        },
+        version: VERSION,
         sccg_version: sccg_version.to_owned(),
         case: CaseOut {
             file: file.to_owned(),
@@ -556,12 +486,12 @@ pub fn write(
             .iter()
             .map(|proposal| proposal_out(proposal, &mut digests))
             .collect(),
-        requests: Some(kept.requests.iter().map(request_out).collect()),
+        requests: kept.requests.iter().map(request_out).collect(),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
-            request: Some(kept.last_request.saturating_add(1)),
+            request: kept.last_request.saturating_add(1),
         },
     };
     serde_json::to_vec_pretty(&file).unwrap_or_default()
@@ -599,80 +529,16 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     }
     let version = value.get("version").and_then(Value::as_u64);
     match value.get("version") {
-        Some(_) if version.is_some_and(|version| (1..=u64::from(VERSION)).contains(&version)) => {}
+        Some(_)
+            if version.is_some_and(|version| {
+                (u64::from(VERSION_FIRST)..=u64::from(VERSION)).contains(&version)
+            }) => {}
         Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
     let file: File = serde_json::from_slice(bytes).map_err(|error| typed(&error))?;
-    // Version 1 has no `client`: one there, even null, is a field it does
-    // not have.
-    let has_client = |list: &str| {
-        value
-            .get(list)
-            .and_then(Value::as_array)
-            .is_some_and(|items| items.iter().any(|item| item.get("client").is_some()))
-    };
-    if version == Some(1)
-        && ["findings", "marks", "proposals"]
-            .into_iter()
-            .any(has_client)
-    {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["client".to_owned(), String::new()],
-        ));
-    }
-    let clients = file
-        .findings
-        .iter()
-        .map(|each| &each.client)
-        .chain(file.marks.iter().map(|each| &each.client))
-        .chain(file.proposals.iter().map(|each| &each.client));
-    if version == Some(1) && clients.into_iter().any(Option::is_some) {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["client".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 and 2 have no `after`: one there, even null, is a field
-    // they do not have.
-    let has_after = value
-        .get("proposals")
-        .and_then(Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| item.get("after").is_some()));
-    if version.is_some_and(|version| version < 3) && has_after {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["after".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 3 have no review requests: `requests`, or the next
-    // request's number, there is a field they do not have.
-    let has_requests = value.get("requests").is_some()
-        || value
-            .get("next")
-            .is_some_and(|next| next.get("request").is_some());
-    if version.is_some_and(|version| version < 4) && has_requests {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["requests".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 4 have no finding's `stillApplies`: one there, even
-    // null, is a field they do not have.
-    let has_still_applies = value
-        .get("findings")
-        .and_then(Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| item.get("stillApplies").is_some()));
-    if version.is_some_and(|version| version < 5) && has_still_applies {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["stillApplies".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 5 have no new pattern proposed: a proposal's `pattern`
-    // there, even null, is a field they do not have. One that holds it holds
-    // no command, and is made against no case.
+    // A proposal that is a new pattern holds no command, and is made against
+    // no case.
     let patterns: Vec<&Value> = value
         .get("proposals")
         .and_then(Value::as_array)
@@ -680,153 +546,6 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
         .flatten()
         .filter(|item| item.get("pattern").is_some())
         .collect();
-    if version.is_some_and(|version| version < 6) && !patterns.is_empty() {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["pattern".to_owned(), String::new()],
-        ));
-    }
-    // Nor a use of a pattern by its copy: `copy`, a field of usePattern
-    // from version 6.
-    let by_copy = value
-        .get("proposals")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("commands").and_then(Value::as_array))
-        .flatten()
-        .any(|command| command["command"] == "usePattern" && command.get("copy").is_some());
-    if version.is_some_and(|version| version < 6) && by_copy {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["copy".to_owned(), String::new()],
-        ));
-    }
-    // Nor a use answering a choice: `choices`, a field of usePattern from
-    // version 7 (T9), even empty.
-    let with_choices = value
-        .get("proposals")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("commands").and_then(Value::as_array))
-        .flatten()
-        .any(|command| command["command"] == "usePattern" && command.get("choices").is_some());
-    if version.is_some_and(|version| version < 7) && with_choices {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["choices".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 7 have no proposal's `why` (AU8): one there, even null,
-    // is a field they do not have.
-    let has_why = value
-        .get("proposals")
-        .and_then(Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| item.get("why").is_some()));
-    if version.is_some_and(|version| version < 8) && has_why {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["why".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 8 have no linked files (SF6): the case's or a
-    // proposal's `linked` there is a field they do not have.
-    let has_linked = value
-        .get("case")
-        .is_some_and(|case| case.get("linked").is_some())
-        || value
-            .get("proposals")
-            .and_then(Value::as_array)
-            .is_some_and(|items| items.iter().any(|item| item.get("linked").is_some()));
-    if version.is_some_and(|version| version < 9) && has_linked {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["linked".to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 9 have no challenges (CR3 to CR7): a request's `kind`,
-    // a finding's `doubt`, a resolution's `outcome` or `counterGoal`, or
-    // the nodes `challenged`, there is a field they do not have.
-    let items = |list: &str| -> Vec<&Value> {
-        value
-            .get(list)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .collect()
-    };
-    let challenge_field = [
-        (
-            "kind",
-            items("requests")
-                .iter()
-                .any(|item| item.get("kind").is_some()),
-        ),
-        (
-            "doubt",
-            items("findings")
-                .iter()
-                .any(|item| item.get("doubt").is_some()),
-        ),
-        (
-            "outcome",
-            items("findings")
-                .iter()
-                .any(|item| item["status"].get("outcome").is_some()),
-        ),
-        (
-            "counterGoal",
-            items("findings")
-                .iter()
-                .any(|item| item["status"].get("counterGoal").is_some()),
-        ),
-        ("challenged", value.get("challenged").is_some()),
-    ]
-    .into_iter()
-    .find(|(_, there)| *there);
-    if let Some((field, _)) = challenge_field
-        && version.is_some_and(|version| version < 10)
-    {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec![field.to_owned(), String::new()],
-        ));
-    }
-    // Versions 1 to 10 have no finding amended or withdrawn (#997).
-    if version.is_some_and(|version| version < 11) {
-        for finding in &file.findings {
-            let field = if !finding.amended.is_empty() {
-                Some("amended")
-            } else if matches!(finding.status, FindingStatusOut::Withdrawn { .. }) {
-                Some("withdrawn")
-            } else {
-                None
-            };
-            if let Some(field) = field {
-                return Err(Refusal::new(
-                    FIELD_UNKNOWN,
-                    vec![field.to_owned(), String::new()],
-                ));
-            }
-        }
-    }
-    // Versions 1 to 11 have no finding said no longer to apply (#832): one
-    // there, even null, is a field they do not have.
-    let has_no_longer = value
-        .get("findings")
-        .and_then(Value::as_array)
-        .is_some_and(|items| {
-            items
-                .iter()
-                .any(|item| item.get("noLongerApplies").is_some())
-        });
-    if version.is_some_and(|version| version < 12) && has_no_longer {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["noLongerApplies".to_owned(), String::new()],
-        ));
-    }
     // Why it no longer applies is never blank: a blank one is no word this
     // build wrote.
     if let Some(finding) = file.findings.iter().find(|finding| {
@@ -838,23 +557,6 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
         return Err(Refusal::new(
             MALFORMED,
             vec![format!("{} noLongerApplies", finding.id)],
-        ));
-    }
-    // Versions 1 to 12 have no refuted challenge recorded in the case
-    // (CR8): its `counteredBy` there is a field they do not have.
-    let has_countered = file.findings.iter().any(|finding| {
-        matches!(
-            &finding.status,
-            FindingStatusOut::Resolved {
-                countered_by: Some(_),
-                ..
-            }
-        )
-    });
-    if version.is_some_and(|version| version < 13) && has_countered {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec!["counteredBy".to_owned(), String::new()],
         ));
     }
     // A challenge recorded names its counter goal, and only it does, but a
@@ -917,20 +619,6 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec!["/proposals/pattern".to_owned()],
         ));
     }
-    // From version 4 they are written, empty or not: left out, or null,
-    // they are not read as none.
-    if version.is_some_and(|version| version >= 4) {
-        let absent = |field: Option<&Value>| field.is_none_or(Value::is_null);
-        if absent(value.get("requests")) {
-            return Err(Refusal::new(MALFORMED, vec!["/requests".to_owned()]));
-        }
-        if value
-            .get("next")
-            .is_some_and(|next| absent(next.get("request")))
-        {
-            return Err(Refusal::new(MALFORMED, vec!["/next/request".to_owned()]));
-        }
-    }
     // Every field is written, null where it holds nothing: one left out is
     // not read as empty (a proposal's commands are checked one by one).
     let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
@@ -939,7 +627,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     }
 
     let mut ids = HashSet::new();
-    let requests = file.requests.unwrap_or_default();
+    let requests = file.requests;
     for id in file
         .findings
         .iter()
@@ -1065,7 +753,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     }
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
-    review.last_request = file.next.request.unwrap_or(1).saturating_sub(1);
+    review.last_request = file.next.request.saturating_sub(1);
     Ok((review, file.saved_at))
 }
 

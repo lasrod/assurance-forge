@@ -638,7 +638,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByTestId('review-panel').screenshot({ path: info.outputPath(`still-applies-${theme}.png`) });
     // Saved again, the report keeps it.
     const again = JSON.parse((await downloaded(page, 'Save Review')).text);
-    expect(again.version).toBe(5);
+    expect(again.version).toBe(13);
     expect(again.findings[0].stillApplies).toEqual(json.findings[0].stillApplies);
     // The Markdown export says it as the detail does, the time with its zone,
     // and names the agent (RR10).

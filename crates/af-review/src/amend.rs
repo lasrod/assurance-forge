@@ -185,20 +185,6 @@ impl Review {
         self.revision += 1;
         Ok(&self.findings[index])
     }
-
-    /// Whether it holds a finding amended or withdrawn: what the report's
-    /// version 11 and the recovery copy's version 14 hold, and earlier ones
-    /// do not.
-    pub fn holds_amendments(&self) -> bool {
-        self.findings.iter().any(Finding::amended_or_withdrawn)
-    }
-}
-
-impl Finding {
-    /// Whether it was amended or withdrawn by its reviewer (#997).
-    pub fn amended_or_withdrawn(&self) -> bool {
-        !self.amended.is_empty() || matches!(self.status, Status::Withdrawn { .. })
-    }
 }
 
 /// The node identifiers `texts` name that no node of `view` has, of a kind
