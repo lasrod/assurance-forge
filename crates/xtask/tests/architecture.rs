@@ -41,7 +41,7 @@ struct Break {
 #[test]
 fn each_rule_fires_on_the_real_files_changed_to_break_it() {
     let copied = tempdir();
-    for path in ["Cargo.toml", RULES, ".github/workflows/ci.yml"] {
+    for path in ["Cargo.toml", RULES] {
         copy(&root().join(path), &copied.join(path));
     }
     for entry in fs::read_dir(root().join("crates")).expect("the crates") {
@@ -119,12 +119,12 @@ fn each_rule_fires_on_the_real_files_changed_to_break_it() {
             to: "\nuse std::time::{Duration, SystemTime};\nuse ",
             says: "names std::time::SystemTime, and af-gsn is pure",
         },
-        // The browser's build reaches every pure crate, in each job.
+        // The browser's build reaches every pure crate.
         Break {
-            file: ".github/workflows/ci.yml",
-            from: "cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target",
-            to: "cargo build -p af-gsn --target",
-            says: "`cargo build -p af-gsn --target wasm32-unknown-unknown` does not reach af-api",
+            file: RULES,
+            from: "[crate.af-files]\nlayer = \"shell\"\nuses = []",
+            to: "[crate.af-files]\nlayer = \"pure\"\nuses = []",
+            says: "af-files is pure, and neither af-wasm nor af-export-wasm uses it",
         },
         Break {
             file: "crates/af-files/Cargo.toml",

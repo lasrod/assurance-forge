@@ -16,10 +16,9 @@ Read first: [`ARCHITECTURE.md`](ARCHITECTURE.md) (shape and rules) and
 
 ```bash
 git submodule update --init external/safety-case-core-guidelines   # first: af-sccg builds the SCCG catalogue in from it
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
+cargo xtask doctor            # what this machine lacks for each part
+cargo xtask check --changed   # what the change since origin/main needs, as CI runs it; --list only says
+cargo xtask check core        # a part whole: docs/engineering/development.md lists them
 ```
 
 What a crate or a part of the interface may use is checked too; a change to it

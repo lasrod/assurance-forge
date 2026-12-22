@@ -2,6 +2,12 @@
 //! `docs/architecture/boundaries.toml`: what each uses, and that the pure
 //! ones name nothing that reaches the outside world (#1493).
 //!
+//! `cargo xtask doctor [<part>…]` says what this machine lacks to build and
+//! check each part, and what to do about it. `cargo xtask check [<part>…]
+//! [--changed] [--list]` runs the checks CI runs: of the parts named or of
+//! all, or with `--changed` those the change since `origin/main` needs;
+//! `--list` only names them (#1501).
+//!
 //! `cargo xtask capabilities` makes `docs/capabilities.json` from
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
@@ -43,12 +49,15 @@ use std::process::ExitCode;
 use xtask::architecture;
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::changelog;
+use xtask::develop;
 use xtask::distribution;
 use xtask::mcp_reference;
 use xtask::rebuild;
 use xtask::sccg_verify;
 
-const USAGE: &str = "usage: cargo xtask architecture
+const USAGE: &str = "usage: cargo xtask doctor [<part>...]
+       cargo xtask check [<part>...] [--changed] [--list]
+       cargo xtask architecture
        cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
@@ -61,6 +70,24 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["doctor", parts @ ..] => develop::doctor(&root(), parts),
+        ["check", rest @ ..] => {
+            let (flags, parts): (Vec<&str>, Vec<&str>) =
+                rest.iter().partition(|word| word.starts_with("--"));
+            if flags
+                .iter()
+                .any(|flag| !["--changed", "--list"].contains(flag))
+            {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            develop::check(
+                &root(),
+                &parts,
+                flags.contains(&"--changed"),
+                flags.contains(&"--list"),
+            )
+        }
         ["architecture"] => architecture_check(),
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),

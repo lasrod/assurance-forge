@@ -1,3 +1,6 @@
 # `cargo xtask <task>` runs the repository's checks (crates/xtask).
+# In a
+# folder of its own: Windows does not replace a program that runs, and
+# `cargo xtask check` builds the workspace, xtask with it.
 [alias]
-xtask = "run --quiet --package xtask --"
+xtask = "run --quiet --package xtask --target-dir target/xtask --"

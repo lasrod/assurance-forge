@@ -43,76 +43,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # .github/areas.toml says which files each area is; a file it does not
+      # name needs them all. Every area runs on main.
       - id: filter
         shell: bash
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "capabilities=true" >> "$GITHUB_OUTPUT"
-            echo "ui=true" >> "$GITHUB_OUTPUT"
-            echo "website=true" >> "$GITHUB_OUTPUT"
-            echo "packages=true" >> "$GITHUB_OUTPUT"
-            echo "assurance=true" >> "$GITHUB_OUTPUT"
-            echo "scripts=true" >> "$GITHUB_OUTPUT"
-            echo "sccg=true" >> "$GITHUB_OUTPUT"
+            python3 .github/scripts/changed_areas.py --all | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          echo "$changed"
-          rust=false
-          docs=false
-          capabilities=false
-          ui=false
-          website=false
-          packages=false
-          assurance=false
-          scripts=false
-          sccg=false
-          # distribution/ and what the bundle and the plugin carry beside af-mcp;
-          # ui/src/core/, which af-rebuild's RB2 test reads (#1328).
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|ui/src/core/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
-          if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
-          # The capability file and the pages it cites (docs/), the tests it
-          # cites (Rust and the interface's) and the tool that checks it.
-          if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|ui/website/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
-          # The interface, the core it runs on as WebAssembly, and the samples it
-          # bundles and its browser tests open (testdata/).
-          # deploy/web/: its header file, which e2e/csp.spec.ts serves the build with (#562).
-          # assets/: the brand mark the welcome page and the favicon are held to (#563).
-          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|deploy/web/|assets/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
-          # The website's files (docs/af/): what makes them, the core, the
-          # viewer and the words of ui/, the samples, and the files themselves.
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|testdata/|ui/|docs/af/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then website=true; fi
-          # The desktop packages (#793, DI11): the shell, af-mcp and its link,
-          # the locked dependencies, the bundle, the plugin, the icons and the
-          # notices they carry, and what makes them.
-          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/(package|icons)\.mjs$|ui/public/favicon\.(ico|svg)$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
-          # The security assurance case (SR14) and what its evidence locates:
-          # the pages, the interface's tests and lint, the workflows, the
-          # crates and the policies; and the OpenSSF Best Practices answers
-          # (#1019) and what they cite: the root's pages, the toolchain, the
-          # dependency checks' files and the fuzz targets; and the web
-          # hosting's workflow and header file (#906). Their tests
-          # run in the Rust job when that runs, and in a job of their own
-          # when only these changed.
-          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|changes/|deploy/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
-          # The nightly's and the review eval's scripts, whose pure parts
-          # have tests of their own (docs/testing/review-eval.md).
-          if echo "$changed" | grep -qE '^(scripts/|testdata/review-eval(-answers)?/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then scripts=true; fi
-          # The SCCG release the submodule points at (G7 of
-          # docs/roadmap/sccg-0.12.md): the submodule, what records its
-          # release, and the command that verifies it.
-          if echo "$changed" | grep -qE '^(external/safety-case-core-guidelines$|testdata/sccg/release/|crates/xtask/(src/(main|sccg_verify)\.rs|Cargo\.toml)$|\.github/workflows/ci\.yml$)'; then sccg=true; fi
-          echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
-          echo "sccg=$sccg" >> "$GITHUB_OUTPUT"
-          echo "rust=$rust" >> "$GITHUB_OUTPUT"
-          echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
-          echo "ui=$ui" >> "$GITHUB_OUTPUT"
-          echo "website=$website" >> "$GITHUB_OUTPUT"
+          git diff --name-only --no-renames "origin/${{ github.base_ref }}...HEAD" > "$RUNNER_TEMP/changed"
+          cat "$RUNNER_TEMP/changed"
+          python3 .github/scripts/changed_areas.py < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -129,16 +71,14 @@ jobs:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo fmt --all -- --check
-      # af-desktop needs WebKitGTK on Linux; the desktop job checks it on Windows.
-      - run: cargo clippy --workspace --exclude af-desktop --all-targets -- -D warnings
-      - run: cargo test --workspace --exclude af-desktop
+      # fmt, clippy and the tests of every crate but af-desktop, which needs
+      # WebKitGTK on Linux and which the desktop job checks on Windows; then
+      # what the browser runs, and with it every pure crate, for WebAssembly.
+      - run: cargo xtask check core
       # The Claude Desktop bundle and the Claude Code plugin around the af-mcp
       # the tests built, checked as they are made (milestone 5, step 4). Kept
       # as files only: nothing is uploaded or published.
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
-      # The pure crates must build for the browser. Add each new pure crate here.
-      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
 
   # The workspace builds on the Rust it declares (#1436): rust-version in
   # Cargo.toml, 1.88, for every crate but af-desktop, whose own is Tauri's,
@@ -187,7 +127,7 @@ jobs:
       - if: matrix.crates == 'workspace'
         run: cargo check --workspace --exclude af-desktop --all-targets
       - if: matrix.crates == 'workspace'
-        run: cargo check -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
+        run: cargo check -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
       - if: matrix.crates == 'af-desktop'
         run: cargo check -p af-desktop --all-targets
 
@@ -236,15 +176,13 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo xtask capabilities --check
-      # What each crate uses, and that the pure ones name nothing outside
-      # themselves (#1493). The Rust job's tests show each rule fires.
-      - run: cargo xtask architecture
-      # docs/reference/mcp.md, what af-mcp lets an agent do, is what the
-      # code makes (af-agent, which xtask builds for it): a change to a tool,
-      # a schema, a command, a code's meaning or the instructions fails here
-      # until `cargo xtask mcp-reference` is run and the page committed.
-      - run: cargo xtask mcp-reference --check
+      # Three commands: capabilities --check; architecture, what each crate
+      # uses and that the pure ones name nothing outside themselves (#1493);
+      # and mcp-reference --check, that docs/reference/mcp.md is what the code
+      # makes: a change to a tool, a schema, a command, a code's meaning or
+      # the instructions fails here until `cargo xtask mcp-reference` is run
+      # and the page committed.
+      - run: cargo xtask check records
 
   # The security assurance case (SR14): it is what its generator makes, and
   # each Solution locates a file of the repository and the test, job, table
@@ -269,13 +207,9 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p af-api --test security_case
-      - run: cargo test -p xtask --test openssf_best_practices
-      - run: cargo test -p xtask --test changelog
-      # The web hosting's decisions (#906): the build job without secrets,
-      # the deploy jobs in their environments, no pull_request_target, the
-      # header file's CSP and frame-ancestors.
-      - run: cargo test -p xtask --test web_hosting
+      # The security case, and xtask's own tests: the OpenSSF answers, the
+      # changelog, and the web hosting's decisions (#906).
+      - run: cargo xtask check assurance
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull
@@ -449,7 +383,9 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy -p af-desktop --all-targets -- -D warnings
+      # clippy, and the tests, tests/smoke.rs among them, which starts the
+      # debug build with the sample.
+      - run: cargo xtask check desktop
       # A release build without custom-protocol would load the development
       # server's address (SD15, ASVS V13.4.2): src/main.rs refuses it where
       # debug assertions are off and Tauri was built without the feature.
@@ -465,8 +401,6 @@ jobs:
           cat refused.log
           test "$code" -ne 0
           grep -F 'error: a release build of af-desktop needs `--features custom-protocol`' refused.log
-      # Includes tests/smoke.rs, which starts the debug build with the sample.
-      - run: cargo test -p af-desktop
       # af-mcp resolves paths and links the operating system's way: its
       # scripted client runs on Windows on every pull request too.
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.

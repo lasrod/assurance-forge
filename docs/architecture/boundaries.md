@@ -34,8 +34,8 @@ does, nor what is behind a macro of a dependency. A pure crate that reached the 
 would pass it once the row named that dependency. Three other things stand
 there: the row is reviewed, the crates are built for
 `wasm32-unknown-unknown`, where most of `std`'s access fails, and `deny.toml`
-refuses the HTTP clients. That CI's WebAssembly builds reach every pure crate
-is itself checked.
+refuses the HTTP clients. That what is built there, `af-wasm` and
+`af-export-wasm`, uses every pure crate is itself checked.
 
 ## The interface
 
