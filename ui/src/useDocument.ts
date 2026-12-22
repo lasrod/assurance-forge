@@ -89,8 +89,8 @@ import type { Language } from './i18n/messages';
 import type { TextOutcome } from './properties/textDraft';
 import exampleUrl from '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi?url';
 
-/** How long the welcome page waits for the recent files, in milliseconds, before it shows without them. */
-const RECENT_WAIT = 1000;
+/** How long the welcome page waits for the recent files, in milliseconds, before it shows without them: long, as a list that comes later moves the page's actions. */
+const RECENT_WAIT = 3000;
 
 /**
  * The example the welcome page opens: its name, as a file would have one.

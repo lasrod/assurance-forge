@@ -634,7 +634,7 @@ test('the actions show when the recent files never come (#1486)', async ({ page 
     IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest;
   });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Explore an example' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Explore an example' })).toBeVisible({ timeout: 15_000 });
 });
 
 test('the welcome page has no accessibility violation axe finds, first time and returning, light and dark (#1486)', async ({ page }) => {
