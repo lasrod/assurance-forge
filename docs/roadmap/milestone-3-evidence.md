@@ -117,7 +117,7 @@ evidence, in the goals that build them.
 - [x] **G2.** The Evidence tab, read-only, on DATUM's table, packed and
       wrapped: its columns, sorting, the empty case, choosing a row and
       selecting a Solution both ways, both languages, browser tests, and the
-      sanitized case's rows in `verify`. The tab is `ui/src/EvidencePanel.tsx`;
+      sanitized case's rows in `verify`. The tab is `ui/src/panels/EvidencePanel.tsx`;
       a row is chosen by the canvas's selection, so the two cannot disagree; the
       sort is kept by the application while the tab is not shown; a row with
       nothing in the sorted column goes last in either direction. The browser

@@ -1,0 +1,147 @@
+// The application's question about an agent (milestone 5, step 2; DL6,
+// DL7): whether a client may read the case open, or file in its review, or
+// save the case and its review (SG7 of the agent save plan), or read the
+// files the case cites (#1025), never for longer than the case is open. The
+// question is the application's, not the client's: elicitation is not
+// relied on. Escape is Not now, the answer that lets nothing through. Its
+// words are few (DAA1 to DAA3 of docs/roadmap/ui-text.md), but the caution
+// before an agent reads stays on screen as one sentence (UT10). A question
+// to read also asks, apart and unticked, whether to include the user's
+// pattern library (TP15, #900): read access to the case alone never shows
+// it, as its folders may hold patterns that have nothing to do with the
+// case, and what an agent reads goes to its model provider. Once an agent
+// has filed a batch of findings on the case, the question whether
+// it may file another batch of the same size (ASVS V2.4.1, #1151): two
+// answers, Not now and Allow, never one that lasts.
+
+import { useState } from 'react';
+import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from '../design';
+import { clientName } from './agentNames';
+import { loadFindingsCap } from './agents';
+import type { AgentAnswer, AgentAsk } from '../core/Core';
+import type { MessageKey } from '../i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+export function AgentAskDialog({
+  ask,
+  caseName,
+  t,
+  onAnswer,
+}: {
+  ask: AgentAsk | null;
+  /** The case open, by its file name. */
+  caseName: string;
+  t: T;
+  /** The answer, with whether the user included their pattern library: only ever for a question to read. */
+  onAnswer: (id: string, answer: AgentAnswer, library: boolean) => void;
+}) {
+  // Unticked for each question: a choice made for one is never another's.
+  const [library, setLibrary] = useState<{ id: string; included: boolean } | null>(null);
+  // Shown by its title, meant for people, when it gives one.
+  const given = ask ? (ask.title ?? ask.client) : '';
+  const client = clientName(given, t);
+  const reading = ask?.need === 'read';
+  const saving = ask?.need === 'save';
+  const citing = ask?.need === 'citedFiles';
+  // Another batch of findings (#1151): the batch the core asks to allow,
+  // which Allow grants, and the number filed.
+  const more = ask?.need === 'moreFindings';
+  // The core always gives it; the cap kept, should one ever come without.
+  const batch = ask?.batch ?? loadFindingsCap();
+  // Each of these lasts no longer than the case is open, never Always.
+  const whileOpen = reading || saving || citing;
+  const included = reading && library !== null && library.id === ask?.id && library.included;
+  const answer = (given: AgentAnswer) => {
+    if (ask) onAnswer(ask.id, given, given !== 'notNow' && included);
+  };
+  return (
+    <Dialog
+      // Each question a dialog of its own: one waiting takes the answered
+      // one's place opened anew, its name and text read and the focus on
+      // it, never left on the button just pressed, where a second Enter
+      // would grant a question unread.
+      key={ask?.id ?? 'none'}
+      role="alertdialog"
+      title={
+        reading
+          ? t('agentsAskReadTitle', { client, case: caseName })
+          : saving
+            ? t('agentsAskSaveTitle', { client, case: caseName })
+            : citing
+              ? t('agentsAskCitedTitle', { client, case: caseName })
+              : more
+                ? t('agentsAskMoreTitle', { client, count: batch })
+                : t('agentsAskFileTitle', { client })
+      }
+      // A client that gives no name has none to doubt; one that does is
+      // warned of by its name, in the title (DL7).
+      toggletip={
+        ask && given.trim() !== '' ? (
+          <HelpTip
+            tone="warning"
+            warningLead={t('warningLead')}
+            label={t('agentsClientNameAbout', { client })}
+            text={t('agentsClientName')}
+            data-testid="agent-ask-name-tip"
+          />
+        ) : undefined
+      }
+      open={ask !== null}
+      onOpenChange={(next) => {
+        if (!next) answer('notNow');
+      }}
+      actions={() => (
+        <>
+          <Button data-testid="agent-ask-not-now" onClick={() => answer('notNow')}>
+            {t('agentsNotNow')}
+          </Button>
+          {/* Saving and reading cited files last no longer than the case is open, never Always (SG7, #1025); another
+              batch of findings is one batch, never lasting (#1151). */}
+          {!more && (
+            <Button data-testid="agent-ask-lasting" onClick={() => answer(whileOpen ? 'whileOpen' : 'always')}>
+              {t(whileOpen ? 'agentsWhileOpen' : 'agentsAlways')}
+            </Button>
+          )}
+          <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
+            {more ? t('agentsAllowMore', { count: batch }) : t('agentsForThisSession')}
+          </Button>
+        </>
+      )}
+    >
+      <p data-testid="agent-ask-text">
+        {reading
+          ? t('agentsAskReadText', { client })
+          : saving
+            ? t('agentsAskSaveText')
+            : citing
+              ? t('agentsAskCitedText')
+              : more
+                ? t('agentsAskMoreText', { count: ask?.filed ?? 0 })
+                : t('agentsAskFileText', { client })}
+      </p>
+      {/* The one moment the user decides whether this case's text reaches a
+          model: a case may carry text aimed at their agent (MF10, DL6). Not
+          hidden behind a click (UT10), and not by its sign's colour alone. */}
+      {reading && (
+        <p className="af-warning-line" data-testid="agent-ask-caution">
+          <TriangleAlert aria-hidden size="1em" className="af-warning-sign" />
+          <span>
+            <span className="datum-visually-hidden">{t('warningLead')} </span>
+            {t('agentsAskReadCaution')}
+          </span>
+        </p>
+      )}
+      {/* The library apart from the case: unticked, what it sends behind its (?) (#900). */}
+      {reading && ask && (
+        <Checkbox
+          label={t('agentsAskLibrary')}
+          toggletip={<HelpTip label={t('agentsAskLibraryAbout')} text={t('agentsAskLibraryTip', { client })} data-testid="agent-ask-library-tip" />}
+          checked={included}
+          data-testid="agent-ask-library"
+          onChange={(event) => setLibrary({ id: ask.id, included: event.target.checked })}
+        />
+      )}
+    </Dialog>
+  );
+}

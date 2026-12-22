@@ -80,8 +80,8 @@ the language of the field it was typed in: English or the second language,
 never the interface language unless it is one of them. A case in English and
 German shown in Japanese is therefore written in English and German, and
 nothing the page sends is refused with AF-EDIT-127. The code is
-`ui/src/languages.ts` (what each field is and writes) and
-`ui/src/LanguageFields.tsx` (the fields).
+`ui/src/languages/languages.ts` (what each field is and writes) and
+`ui/src/properties/LanguageFields.tsx` (the fields).
 
 - **A description** (and every text held in several languages) is stacked
   fields, never side by side: Description · EN, then Description · JA (the

@@ -76,7 +76,7 @@ are only in the recovery copy is an unsaved review.
   recovery question (R5) of the file's own `recovery.json` first, then of
   each `recovery.earlier-<time>.json` beside it, newest first by the time
   in its name, one at a time (`Desktop::recovery_next`, the page's
-  `Recovery.next`, `ui/src/recoveryOffers.ts`), the same question with its
+  `Recovery.next`, `ui/src/shell/recoveryOffers.ts`), the same question with its
   intro saying "Unsaved changes from an earlier session, kept at
   <time> and set aside." (the time the copy was written, from the copy).
   Restore brings back the case and its review (FI12) as the file's own

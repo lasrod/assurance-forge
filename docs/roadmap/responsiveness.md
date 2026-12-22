@@ -1049,7 +1049,7 @@ answer carries a revision, but not always the same one: `Outline`,
 `Proposing` carry the case's; `Review` carries the review's own, which goes
 up only when its findings or proposals change; `Problems` carries both.
 Before P6 the page checked only some of them: the diagram by
-`ui/src/freshness.ts`, the outline and the problem list in
+`ui/src/review/freshness.ts`, the outline and the problem list in
 `ui/src/useDocument.ts`, against the revision on screen; the registers and
 the review were shown as the latest answer asked for (`useRead`). Built
 (P6): each derived read is asked with the case's revision on screen, and
@@ -1384,7 +1384,7 @@ In order; each is small and checked on its own.
       tells each phase with its open's number; the desktop sends the
       ticket). Only the desktop's open dialog's open is first heard of by
       its phases. The
-      page (`ui/src/OpeningProgress.tsx`) shows nothing for 300 ms; then
+      page (`ui/src/shell/OpeningProgress.tsx`) shows nothing for 300 ms; then
       "Opening safety-case.sacm…" with DATUM's progress bar, its value the
       phase's step, in the status bar and, while no case is shown, in the
       middle of the canvas with the phase under it ("Step 2 of 3"); from

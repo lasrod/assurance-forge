@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
-import { opensOnModules } from './outline';
+import { opensOnModules } from './diagram/outline';
 import type {
   AcpChoices,
   ArtifactField,
@@ -76,17 +76,17 @@ import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
-import type { Details } from './ElementProperties';
-import type { HeldChange } from './addMenu';
-import { fileShown } from './keptDraft';
-import type { OfferedRecovery } from './RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf } from './recoveryOffers';
-import { newerDiagram } from './freshness';
-import { saveNeedsSaying } from './saveWords';
-import { besideEdit } from './statusUndo';
-import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './fileCaps';
+import type { Details } from './properties/ElementProperties';
+import type { HeldChange } from './diagram/addMenu';
+import { fileShown } from './properties/keptDraft';
+import type { OfferedRecovery } from './shell/RecoveryDialog';
+import { keepSaid, nextOffer, offeredOf } from './shell/recoveryOffers';
+import { newerDiagram } from './review/freshness';
+import { saveNeedsSaying } from './shell/saveWords';
+import { besideEdit } from './shell/statusUndo';
+import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './shell/fileCaps';
 import type { Language } from './i18n/messages';
-import type { TextOutcome } from './textDraft';
+import type { TextOutcome } from './properties/textDraft';
 import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url';
 
 /**

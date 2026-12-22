@@ -6,7 +6,7 @@
 
 import { fakeAgents } from './fakeAgents';
 import { createWebAgents, settingWithout, type AgentReplied, type WebAgents } from './webAgents';
-import { claimsEvidenceName, findingsName, reviewName } from '../reviewFile';
+import { claimsEvidenceName, findingsName, reviewName } from '../review/reviewFile';
 import { OPEN_CANCELLED, type AgentsLink, type Core, type ImportOpened, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';

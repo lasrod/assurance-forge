@@ -6,7 +6,7 @@ import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
 import { japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
-import { contentTotal, createStartProgress, readAll, type StartProgress } from './startProgress';
+import { contentTotal, createStartProgress, readAll, type StartProgress } from './shell/startProgress';
 import type { Port } from './core/workerLink';
 import './app.css';
 

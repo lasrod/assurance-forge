@@ -230,7 +230,7 @@ a node. A packet is refused with a code that says what it is.
 - Interface: the details panel already reads it and shows no Review
   section. AF-REVIEW-040 gets words, in English and Japanese, where the
   interface words review refusals (`reviewRefusal`,
-  `ui/src/FindingDialog.tsx`): the core may send it on a path the interface
+  `ui/src/review/FindingDialog.tsx`): the core may send it on a path the interface
   takes, so it is not left to a code's fallback.
 - Records: V14 adds an ACP's description (no role, no profile); V33 says
   `element` reads one; AF-AI-020 in `docs/capabilities.toml`, with

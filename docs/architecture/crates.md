@@ -93,11 +93,11 @@ Built:
 - a pattern's tokens and parameters (`tokens`, `is_parameter`, `Term::parameter`, R34; pattern templates plan, T3)
 - pattern packages (`scope`, R35): each one's terms a scope of their own for matching, AF-TERM-002 and placing a new term (TP5; T4)
 - the languages a case's texts are held in, a pattern's copy's among them, so those it can be read in, and which of them a language tag asks for (`text::languages`, `text::held_language`; #806, MF22)
-- writing in the language chosen and the two languages (`text::written`, `text::renamed`, `text::EditLanguages`; #837, LG1 to LG7), which the page's language fields write in (`ui/src/LanguageFields.tsx`)
+- writing in the language chosen and the two languages (`text::written`, `text::renamed`, `text::EditLanguages`; #837, LG1 to LG7), which the page's language fields write in (`ui/src/properties/LanguageFields.tsx`)
 
 ## af-weblink
 
-Web addresses in a case's text (#1038): where one stands in a text, read as a whole or in prose by one rule shared with the interface (`candidates`, `ui/src/addresses.ts`, held to the same corpus, `testdata/links/corpus.json`), and, for the desktop only, the address the browser's parser makes of it, `http` or `https` only, as DATUM's `externalHref` does (`href`, the `check` feature); no I/O.
+Web addresses in a case's text (#1038): where one stands in a text, read as a whole or in prose by one rule shared with the interface (`candidates`, `ui/src/shared/addresses.ts`, held to the same corpus, `testdata/links/corpus.json`), and, for the desktop only, the address the browser's parser makes of it, `http` or `https` only, as DATUM's `externalHref` does (`href`, the `check` feature); no I/O.
 
 Built:
 

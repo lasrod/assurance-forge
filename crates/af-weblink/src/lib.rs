@@ -3,7 +3,7 @@
 //!
 //! A location, a name or a statement is the case's text. Where it holds an
 //! `http` or `https` address, that address can be opened. This crate says
-//! where ([`candidates`]), by one rule that `ui/src/addresses.ts` follows in
+//! where ([`candidates`]), by one rule that `ui/src/shared/addresses.ts` follows in
 //! TypeScript, both checked against `testdata/links/corpus.json`:
 //!
 //! - a whole text that starts with `http://` or `https://` and holds no
