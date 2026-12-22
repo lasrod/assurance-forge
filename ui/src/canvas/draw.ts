@@ -112,6 +112,16 @@ export interface Marks {
    * focus with aria-activedescendant).
    */
   focus?: string | null;
+  /** The overview's pictures alone (#1488): what it says of each node, never drawn on the diagram itself. */
+  overview?: ReadonlyMap<string, OverviewMark>;
+}
+
+/** What the overview says of a node of its pictures (#1488). */
+export interface OverviewMark {
+  /** Reviewed: filled. Partly: outlined, as in the diagram. Never: a dashed outline. Null, for a node no review checks: not filled. */
+  review: 'never' | 'partly' | 'reviewed' | null;
+  /** A gap decided on: a filled diamond. Incomplete, with no mark in the argument: a ring. */
+  unfinished: 'gap' | 'incomplete' | null;
 }
 
 /** The nodes an export's split may be cut at, and those it is (X2). */
@@ -916,16 +926,75 @@ export function draw(
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
-    drawNode(context, node, palette, families, scale, marks, pixels, snap);
+    const said = marks.overview?.get(node.id);
+    // Reviewed: filled with the identifier's colour, the text in the paper's.
+    // An away element, reviewed in its own module: not filled at all.
+    const colours =
+      said?.review === 'reviewed'
+        ? { ...palette, fill: palette.secondary, hover: palette.line, secondary: palette.fill, text: palette.fill }
+        : said?.review === null
+          ? { ...palette, fill: palette.ground }
+          : palette;
+    drawNode(context, node, colours, families, scale, marks, pixels, snap);
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, snap, marks);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, snap, scale, visible, marks);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
+  if (marks.overview) drawOverviewMarks(context, diagram, viewport, palette, marks.overview, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, snap, scale, visible, marks);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
+}
+
+/** Half the size of the overview's mark for what is not finished, in CSS px whatever the zoom. */
+const UNFINISHED_HALF = 5;
+
+/** What is not finished, on the lower edge of each node (#1488): told apart by shape, not by colour alone. */
+function drawOverviewMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  viewport: Viewport,
+  palette: Palette,
+  overview: ReadonlyMap<string, OverviewMark>,
+  size: { dpr: number },
+) {
+  context.save();
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  for (const node of diagram.nodes) {
+    const unfinished = overview.get(node.id)?.unfinished;
+    if (!unfinished) continue;
+    const { rect } = node.shape;
+    // GSN's own undeveloped diamond is covered by the mark, not doubled.
+    const undeveloped = node.decorators.find((decorator) => decorator.type === 'undeveloped');
+    const x = (undeveloped?.centre.x ?? rect.x + rect.width / 2) * viewport.scale + viewport.offsetX;
+    const half = Math.max(UNFINISHED_HALF, (undeveloped?.half ?? 0) * viewport.scale + 1);
+    // Else below the node, off its identifier and GSN's to-be-supported-by-contract symbol.
+    const contract = node.decorators.find((decorator) => decorator.type === 'contract');
+    const below = contract ? contract.symbol.y + contract.symbol.height : rect.y + rect.height;
+    const y = (undeveloped?.centre.y ?? below) * viewport.scale + viewport.offsetY + (undeveloped ? 0 : half);
+    context.beginPath();
+    if (unfinished === 'gap') {
+      context.moveTo(x, y - half);
+      context.lineTo(x + half, y);
+      context.lineTo(x, y + half);
+      context.lineTo(x - half, y);
+      context.closePath();
+      context.fillStyle = palette.warning;
+      context.fill();
+      context.strokeStyle = palette.forced ? palette.line : palette.ground;
+      context.lineWidth = 1;
+    } else {
+      context.arc(x, y, half - 1, 0, Math.PI * 2);
+      context.fillStyle = palette.ground;
+      context.fill();
+      context.strokeStyle = palette.warning;
+      context.lineWidth = 2;
+    }
+    context.stroke();
+  }
+  context.restore();
 }
 
 /**
@@ -1932,7 +2001,7 @@ function drawNode(
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
   context.lineWidth = snap.width(outline);
-  context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
+  context.setLineDash(node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   // Selected, the second line inside it, in the same colour, width and dashes (#1391).
   if (doubled(node, palette, marks) && doubledPath(context, node, snap, scale, outline)) {
@@ -2051,7 +2120,8 @@ function drawNode(
         context.fillText(label.text, label.x, label.baseline);
       }
     } else if (!far) {
-      context.fillStyle = palette.text;
+      // The letter is outside its shape, on the ground: in its line's colour where the shape is filled (#1488).
+      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' ? palette.line : palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;
       context.fillText(decorator.text, decorator.x, decorator.baseline);
     }
@@ -2063,7 +2133,12 @@ function drawNode(
   const crossed = () => {
     for (const decorator of node.decorators) {
       if (decorator.type === 'defeated') {
-        drawCross(context, decorator.cross, selected || target ? palette.selectedLine : palette.line, CROSS_WIDTH / scale);
+        drawCross(
+          context,
+          decorator.cross,
+          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' ? palette.text : palette.line,
+          CROSS_WIDTH / scale,
+        );
       }
     }
     context.lineWidth = snap.width(1);

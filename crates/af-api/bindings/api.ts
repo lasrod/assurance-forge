@@ -945,6 +945,12 @@ id: string,
  */
 identifier: string, counts: OverviewCounts, };
 
+export type OverviewPicture = { 
+/**
+ * The SACM id asked for, a module's or a node's.
+ */
+id: string, diagram: Diagram, };
+
 export type OverviewCounts = { 
 /**
  * The elements a review can check: `reviewed`, `partly` and `never`
