@@ -76,6 +76,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
     /^Open Review…/,
     /^Save Review/,
     /^Export Review as Markdown…/,
+    /^Open Change File…/,
     /^Your name for reviews…/,
     /^Agents…/,
   ]);

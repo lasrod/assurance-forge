@@ -456,9 +456,6 @@ function Menus({
         <MenuItem mnemonic={mnemonic('openReview')} id="openReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onOpenReview}>
           {t('openReview')}
         </MenuItem>
-        <MenuItem mnemonic={mnemonic('openChanges')} id="openChanges" unavailable={changes.reason !== null} reason={changes.reason ?? undefined} onAction={changes.onOpen}>
-          {t('openChanges')}
-        </MenuItem>
         <MenuItem mnemonic={mnemonic('saveReview')} id="saveReview" unavailable={!canClose} reason={canClose ? undefined : t('reviewNoFile')} onAction={onSaveReview}>
           {t('saveReview')}
         </MenuItem>
@@ -469,6 +466,10 @@ function Menus({
         )}
         <MenuItem mnemonic={mnemonic('exportReview')} id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
           {t('exportReview')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('openChanges')} id="openChanges" unavailable={changes.reason !== null} reason={changes.reason ?? undefined} onAction={changes.onOpen}>
+          {t('openChanges')}
         </MenuItem>
         <MenuSeparator />
         <MenuItem mnemonic={mnemonic('reviewerNameMenu')} id="reviewerName" onAction={onReviewerName}>
