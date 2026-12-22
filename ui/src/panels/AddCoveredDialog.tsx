@@ -99,7 +99,7 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
   const [language, setLanguage] = useState<string | null>(null);
   const [ownKey, setOwnKey] = useState<string | null>(null);
   const key = ownKey ?? keyFor(name);
-  // Typed, it stays whichever row is chosen; until then a row with one version gives it.
+  // Typed for the item it is beside, and for no other: until then a row with one version gives it.
   const [ownVersion, setOwnVersion] = useState<string | null>(null);
   const version = ownVersion ?? (mode === 'held' && chosen?.versions.length === 1 ? chosen.versions[0] : '');
   const [refusal, setRefusal] = useState<CoverRefusal | null>(null);
@@ -151,6 +151,12 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
     });
   };
 
+  const choose = (id: string | null) => {
+    if (id !== chosenKey) setOwnVersion(null);
+    setChosenKey(id);
+    setRefusal(null);
+  };
+
   const columns = useMemo<TableColumn<CaseInput>[]>(
     () => [
       {
@@ -170,12 +176,16 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
         id: 'versions',
         header: t('coversVersions'),
         share: 1,
-        minWidth: '6rem',
-        className: 'datum-mono',
-        cell: (each) => (each.versions.length > 0 ? each.versions.join(t('listSeparator')) : <span className="af-away-none">{t('citeNoValue')}</span>),
+        minWidth: '8rem',
+        cell: (each) => (
+          <>
+            {each.versions.length > 0 ? <span className="datum-mono">{each.versions.join(t('listSeparator'))}</span> : <span className="af-away-none">{t('citeNoValue')}</span>}
+            {ask?.covered.some((row) => row.key === each.key) && <span className="af-away-none af-cite-own">{t('coversAlreadyNoVersion')}</span>}
+          </>
+        ),
       },
     ],
-    [t],
+    [t, ask],
   );
   const errorAt = (field: CoverRefusal['field']) => (refusal?.field === field ? refusal?.text : undefined);
   const versionInput = (
@@ -225,6 +235,7 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
             value={mode}
             onChange={(next) => {
               setMode(next);
+              setOwnVersion(null);
               setRefusal(null);
             }}
           />
@@ -234,6 +245,7 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
             <Field
               key="filter"
               label={t('awayFilter')}
+              placeholder={t('coversFilterHint')}
               value={text}
               autoFocus
               autoComplete="off"
@@ -251,24 +263,23 @@ function Body({ ask, t, languages, onCancel, onDone }: Props) {
                 rows={rows}
                 getRowId={(each) => each.key}
                 selected={chosen?.key ?? null}
-                onSelect={(id) => {
-                  setChosenKey(id);
-                  setRefusal(null);
-                }}
+                onSelect={choose}
                 onAction={(id) => {
-                  setChosenKey(id);
+                  choose(id);
                   versionField.current?.focus();
                 }}
                 actionHint={t('coversActionHint')}
                 emptyLabel={t('awayNoMatch', { text: text.trim() })}
               />
             </div>
-            {already && (
-              <p className="datum-meta" role="status" data-testid="covered-already">
-                {why}
-              </p>
-            )}
-            {versionInput}
+            <p className="datum-meta af-away-count" role="status" data-testid="covered-count">
+              {text.trim() ? t('coversShown', { shown: rows.length, count: inputs.length }) : t('coversCount', { count: inputs.length })}
+            </p>
+            {/* Covered already, its version is changed in Element Properties, not here. */}
+            <p className={already ? 'datum-meta' : 'af-visually-hidden'} role="status" data-testid="covered-already">
+              {already ? why : ''}
+            </p>
+            {!already && versionInput}
           </>
         ) : (
           <>

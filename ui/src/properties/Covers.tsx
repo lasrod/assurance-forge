@@ -25,6 +25,8 @@ export interface CoveredRow {
   /** The language of its name; undefined for a key or an id in a name's place. */
   language: string | null | undefined;
   versions: string[];
+  /** Whether it is also, or only, covered at a version not known. */
+  unknown: boolean;
 }
 
 /** What a report covers, one row for each key, in the file's order: a thing covered at two versions is one row. */
@@ -34,7 +36,8 @@ export function coveredRows(covers: readonly Covered[]): CoveredRow[] {
     const version = each.version?.trim() ?? '';
     const held = each.key === null ? undefined : rows.find((row) => row.key === each.key);
     if (held) {
-      if (version && !held.versions.includes(version)) held.versions.push(version);
+      if (!version) held.unknown = true;
+      else if (!held.versions.includes(version)) held.versions.push(version);
       continue;
     }
     const name = each.name?.trim();
@@ -44,6 +47,7 @@ export function coveredRows(covers: readonly Covered[]): CoveredRow[] {
       name: name || (each.key ?? each.input),
       language: name ? each.nameLanguage : undefined,
       versions: version ? [version] : [],
+      unknown: !version,
     });
   }
   return rows;
@@ -169,7 +173,20 @@ export function CoversFields({
       return answer.outcome;
     };
   // Its name is the case's text, in its own language, beside the interface's (#1190).
-  const named = (row: CoveredRow): ReactNode => (row.language === undefined ? <span className="datum-mono">{row.name}</span> : caseText(row.name, row.language));
+  // Its key follows where another row has the same name; the field is a version's, which its name says to a screen reader.
+  const named = (row: CoveredRow): ReactNode => (
+    <>
+      {row.language === undefined ? <span className="datum-mono">{row.name}</span> : caseText(row.name, row.language)}
+      {row.key !== null && row.key !== row.name && rows.some((other) => other.id !== row.id && other.name === row.name) && (
+        <>
+          {' '}
+          <span className="datum-mono">{row.key}</span>
+        </>
+      )}
+      {' '}
+      <span className="af-visually-hidden">{t('coversVersionOf')}</span>
+    </>
+  );
   return (
     <div className="af-contents" role="group" aria-labelledby={labelId} ref={group} data-testid="element-covers">
       <div className="af-heading-tip af-covers-label">
@@ -182,12 +199,14 @@ export function CoversFields({
         const command =
           onCovers && row.key !== null ? <FieldCommand label={t('stopCovering')} icon={<Unlink aria-hidden />} onClick={() => stop(row)} data-testid="stop-covering" /> : undefined;
         // At two versions, or with no key to change it by, it is shown and not typed in.
-        const readOnly = !onCovers || row.key === null || row.versions.length > 1;
+        const several = row.versions.length + (row.unknown ? 1 : 0) > 1;
+        const readOnly = !onCovers || row.key === null || several;
+        const versions = several && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
           <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
             <TextProperty
               label={named(row)}
-              value={row.versions.join(t('listSeparator'))}
+              value={versions.join(t('listSeparator'))}
               of={revision}
               holds={`${artifact}|${row.id}`}
               waiting={waiting}

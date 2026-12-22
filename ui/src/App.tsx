@@ -2184,23 +2184,28 @@ export function App({
   // What the dialog lists is of its revision: another edit closes it.
   if (citeAsk && diagram && citeAsk.revision !== diagram.revision) setCiteAsk(null);
   // Add covered item… (#1489, W106), as Cite existing evidence…: what the file has, read as it opens.
-  const [coverAsk, setCoverAsk] = useState<(CoverAsk & { evidence: string }) | null>(null);
+  const [coverAsk, setCoverAsk] = useState<(Pick<CoverAsk, 'artifact' | 'revision' | 'inputs'> & { evidence: string }) | null>(null);
   const coverRequest = useRef(0);
-  const evidenceLatest = useRef(evidence);
-  evidenceLatest.current = evidence;
   const openAddCovered = useCallback(
     async (id: string, artifact: string) => {
       const request = ++coverRequest.current;
       const listed = await doc.caseInputs();
       if (!listed || request !== coverRequest.current) return;
-      const row = evidenceLatest.current?.rows.find((each) => each.id === id);
-      const report = row?.artifacts.find((each) => each.artifact === artifact);
-      if (!row || !report) return;
-      setCoverAsk({ evidence: id, artifact, report: citedName(row, artifact, false), covered: coveredRows(report.covers), revision: listed.revision, inputs: listed.inputs });
+      setCoverAsk({ evidence: id, artifact, revision: listed.revision, inputs: listed.inputs });
     },
     [doc],
   );
   if (coverAsk && diagram && coverAsk.revision !== diagram.revision) setCoverAsk(null);
+  // The register is read after the diagram, so just after an edit it is of the
+  // revision before: the dialog opens once what the report covers is as new
+  // as what is listed, and never says of an item what is no longer so.
+  const coverShown = useMemo<CoverAsk | null>(() => {
+    if (!coverAsk || evidence?.revision !== coverAsk.revision) return null;
+    const row = evidence.rows.find((each) => each.id === coverAsk.evidence);
+    const report = row?.artifacts.find((each) => each.artifact === coverAsk.artifact);
+    if (!row || !report) return null;
+    return { ...coverAsk, report: citedName(row, coverAsk.artifact, false), covered: coveredRows(report.covers) };
+  }, [coverAsk, evidence]);
   // Another file, even at the same revision: closed, and a list still being read for this one dropped.
   useEffect(() => {
     citeRequest.current += 1;
@@ -6868,7 +6873,7 @@ export function App({
         )}
         {hasFile && (
           <AddCoveredDialog
-            ask={coverAsk}
+            ask={coverShown}
             t={t}
             languages={editLanguages ?? ENGLISH_ONLY}
             onCancel={() => setCoverAsk(null)}

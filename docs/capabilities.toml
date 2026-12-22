@@ -893,7 +893,7 @@ docs = ["docs/standards/sacm-gsn-mapping.md"]
 [[capability]]
 id = "AF-ENG-116"
 title = "What a report covers"
-description = "Element Properties shows what each cited report examined: components, requirements or conditions, each at a version, kept in the SACM file. The version is changed, an item is no longer covered, and one is added from those the case has or as a new one with the key a change file will use, one undo step each. An agent proposes the same."
+description = "In a file open for editing, Element Properties shows what each cited report examined: components, requirements or conditions, each at a version, kept in the SACM file. The version is changed, an item is no longer covered, and one is added from those the case has or as a new one with the key a change file will use, one undo step each. An agent proposes the same."
 status = "available"
 milestone = 3
 tests = [

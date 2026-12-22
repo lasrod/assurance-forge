@@ -950,6 +950,7 @@ export function EvidenceSection({
               mono
               data-testid="element-date"
             />
+            {pair.sharedWith.length > 0 && <SharedWith citers={pair.sharedWith} onShow={onShowEvidence} t={t} data-testid="artifact-shared" />}
             {/* What the report examined, after what it is (#1489); nothing to say of one not made yet. */}
             {pair.artifact !== null && (
               <CoversFields
@@ -964,7 +965,6 @@ export function EvidenceSection({
                 t={t}
               />
             )}
-            {pair.sharedWith.length > 0 && <SharedWith citers={pair.sharedWith} onShow={onShowEvidence} t={t} data-testid="artifact-shared" />}
           </Fragment>
         ))}
         <LabelledRow label={t('evidenceCites')}>

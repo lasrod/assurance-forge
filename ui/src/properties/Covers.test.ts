@@ -7,11 +7,12 @@ const covered = (input: string, key: string | null, version: string | null, name
 
 describe('what a report covers (#1489)', () => {
   it('is one row for each key, with every version, and one for each thing with no key', () => {
-    const rows = coveredRows([covered('A', 'unit', '4.1', 'Unit'), covered('B', 'unit', '4.2', 'Unit'), covered('C', null, null), covered('D', null, '1', 'Rig')]);
-    expect(rows.map((row) => [row.id, row.name, row.versions])).toEqual([
-      ['key:unit', 'Unit', ['4.1', '4.2']],
-      ['id:C', 'C', []],
-      ['id:D', 'Rig', ['1']],
+    const rows = coveredRows([covered('A', 'unit', '4.1', 'Unit'), covered('B', 'unit', '4.2', 'Unit'), covered('C', null, null), covered('D', null, '1', 'Rig'), covered('E', 'pump', '2'), covered('F', 'pump', null)]);
+    expect(rows.map((row) => [row.id, row.name, row.versions, row.unknown])).toEqual([
+      ['key:unit', 'Unit', ['4.1', '4.2'], false],
+      ['id:C', 'C', [], true],
+      ['id:D', 'Rig', ['1'], false],
+      ['key:pump', 'pump', ['2'], true],
     ]);
     // An id or a key in a name's place is no text of the case's.
     expect(rows[1].language).toBeUndefined();

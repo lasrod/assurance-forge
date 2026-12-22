@@ -10,7 +10,7 @@ const status = (page: Page) => page.getByTestId('status');
 const dialog = (page: Page) => page.getByRole('dialog');
 const covers = (page: Page) => page.getByTestId('element-covers');
 const rows = (page: Page) => covers(page).getByTestId('covered-row');
-const versionOf = (page: Page, name: string) => covers(page).getByRole('textbox', { name, exact: true });
+const versionOf = (page: Page, name: string) => covers(page).getByRole('textbox', { name: `${name} version`, exact: true });
 
 /** The braking example with the Solution `id` selected, from its row in the Evidence register. */
 async function opened(page: Page, id: string) {
@@ -33,6 +33,11 @@ test('a report’s version of what it covers is changed, never emptied, and Undo
   await unit.press('Enter');
   await expect(covers(page)).toContainText('Enter a version, or use Stop covering.');
   await expect(unit).toHaveAttribute('aria-invalid', 'true');
+  // Spaces are no version either.
+  await unit.press('Escape');
+  await unit.fill('  ');
+  await unit.press('Enter');
+  await expect(covers(page)).toContainText('Enter a version, or use Stop covering.');
   expect(await revision(page)).toBe(1);
   await unit.fill('4.3');
   await unit.press('Enter');
@@ -61,11 +66,18 @@ test('what the case has already is chosen, its version filled in, what is covere
   await expect(page.getByTestId('covered-filter')).toBeFocused();
   const row = (key: string) => page.getByTestId('covered-table').locator(`tbody tr[data-id="${key}"]`);
   const confirm = page.getByTestId('covered-confirm');
+  await page.getByTestId('covered-filter').fill('zzz');
+  await expect(page.getByTestId('covered-count')).toHaveText('0 of 6 items');
+  await page.getByTestId('covered-filter').fill('');
   await expect(page.getByTestId('covered-table').locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
   await expect(confirm).toHaveAttribute('aria-disabled', 'true');
   await row('brake-control-unit').click();
   await expect(page.getByTestId('covered-already')).toHaveText('Already covered, at 4.2');
   await expect(confirm).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('covered-new-version')).toHaveCount(0);
+  // A version typed for one is not carried to the next.
+  await row('operating-conditions').click();
+  await page.getByTestId('covered-new-version').fill('D');
   await row('hydraulic-backup').click();
   await expect(page.getByTestId('covered-new-version')).toHaveValue('4.2');
   await confirm.click();
@@ -100,4 +112,47 @@ test('a new item is named, its key made from the name, and a key the case has is
   await expect(page.getByTestId('covered-table').locator('tbody tr[data-id="vehicles"]')).toContainText('Test vehicles');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('covers-add')).toBeFocused();
+});
+
+test('opened just after an edit, the dialog knows what the report covers now', async ({ page }) => {
+  await opened(page, 'Sn1');
+  // The version typed and not applied: the click that opens the dialog applies it.
+  await versionOf(page, 'Brake control unit').fill('4.3');
+  await page.getByTestId('covers-add').click();
+  const table = page.getByTestId('covered-table');
+  await table.locator('tbody tr[data-id="brake-control-unit"]').click();
+  await expect(page.getByTestId('covered-already')).toHaveText('Already covered, at 4.3');
+  await page.keyboard.press('Escape');
+  await rows(page).first().getByRole('button', { name: 'Stop covering' }).click();
+  await page.getByTestId('covers-add').click();
+  await table.locator('tbody tr[data-id="brake-control-unit"]').click();
+  await expect(page.getByTestId('covered-already')).toBeEmpty();
+  await expect(page.getByTestId('covered-new-version')).toHaveValue('4.2');
+});
+
+test('in Japanese, the fields, the dialog and the status are in Japanese', async ({ page }) => {
+  await page.goto('/?sample=assurance-forge-braking-example.sacm.xmi&lang=ja');
+  await expect.poll(() => revision(page)).toBe(1);
+  await page.getByTestId('evidence-tab').or(page.getByRole('button', { name: '証拠', exact: true })).first().click();
+  await page.locator('tbody tr[data-id="Sn5"]').click();
+  await expect(covers(page)).toContainText('対象');
+  await page.getByTestId('covers-add').click();
+  await expect(dialog(page)).toHaveAccessibleName('「Field report FR-118」の対象を追加');
+  await page.getByTestId('covered-table').locator('tbody tr[data-id="hydraulic-backup"]').click();
+  await page.getByTestId('covered-confirm').click();
+  await expect(status(page)).toContainText('「Field report FR-118」の対象に「Hydraulic backup」（版 4.2）を追加しました。');
+});
+
+test('a long name with nowhere to break leaves the fields their width', async ({ page }) => {
+  await opened(page, 'Sn5');
+  const width = async (id: string) => (await page.getByTestId(id).first().boundingBox())!.width;
+  const before = await width('element-version');
+  await page.getByTestId('covers-add').click();
+  await dialog(page).getByRole('radio', { name: 'New' }).check();
+  await page.getByTestId('covered-name').fill('電動油圧ブレーキ制御装置ソフトウェア');
+  await page.getByTestId('covered-new-version').fill('1');
+  await page.getByTestId('covered-confirm').click();
+  await expect(rows(page)).toHaveCount(1);
+  expect(await width('element-version')).toBeGreaterThan(before * 0.8);
+  expect(await width('covered-version')).toBeGreaterThan(before * 0.8);
 });

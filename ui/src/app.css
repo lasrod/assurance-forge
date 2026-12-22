@@ -310,12 +310,31 @@
   /* What a report covers (#1489): the heading across the grid, and what it
      covers set in under it, their versions in the fields' own column. */
   .af-covers-label {
+    gap: 0;
     grid-column: 1 / -1;
     margin-block-start: var(--datum-space-4);
   }
 
-  .af-covered .af-text-property > :first-child {
+  .af-covered .af-text-property > .af-text-label,
+  .af-covered .af-text-property > .af-field-label-row {
     padding-inline-start: var(--datum-space-12);
+  }
+
+  /* Its label is the case's text: a long name with nowhere to break, as a
+     Japanese one, breaks anywhere rather than push the fields out of the
+     panel. The name's first line, its command and the field are on one line. */
+  .af-covered .af-text-property {
+    align-items: start;
+  }
+
+  .af-covered .af-text-property > .af-field-label-row,
+  .af-covered .af-text-property > .af-text-label {
+    padding-block-start: calc((var(--datum-control-height) - 1lh) / 2);
+  }
+
+  .af-covered :is(.af-text-label, .datum-field-label, .datum-field-label *) {
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
 
   /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */

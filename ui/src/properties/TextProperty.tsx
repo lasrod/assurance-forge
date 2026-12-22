@@ -235,7 +235,11 @@ export function TextProperty({
     const text = toSend(draft, standing(pending(), applied.current, value), multiline);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
-    if (!multiline) setDraft(text);
+    if (!multiline) {
+      setDraft(text);
+      // Known at once: a refusal may come before it is drawn so, and asks what the field shows (`takes`).
+      newest.current = { ...newest.current, text };
+    }
     const sent: Sent = { text, answer: Promise.resolve('refused') };
     // Asked as a refusal comes: what `follow` will do with one with a reason.
     const order = (sends.current += 1);
