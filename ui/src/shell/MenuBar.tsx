@@ -96,6 +96,8 @@ interface MenuBarProps {
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
+  /** View ▸ Overview (#1488): the overview in place of the diagram; null while there is none to show. */
+  overview: { shown: boolean; onChange: (shown: boolean) => void } | null;
   /**
    * Element (#1453, MB2): the selection's menu, the items its context menu
    * has, asked of the core when the menu opens. `items` is null while it is
@@ -258,6 +260,7 @@ function Menus({
   onDevelopmentChange,
   sharedOnce,
   onSharedOnceChange,
+  overview,
   element = null,
   review = null,
 }: MenuBarProps) {
@@ -487,6 +490,17 @@ function Menus({
           </MenuSection>
         )}
         {panels && <MenuSeparator />}
+        {/* The centre's switch (#1488). */}
+        <MenuSection
+          label={t('overviewView')}
+          selection="single"
+          selected={overview === null ? [] : [overview.shown ? 'overview' : 'diagram']}
+          onSelectionChange={([next]) => overview?.onChange(next === 'overview')}
+        >
+          <MenuItem mnemonic={mnemonic('overview')} id="overview" unavailable={overview === null}>{t('overview')}</MenuItem>
+          <MenuItem mnemonic={mnemonic('diagram')} id="diagram" unavailable={overview === null}>{t('diagram')}</MenuItem>
+        </MenuSection>
+        <MenuSeparator />
         <MenuSection
           label={t('drawSharedOnce')}
           selection="multiple"

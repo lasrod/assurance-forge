@@ -2935,6 +2935,286 @@
     gap: var(--datum-space-4);
   }
 
+  /* The Assurance Overview (#1488) covers the canvas as the contract table does. */
+  .af-overview {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: auto;
+    padding: var(--datum-space-16) var(--datum-space-24);
+    background: var(--datum-surface-canvas, var(--datum-surface-base));
+    color: var(--datum-text-primary);
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-16);
+  }
+
+  .af-overview :is(h2, h3, h4, p, ul, figure) {
+    margin: 0;
+    padding: 0;
+  }
+
+  .af-overview ul {
+    list-style: none;
+  }
+
+  .af-overview-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-16);
+  }
+
+  .af-overview h2 {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+  }
+
+  .af-overview h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    min-block-size: 1.5rem;
+    font-size: var(--datum-type-control-size);
+    font-weight: 600;
+  }
+
+  .af-overview h4 {
+    padding-block-start: var(--datum-space-8);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+    font-weight: 400;
+  }
+
+  .af-overview :is(h4, .af-overview-head p, .af-overview-rest, .af-overview-legend, figcaption > span) {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-overview-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--datum-space-16) var(--datum-space-32);
+    padding-block: var(--datum-space-12);
+    border-block: 1px solid var(--datum-line-divider);
+  }
+
+  .af-overview-groups > section {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--datum-space-4);
+    min-inline-size: 0;
+  }
+
+  .af-overview-groups > section > * {
+    max-inline-size: 100%;
+  }
+
+  .af-overview .af-overview-figure {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .af-overview-items {
+    inline-size: 100%;
+  }
+
+  .af-overview-items[data-all] {
+    max-block-size: 20rem;
+    overflow: auto;
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module) {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+    box-sizing: border-box;
+    min-block-size: var(--datum-control-height);
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0 var(--datum-space-4);
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .af-overview .af-overview-item {
+    inline-size: 100%;
+  }
+
+  .af-overview .af-overview-module {
+    font-weight: 600;
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module):hover {
+    background: var(--datum-surface-hover);
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module):focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .af-overview-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .af-overview-mark {
+    flex: none;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    vertical-align: -0.125rem;
+    fill: var(--datum-status-warning);
+  }
+
+  .af-overview-mark[data-shape='incomplete'] {
+    fill: none;
+    stroke: var(--datum-status-warning);
+    stroke-width: 2;
+  }
+
+  @media (forced-colors: active) {
+    .af-overview-mark {
+      fill: CanvasText;
+    }
+
+    .af-overview-mark[data-shape='incomplete'] {
+      stroke: CanvasText;
+    }
+  }
+
+  .af-overview-bar {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 0.5rem;
+    border: 1px solid var(--datum-line-control);
+    border-radius: 4px;
+    overflow: hidden;
+    forced-color-adjust: none;
+  }
+
+  .af-overview-bar > i {
+    display: block;
+    block-size: 100%;
+    background: var(--datum-text-secondary);
+  }
+
+  .af-overview .af-overview-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-4) var(--datum-space-24);
+  }
+
+  .af-overview-legend > li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  .af-overview-legend i {
+    box-sizing: border-box;
+    inline-size: 1rem;
+    block-size: 0.625rem;
+    border: 1px solid var(--datum-text-secondary);
+    forced-color-adjust: none;
+  }
+
+  .af-overview-legend i[data-review='reviewed'] {
+    background: var(--datum-text-secondary);
+  }
+
+  .af-overview-legend i[data-review='never'] {
+    border-style: dashed;
+  }
+
+  /* Each as wide as its picture needs, a row filled by those in it. */
+  .af-overview-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-16);
+  }
+
+  .af-overview-pictures > figure {
+    flex: 1 1 22rem;
+    box-sizing: border-box;
+    min-inline-size: min(100%, 18rem);
+    max-inline-size: 100%;
+    padding: var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 6px;
+    background: var(--af-diagram-ground);
+  }
+
+  .af-overview figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+    margin-block-end: var(--datum-space-8);
+  }
+
+  .af-overview-picture {
+    min-block-size: 4rem;
+    overflow: hidden;
+  }
+
+  .af-overview-picture > canvas {
+    display: block;
+  }
+
+  .af-overview-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+
+  .af-overview-table :is(th, td) {
+    padding: var(--datum-space-4) var(--datum-space-12) var(--datum-space-4) 0;
+    border-block-end: 1px solid var(--datum-line-divider);
+    font-weight: 400;
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .af-overview-table thead th {
+    font-weight: 600;
+  }
+
+  .af-overview-opened .af-overview-picture {
+    border-radius: 6px;
+    background: var(--af-diagram-ground);
+  }
+
+  .af-overview-table tbody th {
+    inline-size: 50%;
+    max-inline-size: 0;
+  }
+
+  .af-overview-toggle > svg {
+    flex: none;
+  }
+
+  .af-overview-toggle[aria-expanded='false'] > svg {
+    rotate: -90deg;
+  }
+
+  .af-overview-share {
+    display: grid;
+    grid-template-columns: 6rem auto;
+    align-items: center;
+    gap: var(--datum-space-12);
+  }
+
   /* The contract table covers the canvas, which stays as it was beneath it:
      its view and selection come back with the diagram. It scrolls. */
   .af-contract-table {

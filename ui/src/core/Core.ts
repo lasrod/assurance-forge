@@ -43,6 +43,8 @@ import type {
   OpenResult,
   Legend,
   Outline,
+  Overview,
+  OverviewPicture,
   Package,
   Problems,
   RelationshipDetails,
@@ -423,6 +425,10 @@ export interface Core {
   relationship(id: string): Promise<RelationshipDetails | null>;
   /** The argument as a tree, the one the diagram is laid out from; null when nothing is open. */
   outline(): Promise<Outline | null>;
+  /** The Assurance Overview's figures (#1488); null when nothing is open. */
+  overview(): Promise<Overview | null>;
+  /** The overview's pictures of `ids`, each a module, or a node and what is under it, with the identifiers alone; null before the fonts are handed in. */
+  overviewPictures(ids: string[]): Promise<OverviewPicture[] | null>;
   /** The legend of GSN's symbols, each a small diagram, and those the diagram shown draws (#1320); null before the fonts are handed in. */
   legend(): Promise<Legend | null>;
   /** The open file's packages, depth first; empty when nothing is open. */

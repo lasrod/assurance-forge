@@ -161,6 +161,8 @@ import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
+import { OverviewView } from './overview/OverviewView';
+import { useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
@@ -2905,6 +2907,21 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
+  // The Assurance Overview in place of the diagram (#1488): of an argument,
+  // not of a pattern or its copy. Held with the file it was chosen for, so
+  // another file opens in its diagram. An element, a package or a proposal
+  // shown from elsewhere is shown in the diagram, which comes back for it.
+  const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
+  const hasOverview = diagram !== null && !isPattern && shownCopy === null;
+  const overviewShown = hasOverview && overviewOf === opened;
+  const showOverview = (shown: boolean) => setOverviewOf(shown ? opened : null);
+  useEffect(() => {
+    setOverviewOf(null);
+  }, [selected, navigatorRow, shownPackage, shownArchitecture, proposalOpen, opened]);
+  const overviewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
+  const overview = useOverview(core, overviewShown, overviewVersion);
+  // What covers the canvas, which stays as it was beneath it.
+  const canvasCovered = tableShown || overviewShown;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
   const hasTopGoal = useMemo(() => {
     if (!diagram) return false;
@@ -4208,11 +4225,12 @@ export function App({
   showInRef.current = showIn;
   // A row of the contract table that shows its element in this package's
   // diagram goes with the table: the canvas takes the focus once uncovered.
+  // So does an element of the overview (#1488).
   const rowLeft = useRef(false);
   useEffect(() => {
-    if (!tableShown && rowLeft.current) focusCanvas();
+    if (!canvasCovered && rowLeft.current) focusCanvas();
     rowLeft.current = false;
-  }, [tableShown]);
+  }, [canvasCovered]);
   // A link of Element Properties that shows a package goes with the panel's
   // re-render, which left the focus on the page (#877, WCAG 2.4.3): the
   // canvas takes it, where the element shown is selected. Once the package's
@@ -4224,7 +4242,7 @@ export function App({
     const asked = { package: pkg };
     const already = pkg === shownPackage && !shownArchitecture;
     focusOnShow.current = already ? null : asked;
-    if (already && !tableShown) focusCanvas();
+    if (already && !canvasCovered) focusCanvas();
     void showing.then((done) => {
       if (!done && focusOnShow.current === asked) focusOnShow.current = null;
     });
@@ -4233,7 +4251,7 @@ export function App({
     const asked = focusOnShow.current;
     if (asked === null || shownPackage !== asked.package) return;
     focusOnShow.current = null;
-    if (!tableShown) focusCanvas();
+    if (!canvasCovered) focusCanvas();
     // Only once the diagram asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram]);
@@ -4290,6 +4308,20 @@ export function App({
       return;
     }
     focusWhenShown(null, showIn(id, null));
+  };
+  /** An element chosen in the overview (#1488): shown in the diagram, which takes the focus. */
+  const showFromOverview = (id: string) => {
+    showOverview(false);
+    const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
+    if (drawn || (shownPackage === null && !shownArchitecture)) {
+      rowLeft.current = true;
+      selectAndShow(id);
+    } else focusWhenShown(null, showIn(id, null));
+  };
+  const showModuleFromOverview = (id: string) => {
+    showOverview(false);
+    if (id === shownPackage && !shownArchitecture) rowLeft.current = true;
+    else focusWhenShown(id, showPackage(id));
   };
   const showCiterLatest = useRef(showCiter);
   showCiterLatest.current = showCiter;
@@ -4766,6 +4798,8 @@ export function App({
   // recovery question is answered, while the review holds nothing.
   const [beside, setBeside] = useState<string | null>(null);
   const besideAsked = useRef<number | null>(null);
+  // One found and not opened, which the overview says (#1488): of the file it is beside.
+  const [besideLeft, setBesideLeft] = useState<{ name: string; of: typeof opened } | null>(null);
   useEffect(() => {
     const look = core?.reviewBeside;
     if (!core || !look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
@@ -4779,6 +4813,18 @@ export function App({
       setBeside(name);
     });
   }, [core, diagram, doc.recovery, opened, fileName]);
+  const openBeside = () => {
+    setBeside(null);
+    const look = core?.reviewBeside;
+    if (!look) return;
+    const go = () => {
+      setBesideLeft(null);
+      void openReviewWith(() => look.open(Date.now()), followEdit);
+    };
+    // A review restored meanwhile is asked about, as Open Review… asks.
+    if (findingsNow.current) setReplacing(() => go);
+    else go();
+  };
   // Made at the moment it is asked for, from the review as shown.
   const exportReview = () => {
     if (!review || fileName === null) return;
@@ -5632,6 +5678,7 @@ export function App({
         onDevelopmentChange={setDevelopment}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
+        overview={hasOverview ? { shown: overviewShown, onChange: showOverview } : null}
         element={
           hasFile
             ? {
@@ -5782,7 +5829,19 @@ export function App({
               // Beside the zoom controls, not over the diagram: a prompt on
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
-                {!tableShown && <ZoomBar
+                {hasOverview && (
+                  <SegmentedControl<'overview' | 'diagram'>
+                    legend={t('overviewView')}
+                    name="centre-view"
+                    options={[
+                      { value: 'overview', label: t('overview') },
+                      { value: 'diagram', label: t('diagram') },
+                    ]}
+                    value={overviewShown ? 'overview' : 'diagram'}
+                    onChange={(view) => showOverview(view === 'overview')}
+                  />
+                )}
+                {!canvasCovered && <ZoomBar
                     t={t}
                     scale={viewport?.scale ?? null}
                     onZoomBy={zoomBy}
@@ -5794,7 +5853,7 @@ export function App({
                       onToggle: () => (legendShown ? changePanels({ ...panelChoicesNow.current, legend: false }, []) : showPanel('legend')),
                     }}
                   />}
-                {shownContract && !shownArchitecture && (
+                {shownContract && !shownArchitecture && !overviewShown && (
                   <span className="af-contract-form" data-testid="contract-form">
                     <SegmentedControl<'diagram' | 'table'>
                       legend={t('contractForm')}
@@ -6348,8 +6407,8 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
-              // Under the contract table it takes no focus, unseen (#1256).
-              covered={tableShown}
+              // Under the contract table or the overview it takes no focus, unseen (#1256).
+              covered={canvasCovered}
               label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               describedBy={shownCopy ? COPY_NAME_ID : undefined}
               size={centreSize}
@@ -6399,7 +6458,23 @@ export function App({
               onKeysMoving={setKeysMoving}
               nameOfLine={nameOfLine}
             />
-            {tableShown && (
+            {overviewShown && core && (
+              <OverviewView
+                core={core}
+                overview={overview}
+                outline={outline}
+                packages={packages}
+                title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
+                version={overviewVersion}
+                t={t}
+                onShow={showFromOverview}
+                onModule={showModuleFromOverview}
+                onProblems={() => showPanel('problems')}
+                onAsk={core.agents ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
+                unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
+              />
+            )}
+            {tableShown && !overviewShown && (
               <ContractTableView
                 table={shownTable?.contract === shownPackage ? shownTable : null}
                 t={t}
@@ -6611,16 +6686,11 @@ export function App({
           <BesideReviewDialog
             name={beside}
             t={t}
-            onNot={() => setBeside(null)}
-            onOpen={() => {
+            onNot={() => {
+              setBesideLeft({ name: beside, of: opened });
               setBeside(null);
-              const look = core?.reviewBeside;
-              if (!look) return;
-              const go = () => void openReviewWith(() => look.open(Date.now()), followEdit);
-              // A review restored meanwhile is asked about, as Open Review… asks.
-              if (findingsNow.current) setReplacing(() => go);
-              else go();
             }}
+            onOpen={openBeside}
           />
         )}
         {hasFile && (

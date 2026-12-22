@@ -947,9 +947,9 @@ identifier: string, counts: OverviewCounts, };
 
 export type OverviewPicture = { 
 /**
- * The SACM id of the module.
+ * The SACM id asked for, a module's or a node's.
  */
-module: string, diagram: Diagram, };
+id: string, diagram: Diagram, };
 
 export type OverviewCounts = { 
 /**

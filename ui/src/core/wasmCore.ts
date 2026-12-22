@@ -64,6 +64,8 @@ const FORWARDED: Record<Forwarded, true> = {
   element: true,
   relationship: true,
   outline: true,
+  overview: true,
+  overviewPictures: true,
   legend: true,
   packages: true,
   exportSplitOffer: true,

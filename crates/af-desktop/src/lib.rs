@@ -2235,13 +2235,13 @@ fn overview(state: Shared<'_>) -> Result<Option<af_api::contract::Overview>, Str
     Ok(lock(&state)?.core.assurance_overview())
 }
 
-/// The overview's pictures of `modules` (#1488).
+/// The overview's pictures of `ids`, modules' or nodes' (#1488).
 #[tauri::command]
 fn overview_pictures(
     state: Shared<'_>,
-    modules: Vec<String>,
+    ids: Vec<String>,
 ) -> Result<Option<Vec<af_api::contract::OverviewPicture>>, String> {
-    Ok(lock(&state)?.core.overview_pictures(&modules))
+    Ok(lock(&state)?.core.overview_pictures(&ids))
 }
 
 #[tauri::command]

@@ -1077,14 +1077,15 @@ pub struct OverviewModule {
     pub counts: OverviewCounts,
 }
 
-/// A module's diagram in the overview: its nodes with their identifiers and
-/// no other text. The page draws it as it draws the diagram.
+/// A module, or a node and what is under it, as a diagram in the overview:
+/// its nodes with their identifiers and no other text. The page draws it as
+/// it draws the diagram.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OverviewPicture {
-    /// The SACM id of the module.
-    pub module: String,
+    /// The SACM id asked for, a module's or a node's.
+    pub id: String,
     pub diagram: Diagram,
 }
 

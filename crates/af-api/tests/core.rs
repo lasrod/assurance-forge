@@ -4996,7 +4996,7 @@ fn the_overview_pictures_are_the_modules_with_their_identifiers_alone() {
         .unwrap_or_else(|| panic!("open"));
     let shown: Vec<_> = pictures
         .iter()
-        .map(|picture| (picture.module.clone(), picture.diagram.nodes.len()))
+        .map(|picture| (picture.id.clone(), picture.diagram.nodes.len()))
         .collect();
     let expected: Vec<_> = modules.into_iter().zip([28, 9, 17]).collect();
     assert_eq!(shown, expected);
@@ -5012,4 +5012,27 @@ fn the_overview_pictures_are_the_modules_with_their_identifiers_alone() {
     // The diagram shown, and what the engine keeps for it, are untouched.
     assert_eq!(core.layouts_run(), layouts);
     assert_eq!(core.diagram(), before);
+}
+
+#[test]
+fn an_overview_picture_of_a_node_is_it_and_what_is_under_it() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/assurance-forge-braking-example.sacm.xmi"));
+    let nodes = |id: &str| {
+        let mut pictures = core
+            .overview_pictures(&[id.to_owned()])
+            .unwrap_or_else(|| panic!("open"));
+        let picture = pictures.pop().unwrap_or_else(|| panic!("no picture"));
+        let mut ids: Vec<String> = picture
+            .diagram
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        ids.sort();
+        ids
+    };
+    // The challenge of G6 and its answer are under it.
+    assert_eq!(nodes("G6"), ["CG1", "CG2", "G6", "Sn4", "Sn5", "Sn6"]);
+    assert_eq!(nodes("Sn7"), ["Sn7"]);
 }

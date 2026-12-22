@@ -65,29 +65,92 @@ impl Core {
         })
     }
 
-    /// The overview's pictures: for each of `modules`, by its SACM id, its
+    /// The overview's pictures of `ids`, each the SACM id of a module or of
+    /// a node, which stands for it and what is under it in its module: the
     /// diagram with the identifiers alone, large enough to read when the
     /// whole is small. The layout is the diagram's own, so a picture shows
-    /// every symbol, line and mark GSN has there. A module that is not drawn
-    /// has none; `None` when nothing is open or before the fonts are handed
-    /// in.
-    pub fn overview_pictures(&self, modules: &[String]) -> Option<Vec<OverviewPicture>> {
+    /// every symbol, line and mark GSN has there. An id of neither has none;
+    /// `None` when nothing is open or before the fonts are handed in.
+    pub fn overview_pictures(&self, ids: &[String]) -> Option<Vec<OverviewPicture>> {
         let open = self.open.as_ref()?;
         let engine = self.engine.as_ref()?;
         let document = open.session.document();
         Some(
-            modules
-                .iter()
+            ids.iter()
                 .filter_map(|id| {
-                    let shown = view::of_package(document, &open.view, id)?;
+                    let shown = view::of_package(document, &open.view, id).or_else(|| {
+                        let node = open.view.nodes.iter().find(|node| node.id == *id)?;
+                        let module = node.module.as_deref()?;
+                        Some(under(view::of_package(document, &open.view, module)?, id))
+                    })?;
                     Some(OverviewPicture {
-                        module: id.clone(),
+                        id: id.clone(),
                         diagram: convert::diagram(&engine.picture(&shown)),
                     })
                 })
                 .collect(),
         )
     }
+}
+
+/// `shown` with the node `top` and what is under it alone: what supports it,
+/// is its context or challenges it or a line there, at any depth.
+fn under(mut shown: View, top: &str) -> View {
+    let mut from: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut against: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (at, edge) in shown.edges.iter().enumerate() {
+        if edge.kind == EdgeKind::Challenge {
+            against.entry(edge.to.as_str()).or_default().push(at);
+        } else {
+            from.entry(edge.from.as_str()).or_default().push(at);
+        }
+    }
+    let mut nodes: HashSet<String> = HashSet::from([top.to_owned()]);
+    let mut lines: HashSet<usize> = HashSet::new();
+    let mut left = vec![top];
+    while let Some(node) = left.pop() {
+        let mut at: Vec<usize> = [from.get(node), against.get(node)]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .copied()
+            .collect();
+        while let Some(line) = at.pop() {
+            if !lines.insert(line) {
+                continue;
+            }
+            let edge = &shown.edges[line];
+            at.extend(
+                against
+                    .get(edge.relationship.as_str())
+                    .into_iter()
+                    .flatten(),
+            );
+            let end = if edge.kind == EdgeKind::Challenge {
+                edge.from.as_str()
+            } else {
+                edge.to.as_str()
+            };
+            if nodes.insert(end.to_owned()) {
+                left.push(end);
+            }
+        }
+    }
+    let mut at = 0;
+    shown.edges.retain(|_| {
+        at += 1;
+        lines.contains(&(at - 1))
+    });
+    shown.nodes.retain(|node| nodes.contains(&node.id));
+    let kept: HashSet<&str> = shown
+        .edges
+        .iter()
+        .map(|edge| edge.relationship.as_str())
+        .collect();
+    shown
+        .acps
+        .retain(|acp| kept.contains(acp.relationship.as_str()));
+    shown
 }
 
 /// Each node of `view` with what is to resolve and what is not finished, and

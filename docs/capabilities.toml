@@ -2171,6 +2171,32 @@ tests = [
 docs = ["docs/roadmap/diagram-export.md", "docs/reference/af-diagram-1.schema.json", "docs/user-guide/website-kit.md"]
 
 [[capability]]
+id = "AF-METH-007"
+title = "Assurance Overview"
+description = "One view of the whole case says what is left to do: errors, warnings, open findings and unanswered challenges; goals left undeveloped on purpose, apart from elements that lack support, text or a location with no mark; and how much has been reviewed with the Safety Case Core Guidelines. A small case is shown as a picture of each module, marked with what is reviewed, and a large one as a table of modules opening into their claims. It gives no score and never says that a case is safe."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-api/tests/overview.rs::nothing_open_has_no_overview",
+  "crates/af-api/tests/overview.rs::the_example_has_one_decided_gap_and_no_review",
+  "crates/af-api/tests/overview.rs::a_gap_nobody_decided_on_is_incomplete",
+  "crates/af-api/tests/overview.rs::an_element_is_reviewed_once_every_pass_has_filed_and_stays_so",
+  "crates/af-api/tests/overview.rs::a_challenge_is_no_sccg_review",
+  "crates/af-api/tests/overview.rs::a_challenge_answered_is_not_to_resolve",
+  "crates/af-api/tests/overview.rs::the_totals_agree_with_the_elements_the_problems_and_the_outline",
+  "crates/af-api/tests/overview.rs::an_answer_that_is_challenged_in_turn_answers_nothing",
+  "crates/af-api/tests/overview.rs::a_challenge_of_a_line_marked_defeated_is_settled",
+  "crates/af-api/tests/overview.rs::a_defeated_goal_is_settled_not_unfinished",
+  "crates/af-api/tests/overview.rs::a_goal_a_contract_supports_is_supported",
+  "ui/src/overview/overview.test.ts::lists by concern, errors and decided gaps first, then in the argument’s order",
+  "ui/src/overview/overview.test.ts::suggests the first claim never reviewed, of one too large for a picture the first under it",
+  "ui/e2e/overview.spec.ts::the overview says what is to be resolved, not finished and reviewed, and the case opens in its diagram",
+  "ui/e2e/overview.spec.ts::the overview follows an agent’s review as it is filed",
+  "ui/e2e/overview.spec.ts::by keyboard, an element of the overview is shown in the diagram, which takes the focus",
+]
+docs = ["docs/architecture/crates.md"]
+
+[[capability]]
 id = "AF-METH-005"
 title = "Guided top-down development"
 description = "The tool guides the user through building an argument from its top goal down."
