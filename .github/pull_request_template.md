@@ -7,6 +7,16 @@ without reading the diff first.
 
 <!-- What this changes, and the problem it solves. Link the issue. -->
 
+## Risk
+
+<!--
+The class (docs/engineering/review.md) and why, and what is left uncertain.
+Class 3 also quotes or links the maintainer's approval.
+-->
+
+- **Class:**
+- **Left uncertain:**
+
 ## Verification
 
 <!--
