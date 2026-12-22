@@ -21,7 +21,7 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-21
+## [0.5.0] - 2026-12-22
 
 ### Added
 
@@ -213,6 +213,14 @@ each heading, have more for most of them.
   ("Agent: Claude Code"), and in the browser says the pairing's state; it
   opens the Agents dialog. It replaces the status bar's agent item, which
   showed only an agent at work (#1464).
+
+- **A Help menu.** It opens the example, and **About Assurance Forge…** shows
+  the version, the build, who made it, its source, and the licence of every
+  component it is made of (#1453).
+
+- **The web application says that it is a beta.** A BETA stamp at the end of
+  the menu bar says, when pointed at, that Assurance Forge is still being
+  tested, and when clicked, where to report a problem on GitHub.
 
 ### Changed
 
