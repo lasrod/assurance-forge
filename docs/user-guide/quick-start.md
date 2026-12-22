@@ -15,13 +15,10 @@ and download, into one folder, the package for your computer and
 | macOS on Apple silicon | `assurance-forge-<version>-macos-aarch64.dmg` |
 | Linux x64, Debian or Ubuntu | `assurance-forge-<version>-linux-x86_64.deb` |
 
-Or use it in your browser, with nothing to install, once a release is
-deployed at `https://app.assurance-forge.com`. To connect an agent there
-you still need af-mcp, which comes with the desktop package; a release
-also offers it on its own, as `assurance-forge-<version>-<system>-<processor>-af-mcp`
-(`.exe` on Windows), with the Claude Desktop bundle (`.mcpb`) and the
-Claude Code plugin (`-claude-code.zip`). On macOS and Linux, make the
-downloaded af-mcp executable (`chmod +x`).
+Or use the beta in your browser, with nothing to install, at
+<https://app.assurance-forge.com>. To connect an agent there, open
+**View ▸ Agents (MCP)…**, which offers the file your agent needs for your
+system ([the steps](../security/guide.md#the-web-application-and-your-agent)).
 
 ## 2. Check
 

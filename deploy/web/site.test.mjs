@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, headersFor, hostProblems, liveCheck, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, samplePaths, sitePaths, stage, tlsAnswer, tlsOptions, typeProblem } from './site.mjs';
+import { DEPLOY_FILES, HEADERS_FILE, agentFiles, agentsRelease, compareVersions, directives, everyResponse, headerProblems, headersFor, hostProblems, liveCheck, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, samplePaths, sitePaths, stage, tlsAnswer, tlsOptions, typeProblem } from './site.mjs';
 
 const HEADERS = readFileSync(HEADERS_FILE, 'utf8');
 const COMMIT = 'ec8f18f68f007add996cf348a3b08236e163ce32';
@@ -336,6 +336,15 @@ test('versions rank by SemVer precedence, pre-releases and all', () => {
   }
   assert.equal(compareVersions('v0.4.0+build.7', '0.4.0'), 0);
   for (const text of ['0.4', '0.4.0.1', '00.4.0', '0.4.0-01', 'latest', '']) assert.equal(parseVersion(text), null, text);
+});
+
+test('the daily build offers the latest published release that has every agent file (#1465)', () => {
+  const release = (tag_name, more = {}) => ({ tag_name, draft: false, assets: agentFiles(tag_name), ...more });
+  assert.equal(agentsRelease([release('0.4.0', { assets: ['assurance-forge-0.4.0-windows-x86_64-setup.exe'] })]), null);
+  assert.equal(agentsRelease([release('0.5.0'), release('0.10.0'), release('0.9.0')]), '0.10.0');
+  // A draft is not published, one without its bundle would be a dead link, and other tags are no release.
+  assert.equal(agentsRelease([release('0.5.0'), release('0.6.0', { draft: true }), release('0.7.0', { assets: agentFiles('0.7.0').slice(1) }), release('snapshot-2026-09-26')]), '0.5.0');
+  assert.equal(agentsRelease([{ tag_name: '0.5.0', draft: false }]), null);
 });
 
 test('production takes the latest release only: an older one published later is refused', () => {

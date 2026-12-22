@@ -11,6 +11,9 @@
 //   node deploy/web/site.mjs release <tag> < <releases, one JSON object to a line>
 //       the tag is a version, and no release of a later one is published:
 //       production serves the latest release, never an older one
+//   node deploy/web/site.mjs agents < <releases, one JSON object to a line, with their assets' names>
+//       prints the latest release that has af-mcp and the bundles, which the
+//       daily build offers (#1465), or nothing
 //   node deploy/web/site.mjs stage --dist ui/dist --out <dir> --channel daily|release [--commit <sha>] [--version <v>]
 //       <dir>/public: the build and the header file; beside it the Worker's
 //       configuration and the lockfile of the Wrangler that deploys it.
@@ -312,6 +315,42 @@ export function releaseProblems(tag, releases) {
   return later.length === 0 ? [] : [`${later.at(-1)} is published, later than ${tag}: app. keeps the latest release`];
 }
 
+/** The files the Agents dialog links in a release (`agentFile`, ui/src/agentSetup.ts): af-mcp for each system, and the bundles. */
+export function agentFiles(tag) {
+  const name = (rest) => `assurance-forge-${tag}-${rest}`;
+  return [
+    name('windows-x86_64-af-mcp.exe'),
+    name('macos-aarch64-af-mcp'),
+    name('linux-x86_64-af-mcp'),
+    name('windows-x86_64.mcpb'),
+    name('macos-aarch64.mcpb'),
+  ];
+}
+
+/**
+ * The latest published release that has every file the Agents dialog links
+ * (#1465), or null: the releases before 0.5.0 have the installers alone.
+ * `releases` as `releaseProblems` takes them, with `assets`, their names.
+ */
+export function agentsRelease(releases) {
+  return (
+    releases
+      .filter((release) => !release.draft && parseVersion(release.tag_name))
+      .filter((release) => agentFiles(release.tag_name).every((file) => (release.assets ?? []).includes(file)))
+      .map((release) => release.tag_name)
+      .sort(compareVersions)
+      .at(-1) ?? null
+  );
+}
+
+/** The repository's releases on stdin, one JSON object to a line. */
+function releasesGiven() {
+  return readFileSync(0, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line));
+}
+
 /** The value of `--name` in `args`, or undefined. */
 function option(args, name) {
   const at = args.indexOf(`--${name}`);
@@ -536,14 +575,15 @@ async function main(args) {
     // The repository's releases, one JSON object to a line, on stdin.
     const tag = rest[0];
     if (!tag) throw new Error('release <tag> < releases (one JSON object to a line)');
-    const releases = readFileSync(0, 'utf8')
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line));
+    const releases = releasesGiven();
     const problems = releaseProblems(tag, releases);
     for (const problem of problems) console.error(`site: ${problem}`);
     if (problems.length > 0) return 1;
     console.log(`site: ${tag} is the latest of ${releases.length} releases`);
+    return 0;
+  }
+  if (command === 'agents') {
+    console.log(agentsRelease(releasesGiven()) ?? '');
     return 0;
   }
   if (command === 'stage') {
@@ -568,7 +608,7 @@ async function main(args) {
     const paths = existsSync(publicDir) ? samplePaths(sitePaths(publicDir)) : undefined;
     return liveCheck(origin, commit, { headersFile, paths, wait: Number(option(rest, 'wait') ?? 120) });
   }
-  console.error('site: check | release | stage | live (see the comment at the top of deploy/web/site.mjs)');
+  console.error('site: check | release | agents | stage | live (see the comment at the top of deploy/web/site.mjs)');
   return 2;
 }
 

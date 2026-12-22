@@ -944,11 +944,45 @@
      own two headings only, not a DATUM heading put in the dialog; a class
      for it is DATUM's to give (lasrod/datum-ui#162). */
   .af-agents-dialog .datum-dialog-body > h3,
+  .af-agents-steps > li > h3,
   .af-agents-dialog .af-heading-tip > h3 {
     font-size: var(--datum-type-control-size);
     line-height: var(--datum-type-control-line-height);
     font-weight: var(--datum-font-weight-semibold);
     margin-block: var(--datum-space-16);
+  }
+
+  /* The browser's three steps (#1465): the list's own numbers, in the
+     margin beside each step's heading and as large as it. */
+  .af-agents-steps {
+    margin-block: 0 var(--datum-space-16);
+    margin-inline: 0;
+    padding-inline-start: var(--datum-space-24);
+  }
+
+  .af-agents-steps > li::marker {
+    font-size: var(--datum-type-control-size);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  /* A paragraph in a step has no margin of its own, as one directly in the
+     dialog has none; and the state keeps its line, as tall as its (?), while
+     it says nothing, so turning agents on moves nothing (#1465). */
+  .af-agents-steps .af-agents-pairing,
+  .af-agents-steps .af-agents-pair-state > p {
+    margin-block: 0;
+  }
+
+  .af-agents-pair-state {
+    min-block-size: var(--datum-space-24);
+  }
+
+  /* In a narrow window the code takes the steps' margin too, so its first
+     half still fits on a line (#920). */
+  @media (max-width: 30rem) {
+    .af-agents-steps .af-agents-pairing {
+      margin-inline-start: calc(-1 * var(--datum-space-24));
+    }
   }
 
   /* The web page's pairing code (WL11): large enough to read out, in the
@@ -1008,6 +1042,15 @@
     align-items: center;
     gap: var(--datum-space-4);
     margin-block: var(--datum-space-8);
+  }
+
+  /* A long label wraps where the dialog is narrow rather than leave its button. */
+  .af-agents-file > .datum-button {
+    block-size: auto;
+    min-block-size: var(--datum-control-height);
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
 
   .af-agents-setup-text {

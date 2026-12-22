@@ -14,7 +14,12 @@ export interface BuildInfo {
   commit: string;
   /** The commit's date, YYYY-MM-DD (UTC), or empty. */
   date: string;
+  /** The release whose af-mcp the browser offers (#1465): a release's own, for the daily build the latest that has it, empty for any other. */
+  agents: string;
 }
+
+/** What a build names itself by. */
+export type BuildName = Omit<BuildInfo, 'agents'>;
 
 declare const __AF_BUILD__: BuildInfo;
 
@@ -23,7 +28,7 @@ export const BUILD: BuildInfo = __AF_BUILD__;
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** The build as one line: "Daily build · 0.4.0-dev · 2026-12-12 · ec8f18f", what it lacks left out. */
-export function buildLine(t: T, build: BuildInfo = BUILD): string {
+export function buildLine(t: T, build: BuildName = BUILD): string {
   return [build.channel === 'daily' ? t('buildDaily') : '', build.version, build.date, build.commit.slice(0, 7)].filter((part) => part !== '').join(' · ');
 }
 
@@ -34,7 +39,7 @@ export function buildLine(t: T, build: BuildInfo = BUILD): string {
  * ("Development build · 0.4.0-dev · ec8f18f"). In its parts, each of which
  * stays whole where the line breaks.
  */
-export function buildLabel(t: T, build: BuildInfo = BUILD): string[] {
+export function buildLabel(t: T, build: BuildName = BUILD): string[] {
   const commit = build.commit.slice(0, 7);
   if (build.channel === 'release') return [build.version];
   // A daily build made without git has no commit to name: its version instead.

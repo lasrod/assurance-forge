@@ -364,7 +364,7 @@ export function requestState(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgre
     // The browser dials af-mcp until an agent is given the code: waiting
     // until it was paired once; lost when it dials again, or is refused.
     const state = link.pairing.state;
-    if (state === 'refused' || state === 'blocked' || (state === 'dialing' && link.paired)) return { state: 'unpaired' };
+    if (state === 'refused' || state === 'blocked' || ((state === 'dialing' || state === 'unanswered') && link.paired)) return { state: 'unpaired' };
   } else if (!link.listening) return { state: 'unreachable' };
   const since = [...(link.activity ? [link.activity.last] : []), ...(progress.lastFiled === null ? [] : [progress.lastFiled])].filter((at) => at >= ask.at);
   if (since.length === 0) return { state: 'waiting' };

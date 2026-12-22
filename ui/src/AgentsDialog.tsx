@@ -16,13 +16,16 @@
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?). For VS Code and Cursor, the link that installs
 // af-mcp there, beside the text to copy: opened by the desktop's shell, a
-// link the browser follows (#1321). Beside the browser's (?) on af-mcp, a
-// link to the release it comes from.
+// link the browser follows (#1321). The browser's dialog is in three
+// steps (#1465): set up the agent, with af-mcp for the user's system to
+// download, Claude Desktop's bundle first, and a link to the release they
+// come from; pair, with the code; and the agents that have called. The
+// settings are under them.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, ExternalLink, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
-import { SETUP_CLIENTS, installLink, isInstallClient, releaseAddress, setupForms, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
+import { AGENT_SYSTEMS, SETUP_CLIENTS, agentFile, agentSystem, browserPlatform, installLink, isInstallClient, releaseAddress, setupForms, type AgentSystem, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
 import type { LinkProps } from './openAddress';
 import { BUILD } from './build';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
@@ -92,6 +95,8 @@ export function pairingText(pairing: AgentsPairing, t: T): string {
       if (pairing.refused === 'AF-MCP-021') return t('agentsWebMismatch');
       if (pairing.refused === 'AF-MCP-022') return t('agentsWebAnotherPage');
       return t('agentsWebRefused', { code: pairing.refused ?? '' });
+    case 'unanswered':
+      return t('agentsWebUnanswered');
     default:
       return t('agentsWebDialing');
   }
@@ -122,6 +127,11 @@ export function shellName(shell: WindowsShell, t: T): string {
   return shell === 'powershell' ? t('agentsSetupPowerShell') : t('agentsSetupCmd');
 }
 
+/** A system by its name, macOS with the one processor af-mcp is built for there. */
+export function systemName(system: AgentSystem, t: T): string {
+  return system === 'windows' ? 'Windows' : system === 'macos' ? t('agentsSystemMac') : 'Linux';
+}
+
 const SETUP_TIPS: Record<SetupClient, MessageKey> = {
   claudeCode: 'agentsSetupClaudeCodeTip',
   claudeDesktop: 'agentsSetupClaudeDesktopTip',
@@ -143,6 +153,9 @@ export function AgentsDialog({
   onCopySetup,
   onOpenFile,
   onFollowInstall,
+  onDownload,
+  release = BUILD.agents,
+  platform,
   releaseLink,
   onWithdrawLibrary,
   onWithdrawAlways,
@@ -171,6 +184,12 @@ export function AgentsDialog({
   onOpenFile?: (which: AgentFile) => void;
   /** Follows a client's install link, which the system hands to the client: the browser's, where the shell has none (#1321). */
   onFollowInstall?: (link: string, which: InstallClient) => void;
+  /** Has the browser download af-mcp or its bundle from the release (#1465); the browser's only. */
+  onDownload?: (link: string) => void;
+  /** The release af-mcp is downloaded from; empty where the build names none, and the dialog then links the list of releases. */
+  release?: string;
+  /** What the browser says it runs on; its own by default. */
+  platform?: string;
   /** The External link's props for the release af-mcp comes from: the browser's (#1321). */
   releaseLink?: (href: string) => LinkProps;
   /** The user stops sharing their pattern library with a client, by its MCP name. */
@@ -227,6 +246,8 @@ export function AgentsDialog({
   // so the same words twice are said twice. One refused is said beside its
   // button instead, which stays.
   const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
+  /** Whether the (?) of no af-mcp answering has focus. */
+  const [unansweredFocused, setUnansweredFocused] = useState(false);
   const [notWithdrawn, setNotWithdrawn] = useState<{ client: string; key: number } | null>(null);
   // Where focus goes once a pressed button is gone with what it withdrew:
   // Stop sharing the pattern library, to the client's name; Ask before
@@ -276,77 +297,20 @@ export function AgentsDialog({
   // The link that installs af-mcp in VS Code or Cursor (#1321): the desktop's shell opens it, built from its own
   // af-mcp's path, so the desktop offers it only where it says where af-mcp is; the browser follows it.
   const install = isInstallClient(client) && ((onOpenFile && server) || (!onOpenFile && onFollowInstall)) ? installLink(client, server) : null;
-  const release = releaseAddress(BUILD);
+  const releasePage = releaseAddress({ agents: release });
+  // af-mcp for the user's system, by the browser's word; asked only where it says another (#1465).
+  const [ownSystem] = useState(() => agentSystem(platform ?? browserPlatform()));
+  const [chosenSystem, setChosenSystem] = useState<AgentSystem>('windows');
+  const system = ownSystem ?? chosenSystem;
+  const bundle = web && client === 'claudeDesktop' ? agentFile('bundle', system, release) : null;
+  const download = web && onDownload ? (bundle ?? agentFile('program', system, release)) : null;
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
   const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
-  return (
-    <Dialog
-      title={t('agentsTitle')}
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      // Controls, a code, status lines and lists: no sentence says more than the title, and it is described by
-      // nothing, as a dialog without a description is (#1139).
-      className="af-agents-dialog"
-      actions={(close) => (
-        <Button variant="primary" data-testid="agents-close" onClick={close}>
-          {t('agentsClose')}
-        </Button>
-      )}
-    >
-      {/* What agents can do, behind a (?) by the checkbox (DAg1). */}
-      <Checkbox
-        label={t('agentsOn')}
-        toggletip={<HelpTip label={t('agentsAbout')} text={t('agentsTip')} data-testid="agents-tip" />}
-        checked={agents.on}
-        data-testid="agents-on"
-        onChange={(event) => onSet(event.target.checked)}
-      />
-      {pairing && (
-        <p className="af-agents-pairing" data-testid="agents-pairing">
-          <span>
-            {t('agentsPairing')}
-            <HelpTip label={t('agentsPairingAbout')} text={t('agentsPairingTip')} data-testid="agents-pairing-tip" />
-          </span>{' '}
-          <code
-            className="af-agents-code"
-            data-testid="agents-pairing-code"
-            onMouseUp={selectWhole}
-            onDoubleClick={selectWhole}
-          >
-            {/* Each group whole with its dash, in two halves of four groups and three: a narrow dialog breaks
-                the code only after a dash, and between the halves first (#920). */}
-            {halves(codeGroups(pairing.code)).map((half, h) => (
-              <Fragment key={h}>
-                {h > 0 && <wbr />}
-                <span className="af-agents-code-half">
-                  {half.map((group, at) => (
-                    <Fragment key={at}>
-                      {at > 0 && <wbr />}
-                      <span className="af-agents-code-group">{group}</span>
-                    </Fragment>
-                  ))}
-                </span>
-              </Fragment>
-            ))}
-          </code>{' '}
-          {/* Named for what it copies, apart from the setup's Copy (#1121). */}
-          <Button
-            data-testid="agents-pairing-copy"
-            aria-label={t('agentsPairingCopyLabel')}
-            onClick={() => copy(shownCode(pairing.code), onCopy(shownCode(pairing.code)))}
-          >
-            {t('agentsPairingCopy')}
-          </Button>
-          {copiedNote(shownCode(pairing.code), t('agentsPairingCopied'), 'agents-pairing-copied')}
-        </p>
-      )}
-      <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
-        {agents.on && agents.failed ? codeKept(state, agents.failed) : state}
-      </p>
+  // The settings: when an agent may challenge, the cap on findings, and saving on accept.
+  const settings = (
+    <>
       {/* When an agent may challenge (CR11): what each means behind its (?). */}
       {onChallenges && (
         <ChoiceGroup<AgentChallenges>
@@ -412,15 +376,20 @@ export function AgentsDialog({
           onChange={(event) => onSaveOnAccept(event.target.checked)}
         />
       )}
+    </>
+  );
+  // The setup of each client.
+  const setup = (
+    <>
       {/* The setup of each client (RA17): what Copy gives is what is shown. */}
       {/* The (?) beside the heading, so it is not part of its name. */}
       <div className="af-heading-tip">
         <h3>{t('agentsSetup')}</h3>
-        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
+        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t(download ? 'agentsSetupWebTip' : 'agentsSetupWebNamedTip')} data-testid="agents-setup-web-tip" />}
         {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
         {web && releaseLink && (
-          <ExternalLink href={release} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(release)}>
-            {t('agentsSetupWebRelease')}
+          <ExternalLink href={releasePage} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(releasePage)}>
+            {release ? t('agentsSetupWebReleaseOf', { version: release }) : t('agentsSetupWebRelease')}
           </ExternalLink>
         )}
       </div>
@@ -436,6 +405,38 @@ export function AgentsDialog({
         }}
       />
       <div className="af-agents-setups" data-testid="agents-setup" data-client={client}>
+        {/* The file the user starts with, before the text that names it (#1465). */}
+        {download && onDownload && (
+          <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
+            {ownSystem === null && (
+              <SegmentedControl<AgentSystem>
+                legend={t('agentsSystem')}
+                name="agents-system"
+                options={AGENT_SYSTEMS.map((value) => ({ value, label: systemName(value, t) }))}
+                value={system}
+                onChange={setChosenSystem}
+              />
+            )}
+            <p className="af-agents-file">
+              <Button
+                data-testid="agents-download-file"
+                data-link={download}
+                onClick={() => {
+                  onDownload(download);
+                  copy(download, Promise.resolve(true));
+                }}
+              >
+                {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
+              </Button>
+              <HelpTip
+                label={t(bundle ? 'agentsBundleAbout' : 'agentsProgramDownloadAbout')}
+                text={t(bundle ? 'agentsBundleDownloadTip' : system === 'windows' ? 'agentsProgramDownloadTip' : 'agentsProgramDownloadPosixTip')}
+                data-testid="agents-download-tip"
+              />
+              {copiedNote(download, t('agentsDownloadAsked'), 'agents-download-asked')}
+            </p>
+          </div>
+        )}
         {forms.map((form, index) => {
           // Where Windows needs one per shell, each is named, and its Copy says which (DI12).
           const named = form.shell ? `${clientShown} (${shellName(form.shell, t)})` : clientShown;
@@ -467,7 +468,7 @@ export function AgentsDialog({
                     {t('agentsSetupCopy')}
                   </Button>
                   {index === 0 && (
-                    <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(SETUP_TIPS[client])} data-testid="agents-setup-tip" />
+                    <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(bundle ? 'agentsSetupClaudeDesktopWebTip' : SETUP_TIPS[client])} data-testid="agents-setup-tip" />
                   )}
                 </span>
               </div>
@@ -515,7 +516,7 @@ export function AgentsDialog({
             </Button>
             <HelpTip
               label={t('agentsInstallAbout', { client: clientShown })}
-              text={t('agentsInstallTip', { client: clientShown })}
+              text={t(web ? 'agentsInstallWebTip' : 'agentsInstallTip', { client: clientShown })}
               data-testid="agents-install-tip"
             />
           </p>
@@ -527,6 +528,11 @@ export function AgentsDialog({
           {t('agentsSetupMissing')}
         </p>
       )}
+    </>
+  );
+  // The agents that have called, and those always allowed to file.
+  const called = (
+    <>
       <h3 ref={clientsHeading} tabIndex={-1}>
         {t('agentsClients')}
       </h3>
@@ -623,6 +629,132 @@ export function AgentsDialog({
               );
             })}
           </ul>
+        </>
+      )}
+    </>
+  );
+  // What the checkbox does not say.
+  const stateLine = (
+    <>
+      <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
+        {agents.on && agents.failed ? codeKept(state, agents.failed) : state}
+      </p>
+    </>
+  );
+  const pairingLine = pairing && (
+        <p className="af-agents-pairing" data-testid="agents-pairing">
+          <span>
+            {t('agentsPairing')}
+            <HelpTip label={t('agentsPairingAbout')} text={t('agentsPairingTip')} data-testid="agents-pairing-tip" />
+          </span>{' '}
+          <code
+            className="af-agents-code"
+            data-testid="agents-pairing-code"
+            onMouseUp={selectWhole}
+            onDoubleClick={selectWhole}
+          >
+            {/* Each group whole with its dash, in two halves of four groups and three: a narrow dialog breaks
+                the code only after a dash, and between the halves first (#920). */}
+            {halves(codeGroups(pairing.code)).map((half, h) => (
+              <Fragment key={h}>
+                {h > 0 && <wbr />}
+                <span className="af-agents-code-half">
+                  {half.map((group, at) => (
+                    <Fragment key={at}>
+                      {at > 0 && <wbr />}
+                      <span className="af-agents-code-group">{group}</span>
+                    </Fragment>
+                  ))}
+                </span>
+              </Fragment>
+            ))}
+          </code>{' '}
+          {/* Named for what it copies, apart from the setup's Copy (#1121). */}
+          <Button
+            data-testid="agents-pairing-copy"
+            aria-label={t('agentsPairingCopyLabel')}
+            onClick={() => copy(shownCode(pairing.code), onCopy(shownCode(pairing.code)))}
+          >
+            {t('agentsPairingCopy')}
+          </Button>
+          {copiedNote(shownCode(pairing.code), t('agentsPairingCopied'), 'agents-pairing-copied')}
+        </p>
+  );
+  // The browser's code, kept in its place while agents are off, so nothing moves as they are turned on (#1465).
+  const pair = (
+    <>
+      {pairingLine}
+      {!pairing && (
+        <p className="af-agents-pairing" data-testid="agents-pairing-off">
+          <span>{t('agentsPairing')}</span> <span aria-hidden="true">—</span>{' '}
+          <Button aria-label={t('agentsPairingCopyLabel')} unavailable reason={t('agentsPairingOff', { setting: t('agentsOn') })}>
+            {t('agentsPairingCopy')}
+          </Button>
+          {/* The line Copy's result takes once there is a code. */}
+          <span className="af-agents-copied" />
+        </p>
+      )}
+      <div className="af-heading-tip af-agents-pair-state">
+        {stateLine}
+        {/* Kept while it has focus: an agent that answers then would take it away, and focus would land on
+            the checkbox, where the next Space turns agents off and ends the code (#1465). */}
+        {pairing && (pairing.state === 'unanswered' || unansweredFocused) && (
+          <span
+            onFocus={() => setUnansweredFocused(true)}
+            onBlur={(event) => {
+              // Not when only the window lost focus: the button has it still.
+              if (!event.currentTarget.contains(document.activeElement)) setUnansweredFocused(false);
+            }}
+          >
+            <HelpTip label={t('agentsWebUnansweredAbout')} text={t('agentsWebUnansweredTip')} data-testid="agents-unanswered-tip" />
+          </span>
+        )}
+      </div>
+    </>
+  );
+  return (
+    <Dialog
+      title={t('agentsTitle')}
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      // Controls, a code, status lines and lists: no sentence says more than the title, and it is described by
+      // nothing, as a dialog without a description is (#1139).
+      className="af-agents-dialog"
+      actions={(close) => (
+        <Button variant="primary" data-testid="agents-close" onClick={close}>
+          {t('agentsClose')}
+        </Button>
+      )}
+    >
+      {/* What agents can do, behind a (?) by the checkbox (DAg1). */}
+      <Checkbox
+        label={t('agentsOn')}
+        toggletip={<HelpTip label={t('agentsAbout')} text={t('agentsTip')} data-testid="agents-tip" />}
+        checked={agents.on}
+        data-testid="agents-on"
+        onChange={(event) => onSet(event.target.checked)}
+      />
+      {web ? (
+        <>
+          <ol className="af-agents-steps" data-testid="agents-steps">
+            <li>{setup}</li>
+            <li>
+              <h3>{t('agentsPairStep')}</h3>
+              {pair}
+            </li>
+            <li>{called}</li>
+          </ol>
+          {settings}
+        </>
+      ) : (
+        <>
+          {pairingLine}
+          {stateLine}
+          {settings}
+          {setup}
+          {called}
         </>
       )}
       <span className="datum-visually-hidden" role="status" data-testid="agents-said">

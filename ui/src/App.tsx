@@ -7066,7 +7066,11 @@ export function App({
               () => true,
               () => false,
             );
-            void copied.then((done) => doc.say({ kind: 'pairingCopied', copied: done }));
+            void copied.then((done) => {
+              doc.say({ kind: 'pairingCopied', copied: done });
+              // Given to the agent from now: the wait for it to answer starts again (#1465).
+              if (done) core?.agents?.codeCopied?.();
+            });
             return copied;
           }}
           server={agentServer}
@@ -7098,6 +7102,10 @@ export function App({
             window.open(link, '_blank', 'noopener,noreferrer');
             doc.say({ kind: 'agentInstallAsked', which });
           }}
+          // Through a new browsing context, as an install link: the page, and the case, stay whatever the browser does.
+          onDownload={(link) => void window.open(link, '_blank', 'noopener,noreferrer')}
+          // The build's own release, but for the browser tests, whose build is stamped with none.
+          release={import.meta.env.MODE === 'e2e' ? (new URLSearchParams(location.search).get('agentsRelease') ?? undefined) : undefined}
           releaseLink={(href) => productOpener.link(href)}
           onWithdrawLibrary={(client) => {
             const link = core?.agents;

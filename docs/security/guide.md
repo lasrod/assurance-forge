@@ -318,16 +318,28 @@ could also give: prefer **For this session**.
 
 ### The web application and your agent
 
-The browser cannot start af-mcp. Install the desktop package for af-mcp and
-register it with your agent as above (the desktop application's setup gives
-its full path). Then, in the web application:
+The browser cannot start af-mcp: your agent does. In the web application,
+open **View ▸ Agents (MCP)…**:
 
-1. Open **View ▸ Agents (MCP)…** and tick **Let my agents reach this case**.
-   A pairing code appears.
-2. Copy it and give it to your agent: "Pair with Assurance Forge, code …".
+1. Under **Set up your agent**, choose your agent and download the file it
+   offers for your system, from the release's page on GitHub. For Claude
+   Desktop that is the bundle: open it, and Claude Desktop asks before it
+   installs af-mcp. For any other client it is af-mcp alone: keep it where
+   it can stay, on macOS and Linux make it executable (`chmod +x`), and give
+   its full path in place of `af-mcp` in the setup shown. The files are not
+   signed yet, so your system may warn you.
+2. Tick **Let my agents reach this case**. A pairing code appears.
+   Copy it and give it to your agent: "Pair with Assurance Forge, code …".
    af-mcp then listens on `127.0.0.1` port 47613, on your computer only,
    for that page alone.
-3. If the dialog says the browser does not let the page reach this
+3. If the dialog says no af-mcp has answered, your agent has not paired
+   with the code. An agent that has no `pair` tool runs the MCP server of the
+   earlier C++ application, which was registered as `assurance-forge` too.
+   Remove it, then set the agent up again as in step 1: in Claude Desktop,
+   delete `assurance-forge` from `claude_desktop_config.json` (**Settings ▸
+   Developer ▸ Edit Config**) and restart it; in Claude Code,
+   `claude mcp remove assurance-forge`.
+4. If the dialog says the browser does not let the page reach this
    computer, allow local network access in the site's settings.
 
 The code is good for 10 minutes until a page pairs with it. It is never
