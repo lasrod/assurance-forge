@@ -8,11 +8,13 @@
 // diagram.
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
-import type { Core, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
+import type { ChangeImpact, Core, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
 import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
+import { changeCounts, marksOfChange } from './change';
+import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { usePictures } from './useOverview';
 
@@ -37,6 +39,14 @@ const HEADINGS: Record<Concern, MessageKey> = {
 type MarkShape = 'error' | 'resolve' | 'gap' | 'incomplete';
 const shapeOf = (concern: Concern): MarkShape =>
   concern === 'error' ? 'error' : (TO_RESOLVE as readonly Concern[]).includes(concern) ? 'resolve' : concern === 'undeveloped' || concern === 'byContract' ? 'gap' : 'incomplete';
+
+const CHANGE_COLUMNS = [
+  { mark: 'again', heading: 'changesLookAgain' },
+  { mark: 'rests', heading: 'changesRests' },
+  { mark: 'unknown', heading: 'changesUnknown' },
+] as const;
+
+const NAMED = { again: 'changesAgainNamed', rests: 'changesRestsNamed', unknown: 'changesUnknownNamed' } as const;
 
 /** The pictures' marks, beside their words: a circle with a cross, a triangle, a filled diamond, a ring. */
 function Mark({ shape }: { shape: MarkShape }) {
@@ -84,6 +94,11 @@ function useFocusKept() {
   useLayoutEffect(() => {
     if (!held.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
     const { control, part, at } = held.current;
+    // A part that is itself gone, its last item taken: the first heading of what is shown.
+    if (!part.isConnected) {
+      (document.getElementById('overview-change') ?? document.getElementById('overview-resolve'))?.focus();
+      return;
+    }
     const now = controlsOf(part);
     (control.isConnected ? control : (now[Math.min(at, now.length - 1)] ?? part.querySelector<HTMLElement>('[tabindex="-1"]')))?.focus();
   });
@@ -150,12 +165,19 @@ export interface OverviewViewProps {
   onAsk: ((id: string) => void) | null;
   /** A saved review found beside the file and not opened. */
   unopened: { name: string; onOpen: () => void } | null;
+  /** What the change file held affects (#1489), and whether that is shown or the review; null with none held. */
+  change: { impact: ChangeImpact; shown: ChangeShown; onShown: (shown: ChangeShown) => void; onClose: () => void } | null;
 }
 
-export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened }: OverviewViewProps) {
+export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change }: OverviewViewProps) {
   const read = useMemo(() => (overview ? new Case(overview, outline) : null), [overview, outline]);
   const marks = useMemo(() => (read ? marksOf(read.elements) : null), [read]);
-  // The modules and claims of the table that are open.
+  const impact = change?.impact ?? null;
+  const changed = useMemo(() => (impact ? marksOfChange(impact) : null), [impact]);
+  // The change is what is shown, not the review.
+  const affected = change?.shown === 'change' ? changed : null;
+  const changeMarks = useMemo(() => (affected ? { change: affected } : null), [affected]);
+  // The modules and claims of the table that are open, and the reports of a change.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) =>
     setOpen((now) => {
@@ -189,6 +211,13 @@ export function OverviewView({ core, overview, outline, packages, title, version
     return { count: solutions.length, located: solutions.filter((row) => !read!.elements.get(row.id)!.incomplete.includes('noLocation')).length };
   }, [read]);
   const focusKept = useFocusKept();
+  // Closed, its button is gone: the focus goes to the first of what is shown instead.
+  const held = change !== null;
+  const wasHeld = useRef(held);
+  useEffect(() => {
+    if (wasHeld.current && !held && (document.activeElement === null || document.activeElement === document.body)) document.getElementById('overview-resolve')?.focus();
+    wasHeld.current = held;
+  }, [held]);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (overview) return;
@@ -219,6 +248,24 @@ export function OverviewView({ core, overview, outline, packages, title, version
   const picture = (id: string, name: string, of: OverviewCounts): ReactNode => {
     const diagram = pictures.get(id);
     if (!diagram) return <div className="af-overview-picture" />;
+    if (affected && changeMarks) {
+      const marked = (['again', 'rests', 'unknown'] as const).map((mark) => ({
+        mark,
+        names: [...new Set(diagram.nodes.flatMap((node) => (affected.nodes.get(node.id) === mark ? [read.rows.get(node.id)?.identifier ?? node.id] : [])))],
+      }));
+      return (
+        <>
+          <Picture diagram={diagram} marks={changeMarks} label={t('changesPicture', { name, count: marked[0]!.names.length })} onShow={onShow} />
+          {marked.map(({ mark, names }) =>
+            names.length > 0 ? (
+              <p key={mark} className="af-visually-hidden">
+                {t(NAMED[mark], { names: names.join(t('overviewListComma')) })}
+              </p>
+            ) : null,
+          )}
+        </>
+      );
+    }
     // What its fills and outlines say, in words: the rest of its marks are in the lists.
     const named = (review: 'partly' | 'never') => diagram.nodes.flatMap((node) => (read.elements.get(node.id)?.review === review ? [read.rows.get(node.id)?.identifier ?? node.id] : []));
     return (
@@ -246,7 +293,24 @@ export function OverviewView({ core, overview, outline, packages, title, version
       )}
     </td>
   );
-  const cells = (of: OverviewCounts) => (
+  const cells = (of: OverviewCounts, ids: readonly string[]) => {
+    if (affected) {
+      const counts = changeCounts(affected, ids);
+      return CHANGE_COLUMNS.map(({ mark }) => (
+        <td key={mark} className="af-overview-count">
+          {counts[mark] > 0 ? (
+            <>
+              <ChangeKey mark={mark} /> {counts[mark]}
+            </>
+          ) : (
+            '–'
+          )}
+        </td>
+      ));
+    }
+    return reviewCells(of);
+  };
+  const reviewCells = (of: OverviewCounts) => (
     <>
       {figure(toResolve(of), of.errors > 0 ? 'error' : 'resolve')}
       {figure(of.gaps, 'gap')}
@@ -262,7 +326,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       </td>
     </>
   );
-  const rows = (id: string, name: ReactNode, plain: string, of: OverviewCounts, nodes: number, claims: () => Claim[], depth: number, show: () => void, showing: string, under: string | null = null): ReactNode => (
+  const rows = (id: string, name: ReactNode, plain: string, of: OverviewCounts, nodes: readonly string[], claims: () => Claim[], depth: number, show: () => void, showing: string, under: string | null = null): ReactNode => (
     <Fragment key={id}>
       <tr data-depth={depth}>
         <th scope="row" style={{ paddingInlineStart: `calc(${depth} * var(--datum-space-16))` }}>
@@ -272,12 +336,12 @@ export function OverviewView({ core, overview, outline, packages, title, version
             {under !== null && <span className="af-visually-hidden">{t('overviewUnder', { name: under })}</span>}
           </button>
         </th>
-        {cells(of)}
+        {cells(of, nodes)}
       </tr>
       {open.has(id) &&
-        (nodes <= PICTURE_MOST || claims().length === 0 ? (
+        (nodes.length <= PICTURE_MOST || claims().length === 0 ? (
           <tr className="af-overview-opened">
-            <td colSpan={5}>
+            <td colSpan={affected ? 4 : 5}>
               {picture(id, plain, of)}
               <Button variant="ghost" onClick={show}>
                 {showing}
@@ -289,8 +353,11 @@ export function OverviewView({ core, overview, outline, packages, title, version
         ))}
     </Fragment>
   );
+  // A module with something to look at comes first, as one with something to resolve does.
+  const first = (module: Overview['modules'][number]) => (affected ? read.nodesOf(module.id).some((id) => affected.nodes.has(id)) : needs(module.counts));
+  const inOrder = [...overview.modules].sort((a, b) => Number(first(b)) - Number(first(a)));
   const claimRows = (claim: Claim, depth: number, under: string): ReactNode =>
-    rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes.length, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);
+    rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);
 
   return (
     <section className="af-overview" aria-label={t('overview')} data-testid="overview" data-revision={overview.revision} data-form={pictured ? 'pictures' : 'table'} {...focusKept}>
@@ -304,6 +371,8 @@ export function OverviewView({ core, overview, outline, packages, title, version
           ].join(' · ')}
         </p>
       </header>
+      {change && <ChangeHead impact={change.impact} shown={change.shown} t={t} onShown={change.onShown} onClose={change.onClose} />}
+      {change && affected ? <ChangeGroups impact={change.impact} rows={read.rows} open={open} t={t} onOpen={toggle} onShow={onShow} /> : (
       <div className="af-overview-groups">
         <section aria-labelledby="overview-resolve" data-part>
           <h3 id="overview-resolve" tabIndex={-1}>{t('overviewToResolve')}</h3>
@@ -365,7 +434,16 @@ export function OverviewView({ core, overview, outline, packages, title, version
           )}
         </section>
       </div>
-      {(pictured || wanted.length > 0) && (
+      )}
+      {affected && (pictured || wanted.length > 0) && (
+        <ul className="af-overview-legend" aria-label={t('overviewLegend')}>
+          {CHANGE_COLUMNS.map(({ mark, heading }) => (
+            <li key={mark}><ChangeKey mark={mark} />{t(heading)}</li>
+          ))}
+          <li><ChangeKey mark="rest" />{t('changesRest')}</li>
+        </ul>
+      )}
+      {!affected && (pictured || wanted.length > 0) && (
         <ul className="af-overview-legend" aria-label={t('overviewLegend')}>
           <li><i data-review="reviewed" />{t('overviewLegendReviewed')}</li>
           <li><i data-review="partly" />{t('overviewLegendPartly')}</li>
@@ -379,7 +457,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       )}
       {pictured ? (
         <div className="af-overview-pictures">
-          {overview.modules.map((module) => (
+          {(affected ? inOrder : overview.modules).map((module) => (
             <figure key={module.id} style={{ flexBasis: `${Math.ceil((pictures.get(module.id)?.bounds.width ?? 0) * LARGEST) + 32}px` }}>
               <figcaption>
                 <h3>
@@ -387,7 +465,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
                     {moduleName(module.id, module.identifier)}
                   </button>
                 </h3>
-                <span>{reviewed(module.counts)}</span>
+                {!affected && <span>{reviewed(module.counts)}</span>}
               </figcaption>
               {picture(module.id, module.identifier, module.counts)}
             </figure>
@@ -395,22 +473,26 @@ export function OverviewView({ core, overview, outline, packages, title, version
         </div>
       ) : (
         <div className="af-overview-scroll" data-part>
-          <table className="af-overview-table">
+          <table className="af-overview-table" data-shows={affected ? 'change' : 'review'}>
             <caption className="af-visually-hidden">{t('overviewTable')}</caption>
             <thead>
               <tr>
                 <th scope="col">{t('overviewModule')}</th>
-                <th scope="col" className="af-overview-count">{t('overviewToResolve')}</th>
-                <th scope="col" className="af-overview-count">{t('overviewGaps')}</th>
-                <th scope="col" className="af-overview-count">{t('overviewIncomplete')}</th>
-                <th scope="col">{t('overviewReview')}</th>
+                {affected ? (
+                  CHANGE_COLUMNS.map(({ mark, heading }) => <th key={mark} scope="col" className="af-overview-count">{t(heading)}</th>)
+                ) : (
+                  <>
+                    <th scope="col" className="af-overview-count">{t('overviewToResolve')}</th>
+                    <th scope="col" className="af-overview-count">{t('overviewGaps')}</th>
+                    <th scope="col" className="af-overview-count">{t('overviewIncomplete')}</th>
+                    <th scope="col">{t('overviewReview')}</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
-              {[...overview.modules]
-                .sort((a, b) => Number(needs(b.counts)) - Number(needs(a.counts)))
-                .map((module) =>
-                  rows(module.id, <span className="af-overview-name">{moduleName(module.id, module.identifier)}</span>, module.identifier, module.counts, read.nodesOf(module.id).length, () => read.claimsOf(module.id), 0, () => onModule(module.id), t('overviewShowModule')),
+              {inOrder.map((module) =>
+                  rows(module.id, <span className="af-overview-name">{moduleName(module.id, module.identifier)}</span>, module.identifier, module.counts, read.nodesOf(module.id), () => read.claimsOf(module.id), 0, () => onModule(module.id), t('overviewShowModule')),
                 )}
             </tbody>
           </table>

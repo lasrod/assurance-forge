@@ -81,6 +81,7 @@ function recorder() {
   const fills: string[] = [];
   const strokes: string[] = [];
   /** The line width at each stroke, and every dash pattern set. */
+  const textAlphas: number[] = [];
   const widths: number[] = [];
   const dashes: number[][] = [];
   const rects: { style: string; x: number; y: number; width: number; height: number }[] = [];
@@ -114,6 +115,7 @@ function recorder() {
         if (name === 'fillText')
           return (text: string) => {
             texts.push(text);
+            textAlphas.push(alpha);
             fonts.push(font);
           };
         if (name === 'measureText') return (text: string) => ({ width: text.length * 0.5 * parseFloat(font.split(' ')[1]) });
@@ -163,7 +165,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed, vertices, rounds, ellipses };
+  return { context, texts, textAlphas, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed, vertices, rounds, ellipses };
 }
 
 const palette: Palette = {
@@ -2038,5 +2040,83 @@ describe('the focus ring (#1293, #1291)', () => {
       const distance = Math.abs(left.x - (10 - left.y / 4)) / Math.hypot(1, 1 / 4);
       expect(distance).toBeCloseTo(4);
     }
+  });
+});
+
+describe('what a change affects, in the overview (#1489)', () => {
+  const node = (id: string, x: number, more: Partial<DiagramNode> = {}): DiagramNode =>
+    ({
+      id,
+      kind: 'goal',
+      shape: { type: 'rectangle', rect: { x, y: 0, width: 100, height: 40 } },
+      bounds: { x, y: 0, width: 100, height: 40 },
+      text: [],
+      decorators: [],
+      terms: [],
+      links: [],
+      ...more,
+    }) as unknown as DiagramNode;
+  const line = (relationship: string, from: string, to: string): DiagramEdge =>
+    ({
+      relationship,
+      from,
+      to,
+      line: 'solid',
+      arrowhead: 'none',
+      points: [
+        { x: 0, y: 50 },
+        { x: 400, y: 50 },
+      ],
+      head: [{ x: 400, y: 50 }],
+      heads: [],
+      acps: [],
+      bounds: { x: 0, y: 50, width: 400, height: 1 },
+    }) as unknown as DiagramEdge;
+  const nodes = [node('again', 0), node('rests', 150), node('unknown', 300), node('else', 450)];
+  const diagram = { nodes, edges: [line('r', 'rests', 'again'), line('q', 'rests', 'else')], bounds: { x: 0, y: 0, width: 550, height: 60 } } as unknown as Diagram;
+  const change = {
+    nodes: new Map([
+      ['again', 'again'],
+      ['rests', 'rests'],
+      ['unknown', 'unknown'],
+    ] as const),
+    lines: new Set([edgeKey({ relationship: 'r', from: 'rests', to: 'again' })]),
+  };
+  const drawn = (colours: Palette = palette, marks: Partial<Marks> = { change }, of: Diagram = diagram) => {
+    const made = recorder();
+    draw(made.context, of, { scale: 1, offsetX: 0, offsetY: 0 }, colours, families, { width: 550, height: 60, dpr: 1 }, { selected: null, hovered: null, ...marks });
+    return made;
+  };
+
+  it('fills what is to be looked at again, and outlines what rests on it and the line between heavier', () => {
+    const made = drawn();
+    expect(made.fills.slice(0, 4)).toEqual([palette.warning, palette.fill, palette.fill, palette.fill]);
+    // The two lines, then the four nodes.
+    expect(made.strokes.slice(0, 6)).toEqual([palette.warning, palette.line, palette.warning, palette.warning, palette.line, palette.line]);
+    expect(made.widths[0]).toBeGreaterThan(made.widths[1]!);
+    expect(made.widths[3]).toBeGreaterThan(made.widths[5]!);
+  });
+
+  it('dashes what is not known, with a question mark inside the picture', () => {
+    const made = drawn();
+    expect(made.texts.filter((text) => text === '?')).toHaveLength(1);
+    expect(made.dashes.filter((dash) => dash.length > 0)).toHaveLength(1);
+    expect(drawn(palette, {}).texts).not.toContain('?');
+  });
+
+  it('draws all else faint but for its text, and nothing faint without a change or in forced colours', () => {
+    const label = [{ text: 'G9', x: 460, baseline: 20, width: 20, size: 12, weight: 500, role: 'identifier' }] as unknown as DiagramNode['text'];
+    const written = drawn(palette, { change }, { ...diagram, nodes: [node('else', 450, { text: label })], edges: [] });
+    expect(written.texts).toContain('G9');
+    expect(written.textAlphas.every((alpha) => alpha === 1)).toBe(true);
+    expect(drawn({ ...palette, forced: true }).alphas.every((alpha) => alpha === 1)).toBe(true);
+    expect(drawn().alphas.some((alpha) => alpha < 1)).toBe(true);
+    expect(drawn(palette, {}).alphas.every((alpha) => alpha === 1)).toBe(true);
+  });
+
+  it('tells what rests on it by weight in forced colours, not by the mark colour', () => {
+    const made = drawn({ ...palette, forced: true });
+    expect(made.strokes).not.toContain(palette.warning);
+    expect(made.widths[0]).toBeGreaterThan(made.widths[1]!);
   });
 });

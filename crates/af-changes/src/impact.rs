@@ -45,6 +45,8 @@ pub struct ReportImpact {
     pub unread: bool,
     /// The Solutions that cite it, by SACM id, in the register's order.
     pub evidence: Vec<String>,
+    /// The away Solutions that repeat that evidence in another module.
+    pub repeats: Vec<String>,
     /// What rests on those Solutions, by SACM id, in document order: the
     /// goals and strategies above them, and what an answered challenge
     /// leaves standing.
@@ -76,6 +78,8 @@ pub enum State {
 /// Something a report covers, compared with the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputImpact {
+    /// It is the report itself, not something it covers.
+    pub itself: bool,
     /// `None` for one without a key, which no file can name.
     pub key: Option<String>,
     pub name: Option<String>,
@@ -148,6 +152,7 @@ pub fn impact(document: &Document, view: &View, file: &ChangeFile) -> Impact {
                     inputs,
                     unread,
                     evidence: Vec::new(),
+                    repeats: Vec::new(),
                     rests: Vec::new(),
                     lines: Vec::new(),
                 });
@@ -158,7 +163,7 @@ pub fn impact(document: &Document, view: &View, file: &ChangeFile) -> Impact {
     }
     let above = Above::of(document, view);
     for report in &mut reports {
-        (report.rests, report.lines) = above.resting_on(&report.evidence);
+        (report.rests, report.repeats, report.lines) = above.resting_on(&report.evidence);
     }
     let covered: HashSet<&str> = reports
         .iter()
@@ -248,7 +253,9 @@ fn own(document: &Document, report: &ArtifactDates, file: &ChangeFile) -> Option
         name_language: report.name_language.clone(),
         version: report.version.clone(),
     };
-    compared(&[itself], file).pop()
+    let mut own = compared(&[itself], file).pop()?;
+    own.itself = true;
+    Some(own)
 }
 
 /// What a report covers, each key once, compared with `file`. A report that
@@ -275,6 +282,7 @@ fn compared(covered: &[Covered], file: &ChangeFile) -> Vec<InputImpact> {
             .iter()
             .find(|input| each.key.as_deref() == Some(input.key.as_str()));
         inputs.push(InputImpact {
+            itself: false,
             key: each.key.clone(),
             name: each.name.clone(),
             name_language: each.name_language.clone(),
@@ -449,10 +457,10 @@ impl<'v> Above<'v> {
         })
     }
 
-    /// What rests on `evidence`, and the lines between, each in
-    /// document order. What is defeated carries nothing up: the argument
+    /// What rests on `evidence`, the away Solutions that repeat it, and the
+    /// lines between, each in document order. What is defeated carries nothing up: the argument
     /// does not rest on it.
-    fn resting_on(&self, evidence: &[String]) -> (Vec<String>, Vec<Line>) {
+    fn resting_on(&self, evidence: &[String]) -> (Vec<String>, Vec<String>, Vec<Line>) {
         let start: HashSet<&str> = evidence.iter().map(String::as_str).collect();
         let mut reached = start.clone();
         let mut lines: HashSet<usize> = HashSet::new();
@@ -482,17 +490,16 @@ impl<'v> Above<'v> {
                 }
             }
         }
-        let nodes = self
-            .view
-            .nodes
-            .iter()
-            .filter(|node| {
-                let id = node.id.as_str();
-                // An away Solution repeats the evidence, and rests on nothing more.
-                reached.contains(id) && !start.contains(id) && node.kind != NodeKind::Solution
-            })
-            .map(|node| node.id.clone())
-            .collect();
+        // An away Solution repeats the evidence, and rests on nothing more.
+        let repeats = |node: &&Node| node.kind == NodeKind::Solution;
+        let found = |node: &&Node| {
+            let id = node.id.as_str();
+            reached.contains(id) && !start.contains(id)
+        };
+        let nodes = |which: &dyn Fn(&&Node) -> bool| {
+            let nodes = self.view.nodes.iter().filter(found).filter(which);
+            nodes.map(|node| node.id.clone()).collect()
+        };
         let lines = self
             .view
             .edges
@@ -505,6 +512,6 @@ impl<'v> Above<'v> {
                 to: edge.to.clone(),
             })
             .collect();
-        (nodes, lines)
+        (nodes(&|node| !repeats(node)), nodes(&repeats), lines)
     }
 }

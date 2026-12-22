@@ -8,7 +8,7 @@ its screenshots, saw them, and agreed the same day: one decision for each
 report (WC7, WC8), and what a report covers kept in the case file (WC2). The
 rest of WC1 to WC11 is built as proposed here. Step 1 is built: what each
 report covers is recorded in the case and edited in Element Properties. Step 2
-is built in the core (`af-changes`), with no screen yet.
+is built in the core (`af-changes`), and step 3 shows it in the Overview.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -120,7 +120,7 @@ Each is a pull request of its own.
    edited in Element Properties, and in the braking example.
 2. **The change file and what it affects** (built), in the core, with tests over the
    example.
-3. **The Overview** shows it.
+3. **The Overview** shows it (built).
 4. **Decisions**, kept in the review file.
 5. **Agents** read it and propose a decision.
 

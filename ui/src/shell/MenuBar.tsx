@@ -67,6 +67,8 @@ interface MenuBarProps {
   onRedo: () => void;
   /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
+  /** Review ▸ Open Change File… (#1489): what a change to the product affects; `reason` says why it cannot be now. */
+  changes: { reason: string | null; onOpen: () => void };
   /** Help ▸ Open the Example (MB7): the welcome page's example case. */
   onExample: () => void;
   /** Help ▸ About Assurance Forge… (MB7). */
@@ -237,6 +239,7 @@ function Menus({
   onSaveReview,
   onSaveReviewAs,
   onOpenReview,
+  changes,
   onLinkedFiles,
   onExportReview,
   onExportSvg,
@@ -463,6 +466,10 @@ function Menus({
         )}
         <MenuItem mnemonic={mnemonic('exportReview')} id="exportReview" unavailable={!canClose || !onExportReview} reason={canClose ? undefined : t('reviewNoFile')} onAction={() => onExportReview?.()}>
           {t('exportReview')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('openChanges')} id="openChanges" unavailable={changes.reason !== null} reason={changes.reason ?? undefined} onAction={changes.onOpen}>
+          {t('openChanges')}
         </MenuItem>
         <MenuSeparator />
         <MenuItem mnemonic={mnemonic('reviewerNameMenu')} id="reviewerName" onAction={onReviewerName}>

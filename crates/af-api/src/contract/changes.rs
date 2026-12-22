@@ -59,6 +59,8 @@ pub struct ChangeReport {
     pub unread: bool,
     /// The Solutions that cite it, by SACM id.
     pub evidence: Vec<String>,
+    /// The away Solutions that repeat that evidence in another module.
+    pub repeats: Vec<String>,
     /// The goals and strategies that rest on those, by SACM id.
     pub rests: Vec<String>,
     /// The lines between them.
@@ -93,6 +95,8 @@ pub enum ChangeState {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeInput {
+    /// It is the report itself, not something it covers.
+    pub itself: bool,
     /// Null for one without a key, which no file can name.
     pub key: Option<String>,
     pub name: Option<String>,

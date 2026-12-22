@@ -387,6 +387,7 @@ fn a_report_the_file_names_by_its_own_key_is_compared_itself() {
     let hazards = report(&impact, "ART_HARA");
     assert_eq!(hazards.state, State::LookAgain);
     assert_eq!(hazards.inputs[0].examined, ["D"]);
+    assert!(hazards.inputs[0].itself && !hazards.inputs[1].itself);
     assert!(impact.unused.is_empty(), "{:?}", impact.unused);
 }
 
@@ -469,4 +470,20 @@ fn the_confidence_in_a_line_counts_while_the_line_does() {
         r#"xmi:id="E1" assertionDeclaration="defeated""#,
     );
     assert!(!rests(&of(&text, &baseline()), "ART_DFA", "G3"));
+}
+
+/// `Sn3` repeated in the module of FG2.
+#[test]
+fn an_away_solution_that_repeats_the_evidence_is_said_to() {
+    let text = argued(
+        &example(),
+        &package_of("FG2"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_Sn3" isCitation="true" citedElement="Sn3"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_away" source="away_Sn3" target="FG2"/>"#,
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.repeats, ["away_Sn3"], "{analysis:?}");
+    assert_eq!(analysis.evidence, ["Sn3"]);
+    assert!(analysis.rests.iter().any(|node| node == "FG2"));
+    assert!(!analysis.rests.iter().any(|node| node == "away_Sn3"));
 }

@@ -203,6 +203,9 @@ const FORWARDED: Record<Forwarded, true> = {
   redo: true,
   history: true,
   openReviewBytes: true,
+  openChangesBytes: true,
+  closeChanges: true,
+  changeImpact: true,
   setLanguage: true,
   setSharedLeaves: true,
   setStyle: true,
@@ -492,6 +495,7 @@ export async function createWasmCore(
       downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
     saveReviewAs: null,
     openReviewDialog: null,
+    openChangesDialog: null,
     // The browser has no file beside a case. The browser tests stand in a
     // report beside the case opened (`?besideReport=fake`), to try the
     // desktop's question about it (RR9), in a build made for them; one

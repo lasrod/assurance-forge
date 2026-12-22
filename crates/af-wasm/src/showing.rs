@@ -132,6 +132,29 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `ChangesOpened` as JSON: the change file `bytes` held beside the open
+    /// case, in place of any before (#1489).
+    #[wasm_bindgen(js_name = openChanges)]
+    pub fn open_changes(&mut self, bytes: &[u8]) -> Result<String, JsError> {
+        json(&self.core.open_changes(bytes))
+    }
+
+    /// Lets the change file go; whether there was one.
+    #[wasm_bindgen(js_name = closeChanges)]
+    pub fn close_changes(&mut self) -> bool {
+        self.core.close_changes()
+    }
+
+    /// `ChangeImpact` as JSON: what the change file held affects in the case
+    /// as it is now, or `None` with no case or no file.
+    #[wasm_bindgen(js_name = changeImpact)]
+    pub fn change_impact(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .change_impact()
+            .map(|impact| json(&impact))
+            .transpose()
+    }
+
     /// `Outline` as JSON, or `None` when nothing is open.
     pub fn outline(&self) -> Result<Option<String>, JsError> {
         self.core

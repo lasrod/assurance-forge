@@ -114,6 +114,22 @@ export interface Marks {
   focus?: string | null;
   /** The overview's pictures alone (#1488): what it says of each node, never drawn on the diagram itself. */
   overview?: ReadonlyMap<string, OverviewMark>;
+  /** What a change to the product affects (#1489), in the overview's pictures alone, in place of `overview`. */
+  change?: ChangeMarks | null;
+}
+
+/**
+ * How the overview marks a node for a change (#1489): evidence to look at
+ * again, filled; what rests on it, a heavier outline in the same colour; of
+ * which nothing is known, a dashed outline and a question mark. What has no
+ * mark is faint.
+ */
+export type ChangeMark = 'again' | 'rests' | 'unknown';
+
+/** The marks by node, and the lines from what is looked at again up to what rests on it, by `edgeKey`. */
+export interface ChangeMarks {
+  nodes: ReadonlyMap<string, ChangeMark>;
+  lines: ReadonlySet<string>;
 }
 
 /** What the overview says of a node of its pictures (#1488). */
@@ -907,13 +923,19 @@ export function draw(
     drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
+  // What rests on a change (#1489): in forced colours by weight alone, as the mark's colour need not show on the ground.
+  const affectedPalette = palette.forced ? palette : { ...palette, line: palette.warning };
+  // Forced colours are the user's contrast: nothing is faint in them, the marks being told apart by weight, fill and dashes.
+  const elseAlpha = palette.forced ? 1 : FAINT;
   if (move) context.globalAlpha = FAINT;
   for (const edge of edges) {
     if (!overlaps(edge.bounds, visible)) continue;
     // A line a moved challenge may go to is drawn in full.
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(edge.from) && chosen.has(edge.to) ? 1 : FAINT;
-    drawEdge(context, edge, palette, snap, scale, marks);
+    const carries = marks.change?.lines.has(edgeKey(edge)) === true;
+    if (marks.change) context.globalAlpha = carries ? 1 : elseAlpha;
+    drawEdge(context, edge, carries ? affectedPalette : palette, snap, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
     drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
@@ -926,11 +948,17 @@ export function draw(
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
+    const affected = marks.change?.nodes.get(node.id);
+    if (marks.change) context.globalAlpha = affected ? 1 : elseAlpha;
     const said = marks.overview?.get(node.id);
     // Reviewed: filled with the identifier's colour, the text in the paper's.
     // An away element, reviewed in its own module: not filled at all.
     const colours =
-      said?.review === 'reviewed'
+      affected === 'again'
+        ? { ...palette, fill: palette.warning, hover: palette.warning, line: affectedPalette.line, secondary: palette.onWarning, text: palette.onWarning }
+        : affected === 'rests'
+        ? affectedPalette
+        : said?.review === 'reviewed'
         ? { ...palette, fill: palette.secondary, hover: palette.line, secondary: palette.fill, text: palette.fill }
         : said?.review === null
           ? { ...palette, fill: palette.ground }
@@ -942,10 +970,36 @@ export function draw(
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, snap, marks);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, snap, scale, visible, marks);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
+  if (marks.change) drawUnknownMarks(context, diagram, viewport, palette, families, marks.change, size);
   if (marks.overview) drawOverviewMarks(context, diagram, viewport, palette, marks.overview, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, snap, scale, visible, marks);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
+}
+
+/** A question mark at the top right of each node nothing is known about (#1489), of one size whatever the zoom. */
+function drawUnknownMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  viewport: Viewport,
+  palette: Palette,
+  families: Families,
+  { nodes }: ChangeMarks,
+  size: { width: number; dpr: number },
+) {
+  context.save();
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  context.font = `600 12px ${families.text}`;
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
+  context.fillStyle = palette.text;
+  for (const node of diagram.nodes) {
+    if (nodes.get(node.id) !== 'unknown') continue;
+    const { rect } = node.shape;
+    // Whole within the picture, whose margin is less than its width.
+    context.fillText('?', Math.min((rect.x + rect.width) * viewport.scale + viewport.offsetX + 2, size.width - 8), rect.y * viewport.scale + viewport.offsetY + 8);
+  }
+  context.restore();
 }
 
 /** Half the size of the overview's mark for what is not finished, in CSS px whatever the zoom. */
@@ -1422,7 +1476,7 @@ function edgeWidth(edge: DiagramEdge, marks: Marks): number {
   const hovered = marks.hovered === key;
   const place = marks.move?.lines?.has(key) === true;
   const selected = marks.selected === key || place;
-  return place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
+  return place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered || marks.change?.lines.has(key) ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
 }
 
 function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, snap: Snap, scale: number, marks: Marks) {
@@ -1871,7 +1925,7 @@ function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: 
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
   const heavier = (selected && solid && palette.forced) || (doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr));
-  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) || marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
 }
 
 /**
@@ -2001,7 +2055,7 @@ function drawNode(
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
   context.lineWidth = snap.width(outline);
-  context.setLineDash(node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' ? [4 / scale, 3 / scale] : []);
+  context.setLineDash(node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' || marks.change?.nodes.get(node.id) === 'unknown' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   // Selected, the second line inside it, in the same colour, width and dashes (#1391).
   if (doubled(node, palette, marks) && doubledPath(context, node, snap, scale, outline)) {
@@ -2121,22 +2175,26 @@ function drawNode(
       }
     } else if (!far) {
       // The letter is outside its shape, on the ground: in its line's colour where the shape is filled (#1488).
-      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' ? palette.line : palette.text;
+      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.line : palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;
       context.fillText(decorator.text, decorator.x, decorator.baseline);
     }
   }
 
+  // Faint beside a change (#1489) is the shape alone: its text is still to be read (WCAG 1.4.3).
+  const faint = marks.change && !palette.forced && !marks.change.nodes.has(node.id);
+  if (faint) context.globalAlpha = 1;
   drawAway(context, node, palette, families, pixels, snap, far);
   // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
   // text, in the outline's colour; far out too, as the shape is drawn.
   const crossed = () => {
+    if (faint) context.globalAlpha = FAINT;
     for (const decorator of node.decorators) {
       if (decorator.type === 'defeated') {
         drawCross(
           context,
           decorator.cross,
-          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' ? palette.text : palette.line,
+          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.text : palette.line,
           CROSS_WIDTH / scale,
         );
       }

@@ -21,6 +21,8 @@ import type {
   Guidelines,
   Proposing,
   ReviewOpened,
+  ChangeImpact,
+  ChangesOpened,
   ReviewWrite,
   PacketResult,
   Rebasing,
@@ -82,6 +84,7 @@ type OnThePage =
   | 'acceptChainSaving'
   | 'saveReviewAs'
   | 'openReviewDialog'
+  | 'openChangesDialog'
   | 'reviewBeside'
   | 'closeGuard'
   | 'openAddress'
@@ -582,6 +585,9 @@ export function createWasmCalls(
     },
     exportSvgFile: async (request): Promise<Exported> => packDrawn(core.exportSvg(JSON.stringify(request))),
     exportPageFile: async (request): Promise<Exported> => packDrawn(core.exportPage(JSON.stringify(request))),
+    openChangesBytes: async (bytes) => answered<ChangesOpened>(core.openChanges(bytes)),
+    closeChanges: async () => core.closeChanges(),
+    changeImpact: async () => parse<ChangeImpact>(core.changeImpact()),
     openReviewBytes: async (bytes, at) => {
       const json = core.openReview(bytes, at);
       // The report handed over with the case's Save, opened from where the
