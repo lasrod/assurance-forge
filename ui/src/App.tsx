@@ -4876,7 +4876,7 @@ export function App({
   const { chooseFile: chooseWith, editsPending } = doc;
   const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
   const openRecent = (id: string) => guard(() => doc.openRecent(id));
-  // Help ▸ Open the example takes the place of the case open, so it asks first as they do (#1480).
+  // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
   const openExample = () => guardSettled(doc.openExample);
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
@@ -5761,7 +5761,9 @@ export function App({
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
+            onAgents={core?.agents ? showAgents : null}
             recent={recent}
+            recentRead={doc.recentRead}
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}

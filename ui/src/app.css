@@ -2464,14 +2464,23 @@
   }
 
   .af-welcome-block {
-    display: grid;
-    gap: var(--datum-space-32);
-    inline-size: min(100%, 56rem);
-    padding: var(--datum-space-32);
+    inline-size: min(100%, 76rem);
+    padding: var(--datum-space-32) var(--datum-space-32) var(--datum-space-24);
     background: var(--datum-surface-panel);
     border-radius: var(--datum-radius-structural);
     /* The columns below ask how wide this block is. */
     container-type: inline-size;
+  }
+
+  /* A short window gives the page its height, not the frame. */
+  @media (height < 48rem) {
+    .af-welcome {
+      padding-block: var(--datum-space-16);
+    }
+
+    .af-welcome-block {
+      padding-block: var(--datum-space-24) var(--datum-space-16);
+    }
   }
 
   /* A file dragged over the window: the block takes it (R11 of the UI text
@@ -2481,109 +2490,200 @@
     outline-offset: var(--datum-space-4);
   }
 
-  /* The product's name, with its mark, over a line that closes the header. */
-  .af-welcome-header {
+  /* What the application is, and what it does, on one side; the work on the
+     other, from the top, whichever of them is taller; the standards and the
+     build at the foot. The block is the container, so its grid is on a
+     wrapper of its own. */
+  .af-welcome-body {
+    display: grid;
+    grid-template:
+      'intro work' auto
+      'capabilities work' 1fr
+      'footer footer' auto / minmax(0, 10fr) minmax(0, 11fr);
+    row-gap: var(--datum-space-32);
+  }
+
+  .af-welcome-intro {
+    grid-area: intro;
+    display: grid;
+    gap: var(--datum-space-12);
+    align-content: start;
+    padding-inline-end: var(--datum-space-32);
+  }
+
+  .af-welcome-lockup {
     display: flex;
     align-items: center;
-    gap: var(--datum-space-16);
-    padding-block-end: var(--datum-space-24);
-    border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    gap: var(--datum-space-8);
+    margin-block-end: var(--datum-space-12);
   }
 
-  /*
-   * The shield, on its 100 by 100 square (BrandMark.tsx), locked up with the
-   * name: from the title's cap line to the tagline's foot, not centred on the
-   * three lines. Optical corrections: the square's 8 units beside the shield
-   * are taken back, so its ink starts on the rule's start below it; and it
-   * starts a step down, where the title's capitals do.
-   */
+  /* The shield, on its 100 by 100 square (BrandMark.tsx). Optical
+     correction: the square's 8 units beside the shield are taken back, so
+     its ink starts where the text under it does. */
   .af-welcome-mark {
     flex: none;
-    align-self: start;
-    inline-size: 3.5rem;
-    block-size: 3.5rem;
-    margin-block-start: var(--datum-space-8);
-    margin-inline-start: calc(3.5rem * -0.08);
-  }
-
-  .af-welcome-name {
-    display: grid;
-    gap: var(--datum-space-4);
-    min-inline-size: 0;
+    inline-size: 2rem;
+    block-size: 2rem;
+    margin-inline-start: calc(2rem * -0.08);
   }
 
   .af-welcome-title {
     margin: 0;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-welcome-statement {
+    margin: 0;
     font-size: var(--datum-type-hero-size);
     line-height: var(--datum-type-hero-line-height);
     font-weight: var(--datum-font-weight-semibold);
+    text-wrap: balance;
+    /* Japanese breaks where its text says, not inside a word. */
+    word-break: keep-all;
     overflow-wrap: anywhere;
   }
 
-  .af-welcome-tagline {
+  .af-welcome-lead {
     margin: 0;
     font-size: var(--datum-type-prose-size);
     line-height: var(--datum-type-prose-line-height);
+    text-wrap: pretty;
     color: var(--datum-text-secondary);
   }
 
-  /* Which build this is (#562): DATUM's meta line, under the tagline. */
-  .af-welcome-build {
-    margin: 0;
-    overflow-wrap: anywhere;
+  /* Plain text with an icon: nothing here can be pressed, and nothing looks it. */
+  .af-welcome-capabilities {
+    grid-area: capabilities;
+    padding-inline-end: var(--datum-space-32);
   }
 
-  /* Start, and beside it the recent files, which get the wider column: a
-     path is longer than a button. */
-  .af-welcome-columns {
+  .af-welcome-capabilities > ul {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--datum-space-16);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  /* Each as tall as the taller, so the line between them runs their height. */
-  .af-welcome-columns > section {
+  .af-welcome-capabilities li {
+    display: flex;
+    gap: var(--datum-space-12);
+  }
+
+  .af-welcome-capabilities svg {
+    flex: none;
+    inline-size: var(--datum-icon-size-medium);
+    block-size: var(--datum-icon-size-medium);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-capabilities :is(h3, p) {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .af-welcome-capabilities h3 {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-welcome-capabilities p,
+  .af-welcome-lead-action > p {
+    text-wrap: pretty;
+  }
+
+  .af-welcome-capabilities p {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-work {
+    grid-area: work;
+    display: grid;
+    align-content: start;
+    gap: var(--datum-space-24);
+    min-inline-size: 0;
+    padding-inline-start: var(--datum-space-32);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  /* The core has started and its list of files is on its way. */
+  .af-welcome-work[data-waiting] {
+    visibility: hidden;
+  }
+
+  .af-welcome-work > section {
     display: grid;
     align-content: start;
     gap: var(--datum-space-16);
     min-inline-size: 0;
   }
 
-  .af-welcome-start {
-    padding-inline-end: var(--datum-space-32);
+  .af-welcome-work > section + section {
+    padding-block-start: var(--datum-space-24);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
   .af-welcome-files {
     /* The counts below ask how wide the list is. */
     container: af-recent-files / inline-size;
-    padding-inline-start: var(--datum-space-32);
-    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-welcome-footer {
+    grid-area: footer;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-24);
+    padding-block-start: var(--datum-space-16);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-welcome-footer > p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   /* One column where two would be narrow: in a small window, and in a wider
-     one when the text is large (the width is in rem). */
-  @container (width < 44rem) {
-    .af-welcome-columns {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--datum-space-24);
+     one when the text is large (the width is in rem). The work comes before
+     what the application does. */
+  @container (width < 48rem) {
+    .af-welcome-body {
+      grid-template: 'intro' 'work' 'capabilities' 'footer' / minmax(0, 1fr);
+      row-gap: var(--datum-space-24);
     }
 
-    .af-welcome-start {
+    .af-welcome-intro,
+    .af-welcome-capabilities {
       padding-inline-end: 0;
     }
 
-    .af-welcome-files {
+    .af-welcome-work {
       padding-inline-start: 0;
-      padding-block-start: var(--datum-space-24);
+      padding-block: var(--datum-space-24);
       border-inline-start: 0;
-      border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+      border-block: var(--datum-stroke-structural) solid var(--datum-line-divider);
     }
   }
 
   /* A heading with its (?) beside it, not in it. */
-  .af-welcome-heading-row {
+  .af-welcome-heading-row,
+  .af-welcome-heading-name {
     display: flex;
     align-items: center;
     gap: var(--datum-space-4);
+  }
+
+  /* Where they do not fit on one line, Open a file… goes under the heading,
+     which keeps its (?) and stays whole. */
+  .af-welcome-heading-row {
+    flex-wrap: wrap;
+  }
+
+  .af-welcome-heading-name > .af-welcome-heading {
+    white-space: nowrap;
   }
 
   .af-welcome-heading {
@@ -2591,24 +2691,29 @@
     font-size: var(--datum-type-control-size);
     line-height: var(--datum-type-control-line-height);
     font-weight: var(--datum-font-weight-semibold);
-    color: var(--datum-text-secondary);
+    color: var(--datum-text-primary);
   }
 
+  /* The first heading of the work stands level with the product's name. */
+  .af-welcome-work > section:first-child > .af-welcome-heading {
+    line-height: 2rem;
+  }
+
+  /* Open a file… at the end of the recent files' heading: a long list never
+     pushes it down. */
+  .af-welcome-heading-action {
+    margin-inline-start: auto;
+  }
+
+  /* A column holds a button (13rem) with its shortcut or its (?) beside it. */
   .af-welcome-actions {
     display: grid;
-    gap: var(--datum-space-24);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .af-welcome-actions > li {
-    display: grid;
-    gap: var(--datum-space-8);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.25rem), 1fr));
+    gap: var(--datum-space-12);
     justify-items: start;
+    align-items: start;
   }
 
-  /* The two actions are one width, so they read as a pair. */
   .af-welcome-action {
     display: flex;
     flex-wrap: wrap;
@@ -2616,19 +2721,49 @@
     gap: var(--datum-space-8) var(--datum-space-12);
   }
 
-  .af-welcome-action > .datum-button {
-    min-inline-size: 12rem;
+  /* As wide as its column, which the button's own width is taken from. */
+  .af-welcome-actions > .af-welcome-action {
+    justify-self: stretch;
+  }
+
+  /* One width, so they read as a set. */
+  .af-welcome-start .datum-button:not(.af-help-tip *) {
+    min-inline-size: min(13rem, 100% - 3rem);
     justify-content: start;
+  }
+
+  /* As near its button as the one beside Recent files is to its heading. */
+  .af-welcome-action > .af-help-tip {
+    margin-inline-start: calc(-1 * var(--datum-space-8));
+  }
+
+  /* An action a new user is led to, and what it does under it. */
+  .af-welcome-lead-action {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-8);
+  }
+
+  .af-welcome-lead-action > p {
+    margin: 0;
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-lead-action + .af-welcome-lead-action {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  /* The user's own work, apart from the two that show what this is. */
+  .af-welcome-own {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-start: var(--datum-space-24);
+    margin-block-start: var(--datum-space-8);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
   .af-welcome-shortcut {
     font: inherit;
     font-size: var(--datum-type-metadata-size);
-    color: var(--datum-text-secondary);
-  }
-
-  .af-welcome-empty {
-    margin: 0;
     color: var(--datum-text-secondary);
   }
 

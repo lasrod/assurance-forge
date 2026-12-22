@@ -369,7 +369,11 @@ changed with each English text.
 
 ### Panels
 
-**Welcome** (`Welcome.tsx`)
+**Welcome** (`Welcome.tsx`). Redesigned since ([#1486](https://github.com/lasrod/assurance-forge/issues/1486),
+22 December 2026, chosen by the owner from screenshots): the page now says
+what the application is and does, and with no recent file a line stands under
+Explore an example and under Connect an AI agent…, so W4's deletion no longer
+holds there. W1, W2, W3, W5 and R11 stand.
 
 | # | Where | Key | English | When | What it tries to say | Treatment | New text |
 |---|---|---|---|---|---|---|---|

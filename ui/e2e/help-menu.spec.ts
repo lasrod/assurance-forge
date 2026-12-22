@@ -11,10 +11,10 @@ async function help(page: Page) {
   await bar(page).getByRole('menuitem', { name: 'Help' }).click();
 }
 
-test('Help ▸ Open the example opens it', async ({ page }) => {
+test('Help ▸ Explore an example opens it', async ({ page }) => {
   await page.goto('/');
   await help(page);
-  await page.getByRole('menu').getByRole('menuitem', { name: 'Open the example' }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Explore an example' }).click();
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
 });
 

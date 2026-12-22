@@ -74,6 +74,9 @@ describe('the messages of a pattern file (#838)', () => {
     'proposalChangeDescribeCase',
     'proposalChangeRemovePattern',
     'AF-OPEN-002',
+    // The welcome page's, with no file open (#1486).
+    'welcomeLead',
+    'exploreExampleAbout',
     'newCase',
     'newCaseMenu',
     'newCaseFile',

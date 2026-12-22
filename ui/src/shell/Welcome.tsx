@@ -1,17 +1,20 @@
-// The welcome page: what the window shows while no file is open. It starts
-// work in one click: open a file, start a new case, open the example, or
-// open a recent file again. One block of panel on the frame, in DATUM's
-// parts: the product's name over a line, buttons for the actions, a list
-// for the files. No sentence under the buttons (W1 to W5 of
-// docs/roadmap/ui-text.md): a file dragged over the window outlines the
-// block, which takes it (R11), and what a pattern is and what the browser
-// keeps are behind a (?).
+// The welcome page: what the window shows while no file is open (#1486). It
+// says what the application is, on one side, and starts work in one click on
+// the other. With no recent file the example and the user's own agent lead;
+// with some, they do, and nothing else is filled. One block of panel on the
+// frame, in DATUM's parts. A file dragged over the window outlines the
+// block, which takes it (R11 of docs/roadmap/ui-text.md), and what a pattern
+// is and what the browser keeps are behind a (?).
+//
+// Its words claim no more than is built: the agent is the user's own, over
+// MCP, no model is built in, and nothing here says a review shows a system
+// to be safe.
 
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { RecentFile } from '../core/Core';
 import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
-import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from '../design';
+import { AgentIcon, BookOpen, Button, ClipboardCheck, FilePlus, FileText, FolderOpen, HelpTip, ListBox, MessageCircleQuestion, Shapes, Workflow } from '../design';
 import type { Language, MessageKey } from '../i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 
@@ -29,12 +32,23 @@ interface WelcomeProps {
   /** Whether the window hands Ctrl+N (⌘N) to the page, so the page shows it. */
   newCaseShortcut: boolean;
   onExample: () => void;
+  /** The agents dialog, where the user's own agent is set up; none where the shell has no agents. */
+  onAgents: (() => void) | null;
   recent: readonly RecentFile[];
+  /** Whether the list has been read, so an empty one means there are none. */
+  recentRead: boolean;
   onRecent: (id: string) => void;
   onClearRecent: () => void;
   /** The list holds copies of the files (the browser), which the page says. */
   keepsCopies: boolean;
 }
+
+/** What the application is for, in the order of the work. */
+const CAPABILITIES = [
+  { icon: Workflow, name: 'capabilityBuild', about: 'capabilityBuildAbout' },
+  { icon: ClipboardCheck, name: 'capabilityReview', about: 'capabilityReviewAbout' },
+  { icon: MessageCircleQuestion, name: 'capabilityChallenge', about: 'capabilityChallengeAbout' },
+] as const;
 
 /** Whether a drag carries files: a drag of text or of a link is not dropped here. */
 function carriesFiles(event: DragEvent): boolean {
@@ -57,6 +71,8 @@ export function folderOf(location: string, name: string): string {
 
 /** Where a folder may break first: after each separator. */
 const PATH_BREAKS = /(?<=[\\/])/;
+/** Where a headline in Japanese may break: at each `|` its message marks, which is not shown. */
+const PHRASE_BREAKS = /\|/;
 /** Where a file's name may break first: after an underscore, a full stop or a hyphen. */
 const NAME_BREAKS = /(?<=[_.-])/;
 
@@ -86,7 +102,7 @@ export function openedOn(openedAt: number, language: Language): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
 }
 
-export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
+export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
   // A file dragged over the page outlines the block (R11). The window takes
   // the drop; entering and leaving each child is counted, so the outline
   // stays while the pointer crosses them.
@@ -116,6 +132,53 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
     inside.current = 0;
     setDragging(false);
   };
+  const returning = recent.length > 0;
+  // Between the core starting and its list, neither page is shown, so a
+  // returning user never sees the first page flash by.
+  const waiting = ready && !recentRead;
+  const openAction = (
+    <div className="af-welcome-action">
+      <Button ref={open} icon={<FolderOpen aria-hidden="true" />} onClick={onOpen} unavailable={!ready} aria-keyshortcuts={openKeyShortcuts()}>
+        {t('openFile')}
+      </Button>
+      {/* The key the File menu shows for the same command. */}
+      <kbd className="af-welcome-shortcut">{openShortcut()}</kbd>
+    </div>
+  );
+  const newCaseAction = (
+    <div className="af-welcome-action">
+      <Button icon={<FilePlus aria-hidden="true" />} onClick={onNewCase} unavailable={!ready} aria-keyshortcuts={newCaseShortcut ? newCaseKeyShortcuts() : undefined}>
+        {t('newCase')}
+      </Button>
+      {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
+    </div>
+  );
+  const newPatternAction = (
+    <div className="af-welcome-action">
+      <Button icon={<Shapes aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
+        {t('newPattern')}
+      </Button>
+      <HelpTip label={t('newPatternAbout')} text={t('newPatternHint')} data-testid="welcome-new-pattern-tip" />
+    </div>
+  );
+  // Leads the first page, as it needs no file and no knowledge; beside a
+  // list of the user's own files nothing is filled, and the list leads.
+  const exampleButton = (
+    <Button
+      variant={returning ? undefined : 'primary'}
+      icon={<BookOpen aria-hidden="true" />}
+      onClick={onExample}
+      unavailable={!ready}
+      aria-describedby={returning ? undefined : 'af-welcome-example-about'}
+    >
+      {t('openExample')}
+    </Button>
+  );
+  const agentButton = onAgents && (
+    <Button icon={<AgentIcon aria-hidden="true" />} onClick={onAgents} unavailable={!ready} aria-describedby={returning ? undefined : 'af-welcome-agent-about'}>
+      {t('connectAgent')}
+    </Button>
+  );
   return (
     // In the window's main landmark (#1068), as the case is.
     <div
@@ -136,129 +199,136 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
       onDragEndCapture={leave}
     >
       <div className="af-welcome-block" data-dropping={dragging || undefined}>
-        <header className="af-welcome-header">
-          {/* The product's mark, hidden: the heading beside it already names the product. */}
-          <BrandMark className="af-welcome-mark" />
-          <div className="af-welcome-name">
-            <h1 id="af-welcome-title" className="af-welcome-title">
-              Assurance Forge
-            </h1>
-            <p className="af-welcome-tagline">{t('tagline')}</p>
-            {/* Which build this is (#562): the version, the commit's date, the commit. */}
-            <p className="datum-meta af-welcome-build" data-testid="welcome-build">
-              {buildLine(t)}
-            </p>
+        <div className="af-welcome-body">
+          <header className="af-welcome-intro">
+            <div className="af-welcome-lockup">
+              {/* The product's mark, hidden: the heading beside it already names the product. */}
+              <BrandMark className="af-welcome-mark" />
+              <h1 id="af-welcome-title" className="af-welcome-title">
+                Assurance Forge
+              </h1>
+            </div>
+            <p className="af-welcome-statement">{breakable(t('welcomeStatement'), PHRASE_BREAKS)}</p>
+            <p className="af-welcome-lead">{t('welcomeLead')}</p>
+          </header>
+          {/* Before the capabilities in the page's order, so in one column the
+              work is reached first; they hold nothing to focus. */}
+          {/* Each section has a key: without one React turns a button of the
+              list into one of the first page, with the focus it had. */}
+          <div className="af-welcome-work" data-waiting={waiting || undefined}>
+            {returning ? (
+              <>
+                <section key="files" className="af-welcome-files" aria-labelledby="af-welcome-recent">
+                  <div className="af-welcome-heading-row">
+                    <div className="af-welcome-heading-name">
+                      <h2 id="af-welcome-recent" className="af-welcome-heading">
+                        {t('recentFiles')}
+                      </h2>
+                      {/* What the browser keeps, beside the heading rather than in it (W5). */}
+                      {keepsCopies && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
+                    </div>
+                    <div className="af-welcome-heading-action">{openAction}</div>
+                  </div>
+                  {/* A list of things to open (DATUM's ListBox with an action, #1066):
+                      the arrows, Home and End only move, and Enter, Space or a
+                      click opens the file that has the focus. */}
+                  <ListBox
+                    label={t('recentFiles')}
+                    className="af-welcome-recent"
+                    onAction={onRecent}
+                    items={recent.map((file) => {
+                      const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                      // Heard as one name until DATUM's items take a description
+                      // (lasrod/datum-ui#136): the parts kept apart by a pause
+                      // only a screen reader hears (#1079).
+                      const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
+                      return {
+                        value: file.id,
+                        icon: <FileText aria-hidden="true" />,
+                        label: (
+                          <span className="af-recent">
+                            <span className="af-recent-name">
+                              {breakable(file.name, NAME_BREAKS)}
+                              {pause}
+                            </span>
+                            {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
+                            <span className="datum-meta af-recent-where">
+                              {breakable(where, PATH_BREAKS)}
+                              {pause}
+                            </span>
+                          </span>
+                        ),
+                        // On one line where there is room: beside a long folder it
+                        // would shrink to a word a line. Where the block is narrow
+                        // it gives way between the counts, never inside one (#1078).
+                        meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
+                        disabled: !ready,
+                      };
+                    })}
+                  />
+                  <div className="af-welcome-foot">
+                    <Button variant="ghost" onClick={clearRecent}>
+                      {t('clearRecent')}
+                    </Button>
+                  </div>
+                </section>
+                <section key="start" className="af-welcome-start" aria-labelledby="af-welcome-start">
+                  <h2 id="af-welcome-start" className="af-welcome-heading">
+                    {t('start')}
+                  </h2>
+                  <div className="af-welcome-actions">
+                    {newCaseAction}
+                    {newPatternAction}
+                    {exampleButton}
+                    {agentButton}
+                  </div>
+                </section>
+              </>
+            ) : (
+              <section key="first" className="af-welcome-start" aria-labelledby="af-welcome-start">
+                <h2 id="af-welcome-start" className="af-welcome-heading">
+                  {t('start')}
+                </h2>
+                <div className="af-welcome-lead-action">
+                  {exampleButton}
+                  <p id="af-welcome-example-about">{t('exploreExampleAbout')}</p>
+                </div>
+                {agentButton && (
+                  <div className="af-welcome-lead-action">
+                    {agentButton}
+                    <p id="af-welcome-agent-about">{t('connectAgentAbout')}</p>
+                  </div>
+                )}
+                <div className="af-welcome-actions af-welcome-own">
+                  {newCaseAction}
+                  {openAction}
+                  {newPatternAction}
+                </div>
+              </section>
+            )}
           </div>
-        </header>
-        <div className="af-welcome-columns">
-          <section className="af-welcome-start" aria-labelledby="af-welcome-start">
-            <h2 id="af-welcome-start" className="af-welcome-heading">
-              {t('start')}
+          <section className="af-welcome-capabilities" aria-labelledby="af-welcome-capabilities">
+            {/* Seen in the three under it; heard, it says what they are. */}
+            <h2 id="af-welcome-capabilities" className="af-visually-hidden">
+              {t('capabilities')}
             </h2>
-            <ul className="af-welcome-actions">
-              <li>
-                <div className="af-welcome-action">
-                  <Button
-                    ref={open}
-                    variant="primary"
-                    icon={<FolderOpen aria-hidden="true" />}
-                    onClick={onOpen}
-                    unavailable={!ready}
-                    aria-keyshortcuts={openKeyShortcuts()}
-                  >
-                    {t('openFile')}
-                  </Button>
-                  {/* The key the File menu shows for the same command. */}
-                  <kbd className="af-welcome-shortcut">{openShortcut()}</kbd>
-                </div>
-              </li>
-              <li>
-                <div className="af-welcome-action">
-                  <Button
-                    icon={<FilePlus aria-hidden="true" />}
-                    onClick={onNewCase}
-                    unavailable={!ready}
-                    aria-keyshortcuts={newCaseShortcut ? newCaseKeyShortcuts() : undefined}
-                  >
-                    {t('newCase')}
-                  </Button>
-                  {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
-                </div>
-              </li>
-              <li>
-                <div className="af-welcome-action">
-                  <Button icon={<FilePlus aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
-                    {t('newPattern')}
-                  </Button>
-                  <HelpTip label={t('newPatternAbout')} text={t('newPatternHint')} data-testid="welcome-new-pattern-tip" />
-                </div>
-              </li>
-              <li>
-                <div className="af-welcome-action">
-                  <Button icon={<FileText aria-hidden="true" />} onClick={onExample} unavailable={!ready}>
-                    {t('openExample')}
-                  </Button>
-                </div>
-              </li>
+            <ul>
+              {CAPABILITIES.map(({ icon: Icon, name, about }) => (
+                <li key={name}>
+                  <Icon aria-hidden="true" />
+                  <div>
+                    <h3>{t(name)}</h3>
+                    <p>{t(about)}</p>
+                  </div>
+                </li>
+              ))}
             </ul>
           </section>
-          <section className="af-welcome-files" aria-labelledby="af-welcome-recent">
-            <div className="af-welcome-heading-row">
-              <h2 id="af-welcome-recent" className="af-welcome-heading">
-                {t('recentFiles')}
-              </h2>
-              {/* What the browser keeps, beside the heading rather than in it (W5). */}
-              {keepsCopies && recent.length > 0 && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
-            </div>
-            {recent.length === 0 ? (
-              <p className="af-welcome-empty">{t('noRecent')}</p>
-            ) : (
-              <>
-                {/* A list of things to open (DATUM's ListBox with an action, #1066):
-                    the arrows, Home and End only move, and Enter, Space or a
-                    click opens the file that has the focus. */}
-                <ListBox
-                  label={t('recentFiles')}
-                  className="af-welcome-recent"
-                  onAction={onRecent}
-                  items={recent.map((file) => {
-                    const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
-                    // Heard as one name until DATUM's items take a description
-                    // (lasrod/datum-ui#136): the parts kept apart by a pause
-                    // only a screen reader hears (#1079).
-                    const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
-                    return {
-                      value: file.id,
-                      icon: <FileText aria-hidden="true" />,
-                      label: (
-                        <span className="af-recent">
-                          <span className="af-recent-name">
-                            {breakable(file.name, NAME_BREAKS)}
-                            {pause}
-                          </span>
-                          {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
-                          <span className="datum-meta af-recent-where">
-                            {breakable(where, PATH_BREAKS)}
-                            {pause}
-                          </span>
-                        </span>
-                      ),
-                      // On one line where there is room: beside a long folder it
-                      // would shrink to a word a line. Where the block is narrow
-                      // it gives way between the counts, never inside one (#1078).
-                      meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
-                      disabled: !ready,
-                    };
-                  })}
-                />
-                <div className="af-welcome-foot">
-                  <Button variant="ghost" onClick={clearRecent}>
-                    {t('clearRecent')}
-                  </Button>
-                </div>
-              </>
-            )}
-          </section>
+          <footer className="datum-meta af-welcome-footer">
+            <p>{t('welcomeStandards')}</p>
+            {/* Which build this is (#562): the version, the commit's date, the commit. */}
+            <p data-testid="welcome-build">{buildLine(t)}</p>
+          </footer>
         </div>
       </div>
     </div>

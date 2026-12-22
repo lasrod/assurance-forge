@@ -52,7 +52,9 @@ The packages are not code-signed yet, so your system warns you.
 
 The start page offers, among others:
 
-- **Open the example** opens a sample case, to look around.
+- **Explore an example** opens a sample case, to look around.
+- **Connect an AI agent…** shows how to set up your own agent, such as
+  Claude Code. No AI model is built in.
 - **New case** starts an empty case. **File ▸ Save** writes it as a
   `.sacm` file where you choose.
 - **Open a file…** opens a SACM 2.3 file you have.

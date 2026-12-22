@@ -89,6 +89,9 @@ import type { Language } from './i18n/messages';
 import type { TextOutcome } from './properties/textDraft';
 import exampleUrl from '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi?url';
 
+/** How long the welcome page waits for the recent files, in milliseconds, before it shows without them: long, as a list that comes later moves the page's actions. */
+const RECENT_WAIT = 3000;
+
 /**
  * The example the welcome page opens: its name, as a file would have one.
  * The web shell keeps recent files and recovery copies by name, so it is one
@@ -481,6 +484,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [reviewStale, setReviewStale] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [recent, setRecent] = useState<RecentFile[]>([]);
+  // Whether the list has been read once: until then an empty one says nothing.
+  const [recentRead, setRecentRead] = useState(false);
   // A file is being read, or the shell has not yet said whether it was started
   // with one: the welcome page waits, so it does not flash before a diagram.
   const [reading, setReading] = useState(false);
@@ -653,7 +658,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     );
   }, []);
   const refreshRecent = useCallback((on: Core) => {
-    on.recent.list().then(setRecent, () => setRecent([]));
+    // A list that is slow, or never comes, does not keep the welcome page's
+    // actions from the user: they show, and the list when it does (#1486).
+    const waited = setTimeout(() => setRecentRead(true), RECENT_WAIT);
+    const read = (files: RecentFile[]) => {
+      clearTimeout(waited);
+      setRecent(files);
+      setRecentRead(true);
+    };
+    on.recent.list().then(read, () => read([]));
   }, []);
   /**
    * Shows what an open gave, unless a later request has started: the diagram
@@ -3424,6 +3437,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     relinked,
     fileName,
     recent,
+    recentRead,
     reading,
     asked,
     history,

@@ -164,12 +164,12 @@ test('closing with changes not saved asks first: Cancel keeps the case, Don’t 
   await expect(page.getByTestId('welcome')).toBeVisible();
 });
 
-test('Help ▸ Open the example asks first about changes not saved, then opens it', async ({ page }) => {
+test('Help ▸ Explore an example asks first about changes not saved, then opens it', async ({ page }) => {
   await opened(page);
   await change(page);
   const example = async () => {
     await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
-    await page.getByRole('menu', { name: 'Help' }).getByRole('menuitem', { name: 'Open the example' }).click();
+    await page.getByRole('menu', { name: 'Help' }).getByRole('menuitem', { name: 'Explore an example' }).click();
   };
   const dialog = page.getByRole('alertdialog');
 

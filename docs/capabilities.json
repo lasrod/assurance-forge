@@ -323,7 +323,7 @@
     {
       "id": "AF-PLAT-015",
       "title": "Welcome page with an example case",
-      "description": "With no case open, the welcome page opens a file, an example case or a recent file, or starts a new case.",
+      "description": "With no case open, the welcome page says what the application is for, opens a file, an example case or a recent file, starts a new case, and leads to the setup of the user's own agent.",
       "status": "available",
       "milestone": 1,
       "tests": [
