@@ -49,6 +49,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "request",
         "a review report's bytes the page read; nothing is written beside a file from it",
     ),
+    (
+        "open_changes_bytes",
+        "request",
+        "a change file's bytes the page read (#1489), read by the core alone; no file is named, read or written from it",
+    ),
     // A web address, never a path (#1038, CS9).
     (
         "open_address",

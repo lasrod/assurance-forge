@@ -3224,6 +3224,7 @@
   }
 
   .af-change-head p,
+  .af-overview .af-change-label,
   .af-change-for,
   .af-change-thing > :last-child {
     color: var(--datum-text-secondary);
@@ -3231,6 +3232,11 @@
 
   .af-change-head h3 {
     inline-size: fit-content;
+  }
+
+  .af-overview h3[tabindex='-1']:focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
+    outline-offset: 2px;
   }
 
   /* What is to be done has the most room; the head says there is a change, so no second line over it. */
@@ -3244,6 +3250,17 @@
     .af-overview-groups.af-change-groups {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
       gap: var(--datum-space-24);
+    }
+
+    /* Beside the other two, however long: what is not affected goes under what changed, not under all of them. */
+    .af-change-groups > [aria-labelledby='overview-again'] {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+
+    .af-change-groups > [aria-labelledby='overview-unknown'] {
+      grid-row: 1 / span 2;
+      grid-column: 3;
     }
   }
 
@@ -3286,8 +3303,13 @@
 
   .af-change-opened {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--datum-space-4);
     padding: 0 0 var(--datum-space-8) var(--datum-space-24);
+  }
+
+  .af-change-opened .af-overview-name {
+    white-space: normal;
   }
 
   .af-change-opened p > span {
@@ -3321,20 +3343,35 @@
   }
 
   .af-overview i.af-change-key[data-mark='unknown'] {
-    block-size: auto;
-    border: 0;
-    background: none;
+    block-size: 1rem;
+    border-style: dashed;
     color: var(--datum-text-primary);
+    font-size: 0.75rem;
+    line-height: 0.875rem;
     font-weight: 600;
     text-align: center;
+  }
+
+  .af-overview i.af-change-key[data-mark='none'] {
+    visibility: hidden;
   }
 
   .af-overview i.af-change-key[data-mark='rest'] {
     opacity: 0.35;
   }
 
+  @media (forced-colors: active) {
+    .af-overview i.af-change-key[data-mark='rest'] {
+      opacity: 1;
+    }
+  }
+
+  .af-overview-table[data-shows='change'] {
+    min-inline-size: 0;
+  }
+
   .af-overview-table[data-shows='change'] thead th:is(:nth-child(2), :nth-child(3), :nth-child(4)) {
-    inline-size: 8rem;
+    inline-size: 6.5rem;
   }
 
   @media (forced-colors: active) {

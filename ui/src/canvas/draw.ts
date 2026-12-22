@@ -925,6 +925,8 @@ export function draw(
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   // What rests on a change (#1489): in forced colours by weight alone, as the mark's colour need not show on the ground.
   const affectedPalette = palette.forced ? palette : { ...palette, line: palette.warning };
+  // Forced colours are the user's contrast: nothing is faint in them, the marks being told apart by weight, fill and dashes.
+  const elseAlpha = palette.forced ? 1 : FAINT;
   if (move) context.globalAlpha = FAINT;
   for (const edge of edges) {
     if (!overlaps(edge.bounds, visible)) continue;
@@ -932,7 +934,7 @@ export function draw(
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(edge.from) && chosen.has(edge.to) ? 1 : FAINT;
     const carries = marks.change?.lines.has(edgeKey(edge)) === true;
-    if (marks.change) context.globalAlpha = carries ? 1 : FAINT;
+    if (marks.change) context.globalAlpha = carries ? 1 : elseAlpha;
     drawEdge(context, edge, carries ? affectedPalette : palette, snap, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
     drawBallLabel(context, edge, palette, families, scale);
@@ -947,7 +949,7 @@ export function draw(
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
     const affected = marks.change?.nodes.get(node.id);
-    if (marks.change) context.globalAlpha = affected ? 1 : FAINT;
+    if (marks.change) context.globalAlpha = affected ? 1 : elseAlpha;
     const said = marks.overview?.get(node.id);
     // Reviewed: filled with the identifier's colour, the text in the paper's.
     // An away element, reviewed in its own module: not filled at all.
@@ -983,7 +985,7 @@ function drawUnknownMarks(
   palette: Palette,
   families: Families,
   { nodes }: ChangeMarks,
-  size: { dpr: number },
+  size: { width: number; dpr: number },
 ) {
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
@@ -994,7 +996,8 @@ function drawUnknownMarks(
   for (const node of diagram.nodes) {
     if (nodes.get(node.id) !== 'unknown') continue;
     const { rect } = node.shape;
-    context.fillText('?', (rect.x + rect.width) * viewport.scale + viewport.offsetX + 2, rect.y * viewport.scale + viewport.offsetY + 8);
+    // Whole within the picture, whose margin is less than its width.
+    context.fillText('?', Math.min((rect.x + rect.width) * viewport.scale + viewport.offsetX + 2, size.width - 8), rect.y * viewport.scale + viewport.offsetY + 8);
   }
   context.restore();
 }
@@ -2172,22 +2175,26 @@ function drawNode(
       }
     } else if (!far) {
       // The letter is outside its shape, on the ground: in its line's colour where the shape is filled (#1488).
-      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' ? palette.line : palette.text;
+      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.line : palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;
       context.fillText(decorator.text, decorator.x, decorator.baseline);
     }
   }
 
+  // Faint beside a change (#1489) is the shape alone: its text is still to be read (WCAG 1.4.3).
+  const faint = marks.change && !palette.forced && !marks.change.nodes.has(node.id);
+  if (faint) context.globalAlpha = 1;
   drawAway(context, node, palette, families, pixels, snap, far);
   // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
   // text, in the outline's colour; far out too, as the shape is drawn.
   const crossed = () => {
+    if (faint) context.globalAlpha = FAINT;
     for (const decorator of node.decorators) {
       if (decorator.type === 'defeated') {
         drawCross(
           context,
           decorator.cross,
-          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' ? palette.text : palette.line,
+          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.text : palette.line,
           CROSS_WIDTH / scale,
         );
       }

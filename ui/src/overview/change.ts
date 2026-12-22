@@ -34,6 +34,12 @@ export const before = ({ compared, examined, now }: Pick<Thing, 'compared' | 'ex
 
 export const reportsOf = (impact: ChangeImpact, state: ChangeReport['state']) => impact.reports.filter((report) => report.state === state);
 
+/** How much nothing is known about: the reports, and the elements that cite none or rest on another file. */
+export const unknownOf = (impact: ChangeImpact) => ({
+  reports: reportsOf(impact, 'notKnown').length,
+  others: impact.noReport.length + impact.elsewhere.length,
+});
+
 /** How each node and line is marked. A node that is several of these is the first of them: again, resting on it, not known. */
 export function marksOfChange(impact: ChangeImpact): ChangeMarks {
   const nodes = new Map<string, ChangeMark>();
@@ -42,12 +48,12 @@ export function marksOfChange(impact: ChangeImpact): ChangeMarks {
     for (const id of ids) if (!nodes.has(id)) nodes.set(id, as);
   };
   const again = reportsOf(impact, 'lookAgain');
-  for (const report of again) mark(report.evidence, 'again');
+  for (const report of again) mark([...report.evidence, ...report.repeats], 'again');
   for (const report of again) {
     mark(report.rests, 'rests');
     for (const line of report.lines) lines.add(edgeKey(line));
   }
-  for (const report of reportsOf(impact, 'notKnown')) mark(report.evidence, 'unknown');
+  for (const report of reportsOf(impact, 'notKnown')) mark([...report.evidence, ...report.repeats], 'unknown');
   mark(impact.noReport, 'unknown');
   mark(impact.elsewhere, 'unknown');
   return { nodes, lines };
@@ -55,7 +61,7 @@ export function marksOfChange(impact: ChangeImpact): ChangeMarks {
 
 /** What the report is cited for: the other end of each line at its evidence. */
 export function citedFor(report: ChangeReport): string[] {
-  const evidence = new Set(report.evidence);
+  const evidence = new Set([...report.evidence, ...report.repeats]);
   return [
     ...new Set(
       report.lines.flatMap(({ from, to }) => (evidence.has(to) && !evidence.has(from) ? [from] : evidence.has(from) && !evidence.has(to) ? [to] : [])),

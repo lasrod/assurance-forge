@@ -77,6 +77,7 @@ import type {
 } from './core/Core';
 import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
+import { reportsOf, unknownOf } from './overview/change';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
 import type { Details } from './properties/ElementProperties';
@@ -330,7 +331,7 @@ type Said =
   | { kind: 'reviewOpened'; findings: number; marks: number; proposals: number; stale: number; orphaned: number }
   | { kind: 'reviewOpenRefused'; code: string; arguments: string[] }
   /** A change file held beside the file open (#1489): its reports to look at again, and those not known. */
-  | { kind: 'changesOpened'; name: string; again: number; unknown: number }
+  | { kind: 'changesOpened'; name: string; again: number; unknown: { reports: number; others: number } }
   | { kind: 'changesRefused'; code: string; arguments: string[] }
   | { kind: 'changesClosed' }
   | { kind: 'restored' }
@@ -3204,15 +3205,24 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (!on) return false;
     const request = latest.current;
     const answer = await read(on).catch((): ChangesOpened => ({ result: 'refused', code: 'AF-CHANGE-010', arguments: [] }));
-    const impact = answer?.result === 'opened' ? await on.changeImpact() : null;
+    // Another file opened, or being opened, meanwhile: the core may hold the
+    // change file beside that one, where nothing would show it.
+    if (answer?.result === 'opened' && (request !== latest.current || coreAhead.current.size > 0)) {
+      await on.closeChanges();
+      return false;
+    }
+    const impact = answer?.result === 'opened' ? await on.changeImpact().catch(() => null) : null;
     if (request !== latest.current || answer === null) return false;
     if (answer.result === 'refused') {
       setState({ kind: 'changesRefused', code: answer.code, arguments: answer.arguments });
       return false;
     }
-    if (impact === null) return false;
-    const count = (state: string) => impact.reports.filter((report) => report.state === state).length;
-    setState({ kind: 'changesOpened', name: impact.name, again: count('lookAgain'), unknown: count('notKnown') });
+    if (impact === null) {
+      await on.closeChanges();
+      setState({ kind: 'changesRefused', code: 'AF-CHANGE-010', arguments: [] });
+      return false;
+    }
+    setState({ kind: 'changesOpened', name: impact.name, again: reportsOf(impact, 'lookAgain').length, unknown: unknownOf(impact) });
     return true;
   }, []);
   const closeChanges = useCallback(async (): Promise<void> => {

@@ -90,6 +90,7 @@ fn report(report: af_changes::ReportImpact) -> ChangeReport {
             .inputs
             .into_iter()
             .map(|input| ChangeInput {
+                itself: input.itself,
                 key: input.key,
                 name: input.name,
                 name_language: input.name_language,
@@ -106,6 +107,7 @@ fn report(report: af_changes::ReportImpact) -> ChangeReport {
             .collect(),
         unread: report.unread,
         evidence: report.evidence,
+        repeats: report.repeats,
         rests: report.rests,
         lines: report
             .lines

@@ -94,6 +94,11 @@ function useFocusKept() {
   useLayoutEffect(() => {
     if (!held.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
     const { control, part, at } = held.current;
+    // A part that is itself gone, its last item taken: the first heading of what is shown.
+    if (!part.isConnected) {
+      (document.getElementById('overview-change') ?? document.getElementById('overview-resolve'))?.focus();
+      return;
+    }
     const now = controlsOf(part);
     (control.isConnected ? control : (now[Math.min(at, now.length - 1)] ?? part.querySelector<HTMLElement>('[tabindex="-1"]')))?.focus();
   });
@@ -172,7 +177,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
   // The change is what is shown, not the review.
   const affected = change?.shown === 'change' ? changed : null;
   const changeMarks = useMemo(() => (affected ? { change: affected } : null), [affected]);
-  // The modules and claims of the table that are open.
+  // The modules and claims of the table that are open, and the reports of a change.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) =>
     setOpen((now) => {
@@ -350,6 +355,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
   );
   // A module with something to look at comes first, as one with something to resolve does.
   const first = (module: Overview['modules'][number]) => (affected ? read.nodesOf(module.id).some((id) => affected.nodes.has(id)) : needs(module.counts));
+  const inOrder = [...overview.modules].sort((a, b) => Number(first(b)) - Number(first(a)));
   const claimRows = (claim: Claim, depth: number, under: string): ReactNode =>
     rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);
 
@@ -366,7 +372,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
         </p>
       </header>
       {change && <ChangeHead impact={change.impact} shown={change.shown} t={t} onShown={change.onShown} onClose={change.onClose} />}
-      {change && affected ? <ChangeGroups impact={change.impact} rows={read.rows} t={t} onShow={onShow} /> : (
+      {change && affected ? <ChangeGroups impact={change.impact} rows={read.rows} open={open} t={t} onOpen={toggle} onShow={onShow} /> : (
       <div className="af-overview-groups">
         <section aria-labelledby="overview-resolve" data-part>
           <h3 id="overview-resolve" tabIndex={-1}>{t('overviewToResolve')}</h3>
@@ -451,7 +457,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       )}
       {pictured ? (
         <div className="af-overview-pictures">
-          {overview.modules.map((module) => (
+          {(affected ? inOrder : overview.modules).map((module) => (
             <figure key={module.id} style={{ flexBasis: `${Math.ceil((pictures.get(module.id)?.bounds.width ?? 0) * LARGEST) + 32}px` }}>
               <figcaption>
                 <h3>
@@ -485,9 +491,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
               </tr>
             </thead>
             <tbody>
-              {[...overview.modules]
-                .sort((a, b) => Number(first(b)) - Number(first(a)))
-                .map((module) =>
+              {inOrder.map((module) =>
                   rows(module.id, <span className="af-overview-name">{moduleName(module.id, module.identifier)}</span>, module.identifier, module.counts, read.nodesOf(module.id), () => read.claimsOf(module.id), 0, () => onModule(module.id), t('overviewShowModule')),
                 )}
             </tbody>

@@ -3,9 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { edgeKey } from '../canvas/draw';
 import type { ChangeImpact, ChangeInput, ChangeReport } from '../core/Core';
-import { before, changeCounts, citedFor, marksOfChange, thingsOf } from './change';
+import { translate } from '../i18n/messages';
+import { before, changeCounts, citedFor, marksOfChange, thingsOf, unknownOf } from './change';
+import { unknownWords } from './ChangeView';
 
 const input = (key: string | null, compared: ChangeInput['compared'], examined: string[], now: string | null, name: string | null = key): ChangeInput => ({
+  itself: false,
   key,
   name,
   nameLanguage: null,
@@ -24,6 +27,7 @@ const report = (artifact: string, state: ChangeReport['state'], evidence: string
   inputs: [],
   unread: false,
   evidence,
+  repeats: [],
   rests: [],
   lines: [],
   ...more,
@@ -76,6 +80,21 @@ describe('what a change affects, in the overview (#1489)', () => {
     expect(Object.fromEntries(marks.nodes)).toEqual({ s1: 'again', g1: 'rests', s2: 'unknown', s4: 'unknown', g5: 'unknown' });
     expect([...marks.lines]).toEqual([edgeKey(line)]);
     expect(changeCounts(marks, ['s1', 'g1', 's2', 's3', 'g3'])).toEqual({ again: 1, rests: 1, unknown: 1 });
+  });
+
+  it('marks an away Solution as the evidence it repeats, and says the goal over it', () => {
+    const lines = [{ relationship: 'r', from: 'g1', to: 'away' }];
+    const marks = marksOfChange(impact([report('A', 'lookAgain', ['s1'], { repeats: ['away'], rests: ['g1'], lines }), report('B', 'notKnown', ['s2'], { repeats: ['away2'] })]));
+    expect(marks.nodes.get('away')).toBe('again');
+    expect(marks.nodes.get('away2')).toBe('unknown');
+    expect(citedFor(report('A', 'lookAgain', ['s1'], { repeats: ['away'], lines }))).toEqual(['g1']);
+  });
+
+  it('never says 0 reports while something else is not known', () => {
+    const said = (of: ChangeImpact) => unknownWords(unknownOf(of), (key, values) => translate('en', key, values));
+    expect(said(impact([], { noReport: ['s1', 's2'], elsewhere: ['g1'] }))).toBe('3 other elements');
+    expect(said(impact([report('A', 'notKnown', ['s1'])], { noReport: ['s2'] }))).toBe('1 report, 1 other element');
+    expect(said(impact([]))).toBe('0 reports');
   });
 
   it('says what a report is cited for: what is right above its evidence, and what it answers', () => {

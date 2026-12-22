@@ -164,7 +164,7 @@ import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { OverviewView } from './overview/OverviewView';
-import type { ChangeShown } from './overview/ChangeView';
+import { unknownWords, type ChangeShown } from './overview/ChangeView';
 import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
@@ -804,7 +804,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'reviewOpenRefused':
       return { text: t('reviewNotOpened', { reason: reportReason(state.code, state.arguments, t) }), tone: 'error' };
     case 'changesOpened':
-      return { text: t('changesOpened', { name: state.name, again: t('changesReports', { count: state.again }), unknown: t('changesReports', { count: state.unknown }) }) };
+      return { text: t('changesOpened', { name: state.name, again: t('changesReports', { count: state.again }), unknown: unknownWords(state.unknown, t) }) };
     case 'changesRefused':
       return { text: t('changesNotOpened', { reason: changesReason(state.code, state.arguments, t) }), tone: 'error' };
     case 'changesClosed':
@@ -2994,9 +2994,10 @@ export function App({
   // The overview opened for a change file takes the focus once it says what it affects.
   const changeFocus = useRef(false);
   useEffect(() => {
-    if (!changeFocus.current || !impact) return;
+    const heading = changeFocus.current && impact ? document.getElementById('overview-change') : null;
+    if (!heading) return;
     changeFocus.current = false;
-    document.getElementById('overview-change')?.focus();
+    heading.focus();
   }, [impact, overview]);
   // What covers the canvas, which stays as it was beneath it.
   const canvasCovered = tableShown || overviewShown;

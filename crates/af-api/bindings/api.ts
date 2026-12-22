@@ -2565,6 +2565,10 @@ unread: boolean,
  */
 evidence: Array<string>, 
 /**
+ * The away Solutions that repeat that evidence in another module.
+ */
+repeats: Array<string>, 
+/**
  * The goals and strategies that rest on those, by SACM id.
  */
 rests: Array<string>, 
@@ -2578,6 +2582,10 @@ export type ChangeLine = { relationship: string, from: string, to: string, };
 export type ChangeState = "lookAgain" | "notAffected" | "notKnown";
 
 export type ChangeInput = { 
+/**
+ * It is the report itself, not something it covers.
+ */
+itself: boolean, 
 /**
  * Null for one without a key, which no file can name.
  */
