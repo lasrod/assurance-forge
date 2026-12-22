@@ -35,7 +35,7 @@ describe('the beta stamp', () => {
   it('says BETA, and on hover that it is being tested', () => {
     const stamp = shown();
     expect(stamp.textContent).toBe('BETA');
-    expect(stamp.title).toBe('Assurance Forge is in beta, still being tested');
+    expect(stamp.title).toBe('Assurance Forge is in beta, still being tested. Click to report a problem on GitHub.');
   });
 
   it('opens, on a click, what the beta means and where to report a problem', () => {
