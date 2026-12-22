@@ -11,7 +11,7 @@ import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { BUILD, buildLabel, type BuildInfo } from './build';
 import { MESSAGES } from './i18n/messages';
-import { AgentIcon, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, StatusBarButton, Submenu } from './design';
+import { AgentIcon, ExternalLink, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Popover, StatusBarButton, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
@@ -119,6 +119,12 @@ interface MenuBarProps {
    * link to agents.
    */
   agentsButton?: { label: string; tone: 'neutral' | 'success' | 'warning' | 'error'; unavailable: string | null; onClick: () => void } | null;
+  /**
+   * The beta stamp at the bar's end: how the link to report a problem opens
+   * (the desktop's shell, or a new tab). Null, no stamp, where the build is
+   * not a beta.
+   */
+  beta?: { report: Partial<Parameters<typeof ExternalLink>[0]> } | null;
   review?: {
     askReview: { reason: string | null; onAction: () => void } | null;
     askChallenge: { reason: string | null; onAction: () => void } | null;
@@ -158,10 +164,39 @@ export function MenuBar(props: MenuBarProps) {
             {props.agentsButton.label}
           </StatusBarButton>
         )}
+        {props.beta && <Beta t={props.t} report={props.beta.report} />}
         {/* Always there, so that a screenshot says which build it is of (#1266). */}
         <Build t={props.t} />
       </div>
     </header>
+  );
+}
+
+/** Where a problem with the beta is reported. */
+export const REPORT_PROBLEM = 'https://github.com/lasrod/assurance-forge/issues/new/choose';
+
+/**
+ * The beta stamp: says, on the pointer resting on it, that the application is
+ * still being tested, and opens, on a click, where to report a problem.
+ */
+export function Beta({ t, report }: { t: MenuBarProps['t']; report: Partial<Parameters<typeof ExternalLink>[0]> }) {
+  return (
+    <Popover
+      label={t('betaAbout')}
+      placement="bottom"
+      description={t('betaText')}
+      trigger={
+        <StatusBarButton tone="warning" title={t('betaTip')} className="af-beta" data-testid="beta">
+          {t('betaStamp')}
+        </StatusBarButton>
+      }
+    >
+      <p className="af-beta-report">
+        <ExternalLink href={REPORT_PROBLEM} {...report} data-testid="beta-report">
+          {t('betaReport')}
+        </ExternalLink>
+      </p>
+    </Popover>
   );
 }
 

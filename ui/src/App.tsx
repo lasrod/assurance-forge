@@ -132,7 +132,7 @@ import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNo
 import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shortcuts';
-import { MenuBar } from './MenuBar';
+import { MenuBar, REPORT_PROBLEM } from './MenuBar';
 import { ancestors, drawnName, explorerTree, lineName, opensOnModules, outlineTree, rowName, saidBeside, type LineEnd, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
@@ -5592,6 +5592,8 @@ export function App({
         language={language}
         onLanguageChange={setLanguage}
         onAgents={core?.agents ? showAgents : null}
+        // The web application is in beta: stamped so, with where to report a problem.
+        beta={inDesktop() ? null : { report: productOpener.link(REPORT_PROBLEM) }}
         agentsButton={
           // Always in view (#1464), while the shell is starting too: in place of
           // the status bar's item, which showed only an agent at work.
