@@ -431,7 +431,7 @@ fn tools(page: &mut Writer, schemas: &Schemas) {
     page.line(
         "Each tool as an agent is given it: its description, word for word, its \
 arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` \
-from the Rust types in `crates/af-agent/src/lib.rs`, with integer formats left \
+from the Rust types in `crates/af-agent/src/`, with integer formats left \
 out, DL20). *Refused with* lists the codes af-mcp and the application's side \
 refuse the tool with; a refusal of the core, such as a node that is not there or \
 a command the editor refuses, is passed on with the core's own code (MF9), and \
