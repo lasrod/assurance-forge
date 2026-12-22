@@ -2478,7 +2478,11 @@ name: string | null,
 /**
  * The `lang` of its name; null when it has none (LG8).
  */
-nameLanguage: string | null, version: string | null, date: string | null, };
+nameLanguage: string | null, version: string | null, date: string | null, 
+/**
+ * What the report examined, each at a version (V37, #1489).
+ */
+covers: Array<CoveredInput>, };
 
 export type CitableEvidence = { revision: number, 
 /**
