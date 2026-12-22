@@ -9,6 +9,7 @@ use crate::refusals::{
     write_refused,
 };
 use crate::{Core, Open, agent, count, gsn_metamodel, linked, millis, recovery};
+use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
@@ -27,10 +28,24 @@ fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
         .collect()
 }
 
-/// `document` as XMI by the strict save, read back as `document` (S1), or
-/// the `AF-SAVE-*` code of why not.
-pub(crate) fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
-    let xmi = xmi::write(document, &WriteOptions::default()).map_err(|_| SAVE_NOT_WRITTEN)?;
+/// `document`, opened from a file, as XMI, read back strictly as `document`
+/// (S1), or the `AF-SAVE-*` code of why not. What the file held that is not
+/// valid SACM is written back as it was (#1530).
+pub(crate) fn checked_xmi(document: &Document) -> Result<String, &'static str> {
+    read_back(af_review::report::written(document), document)
+}
+
+/// [`checked_xmi`] of a `document` made here: valid SACM alone, by the
+/// strict save.
+pub(crate) fn strict_xmi(document: &Document) -> Result<String, &'static str> {
+    read_back(xmi::write(document, &WriteOptions::default()), document)
+}
+
+fn read_back(
+    written: Result<String, xmi::WriteError>,
+    document: &Document,
+) -> Result<String, &'static str> {
+    let xmi = written.map_err(|_| SAVE_NOT_WRITTEN)?;
     if reads_back_as(&xmi, document) {
         Ok(xmi)
     } else {
@@ -48,7 +63,7 @@ pub(crate) fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'
 fn read_copy(
     copy: &[u8],
     read_only: bool,
-) -> Result<(recovery::Envelope, Option<sacm::model::Document>), &'static str> {
+) -> Result<(recovery::Envelope, Option<Document>), &'static str> {
     if !u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX) {
         return Err(RECOVER_TOO_LARGE);
     }
@@ -66,7 +81,7 @@ fn read_copy(
 }
 
 /// Whether `xmi`, read as a file is opened (a strict read), is `document`.
-pub(crate) fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
+pub(crate) fn reads_back_as(xmi: &str, document: &Document) -> bool {
     matches!(
         xmi::read(xmi.as_bytes(), &ReadOptions::default().with_mode(Mode::Strict)),
         Ok(output) if output.document() == document
@@ -153,10 +168,7 @@ pub(crate) fn rename_linked(open: &mut Open, documents: &[af_session::Relinked])
 /// The first file of `documents` to be named anew that an `href` of a
 /// proxy or an expression names (SF8): no edit rewrites one, so it would be
 /// left to name another file from the new folder.
-fn relink_blocked(
-    document: &sacm::model::Document,
-    documents: &[af_session::Relinked],
-) -> Option<String> {
+fn relink_blocked(document: &Document, documents: &[af_session::Relinked]) -> Option<String> {
     let xmi = checked_xmi(document).ok()?;
     linked::href_counts(&xmi)
         .into_iter()

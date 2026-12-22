@@ -3,7 +3,7 @@
 use crate::contract::{self, ArgumentValue, MessageArgument, OpenResult, Refusal};
 use crate::refusals::{NEW_CASE_NOT_MADE, edit_code};
 use crate::registers::argument;
-use crate::saving::checked_xmi;
+use crate::saving::strict_xmi;
 use crate::{Core, Kept, Open, agent, convert, count, gsn_metamodel, linked, recovery};
 use af_gsn::{commands, view};
 use af_session::Session;
@@ -300,7 +300,7 @@ impl Core {
     /// and opened from those bytes, or refused with `AF-NEW-001`.
     fn open_made(&mut self, made: Result<commands::NewCase, commands::AddError>) -> OpenResult {
         let xmi = match made {
-            Ok(made) => checked_xmi(&made.document),
+            Ok(made) => strict_xmi(&made.document),
             Err(commands::AddError::Edit(error)) => Err(edit_code(&error)),
             Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
         };

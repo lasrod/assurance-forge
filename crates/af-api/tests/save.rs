@@ -177,3 +177,47 @@ fn saved_follows_the_state_of_the_document_not_its_revision() {
     core.open(&bytes);
     assert!(!core.history().modified);
 }
+
+/// Another tool's attribute and element, which SACM does not have, and a
+/// reference to nothing: opened with a problem each, edited, and saved as they were (#1530).
+#[test]
+fn what_sacm_does_not_have_is_written_back_as_it_was() {
+    let case = std::fs::read(format!("{}/testdata/sacm/sample.sacm.xmi", root()))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = String::from_utf8_lossy(&case).into_owned();
+    let (head, rest) = case
+        .split_once("<argumentPackage ")
+        .unwrap_or_else(|| panic!("setup"));
+    let case = format!(
+        "{head}<v:layout xmlns:v=\"urn:vendor\" x=\"10\"><v:at y=\"20\">here</v:at></v:layout>\
+         <argumentPackage colour=\"red\" {rest}"
+    );
+    // And a reference to nothing.
+    let case = case.replacen("\"sacm:Claim\" ", "\"sacm:Claim\" metaClaim=\"gone\" ", 1);
+    assert!(case.contains("gone"), "setup");
+    let opened = |xmi: &str| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(matches!(
+            core.open(xmi.as_bytes()),
+            OpenResult::Opened { .. }
+        ));
+        core
+    };
+    let mut core = opened(&case);
+    let problems = core.problems().map(|all| all.problems).unwrap_or_default();
+    let kept = problems.iter().filter(|p| p.code == "SACM-XMI-003");
+    assert_eq!(kept.count(), 2, "each is said");
+
+    assert!(edit(&mut core, "kept content"), "setup");
+    let saved = written(&mut core, "kept content").1;
+    for text in ["colour=\"red\"", "x=\"10\"", "y=\"20\"", ">here<", "gone"] {
+        assert!(saved.contains(text), "{text} is not in:\n{saved}");
+    }
+    let mut again = opened(&saved);
+    assert_eq!(written(&mut again, "again").1, saved);
+    // And a crash loses none of it.
+    assert!(matches!(
+        core.recovery_copy("case.sacm.xmi", 0.0),
+        af_api::RecoveryCopy::Keep { .. }
+    ));
+}

@@ -20,7 +20,7 @@ use af_sccg::catalogue::Profile;
 use af_sccg::{Catalogue, Role};
 use af_session::{Command, Step};
 use sacm::model::Document;
-use sacm::xmi::{self, Mode, WriteOptions};
+use sacm::xmi::{self, Mode, WriteError, WriteOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
@@ -347,11 +347,29 @@ struct ProposalOut {
     linked: Vec<LinkedDigest>,
 }
 
-/// The digest of `document`: SHA-256 of its strict XMI, so two equal
-/// documents have one digest (RR4). `None` for one strict writing refuses:
-/// no two such documents are taken for one.
+/// `document` as XMI: by the strict save, or, when that refuses content SACM
+/// does not have or a reference to nothing, both of which a strict read
+/// keeps with an error, by the tolerant one, which writes it back as it was
+/// (#1530). The case could otherwise be edited and never saved.
+///
+/// # Errors
+///
+/// What neither writes: a document with no root, or a character XML cannot
+/// hold.
+pub fn written(document: &Document) -> Result<String, WriteError> {
+    match xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)) {
+        Err(WriteError::PreservedContent { .. } | WriteError::Invalid { .. }) => {
+            xmi::write(document, &WriteOptions::default().with_mode(Mode::Tolerant))
+        }
+        strictly => strictly,
+    }
+}
+
+/// The digest of `document`: SHA-256 of its XMI, so two equal documents
+/// have one digest (RR4). `None` for one that is not written: no two such
+/// documents are taken for one.
 pub fn digest(document: &Document) -> Option<String> {
-    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)).ok()?;
+    let written = written(document).ok()?;
     let hash = Sha256::digest(written.as_bytes());
     let mut out = String::from("sha256:");
     for byte in hash {

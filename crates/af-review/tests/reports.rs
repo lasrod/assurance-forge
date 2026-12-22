@@ -22,7 +22,7 @@ use af_sccg::{Catalogue, built_in};
 use af_session::{Command, PatternBall, PatternTopic, PatternValue, Session, Step};
 use af_terms::edit::TermField;
 use sacm::model::Document;
-use sacm::xmi::{self, Mode, ReadOptions};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 use serde_json::Value;
 
 const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -926,7 +926,7 @@ fn rr4_what_comes_back_is_checked_against_the_case_as_it_is() {
 }
 
 #[test]
-fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on_it() {
+fn rr4_a_case_strict_writing_refuses_has_a_digest_and_its_proposal_is_current_on_it() {
     // Read tolerantly, a case keeps what a strict write refuses.
     let kept = CASE.replace(
         r#"<argumentPackage xmi:id="p"><name content="P"/>"#,
@@ -939,9 +939,8 @@ fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on
         Ok(output) => output.into_document(),
         Err(error) => panic!("setup: {error:?}"),
     };
-    assert_eq!(
-        report::digest(&tolerant),
-        None,
+    assert!(
+        xmi::write(&tolerant, &WriteOptions::default()).is_err(),
         "setup: strict writing refuses it"
     );
     let mut review = Review::new();
@@ -964,12 +963,19 @@ fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on
         3.0,
     );
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["case"]["digest"], Value::Null);
-    assert_eq!(value["proposals"][0]["against"], Value::Null);
-    // Read against the same case, it is not taken for current.
+    assert_eq!(
+        value["case"]["digest"],
+        serde_json::json!(report::digest(&tolerant))
+    );
+    assert!(value["case"]["digest"].is_string());
+    // Read against the same case it is current, and against another stale.
     let back = read_back(&bytes, &tolerant);
     let p1 = back.proposal("P1").unwrap_or_else(|| panic!("P1"));
-    assert_eq!(back.proposal_state(p1, &tolerant), ProposalState::Stale);
+    assert_eq!(back.proposal_state(p1, &tolerant), ProposalState::Current);
+    assert_eq!(
+        back.proposal_state(p1, copy.document()),
+        ProposalState::Stale
+    );
 }
 
 #[test]
