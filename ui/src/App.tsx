@@ -6243,6 +6243,7 @@ export function App({
                       language={language}
                       t={t}
                       nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
+                      reviewable={outline?.filter((row) => !row.reference && row.reviewable).map((row) => row.id) ?? []}
                       passesOf={profilePasses}
                       passesLoading={guidelines === null}
                       selected={selected}

@@ -4956,3 +4956,22 @@ fn an_outline_row_says_when_the_line_to_its_parent_is_defeated() {
             .any(|row| row.relation.is_none() && row.line_defeated)
     );
 }
+
+/// What a review can check is each element once: an away goal is reviewed
+/// in its own module, and a reference stands for a module reviewed where it
+/// is (#1490).
+#[test]
+fn an_away_goal_is_not_reviewable_in_the_outline() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/assurance-forge-braking-example.sacm.xmi"));
+    let outline = core.outline().unwrap_or_else(|| panic!("open"));
+    let own: Vec<_> = outline.rows.iter().filter(|row| !row.reference).collect();
+    assert_eq!(own.len(), 54);
+    let not: Vec<_> = own
+        .iter()
+        .filter(|row| !row.reviewable)
+        .map(|row| (row.identifier.as_str(), row.away.is_some()))
+        .collect();
+    assert_eq!(not.len(), 2, "{not:?}");
+    assert!(not.iter().all(|(_, away)| *away), "{not:?}");
+}

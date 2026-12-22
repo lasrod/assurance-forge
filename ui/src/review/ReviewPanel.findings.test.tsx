@@ -93,6 +93,7 @@ function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownRevie
       language="en"
       t={t}
       nodeOrder={['id-G1', 'id-G2']}
+      reviewable={['id-G1', 'id-G2']}
       passesOf={() => []}
       selected={null}
       onShow={(node) => shown.push(node)}

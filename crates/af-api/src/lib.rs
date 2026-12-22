@@ -1533,6 +1533,7 @@ impl Core {
         let view = &self.open.as_ref()?.view;
         let laid = af_layout::outline(view);
         let edges = laid.iter().map(|row| row.edge).collect();
+        let roles = af_sccg::roles(view);
         let rows = laid
             .into_iter()
             .map(|row| {
@@ -1554,6 +1555,7 @@ impl Core {
                     uninstantiated: node.uninstantiated,
                     public: node.public,
                     away: node.away.as_ref().map(|away| away.module_name.clone()),
+                    reviewable: roles.contains_key(node.id.as_str()),
                     relation: row.edge.map(|edge| {
                         let edge = &view.edges[edge];
                         match edge.kind {

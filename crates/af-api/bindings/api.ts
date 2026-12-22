@@ -980,6 +980,12 @@ public: boolean,
  */
 away: string | null, 
 /**
+ * A review can check it: SCCG has a role for it (SG3). Not an away
+ * element, reviewed where it belongs, nor a reference to a module or
+ * a contract, a choice, or a node GSN has no symbol for (#1490).
+ */
+reviewable: boolean, 
+/**
  * The line that puts the row under the row above it, as the diagram
  * draws it: what the row is to its parent. Null for a root. A row
  * says it so that the Navigator, the diagram's text alternative,
