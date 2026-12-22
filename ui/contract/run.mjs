@@ -9,9 +9,9 @@
 // server running there is stopped first, by whoever started it.
 
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -51,7 +51,6 @@ async function buildPage() {
 /** Serves the page, the samples and the faces, and gives what the page hands over, with the files `saved` gives. */
 function serve(saved) {
   const { promise, resolve: said, reject: failed } = Promise.withResolvers();
-  let transcript;
   let at = { calls: 0 };
   let stuck;
   const file = (path) => {
@@ -68,13 +67,11 @@ function serve(saved) {
     if (request.method === 'POST') {
       const parts = [];
       request.on('data', (part) => parts.push(part));
-      request.on('end', async () => {
+      const answer = async () => {
         const body = JSON.parse(Buffer.concat(parts).toString('utf8'));
         if (pathname === '/transcript') {
-          transcript = { ...body, files: await saved() };
-          rmSync(kept, { recursive: true, force: true });
-        } else if (pathname === '/done') said(transcript);
-        else if (pathname === '/at') {
+          said({ ...body, files: await saved() });
+        } else if (pathname === '/at') {
           // Told each second: the same call for long is one never answered.
           if (body.calls !== at.calls || !stuck) {
             clearTimeout(stuck);
@@ -84,7 +81,8 @@ function serve(saved) {
         }
         else failed(new Error(`${body.runtime}: ${body.error}\n${body.stack ?? ''}`));
         response.end();
-      });
+      };
+      request.on('end', () => void answer().catch(failed));
       return;
     }
     try {
@@ -113,15 +111,27 @@ function serve(saved) {
 const timeless = (text) => text.replace(/"savedAt": [\d.]+/, '"savedAt": 0');
 const byName = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Where the desktop application keeps the user's recent files (lib.rs), which the run's case would push one off. */
+const recent = join(
+  { win32: process.env.APPDATA, darwin: join(homedir(), 'Library/Application Support') }[process.platform] ?? process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'),
+  'com.assuranceforge.desktop/recent.json',
+);
+
 /** Starts the desktop application with a copy of the case, which it saves over. */
 function desktop() {
+  const before = existsSync(recent) ? readFileSync(recent) : null;
   const app = spawn(join(process.env.CARGO_TARGET_DIR ?? join(ui, '../target'), 'debug', process.platform === 'win32' ? 'af-desktop.exe' : 'af-desktop'), [join(kept, CASE)], { stdio: ['ignore', 'inherit', 'inherit'] });
   const ended = new Promise((_, reject) => {
     app.on('error', reject);
     app.on('exit', (code) => reject(new Error(`af-desktop ended with ${code}`)));
   });
   const files = () => Object.fromEntries(readdirSync(kept, { withFileTypes: true }).filter((each) => each.isFile()).map(({ name }) => [name, timeless(readFileSync(join(kept, name), 'utf8'))]).sort(byName));
-  return { ended, files, stop: () => app.kill() };
+  const stop = async () => {
+    if (app.pid !== undefined && app.exitCode === null && app.kill()) await new Promise((gone) => app.once('exit', gone));
+    if (before) writeFileSync(recent, before);
+    else rmSync(recent, { force: true });
+  };
+  return { ended, files, stop };
 }
 
 /** Opens the page in Chromium, and keeps what it downloads. */

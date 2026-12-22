@@ -16,7 +16,7 @@ const bytes = async (path: string) => {
 const hand = (path: string, body: unknown) => fetch(path, { method: 'POST', body: JSON.stringify(body) });
 
 /** Runs the steps on the core `start` gives, and hands over what it said, or why it did not end. */
-export async function page(runtime: string, start: (fonts: FontBytes) => Promise<Core>, placed: (core: Core) => Promise<OpenedFile | null>, tidy?: (core: Core) => Promise<unknown>) {
+export async function page(runtime: string, start: (fonts: FontBytes) => Promise<Core>, placed: (core: Core) => Promise<OpenedFile | null>) {
   try {
     const face = (name: string) => bytes(`/fonts/${name}.ttf`);
     const real = await start({
@@ -33,10 +33,7 @@ export async function page(runtime: string, start: (fonts: FontBytes) => Promise
     const asks: Runtime = { placed: () => placed(real), sample: (name) => bytes(`/samples/${name}`) };
     await run(core, part, asks);
     const transcript: Omit<Transcript, 'files'> = { runtime, members: membersOf(real), said };
-    // Answered once the files saved are read and the run's own case is gone.
     await hand('/transcript', transcript);
-    await tidy?.(real);
-    await hand('/done', {});
   } catch (error) {
     await hand('/failed', { runtime, error: String(error), stack: error instanceof Error ? error.stack : null });
   }

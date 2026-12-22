@@ -36,11 +36,12 @@ test('a value missing on one side, a call asked otherwise and a call too few eac
   assert.match(compare(transcript(), few, none)[0], /call 2/);
 });
 
-test('a place differs by a thousandth of a pixel or more, a whole number by anything', () => {
+test('a place differs by a thousandth of a pixel or more, two whole numbers by anything', () => {
   const at = (height) => transcript({ members: { diagram: 'function' }, said: [said('diagram', [], { height })] });
   assert.deepEqual(compare(at(98.67961), at(98.67963), none), []);
   assert.equal(compare(at(98.671), at(98.673), none).length, 1);
-  assert.equal(compare(at(98), at(98.0001), none).length, 1);
+  assert.deepEqual(compare(at(120), at(119.99999999999999), none), []);
+  assert.equal(compare(at(98), at(99), none).length, 1);
 });
 
 test('a file saved otherwise fails', () => {

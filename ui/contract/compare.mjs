@@ -17,9 +17,9 @@ const short = (value) => {
 };
 
 /** The same place on the diagram: the last digits of a drawn curve come from
- *  each target's own maths library. Whole numbers, a revision or a count, are
- *  the same or not. */
-const alike = (a, b) => typeof a === 'number' && typeof b === 'number' && !Number.isInteger(a) && !Number.isInteger(b) && Math.abs(a - b) < 0.001;
+ *  each target's own maths library, and one may land on a whole number. Two
+ *  whole numbers, revisions or counts, are the same or not. */
+const alike = (a, b) => typeof a === 'number' && typeof b === 'number' && !(Number.isInteger(a) && Number.isInteger(b)) && Math.abs(a - b) < 0.001;
 
 /** Where `a` and `b` first differ, as a path, or null. */
 export function firstDifference(a, b, path = '') {

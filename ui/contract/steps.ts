@@ -187,14 +187,19 @@ async function edits(core: Core): Promise<void> {
   }
 
   await did(core.setEvidenceLocation(solution, null, 'Evidence', 'reports/test.pdf#3', 'en'));
-  const row = (await core.evidence())?.rows.find((each) => each.id === solution);
+  await core.evidence();
   await did(core.setEvidenceArtifact(solution, null, 'Evidence', 'version', '1.2', undefined));
-  const cited = (await core.citableEvidence())?.rows[0]?.id ?? '';
+  const held = (await core.citableEvidence())?.rows ?? [];
+  const [cited, resource] = ['Artifact', 'Resource'].map((of) => held.find((each) => each.class === of)?.id ?? '');
   await did(core.setCovers(cited, 'system', 'The system', 'en', '4.3'));
   await did(core.stopCiting(solution, cited));
   await did(core.citeEvidence(solution, cited));
-  await did(core.removeResource(row?.id ?? '', revision));
+  // Refused while cited, or asked of something else; then removed.
   await did(core.removeArtifact(cited, revision));
+  await did(core.removeResource(solution, revision));
+  for (const { id } of held) await did(core.stopCiting(solution, id));
+  await did(core.removeArtifact(cited, revision));
+  await did(core.removeResource(resource, revision));
 
   const module = await did(core.addModule(null, 'Braking'));
   if (module !== null) {
