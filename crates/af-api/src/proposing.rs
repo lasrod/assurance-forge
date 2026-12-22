@@ -215,45 +215,7 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
-        if let Some(refused) = self.read_only_refusal() {
-            return refused;
-        }
-        // Accept carries no revision: made again on the case first, if it
-        // waits to be, and refused as stale if that holds it so (RS6).
-        self.settle_proposal(id);
-        if let Some(code) = self.away_text_refused(&[id.to_owned()]) {
-            return refused(code);
-        }
-        let Some(open) = self.open.as_ref() else {
-            return refused(NOTHING_OPEN);
-        };
-        if let Some(proposed) = open.proposed.as_ref().filter(|proposed| proposed.id == id) {
-            // What the accept would refuse of the proposal open, refused
-            // before it is closed, so a refusal leaves it shown: open, it is
-            // undecided and current, since the case waits unchanged.
-            if open.session.document() == proposed.case.document() {
-                return refused(af_review::PROPOSAL_EMPTY);
-            }
-            if self.closed(at) {
-                self.show(None);
-            }
-        }
-        // Made with the languages its texts are written in (LG7, #1322).
-        let language = self.fallback();
-        let Some(open) = self.open.as_mut() else {
-            return refused(NOTHING_OPEN);
-        };
-        match open
-            .review
-            .accept(id, &mut open.session, &language, resolve, by, at)
-        {
-            Ok(record) => {
-                // The finding it answers, resolved by a person (MF17).
-                open.sessions.as_filed(&open.review);
-                self.changed(&record, None)
-            }
-            Err(refusal) => refused(refusal.code),
-        }
+        self.accept_chain(&[id.to_owned()], &[resolve.map(str::to_owned)], by, at)
     }
 
     /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
@@ -271,10 +233,13 @@ impl Core {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
-        // Made again on the case first, if they wait to be (RS6).
+        // Accept carries no revision: made again on the case first, if they
+        // wait to be, and refused as stale if that holds one so (RS6).
         if let Some(first) = ids.first() {
             self.settle_proposal(first);
         }
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
         };
@@ -286,15 +251,35 @@ impl Core {
         if let Some(code) = self.away_text_refused(ids) {
             return refused(code);
         }
-        let open_one = open
+        let shown = open
             .proposed
             .as_ref()
-            .is_some_and(|proposed| ids.contains(&proposed.id));
-        if open_one && self.closed(at) {
+            .filter(|proposed| ids.contains(&proposed.id));
+        if let Some(proposed) = shown {
+            // Closing may drop it, when it changes nothing, or leave one
+            // built on it stale, when it was edited (#974): seen on a copy.
+            let (case, draft) = (proposed.case.document(), open.session.document());
+            let mut closed = open.review.clone();
+            let dropped = matches!(closed.close(case, draft, at), Ok(false));
+            if dropped {
+                return refused(af_review::PROPOSAL_EMPTY);
+            }
+            if let Err(refusal) = closed.chain_acceptable(ids, case) {
+                return refused(refusal.code);
+            }
+            // Together they may change nothing, one taking back another.
+            let last = ids.last().map(String::as_str).unwrap_or_default();
+            match closed.leaves(last, case, &language) {
+                Ok(left) if left.last().is_some_and(|(_, left)| left == case) => {
+                    return refused(af_review::PROPOSAL_EMPTY);
+                }
+                Ok(_) => {}
+                Err(refusal) => return refused(refusal.code),
+            }
+        }
+        if shown.is_some() && self.closed(at) {
             self.show(None);
         }
-        // Made with the languages its texts are written in (LG7, #1322).
-        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };

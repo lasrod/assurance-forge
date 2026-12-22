@@ -113,6 +113,19 @@ fn a_strategys_placeholder_is_given_by_the_goal_add_that_takes_it() {
     );
     assert_eq!(record.given[0], goal, "{record:?}");
     assert_eq!(session.steps()[1].created, record.given);
+    // One still held, by another Strategy, is given by no add beside it.
+    let now = view(session.document(), "en");
+    if let Err(error) = session.add(&now, Target::Node("cl_top"), ElementKind::Strategy) {
+        panic!("{error}");
+    }
+    let solution = add_solution(&mut session);
+    let given = &session.steps()[3].created;
+    assert_eq!(given[0], solution, "{given:?}");
+    assert_eq!(
+        *given,
+        session.records()[3].created,
+        "nothing held is given"
+    );
 }
 
 #[test]

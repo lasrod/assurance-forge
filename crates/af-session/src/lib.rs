@@ -241,12 +241,8 @@ impl Session {
         match self.records.last()?.command {
             Command::Undo { revision } => Some(revision),
             _ => {
-                let steps = self.undo.len();
-                match steps {
-                    0 => None,
-                    1 => Some(self.base),
-                    _ => Some(self.undo[steps - 2].record.revision),
-                }
+                let before = self.undo.iter().rev().nth(1);
+                Some(before.map_or(self.base, |step| step.record.revision))
             }
         }
     }

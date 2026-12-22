@@ -1,0 +1,77 @@
+name: Properties
+
+# Each week and by hand, what costs more than a pull request should wait for
+# (docs/testing/properties.md): other seeds of the property tests than the
+# ones every pull request runs, and the mutation run, which says which
+# changes to the session's history the tests would let through. A broken
+# property prints its seed, and the commands that still break it.
+
+on:
+  schedule:
+    - cron: '20 3 * * 6'
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: The seeds to run, as 0..5000 (empty for this run's own)
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: properties-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  seeds:
+    name: More seeds
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASKED: ${{ inputs.seeds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Never the same seeds twice: each run takes the next 20,000.
+      - name: The session, then the case and its review
+        shell: bash
+        run: |
+          from=$((GITHUB_RUN_NUMBER * 20000))
+          export AF_PROPERTY_SEEDS="${ASKED:-$from..$((from + 20000))}"
+          echo "Seeds $AF_PROPERTY_SEEDS" >> "$GITHUB_STEP_SUMMARY"
+          cargo test --release --no-fail-fast -p af-session -p af-api --test properties -- --nocapture
+
+  mutants:
+    name: Mutants of the session
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-mutants@27.1.0
+      # Which files, and the mutants that change nothing: .cargo/mutants.toml.
+      # Fails when another survives.
+      - run: cargo mutants --in-place -p af-session --test-package af-session --colors never
+      - name: Summary
+        if: success() || failure()
+        run: |
+          {
+            echo '### Mutants no test noticed'
+            echo '```'
+            cat mutants.out/missed.txt mutants.out/timeout.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
