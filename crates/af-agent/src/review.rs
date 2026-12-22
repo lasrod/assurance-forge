@@ -1,0 +1,414 @@
+//! The review as an agent reads and files it: findings, marks, proposals, packets
+//! and what the user asks to have reviewed.
+
+use crate::answers::{Of, OutcomeAnswer, SaveState};
+use crate::case::NodeRef;
+use crate::patterns::PatternSummary;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A finding as an agent reads it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Finding {
+    /// Its id in the review, `F1`, `F2`, …: never reused in it.
+    pub id: String,
+    pub node: NodeRef,
+    /// The ids of the SCCG guidelines it cites, in the profile's order.
+    pub guidelines: Vec<String>,
+    /// The pass of the node's profile it was filed in; null where the
+    /// profile has none.
+    pub pass: Option<String>,
+    /// What is wrong, as the reviewer wrote it.
+    pub problem: String,
+    /// How to repair it, if the reviewer said: for a challenge, what would
+    /// settle the doubt. Null otherwise.
+    pub repair: Option<String>,
+    /// `open`, `resolved`, or `withdrawn` by the reviewer that filed it
+    /// (#997). A challenge recorded in the case is open
+    /// again while its counter goal is not (`counter_goal_gone`).
+    pub status: String,
+    /// `current`, `stale` or `orphaned` (FI4).
+    pub state: String,
+    /// Who filed it, if they gave a name; null otherwise.
+    pub reviewer: Option<String>,
+    /// The MCP client that filed it, if an agent did (MF8).
+    pub client: Option<String>,
+    /// For a challenge, its kind of doubt (CR4): `rebutting`,
+    /// `undercutting` or `undermining`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<String>,
+    /// For a challenge the user ended (CR7): `fixed` (the case was changed),
+    /// `refuted` (it does not hold; the note says why) or `recorded` (it
+    /// holds and stays, as the counter goal `counter_goal`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// For a challenge recorded in the case, the counter goal's SACM id. A
+    /// `refuted` one recorded in the case (CR8) names it too, while it and
+    /// the counter goal stating the note, which challenges its line, marked
+    /// defeated, are both in the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_goal: Option<String>,
+    /// A challenge recorded whose counter goal is no longer in the case: it
+    /// is open again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub counter_goal_gone: bool,
+    /// An agent's word that it no longer applies, the last given (#832);
+    /// absent for none. It stays open until the user resolves it, and the
+    /// word is kept on it then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_longer_applies: Option<SaidNoLonger>,
+}
+
+/// An agent's word that a finding no longer applies (#832).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SaidNoLonger {
+    /// Why, as the agent wrote it: the case's content, data.
+    pub reason: String,
+    /// When, in milliseconds since 1970.
+    pub at: f64,
+    /// The MCP client that said it (MF8).
+    pub client: Option<String>,
+    /// The reviewer's name, if the agent's user gave one.
+    pub reviewer: Option<String>,
+}
+
+/// A pass marked as having found nothing (PK7), or a node challenged with
+/// nothing found (CR6).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Mark {
+    pub node: NodeRef,
+    /// The pass that found nothing; null where the profile has none, and
+    /// for a challenge.
+    pub pass: Option<String>,
+    /// `current`, `stale` or `orphaned` (FI4), as a finding's.
+    pub state: String,
+    /// The MCP client that filed it, if an agent did (MF8); null for a
+    /// person's.
+    pub client: Option<String>,
+    /// True for a challenge that found nothing (CR6), which has no pass.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub challenge: bool,
+}
+
+/// A proposal as an agent reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Proposal {
+    /// Its id in the review, `P1`, `P2`, …: never reused in it.
+    pub id: String,
+    /// The id of the finding it answers; null when it answers none.
+    pub answers: Option<String>,
+    /// `open`, `accepted` or `rejected`.
+    pub status: String,
+    /// While it waits, `current` or `stale` (PP2); `decided` once accepted
+    /// or rejected, when whether it would still run on the case is no
+    /// longer asked.
+    pub state: String,
+    /// Each change by its command's name.
+    pub commands: Vec<String>,
+    /// The MCP client that filed it, if an agent did (MF8); null for a
+    /// person's.
+    pub client: Option<String>,
+    /// The ids its commands created, in order, as they are now: made again
+    /// after the case changed, they may differ from those `propose` gave
+    /// (AU3).
+    pub created: Vec<String>,
+    /// Each element it created that has another id or identifier now than
+    /// when it was filed (AU3): name it by `is` in a later proposal.
+    pub renamed: Vec<Renamed>,
+    /// Why the case's last change left it stale (AU2), when it did:
+    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031,
+    /// AF-REVIEW-033 or AF-REVIEW-034.
+    pub stale_reason: Option<Reason>,
+    /// The proposal it is built on, if one (AU4).
+    pub after: Option<String>,
+    /// Why it is proposed, as whoever proposed it wrote it (AU8).
+    pub why: Option<String>,
+    /// Who accepted or rejected it, if they gave a name; absent while it
+    /// waits.
+    pub decided_by: Option<String>,
+    /// A rejection's note: why the user rejected it, if they said (PP6).
+    pub note: Option<String>,
+    /// For a new pattern proposed (TP18 b): what its file says of itself.
+    /// It has no commands, and is never stale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_pattern: Option<PatternSummary>,
+}
+
+/// An element a proposal created, by its id and, for a node, identifier
+/// when the proposal was filed and now (AU3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Renamed {
+    /// Its SACM id when the proposal was filed.
+    pub was: String,
+    /// Its SACM id now: a later proposal names it so.
+    pub is: String,
+    /// Its GSN identifier when the proposal was filed; null when that is not
+    /// known, as for an element that is not a node.
+    pub was_identifier: Option<String>,
+    /// Its GSN identifier now; null for an element that is not a node.
+    pub is_identifier: Option<String>,
+}
+
+/// A code and its arguments, with what the code means in English, added by
+/// af-mcp (MF15).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reason {
+    /// The code, such as `AF-REVIEW-030`.
+    pub code: String,
+    /// Its arguments, in the order its meaning names them.
+    pub arguments: Vec<String>,
+    /// What the code means, in English, added by af-mcp (MF15): the core
+    /// leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
+}
+
+/// `review`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Review {
+    pub of: Of,
+    /// The version of the Safety Case Core Guidelines catalogue built in.
+    pub sccg_version: String,
+    pub findings: Vec<Finding>,
+    pub marks: Vec<Mark>,
+    pub proposals: Vec<Proposal>,
+    /// The cursor of the next page, which `cursor` takes; null on the last.
+    pub next: Option<String>,
+    /// The review's place now: what `review_changes` takes as `since`
+    /// (AU7).
+    pub since: String,
+}
+
+/// `review_changes`: what changed in the review since the place given
+/// (AU7), each proposal as `review` gives it now, and the place now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewChanges {
+    /// The case's `state` now.
+    pub of: Of,
+    /// The review's place now: the next call's `since`.
+    pub since: String,
+    /// Whether anything below changed since the place given.
+    pub changed: bool,
+    /// Proposals the user accepted since.
+    pub accepted: Vec<Proposal>,
+    /// Proposals the user rejected since, each with their note.
+    pub rejected: Vec<Proposal>,
+    /// Proposals made again on the case since, and current: their ids now
+    /// (`created`, `renamed`).
+    pub rebased: Vec<Proposal>,
+    /// Proposals held stale since, each with its reason.
+    pub stale: Vec<Proposal>,
+    /// Findings resolved since.
+    pub resolved: Vec<Resolved>,
+    /// Proposals the user removed since, by their ids.
+    pub removed: Vec<String>,
+    /// This client's questions to the user answered since (DL6, DL7); only
+    /// in the application.
+    pub answered: Vec<OutcomeAnswer>,
+    /// Whether the case and the review on disk are what is open now
+    /// (#1045). Not counted in `changed`: with `wait`, a save while
+    /// waiting answers too (a flag from unsaved to saved, or a save time
+    /// that moved); an edit does not.
+    pub save_state: SaveState,
+}
+
+/// A finding resolved (FI3): by whom and how, if they said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Resolved {
+    /// The finding's id.
+    pub id: String,
+    /// The node it is on, by its SACM id.
+    pub node: String,
+    /// Who resolved it, if they gave a name; null otherwise.
+    pub by: Option<String>,
+    /// How it was resolved, if they said; null otherwise.
+    pub note: Option<String>,
+    /// For a challenge (CR7): `fixed`, `refuted` or `recorded`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// For a challenge recorded in the case, the counter goal's SACM id. A
+    /// `refuted` one recorded in the case (CR8) names it too, while it and
+    /// the counter goal stating the note, which challenges its line, marked
+    /// defeated, are both in the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_goal: Option<String>,
+}
+
+/// `review_packet`: the packet as the core built it, each guideline with
+/// the fields named in `guideline_fields` (MF14), and the reference a
+/// finding or mark filed from it gives back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Packet {
+    pub of: Of,
+    /// The reference `file_finding`, `mark_nothing_found`, `cite_finding`
+    /// and `no_longer_applies` take as `packet`: of the node, the
+    /// catalogue's version and the case's `state`, opaque. Given after the
+    /// case changed, it is refused (AF-MCP-006).
+    pub packet_ref: String,
+    /// The packet as SCCG's contract shapes it, each guideline with only
+    /// the fields of `guideline_fields`: with `pass`, only that pass and its
+    /// guidelines; with `passes_only`, only `sccg_version`,
+    /// `schema_version`, the node (`element`), `profile`, `passes`,
+    /// `review_pass_merge` and `review_result`.
+    pub packet: Value,
+    /// The fields each guideline of the packet has; the whole guideline is
+    /// the answer of `guidelines` with its id.
+    pub guideline_fields: Vec<String>,
+}
+
+/// `file_finding`, `mark_nothing_found`, `cite_finding`,
+/// `no_longer_applies`, `amend_finding` and `withdraw_finding`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Filed {
+    pub of: Of,
+    /// The finding's id, filed, cited, said no longer to apply, amended or
+    /// withdrawn; absent for a mark.
+    pub finding: Option<String>,
+    /// The marks this took away (PK7), as `node/pass`, and `node/challenge`
+    /// for a node challenged with nothing found (CR6).
+    pub unmarked: Vec<String>,
+    /// What is filed or amended as asked and may be a slip (#997): for
+    /// `AF-REVIEW-058`, a node identifier the text names that no node of
+    /// the case has. Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
+}
+
+/// Something done as asked that may be a slip: its code and arguments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Warning {
+    /// Its code, as `AF-REVIEW-058`, with its meaning beside it.
+    pub code: String,
+    /// What it names, as its meaning says.
+    pub arguments: Vec<String>,
+}
+
+/// `propose`: the proposal filed, or, for a preview, none; and what it
+/// adds, changes and removes, as the diagram draws it (PP4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Proposed {
+    pub of: Of,
+    /// The proposal's id; absent for a preview.
+    pub proposal: Option<String>,
+    /// The nodes (by SACM id) and lines (by relationship id) it adds.
+    pub added: Vec<String>,
+    /// The nodes (by SACM id) and lines (by relationship id) it changes:
+    /// the nodes at the ends of a line it removes among them.
+    pub changed: Vec<String>,
+    /// The nodes it removes, by SACM id. A line removed with its nodes
+    /// kept is not listed: its nodes are in `changed`.
+    pub removed: Vec<String>,
+    /// The SACM ids each command created, in order, an add's node first.
+    /// To name a new element in a later command, give its command a local
+    /// name with `as` and use `$name` (`named` below), or copy a command's
+    /// list here into its `created` and use the id: it then stands for what
+    /// that command makes. The place a Strategy holds for its first Goal is not
+    /// drawn and is not given by its add: the Goal added next under the
+    /// Strategy takes it, and gives it. A `usePattern` gives nothing its
+    /// pattern package holds, and the package itself last, whether it made
+    /// it or took the one the case holds: `removePattern` and a later
+    /// `usePattern`'s `copy` name it so.
+    pub created: Vec<Vec<String>>,
+    /// Each local name a command gave with `as`, to the SACM id of the
+    /// element it stands for: the first its command created, the node an
+    /// add adds (#999).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub named: std::collections::BTreeMap<String, String>,
+    /// The away elements AF-GSN-016 newly reports once it is made: each
+    /// cites what its module does not publish, and did not before. Chiefly
+    /// what a first public mark narrows: making the first element of a
+    /// module with no interface public gives the module one, and from then
+    /// on it publishes only its public elements (GSN v3 2:9.6.7;
+    /// `setPublic`, MX16). The application's menu asks the user before it
+    /// does this; an agent is told here instead. An away element the
+    /// proposal adds that cites what is not published is listed too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unpublished: Vec<String>,
+    /// The relationships (lines, by relationship id) it gives other
+    /// premises, by a removal, a move, a connection or an add, that keep
+    /// their description: it was written for the premises they had, and may
+    /// still name one taken out or leave out one added (#936). The
+    /// application's status line says this of a removal; an agent is told
+    /// here, each with its code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub described: Vec<DescriptionKept>,
+    /// For a new pattern (`new_pattern`): what its file says of itself, as
+    /// `case_overview` says it of a pattern open. Nothing is added,
+    /// changed or removed in the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PatternSummary>,
+}
+
+/// A relationship a proposal gives other premises, which keeps its
+/// description (#936).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DescriptionKept {
+    /// `AF-REVIEW-042`.
+    pub code: String,
+    /// The relationship's SACM id: the line, as `changed` names it.
+    pub relationship: String,
+    /// The SACM id of what it is to: its conclusion, the node it supports
+    /// or is context of, or the line a challenge is of.
+    pub to: String,
+}
+
+/// A node of a review request: its SACM id, identifier and kind, and the
+/// SCCG profile its packet is built from, none when it has no packet
+/// (AF-REVIEW-021).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestedNode {
+    /// The node's SACM id.
+    pub id: String,
+    /// Its GSN identifier as the whole case shows it, as `NodeRef`'s; null
+    /// for a node removed since.
+    pub identifier: Option<String>,
+    /// Its GSN kind, such as `goal` or `solution`; null for a node removed
+    /// since.
+    pub kind: Option<String>,
+    /// The id of the SCCG review profile its packet is built from; null
+    /// when it has no packet (AF-REVIEW-021), as for an ACP's description
+    /// or a node removed since.
+    pub profile: Option<String>,
+    /// An ACP's description (R17), as `NodeRef`'s: read it with `element`;
+    /// it has no profile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub description: bool,
+    /// The node is defeated, or repeats one that is (DF3, DF7): it is still
+    /// reviewed, as what the argument says of it now (DF10).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defeated: bool,
+}
+
+/// The user's active review request (DL16).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Requested {
+    /// Its short id, `R1`, `R2`, …, as the application shows it.
+    pub id: String,
+    /// `review` (review each node against its SCCG profile, as the
+    /// review_node prompt says) or `challenge` (look for what could make
+    /// each node fail, and file each doubt with its kind, as the
+    /// challenge_node prompt says; CR3).
+    pub kind: String,
+    /// `element` (the element alone), `branch` (it and everything under
+    /// it) or `case` (the whole case). For `element` and `branch`, the
+    /// first node is the element the user chose.
+    pub scope: String,
+    /// The nodes to review, in the argument's order. A node removed since
+    /// has no identifier or kind.
+    pub nodes: Vec<RequestedNode>,
+    /// When the user asked, in milliseconds since 1970.
+    pub at: u64,
+}
+
+/// `review_request`: what the user asked to be reviewed, and the node
+/// selected in the application now (DL16).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewRequested {
+    pub of: Of,
+    /// The active review request, replaced by the next; none when the user
+    /// has asked for none since the case was opened, or withdrew it.
+    pub request: Option<Requested>,
+    /// The node selected now; none when nothing, or a line, is.
+    pub selected: Option<NodeRef>,
+}

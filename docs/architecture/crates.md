@@ -278,6 +278,8 @@ Built:
 
 What an external agent may ask of Assurance Forge and is answered (milestone 5, step 1, MF1 to MF16, [below](agents-on-a-file.md)): each MCP tool's request and answer as types with JSON schemas, and a check that an answer is what its tool's output schema says, which holds each answer that is not a refusal (a refusal is no tool's answer, and no schema describes it): every one af-mcp's tests get on a file and over a scripted link, every one the desktop's link tests get but `cited_file`'s (over the link the desktop gives the location, and af-mcp reads the file and answers the agent), and af-api's of `save` and `save_review` (`conforms`, #1129), the tool list, the server's instructions, resources, prompts, page limits and cursors, the `AF-MCP-*` codes, the fields of a guideline in an agent's packet (MF14), what each code an agent can meet means, in English (`meanings`, MF15), and what each tool needs and where it is answered (`access`, which the [MCP reference](../reference/mcp.md) reads and af-api's and af-mcp's tests hold). Pure; answered by `af-api` (`Core::answer`).
 
+Its files: `requests.rs` what an agent asks and `answers.rs` what it is answered, the parts of an answer in `case.rs`, `review.rs` and `patterns.rs`, the tool list and how a call is read in `tools.rs`, the prompts in `prompts.rs`, and what each code means in `meanings.rs`.
+
 Built:
 
 - the tools' types and schemas, the list held by a test with the read tools marked read-only, limits and cursors (milestone 5, step 1, MF5, MF6)
@@ -397,6 +399,8 @@ Built:
 ## af-wasm
 
 The browser shell: `af-api` compiled to WebAssembly, answering in JSON. It runs in a Web Worker of its own (`ui/src/core/wasm.worker.ts`, RS3 and P5 of the responsiveness plan), with the recovery copy beside it (`wasmCalls.ts`); the page sends each call of `Core.ts` as a message and keeps the downloads, the recent files, the web link to agents (`webAgents.ts`, step 3) and the agents' stand-in for the tests (`wasmCore.ts`, `workerLink.ts`).
+
+Its files are named as the desktop's commands are (`af-desktop/src/commands/`), so a call of the page is found in the file of the same name in both shells.
 
 Built:
 

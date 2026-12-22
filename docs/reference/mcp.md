@@ -181,7 +181,7 @@ Notes on the table:
 
 ## 3. The tools
 
-Each tool as an agent is given it: its description, word for word, its arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` from the Rust types in `crates/af-agent/src/lib.rs`, with integer formats left out, DL20). *Refused with* lists the codes af-mcp and the application's side refuse the tool with; a refusal of the core, such as a node that is not there or a command the editor refuses, is passed on with the core's own code (MF9), and [section 6](#6-every-code-an-agent-can-meet) lists every code an agent can meet. Every refusal comes with its code's meaning (MF15). The codes a tool meets for its grant, the case it needs and its mode are held to the code by tests; those particular to a tool are recorded in `af_agent::access` from reading the code, and no test makes each of them happen.
+Each tool as an agent is given it: its description, word for word, its arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` from the Rust types in `crates/af-agent/src/`, with integer formats left out, DL20). *Refused with* lists the codes af-mcp and the application's side refuse the tool with; a refusal of the core, such as a node that is not there or a command the editor refuses, is passed on with the core's own code (MF9), and [section 6](#6-every-code-an-agent-can-meet) lists every code an agent can meet. Every refusal comes with its code's meaning (MF15). The codes a tool meets for its grant, the case it needs and its mode are held to the code by tests; those particular to a tool are recorded in `af_agent::access` from reading the code, and no test makes each of them happen.
 
 ### `status`
 
