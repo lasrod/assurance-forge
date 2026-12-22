@@ -75,6 +75,8 @@ jobs:
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
       - run: cargo xtask check core
+      # The core needs nothing of the interface, DATUM least of all (#1500).
+      - run: test ! -e ui/node_modules && test ! -e ui/dist
       # The Claude Desktop bundle and the Claude Code plugin around the af-mcp
       # the tests built, checked as they are made (milestone 5, step 4). Kept
       # as files only: nothing is uploaded or published.
