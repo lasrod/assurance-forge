@@ -182,7 +182,11 @@ deployment's own scan can show (SR15). The header rules those headers
 answer (a missing CSP, anti-clickjacking header, `nosniff`, permissions
 policy, or COOP, COEP or CORP, #1203) are FAIL rules
 (`scripts/nightly/zap-rules.tsv`, passed as `-c`), so a header the file
-loses fails the run. ZAP's other warnings are reported as
+loses fails the run. ZAP is told to make no
+requests of its own (`-silent`), as its add-on update at the start has no
+time limit and hung two nights (#1473): its rules are the image's, which is
+pulled each night. The scan takes under a minute and is stopped after 10.
+ZAP's other warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 
