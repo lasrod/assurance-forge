@@ -9,9 +9,9 @@ and this page is removed.
 
 Tracked in issue #657. It is a step of milestone 5 in the
 [plan for review and agents](review-and-agents.md), and builds on
-[step 2, the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL9's `propose`)
+[step 2, the desktop link](../architecture/agents-on-the-desktop.md) (DL9's `propose`)
 and on the proposals of milestone 4
-([PP1 to PP11](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)).
+([PP1 to PP11](../architecture/review-proposals.md)).
 Some of its decisions amend decisions recorded there; each says which.
 
 ## The question
@@ -71,7 +71,7 @@ user**, and the agent cannot see when they are:
    only an element of the case or one an earlier command of the same
    proposal created (`Review::made`, `proposal.rs:211`; AF-REVIEW-029).
    PP's own list leaves "one built on another" out on purpose
-   ([`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)).
+   ([`ARCHITECTURE.md`](../architecture/review-proposals.md)).
    The evidence for a goal the agent proposed waits until that goal is
    accepted.
 3. While the user has any proposal open, to look at it, nothing is filed:
@@ -101,7 +101,7 @@ the whole case, which no one can review well.
   does not design it.
 - **No modules.** The Modular Extension (modules, away goals, contracts) is
   left out on purpose
-  ([`ARCHITECTURE.md`, "A second parent"](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#a-second-parent));
+  ([`ARCHITECTURE.md`, "A second parent"](../architecture/second-parent.md));
   every edit across argument packages is refused (W22, W48, AF-EDIT-020).
   A case is one argument package, with an ACP's confidence arguments
   beside it. A large case split into modules cannot be built yet (AU11).
@@ -210,7 +210,7 @@ The codes are numbered when built, each with its English meaning in
 |---|---|
 | The rebase, `after`, the conflict and its reason, `why` | `af-review`, `af-session` (the change records) |
 | A proposal's `after`, `why`, `created` now and its reason in the vocabulary; `review_changes`; a `state` a few revisions old | `af-agent`, `af-api` |
-| The report's version 3 and the recovery copy's version 6 (`after`, AU4); version 4 and 7 (review requests, DL16 of [the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)); version 8 and 11 (`why`, AU8; 5 to 7 and 8 to 10 were taken by MF18 and the pattern templates first) | `af-review::report`, `af-api` |
+| The report's version 3 and the recovery copy's version 6 (`after`, AU4); version 4 and 7 (review requests, DL16 of [the desktop link](../architecture/agents-on-the-desktop.md)); version 8 and 11 (`why`, AU8; 5 to 7 and 8 to 10 were taken by MF18 and the pattern templates first) | `af-review::report`, `af-api` |
 | Waiting, and asking the application whether anything changed | `af-mcp`, `af-link`, `af-desktop` |
 | The reason a proposal is stale, "after P3", Why in the banner and detail, the offer to reject what is built on a rejected proposal, the Markdown export | `ui/` |
 | The fixture and the trial's script | `testdata/authoring/`, `ui/scripts/` |

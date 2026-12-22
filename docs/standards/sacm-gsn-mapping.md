@@ -993,7 +993,7 @@ match yet in `testdata/sccg/conformance-gaps.toml` (#1397, L4).
 
 What each field of SCCG 0.11.0's data packages is read from when the core
 builds a node's review packet (milestone 4, step 3;
-["Review packets" in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-packets), PK2 to PK5). `af-review`
+["Review packets" in ARCHITECTURE.md](../architecture/review-packets.md), PK2 to PK5). `af-review`
 (`packet`) builds them from the view of the whole case in the packet's
 language; the fixture is `testdata/sacm/review-packets.sacm.xmi`, held by
 `crates/af-review/tests/packets.rs`. A field is sent under the catalogue's
@@ -1905,7 +1905,7 @@ nothing the node has is changed. From the parent's side (W96),
 `commands::connect_children` answers what may be connected under a node and
 `commands::connect_child` makes it, the same change; decided on 17 December
 2026 with #1324, with the first parent of a node under none (W47). Decided on 1 December 2026 for milestone 2,
-step 9 ([SP1 to SP10 in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#a-second-parent)), when the user
+step 9 ([SP1 to SP10 in ARCHITECTURE.md](../architecture/second-parent.md)), when the user
 decided that the editor gives a second parent where GSN allows it, replacing
 the ruling of 25 November 2026.
 

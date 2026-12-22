@@ -5,7 +5,8 @@ application and as a web application: GSN for the user, SACM 2.3 XMI
 underneath. It was rebuilt in Rust from 15 November 2026 and released
 from 0.4.0-alpha.1: cases open, are edited and saved, reviewed against the
 guidelines, and worked on by the user's own agent over MCP, with patterns,
-modules and export. What is built is ARCHITECTURE.md's "Built" column.
+modules and export. What is built is in
+[`docs/architecture/crates.md`](docs/architecture/crates.md).
 
 Read first: [`ARCHITECTURE.md`](ARCHITECTURE.md) (shape and rules) and
 [`docs/roadmap/rust-rebuild-phase-0.md`](docs/roadmap/rust-rebuild-phase-0.md)
@@ -241,8 +242,10 @@ workspace before pushing.
     `datum-ui-experts:ui-accessibility-auditor`.
   - **For a part DATUM lacks:** `datum-ui-experts:ui-component-engineer`. The
     part is raised with DATUM, not built here.
-- `ARCHITECTURE.md` is the living description. Update it in the same change
-  that alters the shape of the code, including its "Built" column.
+- `ARCHITECTURE.md` and the pages it lists, in `docs/architecture/`, are the
+  living description. Update the page of the part you change in the same
+  change (`crates.md` for what a crate does), and `ARCHITECTURE.md` itself
+  only when the shape or a rule changes: it stays short.
 - A change a user would notice adds a changelog fragment, a file of its
   own in `changes/` named `<issue>.<group>.md` (`changes/README.md`), never
   a line in `CHANGELOG.md`, so pull requests do not conflict over it; a
