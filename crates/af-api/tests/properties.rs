@@ -361,28 +361,34 @@ fn whole(core: &mut Core, start: &[u8]) -> Result<(), String> {
         let _ = core.close_proposal(AT);
     }
     let (now, held) = (case(core), kept(core));
-    if let ReviewWrite::Written { json, .. } = core.write_review("prechecks.sacm.xmi", AT) {
-        let mut again = opened(now.as_bytes());
-        let read = again.open_review(json.as_bytes(), AT);
-        if !matches!(read, ReviewOpened::Opened { .. }) {
-            return Err(format!("C5: the report is not read: {read:?}"));
-        }
-        if kept(&again) != held {
-            return Err(format!("C5: another review:\n{held}\n{}", kept(&again)));
-        }
+    let json = match core.write_review("prechecks.sacm.xmi", AT) {
+        ReviewWrite::Written { json, .. } => json,
+        ReviewWrite::Refused { code } => return Err(format!("C5: the report is refused: {code}")),
+    };
+    let mut again = opened(now.as_bytes());
+    let read = again.open_review(json.as_bytes(), AT);
+    if !matches!(read, ReviewOpened::Opened { .. }) {
+        return Err(format!("C5: the report is not read: {read:?}"));
     }
-    if let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("prechecks.sacm.xmi", AT) {
-        let mut again = opened(start);
-        let restored = again.restore(copy.as_bytes());
-        if matches!(restored, EditResult::Refused { .. }) {
-            return Err(format!("C6: the copy is not restored: {restored:?}"));
-        }
-        if case(&mut again) != now {
-            return Err("C6: another case is restored".to_owned());
-        }
-        if kept(&again) != held {
-            return Err(format!("C6: another review:\n{held}\n{}", kept(&again)));
-        }
+    if kept(&again) != held {
+        return Err(format!("C5: another review:\n{held}\n{}", kept(&again)));
+    }
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        // Everything is as saved.
+        RecoveryCopy::Remove { .. } => return Ok(()),
+        RecoveryCopy::Refused { code } => return Err(format!("C6: the copy is refused: {code}")),
+    };
+    let mut again = opened(start);
+    let restored = again.restore(copy.as_bytes());
+    if matches!(restored, EditResult::Refused { .. }) {
+        return Err(format!("C6: the copy is not restored: {restored:?}"));
+    }
+    if case(&mut again) != now {
+        return Err("C6: another case is restored".to_owned());
+    }
+    if kept(&again) != held {
+        return Err(format!("C6: another review:\n{held}\n{}", kept(&again)));
     }
     Ok(())
 }

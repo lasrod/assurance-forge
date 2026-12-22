@@ -1058,4 +1058,18 @@ fn an_accept_refused_leaves_the_proposal_open() {
         "AF-REVIEW-017",
     );
     assert_eq!(open(&core), Some(empty));
+
+    // The second takes back what the first does.
+    let mut core = opened();
+    let was = statement(&core, "G4").unwrap_or_else(|| panic!("setup"));
+    let back = serde_json::json!([{ "command": "setText", "element": "G4",
+        "field": "Statement", "text": was, "language": "en" }]);
+    let (p1, _) = propose(&mut core, &text("G4"), None).unwrap_or_else(|r| panic!("{r:?}"));
+    let (p2, _) = propose(&mut core, &back, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let _ = core.open_proposal(&p1);
+    refused(
+        &core.accept_chain(&[p1.clone(), p2], &[None, None], None, AT),
+        "AF-REVIEW-017",
+    );
+    assert_eq!(open(&core), Some(p1));
 }

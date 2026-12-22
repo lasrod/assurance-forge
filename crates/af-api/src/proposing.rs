@@ -238,6 +238,8 @@ impl Core {
         if let Some(first) = ids.first() {
             self.settle_proposal(first);
         }
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
         };
@@ -259,18 +261,25 @@ impl Core {
             let (case, draft) = (proposed.case.document(), open.session.document());
             let mut closed = open.review.clone();
             let dropped = matches!(closed.close(case, draft, at), Ok(false));
-            if dropped || (ids.len() == 1 && draft == case) {
+            if dropped {
                 return refused(af_review::PROPOSAL_EMPTY);
             }
             if let Err(refusal) = closed.chain_acceptable(ids, case) {
                 return refused(refusal.code);
             }
+            // Together they may change nothing, one taking back another.
+            let last = ids.last().map(String::as_str).unwrap_or_default();
+            match closed.leaves(last, case, &language) {
+                Ok(left) if left.last().is_some_and(|(_, left)| left == case) => {
+                    return refused(af_review::PROPOSAL_EMPTY);
+                }
+                Ok(_) => {}
+                Err(refusal) => return refused(refusal.code),
+            }
         }
         if shown.is_some() && self.closed(at) {
             self.show(None);
         }
-        // Made with the languages its texts are written in (LG7, #1322).
-        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
