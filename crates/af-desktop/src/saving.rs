@@ -1,0 +1,949 @@
+//! Files written: the case, its review beside it, and an import, each to a
+//! temporary file renamed over its target, never over one changed on disk.
+
+use crate::commands::{claims_evidence_name, findings_name, review_name, save_refused};
+use crate::{Desktop, file_name, read_case, recent, recovery};
+use af_api::OpenWatch;
+use af_api::contract::{
+    EditResult, ImportOpened, ImportRefusal, ImportResult, KeepResult, ReviewOpened, ReviewWrite,
+    SaveResult, WriteResult,
+};
+use af_files::{Capped, write_whole};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::path::{Path, PathBuf};
+
+/// The file the open document was read from or last saved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileOnDisk {
+    pub(crate) path: PathBuf,
+    /// What it held then, as `digest` tells it.
+    pub(crate) content: u64,
+}
+
+/// What tells one content of a file from another: a hash of its bytes. It is
+/// compared only within one run of the application.
+pub(crate) fn digest(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// AF-SAVE-004: the file has changed on disk since it was read or saved.
+pub(crate) const CHANGED_ON_DISK: &str = "AF-SAVE-004";
+
+/// AF-SAVE-005: the system refused to write the file.
+pub(crate) const NOT_WRITABLE: &str = "AF-SAVE-005";
+
+/// AF-SAVE-006: the document changed while it was being saved.
+pub(crate) const CHANGED_MEANWHILE: &str = "AF-SAVE-006";
+
+/// AF-SAVE-007: the shell failed to answer, as the page names it when a
+/// command fails (`useDocument.ts`).
+pub(crate) const SHELL_FAILED: &str = "AF-SAVE-007";
+
+/// AF-SAVE-014: saving on accept (SG9 of the agent save plan) found no file
+/// to save the case to, where File ▸ Save would ask (S6, R6).
+pub(crate) const NO_FILE_ON_ACCEPT: &str = "AF-SAVE-014";
+
+/// AF-REPORT-015: saving on accept found another file where the review's
+/// report goes beside the case, where File ▸ Save would ask (SG5).
+pub(crate) const REPORT_PLACE_TAKEN_ON_ACCEPT: &str = "AF-REPORT-015";
+
+/// `saved`, the case's save, with how the review's save after it fared
+/// (SG5 of the agent save plan). A case not saved is left as it is.
+pub(crate) fn with_review(saved: SaveResult, review: SaveResult) -> SaveResult {
+    match saved {
+        SaveResult::Saved {
+            revision,
+            name,
+            relinked,
+            ..
+        } => SaveResult::Saved {
+            revision,
+            name,
+            relinked,
+            review: Some(Box::new(review)),
+        },
+        other => other,
+    }
+}
+
+/// Where File ▸ Save writes the review's report once the case is saved
+/// (SG5 of the agent save plan).
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReviewTarget {
+    /// Written there, without asking.
+    Write(PathBuf),
+    /// Asked where first, starting there: a file is there that is not the
+    /// review's report, as Save Review asks (RR7).
+    Ask(PathBuf),
+}
+
+/// File ▸ Save of the case, and then of its review (SG5 of the agent save
+/// plan), as far as the desktop goes without the user.
+#[derive(Debug)]
+pub enum SavedThenReview {
+    /// Done: the case's save, with the review's in it when it had one.
+    Done(SaveResult),
+    /// The case is saved; where its review goes is asked first, from
+    /// `start`, then saved at `review_revision` with the case at
+    /// `revision`.
+    Ask {
+        saved: SaveResult,
+        start: PathBuf,
+        revision: u32,
+        review_revision: u32,
+    },
+}
+
+/// `path` with its links and `..` resolved, or, for a file not there yet,
+/// its folder resolved and its name after it: where a write to `path` would
+/// land. `None` when neither is there.
+pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path).ok().or_else(|| {
+        let folder = std::fs::canonicalize(path.parent()?).ok()?;
+        Some(folder.join(path.file_name()?))
+    })
+}
+
+/// The names on the way from the folder `folder` to the file `file`, both
+/// resolved, `..` to go up (module files plan SF8). `None` when they share
+/// no root (another drive) or a name is not text.
+pub(crate) fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
+    use std::path::Component;
+    let from: Vec<Component<'_>> = folder.components().collect();
+    let to: Vec<Component<'_>> = file.components().collect();
+    let rooted = |components: &[Component<'_>]| {
+        components
+            .iter()
+            .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+            .count()
+    };
+    let roots = rooted(&from);
+    if roots == 0 || roots != rooted(&to) || from[..roots] != to[..roots] {
+        return None;
+    }
+    let shared = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut segments: Vec<String> = vec!["..".to_owned(); from.len() - shared];
+    for component in &to[shared..] {
+        segments.push(component.as_os_str().to_str()?.to_owned());
+    }
+    Some(segments)
+}
+
+/// Whether `a` and `b` name one file, whichever spelling of its path.
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
+impl Desktop {
+    /// Where File ▸ Import GSN Metamodel File… first offers to write the
+    /// case made of the file open read-only (GF-2): beside it, named as
+    /// [`af_api::gsn_metamodel::import_name`] names it. `None` for a file
+    /// with no path (a drop): the dialog starts with the page's name.
+    pub fn import_start(&self) -> Option<PathBuf> {
+        let file = self.file.as_ref()?;
+        let name = af_api::gsn_metamodel::import_name(&file_name(&file.path));
+        Some(file.path.with_file_name(name))
+    }
+
+    /// Writes `made`, the case the import of the file open read-only gave
+    /// before the save dialog was shown, to `path`, which the user chose in
+    /// it, and opens it in place of that file (GF-2, GM5). Refused, with
+    /// nothing written and the file left open, when:
+    ///
+    /// - the import no longer gives `made` (another file was opened
+    ///   meanwhile, `AF-SAVE-006`), or refuses now;
+    /// - `path` is the file imported, never written over
+    ///   (`AF-IMPORT-009`);
+    /// - the file cites others by a relative `href` and `path` is in
+    ///   another folder, from which they would name other files or none
+    ///   (`AF-IMPORT-010`), or `path` is one of those files (`AF-SAVE-010`,
+    ///   SF5);
+    /// - the system refuses to write it (`AF-SAVE-005`).
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file written cannot be read back to open.
+    pub fn import_to(
+        &mut self,
+        path: &Path,
+        made: &str,
+        watch: &mut dyn OpenWatch,
+    ) -> Result<ImportOpened, String> {
+        use af_api::gsn_metamodel::{IMPORT_LINKED_ELSEWHERE, IMPORT_OVER_SOURCE};
+        let refused = |code: &str, detail: Option<String>| ImportOpened::Refused {
+            refusals: vec![ImportRefusal {
+                code: code.to_owned(),
+                element: String::new(),
+                detail,
+            }],
+        };
+        match self.core.import_gsn_metamodel() {
+            ImportResult::Written { xmi } if xmi == made => {}
+            ImportResult::Written { .. } => return Ok(refused(CHANGED_MEANWHILE, None)),
+            ImportResult::Refused { refusals } => return Ok(ImportOpened::Refused { refusals }),
+        }
+        let source = self.file.as_ref().map(|file| file.path.clone());
+        if source
+            .as_deref()
+            .is_some_and(|source| same_file(source, path))
+        {
+            return Ok(refused(IMPORT_OVER_SOURCE, None));
+        }
+        let old = source.as_deref().and_then(Path::parent);
+        let moved = match (old, path.parent()) {
+            (Some(old), Some(new)) => !same_file(old, new),
+            _ => true,
+        };
+        let target = resolved(path);
+        for part in af_api::href_documents(made) {
+            // Absolute, or with a scheme, an `href` names the same file
+            // from any folder.
+            let Some(cited) = old.map_or_else(
+                || af_api::linked_path(Path::new(""), &part),
+                |old| af_api::linked_path(old, &part),
+            ) else {
+                continue;
+            };
+            if moved {
+                return Ok(refused(IMPORT_LINKED_ELSEWHERE, Some(part)));
+            }
+            if target.is_some() && resolved(&cited) == target {
+                return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
+            }
+        }
+        if write_whole(path, made.as_bytes()).is_err() {
+            return Ok(refused(NOT_WRITABLE, None));
+        }
+        let opened = self.open_path_watched(path, watch)?;
+        Ok(ImportOpened::Imported { file: opened })
+    }
+
+    /// Where Save writes, or `None` when Save is Save As…: a file without a
+    /// path (S6), or one a copy of other content was restored over (R6).
+    pub fn save_path(&self) -> Option<&Path> {
+        self.file
+            .as_ref()
+            .filter(|_| !self.save_as_only)
+            .map(|file| file.path.as_path())
+    }
+
+    /// Whether the open document has changes that are not saved.
+    pub fn is_modified(&self) -> bool {
+        self.core.history().modified
+    }
+
+    /// Whether the review has changes not saved to a report (RR8).
+    pub fn is_review_modified(&self) -> bool {
+        self.core.history().review_modified
+    }
+
+    /// Where Save Review writes: the report the review was opened from or
+    /// last saved to; `None` when Save Review is Save Review As… (RR7).
+    pub fn review_path(&self) -> Option<&Path> {
+        self.review_file.as_deref()
+    }
+
+    /// The report of the open case beside it, `<case>.review.<extension>`
+    /// (RR7, RR9, RR10); `None` for a case with no path.
+    pub fn beside(&self, extension: &str) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(review_name(&file_name(&file.path), extension))
+        })
+    }
+
+    /// The findings exported from the open case beside it,
+    /// `<case>.findings.<extension>` (CR9 of the challenge round); `None`
+    /// for a case with no path.
+    /// The Claims and evidence CSV beside the open case (#1330), named as
+    /// [`claims_evidence_name`] names it.
+    pub fn claims_evidence_beside(&self) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(claims_evidence_name(&file_name(&file.path)))
+        })
+    }
+
+    pub fn findings_beside(&self, extension: &str) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(findings_name(&file_name(&file.path), extension))
+        })
+    }
+
+    /// Saves the review as a report to `path`, whole or not at all (RR7),
+    /// at `saved_at` (milliseconds since 1970), as it was at `review_revision`
+    /// with the case at `revision` when the page asked: a review that has
+    /// changed since, or another case opened meanwhile, is not saved
+    /// (AF-REPORT-009). The report saved to is the one Save Review writes
+    /// from then on. With the case unchanged too, its copy goes (R3, RR8).
+    pub fn save_review_to(
+        &mut self,
+        path: &Path,
+        revision: u32,
+        review_revision: u32,
+        saved_at: f64,
+    ) -> SaveResult {
+        let history = self.core.history();
+        if history.revision != revision || self.core.review_revision() != Some(review_revision) {
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
+        }
+        let case = self
+            .file
+            .as_ref()
+            .map(|file| file_name(&file.path))
+            .unwrap_or_default();
+        // Its proposals made again on the case first (RS6).
+        self.core.settle_proposals();
+        let (review_revision, json) = match self.core.write_review(&case, saved_at) {
+            ReviewWrite::Written {
+                review_revision,
+                json,
+            } => (review_revision, json),
+            ReviewWrite::Refused { code } => {
+                return SaveResult::Refused {
+                    code,
+                    document: None,
+                };
+            }
+        };
+        if write_whole(path, json.as_bytes()).is_err() {
+            return save_refused(NOT_WRITABLE);
+        }
+        if !self.core.mark_review_saved(review_revision, saved_at) {
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
+        }
+        self.review_file = Some(path.to_owned());
+        // Not over a copy that is another file's own work (#1062): a Save
+        // As… onto that file names it here.
+        if self.found.is_none()
+            && !self.foreign_copy
+            && !self.is_modified()
+            && let Some(file) = &self.file
+        {
+            recovery::remove(&file.path);
+        }
+        SaveResult::Saved {
+            revision: review_revision,
+            name: file_name(path),
+            relinked: None,
+            review: None,
+        }
+    }
+
+    /// An agent's `save` (SG6 of the agent save plan), allowed by the user:
+    /// as File ▸ Save does, the case to its file and then the review to its
+    /// report, each only when it has changes not saved, with no dialog, at
+    /// this computer's clock. The case's session is what is written, never
+    /// a proposal open (PP3). `review_only` is `save_review` over the link
+    /// (SG8). Where Save would ask, the agent is refused: a case only Save
+    /// As… writes (no file, or a recovery copy restored over it, R6:
+    /// AF-MCP-033) and a read-only GSN Metamodel file (AF-SAVE-013) are not
+    /// written, though the review still is where it has a report; a review
+    /// with nowhere to go (AF-MCP-033) or whose place beside the case is
+    /// another file (AF-MCP-034, after the case is saved, as Save asks after
+    /// it) is not. A file changed on disk is not written over (AF-SAVE-004),
+    /// and then nothing is.
+    pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
+        use af_api::agents::SaveWritten;
+        // Unsaved as the agent is told (SG4): a new case, which no file
+        // holds, is unsaved for it though it opens saved for the person.
+        let told = self.core.save_state();
+        let case_unsaved = !review_only && told.as_ref().is_some_and(|told| told.case_unsaved);
+        let review_unsaved = told.as_ref().is_some_and(|told| told.review_unsaved);
+        let mut written = SaveWritten::default();
+        // The case, as File ▸ Save writes it: refused where Save would ask
+        // (a file only Save As… writes, R6, S6) or never writes (a GSN
+        // Metamodel file open read-only); the review is still written where
+        // it has a place, as Save Review writes it, and the answer is the
+        // case's refusal.
+        let mut case_refused: Option<String> = None;
+        if case_unsaved {
+            if let Some(SaveResult::Refused { code, .. }) = self.refused_before_asking() {
+                case_refused = Some(code);
+            } else if let Some(path) = self.save_path().map(Path::to_path_buf) {
+                match self.save_to(&path, self.core.revision(), false) {
+                    SaveResult::Saved { name, .. } => written.case = Some(name),
+                    // Not written: nor is the review, as File ▸ Save stops.
+                    SaveResult::Refused { code, .. } => {
+                        written.refused = Some(af_agent::Refusal::new(&code, Vec::new()));
+                        return written;
+                    }
+                    _ => {
+                        written.refused =
+                            Some(af_agent::Refusal::new(CHANGED_MEANWHILE, Vec::new()));
+                        return written;
+                    }
+                }
+            } else {
+                case_refused = Some(af_agent::codes::NO_FILE_TO_SAVE.to_owned());
+            }
+        }
+        let mut review_refused: Option<String> = None;
+        if review_unsaved {
+            let target = match self.review_target(false) {
+                Some(ReviewTarget::Write(report)) => Some(report),
+                Some(ReviewTarget::Ask(_)) => {
+                    review_refused = Some(af_agent::codes::REPORT_PLACE_TAKEN.to_owned());
+                    None
+                }
+                // No case file to be beside: the report it was saved to, else
+                // nowhere without a dialog.
+                None => {
+                    let report = self.review_file.clone();
+                    if report.is_none() {
+                        review_refused = Some(af_agent::codes::NO_FILE_TO_SAVE.to_owned());
+                    }
+                    report
+                }
+            };
+            if let (Some(target), Some(review_revision)) = (target, self.core.review_revision()) {
+                match self.save_review_to(
+                    &target,
+                    self.core.history().revision,
+                    review_revision,
+                    recent::now() as f64,
+                ) {
+                    SaveResult::Saved { name, .. } => written.review = Some(name),
+                    SaveResult::Refused { code, .. } => review_refused = Some(code),
+                    _ => review_refused = Some(af_api::REVIEW_CHANGED_MEANWHILE.to_owned()),
+                }
+            }
+        }
+        written.refused = case_refused
+            .or(review_refused)
+            .map(|code| af_agent::Refusal::new(&code, Vec::new()));
+        written
+    }
+
+    /// Save on accept (SG9 of the agent save plan): after an accept the
+    /// core applied, File ▸ Save of the case and then its review as SG5
+    /// has it, with no dialog, in the same call to the commands' thread,
+    /// so nothing is taken between them; the case at the revision the
+    /// accept made (SG10). `None` when `accepted` was not applied: nothing
+    /// is saved. Where Save would ask, nothing is asked and that file is
+    /// not written: a case only Save As… writes is not saved, nor its
+    /// review: one with no file (AF-SAVE-014), or a recovery copy restored
+    /// over a file another program changed since (R6), which is refused as
+    /// a file changed on disk is (AF-SAVE-004); a review whose place beside the case is another
+    /// file is not, the case saved (AF-REPORT-015). A file open read-only
+    /// is refused as Save refuses it (AF-SAVE-013). A save refused never
+    /// undoes the accept.
+    pub fn save_after_accept(&mut self, accepted: &EditResult) -> Option<SaveResult> {
+        if !matches!(accepted, EditResult::Applied { .. }) {
+            return None;
+        }
+        if let Some(refused) = self.refused_before_asking() {
+            return Some(refused);
+        }
+        let Some(path) = self.save_path().map(Path::to_path_buf) else {
+            // A file is there, but it changed since the copy restored was
+            // kept (R6): not "no file".
+            let code = if self.file.is_some() && self.save_as_only {
+                CHANGED_ON_DISK
+            } else {
+                NO_FILE_ON_ACCEPT
+            };
+            return Some(save_refused(code));
+        };
+        let revision = self.core.revision();
+        let review_revision = self.core.review_revision();
+        Some(
+            match self.save_with_review(&path, revision, false, review_revision) {
+                SavedThenReview::Done(saved) => saved,
+                SavedThenReview::Ask { saved, .. } => {
+                    with_review(saved, save_refused(REPORT_PLACE_TAKEN_ON_ACCEPT))
+                }
+            },
+        )
+    }
+
+    /// Where File ▸ Save writes the review once the case is saved (SG5 of
+    /// the agent save plan); `None` when it writes none. `follows`: the case
+    /// was saved to a file chosen in the save dialog (Save As…, or Save of a
+    /// case with no path), and its report follows it beside the new file
+    /// as `<case>.review.json` (RR7's default) when the review holds
+    /// something, saved or not, or has changes not saved. Otherwise only a
+    /// review with changes not saved (RR8) is written: to the report it was
+    /// opened from or last saved to, else beside the case. One with nothing
+    /// in it has changes only when it held something when last saved or
+    /// opened, so it is written emptied, as the browser hands it over; one
+    /// that never held anything makes no report. Beside the case, a file
+    /// that is not the review's report is not written over unasked.
+    pub fn review_target(&self, follows: bool) -> Option<ReviewTarget> {
+        let beside = self.beside("json")?;
+        let ours = self.review_file.as_deref() == Some(beside.as_path());
+        let modified = self.is_review_modified();
+        let holds = self.core.review_holds_something();
+        if follows {
+            if !modified && (ours || !holds) {
+                return None;
+            }
+            // Saved, it is not asked about unasked: when another file is
+            // beside the new one, nothing is written, and the old report,
+            // the old case's, is no longer the review's link (I2): Save
+            // asks, or writes beside the new case, once it changes.
+            if !modified && !ours && beside.exists() {
+                return None;
+            }
+        } else {
+            if !modified {
+                return None;
+            }
+            if let Some(report) = &self.review_file {
+                return Some(ReviewTarget::Write(report.clone()));
+            }
+        }
+        Some(if ours || !beside.exists() {
+            ReviewTarget::Write(beside)
+        } else {
+            ReviewTarget::Ask(beside)
+        })
+    }
+
+    /// File ▸ Save of the case to `path` (as [`Desktop::save_to`]), and
+    /// then of its review where [`Desktop::review_target`] says, at
+    /// `review_revision`, the review's revision on screen when the page
+    /// asked; `None` saves the case alone (the closing question's Save, the
+    /// review's having been answered). Each file is written whole or not at
+    /// all, but the two are not one transaction: a review refused leaves
+    /// the case saved, and the answer says both. Times are this
+    /// computer's clock (`recent::now`).
+    pub fn save_with_review(
+        &mut self,
+        path: &Path,
+        revision: u32,
+        chosen: bool,
+        review_revision: Option<u32>,
+    ) -> SavedThenReview {
+        // The review on screen, judged before the case's save: a save to
+        // another folder rewrites the case's references (SF8), a command
+        // of its own, which may move the review's revision too.
+        let shown = review_revision.map(|asked| self.core.review_revision() == Some(asked));
+        // The review follows the case only to another file: Save As… to the
+        // file it is in is a Save.
+        let moves = self.file.as_ref().is_none_or(|file| file.path != path);
+        let follows = chosen && moves;
+        // A copy beside another file saved over is that file's own unsaved
+        // work, not this session's (#1062): no save of this case removes it.
+        let theirs = moves && recovery::copy_path(path).is_some_and(|copy| copy.exists());
+        let saved = self.save_to(path, revision, chosen);
+        // The case alone, from the closing question: the review was answered
+        // there, saved or given up, so no copy keeps it (I3).
+        if review_revision.is_none()
+            && self.found.is_none()
+            && !theirs
+            && !self.foreign_copy
+            && matches!(saved, SaveResult::Saved { .. })
+        {
+            recovery::remove(path);
+        }
+        let done = self.review_after_save(saved, follows, shown, review_revision);
+        // The review still not saved after a save of the case from the
+        // page (refused, cancelled to be asked, or failed): a copy of it
+        // with the case as now saved is written at once beside the file
+        // saved (R2), the same file or another, or the first of a new
+        // case. One written before the save may hold an older case, which
+        // restored would undo saved edits; without one, a crash before the
+        // review is saved would lose its findings. When the new copy is not
+        // written, the one from before the save goes, as for a save that
+        // leaves nothing unsaved: it holds an older case (I3). Over another
+        // file's own copy none is kept (#1062): the review stays unsaved
+        // and shown, and the closing question asks about it. The closing
+        // question's save keeps none: the review was answered there.
+        let case_saved = match &done {
+            SavedThenReview::Done(result) | SavedThenReview::Ask { saved: result, .. } => {
+                matches!(result, SaveResult::Saved { .. })
+            }
+        };
+        if case_saved
+            && review_revision.is_some()
+            && self.is_review_modified()
+            && self.found.is_none()
+            && !theirs
+            && !self.foreign_copy
+        {
+            match self.keep_recovery(self.core.revision()) {
+                KeepResult::Kept => {}
+                // Written, and a setting aside still to say: the page's
+                // next keep says it (#1088).
+                KeepResult::SetAside => self.set_aside_unsaid = true,
+                _ => recovery::remove(path),
+            }
+        }
+        done
+    }
+
+    /// The review's half of [`Desktop::save_with_review`], after the case's
+    /// save gave `saved`.
+    fn review_after_save(
+        &mut self,
+        saved: SaveResult,
+        follows: bool,
+        shown: Option<bool>,
+        review_revision: Option<u32>,
+    ) -> SavedThenReview {
+        let (
+            SaveResult::Saved {
+                revision: saved_revision,
+                ..
+            },
+            Some(shown),
+            Some(asked),
+        ) = (&saved, shown, review_revision)
+        else {
+            return SavedThenReview::Done(saved);
+        };
+        let saved_revision = *saved_revision;
+        let Some(target) = self.review_target(follows) else {
+            return SavedThenReview::Done(saved);
+        };
+        // Changed since the page asked: refused as such (AF-REPORT-009),
+        // with no dialog for a save that cannot be made. A saved review
+        // following the case to a new file is never refused: nothing of it
+        // is lost. Its old report stays on disk, no longer linked: Save asks,
+        // or writes beside the new case, once it changes (I2).
+        if !shown {
+            if follows && !self.is_review_modified() {
+                return SavedThenReview::Done(saved);
+            }
+            return SavedThenReview::Done(with_review(
+                saved,
+                save_refused(af_api::REVIEW_CHANGED_MEANWHILE),
+            ));
+        }
+        let review_revision = self.core.review_revision().unwrap_or(asked);
+        match target {
+            ReviewTarget::Write(report) => {
+                let review = self.save_review_to(
+                    &report,
+                    saved_revision,
+                    review_revision,
+                    recent::now() as f64,
+                );
+                SavedThenReview::Done(with_review(saved, review))
+            }
+            ReviewTarget::Ask(start) => SavedThenReview::Ask {
+                saved,
+                start,
+                revision: saved_revision,
+                review_revision,
+            },
+        }
+    }
+
+    /// Opens the review report at `path` in place of the review (RR6), at
+    /// `at`. A report that opens is the one Save Review writes.
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file cannot be read. A report larger than
+    /// [`af_review::report::BYTES_MAX`] is refused unread (AF-REPORT-012,
+    /// SD14).
+    pub fn open_review_from(&mut self, path: &Path, at: f64) -> Result<ReviewOpened, String> {
+        let read = af_files::read_capped(path, af_review::report::BYTES_MAX)
+            .map_err(|_| "file-unreadable".to_owned())?;
+        let opened = match read {
+            Capped::Bytes(bytes) => self.core.open_review(&bytes, at),
+            Capped::TooLarge(length) => {
+                let refusal = af_review::report::too_large(length);
+                ReviewOpened::Refused {
+                    code: refusal.code.to_owned(),
+                    arguments: refusal.arguments,
+                }
+            }
+        };
+        if matches!(opened, ReviewOpened::Opened { .. }) {
+            self.review_file = Some(path.to_owned());
+        }
+        Ok(opened)
+    }
+
+    /// Why Save or Save As… is refused before the save dialog is opened:
+    /// a file open read-only (GF-1) is never saved over, so the user is not
+    /// asked where to save it (AF-SAVE-013, #1027), whatever the page has
+    /// read of its history yet. `None` when the dialog may be opened.
+    pub fn refused_before_asking(&self) -> Option<SaveResult> {
+        self.core
+            .history()
+            .read_only
+            .is_some()
+            .then(|| save_refused(af_api::gsn_metamodel::SAVE_READ_ONLY))
+    }
+
+    /// Saves the open document, as it was at `revision` when the page asked,
+    /// to `path`, whole or not at all (S4). A document that has changed
+    /// since, or another file opened meanwhile, is not saved (AF-SAVE-006):
+    /// what is written is what the user asked to save.
+    ///
+    /// `chosen` is whether the user chose `path` in the save dialog, which
+    /// asks before it replaces a file. When not (File ▸ Save), the file is
+    /// not overwritten if it holds something other than what it held when it
+    /// was read or last written (S5). The file saved to is the one Save
+    /// writes from then on, and the most recent file.
+    ///
+    /// Saved to another folder than the case's (module files plan SF8),
+    /// each relative `href` is rewritten so that it names the same file
+    /// from there, as one command undo takes back, and the answer lists
+    /// them; one that cannot be (its file is not there now, or is on
+    /// another drive) refuses the save, naming it, and nothing is written.
+    /// A file the case cites is never written over (SF5).
+    pub fn save_to(&mut self, path: &Path, revision: u32, chosen: bool) -> SaveResult {
+        if revision != self.core.revision() {
+            return save_refused(CHANGED_MEANWHILE);
+        }
+        let (mut revision, mut xmi) = match self.core.write() {
+            WriteResult::Written { revision, xmi } => (revision, xmi),
+            WriteResult::Refused { code } => {
+                return SaveResult::Refused {
+                    code,
+                    document: None,
+                };
+            }
+        };
+        let relinked = match self.relinks(path, chosen, &xmi) {
+            Ok(relinked) => relinked,
+            Err((code, document)) => {
+                return SaveResult::Refused {
+                    code: code.to_owned(),
+                    document: Some(document),
+                };
+            }
+        };
+        if let Some(document) = self.core.relink_blocked(&relinked) {
+            return SaveResult::Refused {
+                code: af_api::SAVE_LINKED_NOT_REWRITTEN.to_owned(),
+                document: Some(document),
+            };
+        }
+        if !relinked.is_empty() {
+            (revision, xmi) = match self.core.write_relinked(&relinked) {
+                WriteResult::Written { revision, xmi } => (revision, xmi),
+                WriteResult::Refused { code } => {
+                    return SaveResult::Refused {
+                        code,
+                        document: None,
+                    };
+                }
+            };
+        }
+        if !chosen && self.changed_on_disk(path) {
+            return save_refused(CHANGED_ON_DISK);
+        }
+        if write_whole(path, xmi.as_bytes()).is_err() {
+            return save_refused(NOT_WRITABLE);
+        }
+        // When, by this computer's clock: what an agent is told (#1045).
+        let at = recent::now() as f64;
+        let marked = if relinked.is_empty() {
+            self.core.mark_saved(revision, at)
+        } else {
+            self.core.mark_saved_relinked(revision, &relinked, at)
+        };
+        if !marked {
+            return save_refused(CHANGED_MEANWHILE);
+        }
+        // The rewrite is a command of its own: the revision saved is its.
+        let revision = self.core.revision();
+        // The changes are in a file now: their copy goes (R3), unless the
+        // review still has changes not saved (RR8), which it keeps until
+        // they are. It is beside the file they were made on; a copy beside
+        // the file saved to, when that is another, is that file's own
+        // unsaved work: this save leaves it, and keeps no copy over it;
+        // the page's next keep sets it aside first (#1062). Saved to another
+        // file, the old file's copy goes whatever the review holds: that
+        // file is not this case's any more, and a copy is kept beside the
+        // new one (R2) while the review is not saved.
+        let moved = self.file.as_ref().is_some_and(|file| file.path != path);
+        let had_no_file = self.file.is_none();
+        let theirs = self.file.as_ref().is_none_or(|file| file.path != path)
+            && recovery::copy_path(path).is_some_and(|copy| copy.exists());
+        if self.found.is_none()
+            && !self.foreign_copy
+            && (moved || !self.is_review_modified())
+            && let Some(file) = &self.file
+        {
+            recovery::remove(&file.path);
+        }
+        if theirs {
+            self.foreign_copy = true;
+        } else if moved || self.file.is_none() {
+            self.foreign_copy = false;
+        }
+        // A copy set aside beside the old file and not yet said is that
+        // file's, offered when it is opened (I5): not said beside this one.
+        if moved {
+            self.set_aside_unsaid = false;
+            // The old file's own copy held unread is that file's, there for
+            // its next open: this case is kept beside the new one (#1116).
+            self.let_go_of_held();
+        }
+        self.save_as_only = false;
+        // In another folder, a relative reference names another file: the
+        // linked files read from the old one are asked for again (SF2),
+        // unless the save rewrote each to name the same file (SF8), and
+        // the core keeps them under their new names.
+        let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
+        if relinked.is_empty()
+            && self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf)
+        {
+            self.core.forget_linked_files();
+        }
+        self.file = Some(FileOnDisk {
+            path: path.to_owned(),
+            content: digest(xmi.as_bytes()),
+        });
+        // Saved to another file, a report of the case where it was is not
+        // this file's (I2): Save writes the review beside the new file, or
+        // asks, from now on, unless that report is the one beside it. The
+        // first save of a case with no file too: a report chosen for it
+        // before (Save Review As…) was not beside any file of it, and the
+        // report follows the case to its file, as RR11's Save As… does.
+        if (moved || had_no_file) && self.review_file != self.beside("json") {
+            self.review_file = None;
+        }
+        if let Some((nodes, edges)) = self.core.counts() {
+            self.recent.record_counts(path, nodes, edges, recent::now());
+        }
+        SaveResult::Saved {
+            revision,
+            name: file_name(path),
+            relinked: (!relinked.is_empty()).then_some(relinked),
+            review: None,
+        }
+    }
+
+    /// What a save of the case, written as `xmi`, to `path` rewrites of its
+    /// relative `href`s (module files plan SF8): none in the case's own
+    /// folder, or for a case with no folder, whose references name nothing
+    /// on disk yet; otherwise each document part whose file, found from the
+    /// case's folder, is named otherwise from the new one. Refused, with
+    /// the document part, when its file is not there now (AF-SAVE-008),
+    /// cannot be named from the new folder (AF-SAVE-009: another drive), or
+    /// is the file chosen (AF-SAVE-010: a linked file is never written,
+    /// SF5).
+    fn relinks(
+        &self,
+        path: &Path,
+        chosen: bool,
+        xmi: &str,
+    ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+        let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
+            return Ok(Vec::new());
+        };
+        let Some(new) = path.parent() else {
+            return Ok(Vec::new());
+        };
+        let moved = !same_file(old, new);
+        let parts = af_api::href_documents(xmi);
+        // SF5: the file chosen is never one the case cites, unless it is
+        // the case's own file, which a reference may name (#970).
+        if chosen {
+            let target = resolved(path);
+            let own = self.file.as_ref().and_then(|file| resolved(&file.path));
+            for part in &parts {
+                let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
+                if target.is_some() && cited == target && cited != own {
+                    return Err((af_api::SAVE_OVER_LINKED, part.clone()));
+                }
+            }
+        }
+        if !moved {
+            return Ok(Vec::new());
+        }
+        let Ok(folder) = std::fs::canonicalize(new) else {
+            return Ok(Vec::new());
+        };
+        let mut relinked = Vec::new();
+        for part in parts {
+            let Some(at) = af_api::linked_path(old, &part) else {
+                // Absolute, or with a scheme: kept as it is.
+                continue;
+            };
+            let Ok(file) = std::fs::canonicalize(&at) else {
+                return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+            };
+            let to = relative_from(&folder, &file)
+                .and_then(|segments| af_api::uri_of(&segments))
+                .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
+            if to != part {
+                relinked.push(af_api::contract::Relinked { from: part, to });
+            }
+        }
+        Ok(relinked)
+    }
+
+    /// Whether the file at `path` holds something other than what the
+    /// document was read from or last written as: another program has
+    /// changed it (S5). What it holds is compared, not its time or length,
+    /// so a change of the same length is seen and a file touched but not
+    /// changed is not taken as changed. A file that is not there has nothing
+    /// to lose; one that cannot be read cannot be written either, and the
+    /// write is refused for it.
+    ///
+    /// A file larger than a case is read is not one the document was read
+    /// from or written as (a save is read back under the same limit), so it
+    /// has changed; it is not read to find out (SD14).
+    fn changed_on_disk(&self, path: &Path) -> bool {
+        let now = match read_case(path) {
+            Ok(Capped::Bytes(now)) => now,
+            Ok(Capped::TooLarge(_)) => return true,
+            Err(_) => return false,
+        };
+        self.file
+            .as_ref()
+            .filter(|file| same_file(&file.path, path))
+            .is_none_or(|file| digest(&now) != file.content)
+    }
+}
+
+#[cfg(test)]
+mod relative_tests {
+    use super::relative_from;
+    use std::path::Path;
+
+    #[test]
+    fn a_file_is_named_from_a_folder_by_the_names_on_the_way() {
+        let root = std::env::temp_dir();
+        let names = |list: &[&str]| {
+            list.iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            relative_from(
+                &root.join("dst").join("deeper"),
+                &root.join("src").join("x.sacm")
+            ),
+            Some(names(&["..", "..", "src", "x.sacm"]))
+        );
+        assert_eq!(
+            relative_from(&root.join("src"), &root.join("src").join("x.sacm")),
+            Some(names(&["x.sacm"]))
+        );
+        // Not rooted: no way from one to the other is known.
+        assert_eq!(relative_from(Path::new("a"), &root.join("x.sacm")), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_on_another_drive_cannot_be_named_relatively() {
+        assert_eq!(
+            relative_from(
+                Path::new(r"\\?\C:\cases"),
+                Path::new(r"\\?\D:\modules\x.sacm")
+            ),
+            None
+        );
+        assert_eq!(
+            relative_from(Path::new(r"C:\cases"), Path::new(r"D:\modules\x.sacm")),
+            None
+        );
+    }
+}

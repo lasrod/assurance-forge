@@ -1,0 +1,315 @@
+//! The case saved, a file changed meanwhile, and the window held while it is not.
+
+use crate::tests::{change, scratch, strict};
+use crate::window::{CloseHold, close_wants_asking};
+use crate::{Args, Desktop, off_main};
+use af_api::contract::{SaveResult, WriteResult};
+use std::path::Path;
+use std::sync::Mutex;
+
+/// File ▸ Save of the document as it is now, to `path`.
+pub(crate) fn save(desktop: &mut Desktop, path: &Path) -> SaveResult {
+    let revision = desktop.core.revision();
+    desktop.save_to(path, revision, false)
+}
+
+#[test]
+fn save_writes_the_file_it_was_opened_from_and_it_reads_back() {
+    let (directory, copy) = scratch("save");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    assert_eq!(desktop.save_path(), Some(copy.as_path()));
+    change(&mut desktop);
+    assert!(desktop.is_modified());
+
+    let saved = save(&mut desktop, &copy);
+    assert!(
+        matches!(saved, SaveResult::Saved { ref name, .. } if name == "case.sacm.xmi"),
+        "{saved:?}"
+    );
+    assert!(!desktop.is_modified());
+    let on_disk = std::fs::read(&copy).unwrap_or_default();
+    let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+        panic!("not written");
+    };
+    assert_eq!(on_disk, xmi.as_bytes(), "the file is what the core wrote");
+    assert!(strict(&on_disk).is_some());
+    // No temporary file is left beside it.
+    let left: Vec<_> = std::fs::read_dir(&directory)
+        .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+        .unwrap_or_default();
+    assert_eq!(left, ["case.sacm.xmi"]);
+
+    // Saved again with no change between: the file Save writes is still
+    // the one it last wrote, with what it wrote.
+    change(&mut desktop);
+    assert!(matches!(
+        save(&mut desktop, &copy),
+        SaveResult::Saved { .. }
+    ));
+
+    // A file gone from disk since has nothing to lose: Save writes it again.
+    change(&mut desktop);
+    assert!(std::fs::remove_file(&copy).is_ok());
+    assert!(matches!(
+        save(&mut desktop, &copy),
+        SaveResult::Saved { .. }
+    ));
+    assert!(strict(&std::fs::read(&copy).unwrap_or_default()).is_some());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_save_asked_for_before_the_document_changed_is_not_made() {
+    let (directory, copy) = scratch("stale");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    let before = std::fs::read(&copy).unwrap_or_default();
+    change(&mut desktop);
+    let asked = desktop.core.revision();
+    // While the save dialog was open, the document changed, or another
+    // file was opened: what would be written is not what was asked for.
+    change(&mut desktop);
+    assert_eq!(
+        desktop.save_to(&copy, asked, true),
+        SaveResult::Refused {
+            code: "AF-SAVE-006".to_owned(),
+            document: None
+        }
+    );
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), before);
+    assert!(desktop.is_modified());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_file_changed_on_disk_since_it_was_opened_is_not_overwritten() {
+    let (directory, copy) = scratch("changed");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    change(&mut desktop);
+    // Another program writes the file meanwhile.
+    let theirs = b"<changed by another program/>";
+    assert!(std::fs::write(&copy, theirs).is_ok());
+
+    assert_eq!(
+        save(&mut desktop, &copy),
+        SaveResult::Refused {
+            code: "AF-SAVE-004".to_owned(),
+            document: None
+        }
+    );
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), theirs);
+    assert!(desktop.is_modified(), "nothing was saved");
+
+    // Save As… to another file still saves, and Save then writes there.
+    let other = directory.join("other.sacm.xmi");
+    let revision = desktop.core.revision();
+    assert!(matches!(
+        desktop.save_to(&other, revision, true),
+        SaveResult::Saved { ref name, .. } if name == "other.sacm.xmi"
+    ));
+    assert_eq!(desktop.save_path(), Some(other.as_path()));
+    assert_eq!(desktop.recent_files()[0].name, "other.sacm.xmi");
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), theirs);
+
+    // Save As… to the changed file itself: the save dialog asked before
+    // replacing it, so it is replaced.
+    change(&mut desktop);
+    let revision = desktop.core.revision();
+    assert!(matches!(
+        desktop.save_to(&copy, revision, true),
+        SaveResult::Saved { .. }
+    ));
+    assert!(strict(&std::fs::read(&copy).unwrap_or_default()).is_some());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_change_on_disk_of_the_same_length_is_seen_and_a_file_touched_is_not_changed() {
+    let (directory, copy) = scratch("same-length");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    let ours = std::fs::read(&copy).unwrap_or_default();
+
+    // Rewritten with what it held: not a change, and Save writes.
+    assert!(std::fs::write(&copy, &ours).is_ok());
+    change(&mut desktop);
+    assert!(matches!(
+        save(&mut desktop, &copy),
+        SaveResult::Saved { .. }
+    ));
+
+    // One byte changed, the length the same, straight after the save:
+    // the time on disk may not tell it, what it holds does.
+    let mut theirs = std::fs::read(&copy).unwrap_or_default();
+    let last = theirs.len() - 1;
+    theirs[last] = if theirs[last] == b' ' { b'\n' } else { b' ' };
+    assert!(std::fs::write(&copy, &theirs).is_ok());
+    change(&mut desktop);
+    assert_eq!(
+        save(&mut desktop, &copy),
+        SaveResult::Refused {
+            code: "AF-SAVE-004".to_owned(),
+            document: None
+        }
+    );
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), theirs);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_read_only_file_is_not_written() {
+    let (directory, copy) = scratch("read-only");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    let before = std::fs::read(&copy).unwrap_or_default();
+    let set_read_only = |read_only: bool| {
+        let mut permissions = std::fs::metadata(&copy).map(|m| m.permissions());
+        if let Ok(permissions) = &mut permissions {
+            permissions.set_readonly(read_only);
+            assert!(std::fs::set_permissions(&copy, permissions.clone()).is_ok());
+        }
+    };
+    set_read_only(true);
+    change(&mut desktop);
+    let revision = desktop.core.revision();
+    // Not by Save, and not by Save As… onto it either: the folder may be
+    // writable, but the file is not.
+    for chosen in [false, true] {
+        assert_eq!(
+            desktop.save_to(&copy, revision, chosen),
+            SaveResult::Refused {
+                code: "AF-SAVE-005".to_owned(),
+                document: None
+            }
+        );
+    }
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), before);
+    assert!(desktop.is_modified());
+    set_read_only(false);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_through_a_link_writes_the_file_it_names_and_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (directory, copy) = scratch("link");
+    assert!(std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o640)).is_ok());
+    let link = directory.join("link.sacm.xmi");
+    assert!(std::os::unix::fs::symlink(&copy, &link).is_ok());
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&link).is_ok());
+    change(&mut desktop);
+    assert!(matches!(
+        save(&mut desktop, &link),
+        SaveResult::Saved { .. }
+    ));
+    let linked = std::fs::symlink_metadata(&link).map(|m| m.file_type().is_symlink());
+    assert!(matches!(linked, Ok(true)), "the link is still a link");
+    let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+        panic!("not written");
+    };
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), xmi.as_bytes());
+    let mode = std::fs::metadata(&copy).map(|m| m.permissions().mode() & 0o777);
+    assert!(matches!(mode, Ok(0o640)), "{mode:?}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_close_is_held_for_the_page_until_the_page_stops_hearing_it() {
+    let hold = CloseHold::default();
+    assert!(!hold.hold(false), "nothing to lose: the window closes");
+    // The page hears each close held, asks, and the user cancels.
+    assert!(hold.hold(true));
+    hold.heard();
+    assert!(hold.hold(true));
+    hold.heard();
+    // The page has stopped: the close held last was not heard, so the
+    // next one closes the window rather than leave it stuck open.
+    assert!(hold.hold(true));
+    assert!(!hold.hold(true));
+    // A page that hears again holds again.
+    hold.heard();
+    assert!(hold.hold(true));
+}
+
+#[test]
+fn a_close_with_an_edit_queued_and_the_lock_free_is_held_for_the_page() {
+    // P4: the main thread has handed an edit to the commands' thread,
+    // which is still busy with the command before it: the lock is free
+    // and the case still saved, but the edit is on its way. Closed now,
+    // the window must wait for the page, which asks once it is made.
+    let (directory, copy) = scratch("queued-edit");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    let state = std::sync::Arc::new(Mutex::new(desktop));
+    let (open, gate) = std::sync::mpsc::channel::<()>();
+    let (done, made) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let queue = off_main::Queue::start("test-commands", move |job: Box<dyn FnOnce() + Send>| {
+        job();
+    })
+    .unwrap();
+    // The command before: held until the test lets it go.
+    queue
+        .push(Box::new(move || {
+            let _ = gate.lock().unwrap().recv();
+        }))
+        .ok()
+        .unwrap();
+    let editing = std::sync::Arc::clone(&state);
+    queue
+        .push(Box::new(move || {
+            change(&mut editing.lock().unwrap());
+            done.send(()).unwrap();
+        }))
+        .ok()
+        .unwrap();
+    {
+        let now = state.try_lock().expect("the lock is free");
+        assert!(!now.is_modified() && !now.is_review_modified());
+    }
+    assert!(close_wants_asking(&state));
+    assert!(CloseHold::default().hold(close_wants_asking(&state)));
+    // What the page then reads after the commands on their way: the
+    // edit, to ask about.
+    open.send(()).unwrap();
+    made.recv_timeout(std::time::Duration::from_secs(20))
+        .unwrap();
+    assert!(state.lock().unwrap().is_modified());
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
+fn a_save_the_system_refuses_leaves_the_file_as_it_was() {
+    let (directory, copy) = scratch("refused");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    change(&mut desktop);
+    // A folder where the file would go: the rename over it fails.
+    let blocked = directory.join("blocked.sacm.xmi");
+    assert!(std::fs::create_dir_all(blocked.join("inside")).is_ok());
+    let revision = desktop.core.revision();
+    assert_eq!(
+        desktop.save_to(&blocked, revision, true),
+        SaveResult::Refused {
+            code: "AF-SAVE-005".to_owned(),
+            document: None
+        }
+    );
+    assert!(blocked.join("inside").is_dir(), "what was there is there");
+    assert!(desktop.is_modified());
+    assert_eq!(desktop.save_path(), Some(copy.as_path()));
+    let mut left: Vec<_> = std::fs::read_dir(&directory)
+        .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+        .unwrap_or_default();
+    left.sort();
+    assert_eq!(
+        left,
+        ["blocked.sacm.xmi", "case.sacm.xmi"],
+        "no temporary file"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
