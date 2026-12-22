@@ -302,14 +302,16 @@ test('a browser that does not say its system is asked for it, and Linux gets af-
 });
 
 test('the browser’s dialog is three steps, the code’s place kept while agents are off, and it says when nothing answers (#1465)', async ({ page }) => {
-  // Every dial fails at once, and the page's clock is the test's.
+  // Every dial fails at once, until the test has one answered; the page's clock is the test's.
   await page.clock.install();
   await page.addInitScript(() => {
     window.WebSocket = class {
+      onopen: (() => void) | null = null;
       onclose: (() => void) | null = null;
       constructor() {
-        queueMicrotask(() => this.onclose?.());
+        queueMicrotask(() => ('answered' in window ? this.onopen?.() : this.onclose?.()));
       }
+      send() {}
       close() {}
     } as unknown as typeof WebSocket;
   });
@@ -320,9 +322,12 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
   const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
   await expect(copy).toHaveAttribute('aria-disabled', 'true');
   await expect(copy).toHaveAccessibleDescription('Turn on “Let my agents reach this case” first');
+  const height = async () => (await dialog.boundingBox())!.height;
+  const off = await height();
   await dialog.getByTestId('agents-on').click();
   await expect(dialog.getByTestId('agents-on')).toBeChecked();
   await expect(dialog.getByTestId('agents-pairing')).toContainText('Pairing code for your agent');
+  expect(Math.abs((await height()) - off)).toBeLessThanOrEqual(1);
   const state = dialog.getByTestId('agents-state');
   await expect(state).toHaveText('On: waiting for your agent to pair with this code.');
   await expect(dialog.getByTestId('agents-unanswered-tip')).toHaveCount(0);
@@ -330,12 +335,48 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
     await page.clock.runFor(10_000);
     await expect(state).toHaveText('On: no af-mcp has answered. Has your agent paired with this code?', { timeout: exactly(100) });
   }).toPass();
+  expect(Math.abs((await height()) - off)).toBeLessThanOrEqual(1);
   const tip = dialog.getByTestId('agents-unanswered-tip');
   await tip.getByRole('button', { name: 'About no af-mcp answering' }).click();
   await expect(await toggletipSaid(tip)).toContainText('older Assurance Forge server');
   // The code given again: it waits again.
   await copy.click();
   await expect(state).toHaveText('On: waiting for your agent to pair with this code.');
+  await expect(tip).toHaveCount(0);
+  // A dial answered while the (?) has focus: it stays until it is left, so the next key is not the checkbox's.
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    await expect(tip).toBeVisible({ timeout: exactly(100) });
+  }).toPass();
+  const about = tip.getByRole('button', { name: 'About no af-mcp answering' });
+  await about.focus();
+  await page.evaluate(() => Object.assign(window, { answered: true }));
+  await page.clock.runFor(10_000);
+  await expect(state).not.toHaveText(/no af-mcp has answered/);
+  await expect(about).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tip).toHaveCount(0);
+  await expect(dialog.getByTestId('agents-on')).toBeChecked();
+});
+
+test('the download’s label stays inside its button in a narrow window (#1465)', async ({ page }) => {
+  await onPlatform(page, 'MacIntel');
+  for (const lang of ['en', 'ja']) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await opened(page, `&lang=${lang}&agentsRelease=0.5.0`);
+    const dialog = lang === 'en' ? await agentsDialog(page) : await agentsDialog(page, 'レビュー', 'エージェント…', 'エージェント (MCP)');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await dialog.locator('input[name="agents-setup-client"][value="claudeDesktop"]').check();
+    const button = dialog.getByTestId('agents-download-file');
+    await expect(button).toBeVisible();
+    const spills = await button.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const [label, box] = [text.getBoundingClientRect(), element.getBoundingClientRect()];
+      return label.left < box.left || label.right > box.right || label.top < box.top || label.bottom > box.bottom;
+    });
+    expect(spills, lang).toBe(false);
+  }
 });
 
 // Step 1 of docs/roadmap/agent-clients.md (#1321): the browser's install

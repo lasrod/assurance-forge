@@ -965,6 +965,18 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
+  /* A paragraph in a step has no margin of its own, as one directly in the
+     dialog has none; and the state keeps its line, as tall as its (?), while
+     it says nothing, so turning agents on moves nothing (#1465). */
+  .af-agents-steps .af-agents-pairing,
+  .af-agents-steps .af-agents-pair-state > p {
+    margin-block: 0;
+  }
+
+  .af-agents-pair-state {
+    min-block-size: var(--datum-space-24);
+  }
+
   /* In a narrow window the code takes the steps' margin too, so its first
      half still fits on a line (#920). */
   @media (max-width: 30rem) {
@@ -1030,6 +1042,15 @@
     align-items: center;
     gap: var(--datum-space-4);
     margin-block: var(--datum-space-8);
+  }
+
+  /* A long label wraps where the dialog is narrow rather than leave its button. */
+  .af-agents-file > .datum-button {
+    block-size: auto;
+    min-block-size: var(--datum-control-height);
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
 
   .af-agents-setup-text {

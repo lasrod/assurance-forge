@@ -246,6 +246,8 @@ export function AgentsDialog({
   // so the same words twice are said twice. One refused is said beside its
   // button instead, which stays.
   const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
+  /** Whether the (?) of no af-mcp answering has focus. */
+  const [unansweredFocused, setUnansweredFocused] = useState(false);
   const [notWithdrawn, setNotWithdrawn] = useState<{ client: string; key: number } | null>(null);
   // Where focus goes once a pressed button is gone with what it withdrew:
   // Stop sharing the pattern library, to the client's name; Ask before
@@ -514,7 +516,7 @@ export function AgentsDialog({
             </Button>
             <HelpTip
               label={t('agentsInstallAbout', { client: clientShown })}
-              text={t('agentsInstallTip', { client: clientShown })}
+              text={t(web ? 'agentsInstallWebTip' : 'agentsInstallTip', { client: clientShown })}
               data-testid="agents-install-tip"
             />
           </p>
@@ -688,12 +690,24 @@ export function AgentsDialog({
           <Button aria-label={t('agentsPairingCopyLabel')} unavailable reason={t('agentsPairingOff', { setting: t('agentsOn') })}>
             {t('agentsPairingCopy')}
           </Button>
+          {/* The line Copy's result takes once there is a code. */}
+          <span className="af-agents-copied" />
         </p>
       )}
-      <div className="af-heading-tip">
+      <div className="af-heading-tip af-agents-pair-state">
         {stateLine}
-        {pairing?.state === 'unanswered' && (
-          <HelpTip label={t('agentsWebUnansweredAbout')} text={t('agentsWebUnansweredTip')} data-testid="agents-unanswered-tip" />
+        {/* Kept while it has focus: an agent that answers then would take it away, and focus would land on
+            the checkbox, where the next Space turns agents off and ends the code (#1465). */}
+        {pairing && (pairing.state === 'unanswered' || unansweredFocused) && (
+          <span
+            onFocus={() => setUnansweredFocused(true)}
+            onBlur={(event) => {
+              // Not when only the window lost focus: the button has it still.
+              if (!event.currentTarget.contains(document.activeElement)) setUnansweredFocused(false);
+            }}
+          >
+            <HelpTip label={t('agentsWebUnansweredAbout')} text={t('agentsWebUnansweredTip')} data-testid="agents-unanswered-tip" />
+          </span>
         )}
       </div>
     </>
