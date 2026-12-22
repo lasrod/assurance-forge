@@ -481,6 +481,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [reviewStale, setReviewStale] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [recent, setRecent] = useState<RecentFile[]>([]);
+  // Whether the list has been read once: until then an empty one says nothing.
+  const [recentRead, setRecentRead] = useState(false);
   // A file is being read, or the shell has not yet said whether it was started
   // with one: the welcome page waits, so it does not flash before a diagram.
   const [reading, setReading] = useState(false);
@@ -653,7 +655,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     );
   }, []);
   const refreshRecent = useCallback((on: Core) => {
-    on.recent.list().then(setRecent, () => setRecent([]));
+    const read = (files: RecentFile[]) => {
+      setRecent(files);
+      setRecentRead(true);
+    };
+    on.recent.list().then(read, () => read([]));
   }, []);
   /**
    * Shows what an open gave, unless a later request has started: the diagram
@@ -3424,6 +3430,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     relinked,
     fileName,
     recent,
+    recentRead,
     reading,
     asked,
     history,

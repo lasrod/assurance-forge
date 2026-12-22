@@ -103,8 +103,10 @@ export { ChoiceGroup, type Choice } from './ChoiceGroup';
 // Until DATUM has a radio: its stand-in, one radio of a group named by `name`.
 export { Radio } from './Radio';
 export {
+  BookOpen,
   Check,
   CircleHelp,
+  ClipboardCheck,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
@@ -115,6 +117,7 @@ export {
   FolderOpen,
   Info,
   Maximize,
+  MessageCircleQuestion,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -126,6 +129,7 @@ export {
   TriangleAlert,
   // Stop citing (W104, #1380): a link ended, never a deletion.
   Unlink,
+  Workflow,
   X,
 } from 'lucide-react';
 // The one mark on every command that hands work to the user's own agent

@@ -5761,7 +5761,9 @@ export function App({
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
+            onAgents={core?.agents ? showAgents : null}
             recent={recent}
+            recentRead={doc.recentRead}
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
