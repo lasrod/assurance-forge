@@ -591,7 +591,7 @@ The website's files (X6 of the [diagram export plan](../roadmap/diagram-export.m
 Built:
 
 - the command and its check, run by CI's Website files job
-- the sample of the user guide and the welcome page's example
+- the sample of the user guide and the sample of every element the editor draws
 - the faces checked by hash, fetched, kept or handed in
 - the tests of its pieces (`node --test`)
 

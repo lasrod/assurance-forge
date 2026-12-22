@@ -182,7 +182,7 @@ test('Help ▸ Open the example asks first about changes not saved, then opens i
   await example();
   await dialog.getByRole('button', { name: 'Don’t save' }).click();
   await expect(modified(page)).toBeHidden();
-  await expect(page).toHaveTitle('assurance-forge-example.sacm.xmi – Assurance Forge');
+  await expect(page).toHaveTitle('assurance-forge-braking-example.sacm.xmi – Assurance Forge');
 });
 
 test('a case with no changes closes without asking', async ({ page }) => {

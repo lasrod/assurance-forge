@@ -87,14 +87,14 @@ import { besideEdit } from './shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './shell/fileCaps';
 import type { Language } from './i18n/messages';
 import type { TextOutcome } from './properties/textDraft';
-import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url';
+import exampleUrl from '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi?url';
 
 /**
  * The example the welcome page opens: its name, as a file would have one.
  * The web shell keeps recent files and recovery copies by name, so it is one
  * no file of the user's is likely to have.
  */
-const EXAMPLE_NAME = 'assurance-forge-example.sacm.xmi';
+const EXAMPLE_NAME = 'assurance-forge-braking-example.sacm.xmi';
 
 /** The language a name first written is tagged with (W16), as the core's `af_terms::text::DEFAULT_LANGUAGE`. */
 const ENGLISH = 'en';
