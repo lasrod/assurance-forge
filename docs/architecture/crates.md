@@ -246,6 +246,8 @@ Built:
 
 The open document, a revision per command, a change record of each, undo and redo as whole-document snapshots (sharing what did not change, since libSACM 0.5.1), and which state of the document was saved.
 
+`lib.rs` holds the session itself: its document, revisions, Undo and Redo. `command.rs` is the commands as recorded and sent, `record.rs` what one did, `replay.rs` running one again; and the changes are by subject, each file methods of `Session`: `nodes.rs`, `patterns.rs`, `challenges.rs`, `glossary.rs`, `modules.rs`, `evidence.rs`.
+
 Built:
 
 - yes, and a restore from a recovery copy as one command
