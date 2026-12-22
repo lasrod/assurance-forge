@@ -72,79 +72,27 @@ rules it follows.
 
 ## Building and starting it
 
-You need Rust stable (`rust-toolchain.toml` selects it, with the WebAssembly
-target). On Linux, the desktop application, a member of the workspace, also
-needs WebKitGTK and the other
-[prerequisites of Tauri](https://tauri.app/start/prerequisites/); without
-them, leave it out with `cargo test --workspace --exclude af-desktop`.
+With [Rust](https://rustup.rs) installed:
 
 ```bash
-git clone --recurse-submodules https://github.com/lasrod/assurance-forge.git
+git clone https://github.com/lasrod/assurance-forge.git
 cd assurance-forge
-cargo test --workspace
+git submodule update --init external/safety-case-core-guidelines
+cargo xtask doctor        # what this machine lacks, and how to get it
+cargo xtask check core    # the core alone: neither Node.js nor DATUM is needed
 ```
 
-### Without the interface
-
-The core runs without the interface: the layout gallery reads the sample cases in `testdata/sacm/`, lays
-each out and writes it as an SVG, with a table of what the geometry checks
-found, into a folder beside the repository.
-
-```bash
-cargo run --release -p af-layout --example gallery -- ../gallery-out
-```
-
-### With the interface
-
-This needs Node.js, pnpm 10 and wasm-pack (`cargo install wasm-pack`). The
-interface's design system, DATUM, is installed from npm with the other
-dependencies.
+The interface, in the browser at
+<http://localhost:5183/?sample=sacm_example_core_argument.sacm.xmi>:
 
 ```bash
 pnpm --dir ui install
-pnpm --dir ui wasm       # build the core as WebAssembly for the browser
-```
-
-**In the browser.** Start the development server and open
-<http://localhost:5183>. Open a case or start a new one from the welcome page,
-or name a sample:
-<http://localhost:5183/?sample=sacm_example_core_argument.sacm.xmi>.
-
-```bash
+pnpm --dir ui wasm        # the core as WebAssembly
 pnpm --dir ui dev
 ```
 
-**On the desktop.** A debug build of the desktop application loads the
-interface from the development server, so leave `pnpm --dir ui dev` running.
-The file is optional.
-
-```bash
-cargo run -p af-desktop -- testdata/sacm/sacm_example_core_argument.sacm.xmi
-```
-
-A release build embeds the interface and runs on its own:
-
-```bash
-pnpm --dir ui build
-cargo build -p af-desktop --release --features custom-protocol
-target/release/af-desktop testdata/sacm/sacm_example_core_argument.sacm.xmi
-```
-
-The commands are written for a POSIX shell or PowerShell; in `cmd.exe` the
-last is `target\release\af-desktop.exe` with the same argument.
-
-An installable package, unsigned, from the Tauri bundler (an NSIS installer
-on Windows, `.app` and `.dmg` on macOS, `.deb`, which opens `.sacm` files in
-the application, and an AppImage on Linux), with af-mcp beside the
-application and the Claude Desktop bundle and the Claude Code plugin inside,
-written to `target/release/bundle/`:
-
-```bash
-pnpm --dir ui build
-pnpm --dir ui package
-```
-
-`CLAUDE.md` lists the checks to run before a pull request.
+[Building and checking](docs/engineering/development.md) goes on from here:
+the desktop application, the packages, and the checks to run on a change.
 
 ## Licence
 

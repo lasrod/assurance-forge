@@ -9,8 +9,8 @@
 //!   its row names; nothing of the application uses a tool;
 //! - a pure crate's code names nothing of `std` that reaches the outside
 //!   world (`forbidden`), and prints nothing;
-//! - the commands in CI that build for `wasm32-unknown-unknown` reach every
-//!   pure crate;
+//! - what the browser runs uses every pure crate, so that its WebAssembly
+//!   build is theirs too;
 //! - every crate takes the workspace's lints, which forbid `unsafe`.
 //!
 //! The sources are read as tokens, through the modules `lib.rs` declares, so
@@ -28,8 +28,6 @@ use serde::Deserialize;
 
 /// The rules, relative to the repository's root.
 pub const RULES: &str = "docs/architecture/boundaries.toml";
-const CI: &str = ".github/workflows/ci.yml";
-const WASM: &str = "--target wasm32-unknown-unknown";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -120,7 +118,7 @@ pub fn check(root: &Path) -> Result<usize, Vec<String>> {
     }
 
     let mut problems = graph(&rules, &manifests);
-    problems.extend(wasm_reaches(&rules, &read(CI)?));
+    problems.extend(wasm_reaches(&rules));
     let mut used = BTreeSet::new();
     for (name, row) in &rules.crates {
         if row.layer == Layer::Pure && manifests.contains_key(name) {
@@ -278,45 +276,73 @@ fn graph(rules: &Rules, manifests: &BTreeMap<String, Manifest>) -> Vec<String> {
     problems
 }
 
-/// Each command of CI that builds for WebAssembly reaches every pure crate,
-/// by itself or through what it names.
-fn wasm_reaches(rules: &Rules, ci: &str) -> Vec<String> {
-    let commands: Vec<&str> = ci
-        .lines()
-        .filter(|line| line.contains("cargo ") && line.contains(WASM))
-        .collect();
-    if commands.is_empty() {
-        return vec![format!(
-            "{CI}: no command builds the pure crates with {WASM}"
-        )];
-    }
-    let mut problems = Vec::new();
-    for command in commands {
-        let mut words = command.split_whitespace();
-        let mut open = Vec::new();
-        while let Some(word) = words.next() {
-            if word == "-p" {
-                open.extend(words.next());
-            }
-        }
-        let mut reached = BTreeSet::new();
-        while let Some(name) = open.pop() {
-            if let Some((name, row)) = rules.crates.get_key_value(name)
-                && reached.insert(name.as_str())
-            {
-                open.extend(row.uses.iter().map(String::as_str));
-            }
-        }
-        for (name, row) in &rules.crates {
-            if row.layer == Layer::Pure && !reached.contains(name.as_str()) {
-                problems.push(format!(
-                    "{CI}: `{}` does not reach {name}, a pure crate: add -p {name}",
-                    command.trim().trim_start_matches("- run: ")
-                ));
-            }
+/// What the browser runs, as WebAssembly: built for it, they build every
+/// pure crate for it too.
+pub const BROWSER: [&str; 2] = ["af-wasm", "af-export-wasm"];
+
+/// Every pure crate is used by what the browser runs, by itself or through
+/// another, so that its build for the browser is that crate's too.
+fn wasm_reaches(rules: &Rules) -> Vec<String> {
+    let mut open = BROWSER.to_vec();
+    let mut reached = BTreeSet::new();
+    while let Some(name) = open.pop() {
+        if let Some(row) = rules.crates.get(name)
+            && reached.insert(name)
+        {
+            open.extend(row.uses.iter().map(String::as_str));
         }
     }
-    problems
+    rules
+        .crates
+        .iter()
+        .filter(|(name, row)| row.layer == Layer::Pure && !reached.contains(name.as_str()))
+        .map(|(name, _)| {
+            format!(
+                "{RULES}: {name} is pure, and neither {} uses it, so nothing builds it for the browser",
+                BROWSER.join(" nor ")
+            )
+        })
+        .collect()
+}
+
+/// The crates and what uses what, tests included, as the rules record it.
+pub struct Crates(BTreeMap<String, BTreeSet<String>>);
+
+impl Crates {
+    pub fn read(root: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(root.join(RULES))
+            .map_err(|error| format!("{RULES}: {error}"))?;
+        let rules: Rules = toml::from_str(&text).map_err(|error| format!("{RULES}: {error}"))?;
+        let uses = |row: Row| &row.uses | &row.tests_use;
+        Ok(Self(
+            rules
+                .crates
+                .into_iter()
+                .map(|(name, row)| (name, uses(row)))
+                .collect(),
+        ))
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
+    /// `names`, and every crate that uses one of them, through others too.
+    pub fn with_users(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut all = names.clone();
+        loop {
+            let more: Vec<String> = self
+                .0
+                .iter()
+                .filter(|(name, uses)| !all.contains(*name) && !uses.is_disjoint(&all))
+                .map(|(name, _)| name.clone())
+                .collect();
+            if more.is_empty() {
+                return all;
+            }
+            all.extend(more);
+        }
+    }
 }
 
 /// What a pure crate's code names that it may not. `used` gains each

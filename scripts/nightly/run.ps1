@@ -188,14 +188,13 @@ function New-Step($Name, $Title, $Minutes, $Needs, $Command, $Summarize, $Script
 }
 
 function Get-Steps {
-    $wasmCrates = '-p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm'
     return @(
         (New-Step 'ui-install' 'Interface dependencies and browsers' 30 @() `
             "pnpm --dir ui install --frozen-lockfile && pnpm --dir ui exec playwright install chromium firefox webkit" $null $null $null),
         (New-Step 'fmt' 'cargo fmt --check' 10 @() 'cargo fmt --all -- --check' $null $null $null),
         (New-Step 'clippy' 'cargo clippy -D warnings' 60 @() 'cargo clippy --workspace --all-targets -- -D warnings' { param($log) Get-ClippySummary $log } $null $null),
         (New-Step 'test' 'cargo test --workspace (af-mcp stdio included)' 90 @() "cargo test --workspace -- --test-threads=$Jobs" { param($log) Get-TestSummary $log } $null $null),
-        (New-Step 'wasm32' 'Pure crates for wasm32-unknown-unknown' 30 @() "cargo build $wasmCrates --target wasm32-unknown-unknown" $null $null $null),
+        (New-Step 'wasm32' 'Pure crates for wasm32-unknown-unknown' 30 @() "cargo build -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown" $null $null $null),
         (New-Step 'deny' 'cargo deny check' 15 @() 'cargo deny check' { param($log) Get-DenySummary $log } $null `
             { if (-not (Test-Tool 'cargo-deny')) { 'not run: cargo-deny is not installed (cargo install --locked cargo-deny)' } }),
         (New-Step 'verify' 'pnpm --dir ui verify (wasm, check, e2e x3, generated cases, captures and timings, gallery)' 150 @('ui-install') `

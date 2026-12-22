@@ -20,16 +20,12 @@ it. How decisions are made, and who holds which role, is in
 ## Before opening a pull request
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo xtask doctor            # what this machine lacks, and how to get it
+cargo xtask check --changed   # the checks your change needs, as CI runs them
 ```
 
-For the interface, after `pnpm --dir ui install` and `pnpm --dir ui wasm`:
-
-```bash
-pnpm --dir ui check   # types, lint, unit tests
-```
+[Building and checking](docs/engineering/development.md) goes from a clone to
+a checked change, for the core alone and for the whole application.
 
 Changes to how a case is read, written, mapped between GSN and SACM, or edited
 need tests. So does every new capability, with a test that shows it working,
