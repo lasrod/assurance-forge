@@ -3836,7 +3836,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_18">
       <name />
       <location>
-        <value lang="en" content="crates/af-api/src/lib.rs#bytes_that_read_back_as_another_document_are_not_given_out" />
+        <value lang="en" content="crates/af-api/src/tests.rs#bytes_that_read_back_as_another_document_are_not_given_out" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_19">

@@ -58,5 +58,5 @@ pub(crate) fn derive_problems(
     review: &af_review::Review,
 ) -> crate::contract::Problems {
     let listed = crate::gsn_metamodel::listed(read, document, view, read_only);
-    crate::problem_list(listed, document, view, revision, review)
+    crate::registers::problem_list(listed, document, view, revision, review)
 }
