@@ -912,6 +912,103 @@ end: string | null, };
 
 export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "choice" | "neutral" | "module" | "contract";
 
+export type Overview = { 
+/**
+ * The document's revision, and the review's.
+ */
+revision: number, reviewRevision: number, 
+/**
+ * Of `counts`, the errors and warnings about no node drawn, which no
+ * element and no module has.
+ */
+unplacedErrors: number, unplacedWarnings: number, 
+/**
+ * The whole case.
+ */
+counts: OverviewCounts, 
+/**
+ * The modules that hold a node drawn, in the order of their first.
+ */
+modules: Array<OverviewModule>, 
+/**
+ * Every node drawn, once, in the document's order.
+ */
+elements: Array<OverviewElement>, };
+
+export type OverviewModule = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, counts: OverviewCounts, };
+
+export type OverviewCounts = { 
+/**
+ * The elements a review can check: `reviewed`, `partly` and `never`
+ * together.
+ */
+elements: number, reviewed: number, partly: number, never: number, 
+/**
+ * Elements changed since something was filed on them that still counts.
+ */
+changed: number, 
+/**
+ * Problems, without the review's findings.
+ */
+errors: number, warnings: number, 
+/**
+ * Open findings, challenges among them.
+ */
+findings: number, 
+/**
+ * Nodes that challenge something in the argument, unanswered.
+ */
+unanswered: number, 
+/**
+ * Elements left without support on purpose.
+ */
+gaps: number, 
+/**
+ * Elements with anything in `incomplete`, each once.
+ */
+incomplete: number, };
+
+export type OverviewElement = { 
+/**
+ * The SACM id, as in the diagram and the outline.
+ */
+id: string, 
+/**
+ * The SACM id of the module that holds it; null when none does.
+ */
+module: string | null, 
+/**
+ * The problems whose first node drawn it is, so that each counts once.
+ */
+errors: number, warnings: number, findings: number, 
+/**
+ * It challenges something, and neither it nor its line is defeated or
+ * challenged in turn.
+ */
+unanswered: boolean, gap: OverviewGap | null, incomplete: Array<OverviewIncomplete>, 
+/**
+ * Null for a node no review can check, as `OutlineRow::reviewable`.
+ */
+review: OverviewReview | null, 
+/**
+ * It changed since a mark, or a finding still open, was filed on it.
+ */
+changed: boolean, };
+
+export type OverviewGap = "undeveloped" | "byContract";
+
+export type OverviewIncomplete = "noSupport" | "uninstantiated" | "noText" | "noLocation";
+
+export type OverviewReview = "never" | "partly" | "reviewed";
+
 export type Outline = { 
 /**
  * The document's revision.

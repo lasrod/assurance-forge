@@ -2082,6 +2082,15 @@ impl WasmCore {
         self.core.legend().map(|legend| json(&legend)).transpose()
     }
 
+    /// `Overview` as JSON: the Assurance Overview's figures (#1488), or
+    /// `None` when nothing is open.
+    pub fn overview(&mut self) -> Result<Option<String>, JsError> {
+        self.core
+            .assurance_overview()
+            .map(|overview| json(&overview))
+            .transpose()
+    }
+
     /// `Outline` as JSON, or `None` when nothing is open.
     pub fn outline(&self) -> Result<Option<String>, JsError> {
         self.core

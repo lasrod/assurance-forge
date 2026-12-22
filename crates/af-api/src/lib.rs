@@ -59,6 +59,7 @@ pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
 mod agent;
 mod linked;
+mod overview;
 pub use linked::{href_documents, is_relative as linked_is_relative, linked_path, uri_of};
 mod convert;
 mod recovery;
