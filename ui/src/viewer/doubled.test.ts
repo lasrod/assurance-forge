@@ -61,7 +61,7 @@ describe("the interactive page's selection (#1391)", () => {
   it("takes what af-layout keeps inside a node from af-layout's own constants, so the two do not drift apart", () => {
     const crate = (file: string) => readFileSync(resolve(__dirname, '../../../crates/af-layout/src', file), 'utf-8');
     const constant = (source: string, name: string) => Number(new RegExp(`^(?:pub\\(crate\\) )?const ${name}: f32 = ([\\d.]+);`, 'm').exec(source)?.[1]);
-    const layout = crate('layout.rs');
+    const layout = crate('layout/measures.rs');
     for (const name of ['PADDING', 'CONTEXT_RADIUS', 'COMPARTMENT_PAD', 'PUBLIC_INSET', 'SYMBOL_WIDTH', 'SYMBOL_HEIGHT', 'TAB_WIDTH', 'TAB_HEIGHT'] as const) {
       expect(constant(layout, name), name).toBe(LAYOUT[name]);
     }

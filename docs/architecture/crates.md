@@ -192,6 +192,8 @@ Built:
 
 Text measurement (`harfrust`, `unicode-linebreak`), the faces read from TrueType or from WOFF2 with no table transformed (`woff2`, `brotli-decompressor`; #1124), a text with a character its Latin faces lack marked as wanting the Japanese faces while they are not handed in (`Engine::wants_faces`), node sizing, placement, the line of every relationship, the render model, and the checks of its geometry (`check`); a shared leaf's copies (`copies`, [Shared leaves](shared-leaves.md)); the legend (`legend`, #1320): each GSN symbol a small render model of its own made by the layout's own code, and which of them a diagram draws (`legend::used`).
 
+`layout.rs` runs the layout's stages in order, each a module in `layout/`: `size.rs` and `marks.rs` the nodes, `tree.rs` their places, `lines.rs` the paths (`route.rs` around the nodes), `labels.rs` the room beside them, `acps.rs` and `balls.rs` the marks on them, found clear through `near.rs`; `measures.rs` the sizes and gaps.
+
 Built:
 
 - support in rows below, a node with several parents below the lowest of them

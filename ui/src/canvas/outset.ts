@@ -5,7 +5,7 @@
 
 /**
  * af-layout's constants for what it draws inside a node's outline, in the
- * drawing's units, each as named there (crates/af-layout/src/layout.rs, and
+ * drawing's units, each as named there (crates/af-layout/src/layout/measures.rs, and
  * `BAND_PAD` in architecture.rs); a test holds each to af-layout's value.
  */
 export const LAYOUT = {
