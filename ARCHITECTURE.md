@@ -163,6 +163,7 @@ The code cites a decision by its code, such as DL6.
 | [Crates and folders](docs/architecture/crates.md) | What each part owns, and what of it is built | |
 | [Who owns what state](docs/architecture/state.md) | Which part of the code owns each piece of state, and when it changes |  |
 | [From a file to pixels](docs/architecture/file-to-pixels.md) | What happens between opening a file and drawing its diagram |  |
+| [Boundaries](docs/architecture/boundaries.md) | What each crate and each part of the interface may use, which checks hold it, and how to change it |  |
 | [How it is checked](docs/architecture/checks.md) | The tests and tools, where they are and where they run |  |
 | [A new case](docs/architecture/new-case.md) | Starting a case with no file, and the `.sacm` file name | NC1 to NC6 |
 | [A second parent](docs/architecture/second-parent.md) | An element supported from more than one place | SP1 to SP11 |
@@ -184,14 +185,15 @@ The code cites a decision by its code, such as DL6.
 
 | Rule | Enforced by |
 |---|---|
-| Every crate down to `af-api` is pure: no file system, network, threads or clock. Those arrive through traits the shells implement. | CI builds these crates for `wasm32-unknown-unknown` |
+| Every crate down to `af-api` is pure: no file system, network, threads or clock. Those arrive through traits the shells implement. | `cargo xtask architecture`, against [the boundaries](docs/architecture/boundaries.md), and CI's build of these crates for `wasm32-unknown-unknown` |
 | The application calls no AI provider and stores no API key: a model is reached only by the user's own agent over MCP ([plan](docs/roadmap/review-and-agents.md), RA1). | Review; no crate does network I/O but the shells |
-| Only `af-desktop`, `af-mcp`, `af-files`, `af-link` and `af-wasm` touch the outside world. `xtask`, a tool for the repository and not part of the application, reads its files; the website's command (`ui/website/`), another, fetches IBM Plex from npm and writes `docs/af/`. | The first rule |
+| Only `af-desktop`, `af-mcp`, `af-files`, `af-link` and `af-wasm` touch the outside world. `xtask`, a tool for the repository and not part of the application, reads its files; the website's command (`ui/website/`), another, fetches IBM Plex from npm and writes `docs/af/`. | The first rule: each crate's layer and what it uses are in `docs/architecture/boundaries.toml` |
 | Every feature works in the desktop and the web application. The interface talks to the core through one interface with two implementations, Tauri commands (`ui/src/core/tauriCore.ts`) and `af-wasm` in a Web Worker (`ui/src/core/wasmCore.ts`). The exceptions, each decided by the user because a browser cannot reach the user's files, and each refused in the browser with a code of its own before anything is asked: an agent's `save` and `save_review` (AF-MCP-035; question 4 of #1045, DL21), and an agent's read of the file a Solution or Context cites (AF-MCP-037; question 3 of #1025, DL22). | Both implement `ui/src/core/Core.ts`, which the type check enforces; the interface tests drive the web build only |
+| Each part of the interface imports only what stands below it: DATUM through `ui/src/design/`, the core through `ui/src/core/`. | The lint rule `af/boundaries` ([the boundaries](docs/architecture/boundaries.md)) |
 | Layout decisions are made in `af-layout`. The interface draws the render model and does not place, size or route anything. | Review |
 | No `unsafe`. | `unsafe_code = "forbid"` in the workspace lints |
 | The desktop's webview never leaves the application's page. A navigation to another origin and every new window are refused (`af-desktop`'s `guard`); the page reaches the system's browser only through the shell's two commands, `open_address` for an address the open case holds and `open_product_address` for one on the product's fixed list (CS9, CS11, CS12 of the [clickable solutions plan](docs/roadmap/clickable-solutions.md), #1081). | `guard`'s tests, `crates/af-desktop/tests/address.rs`, and the **Desktop configuration** job, which refuses a main window Tauri would make from the configuration (`create` not false); that `main_window` attaches the guard is held by review and was checked once in the running desktop over WebView2 CDP (#1081) |
-| The core sends codes and arguments, never sentences. The frontend translates. | not yet checked |
+| The core sends codes and arguments, never sentences. The frontend translates. | Partly: `crates/af-agent/tests/meanings.rs` and the interface's word tests; the rest by review ([what a reviewer must check](docs/architecture/boundaries.md#what-a-reviewer-must-check)) |
 
 ## What is deliberately absent
 

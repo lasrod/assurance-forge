@@ -22,6 +22,14 @@ cargo test --workspace
 cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
 ```
 
+What a crate or a part of the interface may use is checked too; a change to it
+is made in the rules, with its reason
+([docs/architecture/boundaries.md](docs/architecture/boundaries.md)):
+
+```bash
+cargo xtask architecture   # the crates; `pnpm --dir ui check` holds the interface's
+```
+
 A change to the dependencies is checked as the Security workflow checks it
 ([docs/security/owasp.md](docs/security/owasp.md)); an exception names its
 finding, why, and an issue:
