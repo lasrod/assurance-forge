@@ -300,9 +300,11 @@ function Invoke-Zap {
         # The header rules the preview's headers answer FAIL, not WARN
         # (zap-rules.tsv, SD16): ZAP reads its rules from its work folder.
         Copy-Item (Join-Path $Checkout 'scripts\nightly\zap-rules.tsv') (Join-Path $zapDir 'zap-rules.tsv')
+        # -silent: no requests of ZAP's own. Its add-on update at the start
+        # has no time limit, and on a slow connection it never ended (#1473).
         $command = 'docker run --rm --name ' + $ZapContainer + ' --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
-            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html'
-        $minutes = [math]::Max(1, [math]::Min(30, (& $left)))
+            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html -z -silent'
+        $minutes = [math]::Max(1, [math]::Min(10, (& $left)))
         $code = Invoke-Logged $command $log $minutes $Checkout
         $alerts = @()
         $jsonPath = Join-Path $zapDir 'zap.json'
