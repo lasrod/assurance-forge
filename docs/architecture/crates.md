@@ -324,6 +324,8 @@ Built:
 
 The frontend contract: `Core` holds the session, the revision and the derived views, answers queries and runs commands. TypeScript types generated into `crates/af-api/bindings/api.ts`.
 
+`lib.rs` holds `Core`, the open case and what is kept of it between two reads. The queries and commands are methods of `Core` in a file by responsibility: `opening.rs`, `saving.rs` and `exporting.rs` (files in and out), `drawing.rs`, `details.rs` and `registers.rs` (what is shown), `choices.rs` (what may be done), `editing.rs`, `texts.rs`, `glossary.rs`, `modules.rs` and `patterns.rs` (doing it), `languages.rs`, `reviewing.rs`, `proposing.rs`, `overview.rs`, and `agent.rs` (over MCP); `refusals.rs` the codes; the types that cross to the interface are in `contract/`, by the same subjects. A new query or command goes in the file of its responsibility, or one of its own.
+
 Built:
 
 - the Assurance Overview's figures (`assurance_overview`, #1488): for each node drawn, its errors, warnings and open findings, a gap decided on (undeveloped, or by contract), what it lacks that nobody marked (support, text, a location, its pattern element filled in), and whether SCCG has reviewed it at any time (never, partly, reviewed), with the totals by module and for the case, each problem counted once and no figure for the whole

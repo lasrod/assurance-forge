@@ -1,4 +1,4 @@
-// Generated from crates/af-api/src/contract.rs by its tests; do not edit.
+// Generated from crates/af-api/src/contract.rs and contract/ by its tests; do not edit.
 // To regenerate: AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings
 
 export type OpenResult = { "result": "opened", revision: number, 

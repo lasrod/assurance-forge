@@ -1,0 +1,101 @@
+//! What an edit answers, and what Undo and Redo would take back.
+
+use crate::contract::patterns::PatternFile;
+use serde::Serialize;
+#[cfg(feature = "typescript")]
+use ts_rs::TS;
+
+/// What a command gave.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum EditResult {
+    /// The document changed: it is now at `revision`.
+    #[serde(rename_all = "camelCase")]
+    Applied {
+        revision: u32,
+        /// The element the interface selects: the one an add made, the node
+        /// a removed one was drawn under, or the node moved. Null for undo,
+        /// redo, a change of text and the removal of a top-level node.
+        element: Option<String>,
+        /// The SACM ids the command created, changed and deleted.
+        created: Vec<String>,
+        changed: Vec<String>,
+        deleted: Vec<String>,
+    },
+    /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
+    /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
+    /// redo (`AF-EDIT-008`), the add menu was for another revision
+    /// (`AF-EDIT-009`), libSACM refused the operations (`AF-EDIT-010`), a
+    /// text holds a character a file cannot hold (`AF-EDIT-045`),
+    /// why a text cannot be set (`AF-EDIT-011` to `AF-EDIT-014`), or why a
+    /// node cannot be removed (`AF-EDIT-005`, `AF-EDIT-011`, `AF-EDIT-015`),
+    /// or why it cannot be moved (those of `MoveTargets`, and `AF-EDIT-015`)
+    /// or connected (those of `ConnectTargets`),
+    /// marked undeveloped (`AF-EDIT-021`, `AF-EDIT-022`) or repaired
+    /// (`AF-EDIT-015`, `AF-EDIT-017`, `AF-EDIT-023`).
+    Refused { code: String },
+    /// A text was set to what it already was: the document, its revision and
+    /// its history are as they were.
+    Unchanged,
+    /// The document is as it was, and the review changed: a recovery copy of
+    /// the same document restored its findings alone (FI12). The review is
+    /// at `review_revision`.
+    #[serde(rename_all = "camelCase")]
+    Reviewed { review_revision: u32 },
+    /// What is shown changed, at `revision`: the case as the proposal
+    /// `proposal` leaves it, or the case itself when null (PP3). Every view
+    /// is of the case shown.
+    #[serde(rename_all = "camelCase")]
+    Shown {
+        revision: u32,
+        proposal: Option<String>,
+    },
+}
+
+/// What Edit ▸ Undo and Redo would do, at `revision`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct History {
+    pub revision: u32,
+    /// Of what is shown: while a proposal is open, its own changes (PP3).
+    pub can_undo: bool,
+    pub can_redo: bool,
+    /// The case has changes that are not saved: it is not in the state it
+    /// was opened or last saved in. Undo back to that state is saved again
+    /// (plan decision S3). A proposal's changes are not the case's.
+    pub modified: bool,
+    /// The proposal open, whose case is shown; null when the case is.
+    pub proposal: Option<String>,
+    /// The review has changes not saved to a report: it is not at the
+    /// revision it was opened from or last saved to a report at (RR8).
+    pub review_modified: bool,
+    /// The review's revision (FI6), 0 with nothing open: what a save asked
+    /// now saves of it, read without the whole review (SG5 of the agent
+    /// save plan).
+    pub review_revision: u32,
+    /// What the document at `revision` says of itself when it is a pattern
+    /// file (R24): read with every revision, so a restore, an undo or a redo
+    /// that changes the root packages is followed (TP19). Null for a case,
+    /// or nothing open.
+    pub pattern: Option<PatternFile>,
+    /// How many open proposals wait to be made again on the case as it is
+    /// (RS6): the shell asks for each ([`crate::Core::rebase_next`]).
+    pub rebasing: u32,
+    /// Why the file is open read-only, as a code: AF-OPEN-005 for a GSN
+    /// Metamodel file (GF-1, GM4). Null for one that can be edited, or
+    /// nothing open.
+    pub read_only: Option<String>,
+}
+
+/// What [`crate::Core::rebase_next`] did: how many open proposals still
+/// wait to be made again on the case as it is, and the review's revision,
+/// which goes up once every one is made again if one of them changed (RS6).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Rebasing {
+    pub waiting: u32,
+    pub review_revision: u32,
+}

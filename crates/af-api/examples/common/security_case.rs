@@ -272,7 +272,7 @@ fn data() -> Node {
                         ),
                         Solution(
                             "The test that bytes that read back as another document are not given out.",
-                            "crates/af-api/src/lib.rs#bytes_that_read_back_as_another_document_are_not_given_out",
+                            "crates/af-api/src/tests.rs#bytes_that_read_back_as_another_document_are_not_given_out",
                         ),
                         Solution(
                             "The test that a text a file cannot hold is refused, and the case still saves.",
