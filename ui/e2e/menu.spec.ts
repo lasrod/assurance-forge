@@ -61,7 +61,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
     /^Import GSN Metamodel File…/,
     /^Save/,
     /^Linked Files…/,
-    /^Second language…/,
+    /^Add a second language…/,
     /^Export/,
     /^Close/,
   ]);

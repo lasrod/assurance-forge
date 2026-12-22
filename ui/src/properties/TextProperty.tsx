@@ -79,11 +79,6 @@ export interface TextPropertyProps {
    * status: commands on this field (decisions/0066 of DATUM).
    */
   action?: ReactNode;
-  /**
-   * Under the field, after its message: a DATUM `FieldAction`, given the
-   * id of the field's label to be described by, as DATUM's field does.
-   */
-  after?: (labelId: string) => ReactNode;
   'data-testid'?: string;
 }
 
@@ -172,7 +167,6 @@ export function TextProperty({
   languageCopy,
   status,
   action,
-  after,
   'data-testid': testId,
 }: TextPropertyProps) {
   const id = useId();
@@ -459,7 +453,6 @@ export function TextProperty({
           ) : null}
         </span>
       )}
-      {after?.(labelId)}
     </div>
   );
 }

@@ -33,7 +33,7 @@ import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './modu
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { behindSelection, declarationWords, ElementProperties, FIRST_FIELD, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './modules/ContractModuleDialog';
@@ -389,6 +389,17 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
 }
 
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
+/**
+ * The statement's field in the second language, where one is seen and can be
+ * typed in: not a read-only element's, whose text is no field, nor one in a
+ * closed section (`hidden`, which WebKit's checkVisibility reads as visible).
+ * Asked while a dialog is open too, which makes the page behind it inert.
+ */
+function secondField(): HTMLTextAreaElement | null {
+  const field = document.querySelector(`[data-testid="${SECOND_FIELD}"]`);
+  return field instanceof HTMLTextAreaElement && !field.readOnly && field.closest('[hidden]') === null && field.checkVisibility({ visibilityProperty: true }) ? field : null;
+}
+
 const messageKeys = new WeakMap<DocumentState, number>();
 let messagesSaid = 0;
 function messageKey(state: DocumentState): number {
@@ -590,6 +601,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
           { identifier: state.identifier },
         ),
       };
+    case 'secondLanguage':
+      return { text: state.language === null ? t('secondLanguageEnglishOnly') : t('secondLanguageChosen', { language: languageName(state.language, language) }) };
     case 'untaggedTagged':
       return { text: t('untaggedTagged', { count: state.count, language: languageName(state.language, language) }) };
     case 'declarationCleared':
@@ -3979,9 +3992,8 @@ export function App({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
-  // Edit ▸ Second language… and Element Properties' Add a language… (#1322):
-  // the case's languages it opened on, and the choice last made, said at
-  // its field with Undo until dismissed.
+  // File ▸ Second language… (#1322): the case's languages it opened on, and
+  // the choice last made, said at its field with Undo until dismissed.
   const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
   const [secondChosen, setSecondChosen] = useState<{ language: string; at: number; before: EditLanguages } | null>(null);
   useEffect(() => {
@@ -3997,7 +4009,7 @@ export function App({
   useEffect(() => {
     if (!secondChosen) return;
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"]`)?.focus());
+      frame = requestAnimationFrame(() => secondField()?.focus());
     });
     return () => cancelAnimationFrame(frame);
   }, [secondChosen]);
@@ -4015,9 +4027,15 @@ export function App({
     // focus goes straight to it rather than by what opened the dialog.
     flushSync(() => takeEditLanguages(answer.languages));
     setSecondAsk(null);
-    // A language new to the case is said at its field; English alone, or the one it had, is not.
+    // A language new to the case is said by the popup at its field, and the
+    // status bar shows it, silent. English alone, the one it had, or one with
+    // no field seen (nothing selected, the panel or its section closed, an
+    // element read only) the status bar says: the menu alone would seem to
+    // have done nothing (#1482).
     const second = answer.languages.second;
-    setSecondChosen(second !== null && second !== before.second ? { language: second, at: Date.now(), before } : null);
+    const atField = second !== null && second !== before.second && secondField() !== null;
+    setSecondChosen(atField ? { language: second, at: Date.now(), before } : null);
+    doc.sayNews({ kind: 'secondLanguage', language: second, atField });
     return null;
   };
   const secondUndo = async () => {
@@ -4028,9 +4046,10 @@ export function App({
     const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
     if (answer.result !== 'chosen') return;
     flushSync(() => takeEditLanguages(answer.languages));
+    doc.sayNews({ kind: 'secondLanguage', language: answer.languages.second, atField: false });
     // The field the popup gave the focus back to has gone with the choice:
-    // it goes to the button that adds one again, or the field there is now.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"], [data-testid="element-add-language"]`)?.focus());
+    // it goes to the second language there was before, or the first's field.
+    requestAnimationFrame(() => (secondField() ?? document.querySelector<HTMLElement>(`[data-testid="${FIRST_FIELD}"]`))?.focus());
   };
   // The repair of AF-LANG-001 (#1307): the case's texts with no language
   // tagged with the language the person chooses (#1195, W92), in the dialog
@@ -5078,6 +5097,8 @@ export function App({
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
   const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  // The second language chosen, said by the popup at its field (#1482).
+  if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();
@@ -5587,7 +5608,7 @@ export function App({
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
         onAbout={() => setAboutShown(true)}
-        secondLanguage={hasFile && editLanguages ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
+        secondLanguage={hasFile && editLanguages ? { has: editLanguages.second !== null, reason: editReadOnly ?? null, onAction: startSecond } : null}
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
         theme={theme}
         onThemeChange={setTheme}
@@ -5997,7 +6018,6 @@ export function App({
                         readOnlyView
                           ? undefined
                           : {
-                              onAdd: startSecond,
                               chosen: secondChosen,
                               onUndo: () => void secondUndo(),
                               onDismiss: () => setSecondChosen(null),
@@ -6667,7 +6687,7 @@ export function App({
             locale={language}
             onCancel={() => setSecondAsk(null)}
             onDone={secondDone}
-            focusAfter={() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"]`)}
+            focusAfter={secondField}
           />
         )}
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} languages={editLanguages} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}

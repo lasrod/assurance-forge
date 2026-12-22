@@ -1,12 +1,13 @@
-// Edit ▸ Second language… (#1322, decided 15 December 2026, option B), and
-// Element Properties' Add a language…: the person chooses the language the
-// case is written in besides English, for the session. English is shown as
-// the first, read only; the second is None (English only), one of ten
-// common languages, or another typed as a tag, checked as Set language of
-// untagged texts… checks one. The action is named for the choice. A file
-// that holds another second language refuses it, said on the language with
-// how many texts hold that one. Nothing is stored in the file until a text
-// is written in the language chosen (LG4).
+// File ▸ Add a second language…, or Second language… once the case has one
+// (#1322, decided 15 December 2026, option B): the person chooses the
+// language the case is written in besides English, for the session. English
+// is shown as the first, read only; the second is one of ten common
+// languages, another typed as a tag, or, once there is one to take back,
+// None (English only). A tag is checked as Set language of untagged texts…
+// checks one. The action is named for the choice. A file that holds another
+// second language refuses it, said on the language with how many texts hold
+// that one. Nothing is stored in the file until a text is written in the
+// language chosen (LG4).
 
 import { useEffect, useRef, useState } from 'react';
 import type { EditLanguages } from '../core/Core';
@@ -52,6 +53,8 @@ export function SecondLanguageDialog(props: SecondLanguageProps) {
 
 function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: SecondLanguageProps) {
   const [choice, setChoice] = useState(() => initialChoice(ask));
+  // Kept as it opened, so nothing in it changes as it closes.
+  const [adding] = useState(() => ask?.second === null);
   // A second language the offer does not hold opens as Other language, typed.
   const offered = offeredLanguages(ask);
   const [typed, setTyped] = useState('');
@@ -85,7 +88,8 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   }, [focusTag]);
   const named = (tag: string) => languageName(tag, locale);
   const options: SelectItem<string>[] = [
-    { value: ENGLISH_ALONE, label: t('secondLanguageNone'), textValue: t('secondLanguageNone') },
+    // English alone is what a case with no second language is already.
+    ...(adding ? [] : [{ value: ENGLISH_ALONE, label: t('secondLanguageNone'), textValue: t('secondLanguageNone') }]),
     { options: offered.map((tag) => ({ value: tag, label: named(tag), detail: languageCode(tag), textValue: named(tag) })) },
     // Its own group, ruled off from the languages: one option needs no heading.
     { options: [{ value: OTHER_LANGUAGE, label: t('untaggedOther') }] },
@@ -97,11 +101,11 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   // A refusal is said where the language was given: the tag's field, or the choice.
   const typedError = other ? (shapeBad ? t('untaggedTagBad') : refusedText) : null;
   const choiceError = other ? null : refusedText;
-  // Why the action cannot be pressed: no tag typed yet, one being typed, the
+  // Why the action cannot be pressed: nothing chosen or no tag typed yet, one being typed, the
   // choice refused, or it is the one there is, which would change nothing.
   const reason =
     asked === undefined
-      ? t('untaggedTagReason')
+      ? t(choice === null ? 'untaggedChoose' : 'untaggedTagReason')
       : !resting
         ? t('patternChecking')
         : shapeBad
@@ -128,9 +132,9 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   };
   return (
     <Dialog
-      title={t('secondLanguageTitle')}
+      title={t(adding ? 'secondLanguageAddTitle' : 'secondLanguageTitle')}
       description={t('secondLanguageDescription')}
-      toggletip={<HelpTip label={t('secondLanguageAbout')} text={t('secondLanguageTip')} data-testid="second-language-tip" />}
+      toggletip={<HelpTip label={t('secondLanguageAbout')} text={t(adding ? 'secondLanguageAddTip' : 'secondLanguageTip')} data-testid="second-language-tip" />}
       open={ask !== null}
       // The language is the one thing asked: it starts there.
       initialFocus={LANGUAGE_ID}
@@ -165,6 +169,7 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
             label={t('secondLanguageField')}
             options={options}
             value={choice}
+            placeholder={t('untaggedChoose')}
             error={choiceError ?? undefined}
             errorLabel={t('severityError')}
             onChange={(value) => {

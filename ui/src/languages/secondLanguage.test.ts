@@ -1,4 +1,4 @@
-// Edit ▸ Second language… (#1322): what the dialog offers and opens on,
+// File ▸ Second language… (#1322): what the dialog offers and opens on,
 // what a choice asks for, what Undo takes it back to, and a refusal in words.
 
 import { describe, expect, it } from 'vitest';
@@ -18,13 +18,14 @@ describe('the second language chosen (#1322)', () => {
   });
 
   it('opens on the second language as it is, English alone when there is none', () => {
-    expect(initialChoice(languages(null, null))).toBe(ENGLISH_ALONE);
-    expect(initialChoice(languages(null, 'chosen'))).toBe(ENGLISH_ALONE);
+    expect(initialChoice(languages(null, null))).toBeNull();
+    expect(initialChoice(languages(null, 'chosen'))).toBeNull();
     expect(initialChoice(languages('ja-JP', 'interface'))).toBe('ja');
     expect(initialChoice(languages('fi', 'file'))).toBe('fi');
   });
 
-  it('asks for a tag, English alone, or nothing while no tag is typed', () => {
+  it('asks for a tag, English alone, or nothing while nothing is chosen or no tag is typed', () => {
+    expect(askedSecond(null, 'de')).toBeUndefined();
     expect(askedSecond('de', '')).toBe('de');
     expect(askedSecond(ENGLISH_ALONE, 'de')).toBeNull();
     expect(askedSecond(OTHER_LANGUAGE, '  pt-BR ')).toBe('pt-BR');

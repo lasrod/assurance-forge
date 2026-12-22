@@ -298,6 +298,8 @@ type Said =
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
   /** The case's texts with no language tagged (#1195, W92): how many, and with what language tag. */
   | { kind: 'untaggedTagged'; count: number; language: string }
+  /** The case's second language chosen, or taken back (null) (#1322); `atField`: the popup at its field says it (#1482). */
+  | { kind: 'secondLanguage'; language: string | null; atField: boolean }
   /**
    * The case saved, and with it the review when it had something to save
    * (SG5 of the agent save plan): `review` is how its report fared.
@@ -3524,7 +3526,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
-    /** Says an agent's news in the status bar, beside the user's last edit and its Undo (#1075). */
+    /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */
     sayNews: (news: DocumentState) => setState((before) => besideEdit(before, news)),
     /**
      * The review changed outside the page, by an agent (DL8): the problem

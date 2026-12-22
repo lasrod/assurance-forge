@@ -2179,8 +2179,7 @@
   /* A node's further descriptions (#1364), under its statement in the
      same grid: each text's fields as the statement's, the row gap and 12px
      apart, with no rule or heading between them (.af-language-group); Add
-     a description as far from the last, since it adds a text to the list,
-     not a field to the text above as Add a language does. */
+     a description as far from the last, since it adds a text to the list. */
   .af-further-descriptions,
   .af-further-description {
     display: contents;

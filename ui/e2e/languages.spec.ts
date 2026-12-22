@@ -8,9 +8,9 @@
 // language is read as English, and tagged only when it is edited (#1307).
 // The page always passes the language it edits: with the Japanese interface on
 // a case in English and German, the second language is German, and nothing
-// is refused as a language not of the two (AF-EDIT-127). A case with no
-// second language offers Add a language… under its first text, and one
-// chosen for the session is second-language.spec.ts's (#1322).
+// is refused as a language not of the two (AF-EDIT-127). A
+// second language chosen for the session is second-language.spec.ts's
+// (#1322).
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
@@ -61,8 +61,6 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   await expect(english).toHaveAttribute('lang', 'en');
   await expect(japanese).toHaveValue('');
   await expect(japanese).toHaveAttribute('lang', 'ja');
-  // The interface's language is the second: no Add a language… (#1322).
-  await expect(page.getByTestId('element-add-language')).toHaveCount(0);
   // Each field is named by its language, in the interface's language.
   await expect(english).toHaveAccessibleName('説明 EN（英語）');
   await expect(japanese).toHaveAccessibleName('説明 JA（日本語）');
@@ -90,10 +88,8 @@ test('an English-only case in the English interface is edited as before: one unt
   await expect(page.getByTestId('element-statement')).toHaveAccessibleName('Description');
   await expect(page.getByTestId('element-statement-second')).toHaveCount(0);
   await expect(page.getByRole('radiogroup', { name: 'Name language' })).toHaveCount(0);
-  // With no second language, one is offered under the first text (#1322).
-  await expect(page.getByTestId('element-add-language')).toHaveText('Add a language…');
-  // DATUM's text action under the field, described by its label (#1393).
-  await expect(page.getByTestId('element-add-language')).toHaveAccessibleDescription('Description');
+  // A second language is the case's choice, in the File menu: nothing here offers one.
+  await expect(page.getByTestId('element-properties').getByRole('button', { name: /language/i })).toHaveCount(0);
   await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-statement')).toHaveValue('The vehicle stops within the stated distance.');

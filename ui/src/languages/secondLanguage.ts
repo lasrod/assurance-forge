@@ -1,11 +1,12 @@
-// Edit ▸ Second language… (#1322; docs/roadmap/languages.md, LG4): the
+// File ▸ Second language… (#1322; docs/roadmap/languages.md, LG4): the
 // second language a case is written in besides English, chosen for the
 // session, decided apart from React so it can be tested.
 //
-// The dialog offers None (English only), ten common languages and another
-// typed as a tag, as Set language of untagged texts… checks one. Nothing is
-// stored in the file until a text is written in the language; until then
-// None or Undo takes it back. A file that holds another second language
+// The dialog offers ten common languages and another typed as a tag, as
+// Set language of untagged texts… checks one, and None (English only) once
+// the case has a second language to take back. Nothing is stored in the file
+// until a text is written in the language; until then None or Undo takes it
+// back. A file that holds another second language
 // refuses the choice (AF-EDIT-132), with that language and how many texts
 // hold it.
 
@@ -28,10 +29,10 @@ export function offeredLanguages(languages: EditLanguages | null): string[] {
   return [...COMMON_LANGUAGES, second];
 }
 
-/** What the dialog opens on: the case's second language as it is, by the option that is it; English alone when it has none. */
-export function initialChoice(languages: EditLanguages | null): string {
+/** What the dialog opens on: the case's second language as it is, by the option that is it; nothing chosen when it has none. */
+export function initialChoice(languages: EditLanguages | null): string | null {
   const second = languages?.second ?? null;
-  if (second === null) return ENGLISH_ALONE;
+  if (second === null) return null;
   return offeredLanguages(languages).find((tag) => primary(tag) === primary(second)) ?? second;
 }
 
@@ -47,8 +48,9 @@ export function unchanged(languages: EditLanguages | null, asked: string | null)
   return asked !== null && primary(asked) === primary(second) && languages.secondFrom !== 'interface';
 }
 
-/** The language a choice asks for: a tag, null for English alone, undefined while no tag is typed. */
-export function askedSecond(choice: string, typed: string): string | null | undefined {
+/** The language a choice asks for: a tag, null for English alone, undefined while nothing is chosen or no tag is typed. */
+export function askedSecond(choice: string | null, typed: string): string | null | undefined {
+  if (choice === null) return undefined;
   if (choice === ENGLISH_ALONE) return null;
   if (choice !== OTHER_LANGUAGE) return choice;
   const tag = typed.trim();

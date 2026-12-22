@@ -72,11 +72,12 @@ interface MenuBarProps {
   /** Help ▸ About Assurance Forge… (MB7). */
   onAbout: () => void;
   /**
-   * File ▸ Second language… (#1322, MB4): the language the case is written in
-   * besides English, for the session; with why not, when it cannot be
-   * chosen. Null while nothing is open.
+   * File ▸ Add a second language…, or Second language… once the case has
+   * one (#1322, MB4): the language it is written in besides English, for the
+   * session; with why not, when it cannot be chosen. Null while nothing is
+   * open.
    */
-  secondLanguage?: { reason: string | null; onAction: () => void } | null;
+  secondLanguage?: { has: boolean; reason: string | null; onAction: () => void } | null;
   /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
@@ -335,8 +336,8 @@ function Menus({
         </MenuItem>
         {/* The languages the case is written in change its file, as its links do (MB4). */}
         {secondLanguage && (
-          <MenuItem mnemonic={mnemonic('secondLanguageMenu')} id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
-            {t('secondLanguageMenu')}
+          <MenuItem mnemonic={mnemonic(secondLanguage.has ? 'secondLanguageMenu' : 'secondLanguageAdd')} id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
+            {t(secondLanguage.has ? 'secondLanguageMenu' : 'secondLanguageAdd')}
           </MenuItem>
         )}
         <Submenu id="export" label={t('exportMenu')} mnemonic={mnemonic('exportMenu')}>
