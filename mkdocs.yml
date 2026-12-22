@@ -74,6 +74,7 @@ nav:
     - Code coverage: testing/coverage.md
     - What must hold after any edit: testing/properties.md
     - The desktop and the browser answer alike: testing/contract.md
+    - "Files of earlier versions, and saves that fail": testing/compatibility.md
     - "A live review, by hand": testing/live-review.md
   - Engineering:
     - Building and checking: engineering/development.md

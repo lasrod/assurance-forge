@@ -1,0 +1,7 @@
+finding F1 ["CL.1"] "Not one claim. 一つの主張ではない。" Some("Split it.") Some("Ana") None Open Current
+proposal P1 Some("An agent") Some("It says more.") 1 changes after None Accepted Stale
+proposal P2 Some("An agent") Some("It says more.") 1 changes after None Open Current
+proposal P3 Some("An agent") Some("It says more.") 1 changes after Some("P2") Open Current
+request R1 ["G3"] Some("Ana") Active
+0 marks
+next request R2

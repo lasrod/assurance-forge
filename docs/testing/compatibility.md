@@ -1,0 +1,67 @@
+# Files of earlier versions, and saves that fail
+
+What happens to a file another version wrote, and to a file when saving it goes
+wrong, with the test that holds each (#1497).
+
+## What is read
+
+| File | From | What happens | Held by |
+|---|---|---|---|
+| **A case** (`.sacm`, `.sacm.xmi`) | 0.4.0 and later | Opens with its meaning kept, and is saved with it kept | `kept.rs` over every release since 0.5.0; the samples (`save.rs`) |
+| | The C++ application, up to 0.3.0-alpha.3 | Refused as it opens (SACM-XMI-008, naming its namespace), and not changed. The `cpp` branch's `sacm_cli export` writes it as SACM 2.3 | `a_file_of_the_cpp_application_is_refused_by_its_namespace` |
+| | Another tool, SACM 2.3 | Opens. The first save writes it in our layout, its meaning the same | the samples |
+| | Another tool, an earlier SACM | Refused, as the C++ application's is | the same |
+| | A GSN Metamodel file | Opens read-only, and can be imported as a new case | `gsn_metamodel.rs`, `gsn_metamodel_import.rs` |
+| **What SACM does not have**, in a case | Another tool | Named as an error in Problems, and written back as it was | `what_sacm_does_not_have_is_written_back_as_it_was` |
+| **A review report** (`.review.json`) | 0.4.0-alpha.1 and later (versions 4 to 13) | Read. The next save writes version 13 | `kept.rs`; `reports.rs` of af-review, a file for each version |
+| | A later version | Refused with its version (AF-REPORT-002), and not changed | `reports.rs` of af-review |
+| | One with a field we do not know | Refused, naming it (AF-REPORT-004), so that a save cannot drop it | the same |
+| **A recovery copy** | This version or an earlier | Offered and restored | `kept.rs`; `recovery.rs` |
+| | A later version, or a damaged one | Set aside beside the file and said once, never deleted | `copies.rs` of af-desktop |
+
+Nothing is converted in place. An older file changes only when it is saved, and
+a refused one never does.
+
+## The files kept from each release
+
+`testdata/releases/<version>/` holds files that release's own code wrote: nine
+cases that between them have each node, mark, register, module, contract and
+pattern, a review report, and a recovery copy. Beside each is what that release
+said it means, a line for each node, line, finding and proposal. Every later
+version must read them to the same lines. They are invented cases, and are never
+written again.
+
+A release's pull request makes its own, once:
+
+```bash
+cargo run -p af-api --example kept
+```
+
+`every_release_since_0_5_0_has_its_files_kept` fails when it did not.
+
+When a format changes so that an older file is no longer read, the test over
+that release fails. The change then says what a user does, here and under
+**Upgrading** in the changelog, and the test expects the refusal.
+
+## When a save goes wrong
+
+| | The file | The user | Held by |
+|---|---|---|---|
+| The disk fills half way | As it was; nothing is left beside it | Told (AF-SAVE-005); still not saved | `a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it` (af-files) |
+| The application or the computer stops half way | As it was | Offered the recovery copy at the next open | `a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made` (af-files); `a_crash_leaves_the_copy_kept_before_it_to_be_offered_again` (af-desktop) |
+| The file is read-only, in use, or the folder may not be written | As it was | Told (AF-SAVE-005); still not saved | `a_read_only_file_is_not_written`, `a_save_the_system_refuses_leaves_the_file_as_it_was` (af-desktop) |
+| The file changed on disk since it was opened | The other's change stands | Told (AF-SAVE-004), and offered Save As | `a_file_changed_on_disk_since_it_was_opened_is_not_overwritten` (af-desktop) |
+| What would be written does not read back the same | As it was | Told (AF-SAVE-003) | S1 of [saving](../roadmap/milestone-2-save.md) |
+| The case is saved, and then its review cannot be | The case is new, the report as it was | Told; the review still not saved, and in the recovery copy | `a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not` (af-desktop) |
+| The recovery copy cannot be written | | Told (AF-RECOVER-004) | `a_save_whose_new_copy_cannot_be_written_leaves_no_older_copy` (af-desktop); `webRecovery.test.ts` for a browser whose storage is full |
+
+**In a browser** a save is a download, and the page is not told whether it
+reached the disk. The case counts as saved once it is handed over; the review
+that went with it is kept in the browser, and offered when the case is opened
+again, until it is saved or opened (`ui/e2e/reports.spec.ts`).
+
+**Not covered.** Whether a flushed file survives a power cut is the disk's and
+the file system's to keep; no test here cuts the power. A process stopped half
+way leaves its temporary file, `.<name>.af-save-<number>`, beside the case: it
+is safe to delete, and is not deleted for you, as another window may be writing
+it.
