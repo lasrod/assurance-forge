@@ -477,6 +477,33 @@ fn w25_a_line_something_refers_to_is_not_replaced() {
     );
 }
 
+/// Another tool's own attribute on the line would go with it (#1530).
+#[test]
+fn w25_a_line_that_holds_another_tools_content_is_not_replaced() {
+    let mut document = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "g2", ""),
+            element("Claim", "d", ""),
+            element(
+                "AssertedInference",
+                "id",
+                r#" source="d" target="g2" trace="T1""#,
+            ),
+        ]
+        .concat(),
+    );
+    assert!(document.has_preserved_content(), "setup");
+    assert_eq!(
+        refused(&mut document, "d", Target::Node("g")),
+        Refusal::Entangled
+    );
+    assert_eq!(
+        refused(&mut document, "d", Target::Canvas),
+        Refusal::Entangled
+    );
+}
+
 #[test]
 fn w21_a_node_joined_as_gsn_does_not_allow_keeps_its_line() {
     // The Assumption `a` supports `g`, and `b` and `c` support `g2` in one

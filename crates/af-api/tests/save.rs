@@ -178,8 +178,8 @@ fn saved_follows_the_state_of_the_document_not_its_revision() {
     assert!(!core.history().modified);
 }
 
-/// Another tool's attribute and element, which SACM does not have: opened
-/// with a problem each, edited, and saved as they were (#1530).
+/// Another tool's attribute and element, which SACM does not have, and a
+/// reference to nothing: opened with a problem each, edited, and saved as they were (#1530).
 #[test]
 fn what_sacm_does_not_have_is_written_back_as_it_was() {
     let case = std::fs::read(format!("{}/testdata/sacm/sample.sacm.xmi", root()))
@@ -192,6 +192,9 @@ fn what_sacm_does_not_have_is_written_back_as_it_was() {
         "{head}<v:layout xmlns:v=\"urn:vendor\" x=\"10\"><v:at y=\"20\">here</v:at></v:layout>\
          <argumentPackage colour=\"red\" {rest}"
     );
+    // And a reference to nothing.
+    let case = case.replacen("\"sacm:Claim\" ", "\"sacm:Claim\" metaClaim=\"gone\" ", 1);
+    assert!(case.contains("gone"), "setup");
     let opened = |xmi: &str| {
         let mut core = Core::without_fonts(Style::default(), "en");
         assert!(matches!(
@@ -207,7 +210,7 @@ fn what_sacm_does_not_have_is_written_back_as_it_was() {
 
     assert!(edit(&mut core, "kept content"), "setup");
     let saved = written(&mut core, "kept content").1;
-    for text in ["colour=\"red\"", "x=\"10\"", "y=\"20\"", ">here<"] {
+    for text in ["colour=\"red\"", "x=\"10\"", "y=\"20\"", ">here<", "gone"] {
         assert!(saved.contains(text), "{text} is not in:\n{saved}");
     }
     let mut again = opened(&saved);

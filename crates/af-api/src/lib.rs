@@ -77,7 +77,7 @@ pub use refusals::{
 pub(crate) use refusals::{REVIEW_UNAVAILABLE, refused};
 pub(crate) use reviewing::{DescribedNames, proposal_changes};
 pub use saving::RECOVERY_BYTES_MAX;
-pub(crate) use saving::checked_xmi;
+pub(crate) use saving::strict_xmi;
 use saving::{reserve_named, retake};
 pub(crate) use texts::own_text_refused;
 

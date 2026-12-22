@@ -1857,11 +1857,12 @@ pub(crate) fn narrowable(document: &Document, id: &ElementId) -> Result<(), Refu
 /// W25: the relationship `id` may be given another target, the whole line
 /// moving with its sources, only when nothing makes a claim about it and
 /// it holds nothing but its name: a description of "A supports B" is not
-/// carried to "A supports C" unseen. Its declaration goes with it (W25).
+/// carried to "A supports C" unseen, nor is what another tool wrote on it
+/// (#1530). Its declaration goes with it (W25).
 pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
-    if element.children().next().is_some() {
+    if element.children().next().is_some() || element.has_preserved_content() {
         declaration::note(element, true);
         return Err(Refusal::Entangled);
     }
