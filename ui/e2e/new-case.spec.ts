@@ -60,9 +60,9 @@ async function addStrategy(page: Page, goal: string) {
 test('New case on the welcome page opens a case of one goal, G1, which the user builds under and saves', async ({ page }) => {
   await page.goto('/');
   await expect(welcome(page)).toBeVisible();
-  // Beside opening a file and the example, with what it makes in words.
-  await expect(welcome(page).getByRole('button')).toContainText(['Open a file…', 'New case', 'Open the example']);
-  // No sentence under the buttons (W2 of the UI text plan).
+  // Among the user's own work, after the example and the agent (#1486).
+  await expect(welcome(page).getByRole('button')).toContainText(['Explore an example', 'Connect an AI agent…', 'New case', 'Open a file…', 'New pattern…']);
+  // No sentence under it (W2 of the UI text plan).
   await expect(welcome(page)).not.toContainText('It has no file until you save it.');
   // The browser keeps Ctrl+N for a window of its own: none is offered.
   await expect(welcome(page).getByRole('button', { name: 'New case' })).not.toHaveAttribute('aria-keyshortcuts');

@@ -198,125 +198,127 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
     >
       <div className="af-welcome-block" data-dropping={dragging || undefined}>
         <div className="af-welcome-body">
-        <header className="af-welcome-intro">
-          <div className="af-welcome-lockup">
-            {/* The product's mark, hidden: the heading beside it already names the product. */}
-            <BrandMark className="af-welcome-mark" />
-            <h1 id="af-welcome-title" className="af-welcome-title">
-              Assurance Forge
-            </h1>
-          </div>
-          <p className="af-welcome-statement">{t('welcomeStatement')}</p>
-          <p className="af-welcome-lead">{t('welcomeLead')}</p>
-        </header>
-        {/* Before the capabilities in the page's order, so in one column the
-            work is reached first; they hold nothing to focus. */}
-        <div className="af-welcome-work" data-waiting={waiting || undefined}>
-          {returning ? (
-            <>
-              <section className="af-welcome-files" aria-labelledby="af-welcome-recent">
-                <div className="af-welcome-heading-row">
-                  <h2 id="af-welcome-recent" className="af-welcome-heading">
-                    {t('recentFiles')}
+          <header className="af-welcome-intro">
+            <div className="af-welcome-lockup">
+              {/* The product's mark, hidden: the heading beside it already names the product. */}
+              <BrandMark className="af-welcome-mark" />
+              <h1 id="af-welcome-title" className="af-welcome-title">
+                Assurance Forge
+              </h1>
+            </div>
+            <p className="af-welcome-statement">{t('welcomeStatement')}</p>
+            <p className="af-welcome-lead">{t('welcomeLead')}</p>
+          </header>
+          {/* Before the capabilities in the page's order, so in one column the
+              work is reached first; they hold nothing to focus. */}
+          {/* Each section has a key: without one React turns a button of the
+              list into one of the first page, with the focus it had. */}
+          <div className="af-welcome-work" data-waiting={waiting || undefined}>
+            {returning ? (
+              <>
+                <section key="files" className="af-welcome-files" aria-labelledby="af-welcome-recent">
+                  <div className="af-welcome-heading-row">
+                    <h2 id="af-welcome-recent" className="af-welcome-heading">
+                      {t('recentFiles')}
+                    </h2>
+                    {/* What the browser keeps, beside the heading rather than in it (W5). */}
+                    {keepsCopies && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
+                    <div className="af-welcome-heading-action">{openAction}</div>
+                  </div>
+              {/* A list of things to open (DATUM's ListBox with an action, #1066):
+                  the arrows, Home and End only move, and Enter, Space or a
+                  click opens the file that has the focus. */}
+              <ListBox
+                label={t('recentFiles')}
+                className="af-welcome-recent"
+                onAction={onRecent}
+                items={recent.map((file) => {
+                  const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                  // Heard as one name until DATUM's items take a description
+                  // (lasrod/datum-ui#136): the parts kept apart by a pause
+                  // only a screen reader hears (#1079).
+                  const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
+                  return {
+                    value: file.id,
+                    icon: <FileText aria-hidden="true" />,
+                    label: (
+                      <span className="af-recent">
+                        <span className="af-recent-name">
+                          {breakable(file.name, NAME_BREAKS)}
+                          {pause}
+                        </span>
+                        {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
+                        <span className="datum-meta af-recent-where">
+                          {breakable(where, PATH_BREAKS)}
+                          {pause}
+                        </span>
+                      </span>
+                    ),
+                    // On one line where there is room: beside a long folder it
+                    // would shrink to a word a line. Where the block is narrow
+                    // it gives way between the counts, never inside one (#1078).
+                    meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
+                    disabled: !ready,
+                  };
+                })}
+              />
+                  <div className="af-welcome-foot">
+                    <Button variant="ghost" onClick={clearRecent}>
+                      {t('clearRecent')}
+                    </Button>
+                  </div>
+                </section>
+                <section key="start" className="af-welcome-start" aria-labelledby="af-welcome-start">
+                  <h2 id="af-welcome-start" className="af-welcome-heading">
+                    {t('start')}
                   </h2>
-                  {/* What the browser keeps, beside the heading rather than in it (W5). */}
-                  {keepsCopies && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
-                  <div className="af-welcome-heading-action">{openAction}</div>
-                </div>
-            {/* A list of things to open (DATUM's ListBox with an action, #1066):
-                the arrows, Home and End only move, and Enter, Space or a
-                click opens the file that has the focus. */}
-            <ListBox
-              label={t('recentFiles')}
-              className="af-welcome-recent"
-              onAction={onRecent}
-              items={recent.map((file) => {
-                const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
-                // Heard as one name until DATUM's items take a description
-                // (lasrod/datum-ui#136): the parts kept apart by a pause
-                // only a screen reader hears (#1079).
-                const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
-                return {
-                  value: file.id,
-                  icon: <FileText aria-hidden="true" />,
-                  label: (
-                    <span className="af-recent">
-                      <span className="af-recent-name">
-                        {breakable(file.name, NAME_BREAKS)}
-                        {pause}
-                      </span>
-                      {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
-                      <span className="datum-meta af-recent-where">
-                        {breakable(where, PATH_BREAKS)}
-                        {pause}
-                      </span>
-                    </span>
-                  ),
-                  // On one line where there is room: beside a long folder it
-                  // would shrink to a word a line. Where the block is narrow
-                  // it gives way between the counts, never inside one (#1078).
-                  meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
-                  disabled: !ready,
-                };
-              })}
-            />
-                <div className="af-welcome-foot">
-                  <Button variant="ghost" onClick={clearRecent}>
-                    {t('clearRecent')}
-                  </Button>
-                </div>
-              </section>
-              <section className="af-welcome-start" aria-labelledby="af-welcome-start">
+                  <div className="af-welcome-actions">
+                    {newCaseAction}
+                    {newPatternAction}
+                    {exampleButton}
+                    {agentButton}
+                  </div>
+                </section>
+              </>
+            ) : (
+              <section key="first" className="af-welcome-start" aria-labelledby="af-welcome-start">
                 <h2 id="af-welcome-start" className="af-welcome-heading">
                   {t('start')}
                 </h2>
-                <div className="af-welcome-actions">
-                  {newCaseAction}
-                  {newPatternAction}
+                <div className="af-welcome-lead-action">
                   {exampleButton}
-                  {agentButton}
+                  <p id="af-welcome-example-about">{t('exploreExampleAbout')}</p>
+                </div>
+                {agentButton && (
+                  <div className="af-welcome-lead-action">
+                    {agentButton}
+                    <p id="af-welcome-agent-about">{t('connectAgentAbout')}</p>
+                  </div>
+                )}
+                <div className="af-welcome-actions af-welcome-own">
+                  {newCaseAction}
+                  {openAction}
+                  {newPatternAction}
                 </div>
               </section>
-            </>
-          ) : (
-            <section className="af-welcome-start" aria-labelledby="af-welcome-start">
-              <h2 id="af-welcome-start" className="af-welcome-heading">
-                {t('start')}
-              </h2>
-              <div className="af-welcome-lead-action">
-                {exampleButton}
-                <p id="af-welcome-example-about">{t('exploreExampleAbout')}</p>
-              </div>
-              {agentButton && (
-                <div className="af-welcome-lead-action">
-                  {agentButton}
-                  <p id="af-welcome-agent-about">{t('connectAgentAbout')}</p>
+            )}
+          </div>
+          <ul className="af-welcome-capabilities" aria-label={t('capabilities')}>
+            {CAPABILITIES.map(({ icon: Icon, name, about }) => (
+              <li key={name}>
+                <Icon aria-hidden="true" />
+                <div>
+                  <h2>{t(name)}</h2>
+                  <p>{t(about)}</p>
                 </div>
-              )}
-              <div className="af-welcome-actions af-welcome-own">
-                {newCaseAction}
-                {openAction}
-                {newPatternAction}
-              </div>
-            </section>
-          )}
-        </div>
-        <ul className="af-welcome-capabilities" aria-label={t('capabilities')}>
-          {CAPABILITIES.map(({ icon: Icon, name, about }) => (
-            <li key={name}>
-              <Icon aria-hidden="true" />
-              <div>
-                <h2>{t(name)}</h2>
-                <p>{t(about)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-        <footer className="datum-meta af-welcome-footer">
-          <p>{t('welcomeStandards')}</p>
-          {/* Which build this is (#562): the version, the commit's date, the commit. */}
-          <p data-testid="welcome-build">{buildLine(t)}</p>
-        </footer>
+              </li>
+            ))}
+          </ul>
+          <footer className="datum-meta af-welcome-footer">
+            <p>{t('welcomeStandards')}</p>
+            {/* Which build this is (#562): the version, the commit's date, the commit. */}
+            <p data-testid="welcome-build">{buildLine(t)}</p>
+          </footer>
         </div>
       </div>
     </div>

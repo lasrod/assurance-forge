@@ -528,7 +528,7 @@ Built:
 - View ▸ Development mode, off until the user turns it on and kept per user, with the review packet behind it (DL18)
 - View ▸ Draw shared elements once, off until the user turns it on and kept per user, and a shared leaf's copies each marked when it is selected, the menu key opening its menu at the copy last clicked and a node asked for shown where a copy is in view (#996, SL5, SL6)
 - View ▸ Panels listing every panel, each turned on and off for the user, a panel off removed from its dock, tab and rail, and back in it shown when turned on (CS11, as amended on 4 December 2026)
-- the trees, welcome page (each recent file its name over its folder in the desktop or the day it was opened in the browser, wrapped and never cut, #1078, and heard in parts with a pause between them until DATUM's list items take a description, lasrod/datum-ui#136, #1079)
+- the trees, welcome page (what the application is for beside the work: the example and the user's own agent lead with no recent file, the recent files with some, neither shown until the list is read, #1486; each recent file its name over its folder in the desktop or the day it was opened in the browser, wrapped and never cut, #1078, and heard in parts with a pause between them until DATUM's list items take a description, lasrod/datum-ui#136, #1079)
 - the window's landmarks, the menu bar its banner, the welcome page or the case with its docks its main part and the status bar its footer, nothing outside one (#1068)
 - the questions a case opens with asked one at a time, each once the one before has gone, so focus returns to the diagram after the last (#1060, #1071)
 - File ▸ New Case and the welcome page's New case, asked about first as opening a file is (NC4)

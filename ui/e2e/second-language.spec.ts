@@ -31,7 +31,7 @@ const second = (page: Page) => page.getByTestId('element-statement-second');
 async function newCase(page: Page, language: 'en' | 'ja' = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?theme=light&lang=${language}`);
-  await page.getByTestId('welcome').getByRole('button').nth(1).click();
+  await page.getByTestId('welcome').getByRole('button', { name: language === 'ja' ? '新しいケース' : 'New case' }).click();
   await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length ?? 0, { timeout: wait(15_000) }).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   await select(page, (await hook(page)).diagram!.diagram.nodes[0]!.id, 'G1');

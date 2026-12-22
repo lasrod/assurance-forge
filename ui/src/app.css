@@ -2464,13 +2464,23 @@
   }
 
   .af-welcome-block {
-    display: grid;
     inline-size: min(100%, 72rem);
     padding: var(--datum-space-32) var(--datum-space-32) var(--datum-space-24);
     background: var(--datum-surface-panel);
     border-radius: var(--datum-radius-structural);
     /* The columns below ask how wide this block is. */
     container-type: inline-size;
+  }
+
+  /* A short window gives the page its height, not the frame. */
+  @media (height < 48rem) {
+    .af-welcome {
+      padding-block: var(--datum-space-16);
+    }
+
+    .af-welcome-block {
+      padding-block: var(--datum-space-24) var(--datum-space-16);
+    }
   }
 
   /* A file dragged over the window: the block takes it (R11 of the UI text
@@ -2531,6 +2541,8 @@
     line-height: var(--datum-type-hero-line-height);
     font-weight: var(--datum-font-weight-semibold);
     text-wrap: balance;
+    /* Japanese breaks where its text says, not inside a word. */
+    word-break: keep-all;
     overflow-wrap: anywhere;
   }
 
@@ -2561,9 +2573,9 @@
 
   .af-welcome-capabilities svg {
     flex: none;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    color: var(--datum-selection-indicator);
+    inline-size: var(--datum-icon-size-medium);
+    block-size: var(--datum-icon-size-medium);
+    color: var(--datum-text-secondary);
   }
 
   .af-welcome-capabilities :is(h2, p) {
@@ -2574,6 +2586,11 @@
 
   .af-welcome-capabilities h2 {
     font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-welcome-capabilities p,
+  .af-welcome-lead-action > p {
+    text-wrap: pretty;
   }
 
   .af-welcome-capabilities p {
@@ -2662,6 +2679,11 @@
     line-height: var(--datum-type-control-line-height);
     font-weight: var(--datum-font-weight-semibold);
     color: var(--datum-text-secondary);
+  }
+
+  /* The first heading of the work stands level with the product's name. */
+  .af-welcome-work > section:first-child > .af-welcome-heading {
+    line-height: 2rem;
   }
 
   /* Open a file… at the end of the recent files' heading: a long list never

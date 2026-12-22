@@ -1,8 +1,10 @@
+import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { announced, announcedCount, recordAnnouncements } from './announcements';
 import { toggletipSaid } from './patterns';
 import { wholeCase } from './wholeCase';
 
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 /** The example the welcome page opens (testdata/sacm/assurance-forge-braking-example.sacm.xmi). */
 const EXAMPLE = 'assurance-forge-braking-example.sacm.xmi';
@@ -41,14 +43,15 @@ test('with nothing open the window shows the welcome page, and no empty panels',
   await expect(welcome(page).getByTestId('brand-mark')).toBeVisible();
   await expect(welcome(page).getByTestId('brand-mark')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByRole('button', { name: 'Open a file…' })).toBeVisible();
-  await expect(welcome(page)).toContainText('No recent files');
+  // With no recent file there is no section for them, empty or not (#1486).
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Diagram' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Case Explorer' })).toHaveCount(0);
-  // No sentence under the buttons (W1 to W4 of docs/roadmap/ui-text.md):
-  // the tagline and the empty list are the page's only lines, beside the
-  // build's name, which is a fact and no sentence (#562): its version, the
-  // commit's date and the commit.
-  await expect(welcome(page).locator('p:not([data-testid=welcome-build])')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+  // What it is, and what it is for (#1486).
+  await expect(welcome(page)).toContainText('Build better assurance cases.');
+  await expect(welcome(page).getByRole('list', { name: 'What you can do' }).getByRole('heading')).toHaveText(['Build', 'Review', 'Challenge']);
+  await expect(welcome(page)).toContainText('GSN v3 · SACM 2.3 · SCCG · MCP · Open source');
+  // The version, the commit's date and the commit (#562).
   await expect(welcome(page).getByTestId('welcome-build')).toHaveText(/^\d+\.\d+\.\d+\S* · \d{4}-\d{2}-\d{2} · [0-9a-f]{7}$/);
 });
 
@@ -150,7 +153,7 @@ test('a file the page starts with, and no question, leaves focus where it was', 
 
 test('the example opens, File ▸ Close returns to the welcome page, and the file is recent', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the example' }).click();
+  await page.getByRole('button', { name: 'Explore an example' }).click();
   // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
@@ -387,11 +390,9 @@ test('Tab comes back to the recent file last focused, which is not drawn chosen 
   await expect(page.getByRole('button', { name: 'Clear recent files' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(options.last()).toBeFocused();
-  // Into the list from before it, too.
-  await page.getByRole('button', { name: 'Open the example' }).focus();
+  // Into the list from before it, too: Open a file… is the stop before the list.
+  await page.getByRole('button', { name: 'Open a file…' }).focus();
   await page.keyboard.press('Tab');
-  // The (?) of what the browser keeps comes first, then the list.
-  if (await page.getByRole('button', { name: 'About recent files' }).evaluate((button) => button === document.activeElement)) await page.keyboard.press('Tab');
   await expect(options.last()).toBeFocused();
   await expect(options.last()).toHaveAttribute('aria-selected', 'false');
   expect(await recentReads(page)).toBe(0);
@@ -469,16 +470,16 @@ test('a recent file still being read does not replace a file chosen after it', a
 
 test('Clear recent files empties the list, and it stays empty', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the example' }).click();
+  await page.getByRole('button', { name: 'Explore an example' }).click();
   // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 54, edges: 51 });
   await fileMenu(page, 'Close');
   await page.getByRole('button', { name: 'Clear recent files' }).click();
-  await expect(welcome(page)).toContainText('No recent files');
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
   await page.goto('/');
-  await expect(welcome(page)).toContainText('No recent files');
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
 });
 
 test('Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)', async ({ page }) => {
@@ -489,15 +490,14 @@ test('Clear recent files by the keyboard leaves focus on Open, and says the list
   const from = await announcedCount(page);
   await page.getByRole('button', { name: 'Clear recent files' }).focus();
   await page.keyboard.press('Enter');
-  await expect(welcome(page)).toContainText('No recent files');
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Clear recent files' })).toHaveCount(0);
   // The button went with the list: focus is on Open, which stays, not on the page.
   await expect(page.getByRole('button', { name: 'Open a file…' })).toBeFocused();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
-  // Said by the status line, not by a sentence on the page (W1 to W5).
+  // Said by the status line, not by a sentence on the page.
   await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
   await expect.poll(async () => (await announced(page, from)).map((each) => each.text)).toContain('Recent files cleared.');
-  await expect(welcome(page).locator('p:not([data-testid=welcome-build])')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
 });
 
 test('Clear recent files keeps why an open was refused on the status line', async ({ page }) => {
@@ -511,7 +511,7 @@ test('Clear recent files keeps why an open was refused on the status line', asyn
   });
   await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
   await page.getByRole('button', { name: 'Clear recent files' }).click();
-  await expect(welcome(page)).toContainText('No recent files');
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
   // The list goes after the clear is done: the refusal is still what the line says.
   await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
 });
@@ -526,12 +526,91 @@ test('a refused file is not a recent file, and the welcome page shows why it did
   });
   await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
   await expect(welcome(page)).toBeVisible();
-  await expect(welcome(page)).toContainText('No recent files');
+  await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
 });
 
 test('the welcome page follows the language', async ({ page }) => {
   await page.goto('/?lang=ja');
   await expect(page.getByRole('button', { name: 'ファイルを開く…' })).toBeVisible();
-  await expect(welcome(page)).toContainText('最近使ったファイルはありません');
+  await expect(page.getByRole('button', { name: 'AI エージェントを接続…' })).toBeVisible();
   await expect(page.getByTestId('welcome-new-pattern-tip').getByRole('button', { name: '新しいパターンについて' })).toBeVisible();
+});
+
+/** The names of the welcome page's buttons, in the order Tab reaches them. */
+const buttons = (page: Page) =>
+  welcome(page)
+    .getByRole('button')
+    .evaluateAll((all) => all.map((each) => each.getAttribute('aria-label') ?? each.textContent?.trim()));
+
+test('a first-time user is led to the example and to their own agent, a returning one to their files (#1486)', async ({ page }) => {
+  await page.goto('/');
+  const example = page.getByRole('button', { name: 'Explore an example' });
+  await expect(example).toHaveAccessibleDescription('A fictional braking system’s safety case, ready to look through.');
+  // Nothing suggests a model of its own.
+  await expect(page.getByRole('button', { name: 'Connect an AI agent…' })).toHaveAccessibleDescription(
+    'Your own agent, such as Claude Code, over MCP. No AI model is built in.',
+  );
+  expect(await buttons(page)).toEqual(['Explore an example', 'Connect an AI agent…', 'New case', 'Open a file…', 'New pattern…', 'About New pattern']);
+
+  await welcomeWithTwo(page);
+  expect(await buttons(page)).toEqual([
+    'About recent files',
+    'Open a file…',
+    'Clear recent files',
+    'New case',
+    'New pattern…',
+    'About New pattern',
+    'Explore an example',
+    'Connect an AI agent…',
+  ]);
+});
+
+test('Connect an AI agent opens the agents dialog, and closing it comes back to the button (#1486)', async ({ page }) => {
+  await page.goto('/');
+  const connect = page.getByRole('button', { name: 'Connect an AI agent…' });
+  await connect.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeHidden();
+  await expect(connect).toBeFocused();
+});
+
+for (const language of ['en', 'ja'] as const) {
+  test(`the welcome page fits its window, wide, short and narrow, in ${language} (#1486)`, async ({ page }) => {
+    for (const files of [false, true]) {
+      if (files) await welcomeWithTwo(page);
+      await page.goto(`/?lang=${language}`);
+      await expect(welcome(page).getByRole('option')).toHaveCount(files ? 2 : 0);
+      for (const [width, height] of [
+        [1440, 900],
+        [1024, 700],
+        [640, 900],
+        [360, 640],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        // Nothing is cut or scrolled sideways.
+        await expect.poll(() => welcome(page).evaluate((element) => element.scrollWidth - element.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+        // Every action is in sight where there are two columns.
+        if (width >= 1024) for (const button of await welcome(page).getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
+      }
+    }
+  });
+}
+
+test('the welcome page has no accessibility violation axe finds, first time and returning, light and dark (#1486)', async ({ page }) => {
+  for (const files of [false, true]) {
+    if (files) await welcomeWithTwo(page);
+    for (const theme of ['light', 'dark']) {
+      await page.goto(`/?theme=${theme}`);
+      await expect(welcome(page).getByRole('option')).toHaveCount(files ? 2 : 0);
+      await expect(page.getByRole('button', { name: 'Explore an example' })).not.toHaveAttribute('aria-disabled', 'true');
+      await page.addScriptTag({ path: AXE });
+      const found = await page.evaluate(async () => {
+        const axe = (window as unknown as { axe: { run: (context: string) => Promise<{ violations: { id: string }[] }> } }).axe;
+        return (await axe.run('[data-testid=welcome]')).violations.map((each) => each.id);
+      });
+      expect(found).toEqual([]);
+    }
+  }
 });
