@@ -62,6 +62,7 @@ in progress, or one of which a part waits.
 | CR1 to CR16 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
 | RP1 to RP14 | [A review in progress](../roadmap/review-progress.md) | 7 December 2026 | the page |
 | RW1 to RW8 | [What needs a fresh look](../roadmap/recommended-review.md) | the page | after 1.0 |
+| WC1 to WC11 | [What a change affects](../roadmap/change-impact.md) | 22 December 2026 | the page |
 | CS1 to CS12 | [Web addresses in a case](../roadmap/clickable-solutions.md) | 11 December 2026 | built |
 | DX1 to DX24 | [Diagram export](../roadmap/diagram-export.md) | 5 December 2026 | built |
 | LG1 to LG8 | [A case in two languages](../roadmap/languages.md) | 13 December 2026 | the page |
