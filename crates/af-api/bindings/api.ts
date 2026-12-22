@@ -2484,6 +2484,36 @@ nameLanguage: string | null, version: string | null, date: string | null,
  */
 covers: Array<CoveredInput>, };
 
+export type CoveredInput = { 
+/**
+ * The SACM id of the input's `Artifact`.
+ */
+input: string, 
+/**
+ * The key a file of changes names it by; null when it has none.
+ */
+key: string | null, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, 
+/**
+ * The version the report examined, as written (§12.7).
+ */
+version: string | null, };
+
+export type CaseInputs = { revision: number, inputs: Array<CaseInput>, };
+
+export type CaseInput = { key: string, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, 
+/**
+ * Each version the file has of it, once, in document order.
+ */
+versions: Array<string>, };
+
 export type CitableEvidence = { revision: number, 
 /**
  * The interface language its locations are read in.
