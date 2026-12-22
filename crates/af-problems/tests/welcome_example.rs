@@ -100,3 +100,40 @@ fn every_text_is_in_english_and_japanese() {
         assert_ne!(en.statement, ja.statement, "{} is in one language", en.id);
     }
 }
+
+/// What each report covers, by the keys a change file uses, and at which
+/// version (#1489): the brake control unit is under four reports, and
+/// nothing is said of the field report or its investigation.
+#[test]
+fn its_reports_say_what_they_cover() {
+    let (_, document) = example();
+    let covered = |report: &str| -> Vec<(String, String)> {
+        af_registers::covers::covers(&document, report)
+            .into_iter()
+            .map(|it| (it.key.unwrap_or_default(), it.version.unwrap_or_default()))
+            .collect()
+    };
+    let at = |keys: &[&str], version: &str| -> Vec<(String, String)> {
+        keys.iter()
+            .map(|key| ((*key).to_owned(), version.to_owned()))
+            .collect()
+    };
+    let (unit, pedal, actuators, backup) = (
+        "brake-control-unit",
+        "pedal-sensors",
+        "electric-actuators",
+        "hydraulic-backup",
+    );
+    assert_eq!(covered("ART_FIT"), at(&[unit, actuators], "4.2"));
+    assert_eq!(covered("ART_DFA"), at(&[unit, backup], "4.2"));
+    assert_eq!(covered("ART_FMEA"), at(&[unit, pedal, actuators], "4.2"));
+    assert_eq!(
+        covered("ART_CL"),
+        at(&[unit, pedal, actuators, backup], "4.2")
+    );
+    assert_eq!(covered("ART_TT"), at(&[backup], "4.2"));
+    assert_eq!(covered("ART_HARA"), at(&["operating-conditions"], "C"));
+    assert_eq!(covered("ART_RR"), at(&["fmea-brk-12"], "5"));
+    assert!(covered("ART_FR").is_empty());
+    assert!(covered("ART_INV").is_empty());
+}

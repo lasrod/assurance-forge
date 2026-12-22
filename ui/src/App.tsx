@@ -28,16 +28,18 @@ import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark
 import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './diagram/ConnectDialog';
+import { AddCoveredDialog, type CoverAsk } from './panels/AddCoveredDialog';
+import { coveredRows } from './properties/Covers';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvidenceDialog';
 import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, declarationWords, ElementProperties, FIRST_FIELD, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { behindSelection, citedName, declarationWords, ElementProperties, FIRST_FIELD, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './modules/ContractModuleDialog';
-import { nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
+import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './modules/ModuleDialog';
 import { UntaggedDialog, type UntaggedAsk } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
@@ -689,6 +691,17 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return {
         text: t(key, { identifier: state.identifier, name: slot(0), identifiers: nameList(language, [...state.still]) }),
         quoted: [{ text: state.name, language: state.language }],
+      };
+    }
+    // What a report covers (W106, #1489): the report and the thing covered, each in its language.
+    case 'coversChanged': {
+      const key: MessageKey = state.change === 'added' ? 'coversAdded' : state.change === 'version' ? 'coversVersionChanged' : 'coversStopped';
+      return {
+        text: t(key, { report: slot(0), name: slot(1), version: state.version }),
+        quoted: [
+          { text: state.report, language: state.reportLanguage },
+          { text: state.name, language: state.language },
+        ],
       };
     }
     case 'resourceRemoved':
@@ -2170,10 +2183,35 @@ export function App({
   );
   // What the dialog lists is of its revision: another edit closes it.
   if (citeAsk && diagram && citeAsk.revision !== diagram.revision) setCiteAsk(null);
+  // Add covered item… (#1489, W106), as Cite existing evidence…: what the file has, read as it opens.
+  const [coverAsk, setCoverAsk] = useState<(Pick<CoverAsk, 'artifact' | 'revision' | 'inputs'> & { evidence: string }) | null>(null);
+  const coverRequest = useRef(0);
+  const openAddCovered = useCallback(
+    async (id: string, artifact: string) => {
+      const request = ++coverRequest.current;
+      const listed = await doc.caseInputs();
+      if (!listed || request !== coverRequest.current) return;
+      setCoverAsk({ evidence: id, artifact, revision: listed.revision, inputs: listed.inputs });
+    },
+    [doc],
+  );
+  if (coverAsk && diagram && coverAsk.revision !== diagram.revision) setCoverAsk(null);
+  // The register is read after the diagram, so just after an edit it is of the
+  // revision before: the dialog opens once what the report covers is as new
+  // as what is listed, and never says of an item what is no longer so.
+  const coverShown = useMemo<CoverAsk | null>(() => {
+    if (!coverAsk || evidence?.revision !== coverAsk.revision) return null;
+    const row = evidence.rows.find((each) => each.id === coverAsk.evidence);
+    const report = row?.artifacts.find((each) => each.artifact === coverAsk.artifact);
+    if (!row || !report) return null;
+    return { ...coverAsk, report: citedName(row, coverAsk.artifact, false), covered: coveredRows(report.covers) };
+  }, [coverAsk, evidence]);
   // Another file, even at the same revision: closed, and a list still being read for this one dropped.
   useEffect(() => {
     citeRequest.current += 1;
     setCiteAsk(null);
+    coverRequest.current += 1;
+    setCoverAsk(null);
   }, [opened]);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
@@ -2186,6 +2224,8 @@ export function App({
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
     onStopCiting: (id, element, said) => doc.stopCiting(id, element, followEdit, said),
+    onCovers: (id, artifact, key, version, said) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said),
+    onAddCovered: (id, artifact) => void openAddCovered(id, artifact),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
@@ -6827,6 +6867,35 @@ export function App({
               });
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, 'solution', t) : t('editRefused', { reason: '' });
               setCiteAsk(null);
+              return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          <AddCoveredDialog
+            ask={coverShown}
+            t={t}
+            languages={editLanguages ?? ENGLISH_ONLY}
+            onCancel={() => setCoverAsk(null)}
+            onDone={async (ask, choice) => {
+              if (!coverAsk) return null;
+              const answer = await doc.setCovers(coverAsk.evidence, ask.artifact, choice, followEdit, {
+                kind: 'coversChanged',
+                change: 'added',
+                report: ask.report.text,
+                reportLanguage: ask.report.language,
+                name: choice.said.text,
+                language: choice.said.language,
+                version: choice.version,
+              });
+              if (answer.outcome === 'refused') {
+                const { code } = answer;
+                const field = code === 'AF-EVID-020' || code === 'AF-EVID-022' ? 'key' : code === 'AF-EVID-021' || code === 'AF-EVID-010' ? 'name' : null;
+                return { field: choice.name === null ? null : field, text: code ? refusalText(code, 'solution', t) : t('editRefused', { reason: '' }) };
+              }
+              setCoverAsk(null);
+              // Said once the dialog has given the focus back to the button that opened it.
+              if (answer.publish) requestAnimationFrame(() => requestAnimationFrame(answer.publish!));
               return null;
             }}
           />

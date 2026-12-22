@@ -433,5 +433,86 @@
       <name />
       <location xmi:id="l_FSn6"><value lang="en" content="https://example.org/braking/rr-31-issue-2#section-3" /></location>
     </artifactElement>
+    <!-- What each report examined, each at a version: the key is what a change file calls it. FR-118 and INV-118 say nothing of it. -->
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_BCU" version="4.2">
+      <name lang="en" content="Brake control unit" />
+      <taggedValue xmi:id="tv_IN_BCU"><key><value content="assuranceForge.input" /></key><content><value content="brake-control-unit" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_PEDAL" version="4.2">
+      <name lang="en" content="Pedal sensors" />
+      <taggedValue xmi:id="tv_IN_PEDAL"><key><value content="assuranceForge.input" /></key><content><value content="pedal-sensors" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_ACT" version="4.2">
+      <name lang="en" content="Electric actuators" />
+      <taggedValue xmi:id="tv_IN_ACT"><key><value content="assuranceForge.input" /></key><content><value content="electric-actuators" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_HYD" version="4.2">
+      <name lang="en" content="Hydraulic backup" />
+      <taggedValue xmi:id="tv_IN_HYD"><key><value content="assuranceForge.input" /></key><content><value content="hydraulic-backup" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_OC" version="C">
+      <name lang="en" content="Operating conditions" />
+      <taggedValue xmi:id="tv_IN_OC"><key><value content="assuranceForge.input" /></key><content><value content="operating-conditions" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="IN_FMEA" version="5">
+      <name lang="en" content="Design FMEA FMEA-BRK-12" />
+      <taggedValue xmi:id="tv_IN_FMEA"><key><value content="assuranceForge.input" /></key><content><value content="fmea-brk-12" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FIT_BCU" source="ART_FIT" target="IN_BCU">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FIT_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FIT_ACT" source="ART_FIT" target="IN_ACT">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FIT_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_DFA_BCU" source="ART_DFA" target="IN_BCU">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_DFA_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_DFA_HYD" source="ART_DFA" target="IN_HYD">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_DFA_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_BCU" source="ART_FMEA" target="IN_BCU">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FMEA_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_PEDAL" source="ART_FMEA" target="IN_PEDAL">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FMEA_PEDAL"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_ACT" source="ART_FMEA" target="IN_ACT">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FMEA_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_CL_BCU" source="ART_CL" target="IN_BCU">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_CL_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_CL_PEDAL" source="ART_CL" target="IN_PEDAL">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_CL_PEDAL"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_CL_ACT" source="ART_CL" target="IN_ACT">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_CL_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_CL_HYD" source="ART_CL" target="IN_HYD">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_CL_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_HYD" source="ART_TT" target="IN_HYD">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_TT_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_HARA_OC" source="ART_HARA" target="IN_OC">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_HARA_OC"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_RR_FMEA" source="ART_RR" target="IN_FMEA">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_RR_FMEA"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
   </artifactPackage>
 </sacm:AssuranceCasePackage>

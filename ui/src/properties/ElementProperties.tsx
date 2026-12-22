@@ -30,6 +30,7 @@ import { findingMarkParts, findingTagParts } from '../review/ReviewPanel';
 import { wordCandidate } from '../i18n/candidates';
 import { findingOpen } from '../review/challenges';
 import { TextProperty } from './TextProperty';
+import { CoversFields, type OnCovers } from './Covers';
 import { LabelledRow } from './LabelledRow';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDescriptions';
@@ -510,6 +511,10 @@ export interface EvidenceShown {
    * it. None where nothing is edited.
    */
   onStopCiting?: (evidence: string, element: string, said: StopCitingSaid) => Promise<{ outcome: TextOutcome; code: string | null; publish: (() => void) | null }>;
+  /** Records what a report covers, at another version or no longer (W106, #1489). None where nothing is edited. */
+  onCovers?: (evidence: string, ...change: Parameters<OnCovers>) => ReturnType<OnCovers>;
+  /** Opens "Add covered item…" for the report `artifact` the evidence cites. */
+  onAddCovered?: (evidence: string, artifact: string) => void;
 }
 
 /** What the status says of a citation stopped (W104): who cites it still, and how it is named. */
@@ -715,6 +720,8 @@ export function EvidenceSection({
   onCite,
   onShowEvidence,
   onStopCiting,
+  onCovers,
+  onAddCovered,
   onUndo,
   opener,
   waiting,
@@ -729,6 +736,8 @@ export function EvidenceSection({
   onCite?: EvidenceShown['onCite'];
   onShowEvidence?: EvidenceShown['onShowEvidence'];
   onStopCiting?: EvidenceShown['onStopCiting'];
+  onCovers?: EvidenceShown['onCovers'];
+  onAddCovered?: EvidenceShown['onAddCovered'];
   onUndo: OnUndo;
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
@@ -942,6 +951,20 @@ export function EvidenceSection({
               data-testid="element-date"
             />
             {pair.sharedWith.length > 0 && <SharedWith citers={pair.sharedWith} onShow={onShowEvidence} t={t} data-testid="artifact-shared" />}
+            {/* What the report examined, after what it is (#1489); nothing to say of one not made yet. */}
+            {pair.artifact !== null && (
+              <CoversFields
+                artifact={pair.artifact}
+                label={dated.length > 1 ? t('coversNumbered', { n: index + 1 }) : t('covers')}
+                report={citedName(row, pair.artifact, false)}
+                covers={row.artifacts.find((each) => each.artifact === pair.artifact)?.covers ?? []}
+                revision={revision}
+                waiting={waiting}
+                onCovers={onCovers ? (...change) => onCovers(row.id, ...change) : undefined}
+                onAdd={onAddCovered ? () => onAddCovered(row.id, pair.artifact!) : undefined}
+                t={t}
+              />
+            )}
           </Fragment>
         ))}
         <LabelledRow label={t('evidenceCites')}>
@@ -2269,7 +2292,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onStopCiting={evidence.onStopCiting} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onStopCiting={evidence.onStopCiting} onCovers={evidence.onCovers} onAddCovered={evidence.onAddCovered} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

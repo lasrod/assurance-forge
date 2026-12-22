@@ -6,7 +6,8 @@ the Assurance Overview shows which evidence needs another look and which
 goals rest on it. On 22 December 2026 the maintainer asked for this page and
 its screenshots, saw them, and agreed the same day: one decision for each
 report (WC7, WC8), and what a report covers kept in the case file (WC2). The
-rest of WC1 to WC11 is built as proposed here. Nothing is built yet.
+rest of WC1 to WC11 is built as proposed here. Step 1 is built: what each
+report covers is recorded in the case and edited in Element Properties.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -109,7 +110,7 @@ column for this.
 
 Each is a pull request of its own.
 
-1. **Dependencies in the case:** read, recorded in the mapping record,
+1. **Dependencies in the case** (built): read, recorded in the mapping record,
    edited in Element Properties, and in the braking example.
 2. **The change file and what it affects**, in the core, with tests over the
    example.
@@ -126,9 +127,8 @@ is worth having for it, and is the first to leave out.
    was in its team, which no change to a component affects. Decided by
    the maintainer on 22 December 2026: one decision for each report. One for
    each citation is looked at again only if that proves too coarse in use.
-2. **The standard's text.** WC2 and WC3 rest on libSACM's documentation of
-   §12.7 and §12.14, which quotes the standard. The clauses themselves are to
-   be read before step 1 is built, and what is written goes into
+2. **The standard's text.** Answered: §8.12, §12.7 and §12.14 were read before
+   step 1 was built, and allow WC2 and WC3. What is written is V37 and W106 of
    [the mapping record](../standards/sacm-gsn-mapping.md).
 3. **The version as text.** "4.2" and "v4.2" are not the same to WC6. Proposed:
    keep it so, as a wrong "the same" is worse than a needless look.

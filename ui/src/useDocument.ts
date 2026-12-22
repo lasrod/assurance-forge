@@ -7,6 +7,7 @@
 // change, while the case has changes that are not saved, and offers a copy
 // found when a file opens before anything else (plan decisions R2 and R5).
 
+import type { CoversAnswer, CoversSaid } from './properties/Covers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
 import { opensOnModules } from './diagram/outline';
@@ -60,6 +61,7 @@ import type {
   PatternTopic,
   CseRegister,
   EvidenceRegister,
+  CaseInputs,
   CitableEvidence,
   Glossary,
   Guidelines,
@@ -269,6 +271,8 @@ type Said =
    * `still`, the other evidence citing it, none when no Solution does.
    */
   | { kind: 'evidenceUncited'; identifier: string; resource: boolean; name: string; language?: string | null; still: readonly string[] }
+  /** What a report covers changed (W106, #1489): see `CoversSaid`. */
+  | CoversSaid
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
   /** An Artifact nothing cited removed (W103): its name, or null when it has none. */
@@ -2581,6 +2585,58 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [edit],
   );
+  /** What a report may be said to cover (V37, #1489), read as `citableEvidence` is; null when the document changed before it came. */
+  const caseInputs = useCallback(async (): Promise<CaseInputs | null> => {
+    await Promise.allSettled([...inflight.current]);
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.caseInputs();
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * The report `artifact`, which `evidence` cites, covers `cover.key` at
+   * `cover.version`, or with null no longer covers it (W106, #1489): one undo
+   * step. `said` is said by `publish`, as `stopCiting`'s is.
+   */
+  const setCovers = useCallback(
+    async (
+      evidence: string,
+      artifact: string,
+      cover: { key: string; name: string | null; language: string | null; version: string | null },
+      onShown: EditShown,
+      said: CoversSaid,
+    ): Promise<CoversAnswer> => {
+      let code: string | null = null;
+      let made: number | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.setCovers(artifact, cover.key, cover.name, cover.language, cover.version);
+          if (result.result === 'refused') code = result.code;
+          if (result.result === 'applied') made = result.revision;
+          return result;
+        },
+        'mark',
+        evidence,
+        'solution',
+        onShown,
+      );
+      const revision = made;
+      const publish =
+        outcome === 'applied' && revision !== null
+          ? () => {
+              if (shown.current === revision) setState({ ...said, made: revision });
+            }
+          : null;
+      return { outcome, code, publish };
+    },
+    [edit],
+  );
   /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as its problem of `revision` offered; `name` is its name, if it
@@ -3510,6 +3566,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     citableEvidence,
     citeEvidence,
     stopCiting,
+    caseInputs,
+    setCovers,
     removeResource,
     removeArtifact,
     addTerm,
