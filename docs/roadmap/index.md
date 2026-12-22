@@ -60,6 +60,7 @@ what is being worked on.
 - [Milestones 4 and 5: review, and agents over MCP](review-and-agents.md)
 - [A review in progress: seeing it, and cancelling it](review-progress.md)
 - [Recommended review: what the application can tell needs a fresh look](recommended-review.md)
+- [What a change affects: evidence to look at again](change-impact.md)
 - [The challenge round: finding the gaps in a case](challenge-round.md)
 - [Milestone 5, step 6: a case built by an agent](agent-authoring.md)
 - [Agent clients: plugins for each AI tool, with af-mcp kept local](agent-clients.md)
