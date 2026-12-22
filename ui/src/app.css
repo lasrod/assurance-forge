@@ -183,7 +183,6 @@
     text-align: end;
   }
 
-  /* A version or a commit is broken only where it is wider than the window. */
   /* The beta stamp: a short, bold word in capitals, as a stamp reads. */
   .af-beta {
     font-weight: var(--datum-font-weight-semibold);
@@ -194,6 +193,7 @@
     margin: 0;
   }
 
+  /* A version or a commit is broken only where it is wider than the window. */
   .af-build-part {
     display: inline-block;
     max-inline-size: 100%;
