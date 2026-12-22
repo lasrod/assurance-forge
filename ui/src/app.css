@@ -3232,6 +3232,8 @@
 
   .af-change-head h3 {
     inline-size: fit-content;
+    /* Its focus ring stays clear of the line below. */
+    margin-block-end: var(--datum-space-4);
   }
 
   .af-overview h3[tabindex='-1']:focus-visible {
