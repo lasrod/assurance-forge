@@ -39,6 +39,7 @@ dependencies = [
  "af-weblink",
  "cap",
  "memchr",
+ "roxmltree",
  "sacm",
  "serde",
  "serde_json",

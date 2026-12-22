@@ -3,7 +3,10 @@
 //! told in lines that do not depend on how either release holds a case.
 
 use af_agent::{Answer, Request};
-use af_api::contract::{EditResult, ElementKind, OpenResult, ReviewScope, TextField, WriteResult};
+use af_api::contract::{
+    EditResult, ElementKind, OpenResult, ProposalStatus, ReviewResult, ReviewScope, TextField,
+    WriteResult,
+};
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 use serde_json::json;
@@ -12,13 +15,14 @@ pub const AT: f64 = 1_764_000_000_000.0;
 
 /// The samples a release opens, edits and writes: between them every node,
 /// mark, register, module, contract and pattern the application writes.
-const CASES: [&str; 8] = [
+const CASES: [&str; 9] = [
     "architecture",
     "assurance-forge-example",
     "contract",
     "defeat",
     "languages",
     "modular-public",
+    "pattern-choice",
     "pattern-use",
     "terms",
 ];
@@ -100,40 +104,65 @@ pub fn review_lines(core: &Core) -> Vec<String> {
     let mut lines = Vec::new();
     for finding in &review.findings {
         lines.push(format!(
-            "finding {} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+            "finding {} on {} in {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} at {} {:?}",
             finding.id,
+            finding.node.id,
+            finding.pass,
             finding.guidelines,
             finding.problem,
             finding.repair,
             finding.reviewer,
             finding.client,
             finding.status,
-            finding.state
+            finding.state,
+            finding.filed_at,
+            finding.edited_at
         ));
     }
     for proposal in &review.proposals {
         // Without the revision of the case then, which is of one opening.
-        let status = format!("{:?}", proposal.status);
-        let status = status.split(' ').next().unwrap_or_default();
+        let status = match &proposal.status {
+            ProposalStatus::Accepted { at, by, .. } => format!("accepted by {by:?} at {at}"),
+            other => format!("{other:?}"),
+        };
         lines.push(format!(
-            "proposal {} {:?} {:?} {} changes after {:?} {status} {:?}",
+            "proposal {} {:?} {:?} after {:?} {status} {:?} at {}",
             proposal.id,
             proposal.client,
             proposal.why,
-            proposal.changes.len(),
             proposal.after,
-            proposal.state
+            proposal.state,
+            proposal.made_at
         ));
+        for change in &proposal.changes {
+            let elements: Vec<_> = change.elements.iter().map(|each| &each.id).collect();
+            lines.push(format!(
+                "  {} {:?} of {elements:?}: {:?} in {:?}",
+                change.command, change.field, change.texts, change.text_languages
+            ));
+        }
     }
     for request in &review.requests {
         lines.push(format!(
-            "request {} {:?} {:?} {:?}",
-            request.id, request.nodes, request.by, request.status
+            "request {} {:?} {:?} {:?} {:?} at {}",
+            request.id, request.scope, request.nodes, request.by, request.status, request.at
         ));
     }
-    lines.push(format!("{} marks", review.marks.len()));
+    for mark in &review.marks {
+        lines.push(format!(
+            "nothing found on {} in {:?} {:?} {:?} {:?} at {}",
+            mark.node.id, mark.pass, mark.by, mark.client, mark.state, mark.at
+        ));
+    }
     lines.push(format!("next request {}", review.next_request));
     lines
+}
+
+fn done(result: ReviewResult) -> Result<(), String> {
+    match result {
+        ReviewResult::Done { .. } => Ok(()),
+        ReviewResult::Refused { code, arguments } => Err(format!("{code} {arguments:?}")),
+    }
 }
 
 fn applied(result: EditResult) -> Result<Option<String>, String> {
@@ -197,15 +226,23 @@ fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<Strin
 /// that were not saved.
 fn reviewed(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     let mut core = opened(sample)?;
-    let _ = core.file_finding(
+    done(core.file_finding(
         "G3",
         &["CL.1".to_owned()],
         "Not one claim. 一つの主張ではない。",
         Some("Split it."),
         Some("Ana"),
         AT,
-    );
-    let _ = core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], Some("Ana"), AT);
+    ))?;
+    let catalogue = af_sccg::built_in().map_err(|error| format!("{error:?}"))?;
+    let pass = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .and_then(|profile| profile.review_passes.last())
+        .ok_or("no pass of a claim")?;
+    done(core.mark_nothing_found("G5", Some(&pass.id), Some("Ana"), AT))?;
+    done(core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], Some("Ana"), AT))?;
     let first = proposed(&mut core, "G4", None)?;
     applied(core.accept_proposal(&first, None, Some("Ana"), AT))?;
     let second = proposed(&mut core, "G5", None)?;
@@ -236,6 +273,10 @@ fn reviewed(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     };
     let case = written(&mut core)?;
     files.push(("reviewed.recovery.txt".to_owned(), copy));
+    files.push((
+        "reviewed.recovery.review.expected.txt".to_owned(),
+        text(&review_lines(&core)),
+    ));
     files.push((
         "reviewed.recovery.expected.txt".to_owned(),
         text(&case_lines(case.as_bytes())?),

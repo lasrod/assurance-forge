@@ -24,11 +24,12 @@ a refused one never does.
 
 ## The files kept from each release
 
-`testdata/releases/<version>/` holds files that release's own code wrote: nine
+`testdata/releases/<version>/` holds files that release's own code wrote: ten
 cases that between them have each node, mark, register, module, contract and
 pattern, a review report, and a recovery copy. Beside each is what that release
 said it means, a line for each node, line, finding and proposal. Every later
-version must read them to the same lines. They are invented cases, and are never
+version must read them to the same lines, and save each case with every element,
+attribute and text it holds. They are invented cases, and are never
 written again.
 
 A release's pull request makes its own, once:

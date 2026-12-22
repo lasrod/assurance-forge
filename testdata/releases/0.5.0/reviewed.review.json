@@ -39,7 +39,25 @@
       }
     }
   ],
-  "marks": [],
+  "marks": [
+    {
+      "node": "G5",
+      "pass": "reasoning",
+      "by": "Ana",
+      "at": 1764000000000.0,
+      "sccgVersion": "0.12.2",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G5",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The driver is warned."
+          }
+        ]
+      }
+    }
+  ],
   "proposals": [
     {
       "id": "P1",

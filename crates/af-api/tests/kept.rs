@@ -71,6 +71,24 @@ fn beside(case: &Path, end: &str) -> PathBuf {
     PathBuf::from(case.to_string_lossy().replace(".sacm.xmi", end))
 }
 
+/// Every element of `xml` in order, with its name, attributes and own text,
+/// whatever its layout.
+fn parts(xml: &str) -> Vec<String> {
+    let read = roxmltree::Document::parse(xml).unwrap_or_else(|error| panic!("setup: {error}"));
+    read.descendants()
+        .filter(roxmltree::Node::is_element)
+        .map(|node| {
+            let mut attributes: Vec<_> = node
+                .attributes()
+                .map(|each| format!("{:?} {}={:?}", each.namespace(), each.name(), each.value()))
+                .collect();
+            attributes.sort();
+            let text = node.text().map(str::trim).unwrap_or_default();
+            format!("{:?} {attributes:?} {text:?}", node.tag_name())
+        })
+        .collect()
+}
+
 #[test]
 fn a_case_a_release_wrote_means_the_same_opened_and_saved_again() {
     for (version, folder) in releases() {
@@ -92,7 +110,13 @@ fn a_case_a_release_wrote_means_the_same_opened_and_saved_again() {
                 &lines(&what, &mut opened(&what, saved.as_bytes())),
                 &expected,
             );
-            // Nor is anything lost that the lines do not tell.
+            // Nor is anything lost that the lines do not tell: neither as it
+            // is read, which the file's own XML shows, nor as it is saved.
+            assert_eq!(
+                parts(&String::from_utf8_lossy(&bytes)),
+                parts(&saved),
+                "{what}: not all of it is written back"
+            );
             let document = |bytes: &[u8]| {
                 sacm::xmi::read(bytes, &sacm::xmi::ReadOptions::default())
                     .unwrap_or_else(|error| panic!("{what}: {error:?}"))
@@ -137,6 +161,11 @@ fn a_recovery_copy_a_release_kept_is_restored() {
             &version,
             &lines(&version, &mut core),
             &folder.join("reviewed.recovery.expected.txt"),
+        );
+        same(
+            &version,
+            &kept::review_lines(&core),
+            &folder.join("reviewed.recovery.review.expected.txt"),
         );
     }
 }
