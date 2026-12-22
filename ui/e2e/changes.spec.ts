@@ -2,6 +2,7 @@
 // the Review menu, shown over the pictures, followed by edits, and closed.
 
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -65,6 +66,92 @@ test('a change file shows the reports to look at again, why, and what is not kno
   await page.getByRole('button', { name: 'Close Change File' }).click();
   await expect(head).toHaveCount(0);
   await expect(overview(page).getByRole('heading', { name: 'To resolve' })).toBeFocused();
+});
+
+test('a report is decided on in the review: still valid with its reason takes its marks away', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  await expect(again).toContainText('0 of 4 decided');
+  const report = again.getByRole('button', { name: /DFA-03/ });
+  await report.click();
+  const decision = again.getByRole('group', { name: 'Decision' });
+  // Not without the reason, which it says.
+  const valid = decision.getByRole('button', { name: 'Still valid' });
+  await expect(valid).toHaveAttribute('aria-disabled', 'true');
+  await valid.click({ force: true });
+  await expect(again).toContainText('0 of 4 decided');
+  await decision.getByRole('textbox', { name: 'Reason' }).fill('The supplies are the same.');
+  await valid.click();
+  await expect(again).toContainText('1 of 4 decided');
+  await expect(report).toContainText('Still valid');
+  await expect(report).toBeFocused();
+  await expect(again).toContainText('The supplies are the same.');
+  await expect(page.getByText('Dependent failure analysis DFA-03: Still valid.')).toBeAttached();
+  // G5 rested on it alone: one goal fewer.
+  await expect(again).toContainText('10 goals rest on those not settled');
+  await expect(overview(page)).toContainText('Look at again: Sn1');
+  // The case is unchanged, the review is not.
+  expect((await hook(page)).revision).toBe(1);
+  await expect(page.getByText('Review not saved')).toBeVisible();
+
+  // Decided again: its reason is there to change, and needing evidence keeps the marks.
+  await again.getByRole('button', { name: 'Decide Again' }).click();
+  await expect(decision.getByRole('textbox', { name: 'Reason' })).toBeFocused();
+  await expect(decision.getByRole('textbox', { name: 'Reason' })).toHaveValue('The supplies are the same.');
+  await decision.getByRole('button', { name: 'Needs new evidence' }).click();
+  await expect(report).toContainText('Needs new evidence');
+  await expect(again).toContainText('11 goals rest on them');
+  // Escape leaves the decision as it is; taking it back asks for one again.
+  await again.getByRole('button', { name: 'Decide Again' }).click();
+  await page.keyboard.press('Escape');
+  await expect(report).toBeFocused();
+  await expect(report).toContainText('Needs new evidence');
+  await decision.getByRole('button', { name: 'Take Back Decision' }).click();
+  await expect(again).toContainText('0 of 4 decided');
+  await expect(report).toContainText('for G5');
+
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => {
+    const { axe } = window as unknown as { axe: { run: (on: string) => Promise<{ violations: { id: string }[] }> } };
+    return (await axe.run('[data-testid="overview"]')).violations.map((each) => each.id);
+  });
+  expect(found).toEqual([]);
+});
+
+test('a reason typed is kept while its evidence is looked at, and is not one for another change', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  const report = again.getByRole('button', { name: /DFA-03/ });
+  const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
+  await report.click();
+  await reason.fill('The supplies are the same.');
+  await report.click();
+  await expect(reason).toHaveCount(0);
+  await report.click();
+  await expect(reason).toHaveValue('The supplies are the same.');
+  await choice(page, 'Diagram').check();
+  await choice(page, 'Overview').check();
+  await expect(reason).toHaveValue('The supplies are the same.');
+
+  const later = JSON.parse(readFileSync(BASELINE, 'utf8').replaceAll('4.3', '4.4'));
+  await change(page, { name: 'later.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(later)) });
+  await expect(group(page, 'Changed')).toContainText('4.4');
+  await report.click();
+  await expect(reason).toHaveValue('');
+});
+
+test('pressed twice, a decision keeps the reason it was given', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  await again.getByRole('button', { name: /FIT-07/ }).click();
+  await again.getByRole('textbox', { name: 'Reason' }).fill('The relay is new.');
+  await again.getByRole('button', { name: 'Needs new evidence' }).dblclick();
+  await expect(again).toContainText('1 of 4 decided');
+  await expect(again.getByRole('button', { name: 'Decide Again' })).toBeVisible();
+  await expect(again.getByText('The relay is new.')).toBeVisible();
 });
 
 test('the focus stays in the overview when an edit takes the report that has it away', async ({ page }) => {

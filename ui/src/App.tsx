@@ -24,7 +24,7 @@ import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointe
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './diagram/ConnectDialog';
@@ -164,7 +164,7 @@ import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { OverviewView } from './overview/OverviewView';
-import { unknownWords, type ChangeShown } from './overview/ChangeView';
+import { unknownWords, VERDICTS, type ChangeShown } from './overview/ChangeView';
 import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
@@ -833,6 +833,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('proposalRemadeStatus', { id: state.id }) };
     case 'markSet':
       return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
+    case 'changeDecided':
+      return { text: t('changesDecidedStatus', { name: state.name ?? t('changesNoName'), decision: t(state.verdict === null ? 'changesUndecided' : VERDICTS[state.verdict]) }) };
     case 'markRemoved':
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
@@ -985,8 +987,10 @@ export function App({
   // back for it, also when it was the one shown or selected already.
   const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
   // A change file held beside the file it was opened for (#1489), counted so
-  // that another in its place is read, and which of the two is shown.
-  const [changes, setChanges] = useState<{ of: typeof opened; at: number; shown: ChangeShown } | null>(null);
+  // that another in its place is read, which of the two is shown, the reports
+  // opened, and the reasons typed for a decision and not recorded, which
+  // looking at the evidence in the diagram keeps.
+  const [changes, setChanges] = useState<{ of: typeof opened; at: number; shown: ChangeShown; opened: ReadonlySet<string>; drafts: ReadonlyMap<string, string> } | null>(null);
   const showPackage = (id: string | null) => {
     setOverviewOf(null);
     focusOnShow.current = null;
@@ -1466,6 +1470,19 @@ export function App({
     const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
+    return null;
+  };
+  // What a person decides of a report a change affects (WC8), kept in the review.
+  const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    return null;
+  };
+  const undecideOn = async (report: ChangeReport): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.undecideChange(report.artifact, report.question));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
     return null;
   };
   // Ask an agent to review… (DL16): offered while the user's own agents can
@@ -4653,6 +4670,7 @@ export function App({
   // and unchanged is not counted: closed, it is dropped.
   const findingsHeld = review?.findings.length ?? 0;
   const marksHeld = review?.marks.length ?? 0;
+  const decisionsHeld = review?.decisions?.length ?? 0;
   const proposalsHeld =
     review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
   // Asked only while the review has changes not saved to a report (RR8):
@@ -4883,7 +4901,7 @@ export function App({
   const changesInput = useRef<HTMLInputElement>(null);
   const showChanges = async (read: Parameters<typeof openChangesWith>[0]) => {
     if (!(await openChangesWith(read))) return;
-    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1, shown: 'change' }));
+    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1, shown: 'change', opened: new Set(), drafts: new Map() }));
     changeFocus.current = true;
     showOverview(true);
   };
@@ -4904,7 +4922,7 @@ export function App({
     besideAsked.current = opened;
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
-      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0;
+      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0 && !now.decisions?.length;
       if (!exists || !empty || besideAsked.current !== opened) return;
       // Its answer returns focus to where it was as it opened: the diagram, not the page (#1060).
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
@@ -6592,10 +6610,33 @@ export function App({
                     ? {
                         impact,
                         shown: changes.shown,
-                        onShown: (shown) => setChanges({ ...changes, shown }),
+                        onShown: (shown) => setChanges((now) => now && { ...now, shown }),
                         onClose: () => {
                           setChanges(null);
                           void closeChanges();
+                        },
+                        opened: changes.opened,
+                        onOpen: (id) =>
+                          setChanges((now) => {
+                            if (!now) return now;
+                            const next = new Set(now.opened);
+                            if (!next.delete(id)) next.add(id);
+                            return { ...now, opened: next };
+                          }),
+                        deciding: {
+                          decide: decideOn,
+                          undecide: undecideOn,
+                          drafts: changes.drafts,
+                          onDraft: (question, reason) =>
+                            setChanges((now) => {
+                              if (!now) return now;
+                              const next = new Map(now.drafts);
+                              if (reason === null) next.delete(question);
+                              else next.set(question, reason);
+                              return { ...now, drafts: next };
+                            }),
+                          recordedAs,
+                          time: (at) => new Date(at).toLocaleString(language),
                         },
                       }
                     : null
@@ -6780,6 +6821,7 @@ export function App({
             findings={findingsHeld}
             proposals={proposalsHeld}
             marks={marksHeld}
+            decisions={decisionsHeld}
             open={losing !== null}
             t={t}
             list={(items) => nameList(language, items)}

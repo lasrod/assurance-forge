@@ -126,6 +126,13 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedEnding', { id: args[0] ?? '' });
     case 'AF-REVIEW-051':
       return t('reviewRefusedRecorded', { id: args[0] ?? '', counterGoal: args[1] ?? '' });
+    case 'AF-REVIEW-061':
+    case 'AF-REVIEW-063':
+      return t('reviewRefusedNothingToDecide');
+    case 'AF-REVIEW-064':
+      return t('reviewRefusedDecidedOnOther');
+    case 'AF-REVIEW-062':
+      return t('changesReasonNeeded');
     default:
       return t('reviewRefusedUnavailable');
   }

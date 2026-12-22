@@ -11,6 +11,7 @@ import { proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
+import { VERDICTS } from '../overview/ChangeView';
 
 const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
   rebutting: 'doubtRebuttingTag',
@@ -81,6 +82,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (mark.client) agents.add(mark.client);
   }
   for (const request of review.requests) if (request.by) reviewers.add(request.by);
+  for (const { decision } of review.decisions ?? []) if (decision.by) reviewers.add(decision.by);
   for (const proposal of kept) {
     if (proposal.by) reviewers.add(proposal.by);
     if (proposal.client) agents.add(proposal.client);
@@ -221,6 +223,17 @@ export function reviewMarkdown(input: MarkdownInput): string {
       lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
     for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
+    lines.push('');
+  }
+  // What was decided of the reports a change affects (#1489), for whichever change.
+  if (review.decisions && review.decisions.length > 0) {
+    lines.push(`## ${t('mdDecisions')}`, '');
+    for (const { report, name, change, about, decision } of review.decisions) {
+      const what = about.map((each) => `${plain(each.name ?? each.key)} ${t('changesFromTo', { from: each.examined.map(plain).join(t('listSeparator')), to: plain(each.now) })}`);
+      lines.push(`- **${plain(name ?? report)}** (${t(VERDICTS[decision.verdict])}${t('listSeparator')}${plain(change)}): ${what.join('; ')}`);
+      if (decision.reason !== null) lines.push(`  - ${t('changesReason')}: ${plain(decision.reason)}`);
+      lines.push(`  - ${plain(t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: input.time(decision.at) }))}`);
+    }
     lines.push('');
   }
   // What the user asked their agent to review (DL16), in the order asked.

@@ -34,6 +34,8 @@ describe('heldCounts, what a review holds that is not saved (DU2, DRc3 of docs/r
     expect(losing({ findings: 0, proposals: 0, marks: 1 })).toBe('1 check is not saved.');
     expect(losing({ findings: 2, proposals: 0, marks: 0 })).toBe('2 findings are not saved.');
     expect(losing({ findings: 1, proposals: 1, marks: 0 })).toBe('1 finding and 1 proposal are not saved.');
+    expect(heldCounts({ findings: 0, proposals: 0, marks: 0, decisions: 1 }, t, list)).toBe('1 decision on a change');
+    expect(heldCounts({ findings: 1, proposals: 0, marks: 0, decisions: 2 }, t, list)).toBe('1 finding and 2 decisions on a change');
     expect(t('recoveryAlso', { counts: heldCounts({ findings: 1, proposals: 0, marks: 0 }, t, list) })).toBe('Also 1 finding.');
   });
 

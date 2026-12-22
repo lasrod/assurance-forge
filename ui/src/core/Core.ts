@@ -65,6 +65,7 @@ import type {
   Review,
   ReviewOpened,
   ChangeImpact,
+  ChangeVerdict,
   ChangesOpened,
   ReviewResult,
   TermField,
@@ -1170,6 +1171,10 @@ export interface Core {
   closeChanges(): Promise<boolean>;
   /** What the change file held affects in the case as it is now; null with no case or no file. */
   changeImpact(): Promise<ChangeImpact | null>;
+  /** Decides on a report the change file affects, kept in the review (#1489), on the `question` it was shown with; `stillValid` needs its reason. */
+  decideChange(artifact: string, question: string, verdict: ChangeVerdict, reason: string | null, by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back what was decided of a report for the change file held. */
+  undecideChange(artifact: string, question: string): Promise<ReviewResult>;
   /** A report's bytes, in place of the review (RR6). */
   openReviewBytes(bytes: Uint8Array, at: number): Promise<ReviewOpened>;
   /**

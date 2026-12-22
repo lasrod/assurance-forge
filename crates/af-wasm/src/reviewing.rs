@@ -124,6 +124,38 @@ impl WasmCore {
         json(&self.core.remove_mark(node, pass.as_deref()))
     }
 
+    /// Decides on the report `artifact` for the change file held (#1489):
+    /// `stillValid`, with its reason, or `needsNewEvidence`, on the
+    /// `question` its `ChangeReport` was shown with. `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = decideChange)]
+    pub fn decide_change(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        verdict: &str,
+        reason: Option<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let verdict = word(verdict)?;
+        json(&self.core.decide_change(
+            artifact,
+            question,
+            verdict,
+            reason.as_deref(),
+            by.as_deref(),
+            at,
+        ))
+    }
+
+    /// Takes back what was decided of the report `artifact` for the change
+    /// file held. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = undecideChange)]
+    pub fn undecide_change(&mut self, artifact: &str, question: &str) -> Result<String, JsError> {
+        json(&self.core.undecide_change(artifact, question))
+    }
+
     /// Asks the user's own agent to review `nodes` (DL16): a review
     /// request of `scope`, `element`, `branch` or `case`. `ReviewResult`
     /// as JSON.

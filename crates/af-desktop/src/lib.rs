@@ -491,6 +491,8 @@ pub fn run(args: Args) -> i32 {
             commands::changes::open_changes_bytes,
             commands::changes::close_changes,
             commands::changes::change_impact,
+            commands::changes::decide_change,
+            commands::changes::undecide_change,
             commands::saving::open_review_bytes,
             commands::saving::review_beside,
             commands::saving::open_review_beside,

@@ -409,6 +409,22 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "A finding (the argument) said no longer to apply needs a reason: say in reason why its problem is no longer there, from the node as the packet shows it. The user reads it to decide whether to resolve the finding.",
     ),
     (
+        "AF-REVIEW-061",
+        "The change held affects no such report (the argument), so there is nothing to decide of it. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-062",
+        "A report (the argument) held still valid needs a reason. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-063",
+        "There is no decision on this report (the argument) for the change held. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-064",
+        "What the change affects of this report (the argument) is not what was shown when it was decided on, so nothing was decided. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
     ),

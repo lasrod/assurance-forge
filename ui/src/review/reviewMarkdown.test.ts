@@ -469,4 +469,44 @@ describe('reviewMarkdown', () => {
     );
     expect(markdown(true)).toContain('  - Removes a node the pattern does not have and what is under it\n');
   });
+
+  it('says what was decided of a report a change affects, for what, why and by whom (#1489)', () => {
+    const decided: Review = {
+      ...review,
+      findings: [],
+      decisions: [
+        {
+          report: 'ART',
+          name: 'Fault test FIT-07',
+          change: 'Baseline 4.3',
+          about: [{ key: 'bcu', name: 'Brake unit', examined: ['4.2'], now: '4.3' }],
+          decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5 },
+        },
+        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6 } },
+      ],
+    };
+    const markdown = reviewMarkdown({
+      caseName: 'Case',
+      review: decided,
+      order: [],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: () => '',
+      termName: () => null,
+      time: (at) => `T${at}`,
+      t,
+    });
+    expect(markdown).toContain(
+      [
+        '## mdDecisions',
+        '',
+        '- **Fault test FIT-07** (changesStillValid, Baseline 4.3): Brake unit changesFromTo(from=4.2,to=4.3)',
+        '  - changesReason: Logging \\*only\\*.',
+        '  - changesDecidedBy(name=Bo,when=T5)',
+        '- **ART2** (changesNeedsEvidence, Baseline 4.3): bcu changesFromTo(from=4.1, 4.2,to=4.3)',
+        '  - changesDecidedAt(name=,when=T6)',
+      ].join('\n'),
+    );
+    expect(markdown).toContain('mdReviewers(names=Bo)');
+  });
 });

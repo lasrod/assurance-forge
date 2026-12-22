@@ -3251,6 +3251,8 @@
   @container af-overview (min-width: 44rem) {
     .af-overview-groups.af-change-groups {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
+      /* What a long middle column adds goes below what is not affected, not above it. */
+      grid-template-rows: auto 1fr;
       gap: var(--datum-space-24);
     }
 
@@ -3307,7 +3309,29 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--datum-space-4);
-    padding: 0 0 var(--datum-space-8) var(--datum-space-24);
+    padding: 0 0 var(--datum-space-16) var(--datum-space-24);
+  }
+
+  /* Of several open, the row that starts each stands out from its parts. */
+  .af-change-report[aria-expanded='true'] .af-change-said > :first-child {
+    font-weight: 600;
+  }
+
+  .af-change-decision {
+    display: grid;
+    gap: var(--datum-space-8);
+    justify-items: start;
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-change-decision > * {
+    inline-size: 100%;
+  }
+
+  .af-change-verdicts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
   }
 
   .af-change-opened .af-overview-name {

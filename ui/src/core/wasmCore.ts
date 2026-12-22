@@ -206,6 +206,8 @@ const FORWARDED: Record<Forwarded, true> = {
   openChangesBytes: true,
   closeChanges: true,
   changeImpact: true,
+  decideChange: true,
+  undecideChange: true,
   setLanguage: true,
   setSharedLeaves: true,
   setStyle: true,

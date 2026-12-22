@@ -43,6 +43,10 @@ by their numbers.
 | AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
 | AF-REVIEW-011 | The frontend's own: a review call the shell or the core did not answer |
 | AF-REVIEW-060 | More than one guideline, given to a filing, an edit or an amendment, or kept by an edit or amendment of a finding saved citing several (FI16); the guidelines given, each once, are the arguments |
+| AF-REVIEW-061 | The change held affects no such report, or none is held: nothing to decide (WC8 of the [change-impact plan](../roadmap/change-impact.md)); the report is the argument |
+| AF-REVIEW-062 | A report held still valid with no reason, or a blank one (WC8); the report is the argument |
+| AF-REVIEW-063 | No decision on the report for the change held, to take back (WC9); the report is the argument |
+| AF-REVIEW-064 | What is asked of the report is not what was shown when it was decided on: the case or the change file moved meanwhile (WC9); the report is the argument |
 | AF-REVIEW-101 | Problem list: an open finding on a node |
 | AF-REVIEW-102 | Problem list: an open finding whose node has changed since it was filed |
 

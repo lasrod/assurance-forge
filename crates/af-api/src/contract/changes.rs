@@ -1,6 +1,6 @@
 //! What a change file held beside the case affects there (#1489).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -21,7 +21,7 @@ pub enum ChangesOpened {
 }
 
 /// What the change file held affects in the open case (WC6, WC7).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeImpact {
@@ -42,7 +42,7 @@ pub struct ChangeImpact {
 }
 
 /// A report cited as evidence, and what the change is to it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeReport {
@@ -65,6 +65,35 @@ pub struct ChangeReport {
     pub rests: Vec<String>,
     /// The lines between them.
     pub lines: Vec<ChangeLine>,
+    /// What is asked of it, which a decision is told: the same text while
+    /// its version and what changed of what it covers are the same (WC9).
+    /// Not for reading.
+    pub question: String,
+    /// What was decided of it for this change (WC8), kept in the review;
+    /// null when it is still to be decided.
+    pub decision: Option<ChangeDecision>,
+}
+
+/// What a person decided of a report to look at again.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeDecision {
+    pub verdict: ChangeVerdict,
+    /// Why; never null for one still valid.
+    pub reason: Option<String>,
+    pub by: Option<String>,
+    /// When, in milliseconds since 1970.
+    pub at: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeVerdict {
+    /// The change does not touch what the report shows, for a reason.
+    StillValid,
+    NeedsNewEvidence,
 }
 
 /// A line of the diagram, as its `DiagramEdge` names it.
