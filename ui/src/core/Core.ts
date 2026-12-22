@@ -54,6 +54,7 @@ import type {
   LineRemoval,
   CseRegister,
   EvidenceRegister,
+  CaseInputs,
   CitableEvidence,
   Glossary,
   GlossaryUses,
@@ -482,6 +483,15 @@ export interface Core {
    * `element` (W104, #1380): only the citation goes, never the element.
    */
   stopCiting(evidence: string, element: string): Promise<EditResult>;
+  /** The inputs the open file has, which a report may be said to cover without naming one anew (V37, #1489); null when nothing is open. */
+  caseInputs(): Promise<CaseInputs | null>;
+  /**
+   * The report `artifact` covers the input `key` at `version`, in place of any
+   * other version of it, or with null stops covering it (W106, #1489), for
+   * this report alone. `name`, in `language`, is for a key the file has no
+   * input for, and null for one it has.
+   */
+  setCovers(artifact: string, key: string, name: string | null, language: string | null, version: string | null): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */

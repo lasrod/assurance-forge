@@ -3156,6 +3156,15 @@ fn reach(
     made: &Document,
     made_view: &af_gsn::view::View,
 ) -> Vec<String> {
+    // What a report covers is said of that report alone (W106): the input it
+    // now names, made or found, and one it left, are no part of what the
+    // command does to the case.
+    if let af_session::Command::SetCovers { artifact, .. } = &record.command {
+        return vec![artifact.clone()]
+            .into_iter()
+            .filter(|id| case.get(id.as_str()).is_some())
+            .collect();
+    }
     let mut reached: Vec<String> = Vec::new();
     for id in record.changed.iter().chain(&record.deleted) {
         if case.get(id.as_str()).is_some() {
@@ -3226,6 +3235,14 @@ fn touches(
         let id = element.id().as_str();
         if view.nodes.iter().any(|node| node.id == id) {
             return vec![id.to_owned()];
+        }
+        // What a report covers is the report's (V37).
+        if af_session::is_dependency(element) {
+            return element
+                .references(sacm::model::ReferenceEnd::ArtifactSource)
+                .iter()
+                .map(|source| source.as_str().to_owned())
+                .collect();
         }
         let lines = |view: &af_gsn::view::View| -> Vec<String> {
             view.edges

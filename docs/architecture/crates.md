@@ -133,6 +133,7 @@ Built:
 - an `Artifact`'s name, version and date (`set_artifact`, W53, issue #671; W100, #1362)
 - a citation of what the file holds and the list of what may be cited (`cite`, `evidence::citable`, W101, #1380)
 - a citation ended (`stop_citing`, W104, #1380)
+- what a report covers, each at a version, read and set for one report (`covers`, V37, W106, AF-EVID-019 to 023; step 1 of [the change-impact plan](../roadmap/change-impact.md), #1489)
 - an `Artifact` nothing cites removed (`remove_artifact`, W103, #1380)
 - the CSE register's pairings (`cse`, step 3, G1), and its claims, each with its evidence and its argument (`cse::claims`, V35; #1330)
 - their problems (`problems`, step 4, G1)

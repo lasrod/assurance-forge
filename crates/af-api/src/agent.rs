@@ -360,6 +360,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::StopCiting {
             evidence: element, ..
         }
+        | C::SetCovers {
+            artifact: element, ..
+        }
         | C::AddTermContext { node: element, .. }
         | C::AddAway {
             parent: element, ..
@@ -2497,6 +2500,15 @@ impl Core {
                         name: artifact.name,
                         version: artifact.version,
                         date: artifact.date,
+                        covers: artifact
+                            .covers
+                            .into_iter()
+                            .map(|covered| af_agent::CoveredInput {
+                                key: covered.key,
+                                name: covered.name,
+                                version: covered.version,
+                            })
+                            .collect(),
                     })
                     .collect(),
             });

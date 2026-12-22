@@ -548,5 +548,16 @@
     ],
     "element": "G2",
     "module": "AP2"
+  },
+  {
+    "artifact": "A_old",
+    "command": "setCovers",
+    "created": [
+      "new60"
+    ],
+    "key": "brake-control-unit",
+    "language": "en",
+    "name": "Brake control unit",
+    "version": "4.2"
   }
 ]

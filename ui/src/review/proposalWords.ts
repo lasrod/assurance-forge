@@ -286,6 +286,16 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'stopCiting':
       // As a citation: the element is named by its id (W104).
       return t('proposalChangeStopCiting', { node: node(a), element: clean(change.elements[1]?.id ?? '') });
+    case 'setCovers': {
+      // Nothing draws the report: it is named by its id. What it covers by
+      // its name, the file's words, so quoted (W106, #1489).
+      const [name = '', version = '', key = ''] = change.texts;
+      const called = t('proposalQuoted', { text: quote(capped(name, PATTERN_NAME_MOST), textLanguage(change, 0)) });
+      // The key is what a change file names it by, so a wrong one is to be seen.
+      const covered = key && key !== name ? t('proposalCoveredKey', { covered: called, key: capped(key, PATTERN_NAME_MOST) }) : called;
+      const artifact = clean(a?.id ?? '');
+      return version ? t('proposalChangeCovers', { artifact, covered, version: capped(version, PATTERN_VERSION_MOST) }) : t('proposalChangeStopCovering', { artifact, covered });
+    }
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });
@@ -333,6 +343,8 @@ function quotesOf(change: ProposalChange, t: T): Quoted[] {
   if (change.command === 'removePattern' || change.command === 'tagUntagged' || change.command === 'setStatementLanguage' || change.command === 'removeStatementText') return [];
   // A further description's place is in the words, not quoted (#1364).
   if (change.command === 'removeDescription') return [];
+  // What a report covers, and its version, are in the words (W106, #1489).
+  if (change.command === 'setCovers') return [];
   if (change.command === 'setDescriptionText') {
     const text = clean(change.texts[0] ?? '');
     return text === '' ? [] : [{ text, language: textLanguage(change, 0) }];

@@ -1142,6 +1142,36 @@ impl WasmCore {
         json(&self.core.stop_citing(evidence, element))
     }
 
+    /// `CaseInputs` as JSON: what a report may be said to cover without
+    /// naming it anew (V37); `None` when nothing is open.
+    #[wasm_bindgen(js_name = caseInputs)]
+    pub fn case_inputs(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .case_inputs()
+            .map(|inputs| json(&inputs))
+            .transpose()
+    }
+
+    /// The report `artifact` covers the input `key` at `version`, or with
+    /// none stops covering it (W106). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setCovers)]
+    pub fn set_covers(
+        &mut self,
+        artifact: &str,
+        key: &str,
+        name: Option<String>,
+        language: Option<String>,
+        version: Option<String>,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_covers(
+            artifact,
+            key,
+            name.as_deref(),
+            language.as_deref(),
+            version.as_deref(),
+        ))
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, as asked at
     /// `revision` (W52). `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeResource)]

@@ -942,6 +942,11 @@ const LEFT_OUT: &[(&str, &str)] = &[
     // A version or a date is in no language: the name alone takes one, and
     // a new name is refused without it (AF-EVID-010, #1362).
     ("setEvidenceArtifact", "language"),
+    // A key the case has an input for keeps its name, and no version stops
+    // the report covering it (W106, #1489).
+    ("setCovers", "name"),
+    ("setCovers", "language"),
+    ("setCovers", "version"),
     ("connect", "asContext"),
     ("connectChild", "asContext"),
 ];
@@ -1920,6 +1925,24 @@ pub struct CitedArtifact {
     /// Its date, as the case holds it, in no set form (SACM gives a date
     /// none); null when it has none.
     pub date: Option<String>,
+    /// What the report examined, each at a version, as `setCovers` records
+    /// it (W106). Absent when the case does not say, which is not that it
+    /// examined nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<CoveredInput>,
+}
+
+/// Something a report covers: a component, a requirement or a set of
+/// conditions it examined, at a version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CoveredInput {
+    /// The key a file of changes names it by, which `setCovers` takes; null
+    /// when it has none.
+    pub key: Option<String>,
+    /// Its name; null when it has none.
+    pub name: Option<String>,
+    /// The version the report examined; null when none is given.
+    pub version: Option<String>,
 }
 
 /// An assurance claim point on a line: the confidence Claim it shows.

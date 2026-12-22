@@ -180,6 +180,15 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(stopped, ja, noTerms)).toBe('エビデンス Sn2 による成果物またはリソース（ART_report）の引用をやめる。それはファイルに残る');
   });
 
+  it('says what a report covers, and that it stops (W106, #1489)', () => {
+    const covers = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', '4.2', 'brake-control-unit'], textLanguages: ['en', null, null] });
+    expect(changeWords(covers, en, noTerms)).toBe('Records “Brake control unit” (key brake-control-unit), version 4.2, as covered by the report ART_fit');
+    expect(changeWords(covers, ja, noTerms)).toBe('報告書 ART_fit の対象を「Brake control unit」（キー brake-control-unit）（版 4.2）とする');
+    const stops = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', '', 'brake-control-unit'], textLanguages: ['en', null, null] });
+    expect(changeWords(stops, en, noTerms)).toBe('Records “Brake control unit” (key brake-control-unit) as no longer covered by the report ART_fit');
+    expect(changeWords(stops, ja, noTerms)).toBe('報告書 ART_fit の対象から「Brake control unit」（キー brake-control-unit）を外す');
+  });
+
   it('says which of the version and the date of what the evidence cites is set (W53)', () => {
     const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
     const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });

@@ -37,6 +37,8 @@ use sacm::model::{
     SacmElement,
 };
 
+use crate::covers;
+
 /// Why a location is not given. The document is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -104,6 +106,23 @@ pub enum Refusal {
     /// `Technique`, or names nothing: only a citation of an `Artifact` or a
     /// `Resource` is stopped (W104, #1380).
     NotEvidenceCited,
+    /// What is to cover something is no `Artifact` held by a plain
+    /// `ArtifactPackage` of the case (W106, #1489), or it is itself the
+    /// input named.
+    NotReport,
+    /// No key was given for the input covered (W106, #1489).
+    InputKey,
+    /// The file has no input with the key, and no name was given for the
+    /// new one (W106, #1489).
+    InputName,
+    /// The name given is not the one the input with the key has, which it
+    /// keeps (W106, #1489).
+    InputNamed,
+    /// The dependency to change is recorded for several reports on several
+    /// inputs at once, or something in the file refers to it, so changing it
+    /// for one report would change what the file says of others (W106,
+    /// #1489).
+    CoverShared,
 }
 
 impl Refusal {
@@ -128,6 +147,11 @@ impl Refusal {
             Refusal::ResourceXPointer => "AF-EVID-016",
             Refusal::NotCitedBy => "AF-EVID-017",
             Refusal::NotEvidenceCited => "AF-EVID-018",
+            Refusal::NotReport => "AF-EVID-019",
+            Refusal::InputKey => "AF-EVID-020",
+            Refusal::InputName => "AF-EVID-021",
+            Refusal::InputNamed => "AF-EVID-022",
+            Refusal::CoverShared => "AF-EVID-023",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -628,8 +652,13 @@ fn removal(
     if in_pattern_copy(document, id) {
         return Some(Refusal::InPatternPackage);
     }
+    // What a report is said to cover is said of it alone, and goes with it
+    // (W106).
+    let own = covers::own(document, id);
     let inside = |holder: SacmElement<'_>| {
-        holder.id().as_str() == id || holder.ancestors().any(|above| above.id().as_str() == id)
+        holder.id().as_str() == id
+            || own.contains(holder.id())
+            || holder.ancestors().any(|above| above.id().as_str() == id)
     };
     let referred = std::iter::once(element)
         .chain(element.descendants().map(|(below, _)| below))
@@ -691,8 +720,9 @@ pub fn remove_resource(
 
 /// W103 (#1380): removes the `Artifact` `artifact`, which nothing cites,
 /// with what it holds: its name, version, date, descriptions, notes,
-/// constraints, tagged values and properties. The package it is in stays,
-/// empty or not, and nothing else changes.
+/// constraints, tagged values and properties. What it alone is said to
+/// cover goes too, with an input there only for that (W106). The package it
+/// is in stays, empty or not, and nothing else changes.
 ///
 /// # Errors
 ///
@@ -705,7 +735,30 @@ pub fn remove_artifact(
     if let Some(refusal) = artifact_removal(document, artifact) {
         return Err(refusal.into());
     }
-    removed(document, artifact, Refusal::ArtifactCited)
+    let own = covers::own(document, artifact);
+    let left: Vec<String> = covers::covers(document, artifact)
+        .into_iter()
+        .map(|covered| covered.input)
+        .collect();
+    edit::batch(document, |tx| -> Result<(), BatchError> {
+        for relationship in own {
+            tx.apply(DeleteElement::new(relationship))?;
+        }
+        tx.apply(deletion(artifact))?;
+        for input in &left {
+            if covers::only_covered(tx.document(), input) {
+                tx.apply(deletion(input))?;
+            }
+        }
+        Ok(())
+    })
+    .map_err(|error| {
+        if cites(error.error()) {
+            LocationError::Refused(Refusal::ArtifactCited)
+        } else {
+            LocationError::Edit(error)
+        }
+    })
 }
 
 /// The element `id` deleted with all it holds, as one batch; a delete
@@ -738,7 +791,7 @@ fn deletion(id: &str) -> DeleteElement {
 /// Whether libSACM refused a delete because something outside refers to
 /// what it removes: in the same package or another, by an element's id, a
 /// name's or a location's, or in XMI metadata.
-fn cites(error: &EditError) -> bool {
+pub(crate) fn cites(error: &EditError) -> bool {
     matches!(
         error,
         EditError::Referenced { .. }

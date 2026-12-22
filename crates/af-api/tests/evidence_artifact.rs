@@ -78,6 +78,7 @@ fn ev7_clears_once_the_artifact_cited_has_a_version_and_undo_brings_it_back() {
             name_language: None,
             version: Some("rev C".to_owned()),
             date: None,
+            covers: Vec::new(),
         }]
     );
     assert!(
@@ -267,6 +268,7 @@ fn an_agent_reads_the_ids_a_solution_cites_to_name_one() {
                 name: Some("Brake test report, issue 3".to_owned()),
                 version: None,
                 date: None,
+                covers: Vec::new(),
             }],
         })
     );
@@ -306,6 +308,7 @@ fn issue_1362_a_name_makes_the_artifact_and_reads_back_as_cited() {
             name_language: Some("en".to_owned()),
             version: None,
             date: None,
+            covers: Vec::new(),
         }]
     );
     // What it cites reads back with the name (Cites Artifact "...").

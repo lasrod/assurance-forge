@@ -126,6 +126,7 @@ fn dated(artifact: &str, version: Option<&str>, date: Option<&str>) -> ArtifactD
         name_language: None,
         version: version.map(str::to_owned),
         date: date.map(str::to_owned),
+        covers: Vec::new(),
     }
 }
 

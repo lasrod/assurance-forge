@@ -1298,6 +1298,26 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-018",
         "stopCiting names what the Solution cites but is no Artifact or Resource of the open file, such as an Activity, Event, Participant or Technique, or an id that names nothing: only a citation of an Artifact or a Resource is stopped.",
     ),
+    (
+        "AF-EVID-019",
+        "setCovers names what is no Artifact of the case, or the input itself: name the report, an Artifact a Solution cites, by the id element gives.",
+    ),
+    (
+        "AF-EVID-020",
+        "setCovers has no key: give the one a file of changes names the input by, such as brake-control-unit.",
+    ),
+    (
+        "AF-EVID-021",
+        "The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it.",
+    ),
+    (
+        "AF-EVID-022",
+        "The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing.",
+    ),
+    (
+        "AF-EVID-023",
+        "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

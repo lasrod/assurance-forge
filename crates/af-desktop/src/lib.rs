@@ -4039,6 +4039,29 @@ fn stop_citing(
 }
 
 #[tauri::command]
+fn case_inputs(state: Shared<'_>) -> Result<Option<af_api::contract::CaseInputs>, String> {
+    Ok(lock(&state)?.core.case_inputs())
+}
+
+#[tauri::command]
+fn set_covers(
+    artifact: String,
+    key: String,
+    name: Option<String>,
+    language: Option<String>,
+    version: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_covers(
+        &artifact,
+        &key,
+        name.as_deref(),
+        language.as_deref(),
+        version.as_deref(),
+    ))
+}
+
+#[tauri::command]
 fn remove_resource(
     resource: String,
     revision: u32,
@@ -4859,6 +4882,8 @@ pub fn run(args: Args) -> i32 {
             citable_evidence,
             cite_evidence,
             stop_citing,
+            case_inputs,
+            set_covers,
             remove_resource,
             remove_artifact,
             cse,
