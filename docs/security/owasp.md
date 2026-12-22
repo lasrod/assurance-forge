@@ -180,12 +180,12 @@ what runs in the user's client and how it is told to review.
 ## SAMM 2, where the project stands
 
 Levels 0 to 3. A single maintainer, with agents doing much of the work under
-the rules in `CLAUDE.md`.
+the rules in `AGENTS.md`.
 
 | Business function | Practice | Level | What is there, and what the next level needs |
 |---|---|---|---|
 | Governance | Strategy and metrics | 1 | This page sets the targets. No metrics yet |
-| | Policy and compliance | 1 | SECURITY.md; the rules in CLAUDE.md (no data leaves without consent, no provider or key); ASVS L2 chosen. Compliance is this self-assessment |
+| | Policy and compliance | 1 | SECURITY.md; the rules in AGENTS.md (no data leaves without consent, no provider or key); ASVS L2 chosen. Compliance is this self-assessment |
 | | Education and guidance | 0 | No security training; the agent rules are the guidance |
 | Design | Threat assessment | 1 | [The security architecture and the threat model](threat-model.md): the trust boundaries, STRIDE per boundary, each mitigation with its decision and test, and #712's ten threats; the agent's decisions (MF, DL, WL, RA) cited there. The maintainer's own, not reviewed independently |
 | | Security requirements | 1 | Recorded decisions with codes, the code citing them; dependency rules in `deny.toml` |
@@ -212,8 +212,8 @@ gives a level, SSDF what is done.
 
 | Practice | Status | Evidence | Gaps, and where they go |
 |---|---|---|---|
-| PO.1 Define security requirements for software development | met | The standards chosen ([above](#what-is-measured-and-why)); the rules in `CLAUDE.md`; the decisions with codes (ARCHITECTURE.md, [Security for 1.0](../roadmap/security-1-0.md#decisions)); [the threat model](threat-model.md) | |
-| PO.2 Implement roles and responsibilities | partly | One maintainer owns every residual risk but those that are the user's ([#712's ten threats](threat-model.md#712s-ten-threats)); agents work under `CLAUDE.md` | No security training (PO.2.2; SAMM Education and guidance at 0); proposed to stay so (SS1) |
+| PO.1 Define security requirements for software development | met | The standards chosen ([above](#what-is-measured-and-why)); the rules in `AGENTS.md`; the decisions with codes (ARCHITECTURE.md, [Security for 1.0](../roadmap/security-1-0.md#decisions)); [the threat model](threat-model.md) | |
+| PO.2 Implement roles and responsibilities | partly | One maintainer owns every residual risk but those that are the user's ([#712's ten threats](threat-model.md#712s-ten-threats)); agents work under `AGENTS.md` | No security training (PO.2.2; SAMM Education and guidance at 0); proposed to stay so (SS1) |
 | PO.3 Implement supporting toolchains | met | The Security workflow and CI ([what is checked](#what-is-checked-and-where)); actions pinned to commits; the required checks (the ruleset `main-protection`) | |
 | PO.4 Define and use criteria for software security checks | met | The thirteen required checks; severity and time frames (SD6, SD22, [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames)); the release checkpoint (SR15) | |
 | PO.5 Implement and maintain secure environments for software development | partly | CI on GitHub-hosted runners, every workflow's token `contents: read` at the top (TM1, decided on 15 December 2026); no secret in the repository (**gitleaks**) | Release artifacts are built in CI from the tag by the **Release** workflow (SR12, SD18), first on 0.4.0-alpha.1 (#1041) |
@@ -223,7 +223,7 @@ gives a level, SSDF what is done.
 | PW.1 Design software to meet security requirements and mitigate security risks | met | [The threat model](threat-model.md): trust boundaries, STRIDE per boundary, each mitigation with its decision and test | |
 | PW.2 Review the software design to verify compliance with security requirements and risk information | partly | The threat model read against the code by a reviewer that had not seen the work (SR3); this assessment read the same way (SR10) | No independent assessment (#712, Priority 2, after 1.0) |
 | PW.4 Reuse existing, well-secured software when feasible instead of duplicating functionality | partly | No cryptography of the project's own ([cryptography](threat-model.md#cryptography-v1112)); dependencies checked by **cargo-deny** and **osv-scanner**, licences by cargo-deny; rmcp pinned (MF2) | The interface's licences are checked by the **Release** workflow's licence report (SR12), on a release and its dry runs, not on every change |
-| PW.5 Create source code by adhering to secure coding practices | met | `unsafe_code = "forbid"`; clippy with warnings as errors (**Rust** job); **CodeQL** on Rust and TypeScript; the rules in `CLAUDE.md` (the pure core, no provider, codes not sentences) | |
+| PW.5 Create source code by adhering to secure coding practices | met | `unsafe_code = "forbid"`; clippy with warnings as errors (**Rust** job); **CodeQL** on Rust and TypeScript; the rules in `AGENTS.md` (the pure core, no provider, codes not sentences) | |
 | PW.6 Configure the compilation, interpreter, and build processes to improve executable security | met | The desktop's configuration held by the **Desktop configuration** job; lockfiles installed frozen; integer overflow checked in release builds (`overflow-checks`, V1.4.2, #920); a desktop release that would load the development server does not compile (SD15, #1180) | |
 | PW.7 Review and/or analyze human-readable code to identify vulnerabilities and verify compliance with security requirements | partly | **CodeQL** (`security-extended`) on every change; every change through a pull request, its review threads resolved (the ruleset) | The review is by the maintainer and agents, not a second person (#897) |
 | PW.8 Test executable code to identify vulnerabilities and verify compliance with security requirements | partly | The tests indexed in [the verification report's draft](releases/1.0.md); the readers fuzzed under AddressSanitizer (the **Fuzzing** job, SR9) | The ZAP baseline and the real-agent run ran in the nightly run on 11 December 2026, by hand, the agent passing and ZAP warning with no failure, on a night that failed on browser tests (#1183); not yet a night on `main` recorded as passing (SR1, left to the user; SR15) |
@@ -236,7 +236,7 @@ Proposed, for the user to confirm or change:
 
 | | Proposed | Why |
 |---|---|---|
-| SS1 | **No security training programme** (PO.2.2) while the project has one maintainer | The rules agents work under (`CLAUDE.md`) and the recorded decisions are the guidance; a programme is for a team |
+| SS1 | **No security training programme** (PO.2.2) while the project has one maintainer | The rules agents work under (`AGENTS.md`) and the recorded decisions are the guidance; a programme is for a team |
 | SS2 | **No root-cause process beyond an issue and a test per finding** (RV.3.2 to RV.3.4) while the project has one maintainer | Each finding already becomes an issue, and its fix a test seen failing first; a process across findings has too few findings to work on yet |
 
 ## OWASP MCP Top 10, by risk

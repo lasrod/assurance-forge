@@ -2,7 +2,7 @@
 
 | What | Where | Runs in |
 |---|---|---|
-| Rust: format, lint, tests, the pure crates built for WebAssembly | `cargo` (see `CLAUDE.md`) | CI and locally |
+| Rust: format, lint, tests, the pure crates built for WebAssembly | `cargo xtask check core` | CI and locally |
 | The desktop shell builds and opens a sample | `af-desktop --smoke` over a placeholder page | CI, Windows. It does not check the interface |
 | The desktop's CSP holds in the running release build, which has no devtools: a `<base>`, an `<object>` and a form on the page's own origin stopped, the page not framed by itself, and no command to open the devtools (SD15, #1167, #1180; a debug build enforces no CSP and has them) | `crates/af-desktop/packaging/csp-check.mjs`: the release build's placeholder page is its probe, which tries each and reports through the navigation guard | CI (the **Desktop** job, Windows) |
 | The webview of the running release build connects to nothing outside the computer in 90 seconds, read from WebView2's own network log (#1225; Windows alone) | `crates/af-desktop/packaging/network-check.mjs` | CI: the **Desktop** job |

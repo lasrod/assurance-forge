@@ -571,7 +571,7 @@ export function releaseProblems({ version, builds, present, checksums }) {
 
 // ---------------------------------------------------------------- manifest
 
-/** The six DATUM packages ui/package.json pins, at one exact version (CLAUDE.md). */
+/** The six DATUM packages ui/package.json pins, at one exact version (AGENTS.md). */
 export function datumVersion(uiPackage) {
   const pins = Object.entries(uiPackage.dependencies ?? {}).filter(([name]) => DATUM.test(name));
   if (pins.length === 0) throw new Error('ui/package.json pins no DATUM package');
