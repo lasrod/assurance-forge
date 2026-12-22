@@ -113,7 +113,16 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
             SacmKind::Artifact => Some((element, Rule::ArtifactUncited)),
             _ => None,
         })
-        .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
+        // W106: a report's own record of what it covers cites nothing.
+        .filter(|(element, _)| {
+            let referrers = document.referrers(element.id().as_str());
+            referrers.is_empty() || {
+                let own = crate::covers::own(document, element.id().as_str());
+                referrers
+                    .iter()
+                    .all(|referrer| own.contains(referrer.holder().id()))
+            }
+        })
         // W103: only an Artifact that takes no part in how modules link,
         // the same predicate its removal asks.
         .filter(|(element, rule)| {

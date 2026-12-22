@@ -1312,7 +1312,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-022",
-        "The case has an input with that key already, which keeps its name: leave name and language out to cover it, or use another key for another thing.",
+        "The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing.",
     ),
     (
         "AF-EVID-023",

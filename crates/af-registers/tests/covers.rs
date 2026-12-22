@@ -300,10 +300,16 @@ fn w106_refusals() {
     let Some(input) = set(&mut document, bcu("ART_report", "4.2", true)) else {
         panic!("an input is covered");
     };
-    assert_eq!(
-        refusal(&mut document, bcu("ART_audit", "4.2", true)),
-        Refusal::InputNamed
-    );
+    // Another name than it has, whatever is asked; its own is no other.
+    for version in [Some("4.2"), None] {
+        let other = Covering {
+            name: Some("Hydraulic backup"),
+            version,
+            ..bcu("ART_report", "", true)
+        };
+        assert_eq!(refusal(&mut document, other), Refusal::InputNamed);
+    }
+    set(&mut document, bcu("ART_audit", "4.2", true));
     // An input does not cover itself.
     assert_eq!(
         refusal(&mut document, bcu(&input, "4.3", false)),
@@ -420,6 +426,110 @@ fn w106_a_dependency_of_several_reports_on_several_inputs_is_refused() {
         refusal(&mut document, stop("ART_report")),
         Refusal::CoverShared
     );
+}
+
+/// The sample with a dependency of ART_report on the brake control unit,
+/// `ends` its two ends, one of them in part in another file.
+fn linked_abroad(ends: &str) -> Document {
+    let sample = String::from_utf8(sample_bytes()).unwrap_or_else(|error| panic!("setup: {error}"));
+    let end = "</artifactPackage>";
+    assert!(sample.contains(end), "setup");
+    let made = format!(
+        r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="unit" version="4.2"><name lang="en" content="Brake control unit"/><taggedValue xmi:id="t1"><key><value content="{INPUT_KEY}"/></key><content><value content="{BCU}"/></content></taggedValue></artifactElement>
+<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="rel"><name content="Covers"/><taggedValue xmi:id="t2"><key><value content="{DEPENDS_ON_KEY}"/></key><content><value content="true"/></content></taggedValue>{ends}</artifactElement>
+{end}"#
+    );
+    read(sample.replacen(end, &made, 1).as_bytes())
+}
+
+#[test]
+fn w106_an_input_in_another_file_is_still_covered() {
+    let mut document = linked_abroad(
+        r#"<source xmi:idref="ART_report"/><target xmi:idref="unit"/><target href="parts.sacm.xmi#hydraulics"/>"#,
+    );
+    assert_eq!(covered(&document, "ART_report"), at("4.2"));
+    set(&mut document, stop("ART_report"));
+    let left = document.get("rel").map(|rel| {
+        (
+            rel.references(ReferenceEnd::ArtifactTarget).len(),
+            rel.hrefs(ReferenceEnd::ArtifactTarget).len(),
+        )
+    });
+    assert_eq!(left, Some((0, 1)));
+}
+
+#[test]
+fn w106_a_report_in_another_file_keeps_its_version() {
+    let mut document = linked_abroad(
+        r#"<source xmi:idref="ART_report"/><source href="other.sacm.xmi#report"/><target xmi:idref="unit"/>"#,
+    );
+    set(&mut document, bcu("ART_report", "4.3", false));
+    assert_eq!(covered(&document, "ART_report"), at("4.3"));
+    let rel = document.get("rel").unwrap_or_else(|| panic!("kept"));
+    assert_eq!(rel.hrefs(ReferenceEnd::ArtifactSource).len(), 1);
+    assert_eq!(
+        rel.references(ReferenceEnd::ArtifactTarget)[0].as_str(),
+        "unit"
+    );
+}
+
+/// The problems of the evidence register about `id`, by code.
+fn problems(document: &Document, id: &str) -> Vec<&'static str> {
+    let drawn = af_gsn::view::view(document, "en");
+    af_registers::problems::evidence(document, &drawn)
+        .into_iter()
+        .filter(|finding| finding.element == id)
+        .map(|finding| finding.rule.code())
+        .collect()
+}
+
+#[test]
+fn w103_a_report_nothing_cites_goes_with_what_it_covers() {
+    let mut document = sample();
+    let lone = input(&mut document, "x", "1");
+    for citer in ["Sn1", "X1"] {
+        let end = ReferenceEnd::ReferencedArtifactElement;
+        apply(
+            &mut document,
+            sacm::edit::RemoveReference::new(citer, end, "ART_report"),
+        );
+    }
+    set(&mut document, bcu("ART_report", "4.2", true));
+    assert_eq!(problems(&document, "ART_report"), ["AF-REG-005"]);
+    // One a report covers is no problem.
+    let unit = covers(&document, "ART_report")[0].input.clone();
+    assert_eq!(problems(&document, &unit), Vec::<&str>::new());
+    if let Err(error) = af_registers::edit::remove_artifact(&mut document, "ART_report") {
+        panic!("refused: {error}");
+    }
+    strict(&document);
+    assert!(document.get("ART_report").is_none() && document.get(&unit).is_none());
+    assert_eq!(relationships(&document), Vec::<String>::new());
+    assert!(document.get(&lone).is_some());
+}
+
+#[test]
+fn w101_a_document_that_is_also_an_input_stays_listed() {
+    let mut document = sample();
+    let listed = |document: &Document, id: &str| {
+        let drawn = af_gsn::view::view(document, "en");
+        af_registers::evidence::citable(document, &drawn, "en")
+            .iter()
+            .any(|row| row.id == id)
+    };
+    // The FMEA a review covers: an input with a date of its own.
+    apply(
+        &mut document,
+        SetTaggedValue::new("ART_audit", INPUT_KEY, "audit"),
+    );
+    let fmea = input(&mut document, "fmea", "5");
+    assert!(!listed(&document, &fmea));
+    apply(
+        &mut document,
+        sacm::edit::SetDate::new(fmea.as_str(), "2026-08-07"),
+    );
+    assert!(listed(&document, &fmea));
+    assert!(listed(&document, "ART_audit"));
 }
 
 #[test]

@@ -181,12 +181,12 @@ describe('a proposal’s changes in words (PP10)', () => {
   });
 
   it('says what a report covers, and that it stops (W106, #1489)', () => {
-    const covers = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', '4.2'], textLanguages: ['en', null] });
-    expect(changeWords(covers, en, noTerms)).toBe('Records “Brake control unit”, version 4.2, as covered by the report ART_fit');
-    expect(changeWords(covers, ja, noTerms)).toBe('報告書 ART_fit の対象を「Brake control unit」（版 4.2）とする');
-    const stops = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', ''], textLanguages: ['en', null] });
-    expect(changeWords(stops, en, noTerms)).toBe('Records “Brake control unit” as no longer covered by the report ART_fit');
-    expect(changeWords(stops, ja, noTerms)).toBe('報告書 ART_fit の対象から「Brake control unit」を外す');
+    const covers = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', '4.2', 'brake-control-unit'], textLanguages: ['en', null, null] });
+    expect(changeWords(covers, en, noTerms)).toBe('Records “Brake control unit” (key brake-control-unit), version 4.2, as covered by the report ART_fit');
+    expect(changeWords(covers, ja, noTerms)).toBe('報告書 ART_fit の対象を「Brake control unit」（キー brake-control-unit）（版 4.2）とする');
+    const stops = change('setCovers', [node('ART_fit', null)], { texts: ['Brake control unit', '', 'brake-control-unit'], textLanguages: ['en', null, null] });
+    expect(changeWords(stops, en, noTerms)).toBe('Records “Brake control unit” (key brake-control-unit) as no longer covered by the report ART_fit');
+    expect(changeWords(stops, ja, noTerms)).toBe('報告書 ART_fit の対象から「Brake control unit」（キー brake-control-unit）を外す');
   });
 
   it('says which of the version and the date of what the evidence cites is set (W53)', () => {

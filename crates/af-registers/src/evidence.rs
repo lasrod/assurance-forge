@@ -163,7 +163,8 @@ pub struct Citable {
 /// may cite ([`crate::edit::citable`]), those nothing cites included, in
 /// document order, each with the evidence `view` draws that cites it;
 /// locations in `language` (T3). An input a report covers (V37) is what a
-/// report is about, not evidence: it is left out unless evidence cites it.
+/// report is about, not evidence: one that says nothing else is left out
+/// unless evidence cites it.
 pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable> {
     let mut cited_by: HashMap<&str, Vec<NodeRef>> = HashMap::new();
     for node in view
@@ -190,7 +191,7 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
         .filter_map(|element| {
             let id = element.id().as_str();
             let citers = cited_by.remove(id);
-            if citers.is_none() && crate::covers::input_key(element).is_some() {
+            if citers.is_none() && crate::covers::only_an_input(document, element) {
                 return None;
             }
             Some(Citable {

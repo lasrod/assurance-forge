@@ -2066,13 +2066,13 @@ The evidence `evidence` stops citing the `Artifact` or `Resource` `element` (W10
 
 ### `setCovers`
 
-Say what a report examined, at which version (W106): the `Artifact` `artifact`, a report a Solution cites, covers the input with the key `key` (a component, a requirement, a set of conditions) at `version`, in place of any other version of it; with no `version` it stops covering it. For this report alone. Refused for what is no `Artifact` of the case or is itself the input (AF-EVID-019), without a key (AF-EVID-020), for a key the case has no input for and no name (AF-EVID-021) or no language (AF-EVID-010), for a name with a key it has one for (AF-EVID-022), and when the file records the dependency for other reports too (AF-EVID-023).
+Say what a report examined, at which version (W106): the `Artifact` `artifact`, a report a Solution cites, covers the input with the key `key` (a component, a requirement, a set of conditions) at `version`, in place of any other version of it; with no `version` it stops covering it. For this report alone. Refused for what is no `Artifact` of the case or is itself the input (AF-EVID-019), without a key (AF-EVID-020), for a key the case has no input for and no name (AF-EVID-021) or no language (AF-EVID-010), for another name than the one it has for the key (AF-EVID-022), and when the file records the dependency for other reports too (AF-EVID-023).
 
 - `artifact` (string, required): named in the description above.
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `key` (string, required): What a file of changes names the input by, such as `brake-control-unit`: the one the case has for it, else a new one.
 - `language` (string, optional): The language that name is written in (LG6): English or the case's second language. Left out without a name.
-- `name` (string, optional): The name of an input the case has not yet ("Brake control unit"); left out for one it has, which keeps its name.
+- `name` (string, optional): The name of an input the case has not yet ("Brake control unit"); left out for one it has, which keeps its name. Creates nothing a later command names: an input is named by its key.
 - `version` (string, optional): The version of the input the report examined, as the report says it; left out to stop covering the input.
 
 ### `addModule`
@@ -2715,7 +2715,7 @@ The 388 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-019 | setCovers names what is no Artifact of the case, or the input itself: name the report, an Artifact a Solution cites, by the id element gives. |
 | AF-EVID-020 | setCovers has no key: give the one a file of changes names the input by, such as brake-control-unit. |
 | AF-EVID-021 | The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it. |
-| AF-EVID-022 | The case has an input with that key already, which keeps its name: leave name and language out to cover it, or use another key for another thing. |
+| AF-EVID-022 | The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing. |
 | AF-EVID-023 | The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone. |
 
 ### AF-GLOS (3)

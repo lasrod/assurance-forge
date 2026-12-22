@@ -37,6 +37,8 @@ use sacm::model::{
     SacmElement,
 };
 
+use crate::covers;
+
 /// Why a location is not given. The document is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -113,8 +115,8 @@ pub enum Refusal {
     /// The file has no input with the key, and no name was given for the
     /// new one (W106, #1489).
     InputName,
-    /// A name was given for a key the file has an input for, which keeps
-    /// the name it has (W106, #1489).
+    /// The name given is not the one the input with the key has, which it
+    /// keeps (W106, #1489).
     InputNamed,
     /// The dependency to change is recorded for several reports on several
     /// inputs at once, or something in the file refers to it, so changing it
@@ -650,8 +652,13 @@ fn removal(
     if in_pattern_copy(document, id) {
         return Some(Refusal::InPatternPackage);
     }
+    // What a report is said to cover is said of it alone, and goes with it
+    // (W106).
+    let own = covers::own(document, id);
     let inside = |holder: SacmElement<'_>| {
-        holder.id().as_str() == id || holder.ancestors().any(|above| above.id().as_str() == id)
+        holder.id().as_str() == id
+            || own.contains(holder.id())
+            || holder.ancestors().any(|above| above.id().as_str() == id)
     };
     let referred = std::iter::once(element)
         .chain(element.descendants().map(|(below, _)| below))
@@ -713,8 +720,9 @@ pub fn remove_resource(
 
 /// W103 (#1380): removes the `Artifact` `artifact`, which nothing cites,
 /// with what it holds: its name, version, date, descriptions, notes,
-/// constraints, tagged values and properties. The package it is in stays,
-/// empty or not, and nothing else changes.
+/// constraints, tagged values and properties. What it alone is said to
+/// cover goes too, with an input there only for that (W106). The package it
+/// is in stays, empty or not, and nothing else changes.
 ///
 /// # Errors
 ///
@@ -727,7 +735,30 @@ pub fn remove_artifact(
     if let Some(refusal) = artifact_removal(document, artifact) {
         return Err(refusal.into());
     }
-    removed(document, artifact, Refusal::ArtifactCited)
+    let own = covers::own(document, artifact);
+    let left: Vec<String> = covers::covers(document, artifact)
+        .into_iter()
+        .map(|covered| covered.input)
+        .collect();
+    edit::batch(document, |tx| -> Result<(), BatchError> {
+        for relationship in own {
+            tx.apply(DeleteElement::new(relationship))?;
+        }
+        tx.apply(deletion(artifact))?;
+        for input in &left {
+            if covers::only_covered(tx.document(), input) {
+                tx.apply(deletion(input))?;
+            }
+        }
+        Ok(())
+    })
+    .map_err(|error| {
+        if cites(error.error()) {
+            LocationError::Refused(Refusal::ArtifactCited)
+        } else {
+            LocationError::Edit(error)
+        }
+    })
 }
 
 /// The element `id` deleted with all it holds, as one batch; a delete

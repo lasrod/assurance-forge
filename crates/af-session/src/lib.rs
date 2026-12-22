@@ -35,8 +35,9 @@ use af_gsn::commands::{
 /// The topic `Command::SetPatternText` sets (W77).
 pub use af_gsn::pattern::PatternTopic;
 use af_gsn::view::{self as gsn_view, MultiplicityKind, View};
-use af_registers::covers::{self, Covering};
 /// The attribute `Command::SetEvidenceArtifact` sets.
+pub use af_registers::covers::is_dependency;
+use af_registers::covers::{self, Covering};
 pub use af_registers::edit::ArtifactField;
 use af_registers::edit::{self as registers, LocationError};
 use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
@@ -828,8 +829,8 @@ pub enum Command {
     /// covering it. For this report alone. Refused for what is no `Artifact`
     /// of the case or is itself the input (AF-EVID-019), without a key
     /// (AF-EVID-020), for a key the case has no input for and no name
-    /// (AF-EVID-021) or no language (AF-EVID-010), for a name with a key it
-    /// has one for (AF-EVID-022), and when the file records the dependency
+    /// (AF-EVID-021) or no language (AF-EVID-010), for another name than the
+    /// one it has for the key (AF-EVID-022), and when the file records the dependency
     /// for other reports too (AF-EVID-023).
     SetCovers {
         artifact: String,
@@ -837,7 +838,8 @@ pub enum Command {
         /// `brake-control-unit`: the one the case has for it, else a new one.
         key: String,
         /// The name of an input the case has not yet ("Brake control unit");
-        /// left out for one it has, which keeps its name.
+        /// left out for one it has, which keeps its name. Creates nothing a
+        /// later command names: an input is named by its key.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(with = "String")]
         name: Option<String>,
@@ -4217,6 +4219,14 @@ impl Session {
             )
             .chain(copy.map(str::to_owned))
             .collect();
+        // What W106 makes, a list names by the input's key, never by id, and
+        // makes only where the case has none: given, it would be another
+        // number when another report covered the same first (AU2).
+        let given = if matches!(command, Command::SetCovers { .. }) {
+            Vec::new()
+        } else {
+            given
+        };
         let record = self.record_given(
             command,
             created,

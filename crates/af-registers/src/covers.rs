@@ -13,6 +13,7 @@
 
 use std::collections::HashSet;
 
+use af_gsn::commands::Named;
 use af_terms::text;
 use sacm::edit::{
     self, AddReference, Batch, BatchError, BatchMutation, CreateArtifact,
@@ -78,7 +79,7 @@ pub struct Covering<'a> {
     /// The key of the input.
     pub key: &'a str,
     /// The name of an input the file has not yet, and the language it is
-    /// written in; `None` for one it has.
+    /// written in. For one it has, none, or the name it has.
     pub name: Option<&'a str>,
     pub language: Option<&'a str>,
     /// The version the report examined; `None`, or empty, to stop covering
@@ -124,6 +125,45 @@ pub fn covers(document: &Document, artifact: &str) -> Vec<Covered> {
         .collect()
 }
 
+/// Whether `element` says its sources depend on its targets (V37): an
+/// `ArtifactAssetRelationship` tagged [`DEPENDS_ON_KEY`] = `true`.
+pub fn is_dependency(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArtifactAssetRelationship
+        && tag(element, DEPENDS_ON_KEY) == Some("true")
+}
+
+/// The dependencies that are of the report `artifact` alone, and that
+/// nothing refers to: they say something of it and of nothing else, so they
+/// go with it when it is removed (W103).
+pub(crate) fn own(document: &Document, artifact: &str) -> Vec<ElementId> {
+    let report = document.get(artifact);
+    if report.is_none_or(|report| report.kind() != SacmKind::Artifact) {
+        return Vec::new();
+    }
+    dependencies(document, artifact)
+        .into_iter()
+        .filter(|relationship| {
+            alone(*relationship, artifact)
+                && !relationship.is_citation()
+                && std::iter::once(*relationship)
+                    .chain(relationship.descendants().map(|(below, _)| below))
+                    .all(|held| document.referrers(held.id().as_str()).is_empty())
+                && af_gsn::commands::named(document, relationship.id()) == Named::Not
+        })
+        .map(|relationship| relationship.id().clone())
+        .collect()
+}
+
+/// Whether `relationship` has no source but `report`, in this file or
+/// another: an `href` is a source too, which libSACM holds unread.
+fn alone(relationship: SacmElement<'_>, report: &str) -> bool {
+    relationship.hrefs(ReferenceEnd::ArtifactSource).is_empty()
+        && relationship
+            .references(ReferenceEnd::ArtifactSource)
+            .iter()
+            .all(|source| source.as_str() == report)
+}
+
 /// The relationships that say `artifact` depends on something, each once,
 /// in the order libSACM indexes them.
 fn dependencies<'d>(document: &'d Document, artifact: &str) -> Vec<SacmElement<'d>> {
@@ -133,11 +173,7 @@ fn dependencies<'d>(document: &'d Document, artifact: &str) -> Vec<SacmElement<'
         .iter()
         .filter(|referrer| referrer.end() == ReferenceEnd::ArtifactSource)
         .map(|referrer| referrer.holder())
-        .filter(|holder| {
-            holder.kind() == SacmKind::ArtifactAssetRelationship
-                && tag(*holder, DEPENDS_ON_KEY) == Some("true")
-                && seen.insert(holder.id().as_str())
-        })
+        .filter(|holder| is_dependency(*holder) && seen.insert(holder.id().as_str()))
         .collect()
 }
 
@@ -200,7 +236,7 @@ pub fn inputs(document: &Document) -> Vec<Input> {
 /// `ArtifactPackage`, or is itself the input; AF-EDIT-103 inside a pattern's
 /// copy; AF-EVID-020 for no key; AF-EVID-021 for a key the file has not and
 /// no name, AF-EVID-010 for a name and no language; AF-EVID-022 for a name
-/// given to a key the file has; AF-EVID-023 when the dependency to change is
+/// other than the one the input has; AF-EVID-023 when the dependency to change is
 /// of several reports on several inputs, or something refers to it; and
 /// libSACM's refusal of a character a file cannot hold.
 pub fn set_covers(
@@ -231,6 +267,13 @@ pub fn set_covers(
     }
     let report = report.id().clone();
     let known = artifacts(document, Some(&key));
+    // A name says which input is meant: another than it has is refused
+    // whatever is asked, as what the caller says is then not what is done.
+    if let (Some((_, first)), Some(given)) = (known.first(), &new_name)
+        && name(document, *first).as_deref().map(str::trim) != Some(given.as_str())
+    {
+        return Err(Refusal::InputNamed.into());
+    }
     let covered = covers(document, report.as_str());
     let wanted = match &version {
         None => None,
@@ -249,8 +292,7 @@ pub fn set_covers(
                     .map(|element| element.id().clone())
             },
             name: match (known.first(), &new_name) {
-                (Some(_), Some(_)) => return Err(Refusal::InputNamed.into()),
-                (Some((_, first)), None) => first.name().cloned().unwrap_or_default(),
+                (Some((_, first)), _) => first.name().cloned().unwrap_or_default(),
                 (None, None) => return Err(Refusal::InputName.into()),
                 (None, Some(name)) => {
                     let language = covering
@@ -349,10 +391,12 @@ impl Dropped {
             return Ok(());
         }
         let names_more = tx.document().get(relationship).is_some_and(|element| {
-            element
-                .references(ReferenceEnd::ArtifactTarget)
-                .iter()
-                .any(|target| !self.inputs.contains(target))
+            // An input in another file is one the report still covers.
+            !element.hrefs(ReferenceEnd::ArtifactTarget).is_empty()
+                || element
+                    .references(ReferenceEnd::ArtifactTarget)
+                    .iter()
+                    .any(|target| !self.inputs.contains(target))
         });
         if !names_more {
             tx.apply(DeleteElement::new(relationship.clone()))?;
@@ -394,11 +438,10 @@ fn drops(
         if inputs.is_empty() {
             continue;
         }
-        let alone = relationship
-            .references(ReferenceEnd::ArtifactSource)
-            .iter()
-            .all(|source| source.as_str() == report);
-        if !alone && targets.iter().any(|target| !inputs.contains(target)) {
+        let alone = alone(relationship, report);
+        let names_more = targets.iter().any(|target| !inputs.contains(target))
+            || !relationship.hrefs(ReferenceEnd::ArtifactTarget).is_empty();
+        if !alone && names_more {
             return Err(Refusal::CoverShared);
         }
         found.push(Dropped {
@@ -426,13 +469,20 @@ fn make_input(
 }
 
 /// Whether the input `id`, which a report has just left, was there only to
-/// be covered: W103 would let it be removed, and it says nothing but its
-/// name, version and key.
-fn only_covered(document: &Document, id: &str) -> bool {
+/// be covered: W103 would let it be removed, and it says nothing else.
+pub(crate) fn only_covered(document: &Document, id: &str) -> bool {
     document.get(id).is_some_and(|input| {
-        input.date().is_none()
-            && !input.has_preserved_content()
-            && input.children().count() == 1
-            && artifact_removal(document, id).is_none()
+        only_an_input(document, input) && artifact_removal(document, id).is_none()
     })
+}
+
+/// Whether `element` is an input that says nothing but its name, version
+/// and key, and covers nothing itself, as W106 makes one. One that says more
+/// may be a document evidence cites too, such as an FMEA a review covers.
+pub(crate) fn only_an_input(document: &Document, element: SacmElement<'_>) -> bool {
+    input_key(element).is_some()
+        && element.date().is_none()
+        && !element.has_preserved_content()
+        && element.children().count() == 1
+        && dependencies(document, element.id().as_str()).is_empty()
 }
