@@ -8083,7 +8083,7 @@ mod tests {
         // reading it, against these caps, written in `ui/src/shell/fileCaps.ts`
         // as a product of integers.
         let source = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/fileCaps.ts"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/shell/fileCaps.ts"),
         )
         .unwrap_or_default();
         let cap = |name: &str| -> Option<u64> {
