@@ -296,7 +296,13 @@ pub fn import(document: &Document, language: &str) -> contract::ImportResult {
             };
         }
     };
-    match crate::checked_xmi(&imported) {
+    // SACM alone: a save would write back what the import left of GSN's.
+    let written = if imported.has_preserved_content() {
+        Err(crate::refusals::SAVE_NOT_WRITTEN)
+    } else {
+        crate::checked_xmi(&imported)
+    };
+    match written {
         Ok(xmi) => contract::ImportResult::Written { xmi },
         Err(code) => contract::ImportResult::Refused {
             refusals: vec![contract::ImportRefusal {

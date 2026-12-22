@@ -9,7 +9,7 @@ use crate::refusals::{
     write_refused,
 };
 use crate::{Core, Open, agent, count, gsn_metamodel, linked, millis, recovery};
-use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+use sacm::xmi::{self, Mode, ReadOptions};
 
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
@@ -27,10 +27,13 @@ fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
         .collect()
 }
 
-/// `document` as XMI by the strict save, read back as `document` (S1), or
-/// the `AF-SAVE-*` code of why not.
+/// `document` as XMI, read back strictly as `document` (S1), or the
+/// `AF-SAVE-*` code of why not. By the strict save; what the file held that
+/// SACM does not have, which only the tolerant save writes, is written back
+/// as it was (#1530).
 pub(crate) fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
-    let xmi = xmi::write(document, &WriteOptions::default()).map_err(|_| SAVE_NOT_WRITTEN)?;
+    let options = af_review::report::write_options(document);
+    let xmi = xmi::write(document, &options).map_err(|_| SAVE_NOT_WRITTEN)?;
     if reads_back_as(&xmi, document) {
         Ok(xmi)
     } else {

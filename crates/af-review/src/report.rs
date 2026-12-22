@@ -347,11 +347,22 @@ struct ProposalOut {
     linked: Vec<LinkedDigest>,
 }
 
-/// The digest of `document`: SHA-256 of its strict XMI, so two equal
-/// documents have one digest (RR4). `None` for one strict writing refuses:
-/// no two such documents are taken for one.
+/// How `document` is written: strictly, unless it holds content SACM does
+/// not have, which the strict writer refuses and the tolerant one writes
+/// back as it was (#1530).
+pub fn write_options(document: &Document) -> WriteOptions {
+    WriteOptions::default().with_mode(if document.has_preserved_content() {
+        Mode::Tolerant
+    } else {
+        Mode::Strict
+    })
+}
+
+/// The digest of `document`: SHA-256 of its XMI, so two equal documents
+/// have one digest (RR4). `None` for one that is not written: no two such
+/// documents are taken for one.
 pub fn digest(document: &Document) -> Option<String> {
-    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)).ok()?;
+    let written = xmi::write(document, &write_options(document)).ok()?;
     let hash = Sha256::digest(written.as_bytes());
     let mut out = String::from("sha256:");
     for byte in hash {
