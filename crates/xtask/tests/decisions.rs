@@ -11,6 +11,9 @@ fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs")
 }
 
+/// A plan that repeats the first rules of a series kept elsewhere.
+const REPEATS: [(&str, &str); 1] = [("roadmap/milestone-2-add-elements.md", "W")];
+
 /// `CA-12` as `CA-` and 12.
 fn id(text: &str) -> Option<(String, u32)> {
     let text = text.trim().trim_matches('*');
@@ -26,24 +29,33 @@ fn cells(line: &str) -> Vec<&str> {
     line.trim().trim_matches('|').split(" | ").collect()
 }
 
+/// What a column is called in a table of decisions: some were asked as a
+/// question or proposed first, and the mapping to SACM gives rules.
+const HEADERS: [&str; 5] = ["Decision", "Question", "Decided", "Proposed", "Rule"];
+
 /// The ids a page's tables and headings give, by their letters; with
 /// `decisions`, only those of a table whose header says it holds decisions.
+/// A header is the line above a `|---|` line, and holds until the next one: a
+/// row that wraps, or a blank line, ends no table.
 fn given(text: &str, decisions: bool) -> BTreeMap<String, BTreeSet<u32>> {
     let mut found: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
-    let mut header: Option<bool> = None;
+    let mut of_decisions = false;
+    let mut above = "";
     for line in text.lines() {
+        let before = std::mem::replace(&mut above, line);
         let first = if line.starts_with('|') {
-            let cells = cells(line);
-            if header.is_none() {
-                header = Some(cells.iter().take(3).any(|cell| cell.contains("Decision")));
+            if line.starts_with("|---") || line.starts_with("|:-") {
+                of_decisions = cells(before)
+                    .iter()
+                    .take(3)
+                    .any(|cell| HEADERS.iter().any(|header| cell.contains(header)));
                 continue;
             }
-            if decisions && header == Some(false) {
+            if decisions && !of_decisions {
                 continue;
             }
-            cells[0]
+            cells(line)[0]
         } else {
-            header = None;
             if decisions {
                 continue;
             }
@@ -92,15 +104,11 @@ fn every_series_of_decisions_is_in_the_index_with_its_range() {
         if !missing.is_empty() {
             wrong.push(format!("{page} gives no {letters}{missing:?}"));
         }
-        if let Some(newest) = given(&text, true)
-            .get(letters)
-            .and_then(BTreeSet::last)
-            .filter(|&newest| newest > last)
-        {
+        if let Some(newest) = has.last().filter(|&newest| newest > last) {
             wrong.push(format!("{page} goes on to {letters}{newest}"));
         }
     }
-    for folder in ["architecture", "roadmap", "security"] {
+    for folder in ["architecture", "roadmap", "security", "standards"] {
         for entry in std::fs::read_dir(docs().join(folder)).expect(folder) {
             let path = entry.expect("a page").path();
             if path.extension().is_none_or(|extension| extension != "md") {
@@ -112,7 +120,9 @@ fn every_series_of_decisions_is_in_the_index_with_its_range() {
             );
             let text = std::fs::read_to_string(&path).expect("a page's text");
             for letters in given(&text, true).into_keys() {
-                if !rows.contains_key(&(page.clone(), letters.clone())) {
+                if !REPEATS.contains(&(page.as_str(), letters.as_str()))
+                    && !rows.contains_key(&(page.clone(), letters.clone()))
+                {
                     wrong.push(format!("{page}: {letters}1 and on are not in the index"));
                 }
             }
@@ -123,13 +133,21 @@ fn every_series_of_decisions_is_in_the_index_with_its_range() {
 
 #[test]
 fn a_table_of_decisions_is_told_from_another() {
-    let page = "| | Decision |\n|---|---|\n| AB1 | x |\n| **AB2** | y |\n\n| Goal | Done |\n|---|---|\n| G1 | z |\n### AB3. A heading\n";
+    let page = "| | Decision |\n|---|---|\n| AB1 | x |\n| **AB2** | y |\n\n| Goal | Done |\n|---|---|\n| G1 | z |\n### AB3. A heading\n\
+                | | Question | Status |\n|---|---|---|\n| QA1 | a row that\nwraps | x |\n| QA2 | y | x |\n\n| QA3 | z | x |\n";
     let of = |decisions| {
         given(page, decisions)
             .into_iter()
             .map(|(letters, numbers)| (letters, numbers.len()))
             .collect::<Vec<_>>()
     };
-    assert_eq!(of(true), [("AB".to_owned(), 2)]);
-    assert_eq!(of(false), [("AB".to_owned(), 3), ("G".to_owned(), 1)]);
+    assert_eq!(of(true), [("AB".to_owned(), 2), ("QA".to_owned(), 3)]);
+    assert_eq!(
+        of(false),
+        [
+            ("AB".to_owned(), 3),
+            ("G".to_owned(), 1),
+            ("QA".to_owned(), 3)
+        ]
+    );
 }

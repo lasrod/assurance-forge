@@ -41,12 +41,12 @@ in progress, or one of which a part waits.
 | P1 to P8 | [The problem list](../roadmap/milestone-1-problems.md) | the page | built |
 | S1 to S10 | [Saving](../roadmap/milestone-2-save.md) | the page | built |
 | R1 to R8 | [The recovery copy](../roadmap/milestone-2-recovery.md) | the page | built |
-| M1 to M6 | [Moving an element](../roadmap/milestone-2-move.md) | the page | built |
+| M1 to M15 | [Moving an element](../roadmap/milestone-2-move.md) | the page | built |
 | U1 to U7 | [The undeveloped mark, and a repair](../roadmap/milestone-2-mark-and-repair.md) | the page | built |
 | C1 to C4 | [Challenges](../roadmap/milestone-2-challenges.md) | the page | built |
 | DF1 to DF10 | [Defeat](../roadmap/milestone-2-challenges.md) | 5 December 2026 | built |
-| A1 to A8 | [Assurance claim points](../roadmap/milestone-2-acps.md) | 27 November 2026 | built |
-| F1 to F3 | [Repairs](../roadmap/milestone-2-repair.md) | 28 November 2026 | built |
+| A1 to A11 | [Assurance claim points](../roadmap/milestone-2-acps.md) | 27 November to 5 December 2026 | built |
+| F1 to F6 | [Repairs](../roadmap/milestone-2-repair.md) | 28 November 2026 | built |
 | M1 to M5 | [Milestone 3 as a whole](../roadmap/milestone-3.md) | 28 November 2026 | built |
 | L1 to L9 | [The glossary](../roadmap/milestone-3-terminology.md) | each in its row | built |
 | EV1 to EV13 | [The evidence register](../roadmap/milestone-3-evidence.md) | 30 November 2026 | built |
@@ -69,6 +69,7 @@ in progress, or one of which a part waits.
 | MB1 to MB9 | [The menu bar](../roadmap/menu-bar.md) | 21 December 2026 | the page |
 | PF1 to PF7 | [The problem list's filters](../roadmap/problem-filters.md) | 15 December 2026 | built |
 | RB1 to RB8 | [The samples rebuilt](../roadmap/rebuild-testing.md) | 15 December 2026 | the page |
+| UT1 to UT11 | [The interface's words](../roadmap/ui-text.md) | 6 December 2026 | the page |
 | RS1 to RS13 | [Large cases](../roadmap/responsiveness.md) | 4 December 2026 | the page |
 
 ## GSN and SACM
@@ -84,6 +85,8 @@ in progress, or one of which a part waits.
 | SF1 to SF8 | [Modules in files of their own](../roadmap/modular-files.md) | 5 December 2026 | the page |
 | R1 to R38 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | E1 to E14 | [What is drawn differently](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| T1 to T4 | [Names and terms in what is drawn](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| V1 to V36 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | W1 to W105 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
 
 ## Security
@@ -91,7 +94,8 @@ in progress, or one of which a part waits.
 | Decisions | About | Decided | State |
 |---|---|---|---|
 | SD1 to SD22 | [Security for 1.0](../roadmap/security-1-0.md) | 5 December 2026 and later | the page |
-| HO1 to HO4 | [Hosting the web application](../security/threat-model.md) | each in its row | built |
+| AS1 to AS6 | [What of ASVS applies, and what is accepted](../security/asvs-5-l2.md) | each in its row | the page |
+| SS1 to SS2 | [What of SSDF one maintainer leaves out](../security/owasp.md) | proposed | the page |
 | TM1 to TM3 | [Made by the threat model](../security/threat-model.md) | each in its row | the page |
 
 ## Engineering
