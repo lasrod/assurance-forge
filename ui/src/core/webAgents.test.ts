@@ -74,7 +74,8 @@ function memoryStorage() {
 /** The page's link with everything it reaches stood in for: sockets dialled, the clock, the storage. */
 function setUp(code = CODE) {
   const sockets: ReturnType<typeof fakeSocket>[] = [];
-  const timers: (() => void)[] = [];
+  const timers: { run: () => void; due: number }[] = [];
+  let now = 0;
   const { worker, asked } = fakeWorker();
   const { storage, kept } = memoryStorage();
   let blocked = false;
@@ -87,18 +88,31 @@ function setUp(code = CODE) {
       return made.socket;
     },
     storage,
-    later: (retry) => {
-      timers.push(retry);
+    later: (run, ms) => {
+      const timer = { run, due: now + ms };
+      timers.push(timer);
       return () => {
-        const at = timers.indexOf(retry);
+        const at = timers.indexOf(timer);
         if (at >= 0) timers.splice(at, 1);
       };
     },
     blocked: async () => blocked,
     code: () => code,
   });
-  const tick = () => timers.splice(0).forEach((retry) => retry());
-  return { link, sockets, asked, kept, worker, tick, block: () => void (blocked = true) };
+  /** Lets `ms` pass: each timer due by then runs in its turn. */
+  const pass = (ms: number) => {
+    const until = now + ms;
+    for (;;) {
+      const next = timers.filter((timer) => timer.due <= until).sort((a, b) => a.due - b.due)[0];
+      if (!next) break;
+      timers.splice(timers.indexOf(next), 1);
+      now = next.due;
+      next.run();
+    }
+    now = until;
+  };
+  const tick = () => pass(DIAL_EVERY);
+  return { link, sockets, asked, kept, worker, tick, pass, block: () => void (blocked = true) };
 }
 
 /**
@@ -175,51 +189,59 @@ describe('the web link', () => {
     expect(AGENTS_PORT).toBe(47613);
   });
 
-  it('says that nothing has answered after about a minute of dials, dials on, and takes it back once af-mcp answers (#1465)', async () => {
-    const { link, sockets, tick } = setUp();
+  it('says that nothing has answered after a minute, dials on, and takes it back once af-mcp answers (#1465)', async () => {
+    const { link, sockets, tick, pass } = setUp();
     let changes = 0;
     await link.listen(
       () => void (changes += 1),
       () => undefined,
     );
+    const shown = async () => (await link.state()).pairing?.state;
     await link.set(true, []);
-    const fail = (times: number) => {
-      for (let at = 0; at < times; at += 1) {
-        sockets.at(-1)!.drop();
-        tick();
-      }
-    };
-    fail(UNANSWERED_AFTER - 1);
-    expect((await link.state()).pairing?.state).toBe('dialing');
+    // However long a browser holds a dial back: here one dial takes the whole minute.
+    pass(UNANSWERED_AFTER - 1);
+    expect(sockets).toHaveLength(1);
+    expect(await shown()).toBe('dialing');
     changes = 0;
-    fail(1);
-    expect((await link.state()).pairing?.state).toBe('unanswered');
-    expect(changes).toBe(1);
+    pass(1);
+    expect(await shown()).toBe('unanswered');
     // Said once, and it dials on.
-    const dialled = sockets.length;
-    fail(3);
-    expect(sockets).toHaveLength(dialled + 3);
-    expect(changes).toBe(1);
-    // The code copied anew: the wait starts again, all of it.
-    link.codeCopied!();
-    expect((await link.state()).pairing?.state).toBe('dialing');
-    fail(UNANSWERED_AFTER - 1);
-    expect((await link.state()).pairing?.state).toBe('dialing');
-    fail(1);
-    expect((await link.state()).pairing?.state).toBe('unanswered');
-    // An af-mcp that answers at last is paired with.
-    expect(await pair(sockets.at(-1)!, CODE)).toBe(true);
-    expect((await link.state()).pairing?.state).toBe('connected');
-    expect(UNANSWERED_AFTER * DIAL_EVERY).toBe(60_000);
-  });
-
-  it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {
-    const { link, sockets, tick, block } = setUp();
-    await link.set(true, []);
-    for (let at = 0; at < UNANSWERED_AFTER; at += 1) {
+    for (let at = 0; at < 3; at += 1) {
       sockets.at(-1)!.drop();
       tick();
     }
+    pass(UNANSWERED_AFTER);
+    expect(sockets).toHaveLength(4);
+    expect(changes).toBe(1);
+    // The code copied anew: the wait starts again, all of it.
+    link.codeCopied!();
+    expect(await shown()).toBe('dialing');
+    pass(UNANSWERED_AFTER - 1);
+    expect(await shown()).toBe('dialing');
+    pass(1);
+    expect(await shown()).toBe('unanswered');
+    // An af-mcp that answers at last is paired with, for as long as it stays.
+    expect(await pair(sockets.at(-1)!, CODE)).toBe(true);
+    pass(UNANSWERED_AFTER);
+    expect(await shown()).toBe('connected');
+    // Gone again: a whole wait from then.
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    pass(UNANSWERED_AFTER - 1);
+    expect(await shown()).toBe('dialing');
+    pass(1);
+    expect(await shown()).toBe('unanswered');
+    // Off: no wait is left to say anything.
+    await link.set(false, []);
+    changes = 0;
+    pass(UNANSWERED_AFTER);
+    expect(changes).toBe(0);
+  });
+
+  it('says that the browser refused the page also after nothing answered for a while (WL10, #1465)', async () => {
+    const { link, sockets, pass, block } = setUp();
+    await link.set(true, []);
+    pass(UNANSWERED_AFTER);
     expect((await link.state()).pairing?.state).toBe('unanswered');
     block();
     sockets.at(-1)!.drop();

@@ -385,7 +385,7 @@ export function AgentsDialog({
       {/* The (?) beside the heading, so it is not part of its name. */}
       <div className="af-heading-tip">
         <h3>{t('agentsSetup')}</h3>
-        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
+        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t(download ? 'agentsSetupWebTip' : 'agentsSetupWebNamedTip')} data-testid="agents-setup-web-tip" />}
         {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
         {web && releaseLink && (
           <ExternalLink href={releasePage} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(releasePage)}>

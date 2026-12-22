@@ -236,7 +236,7 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const tip = dialog.getByTestId('agents-setup-web-tip');
   await tip.getByRole('button', { name: 'About af-mcp' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
-    'af-mcp is the small program through which your agent reaches this page. The desktop application includes it.',
+    'af-mcp comes with the desktop application; each release also offers it for each system. Not on your PATH? Give its full path.',
   );
   await page.keyboard.press('Escape');
   // Beside it, the release af-mcp comes from, in a new tab: this page, and the case in it, stay (#1321).
@@ -373,7 +373,8 @@ test('the download’s label stays inside its button in a narrow window (#1465)'
       const text = document.createRange();
       text.selectNodeContents(element);
       const [label, box] = [text.getBoundingClientRect(), element.getBoundingClientRect()];
-      return label.left < box.left || label.right > box.right || label.top < box.top || label.bottom > box.bottom;
+      // Within a pixel: Firefox counts the whole line box, above and below what is drawn.
+      return label.left < box.left || label.right > box.right || label.top < box.top - 1 || label.bottom > box.bottom + 1;
     });
     expect(spills, lang).toBe(false);
   }
