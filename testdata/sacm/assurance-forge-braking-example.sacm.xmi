@@ -69,11 +69,11 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="ART_TT RES_Sn2">
       <name lang="en" content="Track test of the backup" />
-      <description xmi:id="d_Sn2"><content><value lang="en" content="Test report TT-12, issue 3, table 3: stops on the backup alone, brake fluid from −20 °C to +45 °C; slowest 170 ms from detection to 5.0 m/s²." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 3: バックアップだけによる停止、ブレーキ液温 −20 °C～+45 °C。検出から 5.0 m/s² 到達まで最長 170 ms。" /></content></description>
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Test report TT-12, issue 3, table 3: baseline 4.2, stops from up to 130 km/h on dry and wet road on the backup alone, brake fluid from −20 °C to +45 °C; slowest 170 ms from detection to 5.0 m/s²." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 3: ベースライン 4.2。最高 130 km/h から、乾燥路と湿潤路でのバックアップだけによる停止、ブレーキ液温 −20 °C～+45 °C。検出から 5.0 m/s² 到達まで最長 170 ms。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
       <name lang="en" content="No shared cause" />
-      <description xmi:id="d_G5"><content><value lang="en" content="No single event disables both the electric brakes and the hydraulic backup." /><value lang="ja" content="電動ブレーキと油圧バックアップの両方を失わせる単一の事象はない。" /></content></description>
+      <description xmi:id="d_G5"><content><value lang="en" content="No single fault in shared power, wiring, location, software or maintenance disables both the electric brakes and the hydraulic backup." /><value lang="ja" content="共有する電源、配線、配置、ソフトウェア、整備のいずれにおける単一の不具合も、電動ブレーキと油圧バックアップの両方を失わせることはない。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="ART_DFA RES_Sn3">
       <name lang="en" content="Dependent failure analysis" />
@@ -82,11 +82,11 @@
     <!-- Unrequested braking, with a doubt that is answered. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
       <name lang="en" content="Excess braking is controlled" />
-      <description xmi:id="d_G6"><content><value lang="en" content="Braking more than 2.0 m/s² above the request lasts no longer than 150 ms (safety goal SG2)." /><value lang="ja" content="要求を 2.0 m/s² を超えて上回る制動は、150 ms を超えて続かない（安全目標 SG2）。" /></content></description>
+      <description xmi:id="d_G6"><content><value lang="en" content="No single failure causes braking more than 2.0 m/s² above the request for longer than 150 ms (safety goal SG2)." /><value lang="ja" content="単一故障によって、要求を 2.0 m/s² を超えて上回る制動が 150 ms を超えて続くことはない（安全目標 SG2）。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="ART_FIT RES_Sn4">
       <name lang="en" content="Fault injection, excess braking" />
-      <description xmi:id="d_Sn4"><content><value lang="en" content="Test report FIT-07, issue 2, section 5: every failure linked to SG2 injected; longest braking 118 ms." /><value lang="ja" content="試験報告書 FIT-07 第 2 版 第 5 章: SG2 に関連する故障をすべて注入。最も長い制動は 118 ms。" /></content></description>
+      <description xmi:id="d_Sn4"><content><value lang="en" content="Test report FIT-07, issue 2, section 5: every failure linked to SG2 injected; longest braking over the limit of 2.0 m/s² above the request 118 ms." /><value lang="ja" content="試験報告書 FIT-07 第 2 版 第 5 章: SG2 に関連する故障をすべて注入。要求を 2.0 m/s² を超えて上回る制動は最長 118 ms。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="CG1" assertionDeclaration="defeated">
       <name lang="en" content="Excess braking can last longer" />
@@ -95,7 +95,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="ART_FR RES_Sn5">
       <name lang="en" content="Field report" />
-      <description xmi:id="d_Sn5"><content><value lang="en" content="Field report FR-118, issue 1, section 2: a prototype braked at 3.0 m/s² for 400 ms with no request." /><value lang="ja" content="不具合報告書 FR-118 第 1 版 第 2 章: 試作車が、要求なしに 3.0 m/s² で 400 ms 制動した。" /></content></description>
+      <description xmi:id="d_Sn5"><content><value lang="en" content="Field report FR-118, issue 1, section 2: a prototype braked at 3.0 m/s² for 400 ms with no request." /><value lang="ja" content="フィールド報告書 FR-118 第 1 版 第 2 章: 試作車が、要求なしに 3.0 m/s² で 400 ms 制動した。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="CG2">
       <name lang="en" content="The cause is removed" />
@@ -108,7 +108,7 @@
     <!-- Too little braking: the cold part is open. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
       <name lang="en" content="Weak braking is controlled" />
-      <description xmi:id="d_G7"><content><value lang="en" content="For requests below 5.0 m/s², braking is never more than 20 % below the request for longer than 300 ms (safety goal SG3)." /><value lang="ja" content="5.0 m/s² 未満の要求に対し、制動が要求値を 20 % を超えて下回る時間は 300 ms を超えない（安全目標 SG3）。" /></content></description>
+      <description xmi:id="d_G7"><content><value lang="en" content="For requests below 5.0 m/s², no single failure keeps braking more than 20 % below the request for longer than 300 ms (safety goal SG3)." /><value lang="ja" content="5.0 m/s² 未満の要求に対し、単一故障によって制動が要求値を 20 % を超えて下回る時間は 300 ms を超えない（安全目標 SG3）。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S3">
       <name lang="en" content="Over the temperature range" />
@@ -120,7 +120,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="ART_TT RES_Sn7">
       <name lang="en" content="Track test of braking force" />
-      <description xmi:id="d_Sn7"><content><value lang="en" content="Test report TT-12, issue 3, table 5: stops on dry and wet road from 0 °C to +45 °C with every failure linked to SG3; none over the limit." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 5: SG3 に関連する各故障を与え、0 °C～+45 °C の乾燥路と湿潤路で停止試験を実施。限度を超えたものはない。" /></content></description>
+      <description xmi:id="d_Sn7"><content><value lang="en" content="Test report TT-12, issue 3, table 5: baseline 4.2, stops from up to 130 km/h on dry and wet road from 0 °C to +45 °C with every failure linked to SG3; none over the limit." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 5: ベースライン 4.2。SG3 に関連する各故障を与え、0 °C～+45 °C の乾燥路と湿潤路で、最高 130 km/h からの停止試験を実施。限度を超えたものはない。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G9" assertionDeclaration="needsSupport">
       <name lang="en" content="Below freezing" />
@@ -238,8 +238,8 @@
     <name lang="en" content="Brake FMEA" />
     <description xmi:id="d_pkg_fmea"><content><value lang="en" content="Why the FMEA can be relied on." /><value lang="ja" content="FMEA を信頼できる理由。" /></content></description>
     <argumentElement xmi:type="sacm:Claim" xmi:id="FG1">
-      <name lang="en" content="The failures are known and treated" />
-      <description xmi:id="d_FG1"><content><value lang="en" content="The single failures that can lead to a braking hazard are analysed and acted on in the brake FMEA." /><value lang="ja" content="制動ハザードにつながりうる単一故障は、ブレーキの FMEA で分析され、処置されている。" /></content></description>
+      <name lang="en" content="The failures are known" />
+      <description xmi:id="d_FG1"><content><value lang="en" content="The brake FMEA analyses the single failures that can lead to a braking hazard, and those rated high action priority are acted on." /><value lang="ja" content="ブレーキの FMEA は、制動ハザードにつながりうる単一故障を分析しており、処置優先度が「高」とされたものは処置されている。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FC1">
       <name lang="en" content="Method" />
@@ -415,7 +415,7 @@
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn2">
       <name />
-      <location xmi:id="l_FSn2"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-3" /></location>
+      <location xmi:id="l_FSn2"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-2" /></location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn3">
       <name />
@@ -423,7 +423,7 @@
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn4">
       <name />
-      <location xmi:id="l_FSn4"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-6" /></location>
+      <location xmi:id="l_FSn4"><value lang="en" content="https://example.org/braking/fmea-brk-12-issue-5#section-5" /></location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_FSn5">
       <name />
