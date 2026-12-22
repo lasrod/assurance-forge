@@ -2,7 +2,7 @@
 
 React and TypeScript, built with [DATUM](https://github.com/lasrod/datum-ui)
 and drawn on a Canvas2D. The same code runs in the desktop application and in
-the browser. The commands are in [`CLAUDE.md`](../CLAUDE.md), and how it fits
+the browser. The commands are in [Building and checking](../docs/engineering/development.md), and how it fits
 the rest is in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 | Folder in `src/` | Holds |

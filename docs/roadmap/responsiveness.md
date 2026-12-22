@@ -993,7 +993,7 @@ change with the fix that brought it within removes it, by hand (the
 baseline does not ratchet itself), so it only shrinks
 ([the nightly run](../testing/nightly.md#the-budget-row) says why 50%).
 The native bench's table
-is not in the nightly run yet: the bench is run by hand (`CLAUDE.md`), and
+is not in the nightly run yet: the bench is run by hand ([commands](../engineering/commands.md#the-cores-speed)), and
 timing it each night would add about ten minutes; it is for the user to
 decide.
 

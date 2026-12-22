@@ -27,7 +27,7 @@ that fails does not stop the steps that do not need it.
 | ui-install | `pnpm --dir ui install --frozen-lockfile`, DATUM from npm among the rest, and Playwright's three browsers | 30 min |
 | fmt, clippy | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | 10, 60 min |
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
-| wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
+| wasm32 | The pure crates built for `wasm32-unknown-unknown`, as `cargo xtask check core` builds them | 30 min |
 | deny | `cargo deny check`, when cargo-deny is installed | 15 min |
 | verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the generated cases of 2,000 and 5,000 nodes, the captures with the browser's timings, and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
 | budgets | The browser's timings beside the responsiveness budgets (below), from verify's report | 2 min |

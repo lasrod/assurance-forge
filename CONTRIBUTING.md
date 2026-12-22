@@ -49,6 +49,18 @@ Changes to the interface should be checked in the running application.
 - Text shown to users is produced in the frontend. The core returns codes and
   arguments.
 
+## The interface's design
+
+The interface follows the design contract of
+[DATUM](https://github.com/lasrod/datum-ui), its design system: read the
+contract (`skills/datum-contract/` in a DATUM checkout on the version
+`ui/package.json` pins) before designing, building or reviewing interface work.
+
+- A new screen or workflow is designed before it is built.
+- Every pull request that changes the interface has its design reviewed
+  against the contract, and its accessibility where controls or focus change.
+- A part DATUM lacks is raised there and built there, not here.
+
 ## Pull requests
 
 - One purpose per pull request.
@@ -62,6 +74,10 @@ Changes to the interface should be checked in the running application.
   A fix of a vulnerability names its advisory. A change to what a file
   holds, or to which files are read, says in an `upgrading` fragment what it does
   to existing files.
+- What the change makes untrue is corrected in it: the page of the part in
+  `docs/architecture/`, `ARCHITECTURE.md` when the shape or a rule changes,
+  and [the files made from others](docs/engineering/commands.md#files-made-from-others).
+  A capability that becomes available has its row in `docs/capabilities.toml`.
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
 ## Signing off

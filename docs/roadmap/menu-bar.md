@@ -45,7 +45,7 @@ keyboard user reaches only by knowing Shift+F10.
 | MB6 | **View** keeps Panels, **Overview** or **Diagram** in the centre (#1488), Draw shared elements once, Development mode and Appearance ▸. Agents… leaves it (MB3) | View is the window |
 | MB7 | **Help** holds **Keyboard Shortcuts** (a dialog listing the canvas's and the application's keys, from the same table the canvas reads, so it cannot drift), **Open the Example**, and **About Assurance Forge…**, a dialog (decided by the user, 21 December 2026) stating the version, the build, the licences (the application's and its dependencies'), the source link, and that it is made by Jesper Brännström | The canvas's keys are listed nowhere; the licences must be reachable in the application |
 | MB8 | No command is removed. Every command that moves keeps its id and its unavailable reason; a context menu is unchanged by this plan, except the empty canvas's, which follows MB2 (step 1) | The simplification is in finding, not in less |
-| MB9 | The desktop application uses the same menu bar, in the window (DATUM's `MenuBar`), as now: no native menu | One interface for both shells (CLAUDE.md); the native menu is a separate decision |
+| MB9 | The desktop application uses the same menu bar, in the window (DATUM's `MenuBar`), as now: no native menu | One interface for both shells (AGENTS.md); the native menu is a separate decision |
 
 ## Answered questions
 

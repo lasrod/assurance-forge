@@ -32,7 +32,7 @@ their own". This is that plan. Each decision says who settled it: **the standard
 
 ## What it touches
 
-- **Pure crates do no I/O** (CLAUDE.md). The core is handed bytes. A second
+- **Pure crates do no I/O** (ARCHITECTURE.md). The core is handed bytes. A second
   file reaches the core only through the shells: the desktop can read the
   folder of the open file; the web application can read only a file the user
   picks.
