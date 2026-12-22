@@ -1,0 +1,354 @@
+//! The Assurance Overview's figures (#1488): for each node drawn, what is to
+//! resolve, what is not finished, and whether SCCG has reviewed it, with the
+//! totals of each module and of the case. Derived at each read, nothing of
+//! it stored, and never one figure for the whole: what is wrong, what is
+//! missing and what nobody has looked at are different things.
+//!
+//! No rule is made here that the application has elsewhere: problems are the
+//! problem list's, a location missing is AF-REG-002, a counter goal without
+//! support AF-GSN-037, a finding's or a mark's state the review's.
+
+use std::collections::{HashMap, HashSet};
+
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
+use af_sccg::Role;
+
+use crate::contract::{
+    Overview, OverviewCounts, OverviewElement, OverviewGap, OverviewIncomplete, OverviewModule,
+    OverviewReview, Problem, ProblemSeverity, ProblemSource,
+};
+use crate::{Core, count, view};
+
+impl Core {
+    /// The Assurance Overview of the open case, or `None` when nothing is
+    /// open: of what is drawn, so of a proposal while one is shown.
+    pub fn assurance_overview(&mut self) -> Option<Overview> {
+        let problems = self.problems()?.problems;
+        let open = self.open.as_ref()?;
+        let catalogue = af_sccg::built_in().ok()?;
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        let (mut elements, unplaced) = argued(case.document, &open.view, &problems);
+        reviewed(&mut elements, &open.review, case);
+
+        let mut modules: Vec<OverviewModule> = Vec::new();
+        let mut at: HashMap<String, usize> = HashMap::new();
+        for element in &elements {
+            let Some(id) = &element.module else { continue };
+            let index = *at.entry(id.clone()).or_insert_with(|| {
+                modules.push(OverviewModule {
+                    id: id.clone(),
+                    identifier: view::module_identifier(case.document, id).unwrap_or_default(),
+                    counts: OverviewCounts::default(),
+                });
+                modules.len() - 1
+            });
+            add(&mut modules[index].counts, element);
+        }
+        let mut counts = OverviewCounts::default();
+        for element in &elements {
+            add(&mut counts, element);
+        }
+        counts.errors += unplaced.0;
+        counts.warnings += unplaced.1;
+        Some(Overview {
+            revision: self.revision,
+            review_revision: open.review.revision(),
+            unplaced_errors: unplaced.0,
+            unplaced_warnings: unplaced.1,
+            counts,
+            modules,
+            elements,
+        })
+    }
+}
+
+/// Each node of `view` with what is to resolve and what is not finished, and
+/// the errors and warnings about no node of it.
+fn argued(
+    document: &sacm::model::Document,
+    view: &View,
+    problems: &[Problem],
+) -> (Vec<OverviewElement>, (u32, u32)) {
+    let index: HashMap<&str, usize> = view
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(at, node)| (node.id.as_str(), at))
+        .collect();
+    let roles = af_sccg::roles(view);
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
+        .map(|edge| edge.from.as_str())
+        .chain(af_gsn::wellformed::supported_by_contracts(document, view))
+        .collect();
+    let coded = |code: &str| -> HashSet<&str> {
+        problems
+            .iter()
+            .filter(|problem| problem.code == code)
+            .filter_map(|problem| problem.elements.first())
+            .map(|element| element.id.as_str())
+            .collect()
+    };
+    let no_location = coded(af_registers::problems::Rule::NoLocation.code());
+    let counter_goals = coded(af_gsn::wellformed::Rule::CounterGoalUndeveloped.code());
+    let unanswered = unanswered(view);
+
+    let mut elements: Vec<OverviewElement> = view
+        .nodes
+        .iter()
+        .map(|node| {
+            let id = node.id.as_str();
+            let role = roles.get(id).copied();
+            let mut incomplete = Vec::new();
+            // An away element, or a reference, is finished where it belongs.
+            if let Some(role) = role {
+                let argues = matches!(node.kind, NodeKind::Goal | NodeKind::Strategy);
+                let unsupported = if role == Role::Challenge {
+                    counter_goals.contains(id)
+                } else {
+                    argues
+                        // Defeated, it is settled, and takes no mark (DF8).
+                        && !node.defeated
+                        && !node.needs_support()
+                        && !supported.contains(id)
+                };
+                if unsupported {
+                    incomplete.push(OverviewIncomplete::NoSupport);
+                }
+                if node.uninstantiated {
+                    incomplete.push(OverviewIncomplete::Uninstantiated);
+                }
+                if wordless(node) {
+                    incomplete.push(OverviewIncomplete::NoText);
+                }
+                if no_location.contains(id) {
+                    incomplete.push(OverviewIncomplete::NoLocation);
+                }
+            }
+            // A mark left on a supported goal is a warning (AF-GSN-010,
+            // AF-GSN-020), not a gap.
+            let gap = (role.is_some() && !node.defeated && !supported.contains(id))
+                .then_some(match (node.undeveloped, node.supported_by_contract) {
+                    (true, _) => Some(OverviewGap::Undeveloped),
+                    (_, true) => Some(OverviewGap::ByContract),
+                    _ => None,
+                })
+                .flatten();
+            OverviewElement {
+                id: node.id.clone(),
+                module: node.module.clone(),
+                errors: 0,
+                warnings: 0,
+                findings: 0,
+                unanswered: unanswered.contains(id),
+                gap,
+                incomplete,
+                review: role.is_some().then_some(OverviewReview::Never),
+                changed: false,
+            }
+        })
+        .collect();
+
+    // Each problem once, at the first node it is about; the review's own are
+    // its findings.
+    let mut unplaced = (0, 0);
+    for problem in problems {
+        if problem.source == ProblemSource::Review || problem.severity == ProblemSeverity::Info {
+            continue;
+        }
+        let place = problem
+            .elements
+            .iter()
+            .find_map(|element| index.get(element.id.as_str()));
+        let error = problem.severity == ProblemSeverity::Error;
+        *match (place, error) {
+            (Some(at), true) => &mut elements[*at].errors,
+            (Some(at), false) => &mut elements[*at].warnings,
+            (None, true) => &mut unplaced.0,
+            (None, false) => &mut unplaced.1,
+        } += 1;
+    }
+    (elements, unplaced)
+}
+
+/// Whether the node says nothing: no statement, and for a Solution, which
+/// its work product's name may be all of, no name either.
+fn wordless(node: &Node) -> bool {
+    let blank = |text: &Option<String>| text.as_deref().is_none_or(|text| text.trim().is_empty());
+    blank(&node.statement) && (node.kind != NodeKind::Solution || blank(&node.name))
+}
+
+/// The nodes whose challenge stands and waits for an answer: neither they
+/// nor their line is defeated, no challenge of either stands, and what they
+/// challenge is not itself defeated, which settles it. The answer to a
+/// challenge is a challenge too, and waits for none.
+fn unanswered(view: &View) -> HashSet<&str> {
+    let challenges: Vec<&Edge> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .collect();
+    let defeated: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.defeated)
+        .map(|node| node.id.as_str())
+        .chain(
+            view.edges
+                .iter()
+                .filter(|edge| edge.defeated)
+                .map(|edge| edge.relationship.as_str()),
+        )
+        .collect();
+    let mut against: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (at, edge) in challenges.iter().enumerate() {
+        against.entry(edge.to.as_str()).or_default().push(at);
+    }
+    let answers = |edge: &Edge| {
+        challenges
+            .iter()
+            .any(|other| other.from == edge.to || other.relationship == edge.to)
+    };
+    // Which stand, from those nothing standing is against: each round
+    // settles at least one, and what is left challenges in a circle, where
+    // none is answered.
+    let mut stands: Vec<Option<bool>> = challenges
+        .iter()
+        .map(|edge| {
+            (defeated.contains(edge.from.as_str()) || defeated.contains(edge.relationship.as_str()))
+                .then_some(false)
+        })
+        .collect();
+    loop {
+        let mut settled = false;
+        for (at, edge) in challenges.iter().enumerate() {
+            if stands[at].is_some() {
+                continue;
+            }
+            let mut of = [edge.from.as_str(), edge.relationship.as_str()]
+                .into_iter()
+                .filter_map(|id| against.get(id))
+                .flatten()
+                .map(|other| stands[*other]);
+            let now = if of.clone().any(|each| each == Some(true)) {
+                Some(false)
+            } else if of.all(|each| each == Some(false)) {
+                Some(true)
+            } else {
+                None
+            };
+            if now.is_some() {
+                stands[at] = now;
+                settled = true;
+            }
+        }
+        if !settled {
+            break;
+        }
+    }
+    challenges
+        .iter()
+        .zip(&stands)
+        .filter(|(edge, stands)| {
+            **stands != Some(false) && !defeated.contains(edge.to.as_str()) && !answers(edge)
+        })
+        .map(|(edge, _)| edge.from.as_str())
+        .collect()
+}
+
+/// Puts the review of each element in `elements`: at any time, unlike the
+/// Review tab's Checked, which starts over at each request (RP2).
+fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: af_review::Case) {
+    #[derive(Default)]
+    struct Filed<'a> {
+        passes: HashSet<Option<&'a str>>,
+        any: bool,
+        open: u32,
+        changed: bool,
+    }
+    let stale = |state: &af_review::State| matches!(state, af_review::State::Stale(_));
+    let role_changed = |state: &af_review::State| matches!(state, af_review::State::Stale(changes) if changes.contains(&af_review::Change::Role));
+    let mut filed: HashMap<&str, Filed<'_>> = HashMap::new();
+    for mark in review.marks() {
+        let state = review.mark_state(case, mark);
+        let these = filed.entry(mark.node.as_str()).or_default();
+        these.any = true;
+        these.changed |= stale(&state);
+        if !role_changed(&state) {
+            these.passes.insert(mark.pass.as_deref());
+        }
+    }
+    for finding in review.findings() {
+        // Withdrawn, it was filed by mistake (#997).
+        if matches!(finding.status, af_review::Status::Withdrawn { .. }) {
+            continue;
+        }
+        let state = review.state(case, finding);
+        let open = finding.is_open_in(case.view);
+        let these = filed.entry(finding.node.as_str()).or_default();
+        these.open += u32::from(open);
+        // A challenge asks what could make the claim fail; it is no review
+        // against the profile (CR3).
+        if finding.doubt.is_some() {
+            continue;
+        }
+        these.any = true;
+        these.changed |= open && stale(&state);
+        if !role_changed(&state) {
+            these.passes.insert(finding.pass.as_deref());
+        }
+    }
+    let roles = af_sccg::roles(case.view);
+    for element in elements {
+        let Some(these) = filed.get(element.id.as_str()) else {
+            continue;
+        };
+        element.findings = these.open;
+        let Some(role) = roles.get(element.id.as_str()) else {
+            continue;
+        };
+        if !these.any {
+            continue;
+        }
+        element.changed = these.changed;
+        let whole = af_sccg::profile_of(case.catalogue, *role).is_some_and(|profile| {
+            if profile.review_passes.is_empty() {
+                these.passes.contains(&None)
+            } else {
+                profile
+                    .review_passes
+                    .iter()
+                    .all(|pass| these.passes.contains(&Some(pass.id.as_str())))
+            }
+        });
+        element.review = Some(if whole {
+            OverviewReview::Reviewed
+        } else {
+            OverviewReview::Partly
+        });
+    }
+}
+
+/// Adds `element` to `counts`.
+fn add(counts: &mut OverviewCounts, element: &OverviewElement) {
+    counts.errors += element.errors;
+    counts.warnings += element.warnings;
+    counts.findings += element.findings;
+    counts.unanswered += u32::from(element.unanswered);
+    counts.gaps += u32::from(element.gap.is_some());
+    counts.incomplete += u32::from(!element.incomplete.is_empty());
+    counts.changed += u32::from(element.changed);
+    match element.review {
+        None => return,
+        Some(OverviewReview::Never) => counts.never += 1,
+        Some(OverviewReview::Partly) => counts.partly += 1,
+        Some(OverviewReview::Reviewed) => counts.reviewed += 1,
+    }
+    counts.elements += count(1);
+}

@@ -2229,6 +2229,12 @@ fn legend(state: Shared<'_>) -> Result<Option<af_api::contract::Legend>, String>
     Ok(lock(&state)?.core.legend())
 }
 
+/// The Assurance Overview's figures (#1488).
+#[tauri::command]
+fn overview(state: Shared<'_>) -> Result<Option<af_api::contract::Overview>, String> {
+    Ok(lock(&state)?.core.assurance_overview())
+}
+
 #[tauri::command]
 fn outline(state: Shared<'_>) -> Result<Option<af_api::contract::Outline>, String> {
     Ok(lock(&state)?.core.outline())
@@ -4773,6 +4779,7 @@ pub fn run(args: Args) -> i32 {
             import_questions,
             import_gsn_metamodel,
             outline,
+            overview,
             legend,
             problems,
             packages,
