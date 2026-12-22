@@ -1,6 +1,6 @@
 {
   "format": "assurance-forge-review",
-  "version": 5,
+  "version": 13,
   "sccgVersion": "0.12.2",
   "case": {
     "file": "brake.sacm.xmi",

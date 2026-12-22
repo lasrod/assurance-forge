@@ -284,7 +284,7 @@ mod tests {
         assert!(xmi_open(include_bytes!(
             "../../testdata/sacm/sample.sacm.xmi"
         )));
-        for version in 1..=5 {
+        for version in [4, 5, 10, 11, 12, 13] {
             let path = format!("../crates/af-review/tests/fixtures/report-v{version}.json");
             let bytes = std::fs::read(&path).unwrap_or_default();
             assert!(review_report(&bytes), "{path}");
