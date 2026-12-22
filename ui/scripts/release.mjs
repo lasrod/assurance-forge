@@ -230,6 +230,7 @@ Your system says so the first time you open them.
 workflow from this tag on GitHub's runners, which GitHub attests:
 \`gh attestation verify <file> --repo ${slug}\`. Each package has its
 CycloneDX SBOM beside it, the interface's licences are in the licence report,
+af-mcp's in \`-af-mcp-licences.txt\`,
 and the manifest names the commit, the toolchain and the DATUM version.
 `;
 }
@@ -534,7 +535,8 @@ const PACKAGE_SUFFIX = { windows: '-setup.exe', macos: '.dmg', linux: '.deb' };
  * target it was built for (its processor is the triple's first part): the
  * package; af-mcp alone, the Claude Desktop bundle and the Claude Code
  * plugin's zip, for an agent's client without the desktop application
- * (#1321, step 1 of docs/roadmap/agent-clients.md); and each one's SBOM.
+ * (#1321, step 1 of docs/roadmap/agent-clients.md); each one's SBOM; and
+ * the licence texts that go with af-mcp alone, which the others hold (#1510).
  * Named `assurance-forge-<version>-<system>-<processor>`, as the bundle
  * is (DI2; `cargo xtask distribution`).
  */
@@ -545,7 +547,7 @@ export function releaseFiles({ version, system, target }) {
   if (!processor) throw new Error(`${system}: "${target}" is not a target triple`);
   const base = `${SLUG}-${version}-${system}-${processor}`;
   const files = [`${base}${suffix}`, `${base}-af-mcp${system === 'windows' ? '.exe' : ''}`, `${base}.mcpb`, `${base}-claude-code.zip`];
-  return files.flatMap((file) => [file, `${file}.cdx.json`]);
+  return [...files.flatMap((file) => [file, `${file}.cdx.json`]), `${base}-af-mcp-licences.txt`];
 }
 
 /**

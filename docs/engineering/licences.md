@@ -45,14 +45,14 @@ licences `deny.toml` allows (Rust) or the release's licence report checks (npm).
 
 - In the application: Help ▸ About, with the licence text of every package.
 - In the packages, the bundle and the plugin: `LICENSE.md` and
-  `THIRD-PARTY-NOTICES.md`.
+  `THIRD-PARTY-NOTICES.md`; and in the bundle and the plugin,
+  `PACKAGE-LICENSES.txt`, the text of every package af-mcp is built of.
+- Beside af-mcp alone on a release: the same texts, `…-af-mcp-licences.txt`.
+  A package with no text stops the build (`crates/xtask/src/licences.rs`).
 - With a release: a CycloneDX SBOM beside every file, naming each package's
   licence, DATUM's as `LicenseRef-DATUM-1.0`, and the interface's licence
   report, `assurance-forge-<version>-ui-licences.json`.
 
-The bundle, the plugin and af-mcp alone name the licences of the Rust packages
-in their SBOM, but do not carry the texts themselves yet:
-[#1510](https://github.com/lasrod/assurance-forge/issues/1510).
 
 ## Without DATUM
 

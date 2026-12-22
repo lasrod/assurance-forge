@@ -51,7 +51,7 @@ workspace version and `tauri.conf.json`'s, on `main`, with a dated section
 in `CHANGELOG.md`, which becomes the notes. Beside each package, for an agent's client without the desktop
 application (#1321): af-mcp as the package carries it, the bundle the
 package carries, and the Claude Code plugin as a zip
-(`cargo xtask distribution <af-mcp> <out> --plugin-zip`, the plugin at the
+(`cargo xtask distribution <af-mcp> <out> --release`, the plugin at the
 archive's root, as Cowork's Upload plugin takes it), each named for its
 system and processor. Each file has a CycloneDX SBOM: the package's of
 af-desktop, af-mcp and the interface's production packages, the others'

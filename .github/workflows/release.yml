@@ -246,8 +246,8 @@ jobs:
           ls -l "$out"
       # For an agent's client without the desktop application (#1321): af-mcp
       # as the package carries it, the bundle the package carries (made again
-      # here, byte for byte the same), and the plugin as a zip, which the
-      # package leaves out.
+      # here, byte for byte the same), the plugin as a zip, which the package
+      # leaves out, and the licence texts that go with af-mcp alone (#1510).
       - name: af-mcp, the bundle and the plugin, named for the release
         shell: bash
         run: |
@@ -259,12 +259,14 @@ jobs:
           if [ "$SYSTEM" = windows ]; then exe=.exe; fi
           sidecar="target/packages/af-mcp-$triple$exe"
           cp "$sidecar" "$out/$base-af-mcp$exe"
-          cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --plugin-zip
+          cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --release
           cmp "$RUNNER_TEMP/agents/$base.mcpb" "target/packages/agents/$base.mcpb" ||
             { echo "::error::the bundle made again is not the one the package carries"; exit 1; }
-          cp "$RUNNER_TEMP/agents/$base.mcpb" "$RUNNER_TEMP/agents/$base-claude-code.zip" "$out/"
+          cp "$RUNNER_TEMP/agents/$base.mcpb" "$RUNNER_TEMP/agents/$base-claude-code.zip" \
+            "$RUNNER_TEMP/agents/$base-af-mcp-licences.txt" "$out/"
           {
             echo "AF_MCP=$base-af-mcp$exe"
+            echo "AF_MCP_LICENCES=$base-af-mcp-licences.txt"
             echo "BUNDLE=$base.mcpb"
             echo "PLUGIN=$base-claude-code.zip"
           } >> "$GITHUB_ENV"
@@ -327,7 +329,8 @@ jobs:
           if [ -n "$TAG" ]; then tag=(--tag "$TAG"); fi
           node ui/scripts/release.mjs manifest --system "$SYSTEM" --version "$VERSION" --commit "$COMMIT" "${tag[@]}" \
             --out "$out/manifest-$SYSTEM.json" "$out/$PACKAGE" "$out/$PACKAGE.cdx.json" \
-            "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json"
+            "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json" \
+            "$out/$AF_MCP_LICENCES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.system }}

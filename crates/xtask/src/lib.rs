@@ -17,6 +17,7 @@ pub mod capabilities;
 pub mod changelog;
 pub mod develop;
 pub mod distribution;
+pub mod licences;
 pub mod mcp_reference;
 pub mod rebuild;
 pub mod sccg_verify;

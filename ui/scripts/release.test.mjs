@@ -490,12 +490,14 @@ test("a release holds for each system its package, af-mcp, the bundle and the pl
     'assurance-forge-0.4.0-windows-x86_64.mcpb.cdx.json',
     'assurance-forge-0.4.0-windows-x86_64-claude-code.zip',
     'assurance-forge-0.4.0-windows-x86_64-claude-code.zip.cdx.json',
+    'assurance-forge-0.4.0-windows-x86_64-af-mcp-licences.txt',
   ]);
   assert.deepEqual(releaseFiles({ version: '0.4.0-alpha.3', system: 'macos', target: 'aarch64-apple-darwin' }).filter((name) => !name.endsWith('.cdx.json')), [
     'assurance-forge-0.4.0-alpha.3-macos-aarch64.dmg',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64-af-mcp',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64.mcpb',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64-claude-code.zip',
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64-af-mcp-licences.txt',
   ]);
   assert.equal(releaseFiles({ version: '0.4.0', system: 'linux', target: 'x86_64-unknown-linux-gnu' })[0], 'assurance-forge-0.4.0-linux-x86_64.deb');
   assert.throws(() => releaseFiles({ version: '0.4.0', system: 'freebsd', target: 'x86_64-unknown-freebsd' }), /no package for the system freebsd/);
@@ -546,12 +548,13 @@ test('the Release workflow makes af-mcp, the bundle and the plugin, records each
     return next < 0 ? workflow.slice(start) : workflow.slice(start, start + 1 + next);
   };
   const build = job('build');
-  assert.ok(build.includes('cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --plugin-zip'));
+  assert.ok(build.includes('cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --release'));
   assert.ok(build.includes('cmp "$RUNNER_TEMP/agents/$base.mcpb" "target/packages/agents/$base.mcpb"'), 'the bundle is the one the package carries');
   assert.ok(build.includes('for file in "$AF_MCP" "$BUNDLE" "$PLUGIN"; do'), 'an SBOM for each');
   for (const file of ['PACKAGE', 'AF_MCP', 'BUNDLE', 'PLUGIN']) {
     assert.ok(build.includes(`"$out/$${file}" "$out/$${file}.cdx.json"`), `the manifest records ${file} and its SBOM`);
   }
+  assert.ok(build.includes('"$out/$AF_MCP_LICENCES"'), "the manifest records af-mcp's licence texts");
   assert.ok(job('assemble').includes('release.mjs assemble'));
   const release = job('release');
   assert.ok(release.includes('diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed"'), 'SHA256SUMS names every file');

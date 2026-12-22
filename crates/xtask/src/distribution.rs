@@ -14,6 +14,7 @@
 //! plugin against Claude Code's plugin reference ([`plugin_problems`]).
 //! Nothing is published.
 
+use crate::licences;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -30,6 +31,13 @@ pub const NAME: &str = "assurance-forge";
 /// Files of the repository each carries beside af-mcp: the licence, and the
 /// notices of what af-mcp has built in (SCCG's catalogue, CC BY 4.0).
 pub const NOTICES: &[&str] = &["LICENSE.md", "THIRD-PARTY-NOTICES.md"];
+/// af-mcp as it goes in the bundle and the plugin: the program, and the
+/// licence texts of what it is built of ([`licences::file`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Server<'a> {
+    pub binary: &'a [u8],
+    pub licences: &'a str,
+}
 /// The application's icon, the bundle's.
 pub const ICON: &str = "assets/icon.png";
 
@@ -152,12 +160,17 @@ pub fn bundle_manifest(root: &Path, os: Os, version: &str) -> Result<Value, Stri
     Ok(manifest)
 }
 
-/// The bundle's files for `os`, with `binary` as af-mcp.
+/// The bundle's files for `os`, with `server` in it.
 ///
 /// # Errors
 ///
 /// When a source cannot be read.
-pub fn bundle(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<File>, String> {
+pub fn bundle(
+    root: &Path,
+    os: Os,
+    version: &str,
+    server: &Server<'_>,
+) -> Result<Vec<File>, String> {
     let mut files = vec![
         File::new(
             "manifest.json",
@@ -168,9 +181,10 @@ pub fn bundle(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<F
     for notice in NOTICES {
         files.push(File::new(*notice, read(root, notice)?));
     }
+    files.push(File::new(licences::FILE, server.licences.into()));
     files.push(File {
         path: server_path(os),
-        bytes: binary.to_vec(),
+        bytes: server.binary.to_vec(),
         executable: true,
     });
     Ok(files)
@@ -191,14 +205,24 @@ pub fn plugin_zip_name(os: Os, arch: &str, version: &str) -> String {
     format!("{NAME}-{version}-{}-{arch}-claude-code.zip", os.name())
 }
 
-/// The plugin's files for `os`, with `binary` as af-mcp: the source's, the
+/// The licence texts beside af-mcp alone on a release (#1510).
+pub fn licences_name(os: Os, arch: &str, version: &str) -> String {
+    format!("{NAME}-{version}-{}-{arch}-af-mcp-licences.txt", os.name())
+}
+
+/// The plugin's files for `os`, with `server` in it: the source's, the
 /// version in its manifest, its server's command naming af-mcp as named
 /// there, and the notices.
 ///
 /// # Errors
 ///
 /// When a source cannot be read or is not what it should be.
-pub fn plugin(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<File>, String> {
+pub fn plugin(
+    root: &Path,
+    os: Os,
+    version: &str,
+    server: &Server<'_>,
+) -> Result<Vec<File>, String> {
     let mut files = Vec::new();
     walk(&root.join(PLUGIN), "", &mut files)?;
     for file in &mut files {
@@ -228,9 +252,10 @@ pub fn plugin(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<F
     for notice in NOTICES {
         files.push(File::new(*notice, read(root, notice)?));
     }
+    files.push(File::new(licences::FILE, server.licences.into()));
     files.push(File {
         path: server_path(os),
-        bytes: binary.to_vec(),
+        bytes: server.binary.to_vec(),
         executable: true,
     });
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -849,6 +874,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         let known = [".claude-plugin/plugin.json", ".mcp.json", "README.md"]
             .iter()
             .chain(NOTICES.iter())
+            .chain([&licences::FILE])
             .any(|known| path == *known)
             || path.strip_prefix("server/") == Some(Os::Windows.exe())
             || path.strip_prefix("server/") == Some(Os::Linux.exe());
@@ -1073,6 +1099,11 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    const SERVER: Server<'_> = Server {
+        binary: b"af-mcp's bytes",
+        licences: "The licences",
+    };
+
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
@@ -1210,8 +1241,7 @@ mod tests {
     fn the_bundle_is_a_zip_with_the_manifest_af_mcp_runnable_the_icon_and_the_notices() {
         let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
         for os in Os::ALL {
-            let files =
-                bundle(&root(), os, &version, b"af-mcp's bytes").unwrap_or_else(|e| panic!("{e}"));
+            let files = bundle(&root(), os, &version, &SERVER).unwrap_or_else(|e| panic!("{e}"));
             let entries = unzip(&zip(&files).unwrap_or_else(|e| panic!("{e}")));
             let names: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
             let server = format!("server/{}", os.exe());
@@ -1222,6 +1252,7 @@ mod tests {
                     "icon.png",
                     "LICENSE.md",
                     "THIRD-PARTY-NOTICES.md",
+                    licences::FILE,
                     server.as_str()
                 ]
             );
@@ -1232,8 +1263,8 @@ mod tests {
                 bundle_manifest(&root(), os, &version).unwrap_or_else(|e| panic!("{e}"))
             );
             assert_eq!(manifest["icon"], json!(names[1]));
-            assert_eq!(entries[4].1, b"af-mcp's bytes");
-            assert_eq!(entries[4].2, 0o100_755, "af-mcp can be run");
+            assert_eq!(entries[5].1, b"af-mcp's bytes");
+            assert_eq!(entries[5].2, 0o100_755, "af-mcp can be run");
             assert_eq!(entries[0].2, 0o100_644);
         }
         assert_eq!(
@@ -1246,7 +1277,7 @@ mod tests {
     fn the_plugins_zip_holds_the_plugin_at_its_root_af_mcp_runnable() {
         let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
         for os in Os::ALL {
-            let files = plugin(&root(), os, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+            let files = plugin(&root(), os, &version, &SERVER).unwrap_or_else(|e| panic!("{e}"));
             let entries = unzip(&zip(&files).unwrap_or_else(|e| panic!("{e}")));
             let names: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
             let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
@@ -1257,8 +1288,12 @@ mod tests {
                 .iter()
                 .find(|(name, _, _)| *name == server)
                 .unwrap_or_else(|| panic!("{os:?}: no {server}"));
-            assert_eq!((bytes.as_slice(), *mode), (&b"af-mcp"[..], 0o100_755));
+            assert_eq!((bytes.as_slice(), *mode), (SERVER.binary, 0o100_755));
         }
+        assert_eq!(
+            licences_name(Os::Windows, "x86_64", "0.4.0"),
+            "assurance-forge-0.4.0-windows-x86_64-af-mcp-licences.txt"
+        );
         assert_eq!(
             plugin_zip_name(Os::Windows, "x86_64", "0.4.0"),
             "assurance-forge-0.4.0-windows-x86_64-claude-code.zip"
@@ -1269,7 +1304,7 @@ mod tests {
     fn the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system() {
         let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
         for os in Os::ALL {
-            let files = plugin(&root(), os, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+            let files = plugin(&root(), os, &version, &SERVER).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(plugin_problems(&files), Vec::<String>::new(), "{os:?}");
             let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
             let server = format!("server/{}", os.exe());
@@ -1279,6 +1314,7 @@ mod tests {
                     ".claude-plugin/plugin.json",
                     ".mcp.json",
                     "LICENSE.md",
+                    licences::FILE,
                     "README.md",
                     "THIRD-PARTY-NOTICES.md",
                     "agents/challenger.md",
@@ -1311,8 +1347,7 @@ mod tests {
     #[test]
     fn a_plugin_that_breaks_the_reference_or_its_rules_is_refused() {
         let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
-        let good =
-            plugin(&root(), Os::Linux, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+        let good = plugin(&root(), Os::Linux, &version, &SERVER).unwrap_or_else(|e| panic!("{e}"));
         let broken = |path: &str, change: &dyn Fn(String) -> String| {
             let mut files = good.clone();
             let file = files

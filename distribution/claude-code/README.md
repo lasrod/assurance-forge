@@ -33,4 +33,5 @@ Assurance Forge holds no API key and calls no AI service: what the agent
 reads goes to the model you use in Claude Code.
 
 Licensed under the MIT licence (`LICENSE.md`); third-party notices in
-`THIRD-PARTY-NOTICES.md`.
+`THIRD-PARTY-NOTICES.md`, and the licences of the packages af-mcp is built of
+in `PACKAGE-LICENSES.txt`.
