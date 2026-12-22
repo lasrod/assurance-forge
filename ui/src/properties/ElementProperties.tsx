@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from '../review/PacketD
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
 import { definitionOf } from '../panels/terms';
@@ -235,13 +235,11 @@ export type OnOpenAway = (cites: string, pkg: string) => void;
 export type OnOpenModule = (pkg: string) => void;
 
 /**
- * The case's second language in Element Properties (#1322): Add a language…
- * while it has none, and what a choice made said at the new field, with
- * Undo. Absent where nothing is edited.
+ * The case's second language in Element Properties (#1322): a choice made in
+ * File ▸ Second language… said at the new field, with Undo. Absent where
+ * nothing is edited.
  */
 export interface SecondShown {
-  /** Opens Edit ▸ Second language…'s dialog. */
-  onAdd: () => void;
   /** The language just chosen, said at its field until dismissed; `at` tells one choice from the next. */
   chosen: { language: string; at: number } | null;
   onUndo: () => void;
@@ -257,6 +255,8 @@ export type OnStatementLanguage = (id: string, about: NodeKind, source: Language
 
 /** The test id of the statement's field in the second language, where the focus goes once one is chosen (#1322). */
 export const SECOND_FIELD = 'element-statement-second';
+/** The statement's first field, its only one while the case has no second language. */
+export const FIRST_FIELD = 'element-statement';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -2076,18 +2076,6 @@ function ElementSection({
                     ? { onAction: (source, action, shownNow) => onStatementLanguage(details.id, details.kind, source, action, shownNow), onUndo, revision }
                     : undefined
                 }
-                // While the case has no second language, under its first
-                // text: the dialog of Edit ▸ Second language… (#1322), as
-                // DATUM's text action under a field, described by its label.
-                after={
-                  second && !readOnly && !languagesUnknown(languages) && languages.second === null
-                    ? (labelId) => (
-                        <FieldAction onClick={second.onAdd} aria-describedby={labelId} data-testid="element-add-language">
-                          {t('secondLanguageAdd')}
-                        </FieldAction>
-                      )
-                    : undefined
-                }
                 data-testid="element-statement"
               />
               {second && (
@@ -2460,7 +2448,7 @@ export function ElementProperties({
   languages?: EditLanguages | null;
   /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
   onClearDeclaration?: OnClearDeclaration;
-  /** The case's second language: Add a language…, and a choice said (#1322). */
+  /** The case's second language: a choice said at its field (#1322). */
   second?: SecondShown;
   /** The statement's language menu (#1307); absent where nothing is edited. */
   onStatementLanguage?: OnStatementLanguage;

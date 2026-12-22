@@ -90,10 +90,9 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   capitals; its name says the language in the interface's language
   ("Description, English", 「説明（英語）」), the full tag (`en-GB`) in its
   description; the control has `lang`. A case in English alone shown in
-  English has one field, untagged, as before. While it has no second
-  language, Add a language… under its first text opens Edit ▸ Second
-  language… ([below](#choosing-the-second-language-1322)); otherwise the
-  second language comes from the file, a choice, or a Japanese interface
+  English has one field, untagged, as before. The second
+  language comes from the file, a choice in the File menu
+  ([below](#choosing-the-second-language-1322)), or a Japanese interface
   (LG4).
 - **Other languages** are rows read only under the two, always shown, each
   labelled with its language; one (?) on the first says they are kept as in
@@ -399,20 +398,23 @@ from it what the case is written in by then.
 Decided by the maintainer on 15 December 2026 (option B of the interaction
 designer's three, yes to both questions), and built in 1.0:
 
-- **Edit ▸ Second language…** opens a dialog with a (?): English as the
-  first language, read only, and a choice of the second: None (English
-  only), ten common languages (German, French, Spanish, Italian,
+- **File ▸ Add a second language…**, which is **Second language…** once the
+  case has one, opens a dialog with a (?): English as the first language,
+  read only, and a choice of the second: None (English only) where there is
+  one to take back, ten common languages (German, French, Spanish, Italian,
   Portuguese, Dutch, Swedish, Japanese, Chinese, Korean), and Other
   language, a tag typed and checked as Set language of untagged texts…
   checks one. The primary action is named for the choice ("Use German").
   There is no Case Explorer item.
-- **Add a language…** sits under the first text in Element Properties
-  while the case has no second language, and opens the same dialog. It is
-  a secondary button, its edge on the field's: DATUM has no action slot in
-  a field's row yet (lasrod/datum-ui#250).
+- **Element Properties offers no language** (#1482, decided by the
+  maintainer on 22 December 2026): the choice is the whole case's, made
+  seldom, so the menu alone has it. Add a language… under an element's
+  first text, there until then, read as adding one to that element.
 - **Chosen,** the fields of LG2 and LG6 follow (Name EN | DE, Description ·
   EN, Description · DE); the focus goes to the new language's field, and a
-  popup there says the language can now be written, with Undo.
+  popup there says the language can now be written, with Undo. With no
+  such field on the page (nothing selected, the panel hidden, a view read
+  only), the status bar says it, and says English alone too.
 - **The choice is the session's, in the core** (`Core::choose_second_language`,
   `Core::clear_second_language`, in af-wasm and af-desktop), never stored in
   the file: the file holds the language once a text is written in it, and
@@ -495,8 +497,8 @@ Decided by the maintainer on 15 December 2026 (#1307):
 
 Decided by the maintainer on 15 December 2026 (#1322):
 
-6. **The second language is chosen with Edit ▸ Second language…** and Add
-   a language… (option B), for the session, nothing stored until a text is
+6. **The second language is chosen in the File menu** (option B; Edit's
+   until #1453, and Element Properties' too until #1482), for the session, nothing stored until a text is
    written in it; an explicit choice wins over the interface language, and
    one with nothing written in it can be taken back
    ([above](#choosing-the-second-language-1322)).

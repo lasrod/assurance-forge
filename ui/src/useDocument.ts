@@ -298,6 +298,8 @@ type Said =
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
   /** The case's texts with no language tagged (#1195, W92): how many, and with what language tag. */
   | { kind: 'untaggedTagged'; count: number; language: string }
+  /** The case's second language chosen, or taken back (null), with no field on the page to say it at (#1322). */
+  | { kind: 'secondLanguage'; language: string | null }
   /**
    * The case saved, and with it the review when it had something to save
    * (SG5 of the agent save plan): `review` is how its report fared.
@@ -3438,6 +3440,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     openLibrary,
     openShipped,
     clearRecent,
+    saySecondLanguage: (language: string | null) => setState({ kind: 'secondLanguage', language }),
     closeFile,
     chooseFile,
     importGsnMetamodel,

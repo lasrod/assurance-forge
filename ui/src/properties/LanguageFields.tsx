@@ -100,11 +100,6 @@ export interface TextInLanguagesProps {
    */
   removeMenu?: RemoveMenuProps;
   /**
-   * Under the English field: a DATUM `FieldAction` about the text, such as
-   * Add a language… (#1322), described by the field's label (`labelId`).
-   */
-  after?: (labelId: string) => ReactNode;
-  /**
    * At the first field's label row's end, where it has no menu of its own:
    * a DATUM `FieldCommand` or `FieldMenu` on what holds the text, such as Stop citing a
    * Resource (W104, #1380). A location is given neither `languageMenu` nor
@@ -149,7 +144,6 @@ export function TextInLanguages({
   mono,
   languageMenu,
   removeMenu,
-  after,
   labelAction,
   'data-testid': testId,
 }: TextInLanguagesProps) {
@@ -305,7 +299,6 @@ export function TextInLanguages({
           mono={mono}
           status={unknown ? undefined : shown(english.shown)}
           action={withAction(removing)}
-          after={after}
           data-testid={testId}
         />
         {languageMenu && (
@@ -343,7 +336,6 @@ export function TextInLanguages({
         languageCopy={copy}
         status={shown(english.shown)}
         action={withAction(menuOn('english') ?? removing)}
-        after={after}
         data-testid={testId}
       />
       {second && (
