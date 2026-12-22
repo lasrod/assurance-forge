@@ -74,6 +74,12 @@ fn each_rule_fires_on_the_real_files_changed_to_break_it() {
             to: "[target.'cfg(windows)'.dependencies]\ntokio = \"1\"\n\n[dependencies]",
             says: "crates/af-session/Cargo.toml: uses tokio, which",
         },
+        Break {
+            file: "crates/af-session/Cargo.toml",
+            from: "[dependencies]",
+            to: "[dependencies]\naf-link = { workspace = true }",
+            says: "crates/af-session/Cargo.toml: uses af-link, which",
+        },
         // Nor do the rules allow it.
         Break {
             file: RULES,

@@ -84,6 +84,7 @@ struct Manifest {
     workspace: BTreeSet<String>,
     workspace_tests: BTreeSet<String>,
     external: BTreeSet<String>,
+    external_tests: BTreeSet<String>,
     lints: bool,
 }
 
@@ -106,6 +107,16 @@ pub fn check(root: &Path) -> Result<usize, Vec<String>> {
             toml::from_str(&read(&path)?).map_err(|error| vec![format!("{path}: {error}")])?;
         let name = member.rsplit('/').next().unwrap_or(&member).to_owned();
         manifests.insert(name, manifest(&table));
+    }
+    // One inherited from the workspace (`{ workspace = true }`) names no path.
+    let names: BTreeSet<String> = manifests.keys().cloned().collect();
+    for manifest in manifests.values_mut() {
+        manifest.workspace.extend(&manifest.external & &names);
+        manifest.external = &manifest.external - &names;
+        manifest
+            .workspace_tests
+            .extend(&manifest.external_tests & &names);
+        manifest.workspace_tests = &manifest.workspace_tests - &manifest.workspace;
     }
 
     let mut problems = graph(&rules, &manifests);
@@ -194,13 +205,12 @@ fn manifest(table: &toml::Table) -> Manifest {
                     (true, false) => &mut found.workspace,
                     (true, true) => &mut found.workspace_tests,
                     (false, false) => &mut found.external,
-                    (false, true) => continue,
+                    (false, true) => &mut found.external_tests,
                 };
                 into.insert(name.to_owned());
             }
         }
     }
-    found.workspace_tests = &found.workspace_tests - &found.workspace;
     found
 }
 
@@ -496,13 +506,26 @@ fn is_colons(tokens: &[TokenTree], at: usize) -> bool {
     is_punct(tokens, at, ':') && is_punct(tokens, at + 1, ':')
 }
 
-/// Whether the name at `at` goes on from another (`af_gsn::core`), so is
-/// not the crate of that name; `::std` is.
+/// Whether the name at `at` goes on from another (`af_gsn::core`, `a.core`),
+/// so is not the crate of that name; `::std` and `0..std::…` are.
 fn continues_path(tokens: &[TokenTree], at: usize) -> bool {
-    (at >= 3
-        && is_colons(tokens, at - 2)
-        && matches!(&tokens[at - 3], TokenTree::Ident(before) if before != "use" && before != "in"))
-        || (at >= 1 && is_punct(tokens, at - 1, '.'))
+    if at >= 1 && is_punct(tokens, at - 1, '.') {
+        return !(at >= 2 && is_punct(tokens, at - 2, '.'));
+    }
+    if at < 3 || !is_colons(tokens, at - 2) {
+        return false;
+    }
+    match &tokens[at - 3] {
+        // After a keyword that is no part of a path, `::std` is a new one.
+        TokenTree::Ident(before) => {
+            let before = before.to_string();
+            matches!(before.as_str(), "crate" | "self" | "super" | "Self")
+                || syn::parse_str::<syn::Ident>(&before).is_ok()
+        }
+        // `<T as A>::core`
+        TokenTree::Punct(before) => before.as_char() == '>',
+        _ => false,
+    }
 }
 
 /// The full paths from the name at `at`, one for each leaf where it is a
@@ -586,23 +609,53 @@ fn path_attribute(attribute: &TokenStream) -> Option<String> {
     (name == "path").then(|| value.to_string().trim_matches('"').to_owned())
 }
 
-/// The place after the item that starts at `at`: past its `;`, its braces,
-/// or the comma after a field or a variant.
+/// The place after the item that starts at `at`: past its `;` or its braces;
+/// for a field, a variant or an argument, past its comma.
 fn after_item(tokens: &[TokenTree], mut at: usize) -> usize {
+    // What the item is: `use` keeps its braces, and a comma ends none of them.
     let mut import = false;
+    let mut item = false;
+    let mut start = true;
     while let Some(token) = tokens.get(at) {
         at += 1;
         match token {
-            // The braces of a `use` do not end it.
-            TokenTree::Ident(word) if word == "use" => import = true,
+            TokenTree::Ident(word) if start => {
+                let word = word.to_string();
+                import = word == "use";
+                item = import || ITEMS.contains(&word.as_str());
+                start = word == "pub";
+            }
+            // `pub(crate)`, and the attributes after this one.
+            TokenTree::Group(_) if start => {}
+            TokenTree::Punct(mark) if start && mark.as_char() == '#' => {}
             TokenTree::Punct(end) if end.as_char() == ';' => return at,
-            TokenTree::Punct(end) if end.as_char() == ',' && !import => return at,
+            TokenTree::Punct(end) if end.as_char() == ',' && !item => return at,
             TokenTree::Group(body) if body.delimiter() == Delimiter::Brace && !import => return at,
-            _ => {}
+            _ => start = false,
         }
     }
     at
 }
+
+/// The words an item starts with.
+const ITEMS: [&str; 16] = [
+    "async",
+    "const",
+    "enum",
+    "extern",
+    "fn",
+    "impl",
+    "let",
+    "macro_rules",
+    "mod",
+    "static",
+    "struct",
+    "trait",
+    "type",
+    "union",
+    "unsafe",
+    "use",
+];
 
 /// What `code` names that a pure crate may not, as the rules write it.
 fn outside(code: &Code, pure: &Pure) -> Vec<(usize, String)> {
@@ -688,6 +741,21 @@ mod tests {
     }
 
     #[test]
+    fn a_path_is_found_after_a_keyword_or_a_range_and_not_after_a_name() {
+        for text in [
+            "fn a() { return ::std::fs::read(b); }",
+            "fn a() { match ::std::fs::read(b) {} }",
+            "fn a(b: &mut ::std::fs::File) {}",
+            "fn a() { for b in 0..std::fs::c() {} }",
+        ] {
+            assert_eq!(names(text), ["std::fs"], "{text}");
+        }
+        for text in ["use a::std::fs;", "fn a() { crate::std::fs::b(); }"] {
+            assert_eq!(names(text), Vec::<String>::new(), "{text}");
+        }
+    }
+
+    #[test]
     fn a_module_that_would_hide_what_is_used_of_it_is_found() {
         assert_eq!(
             names("use std::time;"),
@@ -706,6 +774,8 @@ mod tests {
             "#[cfg(test)]\nuse std::{fs, io};\nfn a() {}",
             "struct A { #[cfg(test)] b: std::fs::File, c: u8 }",
             "#![cfg(test)]\nuse std::fs;",
+            "#[cfg(test)]\nfn a<B, C>(d: &str) { std::fs::read(d); }",
+            "#[cfg(test)]\n#[allow(x)]\npub(crate) static A: B<C, D> = std::fs::e();",
             "use std::time::Duration;",
             "use std::io::Read as _;",
             "use other::std::fs;",

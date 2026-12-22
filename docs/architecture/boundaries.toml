@@ -19,6 +19,7 @@ forbidden = [
   "std::io::stdout",
   "std::net",
   "std::os",
+  "std::path",
   "std::process",
   "std::thread",
   "std::time::Instant",
@@ -26,12 +27,11 @@ forbidden = [
 ]
 macros = ["dbg", "eprint", "eprintln", "print", "println"]
 
-# An exception, if one is ever needed:
-#
-# [[exception]]
-# file = "crates/af-x/src/y.rs"
-# names = "std::fs"
-# why = "…"
+# One name one file may use, and why.
+[[exception]]
+file = "crates/af-api/src/linked.rs"
+names = "std::path"
+why = "linked_path joins a folder and a link's text, and asks the disk nothing"
 
 [crate.af-terms]
 layer = "pure"

@@ -39,9 +39,12 @@ export const workspace = { modules: ['App', 'useDocument', 'main'], from: ['App.
 
 /** What reaches outside the page, and the files that may. `core/` may use them all. */
 export const platform = {
-  names: ['EventSource', 'SharedWorker', 'WebSocket', 'Worker', 'XMLHttpRequest', 'caches', 'fetch', 'indexedDB', 'showDirectoryPicker', 'showOpenFilePicker', 'showSaveFilePicker'],
+  names: ['EventSource', 'RTCPeerConnection', 'SharedWorker', 'WebSocket', 'WebTransport', 'Worker', 'XMLHttpRequest', 'caches', 'fetch', 'indexedDB', 'sendBeacon', 'showDirectoryPicker', 'showOpenFilePicker', 'showSaveFilePicker'],
   from: ['core/'],
 };
+
+/** What the interface imports from outside src/. */
+export const outside = ['../../crates/af-api/bindings/'];
 
 /** Each departure from the lists above: `file` imports or uses `names`, and why. */
 export const exceptions = [
@@ -50,6 +53,7 @@ export const exceptions = [
   { file: 'useDocument.ts', names: 'fetch', why: 'reads the example and the samples of its own build' },
   { file: 'shell/AboutDialog.tsx', names: 'fetch', why: 'reads licences.json of its own build' },
   { file: 'viewer/element.ts', names: 'fetch', why: "reads the diagram and the style beside it, on the reader's website" },
+  { file: 'useDocument.ts', names: '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', why: 'the example a build carries' },
   // Small modules that several folders use and that stand in a feature's:
   // each is to move below the features (#1477).
   { file: 'canvas/DiagramCanvas.tsx', names: 'diagram/outline', why: 'to move (#1477)' },
@@ -91,6 +95,7 @@ export const boundaries = {
     messages: {
       import: '{{file}} may not import {{from}}: {{why}} (ui/eslint/boundaries.js).',
       package: '{{file}} may not import the package {{from}}: {{why}} (ui/eslint/boundaries.js).',
+      unread: '{{file}} imports a module whose name is not written out: write it, so it can be checked (ui/eslint/boundaries.js).',
       platform: '{{file}} may not use {{from}}: what is outside the page is reached through the core, ui/src/core/ (ui/eslint/boundaries.js).',
     },
     schema: [],
@@ -110,8 +115,10 @@ export const boundaries = {
         return;
       }
       const from = relative(src, resolve(dirname(context.filename), text)).replaceAll('\\', '/').replace(/\?.*$/, '').replace(/\.(ts|tsx|js|mjs)$/, '');
-      if (from.startsWith('..') || excepted(from)) return;
-      const why = refusal(file, from, onlyTypes);
+      if (excepted(from)) return;
+      const why = from.startsWith('..')
+        ? outside.some((place) => from.startsWith(place)) ? '' : `outside src/, only ${outside.join(', ')} is imported`
+        : refusal(file, from, onlyTypes);
       if (why !== '') context.report({ node, messageId: 'import', data: { file, from, why } });
     }
 
@@ -120,26 +127,51 @@ export const boundaries = {
       context.report({ node, messageId: 'platform', data: { file, from: name } });
     }
 
-    const named = (node, kind) => node[kind] === 'type' || (node.specifiers.length > 0 && node.specifiers.every((specifier) => specifier[kind] === 'type'));
+    // The text of a string, or of a template with nothing filled in.
+    const textOf = (node) => (node?.type === 'TemplateLiteral' && node.expressions.length === 0 ? node.quasis[0].value.cooked : node?.value);
+
+    // `(window as any)`, `window!`
+    function bare(node) {
+      while (['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression', 'TSTypeAssertion'].includes(node?.type)) node = node.expression;
+      return node;
+    }
+    const isPage = (node) => bare(node)?.type === 'Identifier' && ['window', 'globalThis', 'self', 'navigator'].includes(bare(node).name);
+    const keyOf = (node) => (node.computed ? textOf(node.property ?? node.key) : (node.property ?? node.key).name);
 
     return {
-      ImportDeclaration: (node) => imported(node, node.source.value, named(node, 'importKind')),
-      ExportNamedDeclaration: (node) => node.source && imported(node, node.source.value, named(node, 'exportKind')),
+      // `import { type X }` keeps the import when it is compiled
+      // (verbatimModuleSyntax): only `import type` leaves nothing.
+      ImportDeclaration: (node) => imported(node, node.source.value, node.importKind === 'type'),
+      ExportNamedDeclaration: (node) => node.source && imported(node, node.source.value, node.exportKind === 'type'),
       ExportAllDeclaration: (node) => imported(node, node.source.value, node.exportKind === 'type'),
-      ImportExpression: (node) => imported(node, node.source.value, false),
-      // window.fetch, globalThis.indexedDB
-      MemberExpression(node) {
-        if (node.object.type !== 'Identifier' || !['window', 'globalThis', 'self'].includes(node.object.name)) return;
-        used(node, node.computed ? node.property.value : node.property.name);
+      TSImportType: (node) => imported(node, textOf(node.source ?? node.argument?.literal), true),
+      ImportExpression(node) {
+        const text = textOf(node.source);
+        if (typeof text === 'string') imported(node, text, false);
+        else context.report({ node, messageId: 'unread', data: { file } });
+      },
+      // new URL('…', import.meta.url)
+      NewExpression(node) {
+        const [text, base] = node.arguments;
+        if (node.callee.name !== 'URL' || base?.type !== 'MemberExpression' || base.object.type !== 'MetaProperty') return;
+        if (/\.(ts|tsx|js|mjs|wasm)$/.test(textOf(text) ?? '')) imported(node, textOf(text), false);
+      },
+      // window.fetch, navigator.sendBeacon
+      MemberExpression: (node) => isPage(node.object) && used(node, keyOf(node)),
+      // const { fetch } = window
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern' || !isPage(node.init)) return;
+        for (const property of node.id.properties) if (property.type === 'Property') used(property, keyOf(property));
       },
       'Program:exit'(node) {
-        for (const reference of context.sourceCode.getScope(node).through) used(reference.identifier, reference.identifier.name);
+        // A name used as a type alone, `Worker` or `typeof fetch`, is no use of it.
+        const isType = (reference) => reference.isTypeReference || reference.identifier.parent.type === 'TSTypeQuery';
+        const references = [...context.sourceCode.getScope(node).through];
         // Globals ESLint knows of are resolved in the global scope itself.
-        const scope = context.sourceCode.scopeManager.globalScope;
-        for (const variable of scope?.variables ?? []) {
-          if (variable.defs.length > 0) continue;
-          for (const reference of variable.references) used(reference.identifier, variable.name);
+        for (const variable of context.sourceCode.scopeManager.globalScope.variables) {
+          if (variable.defs.length === 0) references.push(...variable.references);
         }
+        for (const reference of new Set(references)) if (!isType(reference)) used(reference.identifier, reference.identifier.name);
       },
     };
   },
