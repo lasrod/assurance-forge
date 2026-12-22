@@ -22,8 +22,9 @@
 //! bundle and the Claude Code plugin for this system around an af-mcp built
 //! before, after checking them (milestone 5, step 4): in `<out-dir>`,
 //! `target/distribution` unless given, the `.mcpb` and `claude-code/`, a
-//! marketplace holding the plugin. With `--plugin-zip`, the plugin as a
-//! `.zip` too, for a release (#1321). Nothing is published.
+//! marketplace holding the plugin. With `--release`, the plugin as a
+//! `.zip` too (#1321), and af-mcp's licence texts as a file (#1510). Nothing is
+//! published.
 //!
 //! `cargo xtask mcp-reference` writes `docs/reference/mcp.md`, what af-mcp
 //! lets an agent do, from `af-agent`; with `--check` it writes nothing and
@@ -61,7 +62,7 @@ const USAGE: &str = "usage: cargo xtask doctor [<part>...]
        cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
-       cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
+       cargo xtask distribution <af-mcp> [<out-dir>] [--release]
        cargo xtask mcp-reference [--check]
        cargo xtask rebuild [<sample>...]
        cargo xtask sccg-verify [--record]";
@@ -99,11 +100,11 @@ fn main() -> ExitCode {
             &root().join("target/distribution"),
             false,
         ),
-        ["distribution", binary, "--plugin-zip"] => {
+        ["distribution", binary, "--release"] => {
             distribution(Path::new(binary), &root().join("target/distribution"), true)
         }
         ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out), false),
-        ["distribution", binary, out, "--plugin-zip"] => {
+        ["distribution", binary, out, "--release"] => {
             distribution(Path::new(binary), Path::new(out), true)
         }
         ["mcp-reference"] => mcp_reference(false),
@@ -313,8 +314,8 @@ fn mcp_reference(only_check: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn distribution(binary: &Path, out: &Path, plugin_zip: bool) -> ExitCode {
-    match make_distribution(binary, out, plugin_zip) {
+fn distribution(binary: &Path, out: &Path, release: bool) -> ExitCode {
+    match make_distribution(binary, out, release) {
         Ok(made) => {
             for path in made {
                 eprintln!("{} written", path.display());
@@ -331,12 +332,12 @@ fn distribution(binary: &Path, out: &Path, plugin_zip: bool) -> ExitCode {
 }
 
 /// The bundle and the plugin's marketplace, in `out`, once both are checked;
-/// with `plugin_zip`, the plugin as a `.zip` beside them, for a release
+/// with `release`, the plugin as a `.zip` and af-mcp's licence texts beside them
 /// (#1321), which the desktop packages leave out: they carry the marketplace.
 fn make_distribution(
     binary: &Path,
     out: &Path,
-    plugin_zip: bool,
+    release: bool,
 ) -> Result<Vec<PathBuf>, Vec<String>> {
     let one = |e: String| vec![e];
     fn io(path: &Path) -> impl Fn(std::io::Error) -> Vec<String> + '_ {
@@ -354,7 +355,14 @@ fn make_distribution(
     };
     let bytes = std::fs::read(binary).map_err(io(binary))?;
 
-    let bundle = distribution::bundle(&root, os, &version, &bytes).map_err(one)?;
+    let licences = xtask::licences::packages(&root)
+        .and_then(|packages| xtask::licences::file(&packages))
+        .map_err(one)?;
+    let server = distribution::Server {
+        binary: &bytes,
+        licences: &licences,
+    };
+    let bundle = distribution::bundle(&root, os, &version, &server).map_err(one)?;
     let schema: serde_json::Value = std::fs::read(root.join(distribution::BUNDLE_SCHEMA))
         .map_err(|e| e.to_string())
         .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
@@ -367,7 +375,7 @@ fn make_distribution(
             .map(|p| format!("{}: {p}", distribution::BUNDLE_MANIFEST))
             .collect());
     }
-    let plugin = distribution::plugin(&root, os, &version, &bytes).map_err(one)?;
+    let plugin = distribution::plugin(&root, os, &version, &server).map_err(one)?;
     let problems = distribution::plugin_problems(&plugin);
     if !problems.is_empty() {
         return Err(problems
@@ -384,7 +392,7 @@ fn make_distribution(
     ));
     std::fs::write(&mcpb, distribution::zip(&bundle).map_err(one)?).map_err(io(&mcpb))?;
     let mut made = vec![mcpb];
-    if plugin_zip {
+    if release {
         let archive = out.join(distribution::plugin_zip_name(
             os,
             std::env::consts::ARCH,
@@ -392,6 +400,13 @@ fn make_distribution(
         ));
         std::fs::write(&archive, distribution::zip(&plugin).map_err(one)?).map_err(io(&archive))?;
         made.push(archive);
+        let beside = out.join(distribution::licences_name(
+            os,
+            std::env::consts::ARCH,
+            &version,
+        ));
+        std::fs::write(&beside, &licences).map_err(io(&beside))?;
+        made.push(beside);
     }
     let market = out.join("claude-code");
     if market.exists() {
