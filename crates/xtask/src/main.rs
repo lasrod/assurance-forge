@@ -1,3 +1,7 @@
+//! `cargo xtask architecture` checks the crates against
+//! `docs/architecture/boundaries.toml`: what each uses, and that the pure
+//! ones name nothing that reaches the outside world (#1493).
+//!
 //! `cargo xtask capabilities` makes `docs/capabilities.json` from
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
@@ -36,6 +40,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use xtask::architecture;
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::changelog;
 use xtask::distribution;
@@ -43,7 +48,8 @@ use xtask::mcp_reference;
 use xtask::rebuild;
 use xtask::sccg_verify;
 
-const USAGE: &str = "usage: cargo xtask capabilities [--check]
+const USAGE: &str = "usage: cargo xtask architecture
+       cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
        cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
@@ -55,6 +61,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["architecture"] => architecture_check(),
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),
         ["changelog"] => changelog_check(true),
@@ -101,6 +108,22 @@ fn rebuild_samples(samples: &[&str]) -> ExitCode {
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn architecture_check() -> ExitCode {
+    match architecture::check(&root()) {
+        Ok(crates) => {
+            eprintln!("{}: {crates} crates checked", architecture::RULES);
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            eprintln!("{}: {} problem(s)", architecture::RULES, problems.len());
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn capabilities(only_check: bool) -> ExitCode {

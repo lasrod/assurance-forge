@@ -75,6 +75,7 @@ nav:
     - "A live review, by hand": testing/live-review.md
   - Architecture:
     - Crates and folders: architecture/crates.md
+    - "Boundaries": architecture/boundaries.md
     - "Who owns what state": architecture/state.md
     - "From a file to pixels": architecture/file-to-pixels.md
     - "How it is checked": architecture/checks.md

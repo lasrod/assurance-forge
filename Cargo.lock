@@ -5233,6 +5233,7 @@ version = "0.5.0"
 dependencies = [
  "af-agent",
  "af-rebuild",
+ "proc-macro2",
  "serde",
  "serde_json",
  "sha2 0.11.0",

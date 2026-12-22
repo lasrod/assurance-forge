@@ -1,0 +1,130 @@
+# The boundaries between the crates, checked by `cargo xtask architecture`
+# (#1493). boundaries.md beside this file explains them. A change here is a
+# change of the architecture: say why in the pull request.
+#
+# layer      pure:  no file system, network, threads or clock; builds for the browser
+#            shell: gives the pure crates the outside world
+#            tool:  works on the repository, and is no part of the application
+# uses       the crates of the workspace it uses, exactly
+# tests_use  those its tests, examples and benches use beside them
+# external   what a pure crate uses from outside the workspace, exactly
+
+[pure]
+# What a pure crate's own code names nowhere, tests aside.
+forbidden = [
+  "std::env",
+  "std::fs",
+  "std::io::stderr",
+  "std::io::stdin",
+  "std::io::stdout",
+  "std::net",
+  "std::os",
+  "std::path",
+  "std::process",
+  "std::thread",
+  "std::time::Instant",
+  "std::time::SystemTime",
+]
+macros = ["dbg", "eprint", "eprintln", "print", "println"]
+
+# One name one file may use, and why.
+[[exception]]
+file = "crates/af-api/src/linked.rs"
+names = "std::path"
+why = "linked_path joins a folder and a link's text, and asks the disk nothing"
+
+[crate.af-terms]
+layer = "pure"
+uses = []
+external = ["sacm", "schemars", "serde"]
+
+[crate.af-weblink]
+layer = "pure"
+uses = []
+external = ["url"]
+
+[crate.af-gsn]
+layer = "pure"
+uses = ["af-terms"]
+external = ["sacm", "schemars", "serde"]
+
+[crate.af-registers]
+layer = "pure"
+uses = ["af-gsn", "af-terms"]
+external = ["sacm", "schemars", "serde"]
+
+[crate.af-sccg]
+layer = "pure"
+uses = ["af-gsn", "af-terms"]
+external = ["sacm", "serde", "serde_json"]
+
+[crate.af-session]
+layer = "pure"
+uses = ["af-gsn", "af-registers", "af-terms"]
+external = ["sacm", "schemars", "serde"]
+
+[crate.af-review]
+layer = "pure"
+uses = ["af-gsn", "af-sccg", "af-session", "af-terms"]
+external = ["sacm", "serde", "serde_json", "sha2"]
+
+[crate.af-problems]
+layer = "pure"
+uses = ["af-gsn", "af-registers", "af-review", "af-sccg", "af-terms"]
+external = ["sacm"]
+
+[crate.af-agent]
+layer = "pure"
+uses = ["af-session"]
+tests_use = ["af-sccg"]
+external = ["schemars", "serde", "serde_json"]
+
+[crate.af-layout]
+layer = "pure"
+uses = ["af-gsn", "af-weblink"]
+tests_use = ["af-export"]
+external = ["brotli-decompressor", "harfrust", "unicode-linebreak"]
+
+[crate.af-export]
+layer = "pure"
+uses = ["af-gsn", "af-layout"]
+tests_use = ["af-terms"]
+external = ["brotli", "serde", "serde_json", "sha2"]
+
+[crate.af-api]
+layer = "pure"
+uses = ["af-agent", "af-export", "af-gsn", "af-layout", "af-problems", "af-registers", "af-review", "af-sccg", "af-session", "af-terms", "af-weblink"]
+external = ["memchr", "sacm", "serde", "serde_json", "sha2", "ts-rs"]
+
+[crate.af-files]
+layer = "shell"
+uses = []
+
+[crate.af-link]
+layer = "shell"
+uses = ["af-agent", "af-files"]
+
+[crate.af-mcp]
+layer = "shell"
+uses = ["af-agent", "af-api", "af-files", "af-layout", "af-link", "af-review", "af-sccg", "af-terms"]
+tests_use = ["xtask"]
+
+[crate.af-desktop]
+layer = "shell"
+uses = ["af-agent", "af-api", "af-export", "af-files", "af-layout", "af-link", "af-review", "af-sccg", "af-weblink"]
+
+[crate.af-wasm]
+layer = "shell"
+uses = ["af-api", "af-layout"]
+
+[crate.af-export-wasm]
+layer = "shell"
+uses = ["af-export", "af-layout"]
+
+[crate.af-rebuild]
+layer = "tool"
+uses = ["af-gsn", "af-registers", "af-session", "af-terms"]
+
+[crate.xtask]
+layer = "tool"
+uses = ["af-agent", "af-rebuild"]

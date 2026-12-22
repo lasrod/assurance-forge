@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
+import { boundaries } from './eslint/boundaries.js';
 
 // The interface renders no HTML from data and runs no code made from text
 // (owasp.md V1, threat model PG1, GP15, #902): a case's text is drawn on a
@@ -47,6 +48,13 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: noHtmlOrEval,
+  },
+  // What each folder may import, and what reaches outside the page (#1493).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/vitest.setup.ts'],
+    plugins: { af: { rules: { boundaries } } },
+    rules: { 'af/boundaries': 'error' },
   },
   // Japanese joins a list with 「、」 (#1239).
   {
