@@ -1,11 +1,12 @@
 # What a change affects: evidence to look at again (plan)
 
-**Authority: plan, proposed.** This page proposes the first part of #1375
+**Authority: plan, decided.** This page sets out the first part of #1375
 and #1489: a user opens a file that says what changed in the product, and
 the Assurance Overview shows which evidence needs another look and which
 goals rest on it. On 22 December 2026 the maintainer asked for this page and
-its screenshots. WC1 to WC11 are proposed, not decided. Nothing here is
-built.
+its screenshots, saw them, and agreed the same day: one decision for each
+report (WC7, WC8), and what a report covers kept in the case file (WC2). The
+rest of WC1 to WC11 is built as proposed here. Nothing is built yet.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -43,9 +44,9 @@ as its documents are.
   and the file says that all of it is the same.
 - No score, and nothing that says the case is safe.
 
-## Decisions proposed
+## Decisions
 
-| | Question | Proposed | Why |
+| | Question | Decision | Why |
 |---|---|---|---|
 | WC1 | What is a dependency? | A report depends on the things it examined, each at a version: "FIT-07 covers the brake control unit, 4.2". Here such a thing is called an **input**: a component, a requirement, a set of conditions | It is what an engineer can say of a report without judging the argument |
 | WC2 | Where is it kept? | In the SACM file. The input is an `Artifact` with its `version` (SACM 2.3 §12.7). The dependency is an `ArtifactAssetRelationship` (§12.14) from the report's `Artifact` to the input's | SACM has a place for it, and another tool keeps it. It is a fact about the evidence, not a review's judgement |
@@ -122,9 +123,9 @@ is worth having for it, and is the first to leave out.
 ## Open questions
 
 1. **A report or a use of it?** The FMEA is cited four times, once for who
-   was in its team, which no change to a component affects. Proposed: one
-   decision for each report, and only if that proves too coarse in use, one
-   for each citation.
+   was in its team, which no change to a component affects. Decided by
+   the maintainer on 22 December 2026: one decision for each report. One for
+   each citation is looked at again only if that proves too coarse in use.
 2. **The standard's text.** WC2 and WC3 rest on libSACM's documentation of
    §12.7 and §12.14, which quotes the standard. The clauses themselves are to
    be read before step 1 is built, and what is written goes into
