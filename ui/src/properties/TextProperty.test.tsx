@@ -1,0 +1,754 @@
+// @vitest-environment happy-dom
+//
+// Escape in a text field (#861): it puts back the element's text and keeps
+// the focus in the field, as DATUM's draft and commit has it; a second
+// Escape, with nothing to put back, goes on to the panel. The browser check
+// is in e2e/editing.spec.ts.
+
+import { act, StrictMode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isMac } from '../shell/shortcuts';
+import type { TextAnswer, TextOutcome } from './textDraft';
+import { TextProperty, shown } from './TextProperty';
+import { FIELDS_OF, fileShown } from './keptDraft';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let panel: HTMLElement;
+let host: HTMLElement;
+let root: Root;
+// What reached the panel: Escape presses the field let through.
+let panelKeys: string[];
+let commits: string[];
+
+beforeEach(() => {
+  // The panel around the field: React listens at its root, inside it.
+  panel = document.createElement('div');
+  panel.addEventListener('keydown', (event) => panelKeys.push(event.key));
+  host = document.createElement('div');
+  panel.append(host);
+  document.body.append(panel);
+  root = createRoot(host);
+  // Nothing is held from the test before (keptDraft.ts).
+  fileShown();
+  panelKeys = [];
+  commits = [];
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  panel.remove();
+});
+
+const onCommit = vi.fn(async (text: string): Promise<TextOutcome> => {
+  commits.push(text);
+  return 'applied';
+});
+
+function show(multiline = false) {
+  act(() => root.render(<TextProperty label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />));
+  const field = host.querySelector('[data-testid="field"]') as HTMLInputElement | HTMLTextAreaElement;
+  field.focus();
+  return field;
+}
+
+async function type(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  await act(async () => {
+    const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function escape(field: HTMLElement) {
+  let event!: KeyboardEvent;
+  await act(async () => {
+    event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    field.dispatchEvent(event);
+  });
+  return event;
+}
+
+async function press(field: HTMLElement, key: string, shift = false) {
+  let event!: KeyboardEvent;
+  await act(async () => {
+    event = new KeyboardEvent('keydown', { key, shiftKey: shift, ctrlKey: !isMac(), metaKey: isMac(), bubbles: true, cancelable: true });
+    field.dispatchEvent(event);
+  });
+  return event;
+}
+
+async function leave(field: HTMLElement) {
+  await act(async () => {
+    field.blur();
+  });
+}
+
+describe('Escape in a text field', () => {
+  for (const multiline of [false, true]) {
+    const kind = multiline ? 'prose' : 'a single line';
+    it(`puts back the text and keeps the focus in ${kind}`, async () => {
+      const field = show(multiline);
+      await type(field, 'Not kept');
+      const event = await escape(field);
+      expect(field.value).toBe('Braking is safe');
+      expect(document.activeElement).toBe(field);
+      expect(event.defaultPrevented).toBe(true);
+      // The first press is the field's alone.
+      expect(panelKeys).toEqual([]);
+    });
+  }
+
+  it('lets a second Escape, with nothing to put back, go on to the panel', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    await escape(field);
+    const second = await escape(field);
+    expect(second.defaultPrevented).toBe(false);
+    expect(panelKeys).toEqual(['Escape']);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('puts the text back as an edit of the field’s own, the old text selected and replaced', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    const calls: [string, unknown][] = [];
+    const execCommand = vi.fn((command: string, _ui?: boolean, value?: string) => {
+      calls.push([command, field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)]);
+      return command === 'insertText' && value !== undefined;
+    });
+    const before = document.execCommand;
+    document.execCommand = execCommand as typeof document.execCommand;
+    try {
+      await escape(field);
+    } finally {
+      document.execCommand = before;
+    }
+    expect(execCommand).toHaveBeenCalledWith('insertText', false, 'Braking is safe');
+    // What was typed was selected, so the text replaces it.
+    expect(calls).toEqual([['insertText', 'Not kept']]);
+    expect(field.value).toBe('Braking is safe');
+  });
+
+  it('leaves undo and redo to the browser, after Escape and after typing undone', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    await escape(field);
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
+    expect((await press(field, 'y')).defaultPrevented).toBe(false);
+    expect((await press(field, 'z', true)).defaultPrevented).toBe(false);
+    // Typed, then deleted back to the element's text.
+    await type(field, 'Braking is safex');
+    await type(field, 'Braking is safe');
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
+    expect((await press(field, 'z', true)).defaultPrevented).toBe(false);
+    // Right after Enter applied it.
+    await type(field, 'Braking is always safe');
+    await press(field, 'Enter');
+    expect(commits).toEqual(['Braking is always safe']);
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
+  });
+
+  it('applies nothing when the field is left after Escape', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    await escape(field);
+    await leave(field);
+    expect(commits).toEqual([]);
+  });
+
+  it('applies what is typed after Escape', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    await escape(field);
+    await type(field, 'Braking is always safe');
+    await leave(field);
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+});
+
+// A panel drawn anew takes its fields off the page with the focus in them,
+// which sends no blur (#1251).
+describe('a text field that goes with a draft in it', () => {
+  const gone = () => act(async () => root.render(null));
+
+  for (const multiline of [false, true]) {
+    it(`applies what is typed once, in ${multiline ? 'prose' : 'a single line'}`, async () => {
+      await type(show(multiline), 'Braking is always safe');
+      await gone();
+      expect(commits).toEqual(['Braking is always safe']);
+    });
+  }
+
+  it('applies nothing that was not typed, was put back, or was applied before', async () => {
+    show();
+    await gone();
+    const put = show();
+    await type(put, 'Not kept');
+    await escape(put);
+    await gone();
+    expect(commits).toEqual([]);
+    const left = show();
+    await type(left, 'Braking is always safe');
+    await leave(left);
+    await gone();
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('applies nothing to a file opened since', async () => {
+    await type(show(), 'For the file before');
+    fileShown();
+    await gone();
+    expect(commits).toEqual([]);
+  });
+
+  const anew = (key: string, value = 'Braking is safe', whose = 'G1') =>
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: whose }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+  const now = () => host.querySelector('[data-testid="field"]') as HTMLTextAreaElement;
+
+  it('gives its draft to the same field drawn in its place, and applies nothing', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium');
+    expect(now().value).toBe('Braking is always safe');
+    expect(commits).toEqual([]);
+    await act(async () => now().focus());
+    await leave(now());
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('gives refused prose on too, still marked', async () => {
+    await anew('wide');
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('medium');
+    expect(now().value).toBe('Refused');
+    expect(now().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('gives nothing to another element’s field of the same text, refused or not', async () => {
+    await anew('wide', '');
+    await type(now(), 'For G1');
+    await anew('medium', '', 'G2');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('wide', '', 'G3');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+  });
+
+  it('of two fields alike, gives each its own', async () => {
+    const two = (key: string) =>
+      act(async () =>
+        root.render(
+          <div key={key} {...{ [FIELDS_OF]: 'Sn1' }}>
+            {[0, 1].map((at) => (
+              <TextProperty key={at} label="Location" value="" onCommit={onCommit} hint="" data-testid="field" />
+            ))}
+          </div>,
+        ),
+      );
+    const values = () => [...host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')].map((each) => each.value);
+    await two('wide');
+    await type(host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')[1], 'second');
+    await two('medium');
+    expect(values()).toEqual(['', 'second']);
+    expect(commits).toEqual([]);
+  });
+
+  it('applies nothing where the field shows a stored text otherwise, as a line break in a single line', async () => {
+    act(() => root.render(<TextProperty label="Name" value={'Braking\nis safe'} onCommit={onCommit} hint="" data-testid="field" />));
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'Not kept');
+    await escape(field);
+    await gone();
+    expect(commits).toEqual([]);
+  });
+
+  // Where the panel closes, no field takes it: the next one drawn there does (#1262).
+  const answering = () => {
+    let answer!: (outcome: TextOutcome) => void;
+    onCommit.mockImplementationOnce((text) => {
+      commits.push(text);
+      return new Promise((resolve) => (answer = resolve));
+    });
+    return (outcome: TextOutcome) => act(async () => answer(outcome));
+  };
+  const invalid = () => now().getAttribute('aria-invalid');
+
+  it('shows refused prose again, still marked, when the panel is opened again, and sends it once', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await answer('refused');
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    // Closed and opened once more, it is there still; put back, it is not.
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    await escape(now());
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Braking is safe', null]);
+    expect(commits).toEqual(['Refused']);
+  });
+
+  for (const reopened of ['before', 'after']) {
+    it(`shows prose sent as the panel closed, and refused, when it is opened again ${reopened} the answer`, async () => {
+      await anew('wide');
+      const answer = answering();
+      await type(now(), 'Refused');
+      await gone();
+      expect(commits).toEqual(['Refused']);
+      if (reopened === 'after') await answer('refused');
+      await anew('wide');
+      expect(now().value).toBe('Refused');
+      if (reopened === 'before') await answer('refused');
+      expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+      expect(commits).toEqual(['Refused']);
+    });
+  }
+
+  for (const multiline of [true, false]) {
+    it(`sends refused ${multiline ? 'prose' : 'single line'} once where the field goes as the answer comes, before it is drawn`, async () => {
+      for (const beforeGoing of [true, false]) {
+        commits = [];
+        const field = show(multiline);
+        const answer = answering();
+        await type(field, 'Refused');
+        await press(field, 'Enter');
+        await act(async () => {
+          // In one go: the answer, and the field gone, in either order.
+          if (beforeGoing) {
+            const answered = answer('refused');
+            await Promise.resolve();
+            await Promise.resolve();
+            flushSync(() => root.render(null));
+            await answered;
+          } else {
+            void answer('refused');
+            flushSync(() => root.render(null));
+          }
+        });
+        expect(commits).toEqual(['Refused']);
+        fileShown();
+      }
+    });
+  }
+
+  it('drops what was refused over a text the element no longer has, and in another file', async () => {
+    for (const since of [() => {}, fileShown]) {
+      await anew('wide');
+      const answer = answering();
+      await type(now(), 'Refused');
+      await gone();
+      await answer('refused');
+      since();
+      const text = since === fileShown ? 'Braking is safe' : 'Changed since';
+      await anew('wide', text);
+      expect([now().value, invalid()]).toEqual([text, null]);
+      await gone();
+    }
+  });
+
+  it('shows what is sent and not yet answered in the field drawn in its place, and typing goes on from it', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Braking is always safe');
+    await leave(now());
+    await anew('medium');
+    expect(now().value).toBe('Braking is always safe');
+    await act(async () => now().focus());
+    await type(now(), 'Braking is always safe, in rain too');
+    await answer('applied');
+    await act(async () => root.render(<div key="medium" {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value="Braking is always safe" onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+    expect(now().value).toBe('Braking is always safe, in rain too');
+    await leave(now());
+    expect(commits).toEqual(['Braking is always safe', 'Braking is always safe, in rain too']);
+  });
+
+  it('a text sent and refused after the field was drawn anew is marked in the new one', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('medium');
+    await answer('refused');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    expect(commits).toEqual(['Refused']);
+  });
+
+  it('shows the element’s text once what was sent as the panel closed is applied', async () => {
+    await anew('wide');
+    const answer = answering();
+    await type(now(), 'Braking is always safe');
+    await gone();
+    await answer('applied');
+    // The element's text since: another edit, by Undo or another field.
+    await anew('wide', 'Braking is safe');
+    expect([now().value, invalid()]).toEqual(['Braking is safe', null]);
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('does not send refused prose again as it is only passed through, but does on Ctrl+Enter', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await answer('refused');
+    await act(async () => now().focus());
+    await leave(now());
+    expect(commits).toEqual(['Refused']);
+    await act(async () => now().focus());
+    await press(now(), 'Enter');
+    expect(commits).toEqual(['Refused', 'Refused']);
+    // Applied this time: no longer marked.
+    expect(invalid()).toBeNull();
+  });
+
+  it('what is typed since the text refused was sent is not marked, and is sent', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await press(now(), 'Enter');
+    await type(now(), 'Refused, then changed');
+    await answer('refused');
+    expect([now().value, invalid()]).toEqual(['Refused, then changed', null]);
+    await leave(now());
+    expect(commits).toEqual(['Refused', 'Refused, then changed']);
+  });
+
+  for (const multiline of [false, true]) {
+    it(`keeps what is sent where React runs each effect twice, in ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const strict = (key: string) =>
+        act(async () =>
+          root.render(
+            <StrictMode>
+              <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
+                <TextProperty label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
+              </div>
+            </StrictMode>,
+          ),
+        );
+      await strict('wide');
+      const answer = answering();
+      await act(async () => now().focus());
+      await type(now(), 'Braking is always safe');
+      await leave(now());
+      await strict('medium');
+      expect(now().value).toBe('Braking is always safe');
+      await act(async () => now().focus());
+      await leave(now());
+      expect(commits).toEqual(['Braking is always safe']);
+      await answer('refused');
+      expect(now().value).toBe(multiline ? 'Braking is always safe' : 'Braking is safe');
+    });
+  }
+
+  it('gives nothing to a field of another text, and applies it', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium', 'Another element');
+    expect(now().value).toBe('Another element');
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('sends refused prose once', async () => {
+    const field = show(true);
+    onCommit.mockImplementationOnce(async (text) => {
+      commits.push(text);
+      return 'refused';
+    });
+    await type(field, 'Refused');
+    await leave(field);
+    await gone();
+    expect(commits).toEqual(['Refused']);
+  });
+});
+
+// #1286: a single line keeps the texts on its way in the order sent, as a
+// name does (#1271): the second refused while the first is on its way shows
+// the first, not the text before both.
+describe('a single line with two texts on their way', () => {
+  /** The field, keyed `key`, of `value`, with each text sent held until it is answered. */
+  const line = (key: string, value = 'Braking is safe') =>
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" data-testid="field" /></div>));
+  const now = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
+  const answers: ((outcome: TextOutcome) => void)[] = [];
+  beforeEach(() => {
+    answers.length = 0;
+    onCommit.mockImplementation((text) => {
+      commits.push(text);
+      return new Promise((resolve) => answers.push(resolve));
+    });
+  });
+  afterEach(() => {
+    onCommit.mockImplementation(async (text) => {
+      commits.push(text);
+      return 'applied';
+    });
+  });
+  const send = async (text: string) => {
+    await act(async () => now().focus());
+    await type(now(), text);
+    await press(now(), 'Enter');
+  };
+  const answer = (at: number, outcome: TextOutcome) => act(async () => answers[at](outcome));
+
+  it('the second refused first: the first is shown, and the text before both, typed back, is sent', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await answer(1, 'refused');
+    expect(now().value).toBe('Brakes');
+    // The text before both is not the text as it will stand: typed back, it is sent.
+    await send('Braking is safe');
+    expect(commits).toEqual(['Brakes', 'Refused', 'Braking is safe']);
+    await answer(0, 'applied');
+    await answer(2, 'applied');
+    expect(now().value).toBe('Braking is safe');
+  });
+
+  it('the second refused first, then the first applied: the first stays', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await answer(1, 'refused');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    await line('wide', 'Brakes');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('drawn anew with both on their way, the second refused: the first is shown, and nothing is sent again', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await line('medium');
+    expect(now().value).toBe('Refused');
+    await answer(1, 'refused');
+    expect(now().value).toBe('Brakes');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('drawn anew after the second is refused: the first, still on its way, is shown, the refused one never', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await act(async () => root.render(null));
+    await answer(1, 'refused');
+    const given: string[] = [];
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    const spy = vi.spyOn(HTMLInputElement.prototype, 'value', 'set').mockImplementation(function (this: HTMLInputElement, text: string) {
+      given.push(text);
+      value.set!.call(this, text);
+    });
+    await line('wide');
+    spy.mockRestore();
+    expect(given).not.toContain('Refused');
+    expect(now().value).toBe('Brakes');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('another text the element is given while one is on its way, as by an Undo, is followed', async () => {
+    await line('wide');
+    await send('Brakes');
+    await line('wide', 'Undone');
+    expect(now().value).toBe('Undone');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Undone');
+  });
+
+  it('of two on their way, the last is shown, also when the first is applied', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Brakes work');
+    await answer(0, 'applied');
+    await line('wide', 'Brakes');
+    expect(now().value).toBe('Brakes work');
+    await answer(1, 'applied');
+    await line('wide', 'Brakes work');
+    expect(now().value).toBe('Brakes work');
+  });
+});
+
+describe('a single line refused with a reason (#1300)', () => {
+  let answers: TextAnswer[];
+  // As Element Properties answers: a reason only when the field takes it.
+  const refusing = vi.fn(async (text: string, takes: () => boolean): Promise<TextAnswer> => {
+    commits.push(text);
+    const answer = answers.shift() ?? 'applied';
+    return typeof answer === 'string' || takes() ? answer : answer.outcome;
+  });
+
+  function showRefusing() {
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    return field;
+  }
+  const description = (field: HTMLElement) =>
+    (field.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+  const announced = () => host.querySelector('[role="status"]')?.textContent ?? '';
+
+  beforeEach(() => {
+    answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }];
+  });
+
+  it('keeps what was typed, marked invalid, with the reason beside it and said once', async () => {
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    expect(field.value).toBe('G2');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(description(field)).toContain('Error: Another element of this module has that ID.');
+    expect(announced()).toBe('Error: Another element of this module has that ID.');
+    // Left, it is not sent again.
+    await leave(field);
+    expect(commits).toEqual(['G2']);
+  });
+
+  it('Escape puts the text back and clears the error', async () => {
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await escape(field);
+    expect(field.value).toBe('G1');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(description(field)).not.toContain('Another element');
+    expect(announced()).toBe('');
+  });
+
+  it('a text changed is no longer marked, and is applied', async () => {
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await type(field, 'G9');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(description(field)).not.toContain('Another element');
+    await press(field, 'Enter');
+    expect(commits).toEqual(['G2', 'G9']);
+    expect(field.value).toBe('G9');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('the same text sent again and applied, or answered unchanged, is no longer marked', async () => {
+    for (const then of ['applied', 'unchanged'] as const) {
+      answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }, then];
+      const field = showRefusing();
+      await type(field, 'G2');
+      await press(field, 'Enter');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      // The other element renamed meanwhile: the same text, sent again, is taken.
+      await press(field, 'Enter');
+      expect(field.value).toBe('G2');
+      expect(field.hasAttribute('aria-invalid')).toBe(false);
+      expect(description(field)).not.toContain('Another element');
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it('the same text sent again and refused with nothing said shows the text again, no longer marked', async () => {
+    answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }, 'refused'];
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await press(field, 'Enter');
+    expect(field.value).toBe('G1');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(description(field)).not.toContain('Another element');
+  });
+
+  it('takes no refusal once it has gone, nor one of a text typed over since', async () => {
+    const asked: boolean[] = [];
+    let release!: () => void;
+    const held = (text: string, takes: () => boolean) =>
+      new Promise<TextAnswer>((resolve) => {
+        commits.push(text);
+        release = () => {
+          asked.push(takes());
+          resolve('refused');
+        };
+      });
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    let field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await type(field, 'G3');
+    await act(async () => release());
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    await press(field, 'Enter');
+    act(() => root.render(<></>));
+    await act(async () => release());
+    expect(commits).toEqual(['G2', 'G3']);
+    expect(asked).toEqual([false, false]);
+  });
+
+  it('draws no live region where it cannot be refused: read only', async () => {
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" readOnly data-testid="field" />));
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it('refused without a reason, a single line shows its text again, as before', async () => {
+    answers = ['refused'];
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    expect(field.value).toBe('G1');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+  });
+});
+
+describe('a field seen, for a refusal said beside it (#1300)', () => {
+  /** An input two levels inside a box with `name`=`value`, on the page. */
+  function inside(name: string | null, value = '') {
+    const box = document.createElement('div');
+    if (name) box.setAttribute(name, value);
+    const middle = document.createElement('div');
+    const input = document.createElement('input');
+    middle.append(input);
+    box.append(middle);
+    host.append(box);
+    return input;
+  }
+
+  it('is not seen in a closed section, an inert or aria-hidden part, or off the page', () => {
+    for (const [name, value] of [['hidden', 'until-found'], ['hidden', ''], ['inert', ''], ['aria-hidden', 'true']]) {
+      expect(shown(inside(name, value)), `${name}="${value}"`).toBe(false);
+    }
+    expect(shown(inside(null))).toBe(true);
+    expect(shown(document.createElement('input'))).toBe(false);
+    expect(shown(null)).toBe(false);
+    host.replaceChildren();
+  });
+});

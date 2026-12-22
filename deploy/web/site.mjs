@@ -315,7 +315,7 @@ export function releaseProblems(tag, releases) {
   return later.length === 0 ? [] : [`${later.at(-1)} is published, later than ${tag}: app. keeps the latest release`];
 }
 
-/** The files the Agents dialog links in a release (`agentFile`, ui/src/agentSetup.ts): af-mcp for each system, and the bundles. */
+/** The files the Agents dialog links in a release (`agentFile`, ui/src/agents/agentSetup.ts): af-mcp for each system, and the bundles. */
 export function agentFiles(tag) {
   const name = (rest) => `assurance-forge-${tag}-${rest}`;
   return [

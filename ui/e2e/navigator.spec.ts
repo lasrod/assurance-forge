@@ -296,7 +296,7 @@ test('the zoom field above the canvas shows the zoom and sets it', async ({ page
 test('View ▸ Panels turns a panel off and on', async ({ page }) => {
   await opened(page);
   // Problems starts in a closed dock while it has no problem list
-  // (src/layout.ts), and is on all the same: View ▸ Panels says which panels
+  // (src/shell/layout.ts), and is on all the same: View ▸ Panels says which panels
   // are on, not which shows (e2e/panels.spec.ts).
   const problems = page.getByRole('tabpanel', { name: /^Problems/ });
   await expect(problems).toBeHidden();

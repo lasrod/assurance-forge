@@ -9,9 +9,9 @@
 // nothing but types, a finding's summary and the slots of quoted texts, which
 // import nothing: the viewer holds nothing of the app's design system (DX20).
 
-import { codeList } from '../codeList';
-import { findingSummary } from '../findingSummary';
-import { slot, unslotted } from '../slots';
+import { codeList } from '../shared/codeList';
+import { findingSummary } from '../review/findingSummary';
+import { slot, unslotted } from '../shell/slots';
 import type { NodeKind, Problem, ProblemElement } from '../core/Core';
 import type { Language } from './messages';
 

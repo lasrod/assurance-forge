@@ -136,7 +136,7 @@ and the GSN Metamodel cannot hold most of GSN v3.
       `testdata/sacm/gsn-metamodel-import.xmi` and `gsn-metamodel.xmi`,
       refusing `gsn-metamodel-attributes.xmi` (its undeveloped Strategy
       S2), in `crates/af-api/tests/gsn_metamodel_import.rs`, the desktop's
-      tests (`an_import_*`), `ui/src/ImportDialog.test.tsx` and
+      tests (`an_import_*`), `ui/src/modules/ImportDialog.test.tsx` and
       `ui/e2e/gsn-metamodel.spec.ts`.
       **Decided by the maintainer on 13 December 2026** (#1176), with
       GM5's replacement above: pattern notation in the file (an

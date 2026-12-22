@@ -66,7 +66,7 @@ import type {
   PatternSummaryResult,
   PatternPreview,
 } from './Core';
-import { reviewName } from '../reviewFile';
+import { reviewName } from '../review/reviewFile';
 import { inOrder } from './inOrder';
 import { JsonText } from './workerLink';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';

@@ -400,7 +400,7 @@
       "milestone": 1,
       "tests": [
         "ui/e2e/csp.spec.ts::opening a case, exporting and dialling the web link break no rule of the CSP",
-        "ui/src/build.test.ts::says a daily build is one, with its version, date and commit",
+        "ui/src/shell/build.test.ts::says a daily build is one, with its version, date and commit",
         "crates/xtask/tests/web_hosting.rs::the_hosting_holds_the_decisions_of_5_and_8_december"
       ],
       "docs": [
@@ -418,7 +418,7 @@
         "crates/af-layout/tests/legend.rs::each_piece_is_well_formed_and_draws_its_own_symbol",
         "crates/af-api/tests/legend.rs::in_this_case_is_what_the_diagram_shown_draws",
         "crates/af-api/tests/export.rs::the_page_carries_the_legend_of_the_symbols_its_diagram_draws",
-        "ui/src/LegendPanel.test.ts::names every symbol the core sends, and says its meaning, in English and in Japanese",
+        "ui/src/diagram/LegendPanel.test.ts::names every symbol the core sends, and says its meaning, in English and in Japanese",
         "ui/e2e/legend.spec.ts::the Legend is off at first, and its toggle after Fit adds it as a tab beside Element and removes it",
         "ui/e2e/legend.spec.ts::In this case lists what the diagram draws, All every symbol, and the choice stays in sight as the list scrolls",
         "ui/e2e/interactive-export.spec.ts::the Legend lists the symbols the page draws, each drawn as the diagram draws it, hidden until its button is pressed (#1320)"
@@ -1026,7 +1026,7 @@
       "status": "available",
       "milestone": 3,
       "tests": [
-        "ui/src/cseExport.test.ts::has a line per claim and piece, the claim repeated on each, with the SACM ids",
+        "ui/src/panels/cseExport.test.ts::has a line per claim and piece, the claim repeated on each, with the SACM ids",
         "ui/e2e/cse.spec.ts::Export as CSV… downloads the register as the tab shows it, a line per claim and piece (CA-5)"
       ],
       "docs": [
@@ -1368,9 +1368,9 @@
         "ui/e2e/agent-setup.spec.ts::the browser names the program, af-mcp, and says where it comes from",
         "ui/e2e/agent-setup.spec.ts::the desktop offers the bundle and the plugin its package carries, and the shell opens them",
         "ui/e2e/agent-setup.spec.ts::a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown",
-        "ui/src/agentSetup.test.ts::reads back as the path through cmd and the C runtime",
-        "ui/src/agentSetup.test.ts::registers af-mcp in Codex with codex mcp add, the path quoted for each system",
-        "ui/src/agentSetup.test.ts::builds Cursor’s install link with the name and the base64 of af-mcp’s path as JSON, its UTF-8 kept",
+        "ui/src/agents/agentSetup.test.ts::reads back as the path through cmd and the C runtime",
+        "ui/src/agents/agentSetup.test.ts::registers af-mcp in Codex with codex mcp add, the path quoted for each system",
+        "ui/src/agents/agentSetup.test.ts::builds Cursor’s install link with the name and the base64 of af-mcp’s path as JSON, its UTF-8 kept",
         "ui/e2e/agent-setup.spec.ts::the desktop has its shell open VS Code’s and Cursor’s install link, and says whether it could",
         "ui/e2e/agent-setup.spec.ts::the browser offers VS Code and Cursor a link that installs af-mcp by name",
         "crates/af-desktop/src/agent_setup.rs::the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them",
@@ -1423,8 +1423,8 @@
         "crates/af-api/tests/amend.rs::the_recovery_copy_keeps_a_finding_amended_and_one_withdrawn",
         "crates/af-review/tests/reports.rs::a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back",
         "crates/af-mcp/tests/stdio.rs::a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so",
-        "ui/src/reviewQueue.test.ts::waits no more, counts as done, and is listed after the rest of what is done, together",
-        "ui/src/ReviewPanel.test.ts::is tagged amended, withdrawn, or both",
+        "ui/src/review/reviewQueue.test.ts::waits no more, counts as done, and is listed after the rest of what is done, together",
+        "ui/src/review/ReviewPanel.test.ts::is tagged amended, withdrawn, or both",
         "ui/e2e/amended-finding.spec.ts::a finding the person resolved is not amended by its agent"
       ],
       "docs": [
@@ -1474,7 +1474,7 @@
         "crates/af-api/tests/no_longer_applies.rs::a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open",
         "crates/af-api/tests/no_longer_applies.rs::a_recovery_copy_keeps_the_word_as_version_15",
         "crates/af-mcp/tests/stdio.rs::a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_report_keeps_it",
-        "ui/src/ReviewPanel.test.ts::is tagged and said while open, stale or not, and not once resolved",
+        "ui/src/review/ReviewPanel.test.ts::is tagged and said while open, stale or not, and not once resolved",
         "crates/af-api/tests/no_longer_applies.rs::the_page_is_told_an_agent_said_a_finding_no_longer_applies"
       ],
       "docs": [
@@ -1560,11 +1560,11 @@
         "crates/af-desktop/src/lib.rs::saving_on_accept_never_writes_over_a_file_changed_on_disk",
         "crates/af-desktop/src/lib.rs::saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed",
         "crates/af-desktop/src/lib.rs::saving_on_accept_asks_nothing_where_the_report_goes",
-        "ui/src/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
-        "ui/src/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
-        "ui/src/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
-        "ui/src/saveWords.test.ts::says the accept was made and the case not saved, with the reason, as an error",
-        "ui/src/saveWords.test.ts::is said when the case or the review was not saved",
+        "ui/src/agents/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
+        "ui/src/agents/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
+        "ui/src/agents/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
+        "ui/src/shell/saveWords.test.ts::says the accept was made and the case not saved, with the reason, as an error",
+        "ui/src/shell/saveWords.test.ts::is said when the case or the review was not saved",
         "ui/e2e/save-on-accept.spec.ts::the browser offers no Save when I accept a proposal in the Agents dialog",
         "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser"
       ],
@@ -2397,7 +2397,7 @@
         "ui/src/viewer/locations.test.ts::is text when its scheme runs or embeds something, or is not one of the three",
         "ui/src/viewer/locations.test.ts::is text when its scheme is in another case, padded, or hidden among characters the parser drops",
         "ui/src/viewer/issues.test.ts::show each problem in the app’s words, with its code and requirement",
-        "ui/src/exportReading.test.ts::has evidence locations, problems and review findings off unless turned on (X7, DX15, DX16)",
+        "ui/src/export/exportReading.test.ts::has evidence locations, problems and review findings off unless turned on (X7, DX15, DX16)",
         "ui/e2e/reader-evidence.spec.ts::each is offered off, carried only when its checkbox is on, and kept for the next export",
         "ui/e2e/reader-evidence.spec.ts::a web or mail address is a link that tells the site nothing; a path or a script address is text",
         "ui/e2e/reader-evidence.spec.ts::problems and open findings are on their nodes in the app’s words, with no reviewer or agent named",

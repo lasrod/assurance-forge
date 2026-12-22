@@ -6,7 +6,7 @@
 // `?theme=` asks for. If the application's script never arrives (a dropped
 // connection, a deploy that swapped the files under the page), the splash
 // would say "Loading" for good: after a while it says so and offers a
-// reload. src/StartupSplash.tsx takes the splash's place once the script
+// reload. src/shell/StartupSplash.tsx takes the splash's place once the script
 // runs, and removes this one, so the timer then finds nothing to change.
 // The words are the application's own (`startupLoading`, `startupStalled`
 // and `startupReload` in src/i18n/messages.ts): StartupSplash.test.tsx
@@ -16,7 +16,7 @@
   /**
    * How long the page waits for the application's script before it offers
    * a reload: longer than the application's own 10 s without a byte
-   * (src/startProgress.ts), as nothing here can tell bytes arriving, and the
+   * (src/shell/startProgress.ts), as nothing here can tell bytes arriving, and the
    * script is the first of the start's downloads.
    */
   var STALLED_AFTER_MS = 15000;

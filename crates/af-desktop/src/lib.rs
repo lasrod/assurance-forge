@@ -2330,7 +2330,7 @@ pub fn review_name(case: &str, extension: &str) -> String {
 
 /// The findings exported from the case named `case` (CR9 of the challenge
 /// round): its name without its SACM extension, then `.findings.` and
-/// `extension`, as the page names them (`ui/src/reviewFile.ts`).
+/// `extension`, as the page names them (`ui/src/review/reviewFile.ts`).
 pub fn findings_name(case: &str, extension: &str) -> String {
     let beside = review_name(case, extension);
     let stem = beside
@@ -2341,7 +2341,7 @@ pub fn findings_name(case: &str, extension: &str) -> String {
 
 /// The Claims and evidence CSV of the case named `case` (#1330): its name
 /// without its SACM extension, then `.claims-and-evidence.csv`, as the page
-/// names it (`ui/src/reviewFile.ts`).
+/// names it (`ui/src/review/reviewFile.ts`).
 pub fn claims_evidence_name(case: &str) -> String {
     let beside = review_name(case, "csv");
     let stem = beside.strip_suffix(".review.csv").unwrap_or(&beside);
@@ -8080,7 +8080,7 @@ mod tests {
     #[test]
     fn the_pages_caps_are_the_cores() {
         // #910: the page refuses a file it is given by its size before
-        // reading it, against these caps, written in `ui/src/fileCaps.ts`
+        // reading it, against these caps, written in `ui/src/shell/fileCaps.ts`
         // as a product of integers.
         let source = std::fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/fileCaps.ts"),

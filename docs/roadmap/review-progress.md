@@ -16,12 +16,12 @@ contract. It was read from the code; usability has not been studied.
 1. **A review shows only in the Review tab, in a dock that is closed by
    default.** With the dock closed, an active request shows only as outlines
    on the canvas. For two minutes after any agent call, the status bar also
-   shows "Agent: X" (`connectedAgent`, `ui/src/agents.ts`).
+   shows "Agent: X" (`connectedAgent`, `ui/src/agents/agents.ts`).
 2. **Waiting and working look the same.** Both read "0 of 5 checked". Nothing
    says when the agent has picked the request up, and the user is usually in
    the agent's chat window at that moment.
 3. **"Checked" comes too early.** `requestProgress`
-   (`ui/src/reviewRequest.ts`) counts a node as checked at its first finding
+   (`ui/src/review/reviewRequest.ts`) counts a node as checked at its first finding
    or mark. A claim has four passes that run over 2–3 minutes, so it is ticked
    after the first, and Dismiss is offered while three passes still run.
 4. **A quiet or disconnected agent is not reported.** "Agent: X" just
@@ -195,7 +195,7 @@ The canvas, at the corner of a requested node (step 2):
   - RP1 to RP13, built in desktop and web.
   - "Checked" means one thing in the strip, the status bar, the diagram
     and the Review tab's Checked filter (#850), in one function
-    (`nodeChecks`, `ui/src/reviewRequest.ts`): **a node is checked when
+    (`nodeChecks`, `ui/src/review/reviewRequest.ts`): **a node is checked when
     every pass of its current profile has filed since the node was last
     asked for in a request the user did not cancel, or since the review
     began if it never was.** A cancelled request, picked up or not, leaves

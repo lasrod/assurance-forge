@@ -1,7 +1,7 @@
 /*
  * The startup splash (#1110): index.html links this stylesheet, so the
  * splash it draws before any script runs is styled from the first paint
- * (the CSP allows no inline style), and src/StartupSplash.tsx, which takes
+ * (the CSP allows no inline style), and src/shell/StartupSplash.tsx, which takes
  * its place, draws with the same classes.
  *
  * What the splash takes from DATUM is DATUM's own: its tokens, its base,

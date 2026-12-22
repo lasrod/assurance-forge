@@ -13,7 +13,7 @@
 //! of `docs/roadmap/agent-clients.md`): the shell builds it from af-mcp's
 //! path here, carrying only that path and the server's name, and opens it
 //! as it opens the bundle. The page builds the same link in the browser
-//! (`ui/src/agentSetup.ts`, `installLink`), tested with the same cases.
+//! (`ui/src/agents/agentSetup.ts`, `installLink`), tested with the same cases.
 
 use std::path::{Path, PathBuf};
 
@@ -404,7 +404,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    // The same cases as ui/src/agentSetup.test.ts: the shell and the page
+    // The same cases as ui/src/agents/agentSetup.test.ts: the shell and the page
     // build one link.
     #[test]
     fn the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them() {

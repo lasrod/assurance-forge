@@ -722,7 +722,7 @@ fn findings_are_named_for_the_case() {
 }
 
 /// #1330: the Claims and evidence CSV is named for the case, as the page
-/// names it (`ui/src/reviewFile.ts`).
+/// names it (`ui/src/review/reviewFile.ts`).
 #[test]
 fn the_claims_and_evidence_csv_is_named_for_the_case() {
     assert_eq!(

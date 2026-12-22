@@ -41,7 +41,7 @@ function samples(): Plugin {
   };
 }
 
-/** What a build says it is (src/build.ts): `__AF_BUILD__`, and `/version.json` beside the page. */
+/** What a build says it is (src/shell/build.ts): `__AF_BUILD__`, and `/version.json` beside the page. */
 interface BuildInfo {
   version: string;
   channel: '' | 'daily' | 'release';

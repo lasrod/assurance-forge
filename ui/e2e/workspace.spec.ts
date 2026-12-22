@@ -24,7 +24,7 @@ async function expectCanvasFillsCentre(page: Page) {
 // Problems at the bottom, with the Glossary as a tab beside it.
 for (const dock of [
   { name: 'Element Properties', hide: 'Hide element properties', reopen: 'Element', grows: 'width' as const, startsClosed: false },
-  // Problems starts closed while it has no problem list (src/layout.ts).
+  // Problems starts closed while it has no problem list (src/shell/layout.ts).
   { name: 'Problems', hide: 'Hide problems, glossary, evidence, guidelines, review and patterns', reopen: 'Show problems, glossary, evidence, guidelines, review and patterns', grows: 'height' as const, startsClosed: true },
 ]) {
   test(`the ${dock.name} dock closes and reopens, and the canvas fills the centre`, async ({ page }) => {

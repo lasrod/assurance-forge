@@ -5,7 +5,7 @@ RA17, built on 7 December 2026. View ▸ Agents (MCP)… shows the setup of
 each client: Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
 CLI and any other MCP client, each with what the user runs or pastes and a
 Copy button, each in the form its maker documents (the pages are cited in
-`ui/src/agentSetup.ts`). For VS Code and Cursor, **Install in …** hands the
+`ui/src/agents/agentSetup.ts`). For VS Code and Cursor, **Install in …** hands the
 client its install link (`vscode:mcp/install?…`,
 `cursor://anysphere.cursor-deeplink/mcp/install?…`), which carries only
 af-mcp's path and the server's name: the desktop's shell builds it from its

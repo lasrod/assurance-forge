@@ -46,7 +46,7 @@ on:
       - deploy/web/**
       - Cargo.toml
       - ui/vite.config.ts
-      - ui/src/build.ts
+      - ui/src/shell/build.ts
   workflow_dispatch:
 
 permissions: {}

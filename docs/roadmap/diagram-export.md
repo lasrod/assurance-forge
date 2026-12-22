@@ -84,7 +84,7 @@ and follow best practices."
   renamed "AF Test Sans JP", because "a subset is a modified version under
   the SIL Open Font License, and 'Plex' is a Reserved Font Name".
 - **A file the interface writes**: the review's Markdown export
-  (`ui/src/reviewMarkdown.ts`, RR10) is made by the interface, written by the
+  (`ui/src/review/reviewMarkdown.ts`, RR10) is made by the interface, written by the
   desktop and downloaded by the browser. An export of the diagram can follow
   the same path.
 - **The C++ application** (`cpp` branch, `src/export/`,

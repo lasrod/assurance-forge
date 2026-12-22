@@ -29,7 +29,7 @@
 5. **Render.** The frontend asks for the diagram, outline and packages, which
    each carry the revision they belong to, and the diagram its layout
    generation. An answer is shown only if it is of the revision on screen
-   and no older a layout than the one shown (`ui/src/freshness.ts`): answers
+   and no older a layout than the one shown (`ui/src/review/freshness.ts`): answers
    can come back in any order. `DiagramCanvas` draws the render
    model with Canvas2D (`draw.ts`): only what is in view, with DATUM's colours
    read from its tokens. Hit testing uses the same geometry.
