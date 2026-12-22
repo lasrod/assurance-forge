@@ -1,8 +1,8 @@
 # Contributing
 
-Assurance Forge is being rebuilt in Rust. Read the [README](README.md) for where
-things stand and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the shape of the code
-before changing it. How decisions are made, and who holds which role, is in
+Read the [README](README.md) for what Assurance Forge is and
+[`ARCHITECTURE.md`](ARCHITECTURE.md) for the shape of the code before changing
+it. How decisions are made, and who holds which role, is in
 [`GOVERNANCE.md`](GOVERNANCE.md).
 
 ## Principles
