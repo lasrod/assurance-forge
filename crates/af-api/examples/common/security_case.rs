@@ -290,7 +290,7 @@ fn data() -> Node {
                         ),
                         Solution(
                             "The test that a file changed on disk since it was opened is not overwritten.",
-                            "crates/af-desktop/src/lib.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten",
+                            "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten",
                         ),
                     ],
                 ),
@@ -304,7 +304,7 @@ fn data() -> Node {
                         ),
                         Solution(
                             "The test that a copy of other content is flagged and Save asks where.",
-                            "crates/af-desktop/src/lib.rs#a_copy_of_other_content_is_flagged_and_save_asks_where",
+                            "crates/af-desktop/src/tests/copies.rs#a_copy_of_other_content_is_flagged_and_save_asks_where",
                         ),
                         Solution(
                             "The browser test that a copy a crash left is offered on open, and that Restore makes one change Undo takes back.",

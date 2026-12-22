@@ -1165,8 +1165,8 @@
         "ui/e2e/reports.spec.ts::Open Review… replaces the review, asking first when it has changes not saved",
         "ui/e2e/reports.spec.ts::Export Review as Markdown… downloads a readable report by node",
         "ui/e2e/reports.spec.ts::File ▸ Save downloads the case and then the review’s report, and the status bar names each that is not saved (SG5)",
-        "crates/af-desktop/src/lib.rs::one_save_writes_the_case_and_then_its_review_beside_it",
-        "crates/af-desktop/src/lib.rs::a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not"
+        "crates/af-desktop/src/tests/reviews.rs::one_save_writes_the_case_and_then_its_review_beside_it",
+        "crates/af-desktop/src/tests/reviews.rs::a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not"
       ],
       "docs": []
     },
@@ -1571,12 +1571,12 @@
       "status": "available",
       "milestone": 5,
       "tests": [
-        "crates/af-desktop/src/lib.rs::saving_on_accept_writes_the_case_and_its_review",
-        "crates/af-desktop/src/lib.rs::an_accept_refused_saves_nothing",
-        "crates/af-desktop/src/lib.rs::saving_on_accept_of_a_case_with_no_file_keeps_the_accept",
-        "crates/af-desktop/src/lib.rs::saving_on_accept_never_writes_over_a_file_changed_on_disk",
-        "crates/af-desktop/src/lib.rs::saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed",
-        "crates/af-desktop/src/lib.rs::saving_on_accept_asks_nothing_where_the_report_goes",
+        "crates/af-desktop/src/tests/agents.rs::saving_on_accept_writes_the_case_and_its_review",
+        "crates/af-desktop/src/tests/agents.rs::an_accept_refused_saves_nothing",
+        "crates/af-desktop/src/tests/agents.rs::saving_on_accept_of_a_case_with_no_file_keeps_the_accept",
+        "crates/af-desktop/src/tests/agents.rs::saving_on_accept_never_writes_over_a_file_changed_on_disk",
+        "crates/af-desktop/src/tests/agents.rs::saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed",
+        "crates/af-desktop/src/tests/agents.rs::saving_on_accept_asks_nothing_where_the_report_goes",
         "ui/src/agents/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
         "ui/src/agents/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
         "ui/src/agents/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
@@ -1804,7 +1804,7 @@
         "crates/af-api/tests/pattern_library.rs::the_content_is_the_same_however_ids_are_written_and_not_when_a_text_differs",
         "crates/af-desktop/src/library.rs::a_folder_lists_the_files_with_a_cases_extension_directly_in_it",
         "crates/af-desktop/src/library.rs::only_a_file_directly_in_a_folder_kept_is_held",
-        "crates/af-desktop/src/lib.rs::a_library_file_opens_only_from_a_folder_kept",
+        "crates/af-desktop/src/tests/opened_files.rs::a_library_file_opens_only_from_a_folder_kept",
         "ui/e2e/patterns-library.spec.ts::the shipped pattern is listed and used on the Goal selected, as one undo step",
         "ui/e2e/patterns-library.spec.ts::files added are kept in this browser until removed, and what is no pattern is refused",
         "ui/e2e/patterns-library.spec.ts::one identifier and version with other content is marked, and what is wrong is listed"
@@ -2331,8 +2331,8 @@
         "crates/af-api/tests/gsn_metamodel_import.rs::the_imported_case_reads_back_and_writes_as_it_was_written",
         "crates/af-api/tests/gsn_metamodel_import.rs::a_file_with_an_undeveloped_strategy_is_refused_naming_it",
         "crates/af-api/tests/gsn_metamodel_import.rs::a_supported_by_to_a_solution_is_asserted_evidence",
-        "crates/af-desktop/src/lib.rs::an_import_writes_a_new_file_and_opens_it",
-        "crates/af-desktop/src/lib.rs::an_import_over_its_own_file_or_of_another_is_refused",
+        "crates/af-desktop/src/tests/agents.rs::an_import_writes_a_new_file_and_opens_it",
+        "crates/af-desktop/src/tests/agents.rs::an_import_over_its_own_file_or_of_another_is_refused",
         "ui/e2e/gsn-metamodel.spec.ts::a GSN Metamodel file is imported as a case, downloaded and opened in its place",
         "ui/e2e/gsn-metamodel.spec.ts::a file the import refuses says why, a row each, and stays open"
       ],
