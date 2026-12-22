@@ -286,6 +286,14 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'stopCiting':
       // As a citation: the element is named by its id (W104).
       return t('proposalChangeStopCiting', { node: node(a), element: clean(change.elements[1]?.id ?? '') });
+    case 'setCovers': {
+      // Nothing draws the report: it is named by its id. What it covers by
+      // its name, the file's words, so quoted (W106, #1489).
+      const [name = '', version = ''] = change.texts;
+      const covered = quote(clean(name), textLanguage(change, 0));
+      const artifact = clean(a?.id ?? '');
+      return version ? t('proposalChangeCovers', { artifact, covered, version: clean(version) }) : t('proposalChangeStopCovering', { artifact, covered });
+    }
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });

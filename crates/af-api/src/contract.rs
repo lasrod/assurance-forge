@@ -3472,6 +3472,48 @@ pub struct EvidenceArtifact {
     pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
+    /// What the report examined, each at a version (V37, #1489).
+    pub covers: Vec<CoveredInput>,
+}
+
+/// Something a report covers (V37): a component, a requirement or a set of
+/// conditions it examined, at a version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CoveredInput {
+    /// The SACM id of the input's `Artifact`.
+    pub input: String,
+    /// The key a file of changes names it by; null when it has none.
+    pub key: Option<String>,
+    /// Its name as T2 reads it, and the `lang` of it; null for none.
+    pub name: Option<String>,
+    pub name_language: Option<String>,
+    /// The version the report examined, as written (§12.7).
+    pub version: Option<String>,
+}
+
+/// The inputs the open file has (V37): what a report may be said to cover
+/// without naming it anew (W106), in document order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CaseInputs {
+    pub revision: u32,
+    pub inputs: Vec<CaseInput>,
+}
+
+/// An input the file has, at each version of it (V37).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CaseInput {
+    pub key: String,
+    /// Its name as T2 reads it, and the `lang` of it; null for none.
+    pub name: Option<String>,
+    pub name_language: Option<String>,
+    /// Each version the file has of it, once, in document order.
+    pub versions: Vec<String>,
 }
 
 /// What a piece of evidence may cite (W101, #1380): every `Artifact` and

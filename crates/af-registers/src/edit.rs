@@ -104,6 +104,23 @@ pub enum Refusal {
     /// `Technique`, or names nothing: only a citation of an `Artifact` or a
     /// `Resource` is stopped (W104, #1380).
     NotEvidenceCited,
+    /// What is to cover something is no `Artifact` held by a plain
+    /// `ArtifactPackage` of the case (W106, #1489), or it is itself the
+    /// input named.
+    NotReport,
+    /// No key was given for the input covered (W106, #1489).
+    InputKey,
+    /// The file has no input with the key, and no name was given for the
+    /// new one (W106, #1489).
+    InputName,
+    /// A name was given for a key the file has an input for, which keeps
+    /// the name it has (W106, #1489).
+    InputNamed,
+    /// The dependency to change is recorded for several reports on several
+    /// inputs at once, or something in the file refers to it, so changing it
+    /// for one report would change what the file says of others (W106,
+    /// #1489).
+    CoverShared,
 }
 
 impl Refusal {
@@ -128,6 +145,11 @@ impl Refusal {
             Refusal::ResourceXPointer => "AF-EVID-016",
             Refusal::NotCitedBy => "AF-EVID-017",
             Refusal::NotEvidenceCited => "AF-EVID-018",
+            Refusal::NotReport => "AF-EVID-019",
+            Refusal::InputKey => "AF-EVID-020",
+            Refusal::InputName => "AF-EVID-021",
+            Refusal::InputNamed => "AF-EVID-022",
+            Refusal::CoverShared => "AF-EVID-023",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -738,7 +760,7 @@ fn deletion(id: &str) -> DeleteElement {
 /// Whether libSACM refused a delete because something outside refers to
 /// what it removes: in the same package or another, by an element's id, a
 /// name's or a location's, or in XMI metadata.
-fn cites(error: &EditError) -> bool {
+pub(crate) fn cites(error: &EditError) -> bool {
     matches!(
         error,
         EditError::Referenced { .. }

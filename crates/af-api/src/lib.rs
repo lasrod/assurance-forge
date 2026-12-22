@@ -5429,6 +5429,17 @@ impl Core {
                             name_language: artifact.name_language,
                             version: artifact.version,
                             date: artifact.date,
+                            covers: artifact
+                                .covers
+                                .into_iter()
+                                .map(|covered| contract::CoveredInput {
+                                    input: covered.input,
+                                    key: covered.key,
+                                    name: covered.name,
+                                    name_language: covered.name_language,
+                                    version: covered.version,
+                                })
+                                .collect(),
                         })
                         .collect(),
                 })
@@ -5624,6 +5635,67 @@ impl Core {
         };
         match open.session.cite_evidence(&open.view, evidence, element) {
             Ok(record) => self.changed(&record, None),
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// The inputs the open file has (V37, #1489): what a report may be said
+    /// to cover without naming it anew. `None` when nothing is open.
+    pub fn case_inputs(&self) -> Option<contract::CaseInputs> {
+        let open = self.open.as_ref()?;
+        Some(contract::CaseInputs {
+            revision: self.revision,
+            inputs: af_registers::covers::inputs(open.session.document())
+                .into_iter()
+                .map(|input| contract::CaseInput {
+                    key: input.key,
+                    name: input.name,
+                    name_language: input.name_language,
+                    versions: input.versions,
+                })
+                .collect(),
+        })
+    }
+
+    /// The report `artifact` covers the input with the key `key` at
+    /// `version`, in place of any other version of it, or with no version
+    /// stops covering it (W106, #1489), for this report alone. `name`, in
+    /// `language`, is for a key the file has no input for. `Unchanged` when
+    /// it was so already.
+    ///
+    /// A name's language is checked as a new node's is (LG6; else
+    /// `AF-EDIT-127`): one of the case's two.
+    pub fn set_covers(
+        &mut self,
+        artifact: &str,
+        key: &str,
+        name: Option<&str>,
+        language: Option<&str>,
+        version: Option<&str>,
+    ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let language = match language.filter(|language| !language.is_empty()) {
+            Some(asked) => match self.name_written_in(None, asked) {
+                Ok(language) => Some(language),
+                Err(refusal) => return refusal,
+            },
+            None => None,
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.set_covers(af_registers::covers::Covering {
+            artifact,
+            key,
+            name,
+            language: language.as_deref(),
+            version,
+        }) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
             Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
             Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
         }

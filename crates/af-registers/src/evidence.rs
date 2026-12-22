@@ -77,6 +77,8 @@ pub struct ArtifactDates {
     pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
+    /// What the report examined, each at a version (V37).
+    pub covers: Vec<crate::covers::Covered>,
 }
 
 /// A node of the view: its SACM id and GSN identifier.
@@ -160,7 +162,8 @@ pub struct Citable {
 /// W101: every `Artifact` and `Resource` of `document` a piece of evidence
 /// may cite ([`crate::edit::citable`]), those nothing cites included, in
 /// document order, each with the evidence `view` draws that cites it;
-/// locations in `language` (T3).
+/// locations in `language` (T3). An input a report covers (V37) is what a
+/// report is about, not evidence: it is left out unless evidence cites it.
 pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable> {
     let mut cited_by: HashMap<&str, Vec<NodeRef>> = HashMap::new();
     for node in view
@@ -184,9 +187,13 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
     document
         .elements()
         .filter(|element| crate::edit::citable(document, element.id().as_str()))
-        .map(|element| {
+        .filter_map(|element| {
             let id = element.id().as_str();
-            Citable {
+            let citers = cited_by.remove(id);
+            if citers.is_none() && crate::covers::input_key(element).is_some() {
+                return None;
+            }
+            Some(Citable {
                 id: id.to_owned(),
                 class: element.kind().name(),
                 name: name(document, element),
@@ -198,8 +205,8 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
                 }),
                 version: element.version().map(str::to_owned),
                 date: element.date().map(str::to_owned),
-                cited_by: cited_by.remove(id).unwrap_or_default(),
-            }
+                cited_by: citers.unwrap_or_default(),
+            })
         })
         .collect()
 }
@@ -417,6 +424,7 @@ fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<Art
             name_language: name_language(document, artifact),
             version: artifact.version().map(str::to_owned),
             date: artifact.date().map(str::to_owned),
+            covers: crate::covers::covers(document, artifact.id().as_str()),
         })
         .collect()
 }
@@ -462,7 +470,7 @@ fn cited(document: &Document, id: &str) -> Cited {
 /// `""` for a term's text, read through an `ExpressionLangString` (L8) or a
 /// term's value where the element has no name, which is in no language
 /// (SACM 2.3 §10.9: a `String`).
-fn name_language(document: &Document, element: SacmElement<'_>) -> Option<String> {
+pub(crate) fn name_language(document: &Document, element: SacmElement<'_>) -> Option<String> {
     let reads = |text: &str| !text.trim().is_empty();
     if let Some(name) = element.name()
         && af_terms::text::value_text(document, name).is_some_and(reads)
@@ -477,7 +485,7 @@ fn name_language(document: &Document, element: SacmElement<'_>) -> Option<String
 
 /// An element's name as T2 reads it, a term's for an `ExpressionLangString`
 /// (L8); else a term's value; `None` when neither reads as anything.
-fn name(document: &Document, element: SacmElement<'_>) -> Option<String> {
+pub(crate) fn name(document: &Document, element: SacmElement<'_>) -> Option<String> {
     let blank = |text: &&str| text.trim().is_empty();
     element
         .name()

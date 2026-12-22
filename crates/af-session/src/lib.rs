@@ -35,6 +35,7 @@ use af_gsn::commands::{
 /// The topic `Command::SetPatternText` sets (W77).
 pub use af_gsn::pattern::PatternTopic;
 use af_gsn::view::{self as gsn_view, MultiplicityKind, View};
+use af_registers::covers::{self, Covering};
 /// The attribute `Command::SetEvidenceArtifact` sets.
 pub use af_registers::edit::ArtifactField;
 use af_registers::edit::{self as registers, LocationError};
@@ -820,6 +821,37 @@ pub enum Command {
     /// `Resource` of the file, such as a `Technique` it cites (AF-EVID-018),
     /// and inside a pattern's copy (AF-EDIT-103).
     StopCiting { evidence: String, element: String },
+    /// Say what a report examined, at which version (W106): the `Artifact`
+    /// `artifact`, a report a Solution cites, covers the input with the key
+    /// `key` (a component, a requirement, a set of conditions) at `version`,
+    /// in place of any other version of it; with no `version` it stops
+    /// covering it. For this report alone. Refused for what is no `Artifact`
+    /// of the case or is itself the input (AF-EVID-019), without a key
+    /// (AF-EVID-020), for a key the case has no input for and no name
+    /// (AF-EVID-021) or no language (AF-EVID-010), for a name with a key it
+    /// has one for (AF-EVID-022), and when the file records the dependency
+    /// for other reports too (AF-EVID-023).
+    SetCovers {
+        artifact: String,
+        /// What a file of changes names the input by, such as
+        /// `brake-control-unit`: the one the case has for it, else a new one.
+        key: String,
+        /// The name of an input the case has not yet ("Brake control unit");
+        /// left out for one it has, which keeps its name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        name: Option<String>,
+        /// The language that name is written in (LG6): English or the case's
+        /// second language. Left out without a name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
+        /// The version of the input the report examined, as the report says
+        /// it; left out to stop covering the input.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        version: Option<String>,
+    },
     /// Add an empty argument package named `name` beside the argument
     /// package `beside`, or where W57 puts one when it is null.
     AddModule {
@@ -1019,6 +1051,10 @@ impl Command {
             | Command::SetPackageDescription { language, .. } => Some(language),
             Command::SetEvidenceArtifact {
                 field: registers::ArtifactField::Name,
+                language: Some(language),
+                ..
+            }
+            | Command::SetCovers {
                 language: Some(language),
                 ..
             } => Some(language),
@@ -1225,6 +1261,7 @@ impl Command {
             } => std::iter::once(evidence).chain(artifact).collect(),
             Command::CiteEvidence { evidence, element }
             | Command::StopCiting { evidence, element } => vec![evidence, element],
+            Command::SetCovers { artifact, .. } => vec![artifact],
             Command::UsePattern {
                 goal,
                 package,
@@ -1806,6 +1843,21 @@ impl Session {
                 self.stop_citing(&view, evidence, element)
                     .map_err(location)?,
             ),
+            Command::SetCovers {
+                artifact,
+                key,
+                name,
+                language,
+                version,
+            } => self
+                .set_covers(Covering {
+                    artifact,
+                    key,
+                    name: name.as_deref(),
+                    language: language.as_deref(),
+                    version: version.as_deref(),
+                })
+                .map_err(location)?,
             Command::AddModule { beside, name } => {
                 Some(gsn(self.add_module(beside.as_deref(), name))?.1)
             }
@@ -3926,6 +3978,32 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &citation.mutation)?)
+    }
+
+    /// The report `covering.artifact` covers an input at a version, in place
+    /// of any other version of it, or stops covering it (W106). `None` when
+    /// it was so already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`covers::set_covers`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn set_covers(
+        &mut self,
+        covering: Covering<'_>,
+    ) -> Result<Option<ChangeRecord>, LocationError> {
+        let before = self.document.clone();
+        let set = covers::set_covers(&mut self.document, covering)?;
+        let command = Command::SetCovers {
+            artifact: covering.artifact.to_owned(),
+            key: covering.key.to_owned(),
+            name: covering.name.map(str::to_owned),
+            language: covering.language.map(str::to_owned),
+            version: covering.version.map(str::to_owned),
+        };
+        Ok(set
+            .map(|cover| self.made(before, command, &cover.mutation))
+            .transpose()?)
     }
 
     /// The evidence `evidence` stops citing the `Artifact` or `Resource`

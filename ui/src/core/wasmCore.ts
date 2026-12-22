@@ -160,6 +160,8 @@ const FORWARDED: Record<Forwarded, true> = {
   citableEvidence: true,
   citeEvidence: true,
   stopCiting: true,
+  caseInputs: true,
+  setCovers: true,
   moveTargets: true,
   moveNode: true,
   moduleTargets: true,

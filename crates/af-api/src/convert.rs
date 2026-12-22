@@ -1191,6 +1191,17 @@ pub(crate) fn proposal(
                     vec![text.clone(), index.to_string()]
                 }
                 Command::RemoveDescription { index, .. } => vec![index.to_string()],
+                // The input a report covers, by the name given or the one the
+                // case has for its key, else the key; and the version, empty
+                // when it stops covering it (W106).
+                Command::SetCovers {
+                    key, name, version, ..
+                } => vec![
+                    name.clone()
+                        .or_else(|| held_input(made_on, key)?.name)
+                        .unwrap_or_else(|| key.clone()),
+                    version.clone().unwrap_or_default(),
+                ],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {
@@ -1332,6 +1343,18 @@ pub(crate) fn proposal(
                     }]
                 }
                 Command::SetEvidenceArtifact { .. } => vec![None],
+                Command::SetCovers {
+                    key,
+                    name,
+                    language,
+                    ..
+                } => vec![
+                    match name {
+                        Some(_) => language.as_deref().and_then(named),
+                        None => held_input(made_on, key).and_then(|input| input.name_language),
+                    },
+                    None,
+                ],
                 Command::AddTerm { .. } => vec![en(), None],
                 // Its token is a term's text, in no language (LG7).
                 Command::DeclareParameter { .. } => vec![None, en()],
@@ -1985,4 +2008,11 @@ pub(crate) fn when_held(when_held: crate::contract::WhenHeld) -> af_terms::text:
         crate::contract::WhenHeld::Swap => af_terms::text::WhenHeld::Swap,
         crate::contract::WhenHeld::Replace => af_terms::text::WhenHeld::Replace,
     }
+}
+
+/// The input `document` has for the key `key` (V37).
+fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_registers::covers::Input> {
+    af_registers::covers::inputs(document)
+        .into_iter()
+        .find(|input| input.key == key.trim())
 }

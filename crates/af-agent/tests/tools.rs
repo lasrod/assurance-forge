@@ -346,6 +346,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         {
             Some("usePattern") => &["pattern", "copy"],
             Some("setCategoryName" | "setCaseName" | "setEvidenceArtifact") => &["language"],
+            Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
             _ => &[],
