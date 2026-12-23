@@ -7,6 +7,7 @@
 // dialog closed before it came is not the next one's. The same in a browser,
 // on two dialogs, is in e2e/dialog-actions.spec.ts.
 
+import { ENGLISH_ONLY } from '../languages/languages';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -74,7 +75,7 @@ const catalogue = {
 } as unknown as Guidelines;
 const participant = (id: string) => ({ id, identifier: id, refusal: null }) as never;
 
-const term = (open: boolean) => <AddTermDialog open={open} t={t} place={null} ask={null} checking={false} onCancel={none} onAdd={held} />;
+const term = (open: boolean) => <AddTermDialog open={open} t={t} place={null} ask={null} checking={false} languages={ENGLISH_ONLY} side="english" onCancel={none} onAdd={held} />;
 
 /** Each dialog ready to be confirmed, and its action. */
 const DIALOGS: [string, ReactElement, string][] = [

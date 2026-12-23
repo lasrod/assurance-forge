@@ -2547,7 +2547,7 @@ export function App({
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
-    addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
+    addTerm: (packageId, text, definition, language, newGlossary) => doc.addTerm(packageId, t('glossary'), text, definition, language, newGlossary, followEdit),
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
@@ -2558,11 +2558,11 @@ export function App({
     showNode,
   };
 
-  /** Add term's answer: the term made is shown in the Glossary tab, its definition ready to type in; why it was not, in words, or null. */
-  const addTerm = async (packageId: string | null, name: string, text: string): Promise<string | null> => {
+  /** Add term's answer: the term made is shown in the Glossary tab, focused, or its definition ready to type in when it was given none; why it was not, in words, or null. */
+  const addTerm = async (packageId: string | null, text: string, definition: string, definedIn: string): Promise<string | null> => {
     const opening = termOpenings.current;
     // With no glossary in the file, one is made: said after (DG3).
-    const answer = await glossaryActions.addTerm(packageId, name, text, !(glossary?.packages ?? []).some((held) => held.addable));
+    const answer = await glossaryActions.addTerm(packageId, text, definition, definedIn, !(glossary?.packages ?? []).some((held) => held.addable));
     if (answer.element) {
       if (opening !== termOpenings.current) return null;
       setAddingTerm(false);
@@ -4043,6 +4043,8 @@ export function App({
             t={t}
             {...termPlace(glossary, glossarySelected)}
             checking={glossaryFreshness === 'checking'}
+            languages={editLanguages ?? ENGLISH_ONLY}
+            side={languageView.on}
             onCancel={endAddTerm}
             onAdd={addTerm}
           />

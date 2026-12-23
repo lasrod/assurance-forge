@@ -506,7 +506,7 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
     applied(core.set_text_in("G1", TextField::Statement, "安全である", JA));
     applied(core.set_text_in("G1", TextField::Identifier, "G9", JA));
-    applied(core.add_term(None, "Glossary", "Hazard", "hazard"));
+    applied(core.add_term(None, "Glossary", "hazard", "危害の源", JA));
     applied(core.add_module(None, "Braking"));
     let review = core.review().expect("review");
     let languages: Vec<_> = review.proposals[0]
@@ -520,18 +520,21 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
             (vec!["安全である".to_owned()], vec![some("ja")]),
             (vec!["G9".to_owned()], vec![None]),
             (
-                vec!["Hazard".to_owned(), "hazard".to_owned()],
-                vec![some("en"), None]
+                vec![String::new(), "hazard".to_owned(), "危害の源".to_owned()],
+                vec![some("en"), None, some("ja")]
             ),
             (vec!["Braking".to_owned()], vec![None]),
         ]
     );
-    // What the file says once accepted: the term's name in English, the
-    // module's name with no `lang`.
+    // What the file says once accepted: the term's definition in Japanese,
+    // the module's name with no `lang`.
     let proposal = review.proposals[0].id.clone();
     applied(core.accept_proposal(&proposal, None, None, 2.0));
     let xmi = written(&mut core);
-    assert!(xmi.contains(r#"<name lang="en" content="Hazard""#), "{xmi}");
+    assert!(
+        xmi.contains(r#"<value lang="ja" content="危害の源""#),
+        "{xmi}"
+    );
     assert!(xmi.contains(r#"<name content="Braking""#), "{xmi}");
 }
 

@@ -141,6 +141,8 @@ fn an_edit_inside_the_copy_is_refused_and_taken_back() {
             new_package_name: "Glossary".to_owned(),
             name: "Shell".to_owned(),
             text: "shell".to_owned(),
+            definition: String::new(),
+            language: None,
         },
         Command::RenameModule {
             element: module,
@@ -221,6 +223,8 @@ fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
                 new_package_name: "Glossary".to_owned(),
                 name: "Command".to_owned(),
                 text: "{command}".to_owned(),
+                definition: String::new(),
+                language: None,
             },
             "en",
         )

@@ -2176,10 +2176,12 @@ Remove the choice `element`: its alternatives stay, supporting the Goal directly
 Add a term written `text`, named `name`, to the terminology package `package`, or to the file's one; a package made for it is named `newPackageName` (W40).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
-- `name` (string, required): named in the description above.
+- `definition` (string, required): What the term means, in `language`; left out for none.
+- `language` (string, required): The language `definition` is written in: English or the case's second language, as `setText`'s (AF-EDIT-127); English when left out.
+- `name` (string, required, default ""): Its full name, where `text` is an abbreviation; empty for none.
 - `newPackageName` (string, required): named in the description above.
 - `package` (string, required, may be null): named in the description above.
-- `text` (string, required): named in the description above.
+- `text` (string, required): The term as the statements write it, found in them as written.
 
 ### `setTermText`
 
