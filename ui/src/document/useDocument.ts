@@ -42,6 +42,7 @@ import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
 import type { Language } from '../i18n/messages';
 import type { TextOutcome } from '../properties/textDraft';
 import type { Edits, EditKind } from './edits';
+import { useKnownCause } from '../shell/useSiteUpdate';
 import { relayoutFailed, showInstead, type DocumentState, type EditShown, type Opening, REVIEW_NOT_ANSWERED } from './documentState';
 import { useArgumentCommands } from './useArgumentCommands';
 import { useStructureCommands } from './useStructureCommands';
@@ -73,6 +74,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // and their answers first, the answers derived from a revision after.
   const [core, setCore] = useState<Laned | null>(null);
   const [state, setState] = useState<DocumentState>({ kind: 'starting' });
+  // A file that did not come is said with its cause: the connection, or a new build on the site (#1568).
+  const said = useKnownCause(state);
   const [diagram, setDiagram] = useState<DiagramAt | null>(null);
   // What the left panels show: the argument's tree and the file's packages.
   const [outline, setOutline] = useState<OutlineRow[]>([]);
@@ -578,7 +581,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const request = begin(EXAMPLE_NAME);
     fetch(exampleUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
-      .then((buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request))
+      .then(
+        (buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request),
+        () => {
+          if (request !== latest.current) return;
+          clear();
+          setState({ kind: 'exampleMissing' });
+          void core?.close();
+        },
+      )
       .catch(() => unreadable(request));
   };
 
@@ -711,11 +722,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   };
 
   /** File ▸ Close: nothing is open after, in the core too, and the welcome page shows. */
-  const closeFile = () => {
+  /** Closes the file; the promise settles once the core has, and what is kept to recover it is gone. */
+  const closeFile = (): Promise<void> => {
     begin();
     clear();
     setState({ kind: 'empty' });
-    void core?.close();
+    return core ? core.close() : Promise.resolve();
   };
 
   /**
@@ -1475,7 +1487,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   return {
     core,
-    state,
+    state: said,
     showPackage,
     showArchitecture,
     changeReview,

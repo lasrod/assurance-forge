@@ -59,6 +59,8 @@ import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog
 import { useLinkedFiles } from './modules/useLinkedFiles';
 import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
 import { useSaveGuard } from './shell/useSaveGuard';
+import { NewVersion, RELOAD_CLOSE_MS, ReloadDialog } from './shell/NewVersion';
+import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
@@ -2181,6 +2183,33 @@ export function App({
 
   // What asks before changes not saved are lost (S8), and File ▸ Save.
   const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
+  // A new build on the site (#1568): Reload asks as Close does, and closes
+  // the case first, so the browser asks nothing more and no copy to recover
+  // is left of what the user chose not to save. A save in the browser is a
+  // download, which it may still be asking about or refuse: after one, the
+  // user says when the file is there, and nothing is closed before.
+  const siteUpdated = useSiteUpdate();
+  const [reloadAsk, setReloadAsk] = useState(false);
+  // Closed, and going once the page holds nothing unsaved either: until it
+  // is drawn so, the browser's own question is still set.
+  const [reloading, setReloading] = useState(false);
+  useEffect(() => {
+    if (reloading && !modified && !reviewModified) location.reload();
+  }, [reloading, modified, reviewModified]);
+  const reloadPage = () =>
+    guardSettled((asked) => {
+      const go = () => {
+        const late = new Promise((resolve) => setTimeout(resolve, RELOAD_CLOSE_MS));
+        void Promise.race([doc.closeFile().catch(() => undefined), late]).then(() => setReloading(true));
+      };
+      if (!asked.modified && !asked.reviewModified) go();
+      else
+        void doc.settledHistory().then((now) => {
+          const saved = (asked.modified && !now?.modified) || (asked.reviewModified && !now?.reviewModified);
+          if (saved) setReloadAsk(true);
+          else go();
+        }, () => setReloadAsk(true));
+    });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
@@ -2436,7 +2465,7 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guard(doc.closeFile);
+  const closeFile = () => guard(() => void doc.closeFile());
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
@@ -4356,22 +4385,20 @@ export function App({
           // editable case of it (GF-2), beside it (no sentence in the frame).
           <Popover
             label={t('aboutReadOnlyFile')}
+            description={t(fileReadOnly)}
             placement="top"
             trigger={<StatusBarButton data-testid="read-only">{t('readOnlyFile')}</StatusBarButton>}
           >
             {(close) => (
-              <div className="af-read-only-popup" data-testid="read-only-popup">
-                <p>{t(fileReadOnly)}</p>
-                <Button
-                  onClick={() => {
-                    close();
-                    startImport();
-                  }}
-                  data-testid="read-only-import"
-                >
-                  {t('importGsnMenu')}
-                </Button>
-              </div>
+              <Button
+                onClick={() => {
+                  close();
+                  startImport();
+                }}
+                data-testid="read-only-import"
+              >
+                {t('importGsnMenu')}
+              </Button>
             )}
           </Popover>
         )}
@@ -4396,6 +4423,7 @@ export function App({
             onOpen={() => showPanel('review')}
           />
         )}
+        <NewVersion available={siteUpdated} open={hasFile} t={t} onReload={reloadPage} />
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
       {agentLink.shown && agents && (
@@ -4478,6 +4506,15 @@ export function App({
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
         {reviewRequest.finished ? t(reviewRequest.finished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewRequest.finished) : noticeText(shownNews, t, newsNames)}
       </Notice>
+      <ReloadDialog
+        open={reloadAsk}
+        t={t}
+        onCancel={() => setReloadAsk(false)}
+        onReload={() => {
+          setReloadAsk(false);
+          reloadPage();
+        }}
+      />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}

@@ -129,6 +129,10 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('libraryGone'), tone: 'error' };
     case 'unreadable':
       return { text: t('unreadable'), tone: 'error' };
+    case 'exampleMissing':
+      return { text: t('exampleMissing'), tone: 'error' };
+    case 'updatedMeanwhile':
+      return { text: t('updatedMeanwhile', { failed: t(state.failed) }), tone: 'error' };
     case 'relayoutFailed':
       return { text: t('relayoutFailed'), tone: 'error' };
     case 'fontsMissing':

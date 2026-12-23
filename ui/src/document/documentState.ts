@@ -42,6 +42,10 @@ export type Said =
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
   | { kind: 'unreadable' }
+  /** The example's file could not be fetched. */
+  | { kind: 'exampleMissing' }
+  /** A file fetched after the start did not come, and the site has another build than this page (#1568); `failed` says which. */
+  | { kind: 'updatedMeanwhile'; failed: 'exampleNotLoaded' | 'exporterNotLoaded' | 'fontsMissing' | 'fontsFailed' | 'fontsNotLoaded' }
   /** A case read, but the Japanese faces its text needs could not be fetched (#1124): nothing is open. */
   | { kind: 'fontsMissing' }
   /** `open`: a diagram was to be drawn, which is said; else only that the fonts were not loaded (#1124). */

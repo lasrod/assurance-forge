@@ -143,6 +143,11 @@
     gap: var(--datum-space-12);
     min-inline-size: 0;
   }
+  /* Nothing to say: no row, and no gap. */
+  .af-about > [role='status']:empty {
+    display: none;
+  }
+
   .af-about-components {
     margin: 0;
     padding: 0;
@@ -3795,19 +3800,5 @@
     display: flex;
     flex-direction: column;
     overflow-wrap: anywhere;
-  }
-
-  /* The read-only status's popup: what it means, and the import. */
-  .af-read-only-popup {
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    gap: var(--datum-space-8);
-    max-inline-size: 22rem;
-  }
-
-  .af-read-only-popup > p {
-    margin: 0;
-    word-break: auto-phrase;
   }
 }

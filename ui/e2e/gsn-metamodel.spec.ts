@@ -72,10 +72,10 @@ for (const language of ['en', 'ja'] as const) {
     // What it means is in its popup, not in the status bar, with the import
     // that makes an editable case of it (GF-2).
     await page.getByTestId('read-only').click();
-    await expect(page.getByTestId('read-only-popup').getByText(words.readOnlyTip)).toBeVisible();
+    await expect(page.getByRole('dialog', { description: words.readOnlyTip })).toBeVisible();
     await expect(page.getByTestId('read-only-import')).toHaveText(words.importMenu);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('read-only-popup')).toHaveCount(0);
+    await expect(page.getByTestId('read-only-import')).toHaveCount(0);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/gsn-metamodel-${language}.png` });
 
