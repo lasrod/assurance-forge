@@ -241,7 +241,8 @@ fn acronyms(
 /// `_` and `-` taken off its ends, that is two or more characters, all ASCII
 /// capital letters, digits, `_` and `-`, with at least one letter. So an
 /// ASCII acronym is found between kana and kanji, and none in a word with
-/// other letters in it ("SÄKERHET"), composed or decomposed.
+/// other letters in it ("SÄKERHET"), composed or decomposed. A document's
+/// number is no acronym either ([`document_number`]).
 pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
     let in_run = |character: char| {
         (character.is_alphanumeric() && !crate::is_cjk(character))
@@ -266,7 +267,8 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
                     && trimmed.chars().any(|c| c.is_ascii_uppercase())
                     && trimmed.chars().all(|c| {
                         c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_' || c == '-'
-                    });
+                    })
+                    && !document_number(trimmed, &text[at..]);
                 if acronym {
                     spans.push((offset, offset + trimmed.len()));
                 }
@@ -275,6 +277,20 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
         }
     }
     spans
+}
+
+/// Whether `run`, followed by `after`, is the number of a document, as
+/// "FIT-07", "HARA-BRK-01" and "CL-4.2" are: its last part is two digits or
+/// more, or a digit that a version's point and digit follow. "SIL-2", one
+/// digit alone, is a level, whose acronym is to be defined.
+fn document_number(run: &str, after: &str) -> bool {
+    let Some((_, last)) = run.rsplit_once('-') else {
+        return false;
+    };
+    let version = after
+        .strip_prefix('.')
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    !last.is_empty() && last.chars().all(|c| c.is_ascii_digit()) && (last.len() >= 2 || version)
 }
 
 #[cfg(test)]
@@ -296,6 +312,12 @@ mod tests {
         );
         // Lower case in the run, or one character, is no acronym.
         assert!(words("ASIL-based, A, Rx, abc").is_empty());
+        // Nor is a document's number; a level is.
+        assert!(words("FIT-07, HARA-BRK-01 and FR-118; CL-4.2, issue 9").is_empty());
+        assert_eq!(
+            words("SIL-2, and SIL-4. DAL-A"),
+            ["SIL-2", "SIL-4", "DAL-A"]
+        );
         // The joiners at the ends are taken off.
         assert_eq!(words("-HARA_ and __FMEA"), ["HARA", "FMEA"]);
         // Digits alone are no acronym; a digit in one is.

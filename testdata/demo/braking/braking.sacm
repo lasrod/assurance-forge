@@ -2,6 +2,77 @@
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_braking">
   <name lang="en" content="Braking safety case (example)" />
   <description xmi:id="d_case"><content><value lang="en" content="A fictional example: the safety case of a car's braking function, in three modules. The system, the documents and every figure are invented. One goal is left open on purpose until the winter test WT-01, and one doubt is answered." /><value lang="ja" content="架空の例: 自動車の制動機能のセーフティケース。3 つのモジュールからなる。システム、文書、数値はすべて架空である。ゴールの 1 つは冬期試験 WT-01 まで意図的に未展開のままとし、疑義の 1 つには回答を示している。" /></content></description>
+  <!-- The glossary: the terms the texts use, a term written otherwise in
+       Japanese with an entry of its own, as a text is matched as written. -->
+  <terminologyPackage xmi:id="terms_braking">
+    <name lang="en" content="Glossary" />
+    <terminologyElement xmi:type="sacm:Category" xmi:id="cat_risk">
+      <name lang="en" content="Hazard analysis" />
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Category" xmi:id="cat_failure">
+      <name lang="en" content="Failure analysis" />
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_goal" value="safety goal" category="cat_risk" externalReference="ISO 26262-1:2018">
+      <name lang="en" content="Safety goal" />
+      <description xmi:id="d_term_goal"><content><value lang="en" content="A top-level safety requirement, set by the hazard analysis for one or more hazardous events." /><value lang="ja" content="ハザード分析が 1 つ以上の危険事象に対して定める、最上位の安全要求。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_goal_ja" value="安全目標" category="cat_risk" externalReference="ISO 26262-1:2018">
+      <name lang="ja" content="安全目標" />
+      <description xmi:id="d_term_goal_ja"><content><value lang="en" content="A top-level safety requirement, set by the hazard analysis for one or more hazardous events." /><value lang="ja" content="ハザード分析が 1 つ以上の危険事象に対して定める、最上位の安全要求。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_event" value="hazardous event" category="cat_risk" externalReference="ISO 26262-1:2018">
+      <name lang="en" content="Hazardous event" />
+      <description xmi:id="d_term_event"><content><value lang="en" content="A hazard together with a driving situation in which it can cause harm." /><value lang="ja" content="ハザードと、それが危害を引き起こしうる運転状況との組み合わせ。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_event_ja" value="危険事象" category="cat_risk" externalReference="ISO 26262-1:2018">
+      <name lang="ja" content="危険事象" />
+      <description xmi:id="d_term_event_ja"><content><value lang="en" content="A hazard together with a driving situation in which it can cause harm." /><value lang="ja" content="ハザードと、それが危害を引き起こしうる運転状況との組み合わせ。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_asil" value="ASIL" category="cat_risk" externalReference="ISO 26262-1:2018">
+      <name lang="en" content="Automotive safety integrity level" />
+      <description xmi:id="d_term_asil"><content><value lang="en" content="One of four levels, A to D, that say how strict the safety measures against a hazardous event must be. D is the strictest." /><value lang="ja" content="危険事象に対する安全対策に求められる厳しさを A～D の 4 段階で示す水準。D が最も厳しい。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_sg1" value="SG1" category="cat_risk">
+      <name lang="en" content="Safety goal SG1" />
+      <description xmi:id="d_term_sg1"><content><value lang="en" content="The safety goal for loss of braking: when the driver requests 5.0 m/s² or more, braking is not below 5.0 m/s² for longer than 300 ms." /><value lang="ja" content="制動の喪失に対する安全目標: 運転者が 5.0 m/s² 以上の制動を要求したとき、制動が 5.0 m/s² を下回る時間は 300 ms を超えない。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_sg2" value="SG2" category="cat_risk">
+      <name lang="en" content="Safety goal SG2" />
+      <description xmi:id="d_term_sg2"><content><value lang="en" content="The safety goal for excess braking: braking is not more than 2.0 m/s² above the request for longer than 150 ms." /><value lang="ja" content="過大な制動に対する安全目標: 要求を 2.0 m/s² を超えて上回る制動は 150 ms を超えて続かない。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_sg3" value="SG3" category="cat_risk">
+      <name lang="en" content="Safety goal SG3" />
+      <description xmi:id="d_term_sg3"><content><value lang="en" content="The safety goal for weak braking: for requests below 5.0 m/s², braking is not more than 20 % below the request for longer than 300 ms." /><value lang="ja" content="弱い制動に対する安全目標: 5.0 m/s² 未満の要求に対し、制動が要求値を 20 % を超えて下回る時間は 300 ms を超えない。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_iso" value="ISO 26262-3:2018" category="cat_risk">
+      <name lang="en" content="ISO 26262, part 3" />
+      <description xmi:id="d_term_iso"><content><value lang="en" content="The part of the standard for the functional safety of road vehicles that covers the hazard analysis and the safety goals." /><value lang="ja" content="自動車の機能安全規格のうち、ハザード分析と安全目標を扱う部。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_single" value="single failure" category="cat_failure">
+      <name lang="en" content="Single failure" />
+      <description xmi:id="d_term_single"><content><value lang="en" content="One failure and whatever follows from it, with no other, independent failure." /><value lang="ja" content="1 つの故障と、それに起因するもの。それと独立した別の故障は含まない。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_single_ja" value="単一故障" category="cat_failure">
+      <name lang="ja" content="単一故障" />
+      <description xmi:id="d_term_single_ja"><content><value lang="en" content="One failure and whatever follows from it, with no other, independent failure." /><value lang="ja" content="1 つの故障と、それに起因するもの。それと独立した別の故障は含まない。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_fmea" value="FMEA" category="cat_failure" externalReference="AIAG &amp; VDA FMEA Handbook (2019)">
+      <name lang="en" content="Failure mode and effects analysis" />
+      <description xmi:id="d_term_fmea"><content><value lang="en" content="An analysis of how each part can fail, what the failure leads to and what causes it." /><value lang="ja" content="各部品がどのように故障しうるか、その影響と原因を調べる分析。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_aiag" value="AIAG &amp; VDA" category="cat_failure">
+      <name lang="en" content="AIAG and VDA" />
+      <description xmi:id="d_term_aiag"><content><value lang="en" content="The Automotive Industry Action Group and the German Association of the Automotive Industry, which publish the FMEA handbook together." /><value lang="ja" content="FMEA ハンドブックを共同で発行する、米国の Automotive Industry Action Group とドイツ自動車工業会。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_ap" value="action priority" category="cat_failure" externalReference="AIAG &amp; VDA FMEA Handbook (2019)">
+      <name lang="en" content="Action priority" />
+      <description xmi:id="d_term_ap"><content><value lang="en" content="A rating, high, medium or low, of how much a failure in the FMEA calls for action." /><value lang="ja" content="FMEA の各故障について、処置の必要性を「高」「中」「低」で示す評価。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_ap_ja" value="処置優先度" category="cat_failure" externalReference="AIAG &amp; VDA FMEA Handbook (2019)">
+      <name lang="ja" content="処置優先度" />
+      <description xmi:id="d_term_ap_ja"><content><value lang="en" content="A rating, high, medium or low, of how much a failure in the FMEA calls for action." /><value lang="ja" content="FMEA の各故障について、処置の必要性を「高」「中」「低」で示す評価。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
   <argumentPackage xmi:id="pkg_braking">
     <name lang="en" content="Braking function" />
     <description xmi:id="d_pkg_braking"><content><value lang="en" content="The main argument: each braking hazard is controlled." /><value lang="ja" content="主となる論証: 各制動ハザードは制御されている。" /></content></description>
@@ -283,7 +354,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="FG5">
       <name lang="en" content="Actions are closed" />
-      <description xmi:id="d_FG5"><content><value lang="en" content="Each failure rated high action priority (AP) has a completed action, checked by test or analysis." /><value lang="ja" content="処置優先度（AP）が「高」とされた各故障に、試験または分析で確認した完了済みの処置がある。" /></content></description>
+      <description xmi:id="d_FG5"><content><value lang="en" content="Each failure rated high action priority has a completed action, checked by test or analysis." /><value lang="ja" content="処置優先度が「高」とされた各故障に、試験または分析で確認した完了済みの処置がある。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="FSn4" referencedArtifactElement="ART_FMEA RES_FSn4">
       <name lang="en" content="Risk ratings and actions" />
