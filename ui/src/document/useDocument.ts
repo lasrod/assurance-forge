@@ -429,7 +429,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       (error: unknown) => {
         if (!wanted) return;
         const known = error instanceof StartError;
-        setState({ kind: 'failed', code: known ? error.code : 'core', detail: known ? error.detail : '' });
+        setState({ kind: 'failed', code: known ? error.code : 'core', detail: known ? error.detail : '', cause: known ? error.cause : null });
       },
     );
     return () => {

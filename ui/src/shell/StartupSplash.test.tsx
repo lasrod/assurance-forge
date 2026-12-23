@@ -11,6 +11,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPLASH_FADE_FALLBACK_MS, StartupSplash, splashView, type StartFailure } from './StartupSplash';
+import { startCause } from '../core/startCause';
 import { STALL_LOADING_MS, createStartProgress, type StartProgress } from '../core/startProgress';
 import { translate, type Language, type MessageKey } from '../i18n/messages';
 
@@ -52,30 +53,33 @@ describe('what the splash says', () => {
   it('loads with a percentage, then starts with none', () => {
     const progress = two();
     progress.read('core', 100);
-    expect(splashView(progress.snapshot(), null, false, t)).toEqual({ phase: 'loading', label: 'Loading', value: 25, detail: null, reload: false });
+    expect(splashView(progress.snapshot(), null, false, t)).toEqual({ phase: 'loading', label: 'Loading', value: 25, detail: null, next: null, reload: false });
     progress.done('core');
     progress.done('font');
-    expect(splashView(progress.snapshot(), null, false, t)).toEqual({ phase: 'starting', label: 'Starting…', value: null, detail: null, reload: false });
+    expect(splashView(progress.snapshot(), null, false, t)).toEqual({ phase: 'starting', label: 'Starting…', value: null, detail: null, next: null, reload: false });
   });
 
   it('says nothing moves and offers a reload once stalled', () => {
     expect(splashView(two().snapshot(), null, true, t)).toMatchObject({ phase: 'loading', detail: 'No progress.', reload: true });
   });
 
-  it('says why the start failed, and offers a reload', () => {
-    const failed = (failure: StartFailure | null) => {
-      const progress = two();
-      if (failure === null) progress.fail();
-      return splashView(progress.snapshot(), failure, false, t);
-    };
-    expect(failed(null)).toMatchObject({ phase: 'failed', label: 'Assurance Forge did not start', detail: 'Error: the core could not be downloaded.', reload: true });
+  it('says why the desktop application’s start failed, and offers a reload', () => {
+    const failed = (failure: StartFailure) => splashView(two().snapshot(), failure, false, t);
+    expect(failed({ code: 'core', detail: '' })).toMatchObject({ phase: 'failed', label: 'Assurance Forge did not start', next: null, reload: true });
     expect(failed({ code: 'font-missing', detail: '/assets/a.ttf' }).detail).toBe('Error: a font file could not be loaded.');
     expect(failed({ code: 'font-unreadable', detail: 'JapaneseRegular' }).detail).toBe('Error: a font file could not be read (JapaneseRegular).');
     expect(failed({ code: 'core', detail: '' }).detail).toBe('Error: the core did not start.');
-    // The download failed, and so the start after it: the download is said.
-    const both = two();
-    both.fail();
-    expect(splashView(both.snapshot(), { code: 'core', detail: '' }, false, t).detail).toBe('Error: the core could not be downloaded.');
+  });
+
+  it('says what was seen in the browser and what to do, the download before the start that failed for want of it (#1382)', () => {
+    const progress = two();
+    progress.fail(startCause('AF-START-001', { status: 404 }));
+    const failure = { code: 'core', detail: '', cause: startCause('AF-START-007') };
+    const missing = 'The server does not have a file the application needs.';
+    expect(splashView(progress.snapshot(), failure, false, t)).toMatchObject({ detail: missing, next: expect.stringMatching(/^Reload the page\. If that/) });
+    // That the site was updated is said only when it was seen.
+    expect(splashView(progress.snapshot(), failure, false, t, true)).toMatchObject({ detail: missing, next: expect.stringContaining('has been updated') });
+    expect(splashView(two().snapshot(), failure, false, t).detail).toBe('The application was loaded but did not start.');
   });
 
   it('says it in Japanese', () => {
@@ -87,10 +91,10 @@ describe('the words before the messages arrive', () => {
   it('are the messages’ own, in English and in Japanese', () => {
     const script = readFileSync(resolve(ui, 'public/splash.js'), 'utf8');
     for (const language of ['en', 'ja'] as const) {
-      const line = new RegExp(`${language}: \\{ loading: '([^']*)', stalled: '([^']*)', reload: '([^']*)' \\}`).exec(script);
+      const line = new RegExp(`${language}: \\{ loading: '([^']*)', stalled: '([^']*)', reload: '([^']*)', failed: '([^']*)', script: '([^']*)', next: '([^']*)' \\}`).exec(script);
       expect(line, language).not.toBeNull();
       const say = tOf(language);
-      expect(line!.slice(1)).toEqual([say('startupLoading'), say('startupStalled'), say('startupReload')]);
+      expect(line!.slice(1)).toEqual([say('startupLoading'), say('startupStalled'), say('startupReload'), say('startupFailed'), say('startupScript'), say('startupNextCode')]);
     }
   });
 });

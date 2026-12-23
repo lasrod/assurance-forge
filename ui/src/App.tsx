@@ -4475,7 +4475,7 @@ export function App({
           <StartupSplash
             progress={progress}
             ready={core !== null && asked}
-            failure={state.kind === 'failed' ? { code: state.code, detail: state.detail } : null}
+            failure={state.kind === 'failed' ? { code: state.code, detail: state.detail, cause: state.cause } : null}
             t={t}
             language={language}
             theme={theme === 'system' ? undefined : theme}

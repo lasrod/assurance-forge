@@ -3,6 +3,8 @@
 // starts each as it arrives, in the order the page made them, as the calls
 // started when the core ran on the page: one queue, nothing reordered.
 
+import type { StartCause } from './startCause';
+
 /** A call to the worker: `method` of its calls (wasmCalls.ts), or `start`. */
 export interface Call {
   id: number;
@@ -58,6 +60,8 @@ export interface CoreDownload {
   total: number | null;
   done: boolean;
   failed: boolean;
+  /** Why it failed (#1382). */
+  cause?: StartCause;
 }
 
 /** What the worker sends the page. */

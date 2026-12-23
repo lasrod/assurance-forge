@@ -4,6 +4,8 @@
 // startup splash (StartupSplash.tsx) shows it. Pure but for the store's
 // listeners: the clock is given, so the tests hold it.
 
+import type { StartCause } from './startCause';
+
 /** How long a download may go with no new bytes before the splash offers a reload. */
 export const STALL_LOADING_MS = 10_000;
 /** How long the start, every file arrived, may take before the splash offers a reload. */
@@ -23,6 +25,8 @@ export interface StartSnapshot {
   movedAt: number;
   /** A file could not be downloaded. */
   failed: boolean;
+  /** Why, as first told (#1382): what fails after it is its consequence. */
+  cause?: StartCause;
 }
 
 /** Downloading, starting the core with every file arrived, or failed. */
@@ -36,8 +40,8 @@ export interface StartProgress {
   read(name: string, loaded: number, total?: number | null): void;
   /** Every byte of `name` has arrived. */
   done(name: string): void;
-  /** A file could not be downloaded. */
-  fail(): void;
+  /** A file could not be downloaded, and why; the first told is kept. */
+  fail(cause?: StartCause): void;
   /** Every file to be downloaded again from nothing: a fetch tried again (#1124). */
   restart(): void;
 }
@@ -114,13 +118,13 @@ export function createStartProgress(totals: Readonly<Record<string, number>>, no
       if (!was || was.done) return;
       change({ files: file(name, { done: true }), movedAt: now() });
     },
-    fail() {
-      if (!current.failed) change({ failed: true });
+    fail(cause) {
+      if (!current.failed) change({ failed: true, cause });
     },
     restart() {
       const again: Record<string, StartFile> = {};
       for (const [name, file] of Object.entries(current.files)) again[name] = { loaded: 0, total: file.total, done: false };
-      change({ files: again, movedAt: now(), failed: false });
+      change({ files: again, movedAt: now(), failed: false, cause: undefined });
     },
   };
 }

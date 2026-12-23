@@ -16,6 +16,7 @@ import { createWasmCalls, type Exported, type Pack, type WasmCalls } from './was
 import { JsonText, POISONED, crossing, type Answer, type Call, type CoreDownload, type Loading, type Lost, type Phase, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
 import { contentTotal } from './startProgress';
+import { answerCause, errorOf, fileOf, startCause, type StartCause } from './startCause';
 
 let calls: WasmCalls | null = null;
 // Set once a call trapped in the WebAssembly (a Rust panic, memory run out,
@@ -167,19 +168,29 @@ async function download(): Promise<void> {
     }
     tell({ loaded, total, done: true, failed: false });
   };
-  // Only the download's failure is told as one: the page says the core
-  // could not be downloaded. One that compiled no core fails the start.
-  const failed = (error: unknown) => {
-    tell({ loaded, total, done: false, failed: true });
+  // Told with what was seen, before the call that waits for it fails (#1382).
+  const failed = (cause: StartCause, error: unknown = new Error(cause.code)): never => {
+    tell({ loaded, total, done: false, failed: true, cause });
     throw error;
   };
-  // Refused by the server (a 404 after a deploy) is a download that failed, as no answer is.
-  const response = await fetch(CORE_URL)
-    .then((answer) => (answer.ok ? answer : Promise.reject(new Error(`core-download:${answer.status}`))))
-    .catch(failed);
+  const file = fileOf(CORE_URL);
+  // WebAssembly turned off, by a setting or a policy: nothing to download it for.
+  if (typeof WebAssembly === 'undefined') failed(startCause('AF-START-006', { file }));
+  const response = await fetch(CORE_URL).catch((error: unknown) => failed(startCause('AF-START-002', { file, error: errorOf(error) }), error));
+  // Refused by the server (a 404 after a deploy), or something else in its place, is no core.
+  const wrong = answerCause(CORE_URL, response);
+  if (wrong) failed(wrong);
   total = contentTotal(response);
   const copy = response.clone().body;
-  await Promise.all([init({ module_or_path: response }), copy ? count(copy).catch(failed) : undefined]);
+  const counted = copy ? count(copy) : Promise.resolve();
+  const interrupted = counted.catch((error: unknown) => failed(startCause('AF-START-003', { status: response.status, file, error: errorOf(error) }), error));
+  const compiled = init({ module_or_path: response }).catch(async (error: unknown) => {
+    // A download that stops fails the compiling too: what the bytes are is
+    // said only of bytes that all came, or that the browser itself refused.
+    if (!(error instanceof WebAssembly.CompileError || error instanceof WebAssembly.LinkError)) await counted;
+    failed(startCause('AF-START-006', { status: response.status, file, error: errorOf(error) }), error);
+  });
+  await Promise.all([interrupted, compiled]);
 }
 
 /** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { startCause } from './startCause';
 import { STALL_LOADING_MS, STALL_STARTING_MS, contentTotal, createStartProgress, percent, phase, readAll, stallDelay, stalled } from './startProgress';
 
 /** A start of two files, its clock in our hands. */
@@ -73,6 +74,18 @@ describe('the phases of a start', () => {
     progress.done('core');
     progress.done('font');
     expect(phase(progress.snapshot())).toBe('failed');
+  });
+});
+
+describe('why a start failed (#1382)', () => {
+  it('is the first told, and gone when it starts again', () => {
+    const { progress } = twoFiles();
+    const first = startCause('AF-START-001', { status: 404 });
+    progress.fail(first);
+    progress.fail(startCause('AF-START-007'));
+    expect(progress.snapshot().cause).toBe(first);
+    progress.restart();
+    expect(progress.snapshot().cause).toBeUndefined();
   });
 });
 

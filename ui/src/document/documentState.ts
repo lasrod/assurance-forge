@@ -3,6 +3,7 @@
 import type { CoversSaid } from '../properties/Covers';
 import type { ArtifactField, BallGone, ChangeVerdict, SaveResult, Declaration, HeldLine, Core, DiagramAt, NodeKind, OpenPhase, OpenResult, MoveTargets, ConnectTarget, MultiplicityKind, RemovalCiter, TextField, PatternTopic, Relinked } from '../core/Core';
 import { StartError } from '../core/start';
+import type { StartCause } from '../core/startCause';
 import type { HeldChange } from '../diagram/addMenu';
 import type { TextOutcome } from '../properties/textDraft';
 
@@ -36,7 +37,7 @@ export type Said =
   | { kind: 'starting' }
   | { kind: 'recentGone' }
   | { kind: 'libraryGone' }
-  | { kind: 'failed'; code: string; detail: string }
+  | { kind: 'failed'; code: string; detail: string; cause: StartCause | null }
   | { kind: 'empty' }
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
