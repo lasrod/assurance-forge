@@ -37,6 +37,7 @@ import type { TextOutcome } from '../properties/textDraft';
 import type { GlossaryAnswer } from '../document/documentState';
 import { actionable, type Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
+import type { LanguageSide } from '../languages/languageView';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -131,6 +132,12 @@ export interface GlossaryReveal {
   focus: boolean;
 }
 
+/** A term just added, and the side its definition is still to be written in, or null when it was given one (#1586). */
+export interface TermMade {
+  term: string;
+  define: LanguageSide | null;
+}
+
 export function GlossaryPanel({
   glossary,
   t,
@@ -166,8 +173,8 @@ export function GlossaryPanel({
   onRevealed?: () => void;
   /** Asks for a new term, in a dialog drawn outside the panel (#1243). */
   onAddTerm: () => void;
-  /** The term just added, selected already: its definition is shown, ready to type in. */
-  made?: string | null;
+  /** The term just added, selected already: its row focused, or its definition where that is still to be written. */
+  made?: TermMade | null;
   /** The term just added has been taken up: it is not shown again. */
   onMade?: () => void;
   /**
@@ -286,17 +293,22 @@ export function GlossaryPanel({
   const shownInUse = inUse && inUse.element === selected && inUse.revision === glossary?.revision ? inUse : null;
 
   // A field to focus once the element just made is shown.
-  const [focus, setFocus] = useState<{ id: string; field: string } | null>(null);
+  const [focus, setFocus] = useState<{ id: string; field: string | null } | null>(null);
   useEffect(() => {
     if (!focus || focus.id !== selected) return;
-    const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
-    if (!field) return;
-    setFocus(null);
-    // Added with its definition (#1586), nothing waits to be typed: its row.
-    if (focus.field === 'glossary-definition' && field.value.trim()) {
+    // Added with its definition (#1586), nothing waits to be typed: its row,
+    // in its package opened, once the glossary holds it.
+    if (focus.field === null) {
+      const holds = glossary?.packages.find((entry) => entry.terms.some((each) => each.id === focus.id));
+      if (!holds) return;
+      setFocus(null);
+      setClosed((before) => (before.has(holds.id) ? new Set([...before].filter((id) => id !== holds.id)) : before));
       setFocusRow(focus.id);
       return;
     }
+    const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
+    if (!field) return;
+    setFocus(null);
     field.focus();
     field.select();
   }, [focus, selected, glossary]);
@@ -304,7 +316,7 @@ export function GlossaryPanel({
   useEffect(() => {
     if (made === null) return;
     setPane('detail');
-    setFocus({ id: made, field: 'glossary-definition' });
+    setFocus({ id: made.term, field: made.define === null ? null : made.define === 'second' ? 'glossary-definition-second' : 'glossary-definition' });
     onMade?.();
   }, [made, onMade]);
 

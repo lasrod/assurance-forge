@@ -208,3 +208,25 @@ test('in Japanese, the tab and the definitions are in Japanese', async ({ page }
   await page.getByTestId('glossary-remove').click();
   await expect(page.getByTestId('glossary-in-use')).toHaveText('削除していません。G3 のステートメント で使われています。');
 });
+
+test('added in Japanese, a term is focused in its package opened, or its Japanese definition is when it has none', async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi', '&lang=ja', '用語集');
+  // Its package closed: opened, so that the term is seen (#1586).
+  const standards = item(page, 'Standards');
+  await standards.click();
+  await standards.press('ArrowLeft');
+  await expect(standards).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('glossary-add').click();
+  await page.getByTestId('add-term-text').fill('故障');
+  await page.getByTestId('add-term-definition').fill('異常な状態。');
+  // Ctrl+Enter adds from the definition, where Enter begins a line.
+  await page.getByTestId('add-term-definition').press('Control+Enter');
+  await expect(item(page, '故障')).toBeFocused();
+  await expect(page.getByTestId('glossary-definition-second')).toHaveValue('異常な状態。');
+  await expect(page.getByTestId('glossary-definition')).toHaveValue('');
+  await page.getByTestId('glossary-add').click();
+  await page.getByTestId('add-term-text').fill('誤り');
+  await page.getByTestId('add-term-text').press('Enter');
+  await expect(item(page, '誤り')).toBeVisible();
+  await expect(page.getByTestId('glossary-definition-second')).toBeFocused();
+});

@@ -1064,6 +1064,19 @@ pub fn read_step(mut command: Map<String, Value>) -> Result<Step, StepError> {
             command.remove("pattern");
         }
     }
+    // A term's full name and definition may be left out, or given as nothing
+    // (#1586).
+    if name == "addTerm" {
+        command
+            .entry("name")
+            .or_insert_with(|| Value::String(String::new()));
+        if command.get("definition").is_some_and(|text| text == "") {
+            command.remove("definition");
+        }
+        if command.get("language").is_some_and(Value::is_null) {
+            command.remove("language");
+        }
+    }
     let fields = Value::Object(command.clone());
     let read = Command::deserialize(&fields).map_err(|error| {
         let said = error.to_string();

@@ -45,7 +45,7 @@ import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './langua
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import type { LanguageSide } from './languages/languageView';
+import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
@@ -110,7 +110,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
-import { IN_NO_LANGUAGE, quoting, slot } from './shared/caseText';
+import { quoting, slot } from './shared/caseText';
 import {
   choosePanels,
   isPanel,
@@ -168,7 +168,7 @@ import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
-import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './panels/GlossaryPanel';
+import { GlossaryPanel, termLabel, termLabelLanguage, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal, type TermMade } from './panels/GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
@@ -440,8 +440,8 @@ export function App({
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
-      // With its language (#1190): a term shown by its text is in none (LG7).
-      if (term) return term.name !== null ? { name: term.name, language: term.nameLanguage } : { name: term.value, language: IN_NO_LANGUAGE };
+      // As the Glossary lists it (#1586).
+      if (term) return { name: termLabel(term), language: termLabelLanguage(term) ?? null };
       const category = held.categories.find((each) => each.id === id);
       if (category) return category.name === null ? null : { name: category.name, language: category.nameLanguage };
     }
@@ -531,7 +531,7 @@ export function App({
   // take the dialog and what is typed in it along (#1243); and the term it
   // added, whose definition the tab leaves ready to type in.
   const [addingTerm, setAddingTerm] = useState(false);
-  const [termMade, setTermMade] = useState<string | null>(null);
+  const [termMade, setTermMade] = useState<TermMade | null>(null);
   const forgetTermMade = useCallback(() => setTermMade(null), []);
   // Counts each opening and each end: an add answered after its dialog was
   // cancelled, or opened again, or after another file was opened, shows
@@ -2567,7 +2567,7 @@ export function App({
       if (opening !== termOpenings.current) return null;
       setAddingTerm(false);
       setGlossarySelected(answer.element);
-      setTermMade(answer.element);
+      setTermMade({ term: answer.element, define: definition.trim() ? null : sideOf(definedIn, editLanguages ?? ENGLISH_ONLY) });
       showPanelRef.current('glossary');
       return null;
     }
