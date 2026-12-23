@@ -167,6 +167,15 @@ test('the overview has no accessibility violation axe finds, in either theme, an
   await expect.poll(() => overview(page).evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test('on a projector, 1280 px wide with every panel open, each of the example’s pictures is whole', async ({ page }) => {
+  await opened(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await choice(page, 'Overview').click();
+  await expect(pictures(page)).toHaveCount(3);
+  const cut = () => pictures(page).evaluateAll((all) => all.map((picture) => picture.clientWidth - picture.parentElement!.clientWidth));
+  await expect.poll(cut).toEqual([0, 0, 0]);
+});
+
 test('an element or a module shown already brings the diagram back too, over a contract table as well', async ({ page }) => {
   await opened(page, 'contract-table.sacm.xmi');
   await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^VehicleContract/ }).click();

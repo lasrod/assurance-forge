@@ -12,8 +12,8 @@ import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design'
 
 /** The most a picture is enlarged: its identifiers then have about the size of a list's. */
 export const LARGEST = 0.32;
-/** The least: under it the identifiers cannot be read, so a wider picture scrolls. */
-const SMALLEST = 0.26;
+/** The least: under it the identifiers are hard to read, so a wider picture scrolls. The braking example is whole in a window 1280 px wide, a projector's. */
+const SMALLEST = 0.23;
 
 export function marksOf(elements: ReadonlyMap<string, OverviewElement>): {
   overview: ReadonlyMap<string, OverviewMark>;
