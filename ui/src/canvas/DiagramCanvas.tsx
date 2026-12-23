@@ -42,6 +42,7 @@ import {
   hitPackage,
   hitProblemMark,
   hitTerm,
+  TOUCH_REACH_PX,
   hitTest,
   overlaps,
   pan,
@@ -922,8 +923,10 @@ export function DiagramCanvas({
       onLinkOpen(address.link.href);
       return;
     }
-    if (term && onTermClick) {
-      onTermClick(pointedOf(term));
+    // A finger beside a term is the term's (#1587), once nothing else under it opens.
+    const beside = term ?? (onTermClick && event.pointerType === 'touch' ? hitTerm(diagram.diagram, viewport, point.x, point.y, TOUCH_REACH_PX) : null);
+    if (beside && onTermClick) {
+      onTermClick(pointedOf(beside));
       return;
     }
     const clicked = hitTest(diagram.diagram, viewport, point.x, point.y);

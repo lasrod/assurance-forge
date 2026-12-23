@@ -2226,6 +2226,8 @@ const en = {
   moveToTop: 'Move {identifier} to the top level',
   movePrompt: 'Moving {kind} {identifier}: click where it goes.',
   moveCancel: 'Cancel move',
+  moveKeysAbout: 'About moving with the keyboard',
+  moveKeysTip: 'In the Argument Navigator, go to where it goes, press Shift+F10 and choose Move {identifier} here.',
   moved: '{kind} {identifier} moved under {to}.',
   movedToTop: '{kind} {identifier} moved to the top level.',
   // Move to Module… (W105, #1359): a node, with what is under it only through it, into another module.
@@ -5051,6 +5053,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   moveToTop: '{identifier} を最上位へ移動',
   movePrompt: '{kind} {identifier} を移動中: 移動先をクリックしてください。',
   moveCancel: '移動をやめる',
+  moveKeysAbout: 'キーボードでの移動について',
+  moveKeysTip: '論証ナビゲーターで移動先の行に移り、Shift+F10 を押して「{identifier} をここへ移動」を選びます。',
   moved: '{kind} {identifier} を {to} の下へ移動しました。',
   movedToTop: '{kind} {identifier} を最上位へ移動しました。',
   moveToModule: 'モジュールへ移動…',
