@@ -6,7 +6,7 @@
 //   node --test deploy/web/site.test.mjs
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -94,6 +94,8 @@ function build(named) {
   mkdirSync(join(dist, 'assets'));
   writeFileSync(join(dist, 'index.html'), '<!doctype html>');
   writeFileSync(join(dist, 'assets', 'index-abc.js'), '');
+  writeFileSync(join(dist, 'assets', 'af_wasm_bg-abc.wasm'), Buffer.from('\0asm\x01\0\0\0', 'latin1'));
+  writeFileSync(join(dist, 'assets', 'wasm.worker-abc.js'), '');
   if (named) writeFileSync(join(dist, 'version.json'), JSON.stringify(named));
   return dist;
 }
@@ -160,6 +162,11 @@ test('the deployed site is checked for its commit and every header', async () =>
   assert.deepEqual(plain, ['/: Content-Type sent as "text/html", not "text/html; charset=utf-8"']);
   const untyped = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all, { '/assets/index-abc.js': 'application/octet-stream' }), paths });
   assert.match(untyped.join('\n'), /\/assets\/index-abc\.js: Content-Type sent as/);
+  // The core as WebAssembly: a page sent in its place, with 200, is seen (#1382).
+  const core = ['/assets/af_wasm_bg-abc.wasm'];
+  assert.deepEqual(await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all, { [core[0]]: 'application/wasm' }), paths: core }), []);
+  const page = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all, { [core[0]]: 'text/html; charset=utf-8' }), paths: core });
+  assert.deepEqual(page, ['/assets/af_wasm_bg-abc.wasm: Content-Type sent as "text/html; charset=utf-8", not "application/wasm"']);
 });
 
 test('each file a browser reads as text is given its type with its charset', () => {
@@ -185,12 +192,27 @@ test('a build with a file the header file gives no type with its charset is refu
   const dist = build(daily);
   writeFileSync(join(dist, 'assets', 'notes.txt'), 'text');
   assert.throws(() => stage({ dist, out: join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site'), channel: 'daily' }), /\/assets\/notes\.txt: no Content-Type/);
-  assert.deepEqual(sitePaths(dist), ['/', '/assets/index-abc.js', '/assets/notes.txt', '/version.json']);
+  assert.deepEqual(sitePaths(dist), ['/', '/assets/af_wasm_bg-abc.wasm', '/assets/index-abc.js', '/assets/notes.txt', '/assets/wasm.worker-abc.js', '/version.json']);
   // The staged site's header file is read by Cloudflare, not served: the live check does not ask for it.
   const out = join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site');
   stage({ dist: build(daily), out, channel: 'daily' });
-  assert.deepEqual(sitePaths(join(out, 'public')), ['/', '/assets/index-abc.js', '/version.json']);
+  assert.deepEqual(sitePaths(join(out, 'public')), ['/', '/assets/af_wasm_bg-abc.wasm', '/assets/index-abc.js', '/assets/wasm.worker-abc.js', '/version.json']);
   assert.deepEqual(samplePaths(['/', '/assets/a.js', '/assets/b.js', '/assets/c.css', '/splash.js', '/version.json']), ['/', '/assets/a.js', '/assets/c.css', '/version.json']);
+  // Each file the application cannot start without, however many share its extension (#1382).
+  const needed = ['/assets/a.js', '/assets/af_export_wasm_bg-1.wasm', '/assets/af_wasm_bg-1.wasm', '/assets/b.js', '/assets/wasm.worker-1.js'];
+  assert.deepEqual(samplePaths(needed), needed.filter((path) => path !== '/assets/b.js'));
+});
+
+test('a build without the core, or with something else in its place, is refused (#1382)', () => {
+  const refused = (change, expected) => {
+    const dist = build(daily);
+    change(join(dist, 'assets'));
+    assert.throws(() => stage({ dist, out: join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site'), channel: 'daily' }), expected);
+  };
+  refused((assets) => rmSync(join(assets, 'af_wasm_bg-abc.wasm')), /cannot start: 0 files of the core/);
+  refused((assets) => rmSync(join(assets, 'wasm.worker-abc.js')), /cannot start: no script of the core's worker/);
+  refused((assets) => writeFileSync(join(assets, 'af_wasm_bg-abc.wasm'), ''), /af_wasm_bg-abc\.wasm is not WebAssembly/);
+  refused((assets) => writeFileSync(join(assets, 'af_export_wasm_bg-abc.wasm'), '<!doctype html>'), /af_export_wasm_bg-abc\.wasm is not WebAssembly/);
 });
 
 /**

@@ -147,7 +147,7 @@ not checked: Cloudflare's defaults, as the maintainer decided.
 | The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits, each file a browser reads as text typed with its charset; the site staged only from a build that names itself as asked and whose every file is typed; the deployed site and its host checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
 | The page under those headers: opening a case, the worker's WebAssembly, an export and the web link, with no CSP violation, in Chromium, Firefox and WebKit | `ui/e2e/csp.spec.ts`, on a second preview server with `AF_PREVIEW_HEADERS=1` | CI: the **Interface** job |
 | ZAP's baseline against the production build with those headers | [the nightly run](../testing/nightly.md) | each night, on GitHub |
-| The deployed site serves the commit, with every header, and a file of each type with its `Content-Type`; then the host: TLS 1.2 and 1.3 alone, a trusted certificate, plain HTTP redirected, `TRACE` refused, no listing ([the host](#the-host)) | `site.mjs live`, the deploy's last step | each deploy |
+| The deployed site serves the commit, with every header, and a file of each type, with every file the application cannot start without (its WebAssembly and its worker's script), with its `Content-Type`; then the host: TLS 1.2 and 1.3 alone, a trusted certificate, plain HTTP redirected, `TRACE` refused, no listing ([the host](#the-host)) | `site.mjs live`, the deploy's last step | each deploy |
 
 Before this was committed, the production build was served locally by
 `wrangler dev` from the staged site, on `127.0.0.1`, and opened in

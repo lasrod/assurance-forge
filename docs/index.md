@@ -23,6 +23,7 @@ The software is in beta: keep copies of the cases you open with it, and please
 |---|---|
 | To start: download, a first case, your agent | [Quick start](user-guide/quick-start.md) |
 | To install it, set it up and secure it | [Installing, configuring and securing Assurance Forge](security/guide.md) |
+| To know why it did not start in the browser | [When it does not start](user-guide/did-not-start.md) |
 | To put a diagram on a website | [A diagram on a website](user-guide/website-kit.md) |
 | To see what it can do today | [The capability file](reference/capabilities.md) |
 | To know what an agent may do over MCP | [What af-mcp lets an agent do](reference/mcp.md) |

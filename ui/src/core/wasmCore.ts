@@ -11,8 +11,9 @@ import { OPEN_CANCELLED, type AgentsLink, type Core, type ImportOpened, type Ope
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
+import { errorOf, startCause } from './startCause';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
-import { createLink, type CoreDownload, type Port } from './workerLink';
+import { WORKER_DISPOSED, createLink, type CoreDownload, type Port } from './workerLink';
 import { facesOnDemand, type createFacesWait } from './facesOnDemand';
 
 /** When the page last handed over a download, by `performance.now()`. */
@@ -243,6 +244,8 @@ const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta
 /** The first workers `loadingWorker` made, and those of them that failed before a link took them. */
 const firstWorkers = new WeakSet<Port>();
 const failedEarly = new WeakSet<Port>();
+/** Those of them heard to say anything: their script had loaded. */
+const spoke = new WeakSet<Port>();
 
 /**
  * The first worker, made as the page starts and asked at once to download
@@ -260,11 +263,12 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
   const fail = () => {
     if (failedEarly.has(port)) return;
     failedEarly.add(port);
-    heard({ loaded: 0, total: null, done: false, failed: true });
+    heard({ loaded: 0, total: null, done: false, failed: true, cause: startCause(spoke.has(port) ? 'AF-START-007' : 'AF-START-005') });
   };
   // Until the link takes the port over: the download, and how it fails, is heard.
   port.onmessage = (event) => {
     const told = event.data;
+    spoke.add(port);
     if ('loading' in told) heard(told.loading);
     else if ('lost' in told || 'poisoned' in told) fail();
   };
@@ -305,7 +309,7 @@ export async function createWasmCore(
   let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
   if (first && failedEarly.has(first)) {
     first.terminate();
-    throw new StartError('core');
+    throw new StartError('core', '', startCause(spoke.has(first) ? 'AF-START-007' : 'AF-START-005'));
   }
   const given = typeof port === 'object' && first === null ? port : null;
   const ports =
@@ -324,13 +328,17 @@ export async function createWasmCore(
   // a phase is heard only of the last, not of one the page has since
   // given up for another (RS9).
   let opens = 0;
+  const starting = ports();
   const link = createLink(
-    ports(),
+    starting,
     (phase, open) => {
       if (open !== opens) return;
       for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
     },
-    heard,
+    (download) => {
+      spoke.add(starting);
+      heard?.(download);
+    },
   );
   // The fonts are copied to the worker: the page draws with the same bytes.
   const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
@@ -339,7 +347,10 @@ export async function createWasmCore(
   } catch (error) {
     link.dispose();
     const match = /font-unreadable:(\w+)/.exec(String(error));
-    throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
+    if (match) throw new StartError('font-unreadable', match[1], startCause('AF-START-008'));
+    // The worker gone with nothing heard from it: its script did not come.
+    const silent = !spoke.has(starting) && error instanceof Error && error.message === WORKER_DISPOSED;
+    throw new StartError('core', '', silent ? startCause('AF-START-005') : startCause('AF-START-007', { error: errorOf(error) }));
   }
   // The settings the page gave the core last, given again to a core started
   // in place of one stopped (RS8), before anything else reaches it.

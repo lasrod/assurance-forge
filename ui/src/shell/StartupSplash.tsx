@@ -6,15 +6,21 @@
 // the eye sees changes, and it shows the bytes of the core and the faces
 // as they arrive (startProgress.ts), then "Starting…" while the core
 // compiles and starts. After a while with no progress it offers a reload;
-// if the start fails, it says so and offers one. Once the application is
+// if the start fails, it says what was seen, what to do and offers one,
+// with the details to copy (#1382, startDetails.ts). Once the application is
 // ready it fades out (at once with reduced motion) and the page under it,
 // inert until then, takes over.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type TransitionEvent } from 'react';
 import { BrandMark } from './BrandMark';
-import { Button, ProgressBar } from '../design';
+import { Button, ExternalLink, ProgressBar } from '../design';
 import type { Language, MessageKey } from '../i18n/messages';
+import { siteBuild, updated, type SiteBuild } from '../core/siteBuild';
+import type { StartCause } from '../core/startCause';
 import { percent, phase, stallDelay, stalled as stalledAt, type StartProgress, type StartSnapshot } from '../core/startProgress';
+import { BUILD } from './build';
+import { REPORT_PROBLEM } from './MenuBar';
+import { advice, startDetails, toReport } from './startDetails';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -32,6 +38,8 @@ export const STATIC_SPLASH_ID = 'af-splash';
 export interface StartFailure {
   code: string;
   detail: string;
+  /** What was seen, in the browser (#1382). */
+  cause?: StartCause | null;
 }
 
 /** What the splash shows. */
@@ -42,32 +50,45 @@ export interface SplashView {
   value: number | null;
   /** The line under the bar: why it failed, or that nothing moves. */
   detail: string | null;
+  /** What to do about a failure; null where nothing was seen to go by. */
+  next: string | null;
   /** Whether Reload is offered. */
   reload: boolean;
 }
 
-/** The error line for a start that failed: the core's download (`failure` null), a face, or the core. */
+/** The error line for a start that failed with no cause seen, as the desktop application's: a face, or the core. */
 function failureDetail(failure: StartFailure | null, t: T): string {
-  if (failure === null) return t('startupDownloadFailed');
-  if (failure.code === 'font-missing') return t('startupFontMissing');
-  if (failure.code === 'font-unreadable') return t('startupFontUnreadable', { face: failure.detail });
+  if (failure?.code === 'font-missing') return t('startupFontMissing');
+  if (failure?.code === 'font-unreadable') return t('startupFontUnreadable', { face: failure.detail });
   return t('startupCoreFailed');
 }
 
+/** What was seen of a failure: the download's cause first, as the start after it fails for want of it. */
+export const causeOf = (snapshot: StartSnapshot, failure: StartFailure | null): StartCause | null => snapshot.cause ?? failure?.cause ?? null;
+
 /** What the splash shows of `snapshot`, the page's `failure` and whether the start has `stalled`. */
-export function splashView(snapshot: StartSnapshot, failure: StartFailure | null, stalled: boolean, t: T): SplashView {
+export function splashView(snapshot: StartSnapshot, failure: StartFailure | null, stalled: boolean, t: T, siteUpdated = false): SplashView {
   const now = failure !== null ? 'failed' : phase(snapshot);
   const value = percent(snapshot);
-  // A core that could not be downloaded fails the start too, after: the download is said.
-  if (now === 'failed') return { phase: now, label: t('startupFailed'), value: null, detail: failureDetail(snapshot.failed ? null : failure, t), reload: true };
+  if (now === 'failed') {
+    const cause = causeOf(snapshot, failure);
+    const said = cause && advice(cause, siteUpdated);
+    return { phase: now, label: t('startupFailed'), value: null, detail: said ? t(said.seen) : failureDetail(failure, t), next: said && t(said.next), reload: true };
+  }
   const detail = stalled ? t('startupStalled') : null;
-  if (now === 'starting') return { phase: now, label: t('starting'), value: null, detail, reload: stalled };
-  return { phase: now, label: t('startupLoading'), value, detail, reload: stalled };
+  if (now === 'starting') return { phase: now, label: t('starting'), value: null, detail, next: null, reload: stalled };
+  return { phase: now, label: t('startupLoading'), value, detail, next: null, reload: stalled };
 }
 
 /** Whether the person asked for less motion. */
 function reducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** The details shown to copy by hand, all of them chosen. */
+function selected(details: HTMLTextAreaElement | null) {
+  details?.focus();
+  details?.select();
 }
 
 interface StartupSplashProps {
@@ -98,7 +119,31 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
     const timer = setTimeout(() => setStalled(true), delay);
     return () => clearTimeout(timer);
   }, [snapshot]);
-  const view = splashView(snapshot, shownFailure, stalled, t);
+  const cause = snapshot.failed || shownFailure ? causeOf(snapshot, shownFailure) : null;
+  // Once failed, the site is asked what it is now: whether it was updated
+  // under this page. What was seen is said meanwhile, and stands.
+  const [site, setSite] = useState<SiteBuild | null>(null);
+  const failedAt = useRef<Date | null>(null);
+  const seen = cause !== null;
+  useEffect(() => {
+    if (!seen) return;
+    failedAt.current = new Date();
+    let wanted = true;
+    void siteBuild().then((build) => wanted && setSite(build));
+    return () => void (wanted = false);
+  }, [seen]);
+  const view = splashView(snapshot, shownFailure, stalled, t, updated(site, BUILD));
+  // The details shown to copy by hand, where the browser copies nothing.
+  const [copied, setCopied] = useState<'copied' | { text: string } | null>(null);
+  const copy = () => {
+    if (!cause) return;
+    const text = startDetails(cause, snapshot, BUILD, site, { origin: location.origin, browser: navigator.userAgent, at: failedAt.current ?? new Date() });
+    setCopied(null);
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
+      () => setCopied('copied'),
+      () => setCopied({ text }),
+    );
+  };
   const leaving = ready && view.phase !== 'failed';
   const [gone, setGone] = useState(false);
 
@@ -133,7 +178,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
 
   if (gone) return null;
   // Said once per phase, never per percent; a failure is said at once.
-  const said = view.phase === 'failed' ? '' : view.detail ?? view.label;
+  const said = view.phase === 'failed' ? (copied === 'copied' ? t('startupCopied') : '') : view.detail ?? view.label;
   return (
     <div
       className="af-splash"
@@ -158,6 +203,8 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
           <div className="af-splash-failure" data-testid="startup-failure">
             <p className="af-splash-failure-title">{view.label}</p>
             <p className="af-splash-failure-detail">{view.detail}</p>
+            {view.next && <p>{view.next}</p>}
+            {cause && <p className="af-splash-failure-code">{[cause.code, cause.status].filter((part) => part !== null).join(' · ')}</p>}
           </div>
         ) : (
           <ProgressBar
@@ -170,10 +217,27 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
             detail={view.detail ?? undefined}
           />
         )}
-        {view.reload && (
+        {view.reload && !cause && (
           <Button ref={reload} className="af-splash-reload" onClick={() => location.reload()} data-testid="startup-reload">
             {t('startupReload')}
           </Button>
+        )}
+        {cause && (
+          <div className="af-splash-actions">
+            <Button ref={reload} onClick={() => location.reload()} data-testid="startup-reload">
+              {t('startupReload')}
+            </Button>
+            <Button variant="ghost" onClick={copy} data-testid="startup-copy">
+              {t('startupCopy')}
+            </Button>
+            {toReport(advice(cause, updated(site, BUILD)).next) && (
+              <ExternalLink href={REPORT_PROBLEM}>{t('betaReport')}</ExternalLink>
+            )}
+            {copied === 'copied' && <span aria-hidden="true">{t('startupCopied')}</span>}
+          </div>
+        )}
+        {copied !== null && copied !== 'copied' && (
+          <textarea className="af-splash-details" readOnly rows={10} aria-label={t('startupDetails')} value={copied.text} ref={selected} data-testid="startup-details" />
         )}
         <span className="af-visually-hidden" role="status" data-testid="startup-said">
           {said}
@@ -183,6 +247,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
           {view.phase === 'failed' && (
             <>
               <span>{view.label}</span> <span>{view.detail}</span>
+              {view.next && <> <span>{view.next}</span></>}
             </>
           )}
         </span>

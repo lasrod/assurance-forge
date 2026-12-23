@@ -6,10 +6,11 @@
 // `?theme=` asks for. If the application's script never arrives (a dropped
 // connection, a deploy that swapped the files under the page), the splash
 // would say "Loading" for good: after a while it says so and offers a
-// reload. src/shell/StartupSplash.tsx takes the splash's place once the script
+// reload; where the browser says the script could not be loaded, at once
+// (#1382). src/shell/StartupSplash.tsx takes the splash's place once the script
 // runs, and removes this one, so the timer then finds nothing to change.
-// The words are the application's own (`startupLoading`, `startupStalled`
-// and `startupReload` in src/i18n/messages.ts): StartupSplash.test.tsx
+// The words are the application's own (`startupLoading`, `startupStalled`,
+// `startupReload`, `startupFailed` and `startupScript` in src/i18n/messages.ts): StartupSplash.test.tsx
 // holds them equal.
 (function () {
   'use strict';
@@ -21,8 +22,8 @@
    */
   var STALLED_AFTER_MS = 15000;
   var WORDS = {
-    en: { loading: 'Loading', stalled: 'No progress.', reload: 'Reload page' },
-    ja: { loading: '読み込み中', stalled: '進んでいません。', reload: 'ページを再読み込み' },
+    en: { loading: 'Loading', stalled: 'No progress.', reload: 'Reload page', failed: 'Assurance Forge did not start', script: 'A part of the application could not be loaded.' },
+    ja: { loading: '読み込み中', stalled: '進んでいません。', reload: 'ページを再読み込み', failed: 'Assurance Forge を起動できませんでした', script: 'アプリケーションの一部を読み込めませんでした。' },
   };
   var splash = document.getElementById('af-splash');
   if (!splash) return;
@@ -50,15 +51,34 @@
       location.reload();
     });
   }
-  setTimeout(function () {
-    if (!splash.isConnected) return;
-    splash.setAttribute('data-stalled', '');
+  var failed = false;
+  function say(what) {
     if (detail) {
-      detail.textContent = words.stalled;
+      detail.textContent = what;
       detail.hidden = false;
     }
     if (reload) reload.hidden = false;
     var said = document.getElementById('af-splash-said');
-    if (said) said.textContent = words.stalled;
+    if (said) said.textContent = failed ? words.failed + ' ' + what : what;
+  }
+  setTimeout(function () {
+    if (!splash.isConnected || failed) return;
+    splash.setAttribute('data-stalled', '');
+    say(words.stalled);
   }, STALLED_AFTER_MS);
+  // The application's script, or one it needs, not loaded: the browser says
+  // so on the script's element, which no error's bubbling reaches.
+  window.addEventListener(
+    'error',
+    function (event) {
+      if (!splash.isConnected || failed || !event.target || event.target.nodeName !== 'SCRIPT') return;
+      failed = true;
+      splash.setAttribute('data-phase', 'failed');
+      var bar = splash.querySelector('.af-splash-progress');
+      if (bar) bar.removeAttribute('role');
+      if (label) label.textContent = words.failed;
+      say(words.script);
+    },
+    true,
+  );
 })();

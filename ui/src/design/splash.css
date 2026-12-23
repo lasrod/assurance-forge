@@ -110,6 +110,49 @@
     color: var(--datum-status-error);
   }
 
+  /* index.html's own, failed: its words stay, the bar goes. */
+  .af-splash[data-phase='failed'] :is(.datum-progress-value, .datum-progress-track) {
+    display: none;
+  }
+
+  /* It reads as the application's failure does, which draws the two lines above. */
+  .af-splash[data-phase='failed'] .datum-progress-label {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-splash[data-phase='failed'] .datum-progress-detail {
+    color: var(--datum-status-error);
+  }
+
+  .af-splash-failure-code {
+    font-family: var(--datum-font-family-mono);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-splash-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  /* The details, where the browser would not copy them. */
+  .af-splash-details {
+    box-sizing: border-box;
+    inline-size: 100%;
+    padding: var(--datum-space-8);
+    border: 1px solid var(--datum-line-control);
+    border-radius: var(--datum-radius-control);
+    background: var(--datum-surface-panel);
+    color: var(--datum-text-primary);
+    font-family: var(--datum-font-family-mono);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+    resize: vertical;
+  }
+
   /* Before its words arrive, the label keeps its line. */
   .af-splash .datum-progress-label:empty::before {
     content: "\00a0";
