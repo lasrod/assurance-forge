@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode, OutlineRow } from '../core/Core';
-import { activeRow, canvasRows, keyKept, lineMove, lineRow, moveRow, rowLine, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
+import { activeRow, canvasRows, keyKept, lineRow, moveRow, rowLine, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -136,14 +136,6 @@ describe('the canvas rows (#1293)', () => {
     expect(moveRow([], null, 'next')).toBeNull();
   });
 
-  it('take the Tree’s keys without modifiers, so Alt and Shift with an arrow are left to others', () => {
-    const key = (key: string, more: Partial<KeyboardEvent> = {}) => rowMove({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...more });
-    expect(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].map((each) => key(each))).toEqual(['next', 'previous', 'child', 'parent', 'first', 'last']);
-    expect(key('ArrowUp', { altKey: true })).toBeNull();
-    expect(key('ArrowDown', { shiftKey: true })).toBeNull();
-    expect(key('Enter')).toBeNull();
-  });
-
   it('find a row by the start of its text or identifier, from the row after the active one, round to the start', () => {
     const rows = canvasRows(
       [row('g1', 1, { name: 'Braking' }), row('g2', 2, { name: 'Steering' }), row('g3', 2, { name: 'brakes' })],
@@ -250,16 +242,6 @@ describe('a row’s line (#1291)', () => {
     // selected again elsewhere starts at its own row.
     expect(keyKept(rows, reference.key, null)).toBe(false);
     expect(keyKept(rows, 'g1', null)).toBe(false);
-  });
-
-  it('is reached by Alt+↑ and left by Alt+↓, with no other modifier', () => {
-    const key = (key: string, more: Partial<KeyboardEvent> = {}) => lineMove({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: true, ...more });
-    expect(key('ArrowUp')).toBe('line');
-    expect(key('ArrowDown')).toBe('node');
-    expect(key('ArrowLeft')).toBeNull();
-    expect(key('ArrowUp', { altKey: false })).toBeNull();
-    expect(key('ArrowUp', { shiftKey: true })).toBeNull();
-    expect(key('ArrowUp', { ctrlKey: true })).toBeNull();
   });
 });
 

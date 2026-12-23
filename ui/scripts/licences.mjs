@@ -1,5 +1,5 @@
 // The licences of what Assurance Forge is made of (#1453, MB7 of
-// docs/roadmap/menu-bar.md), for Help ▸ About: made as the interface is
+// docs/architecture/menu-bar.md), for Help ▸ About: made as the interface is
 // built, so the list is the build's own and never drifts. The interface's
 // npm packages (`pnpm licenses list --prod`) and the Rust crates compiled
 // into its WebAssembly (`cargo tree` of af-wasm and af-export-wasm), and,

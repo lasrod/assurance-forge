@@ -164,6 +164,8 @@ What the canvas offers by keyboard (#1293):
   shows it at actual size.
 - Delete removes the selected element.
 - Shift+F10 or the context-menu key opens the selected element's menu.
+- Help ▸ Keyboard Shortcuts… lists these keys, from the table the canvas
+  answers by, with the application's (#1453).
 - A node chosen in the Navigator is selected on the canvas, and Move… and
   Connect… can be finished from the target's menu.
 

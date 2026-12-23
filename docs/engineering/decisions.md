@@ -67,7 +67,7 @@ in progress, or one of which a part waits.
 | DX1 to DX24 | [Diagram export](../roadmap/diagram-export.md) | 5 December 2026 | built |
 | LG1 to LG8 | [A case in two languages](../roadmap/languages.md) | 13 December 2026 | the page |
 | LA1 to LA9 | [Later: more of languages](../roadmap/languages.md) | proposed | after 1.0 |
-| MB1 to MB9 | [The menu bar](../roadmap/menu-bar.md) | 21 December 2026 | the page |
+| MB1 to MB9 | [The menu bar](../architecture/menu-bar.md) | 21 December 2026 | built |
 | PF1 to PF7 | [The problem list's filters](../roadmap/problem-filters.md) | 15 December 2026 | built |
 | RB1 to RB8 | [The samples rebuilt](../roadmap/rebuild-testing.md) | 15 December 2026 | the page |
 | UT1 to UT11 | [The interface's words](../roadmap/ui-text.md) | 6 December 2026 | the page |

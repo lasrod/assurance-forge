@@ -1,4 +1,4 @@
-// The menu bar's Element menu (#1453, MB2 of docs/roadmap/menu-bar.md): the
+// The menu bar's Element menu (#1453, MB2 of docs/architecture/menu-bar.md): the
 // selection's menu, the same items as its context menu, asked of the core
 // when it opens. With nothing selected it leads to a module or a pattern,
 // not to a second top goal, and so does the empty canvas's menu. F10 takes

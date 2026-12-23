@@ -148,6 +148,22 @@
     display: none;
   }
 
+  /* Help ▸ Keyboard Shortcuts… (#1453): what a key does, then the key. */
+  .datum-dialog.af-shortcuts-dialog {
+    inline-size: min(34rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-shortcuts {
+    --datum-property-label-width: 18rem;
+    display: grid;
+    gap: var(--datum-space-16);
+  }
+  .af-shortcuts-heading {
+    margin: 0 0 var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+    font-weight: var(--datum-font-weight-medium);
+  }
+
   .af-about-components {
     margin: 0;
     padding: 0;

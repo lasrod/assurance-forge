@@ -9,7 +9,8 @@ import { referenceOffered } from '../panels/ReferenceDialog';
 import { edgeKey } from '../canvas/draw';
 import { AgentIcon, MenuItem, MenuSection, MenuSeparator, Submenu } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { selectLineShortcut } from '../shell/shortcuts';
+import { shownKeys } from '../canvas/keys';
+import { isMac } from '../shell/shortcuts';
 import {
   REMOVE, OPEN_ADDRESS, OPEN_NONE, ELEMENT_NOTHING, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT,
   CONNECT_CHILD, CITE_EVIDENCE, MOVE_TO_MODULE, SELECT_LINE, UNDEVELOPED, NEW_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
@@ -324,7 +325,7 @@ export function selectionMenuItems({
         Boolean(addMenu.rowLine) &&
         (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
       {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
-        <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
+        <MenuItem id={SELECT_LINE} shortcut={shownKeys('line', isMac())[0]}>
           {t('selectLine')}
         </MenuItem>
       )}

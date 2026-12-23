@@ -1,5 +1,5 @@
 // The menu bar: File, Edit, Element and View, on the way to the plan of
-// docs/roadmap/menu-bar.md (#1453), which replaces D9's File, Edit and View. Element
+// docs/architecture/menu-bar.md (#1453), which replaces D9's File, Edit and View. Element
 // is the selection's context menu, the same items. File starts a new case, opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), exports the diagram, and closes it.
 // Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, each on or off for the user
@@ -71,6 +71,8 @@ interface MenuBarProps {
   changes: { reason: string | null; onOpen: () => void };
   /** Help ▸ Open the Example (MB7): the welcome page's example case. */
   onExample: () => void;
+  /** Help ▸ Keyboard Shortcuts… (MB7). */
+  onShortcuts: () => void;
   /** Help ▸ About Assurance Forge… (MB7). */
   onAbout: () => void;
   /**
@@ -251,6 +253,7 @@ function Menus({
   onRedo,
   onReviewerName,
   onExample,
+  onShortcuts,
   onAbout,
   secondLanguage = null,
   panels,
@@ -555,6 +558,9 @@ function Menus({
         </Submenu>
       </MenuBarMenu>
       <MenuBarMenu id="help" label={t('menuHelp')} mnemonic={mnemonic('menuHelp')}>
+        <MenuItem mnemonic={mnemonic('keysMenuItem')} id="shortcuts" onAction={onShortcuts}>
+          {t('keysMenuItem')}
+        </MenuItem>
         <MenuItem mnemonic={mnemonic('openExample')} id="openExample" unavailable={!canOpen} reason={!canOpen && starting ? t('starting') : undefined} onAction={onExample}>
           {t('openExample')}
         </MenuItem>

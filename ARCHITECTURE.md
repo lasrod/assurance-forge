@@ -174,6 +174,7 @@ The code cites a decision by its code, such as DL6.
 | [Review proposals](docs/architecture/review-proposals.md) | A proposed change, and what accepting it does | PP1 to PP11 |
 | [Review packets](docs/architecture/review-packets.md) | What a reviewer, or an agent, is given for one node | PK1 to PK9 |
 | [The Review tab as one list](docs/architecture/review-tab.md) | How the Review tab lists what is to be done | RT1 to RT10 |
+| [The menu bar](docs/architecture/menu-bar.md) | What each menu holds, and where the diagram's keys are listed | MB1 to MB9 |
 | [Review reports](docs/architecture/review-reports.md) | The file a review is saved in | RR1 to RR12 |
 | [Saving what an agent's work changed](docs/architecture/agent-save.md) | How an agent learns what is saved, and how it saves | SG1 to SG10 |
 | [Agents over MCP on a file](docs/architecture/agents-on-a-file.md) | af-mcp on a case file, in the folders allowed it | MF1 to MF27 |

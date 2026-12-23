@@ -38,7 +38,7 @@ export function isLicences(value: unknown): value is Licences {
 type Read = { kind: 'reading' } | { kind: 'read'; licences: Licences } | { kind: 'failed'; updated: boolean };
 
 /**
- * Help ▸ About Assurance Forge… (#1453, MB7 of docs/roadmap/menu-bar.md):
+ * Help ▸ About Assurance Forge… (#1453, MB7 of docs/architecture/menu-bar.md):
  * the version, the build, who made it, its source and its licence, and the
  * licences of what it is made of, as the build listed them
  * (`/licences.json`, read as the dialog opens). In the desktop application

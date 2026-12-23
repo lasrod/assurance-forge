@@ -101,6 +101,7 @@ nav:
     - "Review proposals": architecture/review-proposals.md
     - "Review packets": architecture/review-packets.md
     - "The Review tab as one list": architecture/review-tab.md
+    - "The menu bar": architecture/menu-bar.md
     - "Review reports": architecture/review-reports.md
     - "Saving what an agent's work changed": architecture/agent-save.md
     - "Agents over MCP on a file": architecture/agents-on-a-file.md
@@ -125,7 +126,6 @@ nav:
       - "Milestone 2, step 6: challenges": roadmap/milestone-2-challenges.md
       - "Milestone 2, step 7: assurance claim points": roadmap/milestone-2-acps.md
       - "Milestone 2, step 8: defect repair": roadmap/milestone-2-repair.md
-      - "A menu bar that lists every command": roadmap/menu-bar.md
       - "Less text in the interface": roadmap/ui-text.md
       - "Clickable solutions: opening a web address from the case": roadmap/clickable-solutions.md
       - "Diagram export: SVG, and an interactive diagram for the web": roadmap/diagram-export.md
