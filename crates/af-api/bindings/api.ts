@@ -752,7 +752,14 @@ publicNarrowing: PublicNarrowing | null,
  * holding nothing, so the module shares everything again (W67, MX16):
  * the module identifier (MX5). Null otherwise.
  */
-publicWidening: string | null, };
+publicWidening: string | null, 
+/**
+ * Where its module is in a module of modules: the modules it may be
+ * public in, its own first, then each around it (W107, GSN v3
+ * §1:4.6.5). Empty for any other node, whose one module is what
+ * `public` and the rest say.
+ */
+publicIn: Array<PublicModule>, };
 
 export type ElementTerm = { 
 /**
@@ -1903,6 +1910,45 @@ module: string,
  * publish, in the order the diagram draws them.
  */
 affected: Array<RemovalCiter>, };
+
+export type PublicModule = { 
+/**
+ * The SACM id of the argument package: what `setPublic` names.
+ */
+module: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, 
+/**
+ * An interface of this module publishes the node (R26).
+ */
+public: boolean, 
+/**
+ * Why that cannot be changed, as `publicRefusal` says it. Null when it
+ * can.
+ */
+refusal: string | null, 
+/**
+ * With `AF-EDIT-072`, the away elements that refuse it.
+ */
+citedBy: Array<RemovalCiter>, 
+/**
+ * Each module that publishing it here gives its first interface, as
+ * `publicNarrowing`: this one, and those in it that do not publish the
+ * node yet.
+ */
+narrowing: Array<PublicNarrowing>, 
+/**
+ * The identifier of each module that shares everything again when the
+ * node is no longer public here, as `publicWidening`.
+ */
+widening: Array<string>, 
+/**
+ * The identifiers of the goal's context promoted, or no longer
+ * promoted, with it.
+ */
+with: Array<string>, };
 
 export type ElementAway = { 
 /**

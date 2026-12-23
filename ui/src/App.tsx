@@ -33,11 +33,12 @@ import { ConnectDialog, type ConnectMode } from './diagram/ConnectDialog';
 import { AddCoveredDialog, type CoverAsk } from './panels/AddCoveredDialog';
 import { coveredRows } from './properties/Covers';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvidenceDialog';
+import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
-import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, contractMenuReason } from './modules/ContractModuleDialog';
@@ -782,12 +783,12 @@ export function App({
    * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
         if (atControl) setPropertiesSaid({ made: at, id });
-      });
+      }, into);
       return { outcome, revision: made };
     },
     [setPublicWith, followEdit],
@@ -1678,10 +1679,16 @@ export function App({
       if (!node || !mark || mark.refusal !== null) return;
       const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
       const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      // Where its module is held in others (W107): set in its own, or
+      // cleared from the innermost that publishes it, so in every one.
+      const modules = mark.publicIn;
+      const at = modules && mark.isPublic ? modules.findIndex((each) => each.public) : 0;
+      const into = modules?.[at] ? { module: modules[at].module, promotion: promotionOf(modules, at, !mark.isPublic, t) } : undefined;
+      const said = into ? promotionSaid(into.promotion) : module !== undefined;
       // Said over the module it was made in only.
       const shownIn = diagram?.package ?? null;
-      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined).then(({ outcome, revision }) => {
-        if (module !== undefined && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
+      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into).then(({ outcome, revision }) => {
+        if (said && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
       });
       return;
     }

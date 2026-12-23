@@ -655,8 +655,16 @@ impl Core {
 
     /// Makes the node with SACM id `id` public, or clears the mark (W67;
     /// modular plan MX16), as asked at `revision`: asked at another, it is
-    /// refused (AF-EDIT-009). `Unchanged` when it was that already.
-    pub fn set_public(&mut self, id: &str, public: bool, revision: u32) -> EditResult {
+    /// refused (AF-EDIT-009). `module` names the module to do so in, one of
+    /// the node's `publicIn` (W107); its own with none. `Unchanged` when it
+    /// was that already.
+    pub fn set_public(
+        &mut self,
+        id: &str,
+        public: bool,
+        module: Option<&str>,
+        revision: u32,
+    ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
@@ -666,7 +674,7 @@ impl Core {
         if revision != self.revision {
             return refused(OUT_OF_DATE);
         }
-        match open.session.set_public(&open.view, id, public) {
+        match open.session.set_public(&open.view, id, public, module) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

@@ -3735,7 +3735,7 @@ fn the_details_say_what_a_public_mark_narrows_and_what_clearing_it_shares_again(
     assert_eq!(details.public_narrowing, None);
     assert_eq!(core.element("BG1").expect("BG1").public_widening, None);
     assert!(matches!(
-        core.set_public("SSn1", true, core.revision()),
+        core.set_public("SSn1", true, None, core.revision()),
         EditResult::Applied { .. }
     ));
     let details = core.element("SSn1").expect("SSn1");
@@ -3754,7 +3754,7 @@ fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
     use af_api::contract::{Decorator, EditResult};
     let mut core = core("en");
     assert!(matches!(
-        core.set_public("SG1", true, 0),
+        core.set_public("SG1", true, None, 0),
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
     core.open(&testdata("sacm/modular-public.sacm.xmi"));
@@ -3797,7 +3797,7 @@ fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
     // Set: drawn, then removed with its publication listed.
     let revision = core.revision();
     assert!(matches!(
-        core.set_public("SSn1", true, revision),
+        core.set_public("SSn1", true, None, revision),
         EditResult::Applied { .. }
     ));
     assert!(drawn(&mut core, "SSn1"));
@@ -3819,12 +3819,12 @@ fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(!drawn(&mut core, "SSn1"));
     assert!(matches!(
-        core.set_public("BG1", false, core.revision()),
+        core.set_public("BG1", false, None, core.revision()),
         EditResult::Applied { .. }
     ));
     assert!(!drawn(&mut core, "BG1"));
     assert!(matches!(
-        core.set_public("nothing", true, core.revision()),
+        core.set_public("nothing", true, None, core.revision()),
         EditResult::Refused { ref code } if code == "AF-EDIT-011"
     ));
 }
@@ -5036,6 +5036,64 @@ fn an_overview_picture_of_a_node_is_it_and_what_is_under_it() {
     // The challenge of G6 and its answer are under it.
     assert_eq!(nodes("G6"), ["CG1", "CG2", "G6", "Sn4", "Sn5", "Sn6"]);
     assert_eq!(nodes("Sn7"), ["Sn7"]);
+}
+
+// W107 (#1361): the modules a node may be public in, its own and those
+// around it, said by the core and set in one step.
+
+#[test]
+fn the_details_say_where_a_node_in_a_module_of_modules_is_public_and_one_undo_takes_it_back() {
+    use af_api::contract::{EditResult, WriteResult};
+    let mut core = core("en");
+    core.open(&testdata("sacm/nested-modules.sacm.xmi"));
+    let levels = |core: &Core, id: &str| -> Vec<(String, bool, Option<String>)> {
+        let details = core.element(id).expect("drawn");
+        details
+            .public_in
+            .into_iter()
+            .map(|module| (module.identifier, module.public, module.refusal))
+            .collect()
+    };
+    // Operations' away goal cites the promotion of BG1.
+    let cited = Some("AF-EDIT-072".to_owned());
+    assert_eq!(
+        levels(&core, "BG1"),
+        [
+            ("Braking".to_owned(), true, cited.clone()),
+            ("System".to_owned(), true, cited)
+        ]
+    );
+    let citers = core.element("BG1").expect("BG1").public_in[1]
+        .cited_by
+        .clone();
+    assert_eq!(citers.len(), 1);
+    assert_eq!(citers[0].id, "OG2");
+    // A module in no other says it as before.
+    assert!(core.element("OG1").expect("OG1").public_in.is_empty());
+    // BSn1 is public in neither: promoted, it is in both, by one step.
+    let written = |core: &mut Core| match core.write() {
+        WriteResult::Written { xmi, .. } => xmi,
+        WriteResult::Refused { code } => panic!("not written: {code}"),
+    };
+    let before = written(&mut core);
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_public("BSn1", true, Some("pkg_system"), revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        levels(&core, "BSn1"),
+        [
+            ("Braking".to_owned(), true, None),
+            ("System".to_owned(), true, None)
+        ]
+    );
+    assert!(matches!(
+        core.set_public("BSn1", true, Some("pkg_vehicle"), core.revision()),
+        EditResult::Refused { ref code } if code == "AF-EDIT-144"
+    ));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(written(&mut core), before);
 }
 
 #[test]

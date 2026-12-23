@@ -7,7 +7,7 @@ import { citerNames, heldLineName, heldText, refusalText } from '../diagram/addM
 import { declarationWords } from '../properties/ElementProperties';
 import { linkedFileName, linkedReason } from '../modules/LinkedFilesDialog';
 import { recoveryReason, unreadableSaid } from './recoveryOffers';
-import { sharingText } from '../modules/moduleSharing';
+import { promotionText, sharingText } from '../modules/moduleSharing';
 import { languageName } from '../design';
 import { isExportRefusal, isMessageKey, nameList, type Language, type MessageKey } from '../i18n/messages';
 import { quoting, slot, type Quoted } from '../shared/caseText';
@@ -271,6 +271,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'awayTextCleared':
       return { text: t('awayTextCleared', { identifier: state.identifier }) };
     case 'publicSet':
+      if (state.promotion) return { text: promotionText(state.identifier, state.isPublic, state.promotion, t) };
       if (state.module !== undefined && state.isPublic && state.cited)
         return { text: t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }) };
       if (state.module !== undefined)

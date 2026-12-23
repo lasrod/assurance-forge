@@ -352,6 +352,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - `of` ([`Of`](#of-type), always)
 - `problems` (array of [`Problem`](#problem-type), always)
 - `public` (boolean, may be absent, default false): The public decorator (GSN v3 Table 1:4-1; modular plan MX16): an interface of its module publishes it, so other modules may cite it. `propose` sets and clears it with `setPublic`. The first public element of a module with no interface gives it one, and from then on it publishes only its public elements: preview first, and the answer's `unpublished` names the away elements that narrows. Clearing the last public mark of an interface the application made removes that interface too.
+- `public_in` (array of [`Names`](#names-type), may be absent): For a public element whose module is in a module of modules: the modules whose interfaces publish it, its own first, then those around it that promote it (GSN v3 1:4.6.5). `setPublic` with `module` promotes it, or stops that.
 - `statement` (string, may be absent): Its statement as drawn, in the language read: for a term context, its term's definition while it has none of its own. Null when it has none.
 - `supported_by_contract` (boolean, may be absent, default false): The to-be-supported-by-contract mark (GSN v3 Table 1:4-1; modular plan MX18): the goal's support is to come from another module by a contract not yet named, so nothing supports it here (1:4.3.2). Exclusive with `undeveloped`. `propose` sets and clears it with `setSupportedByContract`; marking a goal undeveloped (`setUndeveloped`) replaces it.
 - `tokens` (array of [`NodeToken`](#nodetoken-type), may be absent): In a pattern file (TP18): each token in curly brackets its name, statement (in any language) and ball's label use, in that order, with the parameter that declares it. A token in an element that is not uninstantiated has AF-GSN-029. Absent in a case, whose braces are plain text, and for a node that uses none.
@@ -2032,10 +2033,11 @@ Mark the node `element` uninstantiated, or clear the mark (W54).
 
 ### `setPublic`
 
-Make the node `element` public, or clear the mark (W67; modular plan MX16): a citation of it in its module's interface.
+Make the node `element` public, or clear the mark (W67; modular plan MX16): a citation of it in its module's interface. `module` names the module to do so in: the node's own, or a module of modules around it, whose interface then promotes it (GSN v3 1:4.6.5; W107).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
+- `module` (string, optional): The SACM id of the module, the node's own or one around it (AF-EDIT-144 otherwise). True publishes the node there and in every module between, and with a goal promoted so its context. False stops that there and in every module around it. Without it, true is the node's own module, and false every module.
 - `public` (boolean, required): True makes it public; false clears the mark.
 
 ### `setSupportedByContract`
@@ -2583,7 +2585,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 402 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
+The 403 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
 
 ### AF-MCP (49)
 
@@ -2759,7 +2761,7 @@ The 402 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
-### AF-EDIT (110)
+### AF-EDIT (111)
 
 | Code | Meaning |
 |---|---|
@@ -2813,6 +2815,7 @@ The 402 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-137 | The node has no description, so a description added would be its first, which is its statement: set the statement with setText, field Statement, then add a further description after it. |
 | AF-EDIT-138 | The statement's last text is not cleared or removed while the node has further descriptions: its description would go, and the next would become the statement the diagram draws. Remove the further descriptions first, or write the statement's text instead. The same holds for the description of a module, a contract module or the case (setPackageDescription) where the file gives it more than one. |
 | AF-EDIT-139 | setPackageDescription sets the description of a module (an argument package, a module of modules among them), a contract module or the case's own package, which case\_overview gives with their ids, and the element named is none of these: an interface, a pattern's copy or what it holds, a node, or a package of a pattern file, whose description is the pattern's, set with setPatternText (topic Intent). |
+| AF-EDIT-144 | setPublic names a module that is neither the node's own nor a module of modules around it: an element is published by its own module, and promoted only by the modules that hold that one (GSN v3 1:4.6.5). Name one of those, or leave module out for its own. |
 | AF-EDIT-140 | The module the node is to move into already has a node with the identifier of the node or of one that moves with it, and each module has its own namespace of identifiers (GSN v3 1:4.2.2). Renumber or rename one of them first (setText, field Identifier), or choose another module. |
 | AF-EDIT-141 | The node, or one that would move with it (what is drawn under it only through it), is public: its module's interface cites it, and would then publish an element of another module. Clear its public mark first (setPublic false), where no away element cites it, then move it. |
 | AF-EDIT-143 | A module or contract reference names a module, with no interface, whose top goals the move would change: the node would become one of the chosen module's top goals, or stop being one of its own module's. The reference would then stand for other goals than it does, which its evidence trace and review packets follow. Choose another module, or change the reference first. |

@@ -46,8 +46,8 @@ pub use contracts::{
 };
 pub use details::{
     Declaration, ElementAway, ElementDetails, ElementInstance, ElementReference, ElementSccg,
-    ElementTerm, HeldLine, LineHolding, NodeKind, PublicNarrowing, RelationshipDetails,
-    RelationshipEnd, TermContextOf, ViewCode,
+    ElementTerm, HeldLine, LineHolding, NodeKind, PublicModule, PublicNarrowing,
+    RelationshipDetails, RelationshipEnd, TermContextOf, ViewCode,
 };
 pub use diagram::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramAt, DiagramAtRef, DiagramEdge,
@@ -244,6 +244,7 @@ pub fn typescript() -> String {
         ContractTableReference::decl(&cfg),
         RemovalCiter::decl(&cfg),
         PublicNarrowing::decl(&cfg),
+        PublicModule::decl(&cfg),
         ElementAway::decl(&cfg),
         ElementInstance::decl(&cfg),
         ElementReference::decl(&cfg),

@@ -189,6 +189,40 @@ pub struct ElementDetails {
     /// holding nothing, so the module shares everything again (W67, MX16):
     /// the module identifier (MX5). Null otherwise.
     pub public_widening: Option<String>,
+    /// Where its module is in a module of modules: the modules it may be
+    /// public in, its own first, then each around it (W107, GSN v3
+    /// §1:4.6.5). Empty for any other node, whose one module is what
+    /// `public` and the rest say.
+    pub public_in: Vec<PublicModule>,
+}
+
+/// A module a node may be public in: its own, or one around it, whose
+/// interface promotes what the module in it publishes (W107).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PublicModule {
+    /// The SACM id of the argument package: what `setPublic` names.
+    pub module: String,
+    /// Its module identifier (MX5).
+    pub identifier: String,
+    /// An interface of this module publishes the node (R26).
+    pub public: bool,
+    /// Why that cannot be changed, as `publicRefusal` says it. Null when it
+    /// can.
+    pub refusal: Option<String>,
+    /// With `AF-EDIT-072`, the away elements that refuse it.
+    pub cited_by: Vec<RemovalCiter>,
+    /// Each module that publishing it here gives its first interface, as
+    /// `publicNarrowing`: this one, and those in it that do not publish the
+    /// node yet.
+    pub narrowing: Vec<PublicNarrowing>,
+    /// The identifier of each module that shares everything again when the
+    /// node is no longer public here, as `publicWidening`.
+    pub widening: Vec<String>,
+    /// The identifiers of the goal's context promoted, or no longer
+    /// promoted, with it.
+    pub with: Vec<String>,
 }
 
 /// What an instance instantiates (T5, R36): the pattern copied into the

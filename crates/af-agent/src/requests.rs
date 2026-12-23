@@ -591,6 +591,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("setCovers", "version"),
     ("connect", "asContext"),
     ("connectChild", "asContext"),
+    // The node's own module when none is named (W107, #1361).
+    ("setPublic", "module"),
     // A term's text is all it needs: a full name is an abbreviation's, and
     // a definition may be given later (#1586).
     ("addTerm", "name"),

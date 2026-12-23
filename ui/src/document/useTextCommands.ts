@@ -1,7 +1,7 @@
 // The marks and the texts of an element, a module and a pattern.
 import { useCallback } from 'react';
 import type { Core, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
-import type { DocumentState, EditShown } from './documentState';
+import type { DocumentState, EditShown, Promotion } from './documentState';
 import type { Edits } from './edits';
 
 export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | 'followingEdits'>) {
@@ -58,7 +58,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
   /**
    * Makes the node `id` public, or private (W67, MX16): a citation of it in
    * its module's interface added, or those that publish it removed, as
-   * asked at `revision`; the view keeps the node in place.
+   * asked at `revision`; the view keeps the node in place. `into`, the
+   * module chosen of several, and what that changes (W107).
    */
   const setPublic = useCallback(
     (
@@ -71,10 +72,11 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       module?: string,
       cited?: string,
       onMade?: (revision: number) => void,
+      into?: { module: string; promotion: Promotion },
     ) =>
       edit(
         async (on) => {
-          const result = await on.setPublic(id, isPublic, await followingEdits(revision));
+          const result = await on.setPublic(id, isPublic, await followingEdits(revision), into?.module);
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -82,7 +84,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         id,
         about,
         onShown,
-        { kind: 'publicSet', isPublic, identifier, module, cited },
+        { kind: 'publicSet', isPublic, identifier, module, cited, promotion: into?.promotion },
       ),
     [edit, followingEdits],
   );

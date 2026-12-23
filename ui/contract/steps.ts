@@ -150,6 +150,7 @@ async function edits(core: Core): Promise<void> {
   await did(core.setUndeveloped(second, true, revision));
   await did(core.setUninstantiated(second, true, revision));
   await did(core.setPublic(first, true, revision));
+  await did(core.setPublic(first, false, revision, 'nothing'));
   await did(core.setSupportedByContract(second, true, revision));
   await did(core.setSupportedByContract(second, false, revision));
   await did(core.challenge(first, null, 'goal', revision));

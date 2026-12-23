@@ -473,6 +473,7 @@ fn every_command() -> Vec<Command> {
         Command::SetPublic {
             element: s("G2"),
             public: true,
+            module: None,
         },
         Command::AddModuleReference {
             parent: s("G1"),

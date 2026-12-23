@@ -445,11 +445,21 @@ impl WasmCore {
         json(&self.core.set_uninstantiated(id, uninstantiated, revision))
     }
 
-    /// Makes the node `id` public, or clears the mark (W67), as asked at
-    /// `revision`. `EditResult` as JSON.
+    /// Makes the node `id` public, or clears the mark, in `module` or its
+    /// own module (W67, W107), as asked at `revision`. `EditResult` as JSON.
     #[wasm_bindgen(js_name = setPublic)]
-    pub fn set_public(&mut self, id: &str, public: bool, revision: u32) -> Result<String, JsError> {
-        json(&self.core.set_public(id, public, revision))
+    pub fn set_public(
+        &mut self,
+        id: &str,
+        public: bool,
+        module: Option<String>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .set_public(id, public, module.as_deref(), revision),
+        )
     }
 
     /// Marks the Goal `id` to be supported by contract, or clears the mark

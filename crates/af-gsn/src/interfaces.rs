@@ -12,7 +12,7 @@
 //! promotes an element of a contained module's (§1:4.6.5): it is read
 //! through, each once, as R20 reads an away element's.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
@@ -92,6 +92,27 @@ pub fn published(document: &Document) -> HashSet<String> {
         .filter_map(|citation| published_by(document, citation))
         .map(|element| element.id().as_str().to_owned())
         .collect()
+}
+
+/// Where each public element (R26) is published: its SACM id, with those
+/// of the argument packages whose interfaces publish it, its own module's
+/// and those of the modules around it that promote it (W107).
+pub fn published_in(document: &Document) -> BTreeMap<String, BTreeSet<String>> {
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for citation in document
+        .elements()
+        .filter(|element| is_interface_citation(*element))
+    {
+        if let Some(element) = published_by(document, citation)
+            && let Some(module) = interface_of(citation).and_then(|holder| holder.implements())
+        {
+            found
+                .entry(element.id().as_str().to_owned())
+                .or_default()
+                .insert(module.as_str().to_owned());
+        }
+    }
+    found
 }
 
 /// The SACM ids of the elements the interface `interface` publishes, in

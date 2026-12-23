@@ -2120,7 +2120,7 @@
     {
       "id": "AF-MOD-011",
       "title": "Public decorator",
-      "description": "An element other modules may cite is drawn with GSN's public decorator, and made public or private from its menu or from the Public checkbox in Element Properties.",
+      "description": "An element other modules may cite is drawn with GSN's public decorator, and made public or private from its menu or from the Public checkbox in Element Properties. Where its module is inside other modules, Public in has a checkbox for each, and a goal's context is published with it.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -2128,7 +2128,10 @@
         "crates/af-gsn/tests/public.rs::w67_setting_it_cites_the_element_in_its_module_s_interface",
         "crates/af-layout/tests/layout.rs::mx16_on_a_box_the_decorator_is_inside_at_the_top_right_with_the_text_below_it",
         "ui/e2e/public.spec.ts::a goal is made public from its menu, drawn and said so, cleared again, and taken back by one undo",
-        "ui/e2e/public.spec.ts::sets and clears the mark as the menu does; narrowing the module, and sharing it again, is said at the checkbox with Undo"
+        "crates/af-gsn/tests/public.rs::w107_a_promotion_is_written_as_the_architecture_sample_has_it",
+        "crates/af-gsn/tests/public.rs::w107_promoting_a_goal_publishes_every_module_between_and_its_context",
+        "ui/e2e/public.spec.ts::sets and clears the mark as the menu does; narrowing the module, and sharing it again, is said at the checkbox with Undo",
+        "ui/e2e/public.spec.ts::checking the outer module publishes every module between, said at the checkbox; one Undo takes it back"
       ],
       "docs": [
         "docs/roadmap/modular-extension.md"

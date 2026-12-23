@@ -429,6 +429,12 @@ pub struct Element {
     /// that interface too.
     #[serde(default)]
     pub public: bool,
+    /// For a public element whose module is in a module of modules: the
+    /// modules whose interfaces publish it, its own first, then those
+    /// around it that promote it (GSN v3 1:4.6.5). `setPublic` with
+    /// `module` promotes it, or stops that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub public_in: Vec<Names>,
     /// The lines that reach it: its parents.
     pub above: Vec<Line>,
     /// The lines that leave it: what it is supported by, its context, what
