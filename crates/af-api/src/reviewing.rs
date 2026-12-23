@@ -355,6 +355,20 @@ impl Core {
                 af_review::State::Current => {}
             }
         }
+        // A pass assessed one guideline at a time is one check, as a pass
+        // marked is.
+        let assessed = review.assessed_passes();
+        for pass in &assessed {
+            let states = review.assessment_states(case, pass.iter().copied());
+            if states.contains(&af_review::State::Orphaned) {
+                orphaned += 1;
+            } else if states
+                .iter()
+                .any(|state| matches!(state, af_review::State::Stale(_)))
+            {
+                stale += 1;
+            }
+        }
         // Each distinct case a proposal was made against compared once.
         let now = review.case_now(&document);
         stale += review
@@ -369,7 +383,7 @@ impl Core {
             revision: self.revision,
             review_revision: review.revision(),
             findings: count(review.findings().len()),
-            marks: count(review.marks().len()),
+            marks: count(review.marks().len() + assessed.len()),
             proposals: count(review.proposals().len()),
             stale: count(stale),
             orphaned: count(orphaned),
@@ -628,6 +642,9 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
             .filter(|waiting| !waiting.is_empty()),
+            assessments: (!open.review.assessments().is_empty())
+                .then(|| convert::assessments(&open.review, case)),
+            coverage: convert::coverage(&open.review, case),
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()
@@ -1037,6 +1054,26 @@ impl Core {
     /// Removes the mark of CR6 of the node `node`.
     pub fn remove_challenge_mark(&mut self, node: &str) -> contract::ReviewResult {
         self.reviewed(|review, _| review.remove_challenge_mark(node).map(|_| None))
+    }
+
+    /// Assesses guidelines of the node `node` one by one (D3 of the SCCG
+    /// 0.12 plan), by `by`, at `at`: each with its code, and for
+    /// `cannot_judge` the package that stopped it and its state. Refused,
+    /// with nothing assessed, if any one is.
+    pub fn assess(
+        &mut self,
+        node: &str,
+        asked: &[contract::AssessGuideline],
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let asked = convert::assess(asked);
+        self.reviewed(|review, case| review.assess(case, node, &asked, by, at).map(|()| None))
+    }
+
+    /// Removes the assessment of `guideline` on the node `node` (D3).
+    pub fn remove_assessment(&mut self, node: &str, guideline: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.remove_assessment(node, guideline).map(|_| None))
     }
 
     /// Removes the mark of the pass `pass` of the node `node` (PK7).

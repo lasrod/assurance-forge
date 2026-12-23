@@ -1,7 +1,7 @@
 ---
 name: challenger
 description: Challenges one node of a safety case in Assurance Forge from a context that has not seen the argument being written - looks for what could make its claim false, its reasoning not follow or its evidence not show what is claimed - and files each doubt as a finding with its kind, or marks the node as challenged with nothing found. Started by the challenge skill, one per node.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__cited_file, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__cited_file, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__cited_file, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__assess, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__cited_file, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__assess, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -40,7 +40,8 @@ reasoning as given: you look for what could make the node fail.
    An Assumption's, a Justification's and a Context's profile has one pass,
    with no id, which carries SU.1: file in it with no `pass`. A challenge
    judges SU.1 alone: the packet's `review_result` asks a review of the
-   pass for every guideline, which a challenge is not.
+   pass for every guideline, which a challenge is not, so call no
+   `assess`.
 2. Read the node with `element`, and what is under it and its context with
    `argument_tree`: what it claims, how it is supported, in what context and
    under what assumptions.

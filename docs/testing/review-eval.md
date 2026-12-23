@@ -107,6 +107,10 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     again the same way. A pass still incomplete then fails the run and the
     report with its outcome, as any pass that did not complete does; it is
     never read as having found nothing (#1428).
+  - A build whose pass reviewer has `assess` (#1397, L6c) records each
+    guideline it could not judge: the pass is `completed` when each is
+    assessed, and its `cannotJudge` lists those that could not be. Its
+    answer is not read for them. What follows is for a build before that.
   - A pass left that way whose reviewer's final answer gives a guideline
     of the pass as its id followed by the code, on a line that names a
     package the pass's packet sent partial, or required and not
@@ -115,7 +119,7 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     code anywhere else is not read, and the packet is read again to check
     the package) is recorded `cannot-judge`: a result, not a slip. Under SCCG 0.12 the pass reviewer leaves a pass
     unmarked when a guideline could not be judged on the data supplied,
-    since Assurance Forge does not yet record that assessment (#1397,
+    since that build does not record the assessment (#1397,
     L6a). It is kept, never run again, and does not block the verdict. It
     counts as a pass not closed in M5, its guidelines are kept in the
     pass's `cannotJudge`, and the report lists it ("Passes left open, a

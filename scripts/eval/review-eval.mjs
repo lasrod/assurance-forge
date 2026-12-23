@@ -75,6 +75,7 @@ import {
   parseArguments,
   passOutcome,
   cannotJudgeStated,
+  recordsAssessments,
   RESULT_OUTCOMES,
   stoppingPackages,
   NO_PACKET_CODES,
@@ -565,9 +566,13 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // guideline of it with the code and a package the packet sent partial,
   // or required and not implemented (stoppingPackages; #1397, L6a); the packet is read again, from the
   // case the session left unchanged, only for such an answer.
-  let cannotJudge = [];
+  // A build whose pass reviewer has `assess` (L6c) records it instead, and
+  // its answer is not read for it: there a pass with a guideline left
+  // unassessed is incomplete, whatever else could not be judged.
+  const recorded = recordsAssessments(build.sessionTools);
+  let cannotJudge = recorded ? (coverage?.cannotJudge ?? []).map((each) => each.guideline) : [];
   const answer = summary.final?.result;
-  if (coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
+  if (!recorded && coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
     try {
       const packet = await withClient(build, folder, join(dir, 'check-instances'), async (mcp) => {
         await mcp.tool('open_case', { path: plan.caseName });
@@ -584,8 +589,10 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   const scratchCase = join(folder, plan.caseName);
   return {
     pass: pass.id,
-    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: cannotJudge.length > 0 }),
-    // The guidelines the reviewer's answer says it could not judge (L6a).
+    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: !recorded && cannotJudge.length > 0 }),
+    // The guidelines that could not be judged: as the review records them
+    // (L6c; the package of each is in `coverage`), or as the answer of a
+    // reviewer without `assess` says (L6a).
     cannotJudge,
     seconds: ran.seconds === null ? null : Math.round(ran.seconds * 10) / 10,
     turns: summary.turns,

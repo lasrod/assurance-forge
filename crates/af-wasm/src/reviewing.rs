@@ -124,6 +124,13 @@ impl WasmCore {
         json(&self.core.remove_mark(node, pass.as_deref()))
     }
 
+    /// Removes the assessment of `guideline` on `node` (D3). `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = removeAssessment)]
+    pub fn remove_assessment(&mut self, node: &str, guideline: &str) -> Result<String, JsError> {
+        json(&self.core.remove_assessment(node, guideline))
+    }
+
     /// Decides on the report `artifact` for the change file held (#1489):
     /// `stillValid`, with its reason, or `needsUpdate`, on the
     /// `question` its `ChangeReport` was shown with. `ReviewResult`

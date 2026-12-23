@@ -8,11 +8,11 @@ use crate::change::{ChangeImpact, ChangeImpactRequest, SuggestDecision, Suggesti
 use crate::codes;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::{
-    AmendFinding, CiteRequest, CitedFileRequest, DEFAULT_LIMIT, ElementRequest, FileFinding,
-    GuidelinesRequest, MAX_CITED_LINES, MAX_LIMIT, MAX_WAIT, MarkRequest, NoLongerAppliesRequest,
-    Nothing, OpenCase, OutcomeRequest, PacketRequest, PairRequest, PatternRequest, ProblemsRequest,
-    ProposeRequest, Request, ReviewChangesRequest, ReviewRequest, TreeRequest, WhichRequest,
-    WithdrawFinding,
+    AmendFinding, AssessRequest, CiteRequest, CitedFileRequest, DEFAULT_LIMIT, ElementRequest,
+    FileFinding, GuidelinesRequest, MAX_CITED_LINES, MAX_LIMIT, MAX_WAIT, MarkRequest,
+    NoLongerAppliesRequest, Nothing, OpenCase, OutcomeRequest, PacketRequest, PairRequest,
+    PatternRequest, ProblemsRequest, ProposeRequest, Request, ReviewChangesRequest, ReviewRequest,
+    TreeRequest, WhichRequest, WithdrawFinding,
 };
 use crate::review::{Filed, Packet, Proposed, Review, ReviewChanges, ReviewRequested};
 use schemars::{Schema, schema_for};
@@ -216,7 +216,14 @@ pub const TOOLS: &[Tool] = &[
         false,
         MarkRequest,
         Filed,
-        "Marks a pass of the packet's node as having found nothing: every guideline of the pass assessed no_finding or not_applicable, as the packet's review_result names them. A pass with a guideline that could not be judged on the data supplied (cannot_judge: a partial package of the packet, or a required one not implemented, cannot settle it; an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked; say which guideline and package in your answer. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
+        "Marks a pass of the packet's node as having found nothing: each guideline of the pass not assessed otherwise is recorded no_finding, as the packet's review_result names it. A guideline that does not apply, or could not be judged on the data supplied, is recorded with assess (not_applicable, cannot_judge), before or after the mark, which never makes it no_finding. Refused while the node has an open finding in the pass: record that pass's other guidelines with assess. With challenge true and no pass, marks the node as challenged with nothing found, taken as the user's setting for when an agent may challenge allows (AF-MCP-029)."
+    ),
+    tool!(
+        "assess",
+        false,
+        AssessRequest,
+        Filed,
+        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of the data package of the packet that stopped it, and state, that package's state there (a partial package, or a required one not implemented, can stop a guideline; an optional package not implemented, or a cited file that could not be read, stops nothing). A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
     ),
     tool!(
         "cite_finding",
@@ -230,7 +237,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         NoLongerAppliesRequest,
         Filed,
-        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. A pass that says this of a prior finding, and found nothing else, is done: mark_nothing_found is refused while the finding is open."
+        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. The finding, still open, stays its guideline's assessment: mark_nothing_found is refused while it is open, so record the pass's other guidelines with assess."
     ),
     tool!(
         "amend_finding",
@@ -315,7 +322,8 @@ their active review request and the node selected. Give request only when the us
 (R1, R2, ...); if it is refused as not the active one, ask the user which to review. When there is \
 no request and they did not mean the selection, ask them to choose Ask an agent to review in \
 Assurance Forge. Then, for each node of the request (or the selected node) that has a profile, call \
-review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
+review_packet, work through each of its passes, and assess each guideline of each: file_finding for each problem, \
+assess for the rest, or mark_nothing_found for a pass with none. \
 When the request's kind is challenge, challenge its nodes instead, as the challenge_request and \
 challenge_node prompts say: each doubt a finding with its kind (doubt), each node with none \
 marked with mark_nothing_found and challenge; propose no counter goal or counter evidence. \
@@ -334,8 +342,9 @@ made against the case now unless a change touched what it names, and AF-MCP-006 
 When the user asks what a change to the product affects, work as the assess_change prompt says: change_impact, then suggest_decision on each report to look at again; the user decides. When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
 In the desktop application you may instead save with save, which writes only what the user accepted, once they allow it. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. \
-Each finding cites one guideline; in a review, a pass with a guideline that cannot be judged on the data supplied (cannot_judge) \
-is left unmarked, as mark_nothing_found says, and you say which. ",
+Each finding cites one guideline. In a review, a pass is completed when each of its guidelines is assessed: a finding is its \
+guideline's assessment, and assess records the others, a guideline that cannot be judged on the data supplied as cannot_judge \
+with the package that stopped it and its state. ",
     writing_answers!(),
     writing_nodes!(),
     writing_findings!(),
@@ -449,6 +458,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "review_packet" => Call::Ask(Request::ReviewPacket(read(given)?)),
         "file_finding" => Call::Ask(Request::FileFinding(read(given)?)),
         "mark_nothing_found" => Call::Ask(Request::MarkNothingFound(read(given)?)),
+        "assess" => Call::Ask(Request::Assess(read(given)?)),
         "cite_finding" => Call::Ask(Request::CiteFinding(read(given)?)),
         "no_longer_applies" => Call::Ask(Request::NoLongerApplies(read(given)?)),
         "amend_finding" => Call::Ask(Request::AmendFinding(read(given)?)),

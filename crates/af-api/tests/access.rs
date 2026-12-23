@@ -29,6 +29,7 @@ fn arguments(tool: &str) -> Value {
         "review_packet" => json!({ "node": "G1" }),
         "file_finding" => json!({ "packet": "x", "guideline": "", "problem": "p" }),
         "mark_nothing_found" => json!({ "packet": "x" }),
+        "assess" => json!({ "packet": "x", "assessments": [] }),
         "cite_finding" => json!({ "packet": "x", "finding": "F1" }),
         "no_longer_applies" => json!({ "packet": "x", "finding": "F1", "reason": "r" }),
         "amend_finding" | "withdraw_finding" => json!({ "finding": "F1" }),

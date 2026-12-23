@@ -1241,7 +1241,7 @@ fn pk7_a_pass_marked_as_having_found_nothing() {
     review
         .mark_nothing_found(held.case(), "Sn1", None, None, 7.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    let code = |result: Result<&af_review::Mark, Refusal>| result.err().map(|refusal| refusal.code);
+    let code = |result: Result<af_review::Mark, Refusal>| result.err().map(|refusal| refusal.code);
     assert_eq!(
         code(review.mark_nothing_found(held.case(), "G2", None, None, 8.0)),
         Some("AF-REVIEW-027")

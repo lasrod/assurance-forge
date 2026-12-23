@@ -73,8 +73,8 @@ pub use glossary::{
 };
 pub use guidelines::{
     Guideline, GuidelineCategory, GuidelineDistinction, GuidelineExamples, GuidelineLicence,
-    GuidelinePass, GuidelinePrecheck, GuidelineProfile, GuidelineReference, GuidelineRepair,
-    Guidelines, RetiredGuideline,
+    GuidelinePackage, GuidelinePass, GuidelinePrecheck, GuidelineProfile, GuidelineReference,
+    GuidelineRepair, Guidelines, RetiredGuideline,
 };
 pub use languages::{
     EditLanguages, LangText, LangValue, SecondFrom, SecondLanguage, UntaggedTexts,
@@ -108,11 +108,13 @@ pub use registers::{
     EvidenceRegister, EvidenceRow, EvidenceTarget,
 };
 pub use review::{
-    Amendment, ChallengeEnding, ChallengeOutcome, DecidedInput, Doubt, FiledAgainst, FiledText,
-    FindingChange, FindingState, FindingStatus, KeptDecision, KeptSuggestion, NoLongerApplies,
-    PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult,
-    RecordResult, RequestKind, Review, ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept,
-    ReviewRequestNode, ReviewRequestStatus, ReviewResult, StillApplies, Unmarked,
+    Amendment, AssessGuideline, AssessmentCode, ChallengeEnding, ChallengeOutcome, DecidedInput,
+    Doubt, FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, GuidelineCoverage,
+    KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage, PacketPackageShown,
+    PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult, PassCoverage, RecordResult,
+    RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewPacket,
+    ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult, StillApplies,
+    Unmarked,
 };
 
 #[cfg(feature = "typescript")]
@@ -161,6 +163,7 @@ pub fn typescript() -> String {
         GuidelineProfile::decl(&cfg),
         GuidelinePass::decl(&cfg),
         GuidelinePrecheck::decl(&cfg),
+        GuidelinePackage::decl(&cfg),
         DiagnosticCounts::decl(&cfg),
         Refusal::decl(&cfg),
         MessageArgument::decl(&cfg),
@@ -338,6 +341,12 @@ pub fn typescript() -> String {
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
         ReviewMark::decl(&cfg),
+        ReviewAssessment::decl(&cfg),
+        AssessmentCode::decl(&cfg),
+        NodeCoverage::decl(&cfg),
+        PassCoverage::decl(&cfg),
+        GuidelineCoverage::decl(&cfg),
+        AssessGuideline::decl(&cfg),
         KeptDecision::decl(&cfg),
         KeptSuggestion::decl(&cfg),
         DecidedInput::decl(&cfg),

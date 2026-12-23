@@ -377,7 +377,12 @@ profiles: Array<GuidelineProfile>,
 /**
  * The deterministic pre-checks, each with what its result means (SG6).
  */
-prechecks: Array<GuidelinePrecheck>, };
+prechecks: Array<GuidelinePrecheck>, 
+/**
+ * The data packages of a review packet, by which a guideline that could
+ * not be judged names what stopped it.
+ */
+packages: Array<GuidelinePackage>, };
 
 export type ElementSccg = { role: string, profile: string | null, };
 
@@ -434,6 +439,8 @@ roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>,
 export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
 
 export type GuidelinePrecheck = { id: string, displayName: string, guidelineIds: Array<string>, interpretation: string, };
+
+export type GuidelinePackage = { id: string, displayName: string, };
 
 export type DiagnosticCounts = { errors: number, warnings: number, infos: number, };
 
@@ -958,6 +965,11 @@ export type OverviewCounts = {
  */
 elements: number, reviewed: number, partly: number, never: number, 
 /**
+ * Elements with a guideline that could not be judged, each once; `partly`
+ * holds them (#1397, L6c).
+ */
+notJudged: number, 
+/**
  * Elements changed since something was filed on them that still counts.
  */
 changed: number, 
@@ -1004,6 +1016,11 @@ unanswered: boolean, gap: OverviewGap | null, incomplete: Array<OverviewIncomple
  * Null for a node no review can check, as `OutlineRow::reviewable`.
  */
 review: OverviewReview | null, 
+/**
+ * A guideline of its review could not be judged on the data given, so it
+ * is at most partly reviewed (#1397, L6c).
+ */
+notJudged: boolean, 
 /**
  * It changed since a mark, or a finding still open, was filed on it.
  */
@@ -3267,6 +3284,19 @@ nextRequest: string,
  */
 challenged?: Array<ReviewMark>, 
 /**
+ * The guidelines assessed one by one (D3 of the SCCG 0.12 plan), in
+ * the order assessed, each with its state against the case as shown;
+ * absent for none.
+ */
+assessments?: Array<ReviewAssessment>, 
+/**
+ * How each pass stands, guideline by guideline (D3), for each node
+ * that has a finding, a mark or an assessment, or is a node of the
+ * active request, and has a profile, in the case's order; absent for
+ * none.
+ */
+coverage?: Array<NodeCoverage>, 
+/**
  * What was decided of the reports a change affects (WC9, #1489), in the
  * order first decided, for whichever change; absent for none.
  */
@@ -3444,6 +3474,69 @@ state: FindingState,
  * for a node no longer in the case.
  */
 profile: string | null, };
+
+export type ReviewAssessment = { node: ProblemElement, 
+/**
+ * The pass the guideline is in; null where the profile has none.
+ */
+pass: string | null, guideline: string, code: AssessmentCode, 
+/**
+ * For `cannot_judge`, and only for it: the data package that stopped
+ * it, by the catalogue's id.
+ */
+package?: string, 
+/**
+ * For `cannot_judge`: that package's availability state, by the
+ * catalogue's id.
+ */
+packageState?: string, 
+/**
+ * For `cannot_judge`, if the reviewer said: why.
+ */
+reason?: string, by: string | null, 
+/**
+ * The MCP client that recorded it, if an agent did (MF8).
+ */
+client: string | null, at: number, sccgVersion: string, 
+/**
+ * Stale when its node has changed since it was assessed, as a mark is.
+ */
+state: FindingState, 
+/**
+ * The SCCG profile of its node's role, whose passes `pass` is of; null
+ * for a node no longer in the case.
+ */
+profile: string | null, };
+
+export type AssessmentCode = "finding" | "no_finding" | "not_applicable" | "cannot_judge";
+
+export type NodeCoverage = { 
+/**
+ * Its SACM id.
+ */
+node: string, 
+/**
+ * The SCCG profile of its role.
+ */
+profile: string, 
+/**
+ * In the profile's order.
+ */
+passes: Array<PassCoverage>, };
+
+export type PassCoverage = { 
+/**
+ * Null where the profile has no passes.
+ */
+pass: string | null, 
+/**
+ * In the pass's order.
+ */
+guidelines: Array<GuidelineCoverage>, completed: boolean, clean: boolean, };
+
+export type GuidelineCoverage = { guideline: string, assessed: AssessmentCode | null, };
+
+export type AssessGuideline = { guideline: string, code: string, package?: string, packageState?: string, reason?: string, };
 
 export type KeptDecision = { 
 /**

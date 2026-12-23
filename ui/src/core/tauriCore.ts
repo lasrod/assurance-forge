@@ -176,6 +176,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     packet: (node, intent) => invoke<PacketResult>('packet', { node, intent }),
     markNothingFound: (node, pass, by, at) => invoke<ReviewResult>('mark_nothing_found', { node, pass, by, at }),
     removeMark: (node, pass) => invoke<ReviewResult>('remove_mark', { node, pass }),
+    removeAssessment: (node, guideline) => invoke<ReviewResult>('remove_assessment', { node, guideline }),
     askReview: (scope, nodes, by, at) => invoke<ReviewResult>('ask_review', { scope, nodes, by, at }),
     askChallenge: (scope, nodes, by, at) => invoke<ReviewResult>('ask_challenge', { scope, nodes, by, at }),
     fileChallenge: (node, guidelines, problem, repair, doubt, reviewer, at) =>

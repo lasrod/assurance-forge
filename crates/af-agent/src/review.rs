@@ -91,6 +91,43 @@ pub struct Mark {
     pub challenge: bool,
 }
 
+/// A guideline of a node assessed (D3 of the SCCG 0.12 plan). A guideline
+/// an open finding cites is assessed `finding` by it, and one of a pass
+/// marked as having found nothing, not assessed otherwise, `no_finding` by
+/// the mark: neither is listed here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Assessment {
+    pub node: NodeRef,
+    /// The pass the guideline is in; null where the profile has none.
+    pub pass: Option<String>,
+    /// The guideline's id.
+    pub guideline: String,
+    /// `no_finding`, `not_applicable` or `cannot_judge`.
+    pub code: String,
+    /// For `cannot_judge`: the data package that stopped it, its state,
+    /// and why, if the reviewer said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cannot_judge: Option<CannotJudge>,
+    /// `current`, `stale` or `orphaned` (FI4), as a mark's: a stale one
+    /// assesses nothing.
+    pub state: String,
+    /// The MCP client that recorded it, if an agent did (MF8); null for a
+    /// person's.
+    pub client: Option<String>,
+}
+
+/// What stopped a `cannot_judge`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CannotJudge {
+    /// The data package's id, as the catalogue names it.
+    pub package: String,
+    /// Its availability state, as the catalogue names it.
+    pub state: String,
+    /// Why, as the reviewer wrote it: the case's content, data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// A proposal as an agent reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Proposal {
@@ -172,6 +209,10 @@ pub struct Review {
     pub sccg_version: String,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
+    /// The guidelines assessed one by one (D3), paged after the marks;
+    /// absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assessments: Vec<Assessment>,
     pub proposals: Vec<Proposal>,
     /// The cursor of the next page, which `cursor` takes; null on the last.
     pub next: Option<String>,

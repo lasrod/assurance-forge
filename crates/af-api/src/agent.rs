@@ -3,9 +3,9 @@
 //! the web page and af-mcp on a file give the same answer to the same case.
 
 use af_agent::{
-    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, InApplication, Line, Mark, NodeRef,
-    Of, Overview, Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Requested,
-    RequestedNode, Review, ReviewRequested, Tree, TreeRow, WhichRequest, codes,
+    Acp, Answer, Argument, Assessment, Element, Filed, Finding, Guidelines, InApplication, Line,
+    Mark, NodeRef, Of, Overview, Packet, Problem, Problems, Proposal, Proposed, Refusal, Request,
+    Requested, RequestedNode, Review, ReviewRequested, Tree, TreeRow, WhichRequest, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -50,6 +50,9 @@ pub(crate) struct Filings {
     /// The nodes marked as challenged with nothing found (CR6), by node and
     /// when (its bits), as the marks are.
     challenged: BTreeSet<(String, u64)>,
+    /// The guidelines assessed (D3), by node, guideline and when (its
+    /// bits), as the marks are.
+    assessments: BTreeSet<(String, String, u64)>,
 }
 
 impl Filings {
@@ -60,6 +63,7 @@ impl Filings {
             findings: self.findings.keys().cloned().collect(),
             marks: self.marks.clone(),
             challenged: self.challenged.clone(),
+            assessments: self.assessments.clone(),
         }
     }
 }
@@ -73,9 +77,19 @@ pub(crate) struct Current {
     marks: BTreeSet<(String, Option<String>, u64)>,
     /// The CR6 marks, by node and when (its bits).
     challenged: BTreeSet<(String, u64)>,
+    /// The assessments, by node, guideline and when (its bits).
+    assessments: BTreeSet<(String, String, u64)>,
 }
 
 impl Current {
+    fn has_assessment(&self, assessment: &af_review::Assessment) -> bool {
+        self.assessments.contains(&(
+            assessment.node.clone(),
+            assessment.guideline.clone(),
+            assessment.at.to_bits(),
+        ))
+    }
+
     fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
@@ -1171,6 +1185,11 @@ impl Core {
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_mark(of, asked, context)
             }
+            Request::Assess(asked) => {
+                let of = self.of(&context)?;
+                self.not_stopped(&context, &packet_node(&asked.packet))?;
+                self.agent_assess(of, asked, context)
+            }
             Request::CiteFinding(asked) => {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
@@ -2143,8 +2162,13 @@ impl Core {
             problems: by_severity,
             findings_open: crate::count(open_findings),
             findings_resolved: crate::count(findings.len() - open_findings),
-            // A node challenged with nothing found (CR6) is a mark too.
-            marks: crate::count(open.review.marks().len() + open.review.challenge_marks().len()),
+            // A node challenged with nothing found (CR6) is a mark too, and
+            // a pass assessed one guideline at a time.
+            marks: crate::count(
+                open.review.marks().len()
+                    + open.review.challenge_marks().len()
+                    + open.review.assessed_passes().len(),
+            ),
             proposals: crate::count(open.review.proposals().len()),
             language: af_terms::text::read_language(&languages, &own, &self.language)
                 .map(str::to_owned),
@@ -2246,6 +2270,50 @@ impl Core {
             )
             .collect();
         (findings, marks)
+    }
+
+    /// The review's assessments (D3), of `node` or all, but for those of
+    /// `current`, the review the session is doing (MF17).
+    fn agent_assessments(&self, node: Option<&str>, current: &Current) -> Vec<Assessment> {
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return Vec::new();
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        open.review
+            .assessments()
+            .iter()
+            .zip(
+                open.review
+                    .assessment_states(case, open.review.assessments()),
+            )
+            .filter(|(each, _)| node.is_none_or(|node| each.node == node))
+            .filter(|(each, _)| !current.has_assessment(each))
+            .map(|(each, state)| Assessment {
+                node: self.node_ref(&each.node),
+                pass: each.pass.clone(),
+                guideline: each.guideline.clone(),
+                code: each.code.word().to_owned(),
+                cannot_judge: each
+                    .cannot_judge
+                    .as_ref()
+                    .map(|stopped| af_agent::CannotJudge {
+                        package: stopped.package.clone(),
+                        state: stopped.state.clone(),
+                        reason: stopped.reason.clone(),
+                    }),
+                state: match state {
+                    af_review::State::Current => "current",
+                    af_review::State::Stale(_) => "stale",
+                    af_review::State::Orphaned => "orphaned",
+                }
+                .to_owned(),
+                client: each.client.clone(),
+            })
+            .collect()
     }
 
     /// The problem list as an agent reads it, but for the findings of
@@ -2375,6 +2443,7 @@ impl Core {
             .filter(|problem| problem.elements.iter().any(|element| element == id))
             .collect();
         let (mut findings, mut marks) = self.agent_findings(Some(id), current);
+        let mut assessments = self.agent_assessments(Some(id), current);
         let open = self
             .open
             .as_ref()
@@ -2392,6 +2461,7 @@ impl Core {
         if description {
             findings.clear();
             marks.clear();
+            assessments.clear();
         }
         let line = |edge: &af_gsn::view::Edge, other: &str| Line {
             kind: word(&convert::edge_kind(edge.kind)),
@@ -2579,6 +2649,7 @@ impl Core {
             problems,
             findings,
             marks,
+            assessments,
             evidence,
             away: node.away.as_ref().map(away),
             names: node.reference.as_ref().map(names),
@@ -2913,22 +2984,30 @@ impl Core {
         since: String,
     ) -> Result<Review, Refusal> {
         let (findings, marks) = self.agent_findings(None, &Current::default());
+        let assessments = self.agent_assessments(None, &Current::default());
         let open = self
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
         let proposals = self.agent_proposals();
-        // One sequence, findings then marks then proposals, paged together.
+        // One sequence, findings then marks then assessments then
+        // proposals, paged together.
         #[derive(Clone)]
         enum Item {
             Finding(Box<Finding>),
             Mark(Mark),
+            Assessment(Box<Assessment>),
             Proposal(Box<Proposal>),
         }
         let items: Vec<Item> = findings
             .into_iter()
             .map(|finding| Item::Finding(Box::new(finding)))
             .chain(marks.into_iter().map(Item::Mark))
+            .chain(
+                assessments
+                    .into_iter()
+                    .map(|each| Item::Assessment(Box::new(each))),
+            )
             .chain(
                 proposals
                     .into_iter()
@@ -2952,6 +3031,7 @@ impl Core {
                 .unwrap_or_default(),
             findings: Vec::new(),
             marks: Vec::new(),
+            assessments: Vec::new(),
             proposals: Vec::new(),
             next,
             since,
@@ -2960,6 +3040,7 @@ impl Core {
             match item {
                 Item::Finding(finding) => answer.findings.push(*finding),
                 Item::Mark(mark) => answer.marks.push(mark),
+                Item::Assessment(each) => answer.assessments.push(*each),
                 Item::Proposal(proposal) => answer.proposals.push(*proposal),
             }
         }
@@ -3277,6 +3358,61 @@ impl Core {
 }
 
 impl Core {
+    /// `assess` (D3 of the SCCG 0.12 plan): guidelines of the packet's node
+    /// assessed one by one, checked by the core against the node's profile
+    /// and the catalogue, as a person's are; all recorded, or none.
+    fn agent_assess(
+        &mut self,
+        of: Of,
+        asked: af_agent::AssessRequest,
+        context: Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let reviewer = asked.reviewer;
+        let items: Vec<af_review::Assess> = asked
+            .assessments
+            .into_iter()
+            .map(|each| af_review::Assess {
+                guideline: each.guideline,
+                code: each.code,
+                package: each.package,
+                state: each.state,
+                reason: each.reason,
+            })
+            .collect();
+        let guidelines: Vec<String> = items.iter().map(|each| each.guideline.clone()).collect();
+        let result = self.reviewed(|review, case| {
+            review
+                .assess_by(
+                    case,
+                    &node,
+                    &items,
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|()| None)
+        });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            let made: Vec<(String, String, u64)> = self
+                .open
+                .as_ref()
+                .map(|open| {
+                    open.review
+                        .assessments()
+                        .iter()
+                        .filter(|each| each.node == node && guidelines.contains(&each.guideline))
+                        .map(|each| (each.node.clone(), each.guideline.clone(), each.at.to_bits()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            self.filed_by(&context, |filings| {
+                filings.assessments.extend(made);
+            });
+        }
+        filed(of, result)
+    }
+
     /// `cite_finding` (MF18): an open prior finding of the packet's node, in
     /// the pass named, still applies. Only a prior finding: one this session
     /// filed in the review it is doing is refused, as its reads leave it out

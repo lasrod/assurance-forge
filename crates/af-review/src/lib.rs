@@ -31,6 +31,7 @@
 use std::collections::BTreeSet;
 
 pub mod amend;
+pub mod assess;
 pub mod challenge;
 pub mod decision;
 pub mod packet;
@@ -40,6 +41,11 @@ pub mod request;
 pub use amend::{
     Amendment, FINDING_ANSWERED, FINDING_RESOLVED, FINDING_WITHDRAWN, IDENTIFIER_UNKNOWN,
     unknown_identifiers,
+};
+pub use assess::{
+    ASSESSMENT_CODE_UNKNOWN, ASSESSMENT_UNKNOWN, Assess, Assessed, Assessment,
+    CANNOT_JUDGE_PACKAGE, CannotJudge, Code as AssessmentCode, Covered, GUIDELINE_HAS_FINDING,
+    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
@@ -71,7 +77,7 @@ pub use request::{
 
 use af_gsn::view::{Node, View};
 use af_sccg::catalogue::Profile;
-use af_sccg::{Catalogue, profile_of, role};
+use af_sccg::{Catalogue, Role, profile_of, role};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
@@ -485,6 +491,11 @@ pub struct Review {
     /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     challenged: Vec<Mark>,
+    /// The guidelines assessed one by one (D3 of the SCCG 0.12 plan), in
+    /// the order assessed, one at most for each node and guideline. Not
+    /// written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    assessments: Vec<Assessment>,
     /// What was decided of the reports a change affects (WC9, #1489), in the
     /// order first decided. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -566,6 +577,7 @@ impl Review {
     pub fn is_empty(&self) -> bool {
         self.findings.is_empty()
             && self.marks.is_empty()
+            && self.assessments.is_empty()
             && self.challenged.is_empty()
             && self.requests.is_empty()
             && self.decisions.is_empty()
@@ -589,7 +601,7 @@ impl Review {
         pass: Option<&str>,
         by: Option<&str>,
         at: f64,
-    ) -> Result<&Mark, Refusal> {
+    ) -> Result<Mark, Refusal> {
         self.not_proposing(PROPOSING)?;
         self.mark_nothing_found_by(case, node, pass, by, None, at)
     }
@@ -605,7 +617,7 @@ impl Review {
         by: Option<&str>,
         client: Option<&str>,
         at: f64,
-    ) -> Result<&Mark, Refusal> {
+    ) -> Result<Mark, Refusal> {
         let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
@@ -651,81 +663,44 @@ impl Review {
                 self.marks.len() - 1
             }
         };
+        let mark = self.marks[index].clone();
+        self.drop_superseded(case, node);
         self.revision += 1;
-        Ok(&self.marks[index])
+        Ok(mark)
     }
 
-    /// Removes the mark of `pass` of `node`.
-    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> Result<Mark, Refusal> {
+    /// Removes the mark of `pass` of `node`; where it has none, what was
+    /// assessed of the pass one guideline at a time (D3), so that a pass an
+    /// agent found nothing in either way can be set back.
+    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
-        let index = self
-            .marks
-            .iter()
-            .position(|each| each.node == node && each.pass.as_deref() == pass)
-            .ok_or_else(|| {
-                Refusal::new(
+        let (marks, assessments) = (self.marks.len(), self.assessments.len());
+        self.marks
+            .retain(|each| !(each.node == node && each.pass.as_deref() == pass));
+        if self.marks.len() == marks {
+            self.assessments
+                .retain(|each| !(each.node == node && each.pass.as_deref() == pass));
+            if self.assessments.len() == assessments {
+                return Err(Refusal::new(
                     MARK_UNKNOWN,
                     vec![node.to_owned(), pass.unwrap_or_default().to_owned()],
-                )
-            })?;
+                ));
+            }
+        }
         self.revision += 1;
-        Ok(self.marks.remove(index))
+        Ok(())
     }
 
     /// `mark` against the case as it is: as a finding's state (FI4), its
     /// pass no longer the profile's being a change of pass.
     pub fn mark_state(&self, case: Case<'_>, mark: &Mark) -> State {
-        let Some(node) = case.node(&mark.node) else {
-            return State::Orphaned;
-        };
-        let mut changes = Vec::new();
-        let now = FiledAgainst::read(case, node);
-        let then = &mark.filed_against;
-        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
-            changes.push(Change::Role);
-        }
-        if node.identifier != then.identifier {
-            changes.push(Change::Identifier);
-        }
-        if statement(case.document, &node.id) != then.statement {
-            changes.push(Change::Statement);
-        }
-        if !changes.contains(&Change::Role) {
-            let profile = role(case.view, node).and_then(|found| profile_of(case.catalogue, found));
-            let passes: Vec<Option<String>> = profile
-                .as_ref()
-                .map(|profile| {
-                    if profile.review_passes.is_empty() {
-                        vec![None]
-                    } else {
-                        profile
-                            .review_passes
-                            .iter()
-                            .map(|each| Some(each.id.clone()))
-                            .collect()
-                    }
-                })
-                .unwrap_or_default();
-            // A pass that holds a guideline now it did not when marked: the
-            // mark found nothing under guidelines it was never given (R1).
-            if !passes.contains(&mark.pass)
-                || profile.is_some_and(|profile| {
-                    pass_changed_since(
-                        &mark.sccg_version,
-                        &case.catalogue.sccg_version,
-                        &profile.id,
-                        mark.pass.as_deref(),
-                    )
-                })
-            {
-                changes.push(Change::Pass);
-            }
-        }
-        if changes.is_empty() {
-            State::Current
-        } else {
-            State::Stale(changes)
-        }
+        pass_state(
+            case,
+            &mark.node,
+            mark.pass.as_deref(),
+            &mark.sccg_version,
+            &mark.filed_against,
+        )
     }
 
     /// Goes up with every change to the findings or the proposals, or to
@@ -764,6 +739,7 @@ impl Review {
         self.findings = kept.findings;
         self.taken.clear();
         self.marks = kept.marks;
+        self.assessments = kept.assessments;
         self.challenged = kept.challenged;
         self.decisions = kept.decisions;
         self.suggestions = kept.suggestions;
@@ -1327,11 +1303,17 @@ impl Review {
             return;
         }
         let (node, pass) = (finding.node.clone(), finding.pass.clone());
+        let guidelines = finding.guidelines.clone();
         if finding.doubt.is_some() {
             self.challenged.retain(|mark| mark.node != node);
         }
         self.marks
             .retain(|mark| !(mark.node == node && mark.pass == pass));
+        // An open finding is its guideline's assessment, `finding` (D3):
+        // what was assessed of it before is taken away.
+        self.assessments.retain(|assessment| {
+            !(assessment.node == node && guidelines.contains(&assessment.guideline))
+        });
     }
 
     fn index(&self, id: &str) -> Result<usize, Refusal> {
@@ -1339,6 +1321,116 @@ impl Review {
             .iter()
             .position(|finding| finding.id == id)
             .ok_or_else(|| Refusal::new(FINDING_UNKNOWN, vec![id.to_owned()]))
+    }
+}
+
+/// A mark or an assessment of `pass` of `node` against the case as it is:
+/// as a finding's state (FI4), its pass no longer the profile's, or one
+/// holding guidelines it did not hold in `sccg_version` (R1), being a change
+/// of pass.
+pub(crate) fn pass_state(
+    case: Case<'_>,
+    node: &str,
+    pass: Option<&str>,
+    sccg_version: &str,
+    then: &FiledAgainst,
+) -> State {
+    pass_state_at(case, case.node(node), pass, sccg_version, then)
+}
+
+/// [`pass_state`] of `node` found already: `None` for one not in the case.
+pub(crate) fn pass_state_at(
+    case: Case<'_>,
+    node: Option<&Node>,
+    pass: Option<&str>,
+    sccg_version: &str,
+    then: &FiledAgainst,
+) -> State {
+    match node {
+        None => State::Orphaned,
+        Some(node) => pass_state_now(
+            case,
+            &NodeNow::of(case, node, role(case.view, node)),
+            pass,
+            sccg_version,
+            then,
+        ),
+    }
+}
+
+/// A node as it is, read once for everything filed on it: a review may
+/// hold an assessment of each of its guidelines.
+pub(crate) struct NodeNow<'a> {
+    role: Option<Role>,
+    identifier: &'a str,
+    statement: Vec<Text>,
+    pub(crate) profile: Option<&'a Profile>,
+}
+
+impl<'a> NodeNow<'a> {
+    pub(crate) fn of(case: Case<'a>, node: &'a Node, role: Option<Role>) -> Self {
+        Self {
+            role,
+            identifier: &node.identifier,
+            statement: statement(case.document, &node.id),
+            profile: role.and_then(|found| profile_of(case.catalogue, found)),
+        }
+    }
+}
+
+/// [`pass_state_at`] of a node read already.
+pub(crate) fn pass_state_now(
+    case: Case<'_>,
+    now: &NodeNow<'_>,
+    pass: Option<&str>,
+    sccg_version: &str,
+    then: &FiledAgainst,
+) -> State {
+    let mut changes = Vec::new();
+    if now.role.map(Role::as_str) != Some(then.role.as_str()) {
+        changes.push(Change::Role);
+    }
+    if now.identifier != then.identifier {
+        changes.push(Change::Identifier);
+    }
+    if now.statement != then.statement {
+        changes.push(Change::Statement);
+    }
+    if !changes.contains(&Change::Role) {
+        let profile = now.profile;
+        let passes: Vec<Option<&str>> = profile
+            .as_ref()
+            .map(|profile| {
+                if profile.review_passes.is_empty() {
+                    vec![None]
+                } else {
+                    profile
+                        .review_passes
+                        .iter()
+                        .map(|each| Some(each.id.as_str()))
+                        .collect()
+                }
+            })
+            .unwrap_or_default();
+        // A pass that holds a guideline now it did not when marked: the
+        // mark found nothing under guidelines it was never given (R1).
+        if !passes.contains(&pass)
+            || profile.is_some_and(|profile| {
+                pass_changed_since(
+                    sccg_version,
+                    &case.catalogue.sccg_version,
+                    &profile.id,
+                    pass,
+                )
+            })
+        {
+            changes.push(Change::Pass);
+        }
+    }
+    if changes.is_empty() {
+        State::Current
+    } else {
+        State::Stale(changes)
     }
 }
 

@@ -42,6 +42,7 @@
     { "name": "review_packet" },
     { "name": "file_finding" },
     { "name": "mark_nothing_found" },
+    { "name": "assess" },
     { "name": "cite_finding" },
     { "name": "no_longer_applies" },
     { "name": "amend_finding" },

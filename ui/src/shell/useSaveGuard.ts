@@ -44,7 +44,8 @@ export function useSaveGuard({
   // first, before the question about changes not saved. A proposal started
   // and unchanged is not counted: closed, it is dropped.
   const findingsHeld = review?.findings.length ?? 0;
-  const marksHeld = review?.marks.length ?? 0;
+  // A pass assessed one guideline at a time is one check, as a pass marked is.
+  const marksHeld = new Set([...(review?.marks ?? []), ...(review?.assessments ?? [])].map((each) => `${each.node.id}|${each.pass ?? ''}`)).size;
   const decisionsHeld = review?.decisions?.length ?? 0;
   const suggestionsHeld = review?.suggestions?.length ?? 0;
   const proposalsHeld =

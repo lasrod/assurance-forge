@@ -539,6 +539,8 @@ export interface Core {
   markNothingFound(node: string, pass: string | null, by: string | null, at: number): Promise<ReviewResult>;
   /** Removes that mark. */
   removeMark(node: string, pass: string | null): Promise<ReviewResult>;
+  /** Removes the assessment of the guideline `guideline` of `node` (D3 of the SCCG 0.12 plan): it is then not assessed. */
+  removeAssessment(node: string, guideline: string): Promise<ReviewResult>;
   /** Asks the user's own agent to review `nodes` (DL16): a review request, replacing the one active; its id is the result's `finding`. */
   askReview(scope: ReviewScope, nodes: string[], by: string | null, at: number): Promise<ReviewResult>;
   /**

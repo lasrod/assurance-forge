@@ -27,6 +27,7 @@ fn the_tool_list_is_held() {
             "review_packet",
             "file_finding",
             "mark_nothing_found",
+            "assess",
             "cite_finding",
             "no_longer_applies",
             "amend_finding",
@@ -759,11 +760,11 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
     );
 }
 
-/// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a): what an
-/// agent reads says to assess each guideline with the packet's codes, to
-/// cite one guideline per finding (D1), and to leave a pass with a
-/// guideline that could not be judged unmarked, as Assurance Forge records
-/// only a finding per guideline and nothing found per pass until L6c.
+/// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a and L6c):
+/// what an agent reads says to assess each guideline with the packet's
+/// codes, to cite one guideline per finding (D1), and to record every
+/// other guideline with `assess`, a `cannot_judge` with its package and
+/// state (D3); nothing says a pass is left unmarked.
 #[test]
 fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_recorded() {
     let description = |name: &str| tool(name).unwrap_or_else(|| panic!("{name}")).description;
@@ -774,10 +775,18 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     let instructions = af_agent::INSTRUCTIONS;
     for said in [
         "Each finding cites one guideline",
-        "in a review, a pass with a guideline that cannot be judged",
-        "(cannot_judge) is left unmarked, as mark_nothing_found says",
+        "a pass is completed when each of its guidelines is assessed",
+        "assess records the others, a guideline that cannot be judged on the data supplied as cannot_judge",
     ] {
         assert!(instructions.contains(said), "the instructions: {said}");
+    }
+    for gone in ["left unmarked", "leaves the pass unmarked", "whole pass"] {
+        assert!(!instructions.contains(gone), "the instructions: {gone}");
+        assert!(!prompt("review_node").contains(gone), "review_node: {gone}");
+        assert!(
+            !description("mark_nothing_found").contains(gone),
+            "mark_nothing_found: {gone}"
+        );
     }
     // Claude Code shows a server's first 4,096 characters of instructions:
     // what stops a review, pairs, saves and files stays within them, and
@@ -798,8 +807,10 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     for said in [
         "as the packet's review_result says",
         "citing one guideline of that pass",
-        "every guideline of the pass is no_finding or not_applicable",
-        "(cannot_judge) leaves the pass unmarked",
+        "record the pass's other guidelines with assess",
+        "cannot_judge with the package of the packet that stopped it and its state there",
+        "every guideline of the pass is no_finding, call mark_nothing_found",
+        "The pass is completed when each of its guidelines is assessed",
     ] {
         assert!(review_node.contains(said), "review_node: {said}");
     }
@@ -817,10 +828,30 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     );
     assert!(
         description("mark_nothing_found")
-            .contains("every guideline of the pass assessed no_finding or not_applicable")
-            && description("mark_nothing_found")
-                .contains("an optional package not implemented, or a cited file that could not be read, stops nothing) is not marked")
+            .contains("each guideline of the pass not assessed otherwise is recorded no_finding")
+            && description("mark_nothing_found").contains("which never makes it no_finding")
     );
+    assert!(
+        description("assess").contains("cannot_judge with package")
+            && description("assess").contains("stops nothing")
+            && description("assess").contains("All are recorded, or none is")
+    );
+    // assess takes a list of guidelines, each with its code, and package
+    // and state for cannot_judge.
+    let input = serde_json::to_value((tool("assess").unwrap_or_else(|| panic!("assess")).input)())
+        .unwrap_or_default();
+    let item = serde_json::to_string(&input).unwrap_or_default();
+    for field in [
+        "\"assessments\"",
+        "\"packet\"",
+        "\"guideline\"",
+        "\"code\"",
+        "\"package\"",
+        "\"state\"",
+        "\"reason\"",
+    ] {
+        assert!(item.contains(field), "assess: {field} in {item}");
+    }
     // The field an agent fills is one guideline, a string, in file_finding's
     // schema and amend_finding's (D1 of the SCCG 0.12 plan): no list to give
     // several in.

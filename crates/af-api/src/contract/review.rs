@@ -45,6 +45,19 @@ pub struct Review {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub challenged: Option<Vec<ReviewMark>>,
+    /// The guidelines assessed one by one (D3 of the SCCG 0.12 plan), in
+    /// the order assessed, each with its state against the case as shown;
+    /// absent for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub assessments: Option<Vec<ReviewAssessment>>,
+    /// How each pass stands, guideline by guideline (D3), for each node
+    /// that has a finding, a mark or an assessment, or is a node of the
+    /// active request, and has a profile, in the case's order; absent for
+    /// none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub coverage: Option<Vec<NodeCoverage>>,
     /// What was decided of the reports a change affects (WC9, #1489), in the
     /// order first decided, for whichever change; absent for none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,6 +293,112 @@ pub struct ReviewMark {
     /// The SCCG profile of its node's role, whose passes `pass` is of; null
     /// for a node no longer in the case.
     pub profile: Option<String>,
+}
+
+/// A guideline of a node assessed (D3 of the SCCG 0.12 plan).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewAssessment {
+    pub node: ProblemElement,
+    /// The pass the guideline is in; null where the profile has none.
+    pub pass: Option<String>,
+    pub guideline: String,
+    pub code: AssessmentCode,
+    /// For `cannot_judge`, and only for it: the data package that stopped
+    /// it, by the catalogue's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub package: Option<String>,
+    /// For `cannot_judge`: that package's availability state, by the
+    /// catalogue's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub package_state: Option<String>,
+    /// For `cannot_judge`, if the reviewer said: why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub reason: Option<String>,
+    pub by: Option<String>,
+    /// The MCP client that recorded it, if an agent did (MF8).
+    pub client: Option<String>,
+    pub at: f64,
+    pub sccg_version: String,
+    /// Stale when its node has changed since it was assessed, as a mark is.
+    pub state: FindingState,
+    /// The SCCG profile of its node's role, whose passes `pass` is of; null
+    /// for a node no longer in the case.
+    pub profile: Option<String>,
+}
+
+/// SCCG's assessment codes (`review_result.assessment_codes`): `finding`
+/// is a finding filed; the others are recorded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "snake_case")]
+pub enum AssessmentCode {
+    Finding,
+    NoFinding,
+    NotApplicable,
+    CannotJudge,
+}
+
+/// A node's passes, each with how its guidelines stand (D3).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NodeCoverage {
+    /// Its SACM id.
+    pub node: String,
+    /// The SCCG profile of its role.
+    pub profile: String,
+    /// In the profile's order.
+    pub passes: Vec<PassCoverage>,
+}
+
+/// A pass and how each of its guidelines stands (D3): completed when each
+/// is assessed, clean when completed with none `finding` or
+/// `cannot_judge`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PassCoverage {
+    /// Null where the profile has no passes.
+    pub pass: Option<String>,
+    /// In the pass's order.
+    pub guidelines: Vec<GuidelineCoverage>,
+    pub completed: bool,
+    pub clean: bool,
+}
+
+/// A guideline of a pass, and how it stands; `assessed` null while it is
+/// not.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GuidelineCoverage {
+    pub guideline: String,
+    pub assessed: Option<AssessmentCode>,
+}
+
+/// One guideline to assess (D3), as the interface asks: `code` one of
+/// `no_finding`, `not_applicable` and `cannot_judge`; for `cannot_judge`,
+/// `package` and `packageState`, and optionally `reason`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssessGuideline {
+    pub guideline: String,
+    pub code: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub package: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub package_state: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub reason: Option<String>,
 }
 
 /// A mark of a pass that found nothing, taken away (PK7).

@@ -7,7 +7,7 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `cited_file`, `review_packet`, `file_finding`,
-`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`, `save`,
+`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `assess`, `review`, `outcome`, `save_review`, `save`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 
@@ -89,8 +89,8 @@ the case's texts as they read them, and you sum up in it.
 4. Keep each reviewer's report: each guideline of the pass with its
    assessment code, as the packet's `review_result` names them; the
    findings it filed, each citing one guideline; the prior findings it
-   cited as still applying; the pass marked as having found nothing; or a
-   refusal.
+   cited as still applying; the pass marked as having found nothing or
+   its guidelines assessed; or a refusal.
 
 Where no agents can be started, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
@@ -99,13 +99,17 @@ pass's guidelines. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
-two findings. Mark the pass with `mark_nothing_found` only when every
-guideline is `no_finding` or `not_applicable`; a guideline that is
-`cannot_judge` leaves the pass unmarked (a partial package of the
-packet, or a required one not implemented, cannot settle it; an optional
-package not implemented, or a cited file that could not be read, stops
-nothing), and you tell the user which, with the
-package that stopped it and its state. An open prior finding of the
+two findings. An open finding is its guideline's assessment, a prior one
+said no longer to apply too; record every other guideline of the pass:
+with `mark_nothing_found` when the node has no open finding in the pass
+and each guideline is `no_finding`, otherwise with one `assess` call
+naming each with its code.
+A `cannot_judge` names the package of the packet that stopped it and
+that package's state (a partial package of the packet, or a required one
+not implemented, can stop a guideline; an optional package not
+implemented, or a cited file that could not be read, stops nothing), and
+you tell the user which. The pass is complete when each of its
+guidelines is assessed. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has
 is said so with `no_longer_applies` and why, and stays open for the user to

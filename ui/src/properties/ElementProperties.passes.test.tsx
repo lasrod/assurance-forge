@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ReviewMark } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { ElementPass, type PassShown } from './ElementProperties';
-import type { PassStanding } from '../review/PacketDialog';
+import type { PassStanding } from '../review/assessments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,6 +106,15 @@ describe('a pass in Element Properties (#1305)', () => {
     expect(buttons.map((button) => button.textContent)).toEqual(['Mark again', 'Remove mark']);
     await press(buttons[0]!);
     expect(asked).toEqual([true]);
+  });
+
+  it('assessed one guideline at a time, is set back from its row as a marked one is', async () => {
+    show({ kind: 'assessed', notJudged: 0, allNotJudged: false, partly: null, clients: ['Claude Code'] });
+    const buttons = commands();
+    expect(buttons.map((button) => button.textContent)).toEqual(['Remove result']);
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Remove result: Wording');
+    await press(buttons[0]!);
+    expect(asked).toEqual([false]);
   });
 
   it('with an open finding, says so and offers no mark: the finding is its answer', () => {

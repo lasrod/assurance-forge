@@ -1031,8 +1031,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         // SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a): the
         // pass reviewer, and the skill that judges a pass itself where it
         // cannot start one, assess each guideline, cite one guideline per
-        // finding (D1), and leave a pass with a guideline that could not be
-        // judged unmarked, as nothing found would read as clean.
+        // finding (D1), and record each other guideline with `assess` (D3).
         if (agent == Some("pass-reviewer") || (skill.is_some() && body.contains("pass-reviewer")))
             && !ASSESSED.iter().all(|said| words.contains(said))
         {
@@ -1070,13 +1069,14 @@ const A_DESCRIPTION_READ: &[&str] = &[
     "is no premise of the nodes at its line's ends: judge the node without it, and say where it bears on a finding",
 ];
 /// How the pass reviewer and the review skill assess a pass (G5 of the SCCG
-/// 0.12 plan, L6a): by `review_result`, one guideline per finding, and no
-/// mark over a guideline that could not be judged.
+/// 0.12 plan, L6a and L6c): by `review_result`, one guideline per finding,
+/// and each other guideline recorded with `assess` (D3).
 const ASSESSED: &[&str] = &[
     "`review_result`",
     "as `guideline`",
     "two problems under one guideline are two findings",
-    "`cannot_judge` leaves the pass unmarked",
+    "`assess`",
+    "the pass is complete when each of its guidelines is assessed",
 ];
 /// What the pass reviewer is told an ACP's description is (#847, AD8).
 const NOT_A_PREMISE: &[&str] = &[
@@ -1462,7 +1462,8 @@ mod tests {
                 ("`review_result`", "`review`"),
                 ("as `guideline`", "as the guideline"),
                 ("two findings", "one finding"),
-                ("leaves the pass", "marks the pass"),
+                ("`assess`", "`mark_nothing_found`"),
+                ("pass is complete when", "pass is complete once"),
             ] {
                 assert_eq!(
                     broken(path, &|t| t.replace(said, instead)),

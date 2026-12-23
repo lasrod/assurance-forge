@@ -477,11 +477,13 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalRemade':
       return { text: t('proposalRemadeStatus', { id: state.id }) };
     case 'markSet':
-      return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
+      return { text: state.notJudged > 0 ? t('markSetRestStatus', { node: state.node, pass: state.pass, count: state.notJudged }) : t('markSetStatus', { node: state.node, pass: state.pass }) };
     case 'changeDecided':
       return { text: t('changesDecidedStatus', { name: state.name ?? t('changesNoName'), decision: t(state.verdict === null ? 'changesUndecided' : VERDICTS[state.verdict]) }) };
     case 'suggestionDismissed':
       return { text: t('changesDismissedStatus', { name: state.name ?? t('changesNoName') }) };
+    case 'assessmentRemoved':
+      return { text: t('assessmentRemovedStatus', { node: state.node, guideline: state.guideline }) };
     case 'markRemoved':
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
@@ -499,7 +501,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'agentFiled':
       return {
         text:
-          state.what === 'mark'
+          state.what === 'mark' || state.what === 'assessment'
             ? t('agentChecked', { client: state.client, node: state.node })
             : state.what === 'challenged'
             ? t('agentChallenged', { client: state.client, node: state.node })

@@ -426,6 +426,7 @@ pub fn run(args: Args) -> i32 {
             commands::reviewing::packet,
             commands::reviewing::mark_nothing_found,
             commands::reviewing::remove_mark,
+            commands::reviewing::remove_assessment,
             commands::reviewing::ask_review,
             commands::reviewing::ask_challenge,
             commands::reviewing::file_challenge,

@@ -361,6 +361,7 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
         "review_packet",
         "file_finding",
         "mark_nothing_found",
+        "assess",
         "cite_finding",
         "no_longer_applies",
         "amend_finding",

@@ -7,7 +7,7 @@
 import type { Review, ReviewFinding, ReviewProposal } from '../core/Core';
 import { challengeState, CHALLENGE_STATES, DOUBTS, findingOpen, isChallenge, type ChallengeState } from './challenges';
 import { touching } from './proposalWords';
-import { nodeChecks, type NodeChecked } from './reviewRequest';
+import { nodeChecks, notJudgedNow, type NodeChecked } from './reviewRequest';
 
 /** Which items the list shows. */
 export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'challenges' | 'agents' | 'checked';
@@ -233,11 +233,13 @@ export interface Coverage {
    * check and was made before the element last changed (`changedSince`).
    */
   changedSince: number;
+  /** Those of `nodes` with a guideline that could not be judged. */
+  notJudged: number;
 }
 
-/** Whether what counts towards a node's check holds a mark, or an open finding, made before the node last changed. */
-export function changedSince(node: Pick<NodeChecked, 'marks' | 'findings'>): boolean {
-  return node.marks.some((mark) => mark.state.state === 'stale') || node.findings.some((finding) => findingOpen(finding) && finding.state.state === 'stale');
+/** Whether what counts towards a node's check holds a mark, an assessment or an open finding made before the node last changed. */
+export function changedSince(node: Pick<NodeChecked, 'marks' | 'findings' | 'assessments'>): boolean {
+  return [...node.marks, ...node.assessments].some((mark) => mark.state.state === 'stale') || node.findings.some((finding) => findingOpen(finding) && finding.state.state === 'stale');
 }
 
 /**
@@ -264,6 +266,7 @@ export function coverage(
     nodes,
     withFindings: withFindings.size,
     changedSince: [...nodes.values()].filter(changedSince).length,
+    notJudged: [...nodes.values()].filter((node) => node.assessments.some(notJudgedNow)).length,
   };
 }
 

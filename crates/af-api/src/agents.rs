@@ -397,6 +397,8 @@ impl AgentSide {
                         },
                         packet_node(&asked.packet),
                     )),
+                    // Guidelines assessed one by one (D3): filed, as a mark is.
+                    Request::Assess(asked) => Some(("assessment", packet_node(&asked.packet))),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
                     // Its counterpart (#832): a word on a finding, filed.
@@ -923,7 +925,7 @@ fn named_node(call: &Call) -> Option<String> {
     match call.tool.as_str() {
         // A cited file read for a node of the request is work on it (#1025).
         "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
-        "file_finding" | "mark_nothing_found" | "cite_finding" | "no_longer_applies" => {
+        "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies" => {
             packet_node(arguments.get("packet")?.as_str()?)
         }
         _ => None,

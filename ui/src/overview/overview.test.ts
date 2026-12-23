@@ -11,6 +11,7 @@ const row = (id: string, level: number, kind: OutlineRow['kind'] = 'goal', more:
 const element = (id: string, module = 'm', more: Partial<OverviewElement> = {}): OverviewElement => ({
   id,
   module,
+  notJudged: false,
   errors: 0,
   warnings: 0,
   findings: 0,

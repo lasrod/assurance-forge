@@ -4,9 +4,10 @@
 //
 // - `pass-marks`, before SCCG 0.12's review_result (L6): a finding cites a
 //   list of guidelines, and a pass that found nothing has a mark.
-// - `per-guideline`, once L6 lands: a finding cites one guideline, and each
-//   guideline of a pass has its own assessment (finding, no_finding,
-//   not_applicable, cannot_judge; D3).
+// - `per-guideline`, a report with assessments (L6c): a finding cites one
+//   guideline, and a guideline of a pass may have its own assessment
+//   (no_finding, not_applicable, or cannot_judge with the package that
+//   stopped it and its state; D3), beside the pass marks.
 //
 // The shapes are readers in a list: L6 adds or corrects its own in
 // READERS, and nothing else changes. Each finding comes out with
@@ -79,11 +80,13 @@ const passMarks = {
   },
 };
 
-// After L6 (provisional, from SCCG 0.12.0's review_result): a finding with
-// one `guideline` (or, as saved before 0.12, a `guidelines` list), and
-// `assessments`, one per guideline of a pass. A pass mark stays shorthand
-// for no_finding on each of its guidelines (D3) and is read as such. An
-// assessment code it does not know is refused: L6 adds it here.
+// A report with assessments (L6c): a finding with one `guideline` (or a
+// `guidelines` list, as the report writes it), and `assessments`, each a
+// guideline of a node with its `code` and, for cannot_judge, `cannotJudge`
+// with the package that stopped it and its state. A pass mark stays
+// shorthand for no_finding on each of its guidelines not assessed otherwise
+// (D3) and is read as such. `finding` is never an assessment (a finding is
+// filed), and a code it does not know is refused.
 const perGuideline = {
   shape: 'per-guideline',
   reads: (report) => 'assessments' in report || list(report, 'findings').some((raw) => raw?.guideline !== undefined),
@@ -92,14 +95,18 @@ const perGuideline = {
     const coverage = [];
     for (const assessment of list(report, 'assessments')) {
       if (typeof assessment?.node !== 'string' || !isPass(assessment) || typeof assessment.guideline !== 'string') refuse('has an assessment without its node, pass or guideline', assessment);
-      const code = assessment.assessment;
-      if (!ASSESSMENTS.has(code)) refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
+      const code = assessment.code;
+      if (!ASSESSMENTS.has(code) || code === 'finding') refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
+      const stopped = assessment.cannotJudge;
+      if ((code === 'cannot_judge') !== (stopped !== undefined)) refuse('has a cannot_judge without its package, or a package on another code', assessment);
+      if (stopped !== undefined && (typeof stopped?.package !== 'string' || typeof stopped?.state !== 'string')) refuse('has a cannot_judge without its package or state', assessment);
       coverage.push({
         node: assessment.node,
         identifier: assessment.filedAgainst?.identifier ?? null,
         pass: assessment.pass,
         guideline: assessment.guideline,
         assessment: code,
+        cannotJudge: stopped === undefined ? null : { package: stopped.package, state: stopped.state },
         via: 'assessment',
       });
     }
@@ -134,7 +141,8 @@ export function normalizeReport(report, readers = READERS) {
 // What one node's review holds in one pass: its findings (not those its
 // reviewer withdrew, which stay in the report as withdrawn) and whether the
 // pass is covered, by a finding, a mark, or an assessment of every
-// guideline the pass names when `guidelines` is given.
+// guideline the pass names when `guidelines` is given; and the guidelines
+// assessed cannot_judge (L6c), with the package that stopped each.
 export function passCoverage(normalized, { node, pass, guidelines = null }) {
   if (pass !== null && typeof pass !== 'string') throw new Error(`a pass is its id or null, not ${JSON.stringify(pass)}`);
   const samePass = (entry) => entry.pass === pass && entry.node === node;
@@ -147,5 +155,6 @@ export function passCoverage(normalized, { node, pass, guidelines = null }) {
     assessed = guidelines.filter((guideline) => seen.has(guideline)).length;
   }
   const covered = findings.length > 0 || marked || (guidelines !== null && guidelines.length > 0 && assessed === guidelines.length);
-  return { findings: findings.length, marked, assessed, covered };
+  const cannotJudge = coverage.filter((entry) => entry.assessment === 'cannot_judge').map((entry) => ({ guideline: entry.guideline, ...entry.cannotJudge }));
+  return { findings: findings.length, marked, assessed, covered, cannotJudge };
 }

@@ -151,6 +151,25 @@ describe('what a request covers, and how far it has come (DL16)', () => {
     expect(nodeChecks({ requestNodes, marks: [], findings: [said] }, () => null, [ask]).get('G2')?.cited.has(said.id)).toBe(true);
   });
 
+  it('counts a pass as filed once each guideline of it is assessed, a cannot_judge too, so it finishes the request (D3, L6c)', () => {
+    const ask = { nodes: ['G2'], at: 1000 };
+    const assessment = (pass: string, at: number, code: 'no_finding' | 'cannot_judge') =>
+      ({ node: element('G2'), pass, at, guideline: 'CL.5', code, state: { state: 'current' }, profile: null }) as NonNullable<Review['assessments']>[number];
+    // p4 left with only a guideline that could not be judged, every other pass filed.
+    const marks = [mark('G2', 1200, 'p2'), mark('G2', 1250, 'p3')];
+    const findings = [finding('G2', 1100, 'p1')];
+    const coverage = [{ node: 'G2', profile: 'claim_review', passes: [{ pass: 'p4', guidelines: [{ guideline: 'CL.5', assessed: null }], completed: false, clean: false }] }];
+    const open = requestProgress(ask, { requestNodes, marks, findings, coverage });
+    expect([...open.being]).toEqual(['G2']);
+    const all = requestProgress(ask, { requestNodes, marks, findings, coverage, assessments: [assessment('p4', 1500, 'cannot_judge')] });
+    expect([...all.checked]).toEqual(['G2']);
+    expect(all.done).toBe(true);
+    expect(all.lastFiled).toBe(1500);
+    // One assessed before the request does not count.
+    const before = requestProgress(ask, { requestNodes, marks, findings, coverage, assessments: [assessment('p4', 900, 'no_finding')] });
+    expect(before.done).toBe(false);
+  });
+
   it('counts no finding its reviewer withdrew: it checks no pass and is not filed (#997)', () => {
     const ask = { nodes: ['Sn1'], at: 1000 };
     const withdrawn = { ...finding('Sn1', 1500), status: { status: 'withdrawn', at: 1600 } } as Review['findings'][number];

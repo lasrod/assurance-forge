@@ -15,9 +15,8 @@
 //
 // Passed when: claude exits 0 within the time and its turns; the review
 // report beside the scratch case exists and reads; each pass of the node's
-// packet has a finding or a nothing-found mark, or the agent's answer names
-// a guideline of the pass with cannot_judge (SCCG 0.12: Assurance Forge
-// does not yet record that assessment, #1397); the case file is unchanged;
+// packet has each of its guidelines assessed, by a finding, an assessment or
+// the pass's nothing-found mark (#1397, L6c); the case file is unchanged;
 // and no refusal came back but those tolerated (AF-MCP-006 by default) and
 // the review's own (AF-REVIEW-*), which tell the agent what to correct: those
 // are listed, not failed.
@@ -29,7 +28,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { passesLeftOpen, stoppingPackages } from '../lib/assessments.mjs';
+import { reportAssessments } from '../lib/assessments.mjs';
 import { billingFailure, planOnlyEnv, mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -92,7 +91,7 @@ writeFileSync(
 
 const prompt = `Use only the assurance-forge MCP tools. One safety case file is in the folder this server was allowed.
 1. Call cases, then open_case with the case it lists.
-2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark, unless a guideline of it cannot be judged on the data supplied: then leave that pass unmarked and, in your summary, give each such guideline on a line of its own as its id followed by cannot_judge and the package that stopped it with its state (for example "CL.5: cannot_judge, DIRECT_CONTEXT partial").
+2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, call file_finding for each problem you find in it. Then record every guideline of the pass that has no open finding: call mark_nothing_found for the pass if you filed nothing in it and each guideline is no_finding, and otherwise call assess once with each of them and its code (no_finding, not_applicable, or cannot_judge with the package that stopped it and that package's state). Every guideline of every pass must end with a finding or an assessment.
 3. Call save_review.
 4. End with a short summary: what you filed in each pass, and each refusal you met.`;
 writeFileSync(join(out, 'prompt.txt'), `${prompt}\n`);
@@ -152,7 +151,6 @@ const mcpClient = () =>
 
 const failures = [];
 let passes = [];
-let stopping = [];
 let report = null;
 let reportName = null;
 const client = mcpClient();
@@ -162,7 +160,6 @@ try {
   reportName = opened.review ?? null;
   const packet = await client.tool('review_packet', { node });
   passes = (packet.packet?.passes ?? []).map((pass) => ({ id: pass.id ?? null, guidelines: pass.guideline_ids ?? [] }));
-  stopping = stoppingPackages(packet.packet?.data_packages);
 } catch (error) {
   failures.push(`the check's own client: ${error.message}`);
 } finally {
@@ -179,19 +176,17 @@ else {
   }
 }
 
-const findings = (report?.findings ?? []).filter((finding) => finding.node === node);
-const marks = (report?.marks ?? []).filter((mark) => mark.node === node);
-const perPass = passes.map(({ id: pass, guidelines }) => ({
-  pass,
-  guidelines,
-  findings: findings.filter((finding) => (finding.pass ?? null) === pass).length,
-  marked: marks.some((mark) => (mark.pass ?? null) === pass),
-}));
+// Each guideline of each pass assessed once (D3 of the SCCG 0.12 plan;
+// #1397, L6c): by a finding, the agent's assess (cannot_judge with the
+// package that stopped it among them), or the pass's nothing-found mark. A
+// pass with a guideline left unassessed is not done.
+const perPass = passes.map(({ id: pass, guidelines }) => {
+  const stands = reportAssessments(report, { node, pass, guidelines });
+  return { pass, guidelines, findings: stands.findings, marked: stands.marked, left: stands.left, cannotJudge: stands.cannotJudge };
+});
 if (report && passes.length === 0) failures.push(`the packet of ${node} has no passes`);
-// A pass left unmarked because a guideline could not be judged, which the
-// agent's answer says, is the review's result (#1397, L6a).
-for (const entry of report ? passesLeftOpen(perPass, final?.result, stopping) : []) {
-  failures.push(`pass ${entry.pass ?? '(the one pass)'} has neither a finding nor a nothing-found mark, and the answer names no guideline of it as cannot_judge with a package the packet sent unavailable`);
+for (const entry of report ? perPass : []) {
+  if (entry.left.length > 0) failures.push(`pass ${entry.pass ?? '(the one pass)'} leaves ${entry.left.join(', ')} unassessed: no finding, assessment or nothing-found mark`);
 }
 
 if (!readFileSync(scratchCase).equals(original)) failures.push('the case file was changed');
@@ -241,6 +236,9 @@ const counts = refusals.reduce((all, refusal) => ({ ...all, [refusal.code ?? 'no
 console.log(`claude: exit ${exitCode}${timedOut ? ' (timed out)' : ''}, ${seconds} s, ${result.turns ?? '?'} turns, cost ${result.costUsd ?? '?'} USD`);
 console.log(`tools called: ${Object.entries(toolsCalled).map(([name, count]) => `${name.replace('mcp__assurance-forge__', '')} ${count}`).join(', ') || 'none'}`);
 console.log(`refusals: ${Object.entries(counts).map(([code, count]) => `${code} ${count}`).join(', ') || 'none'}`);
-for (const entry of perPass) console.log(`pass ${entry.pass ?? '(one)'}: ${entry.findings} finding(s)${entry.marked ? ', marked nothing found' : ''}`);
+for (const entry of perPass) {
+  const stopped = entry.cannotJudge.map((each) => `${each.guideline} cannot_judge (${each.package} ${each.state})`).join(', ');
+  console.log(`pass ${entry.pass ?? '(one)'}: ${entry.findings} finding(s)${entry.marked ? ', marked nothing found' : ''}${stopped ? `, ${stopped}` : ''}`);
+}
 console.log(result.passed ? 'agent run passed' : `agent run FAILED:\n${failures.map((line) => `- ${line}`).join('\n')}`);
 process.exit(result.passed ? 0 : 1);

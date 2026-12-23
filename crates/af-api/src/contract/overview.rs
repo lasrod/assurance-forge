@@ -62,6 +62,9 @@ pub struct OverviewCounts {
     pub reviewed: u32,
     pub partly: u32,
     pub never: u32,
+    /// Elements with a guideline that could not be judged, each once; `partly`
+    /// holds them (#1397, L6c).
+    pub not_judged: u32,
     /// Elements changed since something was filed on them that still counts.
     pub changed: u32,
     /// Problems, without the review's findings.
@@ -97,6 +100,9 @@ pub struct OverviewElement {
     pub incomplete: Vec<OverviewIncomplete>,
     /// Null for a node no review can check, as `OutlineRow::reviewable`.
     pub review: Option<OverviewReview>,
+    /// A guideline of its review could not be judged on the data given, so it
+    /// is at most partly reviewed (#1397, L6c).
+    pub not_judged: bool,
     /// It changed since a mark, or a finding still open, was filed on it.
     pub changed: bool,
 }

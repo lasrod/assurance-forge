@@ -411,6 +411,43 @@ pub struct MarkRequest {
     pub challenge: Option<bool>,
 }
 
+/// `assess`: guidelines of the packet's node assessed one by one (D3 of the
+/// SCCG 0.12 plan), each with one of the codes the packet's
+/// `review_result` names but `finding`, which is a finding filed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssessRequest {
+    /// The `packet` reference `review_packet` gave.
+    pub packet: String,
+    /// The guidelines assessed, each once, of any pass of the node's
+    /// profile: all are recorded, or none is.
+    pub assessments: Vec<AssessGuideline>,
+    /// The reviewer's name, if the agent's user gave one.
+    pub reviewer: Option<String>,
+}
+
+/// One guideline assessed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssessGuideline {
+    /// The guideline's id, of a pass of the node's profile in the packet.
+    pub guideline: String,
+    /// `no_finding`, `not_applicable` or `cannot_judge`, as the packet's
+    /// `review_result` means them.
+    pub code: String,
+    /// For `cannot_judge`, and only for it: the id of the data package of
+    /// the packet that stopped the assessment.
+    #[serde(default)]
+    pub package: Option<String>,
+    /// For `cannot_judge`, and only for it: that package's state in the
+    /// packet, as `partial` or `not_implemented`.
+    #[serde(default)]
+    pub state: Option<String>,
+    /// For `cannot_judge`, optional: why the package stopped it.
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 /// `cite_finding`: an open prior finding of the packet's node, in the pass
 /// named, still applies (MF18), instead of filing it again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -640,6 +677,7 @@ pub enum Request {
     ReviewPacket(PacketRequest),
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
+    Assess(AssessRequest),
     CiteFinding(CiteRequest),
     NoLongerApplies(NoLongerAppliesRequest),
     AmendFinding(AmendFinding),

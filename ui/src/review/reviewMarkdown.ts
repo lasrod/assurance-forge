@@ -4,13 +4,14 @@
 // sentences. The JSON report is the record; this is a view of it, never
 // read back.
 
-import type { ChangeVerdict, KeptDecision, ProblemElement, Review, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
+import { markReplaced, stoppedText } from './assessments';
 import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
 const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
@@ -32,6 +33,8 @@ export interface MarkdownInput {
   guidelineTitle: (id: string) => string | null;
   /** A pass of a finding's or mark's profile in words. */
   passName: (profile: string | null, pass: string | null) => string;
+  /** The catalogue's names of the data packages a guideline could not be judged without. */
+  packages?: readonly GuidelinePackage[];
   /** A term or category's name in the glossary shown, for a proposal's changes in words (PP10). */
   termName: TermName;
   /** A node's identifier by its SACM id, for the review requests' nodes; the id when not given. */
@@ -57,6 +60,10 @@ function named(element: ProblemElement | null | undefined, nodeText: (id: string
 export function reviewMarkdown(input: MarkdownInput): string {
   const { review, t } = input;
   const lines: string[] = [];
+  // Each guideline assessed one by one (D3), but one with an open finding, which stands for it.
+  const cited = new Set(review.findings.filter(findingOpen).flatMap((finding) => finding.guidelines.map((id) => `${finding.node.id}/${id}`)));
+  const assessments = (review.assessments ?? []).filter((each) => !cited.has(`${each.node.id}/${each.guideline}`));
+  const notJudged = assessments.filter((each) => each.code === 'cannot_judge' && each.state.state !== 'orphaned');
   // A proposal started and not changed is dropped when it closes: not listed,
   // and so not counted among who reviewed.
   const kept = review.proposals.filter(
@@ -77,7 +84,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (finding.noLongerApplies?.by) reviewers.add(finding.noLongerApplies.by);
     if (finding.noLongerApplies?.client) agents.add(finding.noLongerApplies.client);
   }
-  for (const mark of review.marks) {
+  for (const mark of [...review.marks, ...assessments]) {
     if (mark.by) reviewers.add(mark.by);
     if (mark.client) agents.add(mark.client);
   }
@@ -100,6 +107,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   } else {
     lines.push(people, '');
   }
+
+  if (notJudged.length > 0) lines.push(t('mdNotJudgedCount', { count: notJudged.length, elements: new Set(notJudged.map((each) => each.node.id)).size }), '');
 
   // Who an agent filed, made or marked it for: the agent, and the person
   // named through it, so the two are read together (FI5).
@@ -185,22 +194,48 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
 
   const mark = (each: Review['marks'][number]) =>
-    `- ${t('mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
+    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass) ? 'mdNothingElse' : 'mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
       each.client ? ` (${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)})` : ''
     }`;
+  // What was assessed one guideline at a time on a node: each that could not be judged, then its passes.
+  const assessedLines = (these: readonly ReviewAssessment[], marks: Review['marks']): string[] => {
+    const out: string[] = [];
+    for (const each of these.filter((one) => one.code === 'cannot_judge')) {
+      const title = input.guidelineTitle(each.guideline);
+      const by = each.client ? `, ${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)}` : '';
+      out.push(`- **${t('mdNotJudged')}**: ${each.guideline}${title ? ` ${plain(title)}` : ''} (${input.passName(each.profile, each.pass)}${by})${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`);
+      out.push(`  - ${stoppedText(each, input.packages ?? [], t)}`);
+      if (each.reason) out.push(`  - ${t('changesReason')}: ${plain(each.reason)}`);
+    }
+    for (const pass of new Set(these.map((one) => one.pass))) {
+      if (marks.some((one) => one.pass === pass)) continue;
+      const own = these.filter((one) => one.pass === pass);
+      const covered = review.coverage?.find((one) => one.node === own[0].node.id)?.passes.find((one) => one.pass === pass);
+      const total = covered?.guidelines.length ?? own.length;
+      const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.length;
+      out.push(`- ${t('mdAssessed', { assessed, total, pass: input.passName(own[0].profile, pass) })}`);
+    }
+    return out;
+  };
+  // A mark of the element as it was gives way to what is assessed of it now.
+  const allMarks = review.marks.filter((each) => !markReplaced(each, assessments));
   // By node, in the argument's order; then what names no node shown.
   const placed = new Set<string>();
+  const placedNodes = new Set<string>();
   const shown = new Set<string>();
   for (const id of input.order) {
     const findings = review.findings.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
-    const marks = review.marks.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
+    const marks = allMarks.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
     const proposals = kept.filter((each) => each.changes.some((change) => change.elements.some((element) => element.id === id)));
     for (const each of findings) shown.add(each.id);
     for (const each of marks) shown.add(`${each.node.id}/${each.pass ?? ''}`);
-    if (findings.length === 0 && marks.length === 0 && proposals.length === 0) continue;
-    const node = findings[0]?.node ?? marks[0]?.node ?? { id, identifier: null, kind: null };
+    const assessed = assessments.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
+    for (const each of assessed) placedNodes.add(each.node.id);
+    if (findings.length === 0 && marks.length === 0 && assessed.length === 0 && proposals.length === 0) continue;
+    const node = findings[0]?.node ?? marks[0]?.node ?? assessed[0]?.node ?? { id, identifier: null, kind: null };
     lines.push(`## ${named(node, input.nodeText)}`, '');
     for (const each of findings) lines.push(...finding(each));
+    lines.push(...assessedLines(assessed, marks));
     for (const each of marks) lines.push(mark(each));
     for (const proposal of proposals) {
       placed.add(proposal.id);
@@ -210,22 +245,30 @@ export function reviewMarkdown(input: MarkdownInput): string {
   }
   // What is on a node the argument does not list, such as an ACP's claim.
   const unplacedFindings = review.findings.filter((each) => each.state.state !== 'orphaned' && !shown.has(each.id));
-  const unplacedMarks = review.marks.filter((each) => each.state.state !== 'orphaned' && !shown.has(`${each.node.id}/${each.pass ?? ''}`));
+  const unplacedMarks = allMarks.filter((each) => each.state.state !== 'orphaned' && !shown.has(`${each.node.id}/${each.pass ?? ''}`));
   const elsewhere = kept.filter((each) => !placed.has(each.id));
-  if (unplacedFindings.length + unplacedMarks.length + elsewhere.length > 0) {
+  const unplacedAssessed = assessments.filter((each) => each.state.state !== 'orphaned' && !placedNodes.has(each.node.id));
+  if (unplacedFindings.length + unplacedMarks.length + unplacedAssessed.length + elsewhere.length > 0) {
     lines.push(`## ${t('mdOtherProposals')}`, '');
     for (const each of unplacedFindings) lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${named(each.node, input.nodeText)}` : line)));
+    for (const id of new Set(unplacedAssessed.map((each) => each.node.id))) {
+      const these = unplacedAssessed.filter((each) => each.node.id === id);
+      const marks = unplacedMarks.filter((each) => each.node.id === id);
+      lines.push(...assessedLines(these, marks).map((line) => (line.startsWith('- ') ? `${line} — ${named(these[0].node, input.nodeText)}` : line)));
+    }
     for (const each of unplacedMarks) lines.push(`${mark(each)} — ${named(each.node, input.nodeText)}`);
     for (const proposal of elsewhere) lines.push(...proposalLines(proposal));
     lines.push('');
   }
   const orphaned = review.findings.filter((each) => each.state.state === 'orphaned');
-  const orphanedMarks = review.marks.filter((each) => each.state.state === 'orphaned');
-  if (orphaned.length + orphanedMarks.length > 0) {
+  const orphanedMarks = allMarks.filter((each) => each.state.state === 'orphaned');
+  const orphanedAssessed = assessments.filter((each) => each.code === 'cannot_judge' && each.state.state === 'orphaned');
+  if (orphaned.length + orphanedMarks.length + orphanedAssessed.length > 0) {
     lines.push(`## ${t('mdOrphaned')}`, '');
     for (const each of orphaned) {
       lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
+    for (const each of orphanedAssessed) lines.push(`- **${t('mdNotJudged')}**: ${each.guideline} — ${plain(each.node.identifier ?? each.node.id)}`);
     for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
     lines.push('');
   }

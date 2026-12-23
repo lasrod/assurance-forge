@@ -4,8 +4,9 @@
 
 use af_api::Core;
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, Overview, OverviewCounts, OverviewElement, OverviewGap,
-    OverviewIncomplete, OverviewReview, ProblemSeverity, ProblemSource, ReviewResult, TextField,
+    AssessGuideline, EditResult, ElementKind, OpenResult, Overview, OverviewCounts,
+    OverviewElement, OverviewGap, OverviewIncomplete, OverviewReview, ProblemSeverity,
+    ProblemSource, ReviewResult, TextField,
 };
 use af_layout::Style;
 
@@ -169,6 +170,93 @@ fn an_element_is_reviewed_once_every_pass_has_filed_and_stays_so() {
     assert_eq!(after.review, Some(OverviewReview::Reviewed));
     assert!(after.changed);
     assert_eq!(after.findings, 0);
+}
+
+#[test]
+fn an_element_assessed_guideline_by_guideline_is_reviewed_unless_one_was_not_judged() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let ids: Vec<String> = catalogue
+        .review_profiles
+        .iter()
+        .filter(|each| each.id == "claim_review")
+        .flat_map(|each| &each.review_passes)
+        .flat_map(|pass| pass.guideline_ids.clone())
+        .collect();
+    let asked = |guideline: &String, code: &str| AssessGuideline {
+        guideline: guideline.clone(),
+        code: code.to_owned(),
+        package: (code == "cannot_judge").then(|| "DIRECT_CONTEXT".to_owned()),
+        package_state: (code == "cannot_judge").then(|| "partial".to_owned()),
+        reason: None,
+    };
+    done(core.assess(&node, &[asked(&ids[0], "no_finding")], None, AT));
+    let one = element(&mut core, &node);
+    assert_eq!(one.review, Some(OverviewReview::Partly));
+    assert!(!one.not_judged);
+    let rest: Vec<_> = ids[1..]
+        .iter()
+        .map(|id| asked(id, "not_applicable"))
+        .collect();
+    done(core.assess(&node, &rest, None, AT));
+    assert_eq!(
+        element(&mut core, &node).review,
+        Some(OverviewReview::Reviewed)
+    );
+    // One that could not be judged: never said to be reviewed.
+    done(core.assess(&node, &[asked(&ids[0], "cannot_judge")], None, AT));
+    let stopped = element(&mut core, &node);
+    assert_eq!(stopped.review, Some(OverviewReview::Partly));
+    assert!(stopped.not_judged);
+    let counts = overview(&mut core).counts;
+    assert_eq!(
+        (counts.reviewed, counts.partly, counts.not_judged),
+        (0, 1, 1)
+    );
+}
+
+#[test]
+fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assessed() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let ids: Vec<String> = catalogue
+        .review_profiles
+        .iter()
+        .filter(|each| each.id == "claim_review")
+        .flat_map(|each| &each.review_passes)
+        .flat_map(|pass| pass.guideline_ids.clone())
+        .collect();
+    let doubted = ids
+        .iter()
+        .find(|id| id.as_str() == "SU.1")
+        .unwrap_or_else(|| panic!("SU.1 in {ids:?}"));
+    done(core.file_challenge(
+        &node,
+        &["SU.1".to_owned()],
+        "It may fail in rain.",
+        None,
+        af_api::contract::Doubt::Rebutting,
+        None,
+        AT,
+    ));
+    let rest: Vec<_> = ids
+        .iter()
+        .filter(|id| *id != doubted)
+        .map(|id| AssessGuideline {
+            guideline: id.clone(),
+            code: "no_finding".to_owned(),
+            package: None,
+            package_state: None,
+            reason: None,
+        })
+        .collect();
+    done(core.assess(&node, &rest, None, AT));
+    assert_eq!(
+        element(&mut core, &node).review,
+        Some(OverviewReview::Reviewed)
+    );
 }
 
 #[test]

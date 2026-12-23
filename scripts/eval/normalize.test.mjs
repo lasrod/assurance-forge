@@ -18,8 +18,9 @@ const before = {
   marks: [{ node: 'n2', pass: 'structure', filedAgainst: against('G1'), sccgVersion: '0.11.0' }],
 };
 
-// As L6 is expected to save it (SCCG 0.12.0's review_result): one guideline
-// per finding, and an assessment per guideline.
+// As L6c saves it: a finding citing one guideline, and
+// guidelines assessed one by one, a cannot_judge with the package that
+// stopped it and its state.
 const after = {
   format: 'assurance-forge-review',
   version: 14,
@@ -30,9 +31,9 @@ const after = {
     { id: 'F0', node: 'n2', guidelines: ['CL.1', 'CL.2'], pass: 'wording', problem: 'Two claims.', filedAgainst: against('G1'), status: { state: 'open' } },
   ],
   assessments: [
-    { node: 'n2', pass: 'wording', guideline: 'CL.5', assessment: 'finding' },
-    { node: 'n2', pass: 'wording', guideline: 'CL.1', assessment: 'no_finding' },
-    { node: 'n2', pass: 'wording', guideline: 'CL.3', assessment: 'cannot_judge' },
+    { node: 'n2', pass: 'wording', guideline: 'CL.4', code: 'not_applicable' },
+    { node: 'n2', pass: 'wording', guideline: 'CL.1', code: 'no_finding' },
+    { node: 'n2', pass: 'wording', guideline: 'CL.3', code: 'cannot_judge', cannotJudge: { package: 'DIRECT_CONTEXT', state: 'partial', reason: 'Cut.' } },
   ],
   marks: [{ node: 'n2', pass: 'structure' }],
 };
@@ -64,7 +65,7 @@ test('a report with one guideline per finding and assessments reads per guidelin
   assert.deepEqual(
     read.coverage.map((entry) => [entry.pass, entry.guideline, entry.assessment, entry.via]),
     [
-      ['wording', 'CL.5', 'finding', 'assessment'],
+      ['wording', 'CL.4', 'not_applicable', 'assessment'],
       ['wording', 'CL.1', 'no_finding', 'assessment'],
       ['wording', 'CL.3', 'cannot_judge', 'assessment'],
       ['structure', null, 'no_finding', 'mark'],
@@ -89,16 +90,17 @@ test('what is not a review report is refused', () => {
 
 test('a pass is covered by a finding, a mark, or every guideline assessed', () => {
   const read = normalizeReport(before);
-  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'wording' }), { findings: 1, marked: false, assessed: null, covered: true });
-  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'structure' }), { findings: 0, marked: true, assessed: null, covered: true });
-  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'sufficiency' }), { findings: 0, marked: false, assessed: null, covered: false });
+  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'wording' }), { findings: 1, marked: false, assessed: null, covered: true, cannotJudge: [] });
+  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'structure' }), { findings: 0, marked: true, assessed: null, covered: true, cannotJudge: [] });
+  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'sufficiency' }), { findings: 0, marked: false, assessed: null, covered: false, cannotJudge: [] });
   // The one pass of a profile without passes has no id.
   assert.equal(passCoverage(read, { node: 'n1', pass: null }).covered, true);
   assert.equal(passCoverage(read, { node: 'n1', pass: 'wording' }).covered, false);
 
   const assessedOnly = normalizeReport({ ...after, findings: [], marks: [], assessments: after.assessments.slice(1, 3) });
-  assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3'] }), { findings: 0, marked: false, assessed: 2, covered: true });
-  assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3', 'CL.5'] }), { findings: 0, marked: false, assessed: 2, covered: false });
+  const stopped = [{ guideline: 'CL.3', package: 'DIRECT_CONTEXT', state: 'partial' }];
+  assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3'] }), { findings: 0, marked: false, assessed: 2, covered: true, cannotJudge: stopped });
+  assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3', 'CL.5'] }), { findings: 0, marked: false, assessed: 2, covered: false, cannotJudge: stopped });
 });
 
 test('a finding its reviewer withdrew is no finding and covers no pass', () => {
@@ -114,7 +116,7 @@ test('a finding its reviewer withdrew is no finding and covers no pass', () => {
   const read = normalizeReport(withdrawn);
   assert.deepEqual(read.findings.map((finding) => finding.id), ['F3']);
   assert.deepEqual(read.withdrawn.map((finding) => finding.id), ['F2']);
-  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'wording' }), { findings: 0, marked: false, assessed: null, covered: false });
+  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'wording' }), { findings: 0, marked: false, assessed: null, covered: false, cannotJudge: [] });
   // Even when handed a normalized report that still holds one.
   const unfiltered = { ...read, findings: [...read.findings, ...read.withdrawn] };
   assert.equal(passCoverage(unfiltered, { node: 'n2', pass: 'wording' }).covered, false);
@@ -137,10 +139,16 @@ test('a report missing what the eval counts by is refused, never defaulted', () 
   assert.throws(() => normalizeReport({ ...before, findings: [{ ...before.findings[0], guidelines: [] }] }), /citing no guideline/);
   assert.throws(() => normalizeReport({ ...before, findings: [{ ...before.findings[0], status: {} }] }), /without its state/);
   assert.throws(() => normalizeReport({ ...before, marks: [without(before.marks[0], 'pass')] }), /mark without its node or pass/);
-  // The per-guideline shape: an unknown assessment code, or none, is refused.
-  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', assessment: 'something new' }] }), /does not know/);
+  // The per-guideline shape: an unknown assessment code, finding, or none,
+  // is refused; a cannot_judge names its package and state, and no other
+  // code does.
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', code: 'something new' }] }), /does not know/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', code: 'finding' }] }), /does not know/);
   assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9' }] }), /does not know/);
-  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', assessment: 'finding' }] }), /without its node, pass or guideline/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', code: 'no_finding' }] }), /without its node, pass or guideline/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', code: 'cannot_judge' }] }), /without its package/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', code: 'cannot_judge', cannotJudge: { package: 'PARENT' } }] }), /without its package or state/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', code: 'no_finding', cannotJudge: { package: 'PARENT', state: 'partial' } }] }), /package on another code/);
   assert.throws(() => normalizeReport(without(after, 'marks')), /no marks list/);
   assert.throws(() => passCoverage(normalizeReport(before), { node: 'n1', pass: undefined }), /a pass is its id or null/);
 });

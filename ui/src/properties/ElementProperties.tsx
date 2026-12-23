@@ -12,8 +12,8 @@
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject, type ReactNode } from 'react';
-import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from '../core/Core';
-import { passStanding, standingText, type PassStanding } from '../review/PacketDialog';
+import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal, GuidelinePackage, TextField } from '../core/Core';
+import { NotJudged, notJudgedIn, passStanding, standingText, usePassCommands, type PassStanding } from '../review/assessments';
 import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
@@ -1036,6 +1036,10 @@ export interface GuidelinesShown {
   termName: TermName;
   /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
   marks: readonly ReviewMark[];
+  /** The node's guidelines assessed one by one (D3 of the SCCG 0.12 plan). */
+  assessments: readonly ReviewAssessment[];
+  /** Removes a guideline's own assessment; answers why not, in words, or null. */
+  onUnassess: (guideline: string) => Promise<string | null>;
   /**
    * Marks a pass of the node as having found nothing (`on`), or removes its
    * mark (PK7, #1305), as the review packet does; answers why not, in
@@ -1268,9 +1272,9 @@ export interface PassShown {
  * as the review packet's does (PK7). A pass with an open finding has no
  * control: the finding says it, and the core refuses a mark while it is
  * open. A mark taken against the node as it was is marked again or removed.
- * `unavailable` says why nothing is marked now (a proposal previewed). Once
- * a command has done its work, the focus its button had goes to the one in
- * its place, or the row's name.
+ * `unavailable` says why nothing is marked now (a proposal previewed). Its
+ * guidelines that could not be judged are listed under it, each with its
+ * Remove (#1397, L6c). `usePassCommands` keeps the focus.
  */
 export function ElementPass({
   pass,
@@ -1278,59 +1282,25 @@ export function ElementPass({
   t,
   unavailable,
   onMark,
+  notJudged = [],
+  packages = [],
+  onOpen,
+  onUnassess,
 }: {
   pass: PassShown;
   standing: PassStanding;
   t: T;
   unavailable?: string;
   onMark: (on: boolean) => Promise<string | null>;
+  /** Its guidelines that could not be judged. */
+  notJudged?: readonly ReviewAssessment[];
+  packages?: readonly GuidelinePackage[];
+  onOpen?: (guideline: string) => void;
+  onUnassess?: (guideline: string) => Promise<string | null>;
 }) {
   const name = pass.name ?? t('packetOnePass');
-  const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
-  const row = useRef<HTMLLIElement>(null);
-  const heading = useRef<HTMLSpanElement>(null);
-  // The standing a command left: the focus moves once the row shows another.
-  const handing = useRef<string | null>(null);
-  const shown = standing.kind === 'nothingFound' ? `${standing.kind}|${standing.mark.state.state}|${standing.mark.at}` : standing.kind;
-  // A refusal said of how the pass stood goes once it stands otherwise.
-  const [refusedAt, setRefusedAt] = useState<string | null>(null);
-  if (why !== null && refusedAt !== shown) {
-    setWhy(null);
-    setRefusedAt(null);
-  }
-  useLayoutEffect(() => {
-    if (handing.current === null || handing.current === shown) return;
-    handing.current = null;
-    const now = document.activeElement;
-    // Only the focus the pressed button lost: focus the user has put anywhere, the row's (?) too, is left there.
-    if (now !== null && now !== document.body && now.isConnected) return;
-    const next = row.current?.querySelector<HTMLElement>('[data-pass-command]');
-    (next ?? heading.current)?.focus();
-  });
-  const act = async (on: boolean) => {
-    if (unavailable !== undefined || busy) return;
-    setBusy(true);
-    setWhy(null);
-    handing.current = shown;
-    const refused = await onMark(on);
-    setBusy(false);
-    if (refused !== null) {
-      handing.current = null;
-      setWhy(refused);
-      setRefusedAt(shown);
-      return;
-    }
-    // Done: the review shows it within a few frames; a change after those is not this press's.
-    let frames = 0;
-    const expire = () => {
-      frames += 1;
-      if (handing.current === null) return;
-      if (frames < 60) requestAnimationFrame(expire);
-      else handing.current = null;
-    };
-    requestAnimationFrame(expire);
-  };
+  const stands = standing.kind === 'nothingFound' ? `${standing.kind}|${standing.mark.state.state}|${standing.mark.at}` : `${standing.kind}|${'partly' in standing && standing.partly ? standing.partly.assessed : ''}`;
+  const { act, busy, why, row, heading } = usePassCommands<HTMLLIElement>(`${stands}|${notJudged.map((each) => each.guideline).join(' ')}`, unavailable !== undefined);
   const command = (on: boolean, words: MessageKey, named: MessageKey, testid: string) => (
     <Button
       data-testid={testid}
@@ -1339,13 +1309,13 @@ export function ElementPass({
       unavailable={unavailable !== undefined}
       reason={unavailable}
       loading={busy}
-      onClick={() => void act(on)}
+      onClick={() => void act(() => onMark(on))}
     >
       {t(words)}
     </Button>
   );
   return (
-    <li className="af-element-pass-row" ref={row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
+    <li className="af-element-pass-row" {...row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
       <span className="af-element-pass-name">
         {/* The (?) straight after the name's last word, which DATUM joins it to. */}
         <span>
@@ -1360,11 +1330,24 @@ export function ElementPass({
       </span>
       {standing.kind !== 'findings' && (
         <span className="af-element-pass-commands">
-          {standing.kind === 'notReviewed' && command(true, 'packetMark', 'passMarkNamed', 'element-review-pass-mark')}
+          {standing.kind === 'assessed' && standing.partly && command(true, 'passMarkRest', 'passMarkRestNamed', 'element-review-pass-mark')}
+          {standing.kind === 'assessed' && command(false, 'passClear', 'passClearNamed', 'element-review-pass-clear')}
+          {(standing.kind === 'notReviewed' || standing.kind === 'assessedBefore') && command(true, 'packetMark', 'passMarkNamed', 'element-review-pass-mark')}
           {standing.kind === 'nothingFound' && standing.mark.state.state !== 'current' && command(true, 'packetRemark', 'passRemarkNamed', 'element-review-pass-remark')}
           {standing.kind === 'nothingFound' && command(false, 'packetUnmark', 'passUnmarkNamed', 'element-review-pass-unmark')}
         </span>
       )}
+      <NotJudged
+        name={name}
+        items={notJudged}
+        packages={packages}
+        marked={standing.kind === 'nothingFound'}
+        before={standing.kind === 'assessedBefore'}
+        t={t}
+        unavailable={unavailable}
+        onOpen={onOpen}
+        onRemove={(guideline) => void act(() => onUnassess?.(guideline) ?? Promise.resolve(null))}
+      />
       {why && (
         <p className="af-finding-refusal" role="alert" data-testid="element-review-pass-refused">
           {why}
@@ -1429,20 +1412,28 @@ function ReviewSection({
             <ReferenceLink data-testid="element-sccg-guidelines" onClick={() => guidelines.onOpen(profile.guidelineIds[0] ?? '', sccg.role)}>
               {t('sccgCount', { count: profile.guidelineIds.length })}
             </ReferenceLink>
+            {/* Once for its passes, not in each row that has one. */}
+            {guidelines.assessments.some((each) => each.code === 'cannot_judge') && (
+              <HelpTip label={t('passNotJudgedAbout')} text={t('passNotJudgedTip')} data-testid="element-review-not-judged-about" />
+            )}
           </p>
           <ul className="af-element-passes" data-testid="element-review-passes" aria-label={t('packetPasses')}>
             {(profile.passes.length > 0
-              ? profile.passes.map((pass): PassShown => ({ id: pass.id, name: pass.displayName, question: pass.question }))
-              : [{ id: null, name: null, question: profile.description }]
+              ? profile.passes.map((pass) => ({ id: pass.id, name: pass.displayName, question: pass.question, guidelineIds: pass.guidelineIds }))
+              : [{ id: null, name: null, question: profile.description, guidelineIds: profile.guidelineIds }]
             ).map((pass) => (
               <ElementPass
                 // By node too: a refusal or a press waiting on one node's pass is not another's.
                 key={`${details.id}|${pass.id ?? ''}`}
                 pass={pass}
-                standing={passStanding(pass.id, guidelines.findings, guidelines.marks)}
+                standing={passStanding(pass.id, guidelines.findings, guidelines.marks, guidelines.assessments, pass.guidelineIds)}
                 t={t}
                 unavailable={previewing ? t('previewingReason') : undefined}
                 onMark={(on) => guidelines.onMark(pass.id, on)}
+                notJudged={notJudgedIn(pass.id, guidelines.findings, guidelines.assessments)}
+                packages={catalogue.packages}
+                onOpen={(id) => guidelines.onOpen(id, sccg.role)}
+                onUnassess={guidelines.onUnassess}
               />
             ))}
           </ul>

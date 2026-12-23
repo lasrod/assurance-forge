@@ -252,6 +252,31 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "More than one guideline was given: a finding cites one, and two problems under one guideline are two findings. A finding saved citing several, from before SCCG 0.12, is kept as it is until it is changed, and a change cites one of them. The guidelines given follow.",
     ),
     (
+        "AF-REVIEW-068",
+        "This code is not one an assessment records: give no_finding, not_applicable or cannot_judge. A guideline with a problem is assessed finding by filing the finding with file_finding. The code given follows.",
+    ),
+    (
+        "AF-REVIEW-069",
+        "cannot_judge names the data package that stopped the assessment, as package, and that package's availability state in the packet, as state; no other code takes either. The guideline follows.",
+    ),
+    (
+        "AF-REVIEW-070",
+        "The package is not a data package the SCCG catalogue publishes, or the state is not an availability state it names: give them as the packet does. The package and the state follow.",
+    ),
+    (
+        "AF-REVIEW-071",
+        "The guideline has an open finding on the node, which is its assessment, finding: it is not assessed otherwise while the finding is open. The guideline and the finding's id follow.",
+    ),
+    (
+        "AF-REVIEW-072",
+        "The node has no assessment of this guideline. The node and the guideline follow.",
+    ),
+    (
+        "AF-REVIEW-073",
+        "The same guideline was given twice: assess each guideline once. The guideline follows.",
+    ),
+    ("AF-REVIEW-074", "No guideline was given to assess."),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

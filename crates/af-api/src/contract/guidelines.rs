@@ -26,6 +26,18 @@ pub struct Guidelines {
     pub profiles: Vec<GuidelineProfile>,
     /// The deterministic pre-checks, each with what its result means (SG6).
     pub prechecks: Vec<GuidelinePrecheck>,
+    /// The data packages of a review packet, by which a guideline that could
+    /// not be judged names what stopped it.
+    pub packages: Vec<GuidelinePackage>,
+}
+
+/// A data package of a review packet: its id and the catalogue's name of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GuidelinePackage {
+    pub id: String,
+    pub display_name: String,
 }
 
 /// A pre-check: its id, name, the guidelines it relates to, and the

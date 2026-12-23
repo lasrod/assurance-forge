@@ -6,7 +6,7 @@
 // user asks it to in its chat. Assurance Forge calls no AI itself (RA1).
 
 import { findingOpen, isChallenge } from './challenges';
-import type { OutlineRow, RequestKind, Review, ReviewAsk, ReviewScope } from '../core/Core';
+import type { OutlineRow, RequestKind, Review, ReviewAsk, ReviewAssessment, ReviewScope } from '../core/Core';
 import type { MessageKey } from '../i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -97,7 +97,7 @@ export interface RequestProgress {
   done: boolean;
   /** The findings filed on its nodes since it was made, by anyone. */
   findings: number;
-  /** Anything filed on its nodes since it was made: a finding, a mark or a citation (MF18). */
+  /** Anything filed on its nodes since it was made: a finding, a mark, an assessment (D3) or a citation (MF18). */
   filed: boolean;
   /** When the latest of those was filed; null with none. */
   lastFiled: number | null;
@@ -107,9 +107,11 @@ export interface RequestProgress {
    * review request.
    */
   open: number;
+  /** Its nodes with a guideline that could not be judged. */
+  notJudged: number;
 }
 
-type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests' | 'challenged'>>;
+type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests' | 'challenged' | 'assessments' | 'coverage'>>;
 
 /** Where a node's check stands: every pass filed, some, or its passes not known yet. */
 export type NodeCheck = 'checked' | 'being' | 'unknown';
@@ -119,9 +121,14 @@ export interface NodeChecked {
   check: NodeCheck;
   marks: Array<Review['marks'][number]>;
   findings: Array<Review['findings'][number]>;
+  /** Its guidelines assessed one by one (D3), those that count. */
+  assessments: ReviewAssessment[];
   /** The ids of those findings that count by being cited again since (MF18), or said since no longer to apply (#832), not by when they were filed. */
   cited: ReadonlySet<string>;
 }
+
+/** Whether a filing's guideline could not be judged on the node as it is. */
+export const notJudgedNow = (each: ReviewAssessment): boolean => each.code === 'cannot_judge' && each.state.state === 'current';
 
 /** A filing's state against the case as it is: a finding's or a mark's. */
 type FiledState = Review['marks'][number]['state'];
@@ -147,7 +154,9 @@ function counts(state: FiledState, pass: string | null, passes: readonly string[
  * user cancelled (withdrawn) does not count as asking, since a cancel means
  * stop, not start over, whether or not an agent had picked it up; filed by
  * anyone: a finding in the pass, a citation of an earlier finding in it
- * (MF18), or the pass marked as having found nothing. A filing made under
+ * (MF18), the pass marked as having found nothing, or every guideline of it
+ * assessed one by one (D3 of the SCCG 0.12 plan; a cannot_judge too, so a
+ * pass that could not be judged whole does not hold its request open). A filing made under
  * the node's earlier role, or in a pass its profile no longer has, does not
  * count. A node with no profile (a neutral node, or one no longer in the
  * case) is left out. A profile's passes are those the core gives with the
@@ -175,22 +184,34 @@ export function nodeChecks(
   const known = new Map((review?.requestNodes ?? []).flatMap((node) => (node.profile === null ? [] : [[node.profile, node.passes] as const])));
   // Each node's profile now: the core's for a requested node, else as its filings say it.
   const profiles = new Map<string, string | null>();
-  for (const filing of [...(review?.marks ?? []), ...(review?.findings ?? [])]) {
+  for (const filing of [...(review?.marks ?? []), ...(review?.findings ?? []), ...(review?.assessments ?? [])]) {
     if (!profiles.has(filing.node.id)) profiles.set(filing.node.id, requested.get(filing.node.id)?.profile ?? filing.profile);
   }
   const passesOfNode = (node: string): readonly string[] | null => {
     const profile = profiles.get(node) ?? null;
     return profile === null ? null : (known.get(profile) ?? passesOf(profile));
   };
-  const filedOn = new Map<string, { passes: Set<string | null>; marks: NodeChecked['marks']; findings: NodeChecked['findings']; cited: Set<string> }>();
-  const filed = (node: string, state: FiledState, pass: string | null, at: number) => {
+  const filedOn = new Map<string, { passes: Set<string | null>; marks: NodeChecked['marks']; findings: NodeChecked['findings']; assessments: ReviewAssessment[]; cited: Set<string> }>();
+  const filed = (node: string, state: FiledState, pass: string | null, at: number, whole = true) => {
     if ((profiles.get(node) ?? null) === null || at < (since.get(node) ?? -Infinity) || !counts(state, pass, passesOfNode(node))) return null;
     let these = filedOn.get(node);
-    if (!these) filedOn.set(node, (these = { passes: new Set(), marks: [], findings: [], cited: new Set() }));
-    these.passes.add(pass);
+    if (!these) filedOn.set(node, (these = { passes: new Set(), marks: [], findings: [], assessments: [], cited: new Set() }));
+    if (whole) these.passes.add(pass);
     return these;
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.state, mark.pass, mark.at)?.marks.push(mark);
+  for (const assessment of review?.assessments ?? []) filed(assessment.node.id, assessment.state, assessment.pass, assessment.at, false)?.assessments.push(assessment);
+  // A pass assessed one guideline at a time has filed once each is.
+  for (const { node, passes } of review?.coverage ?? []) {
+    const these = filedOn.get(node);
+    if (!these || these.assessments.length === 0) continue;
+    // A guideline with an open challenge is not assessed while it is open.
+    const doubted = new Set((review?.findings ?? []).filter((each) => each.node.id === node && each.doubt && findingOpen(each)).flatMap((each) => each.guidelines));
+    for (const { pass, guidelines } of passes) {
+      const assessed = new Set(these.assessments.filter((each) => each.pass === pass).map((each) => each.guideline));
+      if (guidelines.every((each) => assessed.has(each.guideline) || doubted.has(each.guideline))) these.passes.add(pass);
+    }
+  }
   for (const finding of review?.findings ?? []) {
     // Withdrawn by its reviewer, it was filed by mistake (#997).
     if (finding.status.status === 'withdrawn') continue;
@@ -203,9 +224,9 @@ export function nodeChecks(
     asCited?.cited.add(finding.id);
   }
   const checks = new Map<string, NodeChecked>();
-  for (const [node, { passes: these, marks, findings, cited }] of filedOn) {
+  for (const [node, { passes: these, marks, findings, assessments, cited }] of filedOn) {
     const passes = passesOfNode(node);
-    checks.set(node, { check: passes === null ? 'unknown' : passes.every((pass) => these.has(pass)) ? 'checked' : 'being', marks, findings, cited });
+    checks.set(node, { check: passes === null ? 'unknown' : passes.every((pass) => these.has(pass)) ? 'checked' : 'being', marks, findings, assessments, cited });
   }
   return checks;
 }
@@ -227,6 +248,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
     lastFiled = Math.max(lastFiled ?? at, at);
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.at);
+  for (const assessment of review?.assessments ?? []) filed(assessment.node.id, assessment.at);
   for (const finding of review?.findings ?? []) {
     if (finding.status.status === 'withdrawn') continue;
     if (finding.filedAt >= ask.at && passes.has(finding.node.id)) findings += 1;
@@ -248,6 +270,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
     filed: lastFiled !== null,
     lastFiled,
     open: 0,
+    notJudged: nodes.filter((node) => checks.get(node)?.assessments.some(notJudgedNow)).length,
   };
 }
 
@@ -290,6 +313,7 @@ function challengeProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progres
     filed: lastFiled !== null,
     lastFiled,
     open,
+    notJudged: 0,
   };
 }
 

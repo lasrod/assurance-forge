@@ -120,6 +120,15 @@ pub(crate) fn remove_mark(
 }
 
 #[tauri::command]
+pub(crate) fn remove_assessment(
+    node: String,
+    guideline: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remove_assessment(&node, &guideline))
+}
+
+#[tauri::command]
 pub(crate) fn ask_review(
     scope: af_api::contract::ReviewScope,
     nodes: Vec<String>,

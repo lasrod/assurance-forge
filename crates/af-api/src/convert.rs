@@ -485,6 +485,123 @@ pub(crate) fn mark(
     }
 }
 
+/// The guidelines `review` holds assessed one by one, in order: each node
+/// and the case's lines read once, as there may be one for each guideline
+/// of each node.
+pub(crate) fn assessments(
+    review: &af_review::Review,
+    case: af_review::Case<'_>,
+) -> Vec<crate::contract::ReviewAssessment> {
+    let nodes: std::collections::HashMap<&str, &af_gsn::view::Node> = case
+        .view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node))
+        .collect();
+    let roles = af_sccg::roles(case.view);
+    review
+        .assessments()
+        .iter()
+        .zip(review.assessment_states(case, review.assessments()))
+        .map(|(each, state)| {
+            let id = each.node.as_str();
+            let profile = roles
+                .get(id)
+                .and_then(|role| af_sccg::profile_of(case.catalogue, *role));
+            assessment(each, state, nodes.get(id).copied(), profile)
+        })
+        .collect()
+}
+
+fn assessment(
+    assessment: &af_review::Assessment,
+    state: af_review::State,
+    node: Option<&af_gsn::view::Node>,
+    profile: Option<&af_sccg::catalogue::Profile>,
+) -> crate::contract::ReviewAssessment {
+    let stopped = assessment.cannot_judge.as_ref();
+    crate::contract::ReviewAssessment {
+        node: crate::contract::ProblemElement {
+            id: assessment.node.clone(),
+            identifier: node.map(af_gsn::view::Node::shown_identifier),
+            kind: node.map(|node| node_kind(node.kind)),
+        },
+        pass: assessment.pass.clone(),
+        guideline: assessment.guideline.clone(),
+        code: assessment_code(assessment.code.into()),
+        package: stopped.map(|stopped| stopped.package.clone()),
+        package_state: stopped.map(|stopped| stopped.state.clone()),
+        reason: stopped.and_then(|stopped| stopped.reason.clone()),
+        by: assessment.by.clone(),
+        client: assessment.client.clone(),
+        at: assessment.at,
+        sccg_version: assessment.sccg_version.clone(),
+        state: finding_state(state),
+        profile: profile.map(|profile| profile.id.clone()),
+    }
+}
+
+pub(crate) fn assessment_code(assessed: af_review::Assessed) -> crate::contract::AssessmentCode {
+    match assessed {
+        af_review::Assessed::Finding => crate::contract::AssessmentCode::Finding,
+        af_review::Assessed::NoFinding => crate::contract::AssessmentCode::NoFinding,
+        af_review::Assessed::NotApplicable => crate::contract::AssessmentCode::NotApplicable,
+        af_review::Assessed::CannotJudge => crate::contract::AssessmentCode::CannotJudge,
+    }
+}
+
+/// The guidelines asked to be assessed, as the core takes them.
+pub(crate) fn assess(asked: &[crate::contract::AssessGuideline]) -> Vec<af_review::Assess> {
+    asked
+        .iter()
+        .map(|each| af_review::Assess {
+            guideline: each.guideline.clone(),
+            code: each.code.clone(),
+            package: each.package.clone(),
+            state: each.package_state.clone(),
+            reason: each.reason.clone(),
+        })
+        .collect()
+}
+
+/// How the passes of each node of `review` stand (D3): the nodes with a
+/// finding, a mark or an assessment, or of the active request, that have a
+/// profile, in the case's order; `None` for none.
+pub(crate) fn coverage(
+    review: &af_review::Review,
+    case: af_review::Case<'_>,
+) -> Option<Vec<crate::contract::NodeCoverage>> {
+    let also = review
+        .active_request()
+        .map(|request| request.nodes.clone())
+        .unwrap_or_default();
+    let nodes: Vec<crate::contract::NodeCoverage> = review
+        .coverages(case, &also)
+        .into_iter()
+        .map(|(node, profile, passes)| crate::contract::NodeCoverage {
+            node,
+            profile,
+            passes: passes
+                .into_iter()
+                .map(|pass| crate::contract::PassCoverage {
+                    completed: pass.completed(),
+                    clean: pass.clean(),
+                    pass: pass.pass,
+                    guidelines: pass
+                        .guidelines
+                        .into_iter()
+                        .map(|each| crate::contract::GuidelineCoverage {
+                            guideline: each.guideline,
+                            assessed: each.assessed.map(assessment_code),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect();
+    (!nodes.is_empty()).then_some(nodes)
+}
+
 /// A value serialized as one word: a state or a result, as its JSON says it.
 fn words(value: impl serde::Serialize) -> String {
     serde_json::to_value(value)

@@ -281,6 +281,14 @@ pub(crate) fn guidelines() -> Option<contract::Guidelines> {
                 interpretation: precheck.interpretation.clone(),
             })
             .collect(),
+        packages: catalogue
+            .data_packages
+            .iter()
+            .map(|package| contract::GuidelinePackage {
+                id: package.id.clone(),
+                display_name: package.display_name.clone(),
+            })
+            .collect(),
         profiles: catalogue
             .review_profiles
             .iter()

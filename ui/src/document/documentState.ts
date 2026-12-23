@@ -250,8 +250,10 @@ export type Said =
   | { kind: 'proposalRejected'; ids: readonly string[] }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
-  | { kind: 'markSet'; node: string; pass: string }
+  /** `notJudged`: how many of the pass's guidelines could not be judged, which its mark does not say found nothing. */
+  | { kind: 'markSet'; node: string; pass: string; notJudged: number }
   | { kind: 'markRemoved'; node: string; pass: string }
+  | { kind: 'assessmentRemoved'; node: string; guideline: string }
   /** A report a change affects decided on, or its decision taken back with null (#1489). */
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'suggestionDismissed'; name: string | null }

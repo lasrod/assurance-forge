@@ -408,7 +408,7 @@ export function dryFiles({ seed, side, casePath, node, pass, run }) {
 }
 
 // cannotJudgeStated, shared with the nightly's agent check.
-export { cannotJudgeStated, stoppingPackages } from '../lib/assessments.mjs';
+export { cannotJudgeStated, recordsAssessments, stoppingPackages } from '../lib/assessments.mjs';
 
 // The outcomes of a session that gave no result to compare: it did not
 // start, claude ended in an error of its own (the plan's limit, the

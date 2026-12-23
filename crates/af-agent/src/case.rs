@@ -3,7 +3,7 @@
 
 use crate::answers::Of;
 use crate::patterns::PatternSummary;
-use crate::review::{Finding, Mark};
+use crate::review::{Assessment, Finding, Mark};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -454,6 +454,9 @@ pub struct Element {
     pub problems: Vec<Problem>,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
+    /// Its guidelines assessed one by one (D3); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assessments: Vec<Assessment>,
     /// For a node drawn as a Solution, what it cites directly, by SACM id:
     /// the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it
     /// cites several (AF-EVID-004, AF-EVID-009), `citeEvidence` names for
