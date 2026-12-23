@@ -88,13 +88,6 @@ pub mod codes {
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
     pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
-    /// Retired: no longer sent (#974). It refused `propose` with `after`
-    /// naming the proposal the user had open in the application, or one
-    /// built on it (AU4), and until AU5 any filing while a proposal was
-    /// open. Such a proposal is now taken, made on the open one as it is
-    /// then, and held stale with AF-REVIEW-034 if the user edits that one
-    /// after. Kept, with its meaning, for an answer of an earlier build.
-    pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
     /// Several applications are running with Agents (MCP) on: none is
     /// chosen (DL4).
     pub const SEVERAL: &str = "AF-MCP-007";

@@ -1497,8 +1497,8 @@ impl Core {
             }
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
-            // after this holds this stale until made again (AF-REVIEW-034;
-            // #974, which retired AF-MCP-015 for it).
+            // after this holds this stale until made again (AF-REVIEW-034,
+            // #974).
             let review_refusal =
                 |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
             // SF4: an element of a linked file is cited only as the away

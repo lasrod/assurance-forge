@@ -2351,9 +2351,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 392 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 391 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
 
-### AF-MCP (49)
+### AF-MCP (48)
 
 | Code | Meaning |
 |---|---|
@@ -2371,7 +2371,6 @@ The 392 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-012 | The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since. |
 | AF-MCP-013 | The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there. |
 | AF-MCP-014 | The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was. |
-| AF-MCP-015 | No longer sent: an earlier build refused propose with after naming the proposal the user had open in Assurance Forge (the argument). Now such a proposal is taken, built on that one as it is when filed; if the user edits it after, the proposal is held stale with AF-REVIEW-034 until they make it again. Propose it again with after. |
 | AF-MCP-016 | The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them. |
 | AF-MCP-017 | Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save\_review first: the next call goes to it. |
 | AF-MCP-018 | The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything. |

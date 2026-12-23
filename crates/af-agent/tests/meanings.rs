@@ -10,12 +10,10 @@ use serde_json::{Value, json};
 /// The families of codes an agent meets: af-mcp's own, the review's and its
 /// report's, the problems, and the evidence commands' refusals, which
 /// `propose` names. Other edits, glossary edits and recovery are the
-/// interface's alone. AF-VIEW-007 and AF-VIEW-011 are no longer sent
-/// (af-gsn's `Code`).
+/// interface's alone.
 const FAMILIES: [&str; 8] = [
     "MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW", "EVID",
 ];
-const RETIRED: [&str; 2] = ["AF-VIEW-007", "AF-VIEW-011"];
 
 /// Every `AF-<family>-<number>` written in the crates' sources, with the
 /// crates it is written in. The table of meanings itself is not read, so a
@@ -94,7 +92,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
     }
     let without: Vec<&String> = codes
         .keys()
-        .filter(|code| !RETIRED.contains(&code.as_str()) && meaning(code).is_none())
+        .filter(|code| meaning(code).is_none())
         .collect();
     assert!(without.is_empty(), "no meaning: {without:?}");
     assert!(meaning("AF-SAVE-005").is_some(), "af-mcp's save");

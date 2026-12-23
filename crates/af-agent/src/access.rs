@@ -144,10 +144,6 @@ impl Access {
 /// tells its user.
 pub const TO_THE_PAGE: &[&str] = &[codes::NOT_PAIRED, codes::CODE_MISMATCH, codes::ANOTHER_PAGE];
 
-/// The `AF-MCP-*` codes no longer sent, kept with their meanings for an
-/// answer of an earlier build: no tool is refused with them.
-pub const RETIRED: &[&str] = &[codes::PROPOSAL_IN_APP];
-
 const ANSWERED: Mode = Mode::Answered;
 
 /// af-mcp's refusal of a review report it cannot write beside the case,
