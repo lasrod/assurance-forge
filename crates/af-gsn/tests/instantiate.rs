@@ -7,7 +7,7 @@
 
 use af_gsn::commands::{
     AddError, BallAnswer, Instantiation, Refusal, branch_pattern, instantiate, instantiate_top,
-    pattern_form,
+    pattern_form, pattern_removal,
 };
 use af_gsn::pattern::{PatternTopic, pattern_text};
 use af_gsn::view::{EdgeKind, MultiplicityKind, View, pattern_view, view};
@@ -936,4 +936,81 @@ fn issue_962_a_ball_inside_a_confidence_argument_is_asked_per_instance_of_its_li
             node.statement.as_deref() == Some(&format!("Audit of the tests of {command}."))
         }));
     }
+}
+
+#[test]
+fn issue_962_notation_in_a_confidence_argument_alone_is_instantiated_from_its_line() {
+    // G1, supported by G2, and in the context of C1: a point on one line, its
+    // Claim uninstantiated, the only notation there is.
+    let case = |on_support: bool| {
+        let (support, context) = if on_support {
+            (r#" metaClaim="ACP1""#, "")
+        } else {
+            ("", r#" metaClaim="ACP1""#)
+        };
+        strict(
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case" /><argumentPackage xmi:id="arg"><name content="Main" />
+<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Top" /></argumentElement>
+<argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="Below" /></argumentElement>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="Context" /></argumentElement>
+<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1" isAbstract="true"><name content="{{tool}} is qualified" /></argumentElement>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"{support}><name content="I1" /></argumentElement>
+<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"{context}><name content="X1" /></argumentElement>
+</argumentPackage></sacm:AssuranceCasePackage>"#
+            )
+            .as_bytes(),
+        )
+    };
+    let mut document = case(true);
+    let shown = view(&document, "en");
+    for node in ["ACP1", "G1"] {
+        assert_eq!(
+            instantiate_top(&document, &shown, node).as_deref(),
+            Ok("G1"),
+            "{node}"
+        );
+    }
+    let values = [("{tool}".to_owned(), "The linker".to_owned())];
+    let mut request = asked("ACP1", &[]);
+    request.values = &values;
+    let used = instantiate(&mut document, &shown, &request).expect("instantiated");
+    let after = view(&round_trip(&document), "en");
+    let claim = &after.acps[0].claim;
+    let made = after.nodes.iter().find(|node| node.id == *claim);
+    assert_eq!(
+        made.and_then(|node| node.name.as_deref()),
+        Some("The linker is qualified")
+    );
+    // The Claim built is an instance, so the pattern stays while it is there
+    // (AF-EDIT-106): it stands for no top.
+    assert_eq!(
+        pattern_removal(&document, &used.copy),
+        Err(Refusal::PatternInUse)
+    );
+
+    // The Goal's own context stays with it, and so does the point on its line.
+    let document = case(false);
+    let shown = view(&document, "en");
+    assert_eq!(
+        instantiate_top(&document, &shown, "ACP1").map_err(Refusal::code),
+        Err("AF-EDIT-123")
+    );
+    // With notation elsewhere below the Goal, that is not what was asked for.
+    let written = xmi::write(&document, &WriteOptions::default()).expect("written");
+    let document = strict(
+        written
+            .replacen(r#"xmi:id="G2">"#, r#"xmi:id="G2" isAbstract="true">"#, 1)
+            .as_bytes(),
+    );
+    let shown = view(&document, "en");
+    assert_eq!(
+        instantiate_top(&document, &shown, "G2").as_deref(),
+        Ok("G1")
+    );
+    assert_eq!(
+        instantiate_top(&document, &shown, "ACP1").map_err(Refusal::code),
+        Err("AF-EDIT-124")
+    );
 }

@@ -123,16 +123,30 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
     // Up from the node, one parent at a time, to the root or to a node with
     // more than one parent: a fork at or below the highest notation leaves
     // no Goal above it to hang it from (AF-EDIT-124); one above the Goal is
-    // no concern of the branch, which the Goal keeps in the case.
+    // no concern of the branch, which the Goal keeps in the case. From the
+    // Claim of an assurance claim point, which no line reaches, the way goes
+    // on from the upper end of the point's line, whose branch takes it (#962).
     let mut chain = vec![node.to_owned()];
+    let mut by_point = None;
     loop {
         let at = chain.last().map_or("", String::as_str);
-        let parents: HashSet<&str> = view
+        let mut parents: HashSet<&str> = view
             .edges
             .iter()
             .filter(|edge| !edge.to_relationship && edge.to == at)
             .map(|edge| edge.from.as_str())
             .collect();
+        if parents.is_empty() {
+            parents = view
+                .acps
+                .iter()
+                .filter(|acp| acp.claim == at)
+                .map(|acp| acp.from.as_str())
+                .collect();
+            if !parents.is_empty() {
+                by_point.get_or_insert(chain.len());
+            }
+        }
         match parents.len() {
             0 => break,
             1 => {
@@ -187,10 +201,16 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
     if packaged(&top) || nodes.iter().any(|each| packaged(each)) {
         return Err(Refusal::InPatternPackage);
     }
+    let relationships = with_confidence(view, &top, &mut nodes);
     if !nodes.iter().any(|each| notation(view, each)) {
         return Err(Refusal::InstantiateNothing);
     }
-    let relationships = with_confidence(view, &top, &mut nodes);
+    // Reached over a point whose line stays, on the Goal's own context: the
+    // branch is not the one asked for.
+    let over_point = by_point.is_some_and(|at| !chain[..at].contains(&top));
+    if over_point && !nodes.contains(node) {
+        return Err(Refusal::InstantiateNoGoal);
+    }
     if nodes.iter().any(|each| packaged(each)) {
         return Err(Refusal::InPatternPackage);
     }
