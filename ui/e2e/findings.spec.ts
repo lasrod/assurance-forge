@@ -82,6 +82,29 @@ test('a finding filed from Element Properties is listed on its node and in the P
   expect((await hook(page))?.revision).toBe(1);
 });
 
+test('the guideline chosen is in sight in the list: chosen by a kind of doubt, and once a search is cleared (#1460)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
+  await expect(guideline(page, 'CL.1')).toBeInViewport();
+  await expect(guideline(page, 'SU.1')).not.toBeInViewport();
+  // A challenge cites SU.1, far down the list.
+  await page.getByTestId('finding-doubt').getByRole('button').first().click();
+  await page.getByRole('option', { name: /^Rebutting/ }).click();
+  await expect(guideline(page, 'SU.1')).toBeChecked();
+  await expect(guideline(page, 'SU.1')).toBeInViewport({ ratio: 1 });
+  // A search shows what it finds; one that finds nothing says so, also beside the one chosen.
+  const search = page.getByTestId('finding-search');
+  await search.fill('CL.1');
+  await expect(guideline(page, 'CL.1')).toBeInViewport();
+  await search.fill('zzz');
+  await expect(page.getByTestId('finding-picker').getByRole('radio')).toHaveCount(1);
+  await expect(page.getByTestId('finding-picker').getByRole('radiogroup')).toContainText('No guideline matches “zzz”.');
+  await expect(page.getByTestId('finding-search-status')).toHaveText('No guideline matches “zzz”.');
+  await search.fill('');
+  await expect(guideline(page, 'SU.1')).toBeInViewport({ ratio: 1 });
+});
+
 test('a candidate is filed as a finding with its guideline and words', async ({ page }) => {
   await opened(page);
   await select(page, /\bSn2( ?[,、]|$)/, 'Sn2');

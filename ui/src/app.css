@@ -1303,9 +1303,10 @@
   }
 
   /* As tall whatever the search finds, so what follows it does not move;
-     the guidelines scroll inside (DATUM's RadioList). */
+     the guidelines scroll inside (DATUM's RadioList). Less in a low window,
+     so that File stays near. */
   .af-finding-picker {
-    block-size: 18rem;
+    block-size: clamp(10rem, 40vh, 17.5rem);
   }
 
   /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
