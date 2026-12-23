@@ -12,7 +12,7 @@ import type { CseClaim, CsePiece } from '../core/Core';
 import { claimSays, counters } from './CsePanel';
 import { csvCell } from '../review/findingsExport';
 import type { MessageKey } from '../i18n/messages';
-import { saidBeside } from '../diagram/outline';
+import { saidBeside } from '../shared/nodeNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

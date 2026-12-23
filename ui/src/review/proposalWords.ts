@@ -9,12 +9,13 @@
 // the one its command writes it in.
 
 import type { ArtifactField, ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from '../core/Core';
-import { heldLineName, kindName } from '../diagram/addMenu';
+import { heldLineName } from '../diagram/addMenu';
 import { languageName } from '../design';
 import { PATTERN_TOPICS } from '../patterns/patternEditor';
 import type { MessageKey } from '../i18n/messages';
 import type { ReactNode } from 'react';
 import { quoting, slot, type Quoted } from '../shared/caseText';
+import { kindName } from '../shared/nodeNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

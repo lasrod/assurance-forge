@@ -25,7 +25,7 @@ import { codeList, codePieces } from '../shared/codeList';
 import { isMessageKey, type Language, type MessageKey } from '../i18n/messages';
 import { roleText } from '../panels/GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from '../review/proposalWords';
-import { findingSummary } from '../review/findingSummary';
+import { findingSummary } from '../shared/findingSummary';
 import { findingMarkParts, findingTagParts } from '../review/ReviewPanel';
 import { wordCandidate } from '../i18n/candidates';
 import { findingOpen } from '../review/challenges';

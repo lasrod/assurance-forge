@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AddressText } from './AddressText';
 import { IN_NO_LANGUAGE, caseText, langOf, quoting, shownLanguage, slot } from './caseText';
-import { unslotted } from '../shell/slots';
+import { unslotted } from './slots';
 import type { AddressOpener } from './openAddress';
 
 // #1171 (WCAG 3.1.2): a case's text in its own span with its own language.

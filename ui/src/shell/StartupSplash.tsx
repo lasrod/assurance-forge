@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { BrandMark } from './BrandMark';
 import { Button, ProgressBar } from '../design';
 import type { Language, MessageKey } from '../i18n/messages';
-import { percent, phase, stallDelay, stalled as stalledAt, type StartProgress, type StartSnapshot } from './startProgress';
+import { percent, phase, stallDelay, stalled as stalledAt, type StartProgress, type StartSnapshot } from '../core/startProgress';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
