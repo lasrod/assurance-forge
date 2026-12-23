@@ -603,8 +603,8 @@ describe('a single line refused with a reason (#1300)', () => {
     return typeof answer === 'string' || takes() ? answer : answer.outcome;
   });
 
-  function showRefusing() {
-    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+  function showRefusing(value = 'G1') {
+    act(() => root.render(<TextProperty label="ID" value={value} onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
     const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
     field.focus();
     return field;
@@ -672,6 +672,25 @@ describe('a single line refused with a reason (#1300)', () => {
       act(() => root.unmount());
       root = createRoot(host);
     }
+  });
+
+  it('a text refused that has since become the element’s is no longer marked, and is followed as its text; another change leaves the mark (#1394)', async () => {
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    // Changed elsewhere to another text: what was typed is still not applied.
+    showRefusing('G3');
+    expect(field.value).toBe('G2');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    // A Redo, or an agent's proposal taken, gives the element the very text refused.
+    showRefusing('G2');
+    expect(field.value).toBe('G2');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(description(field)).not.toContain('Another element');
+    showRefusing('G4');
+    expect(field.value).toBe('G4');
+    await leave(field);
+    expect(commits).toEqual(['G2']);
   });
 
   it('the same text sent again and refused with nothing said shows the text again, no longer marked', async () => {

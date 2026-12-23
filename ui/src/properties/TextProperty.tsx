@@ -223,6 +223,14 @@ export function TextProperty({
     setDraft((current) => (sent !== null && current === sent && before ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
     base.current = value;
     applied.current = null;
+    // The text refused is the element's now (a Redo, a proposal taken): there
+    // is nothing left of the refusal to say. Any other change leaves it, as
+    // the text shown is still not applied; Enter asks the core again (#1394).
+    if (newest.current.refused && newest.current.text === value) {
+      newest.current = { text: value, refused: false, reason: null };
+      setRefused(false);
+      setReason(null);
+    }
   }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
