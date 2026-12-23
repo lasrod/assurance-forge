@@ -77,10 +77,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.",
     ),
     (
-        "AF-MCP-015",
-        "No longer sent: an earlier build refused propose with after naming the proposal the user had open in Assurance Forge (the argument). Now such a proposal is taken, built on that one as it is when filed; if the user edits it after, the proposal is held stale with AF-REVIEW-034 until they make it again. Propose it again with after.",
-    ),
-    (
         "AF-MCP-016",
         "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
     ),

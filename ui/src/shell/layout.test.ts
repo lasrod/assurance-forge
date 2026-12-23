@@ -16,11 +16,8 @@ import {
   readPanels,
   readProblemFilters,
   shownLayout,
-  storedPanels,
   viewShown,
 } from './layout';
-
-// The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
 
 describe('readLayout', () => {
   it('reads a stored layout, hidden views and their sizes included', () => {
@@ -82,29 +79,15 @@ describe('the panels a user turns on and off (CS11, amended 4 December 2026)', (
     expect(readPanels('nonsense')).toEqual({});
   });
 
-  it('carries over Claims and evidence turned on before every panel could be turned off', () => {
-    expect(storedPanels(undefined, { cse: true })).toEqual({ cse: true });
-    expect(storedPanels(undefined, { cse: false })).toEqual({});
-    expect(storedPanels(undefined, { cse: 'yes' })).toEqual({});
-    expect(storedPanels(undefined, undefined)).toEqual({});
-    // Once the panels' own are kept, the earlier choice is not read.
-    expect(storedPanels({ cse: false }, { cse: true })).toEqual({ cse: false });
-    expect(storedPanels({}, { cse: true })).toEqual({});
-  });
-
-  it('keeps the panels’ own choices when the earlier key is unreadable', () => {
-    const stored: Record<string, string> = {
-      'assurance-forge.panels.v1': '{"glossary":false}',
-      'assurance-forge.optional.v1': '{not json',
-    };
+  it('keeps the choices made, and has the defaults for none or unreadable ones', () => {
+    const stored: Record<string, string> = { 'assurance-forge.panels.v1': '{"glossary":false}' };
     vi.stubGlobal('localStorage', { getItem: (key: string) => stored[key] ?? null });
     try {
       expect(loadPanels()).toEqual({ glossary: false });
-      // With the panels' own key absent, the earlier one unreadable gives the defaults.
+      stored['assurance-forge.panels.v1'] = '{not json';
+      expect(loadPanels()).toEqual({});
       delete stored['assurance-forge.panels.v1'];
       expect(loadPanels()).toEqual({});
-      stored['assurance-forge.optional.v1'] = '{"cse":true}';
-      expect(loadPanels()).toEqual({ cse: true });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -145,41 +128,21 @@ describe('readProblemFilters (PL8, PF4)', () => {
   });
 });
 
-describe('loadProblemFilters (PF4)', () => {
-  function storage(entries: Record<string, string>) {
-    const stored: Record<string, string> = { ...entries };
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => stored[key] ?? null,
-      setItem: (key: string, value: string) => (stored[key] = value),
-      removeItem: (key: string) => delete stored[key],
-    });
-    return stored;
+describe('loadProblemFilters', () => {
+  function storage(stored: Record<string, string>) {
+    vi.stubGlobal('localStorage', { getItem: (key: string) => stored[key] ?? null });
   }
 
-  it('drops the sources kept before, once, keeping the severities and hiding no kind', () => {
-    const stored = storage({ 'assurance-forge.problem-filters.v1': JSON.stringify({ severities: ['info'], sources: ['guidelines', 'file'] }) });
-    expect(loadProblemFilters()).toEqual({ severities: ['info'], kinds: [] });
-    expect(stored).toEqual({ 'assurance-forge.problem-filters.v2': JSON.stringify({ severities: ['info'], kinds: [] }) });
-    // Read again: what was made, and nothing more.
-    expect(loadProblemFilters()).toEqual({ severities: ['info'], kinds: [] });
-    vi.unstubAllGlobals();
-  });
-
-  it('reads the kinds kept, and leaves an earlier form alone once there are some', () => {
-    const v1 = JSON.stringify({ severities: ['error'], sources: ['file'] });
-    const stored = storage({
-      'assurance-forge.problem-filters.v1': v1,
-      'assurance-forge.problem-filters.v2': JSON.stringify({ severities: [], kinds: ['AF-VIEW-003'] }),
-    });
-    expect(loadProblemFilters()).toEqual({ severities: [], kinds: ['AF-VIEW-003'] });
-    expect(stored['assurance-forge.problem-filters.v1']).toBe(v1);
+  it('reads the severities and the kinds kept', () => {
+    storage({ 'assurance-forge.problem-filters.v2': JSON.stringify({ severities: ['info'], kinds: ['AF-VIEW-003'] }) });
+    expect(loadProblemFilters()).toEqual({ severities: ['info'], kinds: ['AF-VIEW-003'] });
     vi.unstubAllGlobals();
   });
 
   it('is everything shown with nothing kept, or what is kept unreadable', () => {
     storage({});
     expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
-    storage({ 'assurance-forge.problem-filters.v1': '{not json' });
+    storage({ 'assurance-forge.problem-filters.v2': '{not json' });
     expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
     vi.unstubAllGlobals();
   });

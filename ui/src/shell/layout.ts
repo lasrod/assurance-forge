@@ -7,8 +7,6 @@ import type { WorkspaceDockId, WorkspaceLayout, WorkspaceMeasure } from '../desi
 type WorkspaceTier = WorkspaceMeasure['tier'];
 
 const KEY = 'assurance-forge.workspace.v3';
-/** Earlier versions: the layout alone (v1), and the layout with a tab (v2). */
-const EARLIER = ['assurance-forge.workspace.v2', 'assurance-forge.workspace.v1'];
 
 const DOCKS: readonly WorkspaceDockId[] = ['start', 'end', 'bottom'];
 
@@ -84,13 +82,8 @@ export function readLayout(value: unknown): WorkspaceLayout {
 
 export function loadLayout(): WorkspaceLayout {
   try {
-    for (const key of [KEY, ...EARLIER]) {
-      const stored = localStorage.getItem(key);
-      if (stored === null) continue;
-      const value: unknown = JSON.parse(stored);
-      // v2 kept the layout under `layout`; v1 and v3 keep the layout itself.
-      return readLayout(key === EARLIER[0] && value && typeof value === 'object' ? (value as { layout?: unknown }).layout : value);
-    }
+    const stored = localStorage.getItem(KEY);
+    if (stored !== null) return readLayout(JSON.parse(stored));
   } catch {
     // No storage, or something unreadable in it: the default.
   }
@@ -100,8 +93,6 @@ export function loadLayout(): WorkspaceLayout {
 export function saveLayout(layout: WorkspaceLayout) {
   try {
     localStorage.setItem(KEY, JSON.stringify(layout));
-    // Earlier versions' entries go only once this one is saved.
-    EARLIER.forEach((key) => localStorage.removeItem(key));
   } catch {
     // Storage is a convenience.
   }
@@ -144,8 +135,6 @@ export const OFF_AT_FIRST: readonly PanelId[] = ['cse', 'legend'];
 export type PanelChoices = Partial<Record<PanelId, boolean>>;
 
 const PANELS_KEY = 'assurance-forge.panels.v1';
-/** Before every panel could be turned off: the registers a user turned on, `{ cse: boolean }` (CS11). */
-const OPTIONAL_KEY = 'assurance-forge.optional.v1';
 
 export function isPanel(id: string): id is PanelId {
   return (PANELS as readonly string[]).includes(id);
@@ -163,17 +152,6 @@ export function readPanels(value: unknown): PanelChoices {
 }
 
 /**
- * The choices from what is stored: the panels' own, or else what the user
- * chose before every panel could be turned off, so that Claims and evidence
- * turned on then is on still.
- */
-export function storedPanels(panels: unknown, optional: unknown): PanelChoices {
-  if (panels !== undefined) return readPanels(panels);
-  const earlier = optional as { cse?: unknown } | null;
-  return earlier && typeof earlier === 'object' && earlier.cse === true ? { cse: true } : {};
-}
-
-/**
  * The choices once View ▸ Panels says which of the panels it `listed` are
  * checked: each whose check differs from whether it is on is the user's
  * choice now. A panel it did not list keeps its choice. The panels turned
@@ -188,27 +166,19 @@ export function choosePanels(choices: PanelChoices, checked: readonly string[], 
 }
 
 export function loadPanels(): PanelChoices {
-  // Each key is read on its own: something unreadable under one key gives
-  // that key's defaults, never discarding what the other holds.
-  const read = (key: string): unknown => {
-    try {
-      const stored = localStorage.getItem(key);
-      return stored === null ? undefined : (JSON.parse(stored) as unknown);
-    } catch {
-      return null;
-    }
-  };
-  const panels = read(PANELS_KEY);
-  // The earlier choice is read only while the panels' own are not kept.
-  return storedPanels(panels, panels === undefined ? read(OPTIONAL_KEY) : undefined);
+  try {
+    const stored = localStorage.getItem(PANELS_KEY);
+    if (stored !== null) return readPanels(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: the defaults.
+  }
+  return {};
 }
 
 /** Kept only when the user changes a panel: a choice not made is not written. */
 export function savePanels(choices: PanelChoices) {
   try {
     localStorage.setItem(PANELS_KEY, JSON.stringify(choices));
-    // The earlier choice goes only once this one is saved.
-    localStorage.removeItem(OPTIONAL_KEY);
   } catch {
     // Storage is a convenience.
   }
@@ -290,9 +260,7 @@ export interface ProblemFilters {
   kinds: string[];
 }
 
-/** Where they are kept. The first form held sources, which went with PF1. */
 const FILTERS_KEY = 'assurance-forge.problem-filters.v2';
-const SOURCE_FILTERS_KEY = 'assurance-forge.problem-filters.v1';
 
 export const DEFAULT_FILTERS: ProblemFilters = { severities: [], kinds: [] };
 
@@ -313,23 +281,10 @@ export function readProblemFilters(value: unknown): ProblemFilters {
   return { severities, kinds };
 }
 
-/**
- * The filters kept. Those kept before the source filters went (PF4) keep
- * their severities and lose their sources, once and saying nothing: the
- * sources cannot be turned into kinds without guessing which were meant.
- */
 export function loadProblemFilters(): ProblemFilters {
   try {
     const stored = localStorage.getItem(FILTERS_KEY);
     if (stored !== null) return readProblemFilters(JSON.parse(stored));
-    const before = localStorage.getItem(SOURCE_FILTERS_KEY);
-    if (before !== null) {
-      localStorage.removeItem(SOURCE_FILTERS_KEY);
-      const kept = readProblemFilters(JSON.parse(before));
-      const filters = { severities: kept.severities, kinds: [] };
-      saveProblemFilters(filters);
-      return filters;
-    }
   } catch {
     // No storage, or something unreadable in it: the default.
   }

@@ -21,6 +21,8 @@ use crate::ElementKind;
 
 /// What the view sends for a case it draws differently from the file, or does
 /// not draw. The frontend words it; the core sends only the code and its ids.
+/// AF-VIEW-007 and AF-VIEW-011 are free and not used again: the mapping record
+/// says what they were.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Code {
     /// AF-VIEW-001: a recorded GSN type was not used (R1).
@@ -41,21 +43,12 @@ pub enum Code {
     UninstantiatedNotDrawn,
     /// AF-VIEW-006: an element kind this step does not draw (R14, R15).
     KindNotDrawn,
-    /// AF-VIEW-007: retired. It said a counter relationship was drawn
-    /// neutral; a counter is drawn as a challenge now (E5), so it is no
-    /// longer sent. The number is kept so the later codes keep theirs.
-    Counter,
     /// AF-VIEW-008: a relationship's declaration is not drawn (E6).
     RelationshipDeclarationNotDrawn,
     /// AF-VIEW-009: a relationship end, or a reasoning, that cannot be placed (E5, E7, E8).
     EndNotPlaced,
     /// AF-VIEW-010: a relationship between artifacts, not drawn (E10).
     ArtifactRelationshipNotDrawn,
-    /// AF-VIEW-011: retired. It said a defeated relationship was drawn
-    /// neutral (E5a); one is drawn as E1 to E5 give it, with the cross on
-    /// its first edge (DF4, G5 of the challenges plan), so it is no longer
-    /// sent. The number is kept so the later codes keep theirs.
-    Defeated,
     /// AF-VIEW-012: an assertion's `metaClaim` link is not drawn (E11).
     MetaClaimNotDrawn,
     /// AF-VIEW-013: a Strategy's `structure` link is not drawn (E12).
@@ -133,18 +126,16 @@ pub enum Code {
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 30] = [
+    pub const ALL: [Code; 28] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
         Code::Citation,
         Code::UninstantiatedNotDrawn,
         Code::KindNotDrawn,
-        Code::Counter,
         Code::RelationshipDeclarationNotDrawn,
         Code::EndNotPlaced,
         Code::ArtifactRelationshipNotDrawn,
-        Code::Defeated,
         Code::MetaClaimNotDrawn,
         Code::StructureNotDrawn,
         Code::Placeholder,
@@ -175,11 +166,9 @@ impl Code {
             Code::Citation => "AF-VIEW-004",
             Code::UninstantiatedNotDrawn => "AF-VIEW-005",
             Code::KindNotDrawn => "AF-VIEW-006",
-            Code::Counter => "AF-VIEW-007",
             Code::RelationshipDeclarationNotDrawn => "AF-VIEW-008",
             Code::EndNotPlaced => "AF-VIEW-009",
             Code::ArtifactRelationshipNotDrawn => "AF-VIEW-010",
-            Code::Defeated => "AF-VIEW-011",
             Code::MetaClaimNotDrawn => "AF-VIEW-012",
             Code::StructureNotDrawn => "AF-VIEW-013",
             Code::Placeholder => "AF-VIEW-014",
@@ -3611,15 +3600,14 @@ pub fn branch(whole: &View, top: &str) -> View {
 #[cfg(test)]
 mod tests {
     use super::Code;
-    use std::collections::HashSet;
 
     #[test]
-    fn codes_are_distinct_and_numbered_in_order() {
-        let strings: Vec<&str> = Code::ALL.iter().map(|code| code.as_str()).collect();
-        let distinct: HashSet<&&str> = strings.iter().collect();
-        assert_eq!(distinct.len(), Code::ALL.len());
-        for (index, code) in strings.iter().enumerate() {
-            assert_eq!(*code, format!("AF-VIEW-{:03}", index + 1));
-        }
+    fn codes_are_numbered_in_order_and_two_are_not_used_again() {
+        let codes: Vec<&str> = Code::ALL.iter().map(|code| code.as_str()).collect();
+        let numbers: Vec<String> = (1..=30)
+            .filter(|number| ![7, 11].contains(number))
+            .map(|number| format!("AF-VIEW-{number:03}"))
+            .collect();
+        assert_eq!(codes, numbers);
     }
 }

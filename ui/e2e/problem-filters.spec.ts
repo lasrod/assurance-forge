@@ -192,23 +192,6 @@ test('the chosen row’s ⋯ holds the same menu, after the list in the Tab orde
   await expect(list(page).getByRole('option', { selected: true })).toHaveCount(0);
 });
 
-test('the source filters kept before are dropped once, the severities kept, nothing said (PF4)', async ({ page }) => {
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('assurance-forge.problem-filters.v1', JSON.stringify({ severities: ['info'], sources: ['glossary', 'evidence'] }));
-  });
-  await opened(page);
-  // Information still off; the sources' problems back: both warnings, the glossary's and the evidence's.
-  await expect(toggle(page, 'Information')).toHaveAttribute('aria-pressed', 'false');
-  await expect(rows(page)).toHaveCount(2);
-  await expect(line(page)).toContainText('Showing 2 of 20.');
-  await expect(hiddenKinds(page)).toHaveCount(0);
-  await expect(said(page)).toHaveText('');
-  const stored = await page.evaluate(() => [localStorage.getItem('assurance-forge.problem-filters.v1'), localStorage.getItem('assurance-forge.problem-filters.v2')]);
-  expect(stored).toEqual([null, JSON.stringify({ severities: ['info'], kinds: [] })]);
-});
-
 test('the filters, and the line that names what they hide, stay in view while a long list scrolls', async ({ page }) => {
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi');
   await row(page, 'SACM-MULT-001').first().click({ button: 'right' });

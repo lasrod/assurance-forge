@@ -99,23 +99,6 @@ test('View turns it on and shows its tab; the choice is kept for the user, and t
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
 });
 
-test('turned on before every panel could be turned off, it is on still', async ({ page }) => {
-  await opened(page);
-  await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
-  // As the View menu's Optional panels kept it until 4 December 2026.
-  await page.evaluate(() => localStorage.setItem('assurance-forge.optional.v1', '{"cse":true}'));
-  await page.reload();
-  await expect.poll(() => revision(page)).toBe(1);
-  await expect(page.getByRole('button', { name: 'Claims and evidence', exact: true })).toHaveCount(1);
-  await viewMenu(page).click();
-  await expect(choice(page)).toHaveAttribute('aria-checked', 'true');
-  // A change is kept the new way, and the earlier choice goes.
-  await choice(page, 'Glossary').click();
-  await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBe('{"cse":true,"glossary":false}');
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
-});
-
 test('turning it on writes nothing to the file', async ({ page }) => {
   await turnedOn(page);
   // No edit was made: the case is as it was opened.

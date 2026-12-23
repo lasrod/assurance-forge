@@ -166,13 +166,6 @@ fn df4_a_defeated_relationship_is_drawn_as_e1_to_e5_give_it_with_no_code() {
             ("S1", "G6", EdgeKind::SupportedBy, false),
         ]
     );
-    // AF-VIEW-011 is retired: no relationship sends it.
-    assert!(
-        shown
-            .findings
-            .iter()
-            .all(|finding| finding.code != Code::Defeated)
-    );
     // A defeated line still reaches its node: the ball and the ACP are drawn
     // on it (R18, E11), a challenge of it points at it (E5).
     let ball = shown
