@@ -2963,13 +2963,13 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The message wraps, as DATUM's names do; the code and its requirement
-     keep to one line, or they break at every hyphen. */
   /* A row a key moves to stops under the filters and the chosen problem's lines (ProblemsPanel, measuredHead). */
   .af-problems .datum-list-item {
     scroll-margin-block-start: var(--af-problem-head, 0);
   }
 
+  /* The message wraps, as DATUM's names do; the code and its requirement
+     keep to one line, or they break at every hyphen. */
   .af-problems .datum-list-item-meta {
     white-space: nowrap;
     font-family: var(--datum-font-family-mono);

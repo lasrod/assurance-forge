@@ -106,13 +106,14 @@ test('a term context shows the term in its properties, and a text of its own win
   await expect(statement).toHaveValue('');
   await expect(statement).toHaveAttribute('placeholder', 'A potential source of harm.');
   expect(await drawn(page, 'C1')).toBe('C1 Hazard A potential source of harm.');
-  // The hint under them keeps to the fields' columns: the labels stay
-  // narrow and every field inside the panel.
+  // The hint under them keeps to the fields' columns: the label column stays
+  // the property grids' 7rem (#1408), so each field, inside the panel, is
+  // wider than it.
   const panel = (await page.getByTestId('element-properties').boundingBox())!;
   for (const field of [page.getByTestId('element-identifier'), name, statement]) {
     const box = (await field.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
-    expect(box.width).toBeGreaterThan(panel.width / 2);
+    expect(box.width).toBeGreaterThan(112);
   }
 
   // A name of its own: drawn, and the definition still the term's.
