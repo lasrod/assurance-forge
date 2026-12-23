@@ -102,7 +102,7 @@ fn every_text_is_in_english_and_japanese() {
 }
 
 /// What each report covers, by the keys a change file uses, and at which
-/// version (#1489): the brake control unit is under four reports, and
+/// version (#1489): the brake control unit is under five reports, and
 /// nothing is said of the field report or its investigation.
 #[test]
 fn its_reports_say_what_they_cover() {
@@ -131,7 +131,10 @@ fn its_reports_say_what_they_cover() {
         covered("ART_CL"),
         at(&[unit, pedal, actuators, backup], "4.2")
     );
-    assert_eq!(covered("ART_TT"), at(&[backup], "4.2"));
+    assert_eq!(
+        covered("ART_TT"),
+        at(&[unit, pedal, actuators, backup], "4.2")
+    );
     assert_eq!(covered("ART_HARA"), at(&["operating-conditions"], "C"));
     assert_eq!(covered("ART_RR"), at(&["fmea-brk-12"], "5"));
     assert!(covered("ART_FR").is_empty());

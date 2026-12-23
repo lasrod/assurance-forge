@@ -15,6 +15,24 @@ fn example() -> String {
     repository("sacm/assurance-forge-braking-example.sacm.xmi")
 }
 
+/// The example with TT-12 of the hydraulic backup alone: a report of one thing.
+fn of_the_backup_alone() -> String {
+    let mut text = example();
+    for part in ["BCU", "PEDAL", "ACT"] {
+        let from = text
+            .find(&format!(
+                r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_{part}""#
+            ))
+            .unwrap_or_else(|| panic!("setup: TT-12 covers {part}"));
+        let end = "</artifactElement>";
+        let to = text[from..]
+            .find(end)
+            .unwrap_or_else(|| panic!("setup: {part} ends"));
+        text.replace_range(from..from + to + end.len(), "");
+    }
+    text
+}
+
 fn document(text: &str) -> Document {
     match xmi::read(
         text.as_bytes(),
@@ -50,7 +68,7 @@ fn with(text: &str, from: &str, to: &str) -> String {
 }
 
 #[test]
-fn a_new_control_unit_asks_for_four_reports_and_what_rests_on_them() {
+fn a_new_control_unit_asks_for_five_reports_and_what_rests_on_them() {
     let impact = of(&example(), &baseline());
     let states: Vec<(&str, State)> = impact
         .reports
@@ -70,7 +88,7 @@ fn a_new_control_unit_asks_for_four_reports_and_what_rests_on_them() {
             ("ART_HARA", State::NotAffected),
             ("ART_INV", State::NotKnown),
             ("ART_RR", State::NotAffected),
-            ("ART_TT", State::NotAffected),
+            ("ART_TT", State::LookAgain),
         ]
     );
     let again = || {
@@ -80,7 +98,7 @@ fn a_new_control_unit_asks_for_four_reports_and_what_rests_on_them() {
             .filter(|report| report.state == State::LookAgain)
     };
     let solutions: usize = again().map(|report| report.evidence.len()).sum();
-    assert_eq!(solutions, 8);
+    assert_eq!(solutions, 10);
     let shown = document(&example());
     let shown = view(&shown, "en");
     let goals: std::collections::BTreeSet<&str> = again()
@@ -92,7 +110,7 @@ fn a_new_control_unit_asks_for_four_reports_and_what_rests_on_them() {
         })
         .map(String::as_str)
         .collect();
-    assert_eq!(goals.len(), 11, "{goals:?}");
+    assert_eq!(goals.len(), 14, "{goals:?}");
     assert!(goals.contains("G1"), "through the away goal: {goals:?}");
     assert!(impact.no_report.is_empty());
     assert!(impact.unused.is_empty());
@@ -139,8 +157,7 @@ fn what_rests_on_a_report_is_above_it_and_nothing_beside_it() {
 fn what_the_file_does_not_name_is_not_known_never_the_same() {
     let mut file = baseline();
     file.inputs.retain(|input| input.key != "hydraulic-backup");
-    let impact = of(&example(), &file);
-    // The backup is all TT-12 covers.
+    let impact = of(&of_the_backup_alone(), &file);
     assert_eq!(report(&impact, "ART_TT").state, State::NotKnown);
     // One thing changed is enough, whatever else is not known.
     assert_eq!(report(&impact, "ART_DFA").state, State::LookAgain);
@@ -171,7 +188,7 @@ fn an_older_version_is_a_change_too_and_a_key_nobody_covers_is_said() {
 #[test]
 fn a_version_the_case_does_not_say_is_not_known() {
     let text = with(
-        &example(),
+        &of_the_backup_alone(),
         r#"xmi:id="IN_HYD" version="4.2""#,
         r#"xmi:id="IN_HYD""#,
     );
@@ -186,7 +203,7 @@ fn a_version_the_case_does_not_say_is_not_known() {
 #[test]
 fn a_report_of_both_versions_is_not_affected() {
     let text = with(
-        &example(),
+        &of_the_backup_alone(),
         r#"xmi:id="COV_TT_HYD" source="ART_TT" target="IN_HYD""#,
         r#"xmi:id="COV_TT_HYD" source="ART_TT" target="IN_HYD IN_HYD2""#,
     );
@@ -401,7 +418,7 @@ fn a_report_the_file_names_by_its_own_key_is_compared_itself() {
 #[test]
 fn a_version_not_said_is_not_hidden_by_another_that_is() {
     let text = documents(
-        &example(),
+        &of_the_backup_alone(),
         r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="IN_HYD0"><name content="Backup"/><taggedValue xmi:id="tv_h0"><key><value content="assuranceForge.input"/></key><content><value content="hydraulic-backup"/></content></taggedValue></artifactElement>"#,
     );
     let text = with(

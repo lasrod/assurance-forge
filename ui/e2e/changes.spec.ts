@@ -37,13 +37,13 @@ test('a change file shows the reports to look at again, why, and what is not kno
   await expect(head.getByRole('heading')).toBeFocused();
   await expect(group(page, 'Changed').getByRole('listitem').first()).toContainText('4.2 → 4.3');
   const again = group(page, 'Evidence to look at again');
-  await expect(again).toContainText('4 reports, cited by 8 evidence items');
-  await expect(again).toContainText('11 goals rest on them');
-  await expect(group(page, 'Not affected').getByRole('button', { name: /TT-/ })).toBeVisible();
+  await expect(again).toContainText('5 reports, cited by 10 evidence items');
+  await expect(again).toContainText('14 goals rest on them');
+  await expect(group(page, 'Not affected').getByRole('button', { name: /RR-31/ })).toBeVisible();
   await expect(group(page, 'Not known')).toContainText('2 reports');
   await expect(group(page, 'Not known')).toContainText('Nothing says what they cover');
   await expect(overview(page)).toContainText('Rests on it: G1');
-  await expect(page.getByText('Design baseline 4.3: 4 reports to look at again, 2 reports not known.')).toBeAttached();
+  await expect(page.getByText('Design baseline 4.3: 5 reports to look at again, 2 reports not known.')).toBeAttached();
 
   // A report says what of it changed, and leads to the evidence that cites it.
   const report = again.getByRole('button', { name: /FIT-07/ });
@@ -72,7 +72,7 @@ test('a report is decided on in the review: still valid with its reason takes it
   await opened(page);
   await change(page);
   const again = group(page, 'Evidence to look at again');
-  await expect(again).toContainText('0 of 4 decided');
+  await expect(again).toContainText('0 of 5 decided');
   const report = again.getByRole('button', { name: /DFA-03/ });
   await report.click();
   const decision = again.getByRole('group', { name: 'Decision' });
@@ -80,16 +80,16 @@ test('a report is decided on in the review: still valid with its reason takes it
   const valid = decision.getByRole('button', { name: 'Still valid' });
   await expect(valid).toHaveAttribute('aria-disabled', 'true');
   await valid.click({ force: true });
-  await expect(again).toContainText('0 of 4 decided');
+  await expect(again).toContainText('0 of 5 decided');
   await decision.getByRole('textbox', { name: 'Reason' }).fill('The supplies are the same.');
   await valid.click();
-  await expect(again).toContainText('1 of 4 decided');
+  await expect(again).toContainText('1 of 5 decided');
   await expect(report).toContainText('Still valid');
   await expect(report).toBeFocused();
   await expect(again).toContainText('The supplies are the same.');
   await expect(page.getByText('Dependent failure analysis DFA-03: Still valid.')).toBeAttached();
   // G5 rested on it alone: one goal fewer.
-  await expect(again).toContainText('10 goals rest on those not settled');
+  await expect(again).toContainText('13 goals rest on those not settled');
   await expect(overview(page)).toContainText('Look at again: Sn1');
   // The case is unchanged, the review is not.
   expect((await hook(page)).revision).toBe(1);
@@ -101,14 +101,14 @@ test('a report is decided on in the review: still valid with its reason takes it
   await expect(decision.getByRole('textbox', { name: 'Reason' })).toHaveValue('The supplies are the same.');
   await decision.getByRole('button', { name: 'Needs new evidence' }).click();
   await expect(report).toContainText('Needs new evidence');
-  await expect(again).toContainText('11 goals rest on them');
+  await expect(again).toContainText('14 goals rest on them');
   // Escape leaves the decision as it is; taking it back asks for one again.
   await again.getByRole('button', { name: 'Decide Again' }).click();
   await page.keyboard.press('Escape');
   await expect(report).toBeFocused();
   await expect(report).toContainText('Needs new evidence');
   await decision.getByRole('button', { name: 'Take Back Decision' }).click();
-  await expect(again).toContainText('0 of 4 decided');
+  await expect(again).toContainText('0 of 5 decided');
   await expect(report).toContainText('for G5');
 
   await page.addScriptTag({ path: AXE });
@@ -149,7 +149,7 @@ test('pressed twice, a decision keeps the reason it was given', async ({ page })
   await again.getByRole('button', { name: /FIT-07/ }).click();
   await again.getByRole('textbox', { name: 'Reason' }).fill('The relay is new.');
   await again.getByRole('button', { name: 'Needs new evidence' }).dblclick();
-  await expect(again).toContainText('1 of 4 decided');
+  await expect(again).toContainText('1 of 5 decided');
   await expect(again.getByRole('button', { name: 'Decide Again' })).toBeVisible();
   await expect(again.getByText('The relay is new.')).toBeVisible();
 });
@@ -187,7 +187,7 @@ test('a file that is not a change file is refused with why, and leaves the one h
   // Held still by the core: read again once the overview is back.
   await choice(page, 'Diagram').check();
   await choice(page, 'Overview').check();
-  await expect(group(page, 'Evidence to look at again')).toContainText('4 reports');
+  await expect(group(page, 'Evidence to look at again')).toContainText('5 reports');
 });
 
 test('a large case has a column for each mark, all within a narrow window, and says what is not known', async ({ page }) => {
@@ -252,8 +252,8 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(page.getByTestId('status')).toContainText('Claude Code suggested a decision on');
 
   // Nothing is decided, and its marks stay.
-  await expect(again).toContainText('0 of 4 decided, 2 suggested by an agent');
-  await expect(again).toContainText('11 goals rest on them');
+  await expect(again).toContainText('0 of 5 decided, 2 suggested by an agent');
+  await expect(again).toContainText('14 goals rest on them');
   const report = again.getByRole('button', { name: /DFA-03/ });
   await expect(report).toContainText('Suggested: Still valid');
   await report.click();
@@ -271,13 +271,13 @@ test('an agent suggests a decision, which decides nothing until the person accep
 
   // Accepted, it is the person's decision, and says whose words it has.
   await suggestion.getByRole('button', { name: 'Accept Suggestion' }).click();
-  await expect(again).toContainText('1 of 4 decided, 1 suggested by an agent');
+  await expect(again).toContainText('1 of 5 decided, 1 suggested by an agent');
   await expect(report).toBeFocused();
   await expect(report).toContainText('Still valid');
   await expect(suggestion).toHaveCount(0);
   await expect(again).toContainText('Suggested by Claude Code');
   await expect(again).toContainText(/Accepted \d/);
-  await expect(again).toContainText('10 goals rest on those not settled');
+  await expect(again).toContainText('13 goals rest on those not settled');
   // Taken back, it waits again.
   await again.getByRole('button', { name: 'Take Back Decision' }).click();
   await expect(suggestion).toBeVisible();
@@ -303,7 +303,7 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(accept).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(suggestion.getByRole('alert')).toContainText('Accept it again');
-  await expect(again).toContainText('0 of 4 decided, 2 suggested by an agent');
+  await expect(again).toContainText('0 of 5 decided, 2 suggested by an agent');
   await expect(accept).toBeFocused();
 
   // Dismissed, what was typed stays, and it is still to be decided.
@@ -311,9 +311,9 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(suggestion).toHaveCount(0);
   await expect(reason).toBeFocused();
   await expect(reason).toHaveValue('My own.');
-  await expect(again).toContainText('0 of 4 decided, 1 suggested by an agent');
+  await expect(again).toContainText('0 of 5 decided, 1 suggested by an agent');
   await again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('button', { name: 'Still valid' }).click();
-  await expect(again).toContainText('1 of 4 decided');
+  await expect(again).toContainText('1 of 5 decided');
   await expect(again).not.toContainText('Suggested by Claude Code');
   expect((await hook(page)).revision).toBe(1);
 });

@@ -502,6 +502,18 @@
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_CL_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
     </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_BCU" source="ART_TT" target="IN_BCU">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_TT_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_PEDAL" source="ART_TT" target="IN_PEDAL">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_TT_PEDAL"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_ACT" source="ART_TT" target="IN_ACT">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_TT_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_HYD" source="ART_TT" target="IN_HYD">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_TT_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>

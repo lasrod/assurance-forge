@@ -50,6 +50,7 @@ nav:
   - Home: index.md
   - User guide:
     - Quick start: user-guide/quick-start.md
+    - When the product changes: user-guide/what-changed.md
     - A diagram on a website: user-guide/website-kit.md
     - "Case study: libSACM's security case": user-guide/case-study-libsacm.md
   - Reference:
