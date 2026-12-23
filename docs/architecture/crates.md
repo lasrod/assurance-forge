@@ -145,7 +145,7 @@ What a change to the product affects in a case (#1489): the change file read (`f
 
 Built:
 
-- yes (steps 1 to 3 of [the change-impact plan](../roadmap/change-impact.md)); no decision about a report is kept yet
+- yes (steps 1 to 4 of [the change-impact plan](../roadmap/change-impact.md)); what is decided of a report is kept by `af-review`; what rests on evidence of which nothing is known is said too (`above_unknown`)
 
 ## af-sccg
 
@@ -576,7 +576,7 @@ Built:
 - the to-be-supported-by-contract decorator drawn below a goal, **Mark as to be supported by contract** and its clearing on a Goal's menu, replacing the undeveloped mark, and said in Element Properties and the status (M9)
 - a contract module shown as its contract table (K5, CA14): **Diagram | Table** beside the zoom controls, the table's four parts in DATUM's tables, what needs attention counted in their titles, a row opening its element in the diagram, the diagram again when another package is shown
 - the Assurance Overview (`ui/src/overview/`, #1488): **Overview | Diagram** beside the zoom controls and in View, over the diagram as the contract table is, not offered in a pattern file. What is to be resolved, what is not finished (a gap decided on apart from what nobody marked) and how much is reviewed with SCCG, each by itself, with no figure for the whole; **Ask an agent to review…** from the first claim never reviewed. A case of at most 150 elements, no module over 60, is shown as a picture of each module, painted by the canvas's own painter (`canvas/draw.ts`, `Marks.overview`); a larger one as a table of modules opening into their claims, a claim of at most 60 elements into its picture. The lists and the claims are `overview.ts`, the counting the core's. An element chosen is shown in the diagram, and anything chosen elsewhere brings the diagram back
-- what a change affects (`change.ts`, `ChangeView.tsx`, #1489): **Review ▸ Open Change File…** holds a change file beside the case (`Core.openChangesBytes`, `openChangesDialog`, `changeImpact`) and the overview shows it in place of its review, with a switch between the two: what changed, the reports to look at again with what they are cited for, and what is not known; in the pictures, the evidence filled, what rests on it and the lines between heavier in the same colour, what is not known dashed with a question mark, and all else faint; in a large case's table, a column for each. Drawn by the canvas's own painter (`Marks.change`)
+- what a change affects (`change.ts`, `ChangeView.tsx`, #1489): **Review ▸ Open Change File…** holds a change file beside the case (`Core.openChangesBytes`, `openChangesDialog`, `changeImpact`) and the overview shows it in place of its review, with a switch between the two: what changed, the reports to look at again with what they are cited for, and what is not known; in the pictures, the evidence filled, what rests on it and the lines between heavier in the same colour, what is not known dashed with a question mark, what rests on that dotted, and all else faint; in a large case's table, a column for each. Drawn by the canvas's own painter (`Marks.change`)
 - the architecture view (K3): the case's row in the Case Explorer shows the whole case's, a module of modules' row with no argument its own, and **Architecture View** on such a row's menu, which a mixed module needs
 - the interface connectors and every head drawn
 - a click on a symbol opens its module or a module of modules' architecture view

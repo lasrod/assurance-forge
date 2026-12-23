@@ -236,6 +236,8 @@ fn evidence_without_a_report_is_listed_as_such() {
         .sum();
     assert!(solutions > 0);
     assert!(impact.no_report.len() + cited >= solutions);
+    assert!(!impact.above_unknown.is_empty());
+    assert!(of(&example(), &baseline()).above_unknown.is_empty());
     assert_eq!(impact.unused.len(), 6);
 }
 
@@ -362,6 +364,11 @@ fn evidence_in_another_file_is_said_to_be_elsewhere() {
     let impact = of(&text, &baseline());
     assert_eq!(impact.elsewhere, ["HSn1"]);
     assert!(impact.no_report.is_empty());
+    // What rests on it is said, as for a report: through the module to the top.
+    assert_eq!(
+        impact.above_unknown,
+        ["G1", "S1", "away_HG1", "HG1", "HS1", "HG2"]
+    );
 
     // An argument in another file, read or not.
     let impact = of(&repository("sacm/linked-case.sacm.xmi"), &baseline());
@@ -486,4 +493,18 @@ fn an_away_solution_that_repeats_the_evidence_is_said_to() {
     assert_eq!(analysis.evidence, ["Sn3"]);
     assert!(analysis.rests.iter().any(|node| node == "FG2"));
     assert!(!analysis.rests.iter().any(|node| node == "away_Sn3"));
+
+    // Citing no report, nothing is known of it, here or there.
+    let start = text.find(r#"xmi:id="Sn3""#).expect("setup: Sn3");
+    let end = start + text[start..].find('>').expect("setup: Sn3's tag");
+    let (before, cites) = text[start..end]
+        .split_once(r#" referencedArtifactElement=""#)
+        .expect("setup: Sn3 cites a report");
+    let after = cites.split_once('"').expect("setup: its value").1;
+    let text = format!("{}{before}{after}{}", &text[..start], &text[end..]);
+    let impact = of(&text, &baseline());
+    assert_eq!(impact.no_report, ["Sn3"]);
+    assert_eq!(impact.unknown_repeats, ["away_Sn3"]);
+    assert!(!impact.above_unknown.contains(&"away_Sn3".to_owned()));
+    assert!(impact.above_unknown.contains(&"FG2".to_owned()));
 }

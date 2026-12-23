@@ -13,7 +13,7 @@ import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
-import { changeCounts, marksOfChange } from './change';
+import { changeCounts, marksOfChange, toLookAt } from './change';
 import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { usePictures } from './useOverview';
@@ -44,9 +44,10 @@ const CHANGE_COLUMNS = [
   { mark: 'again', heading: 'changesLookAgain' },
   { mark: 'rests', heading: 'changesRests' },
   { mark: 'unknown', heading: 'changesUnknown' },
+  { mark: 'aboveUnknown', heading: 'changesAboveUnknown' },
 ] as const;
 
-const NAMED = { again: 'changesAgainNamed', rests: 'changesRestsNamed', unknown: 'changesUnknownNamed' } as const;
+const NAMED = { again: 'changesAgainNamed', rests: 'changesRestsNamed', unknown: 'changesUnknownNamed', aboveUnknown: 'changesAboveUnknownNamed' } as const;
 
 /** The pictures' marks, beside their words: a circle with a cross, a triangle, a filled diamond, a ring. */
 function Mark({ shape }: { shape: MarkShape }) {
@@ -249,7 +250,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     const diagram = pictures.get(id);
     if (!diagram) return <div className="af-overview-picture" />;
     if (affected && changeMarks) {
-      const marked = (['again', 'rests', 'unknown'] as const).map((mark) => ({
+      const marked = CHANGE_COLUMNS.map(({ mark }) => ({
         mark,
         names: [...new Set(diagram.nodes.flatMap((node) => (affected.nodes.get(node.id) === mark ? [read.rows.get(node.id)?.identifier ?? node.id] : [])))],
       }));
@@ -341,7 +342,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       {open.has(id) &&
         (nodes.length <= PICTURE_MOST || claims().length === 0 ? (
           <tr className="af-overview-opened">
-            <td colSpan={affected ? 4 : 5}>
+            <td colSpan={5}>
               {picture(id, plain, of)}
               <Button variant="ghost" onClick={show}>
                 {showing}
@@ -354,7 +355,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     </Fragment>
   );
   // A module with something to look at comes first, as one with something to resolve does.
-  const first = (module: Overview['modules'][number]) => (affected ? read.nodesOf(module.id).some((id) => affected.nodes.has(id)) : needs(module.counts));
+  const first = (module: Overview['modules'][number]) => (affected ? toLookAt(affected, read.nodesOf(module.id)) : needs(module.counts));
   const inOrder = [...overview.modules].sort((a, b) => Number(first(b)) - Number(first(a)));
   const claimRows = (claim: Claim, depth: number, under: string): ReactNode =>
     rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);

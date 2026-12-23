@@ -51,7 +51,7 @@ export const unknownOf = (impact: ChangeImpact) => ({
   others: impact.noReport.length + impact.elsewhere.length,
 });
 
-/** How each node and line is marked. A node that is several of these is the first of them: again, resting on it, not known. */
+/** How each node and line is marked. A node that is several of these is the first of them: again, resting on it, not known, resting on what is not known. */
 export function marksOfChange(impact: ChangeImpact): ChangeMarks {
   const nodes = new Map<string, ChangeMark>();
   const lines = new Set<string>();
@@ -67,7 +67,19 @@ export function marksOfChange(impact: ChangeImpact): ChangeMarks {
   for (const report of notKnownOf(impact)) mark([...report.evidence, ...report.repeats], 'unknown');
   mark(impact.noReport, 'unknown');
   mark(impact.elsewhere, 'unknown');
+  mark(impact.unknownRepeats, 'unknown');
+  for (const report of notKnownOf(impact)) mark(report.rests, 'aboveUnknown');
+  mark(impact.aboveUnknown, 'aboveUnknown');
   return { nodes, lines };
+}
+
+/** Whether any of the nodes `ids` is itself affected or not known. Resting on what is not known does not count: nearly everything may. */
+export function toLookAt(marks: ChangeMarks, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const mark = marks.nodes.get(id);
+    if (mark && mark !== 'aboveUnknown') return true;
+  }
+  return false;
 }
 
 /** What the report is cited for: the other end of each line at its evidence. */
@@ -84,11 +96,12 @@ export interface ChangeCounts {
   again: number;
   rests: number;
   unknown: number;
+  aboveUnknown: number;
 }
 
 /** How many of the nodes `ids` have each mark. */
 export function changeCounts(marks: ChangeMarks, ids: Iterable<string>): ChangeCounts {
-  const counts = { again: 0, rests: 0, unknown: 0 };
+  const counts = { again: 0, rests: 0, unknown: 0, aboveUnknown: 0 };
   for (const id of ids) {
     const mark = marks.nodes.get(id);
     if (mark) counts[mark] += 1;

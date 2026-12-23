@@ -2539,6 +2539,16 @@ noReport: Array<string>,
  */
 elsewhere: Array<string>, 
 /**
+ * The away Solutions that repeat those two in another module, by SACM
+ * id: no more is known of them.
+ */
+unknownRepeats: Array<string>, 
+/**
+ * What rests on those, by SACM id. What rests on a report is its own
+ * `rests`.
+ */
+aboveUnknown: Array<string>, 
+/**
  * The keys of the file no report cited as evidence covers.
  */
 unused: Array<string>, };
