@@ -1051,3 +1051,54 @@ fn an_accept_refused_leaves_the_proposal_open() {
     );
     assert_eq!(open(&core), Some(p1));
 }
+
+/// #1439: built on a proposal that gives the case its second language, one
+/// may write in that language, and is accepted after it; a third language
+/// is refused as ever.
+#[test]
+fn issue_1439_built_on_a_tagging_proposal_it_may_write_in_that_language() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let file = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Fall"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Bremsen"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name lang="en" content="Tested"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    assert!(
+        matches!(core.open(file.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let write = |language: &str| {
+        serde_json::json!([{ "command": "setText", "element": "G2", "field": "Statement",
+            "text": "Das Bremsen ist geprüft", "language": language }])
+    };
+    let (tags, _) = propose(
+        &mut core,
+        &serde_json::json!([{ "command": "tagUntagged", "language": "de" }]),
+        None,
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(
+        propose(&mut core, &write("fr"), Some(&tags)),
+        Err((
+            "AF-REVIEW-028".to_owned(),
+            strings(&["1", "AF-EDIT-127", "fr", "en", "de"])
+        ))
+    );
+    let (writes, _) = propose(&mut core, &write("de"), Some(&tags))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert!(!matches!(
+        core.accept_chain(&[tags, writes], &[None, None], None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        statement(&core, "G2").as_deref(),
+        Some("Das Bremsen ist geprüft")
+    );
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("de")
+    );
+}

@@ -775,17 +775,22 @@ fn own_elements(document: &Document) -> impl Iterator<Item = SacmElement<'_>> {
         .filter(move |each| !copies || scope::pattern_package_of(document, *each).is_none())
 }
 
-/// The language tag of `element`'s name, and of each value of its text,
-/// that has one ([`is_tag`]) and reads as something.
+/// The language tag of `element`'s name, and of each value of its text and
+/// of its location (#1438), that has one ([`is_tag`]) and reads as something.
 fn tags<'d>(document: &'d Document, element: SacmElement<'d>) -> impl Iterator<Item = &'d str> {
     let content = element
         .content()
         .map(|content| content.values())
         .unwrap_or_default();
+    let location = element
+        .location()
+        .map(|location| location.values())
+        .unwrap_or_default();
     element
         .name()
         .into_iter()
         .chain(content)
+        .chain(location)
         .filter(|value| value_text(document, value).is_some())
         .filter_map(LangString::lang)
         .filter(|lang| is_tag(lang))
