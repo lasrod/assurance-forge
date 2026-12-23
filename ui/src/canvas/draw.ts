@@ -1456,7 +1456,8 @@ function polyline(context: CanvasRenderingContext2D, points: Point[]) {
 const DASHES = { solid: [], dashed: [6, 4], dotted: [1.5, 3.5] } as const;
 /**
  * A node's outline in CSS px: plain, and heavy, which a place a move may go
- * to, a hovered choice and a selected choice in forced colours take.
+ * to, a hovered choice not selected, a node resting on a change and a
+ * selected node too small for the line inside it take (`outlineWidth`).
  */
 export const NODE_OUTLINE = { plain: 1, heavy: 2 } as const;
 /**
