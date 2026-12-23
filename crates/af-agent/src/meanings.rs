@@ -434,7 +434,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-067",
-        "There is no suggestion on this report (the argument) for the change held: the user or another suggestion took it away.",
+        "The suggestion on this report (the argument) that was read is not held any more: it was dismissed, or another took its place.",
     ),
     (
         "AF-REVIEW-035",

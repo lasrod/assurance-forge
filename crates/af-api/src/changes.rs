@@ -3,14 +3,16 @@
 //! never written to the case, and gone with it.
 
 use crate::Core;
+use crate::agent::Context;
 use crate::contract::{
     ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
     ChangeSuggestion, ChangeVerdict, ChangesOpened, Compared, DecidedInput, KeptDecision,
-    ReviewResult,
+    KeptSuggestion, ReviewResult,
 };
 use crate::refusals::NOTHING_OPEN;
 use af_agent::{Of, Refusal, change as agent, codes};
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// The largest change file read, in bytes: a shell reads one at most to this
 /// and one byte more (SD14).
@@ -144,10 +146,37 @@ impl Core {
         })
     }
 
-    /// Takes away what an agent suggested of the report `artifact`, as
+    /// Decides on the report `artifact` as an agent suggested, by `by` at
+    /// `at`. `made` is the [`ChangeSuggestion::at`] shown: with another in
+    /// its place by now nothing is decided (AF-REVIEW-067). `question` is as
     /// [`Core::decide_change`] is told it.
-    pub fn dismiss_suggestion(&mut self, artifact: &str, question: &str) -> ReviewResult {
-        self.reviewed(|review, _| review.dismiss(artifact, question).map(|()| None))
+    pub fn accept_suggestion(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        made: f64,
+        by: Option<&str>,
+        at: f64,
+    ) -> ReviewResult {
+        let found = self.to_decide(artifact);
+        self.reviewed(|review, _| {
+            let (_, report) = found.ok_or_else(|| nothing_to_decide(artifact))?;
+            as_shown(&report, question)?;
+            review
+                .accept_suggestion(artifact, question, made, by, at)
+                .map(|()| None)
+        })
+    }
+
+    /// Takes away what an agent suggested of the report `artifact`, as
+    /// [`Core::accept_suggestion`] is told it.
+    pub fn dismiss_suggestion(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        made: f64,
+    ) -> ReviewResult {
+        self.reviewed(|review, _| review.dismiss(artifact, question, made).map(|()| None))
     }
 
     /// `change_impact` (WC11): the reports the change file held is compared
@@ -177,9 +206,11 @@ impl Core {
             .into_iter()
             .map(|each| affected(each, &named))
             .collect();
-        // A page is of one change file too: another in its place is another
-        // list.
-        let state = format!("{}/{}", of.state, impact.name);
+        // A page is of one change file too: another in its place, or the
+        // same one corrected, is another list.
+        let mut file = DefaultHasher::new();
+        format!("{:?}", open.changes).hash(&mut file);
+        let state = format!("{}/{:x}", of.state, file.finish());
         let (reports, next) = crate::agent::page(
             "change_impact",
             &rows,
@@ -205,13 +236,17 @@ impl Core {
         &mut self,
         of: Of,
         asked: agent::SuggestDecision,
-        client: Option<&str>,
-        at: f64,
+        context: &Context<'_>,
     ) -> Result<agent::SuggestionFiled, Refusal> {
         if self.open.as_ref().is_none_or(|open| open.changes.is_none()) {
             return Err(refused_with(codes::NO_CHANGE_FILE, Vec::new()));
         }
         let found = self.to_decide(&asked.report);
+        // Stopped as filing is (RP6, RP8), by the evidence that cites it.
+        let cited_by = found
+            .as_ref()
+            .map_or(&[][..], |(_, report)| &report.evidence);
+        self.not_stopped(context, cited_by)?;
         let name = found
             .as_ref()
             .and_then(|(_, report)| report.name.clone())
@@ -230,8 +265,11 @@ impl Core {
                         agent::Verdict::NeedsNewEvidence => af_review::Verdict::NeedsNewEvidence,
                     },
                     reason: asked.reason,
-                    client: client.unwrap_or(af_review::UNNAMED_CLIENT).to_owned(),
-                    at,
+                    client: context
+                        .client
+                        .unwrap_or(af_review::UNNAMED_CLIENT)
+                        .to_owned(),
+                    at: context.at,
                     change,
                 })
                 .map(|()| None)
@@ -304,18 +342,32 @@ pub(crate) fn kept(decision: &af_review::Decision) -> KeptDecision {
         report: decision.report.clone(),
         name: decision.name.clone(),
         change: decision.change.clone(),
-        about: decision
-            .about
-            .iter()
-            .map(|input| DecidedInput {
-                key: input.key.clone(),
-                name: input.name.clone(),
-                examined: input.examined.clone(),
-                now: input.now.clone(),
-            })
-            .collect(),
+        about: about(&decision.about),
         decision: decided(decision),
     }
+}
+
+/// A suggestion as the review keeps it.
+pub(crate) fn waits(suggestion: &af_review::Suggestion) -> KeptSuggestion {
+    KeptSuggestion {
+        report: suggestion.report.clone(),
+        name: suggestion.name.clone(),
+        change: suggestion.change.clone(),
+        about: about(&suggestion.about),
+        suggestion: suggested(suggestion),
+    }
+}
+
+fn about(inputs: &[af_review::ChangedInput]) -> Vec<DecidedInput> {
+    inputs
+        .iter()
+        .map(|input| DecidedInput {
+            key: input.key.clone(),
+            name: input.name.clone(),
+            examined: input.examined.clone(),
+            now: input.now.clone(),
+        })
+        .collect()
 }
 
 /// What is asked of `report`, by what a decision on it is told.

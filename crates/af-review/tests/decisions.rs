@@ -292,10 +292,39 @@ fn wc11_a_suggestion_decides_nothing_and_is_the_agents_only_as_it_stood() {
     );
     // Taken back, the suggestion is there still, until dismissed.
     assert!(review.undecide("FIT", &asked).is_ok());
-    assert!(review.suggestion(&asked).is_some());
-    assert!(review.dismiss("FIT", &asked).is_ok());
+    let made = review.suggestion(&asked).map_or(0.0, |each| each.at);
+    assert_eq!(review.waiting_suggestions().count(), 1);
+
+    // Another in its place is not the one read: neither taken nor lost.
+    let mut later = suggestion("FIT", about(), "Read it whole.");
+    later.at = made + 1.0;
+    later.client = "Other".to_owned();
+    assert!(review.suggest(later).is_ok());
+    for result in [
+        review.accept_suggestion("FIT", &asked, made, Some("Bo"), 9.0),
+        review.dismiss("FIT", &asked, made),
+    ] {
+        assert_eq!(code(result), af_review::SUGGESTION_UNKNOWN);
+    }
+    assert_eq!(review.decision(&asked), None);
+    assert!(
+        review
+            .accept_suggestion("FIT", &asked, made + 1.0, Some("Bo"), 9.0)
+            .is_ok()
+    );
+    let decision = review
+        .decision(&asked)
+        .unwrap_or_else(|| panic!("accepted"));
+    assert_eq!(decision.reason.as_deref(), Some("Read it whole."));
+    assert_eq!(decision.by.as_deref(), Some("Bo"));
+    assert_eq!(by(&review).as_deref(), Some("Other"));
+    // Decided on, it waits no more, and is there again when taken back.
+    assert_eq!(review.waiting_suggestions().count(), 0);
+    assert!(review.undecide("FIT", &asked).is_ok());
+    assert_eq!(review.waiting_suggestions().count(), 1);
+    assert!(review.dismiss("FIT", &asked, made + 1.0).is_ok());
     assert_eq!(
-        code(review.dismiss("FIT", &asked)),
+        code(review.dismiss("FIT", &asked, made + 1.0)),
         af_review::SUGGESTION_UNKNOWN
     );
     assert!(review.is_empty());

@@ -149,17 +149,38 @@ impl WasmCore {
         ))
     }
 
-    /// Takes back what was decided of the report `artifact` for the change
-    /// file held. `ReviewResult` as JSON.
+    /// Decides on the report `artifact` as the suggestion made at `made`
+    /// says. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = acceptSuggestion)]
+    pub fn accept_suggestion(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        made: f64,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .accept_suggestion(artifact, question, made, by.as_deref(), at),
+        )
+    }
+
+    /// Takes away the suggestion made at `made` on the report `artifact`.
+    /// `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = dismissSuggestion)]
     pub fn dismiss_suggestion(
         &mut self,
         artifact: &str,
         question: &str,
+        made: f64,
     ) -> Result<String, JsError> {
-        json(&self.core.dismiss_suggestion(artifact, question))
+        json(&self.core.dismiss_suggestion(artifact, question, made))
     }
 
+    /// Takes back what was decided of the report `artifact` for the change
+    /// file held. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = undecideChange)]
     pub fn undecide_change(&mut self, artifact: &str, question: &str) -> Result<String, JsError> {
         json(&self.core.undecide_change(artifact, question))

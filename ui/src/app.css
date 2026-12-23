@@ -3331,11 +3331,21 @@
   .af-change-suggestion {
     display: grid;
     gap: var(--datum-space-8);
+    margin-block-start: var(--datum-space-8);
     box-sizing: border-box;
     padding: var(--datum-space-8) var(--datum-space-12);
     border: 1px solid var(--datum-line-divider);
-    border-radius: 4px;
+    border-radius: 6px;
     overflow-wrap: anywhere;
+  }
+
+  /* With the grid's gap, 16px: the person's own decision is another thing. */
+  .af-change-suggestion + .af-change-decision {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  .af-change-verdict[data-suggested] {
+    color: var(--datum-text-secondary);
   }
 
   .af-change-verdicts {

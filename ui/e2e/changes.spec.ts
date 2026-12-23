@@ -276,14 +276,37 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(report).toContainText('Still valid');
   await expect(suggestion).toHaveCount(0);
   await expect(again).toContainText('Suggested by Claude Code');
+  await expect(again).toContainText(/Accepted \d/);
   await expect(again).toContainText('10 goals rest on those not settled');
   // Taken back, it waits again.
   await again.getByRole('button', { name: 'Take Back Decision' }).click();
   await expect(suggestion).toBeVisible();
 
-  // Dismissed, what was typed stays, and it is still to be decided.
+  // What was typed is not lost by accepting: there again when that is taken back.
   const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
   await reason.fill('My own.');
+  const accept = suggestion.getByRole('button', { name: 'Accept Suggestion' });
+  await accept.click();
+  await expect(suggestion).toHaveCount(0);
+  await again.getByRole('button', { name: 'Take Back Decision' }).click();
+  await expect(reason).toHaveValue('My own.');
+
+  // Another in its place under the focus is said each time, and a press meant for the first accepts nothing.
+  await expect(accept).toHaveAccessibleDescription(/Section 4 examines the supplies/);
+  await accept.focus();
+  await suggest(page, 'DFA-03', 'needs_new_evidence', 'Second.');
+  await expect(suggestion.getByRole('alert')).toContainText('The suggestion changed: Needs new evidence.');
+  const said = await suggestion.getByRole('alert').elementHandle();
+  await suggest(page, 'DFA-03', 'needs_new_evidence', 'Third.');
+  await expect(suggestion).toContainText('Third.');
+  expect(await said?.evaluate((each) => each.isConnected)).toBe(false);
+  await expect(accept).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(suggestion.getByRole('alert')).toContainText('Accept it again');
+  await expect(again).toContainText('0 of 4 decided, 2 suggested by an agent');
+  await expect(accept).toBeFocused();
+
+  // Dismissed, what was typed stays, and it is still to be decided.
   await suggestion.getByRole('button', { name: 'Dismiss Suggestion' }).click();
   await expect(suggestion).toHaveCount(0);
   await expect(reason).toBeFocused();

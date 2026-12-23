@@ -3661,6 +3661,7 @@ export function App({
                         deciding: {
                           decide: findings.decideOn,
                           undecide: findings.undecideOn,
+                          accept: findings.acceptOn,
                           dismiss: findings.dismissOn,
                           client: (name) => clientName(name, t),
                           drafts: changes.drafts,

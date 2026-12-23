@@ -209,6 +209,7 @@ const FORWARDED: Record<Forwarded, true> = {
   decideChange: true,
   undecideChange: true,
   dismissSuggestion: true,
+  acceptSuggestion: true,
   setLanguage: true,
   setSharedLeaves: true,
   setStyle: true,

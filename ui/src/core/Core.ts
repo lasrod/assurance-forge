@@ -1176,7 +1176,9 @@ export interface Core {
   /** Takes back what was decided of a report for the change file held. */
   undecideChange(artifact: string, question: string): Promise<ReviewResult>;
   /** Takes away what an agent suggested of a report for the change file held. */
-  dismissSuggestion(artifact: string, question: string): Promise<ReviewResult>;
+  dismissSuggestion(artifact: string, question: string, made: number): Promise<ReviewResult>;
+  /** Decides as the suggestion made at `made` says; refused when that one is not held any more. */
+  acceptSuggestion(artifact: string, question: string, made: number, by: string | null, at: number): Promise<ReviewResult>;
   /** A report's bytes, in place of the review (RR6). */
   openReviewBytes(bytes: Uint8Array, at: number): Promise<ReviewOpened>;
   /**

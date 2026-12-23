@@ -5,7 +5,8 @@
 use af_api::Core;
 use af_api::agents::{AgentSide, Call, Reply};
 use af_api::contract::{
-    ChangeReport, ChangeVerdict, ChangesOpened, EditResult, OpenResult, RecoveryCopy, ReviewResult,
+    ChangeReport, ChangesOpened, EditResult, OpenResult, RecoveryCopy, ReviewAsk, ReviewResult,
+    ReviewScope,
 };
 use af_layout::Style;
 use serde_json::{Value, json};
@@ -149,20 +150,22 @@ fn an_agent_reads_what_a_change_affects_and_suggests_and_the_person_decides() {
     assert_eq!(side.core.write(), case);
     assert_eq!(side.read("ART_FIT")["suggestion"]["verdict"], "still_valid");
     assert_eq!(
-        side.core.review().and_then(|review| review.suggestions),
+        side.core
+            .review()
+            .and_then(|review| review.suggestions)
+            .map(|waiting| waiting.len()),
         Some(1)
     );
 
     // Accepted, the decision is the person's, and says whose words it has.
-    let decided = side.core.decide_change(
-        "ART_FIT",
-        &shown.question,
-        ChangeVerdict::StillValid,
-        Some("Logging only."),
-        Some("Bo"),
-        5.0,
-    );
+    let decided =
+        side.core
+            .accept_suggestion("ART_FIT", &shown.question, suggestion.at, Some("Bo"), 5.0);
     assert!(matches!(decided, ReviewResult::Done { .. }), "{decided:?}");
+    assert_eq!(
+        side.core.review().and_then(|review| review.suggestions),
+        None
+    );
     let shown = side.shown("ART_FIT");
     assert_eq!(shown.suggestion, None);
     let decision = shown.decision.unwrap_or_else(|| panic!("decided"));
@@ -173,6 +176,58 @@ fn an_agent_reads_what_a_change_affects_and_suggests_and_the_person_decides() {
         side.suggest("ART_FIT", &question, "Else."),
         Err("AF-REVIEW-065".to_owned())
     );
+}
+
+#[test]
+fn a_session_the_user_stopped_suggests_nothing() {
+    let mut side = Side::new();
+    side.change();
+    let read = side.read("ART_FIT");
+    let node = read["cited_by"][0]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{read}"))
+        .to_owned();
+    let ask = |side: &mut Side| {
+        let scope = ReviewScope::Element;
+        let nodes = vec![node.clone()];
+        let id = match side.core.ask_review(scope, nodes.clone(), None, 4.0) {
+            ReviewResult::Done {
+                finding: Some(id), ..
+            } => id,
+            other => panic!("{other:?}"),
+        };
+        let asked = ReviewAsk {
+            id: id.clone(),
+            scope,
+            nodes,
+            at: 4.0,
+        };
+        side.side.tell(Some(&asked), None);
+        id
+    };
+    let first = ask(&mut side);
+    side.call("review_request", &json!({}))
+        .unwrap_or_else(|code| panic!("{code}"));
+    let question = read["question"].clone();
+    side.suggest("ART_FIT", &question, "Why.")
+        .unwrap_or_else(|code| panic!("{code}"));
+    // Asked again since, the session is on the earlier request (RP8).
+    let second = ask(&mut side);
+    assert_ne!(first, second);
+    assert_eq!(
+        side.suggest("ART_FIT", &question, "Else."),
+        Err("AF-MCP-024".to_owned())
+    );
+    side.call("review_request", &json!({}))
+        .unwrap_or_else(|code| panic!("{code}"));
+    // And cancelled, what cites the report is stopped (RP6).
+    side.core.withdraw_review_request(&second, 5.0);
+    assert_eq!(
+        side.suggest("ART_FIT", &question, "Else."),
+        Err("AF-MCP-024".to_owned())
+    );
+    let held = side.shown("ART_FIT").suggestion.map(|each| each.reason);
+    assert_eq!(held.as_deref(), Some("Why."));
 }
 
 #[test]
@@ -194,14 +249,18 @@ fn a_suggestion_is_dismissed_and_kept_by_the_recovery_copy() {
     ));
     again.change();
     let shown = again.shown("ART_DFA");
-    assert!(shown.suggestion.is_some());
+    let made = shown.suggestion.unwrap_or_else(|| panic!("waits")).at;
 
-    let gone = again.core.dismiss_suggestion("ART_DFA", &shown.question);
+    let gone = again
+        .core
+        .dismiss_suggestion("ART_DFA", &shown.question, made);
     assert!(matches!(gone, ReviewResult::Done { .. }), "{gone:?}");
     let shown = again.shown("ART_DFA");
     assert_eq!((shown.suggestion, shown.decision), (None, None));
     assert!(matches!(
-        again.core.dismiss_suggestion("ART_DFA", &shown.question),
+        again
+            .core
+            .dismiss_suggestion("ART_DFA", &shown.question, made),
         ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-067"
     ));
 }
@@ -234,9 +293,17 @@ fn the_reports_are_paged_and_a_page_is_of_one_change() {
     let other = String::from_utf8(repository("changes/braking-baseline-4.3.changes.json"))
         .unwrap_or_else(|error| panic!("setup: {error}"))
         .replace("Design baseline 4.3", "Design baseline 4.4");
-    side.core.open_changes(other.as_bytes());
-    assert_eq!(
-        side.call("change_impact", &json!({ "limit": 4, "cursor": cursor })),
-        Err("AF-MCP-012".to_owned())
-    );
+    // Another change, and the same one corrected.
+    for file in [other.clone(), other.replace("\"4.3\"", "\"4.3.1\"")] {
+        side.core.open_changes(file.as_bytes());
+        assert_eq!(
+            side.call("change_impact", &json!({ "limit": 4, "cursor": cursor })),
+            Err("AF-MCP-012".to_owned())
+        );
+        let first = side
+            .call("change_impact", &json!({ "limit": 4 }))
+            .unwrap_or_else(|code| panic!("{code}"));
+        cursor = first["next"].clone();
+        assert!(cursor.is_string(), "{first}");
+    }
 }

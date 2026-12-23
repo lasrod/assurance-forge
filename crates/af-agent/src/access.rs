@@ -478,7 +478,7 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::NO_CHANGE_FILE],
+        particular: &[codes::NO_CHANGE_FILE, codes::REVIEW_STOPPED],
     },
     // On a file the folders allowed are the consent (RA8); over the link it
     // is `save` of the review alone, under save's grant (SG8).

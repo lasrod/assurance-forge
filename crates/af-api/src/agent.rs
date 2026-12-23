@@ -1218,7 +1218,7 @@ impl Core {
             }
             Request::SuggestDecision(asked) => {
                 let of = self.of(&context)?;
-                self.agent_suggest(of, asked, context.client, context.at)
+                self.agent_suggest(of, asked, &context)
                     .map(Answer::SuggestionFiled)
             }
             Request::Pattern(asked) => {
@@ -1821,7 +1821,11 @@ impl Core {
     /// session that never took one cannot be told from one on the new
     /// request, and is not refused for it. Reads that are not of a review,
     /// such as `element` and `argument_tree`, are not refused.
-    fn not_stopped(&self, context: &Context<'_>, nodes: &[String]) -> Result<(), Refusal> {
+    pub(crate) fn not_stopped(
+        &self,
+        context: &Context<'_>,
+        nodes: &[String],
+    ) -> Result<(), Refusal> {
         let Some(open) = self.open.as_ref() else {
             return Ok(());
         };

@@ -493,6 +493,7 @@ pub fn run(args: Args) -> i32 {
             commands::changes::change_impact,
             commands::changes::decide_change,
             commands::changes::undecide_change,
+            commands::changes::accept_suggestion,
             commands::changes::dismiss_suggestion,
             commands::saving::open_review_bytes,
             commands::saving::review_beside,

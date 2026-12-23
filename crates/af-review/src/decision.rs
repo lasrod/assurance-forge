@@ -246,17 +246,63 @@ impl Review {
         Ok(())
     }
 
-    /// Takes away the suggestion on `report` that answers `question`.
+    /// What agents suggested that is not decided on.
+    pub fn waiting_suggestions(&self) -> impl Iterator<Item = &Suggestion> {
+        let decided: HashSet<String> = self.decisions.iter().map(Decision::question).collect();
+        self.suggestions
+            .iter()
+            .filter(move |each| !decided.contains(&each.question()))
+    }
+
+    /// Where the suggestion that answers `question` is, when it is still the
+    /// one made at `made`: a later one in its place is not what was read.
+    fn as_read(&self, report: &str, question: &str, made: f64) -> Result<usize, Refusal> {
+        self.suggestions
+            .iter()
+            .position(|each| each.question() == question && each.at.to_bits() == made.to_bits())
+            .ok_or_else(|| Refusal::new(SUGGESTION_UNKNOWN, vec![report.to_owned()]))
+    }
+
+    /// Decides on `report` as the suggestion made at `made` says, by `by`
+    /// at `at`: what is recorded is what was suggested, and its agent.
     ///
     /// # Errors
     ///
-    /// [`SUGGESTION_UNKNOWN`].
-    pub fn dismiss(&mut self, report: &str, question: &str) -> Result<(), Refusal> {
-        let index = self
-            .suggestions
-            .iter()
-            .position(|each| each.question() == question)
-            .ok_or_else(|| Refusal::new(SUGGESTION_UNKNOWN, vec![report.to_owned()]))?;
+    /// [`SUGGESTION_UNKNOWN`] when that one is not held any more, and as
+    /// [`Review::decide`].
+    pub fn accept_suggestion(
+        &mut self,
+        report: &str,
+        question: &str,
+        made: f64,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<(), Refusal> {
+        let suggestion = self.suggestions[self.as_read(report, question, made)?].clone();
+        self.decide(Decision {
+            report: suggestion.report,
+            name: suggestion.name,
+            version: suggestion.version,
+            verdict: suggestion.verdict,
+            reason: Some(suggestion.reason),
+            by: by.map(str::to_owned),
+            at,
+            change: suggestion.change,
+            about: suggestion.about,
+            suggested_by: None,
+        })
+    }
+
+    /// Takes away the suggestion on `report` that answers `question`, made
+    /// at `made`.
+    ///
+    /// # Errors
+    ///
+    /// [`SUGGESTION_UNKNOWN`] when that one is not held any more, and
+    /// `AF-REVIEW-018` while a proposal is open.
+    pub fn dismiss(&mut self, report: &str, question: &str, made: f64) -> Result<(), Refusal> {
+        self.not_proposing(PROPOSING)?;
+        let index = self.as_read(report, question, made)?;
         self.suggestions.remove(index);
         self.revision += 1;
         Ok(())

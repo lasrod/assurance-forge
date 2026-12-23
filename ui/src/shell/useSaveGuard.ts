@@ -40,7 +40,7 @@ export function useSaveGuard({
   const findingsHeld = review?.findings.length ?? 0;
   const marksHeld = review?.marks.length ?? 0;
   const decisionsHeld = review?.decisions?.length ?? 0;
-  const suggestionsHeld = review?.suggestions ?? 0;
+  const suggestionsHeld = review?.suggestions?.length ?? 0;
   const proposalsHeld =
     review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
   // Asked only while the review has changes not saved to a report (RR8):

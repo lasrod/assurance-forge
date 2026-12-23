@@ -3272,10 +3272,10 @@ challenged?: Array<ReviewMark>,
  */
 decisions?: Array<KeptDecision>, 
 /**
- * How many suggestions of agents on such reports it holds, decided on
- * or not; absent for none.
+ * What agents suggested be decided on such reports, not decided on yet,
+ * for whichever change; absent for none.
  */
-suggestions?: number, };
+suggestions?: Array<KeptSuggestion>, };
 
 export type ReviewFinding = { 
 /**
@@ -3454,6 +3454,16 @@ report: string, name: string | null,
  * The name of the change it was decided for.
  */
 change: string, about: Array<DecidedInput>, decision: ChangeDecision, };
+
+export type KeptSuggestion = { 
+/**
+ * The SACM id of the report's `Artifact`.
+ */
+report: string, name: string | null, 
+/**
+ * The name of the change it was suggested for.
+ */
+change: string, about: Array<DecidedInput>, suggestion: ChangeSuggestion, };
 
 export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
 

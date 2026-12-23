@@ -5,7 +5,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ChangeMark } from '../canvas/draw';
-import type { ChangeImpact, ChangeReport, ChangeVerdict, OutlineRow } from '../core/Core';
+import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, ChangeVerdict, OutlineRow } from '../core/Core';
 import { Button, ChevronDown, Field, SegmentedControl } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
@@ -21,8 +21,9 @@ export type ChangeShown = 'change' | 'review';
 export interface Deciding {
   decide: (report: ChangeReport, verdict: ChangeVerdict, reason: string) => Promise<string | null>;
   undecide: (report: ChangeReport) => Promise<string | null>;
-  /** Takes away what an agent suggested. */
-  dismiss: (report: ChangeReport) => Promise<string | null>;
+  /** Decides as an agent suggested, or takes that away: the one read, never one in its place. */
+  accept: (report: ChangeReport, suggestion: ChangeSuggestion) => Promise<string | null>;
+  dismiss: (report: ChangeReport, suggestion: ChangeSuggestion) => Promise<string | null>;
   /** An agent's client as people are shown it. */
   client: (name: string) => string;
   /** The reasons typed and not recorded, each by the question it answers: one given for a change is never another's. */
@@ -34,6 +35,12 @@ export interface Deciding {
 }
 
 export const VERDICTS = { stillValid: 'changesStillValid', needsNewEvidence: 'changesNeedsEvidence' } as const;
+
+/** Who decided, and when: that a person accepted it, where the words are an agent's. */
+export function decidedWords({ by, suggestedBy }: Pick<ChangeDecision, 'by' | 'suggestedBy'>): MessageKey {
+  if (suggestedBy !== null) return by !== null ? 'changesAcceptedBy' : 'changesAcceptedAt';
+  return by !== null ? 'changesDecidedBy' : 'changesDecidedAt';
+}
 
 /** The marks of the pictures and the table, beside their words. */
 export function ChangeKey({ mark }: { mark: ChangeMark | 'none' | 'rest' }) {
@@ -284,7 +291,7 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
         <ChangeKey mark={mark} />
         <span className="af-change-said">
           <span id={nameId}>{report.name ? caseText(report.name, report.nameLanguage, report.name) : t('changesNoName')}</span>
-          {rowSays !== null ? <span className="af-change-verdict">{rowSays}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
+          {rowSays !== null ? <span className="af-change-verdict" data-suggested={report.decision === null || undefined}>{rowSays}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
         </span>
         <ChevronDown aria-hidden size={14} />
       </button>
@@ -318,18 +325,24 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
   // Held above the overview: looking at the evidence, or closing the row, keeps it.
   const draft = deciding.drafts.get(question);
   const at = decision?.at ?? null;
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ why: string; suggested: boolean } | null>(null);
+  // The suggestion there to be read. Another in its place is said, and is not accepted by a press meant for the first.
+  const [read, setRead] = useState(suggestion?.at ?? null);
+  if (suggestion === null ? read !== null : read === null) setRead(suggestion?.at ?? null);
+  const replaced = suggestion !== null && read !== null && read !== suggestion.at;
   // Asked, and answered but not read again yet: what was there stays, and is not pressed twice.
-  const [asked, setAsked] = useState<{ reason: string; form: boolean; at: number | null } | null>(null);
-  const busy = asked !== null && asked.at === at;
+  const [asked, setAsked] = useState<{ reason: string; form: boolean; at: number | null; dismissed?: number } | null>(null);
+  const busy = asked !== null && asked.at === at && (asked.dismissed === undefined || asked.dismissed === suggestion?.at);
   useEffect(() => {
-    if (asked !== null && asked.at !== at) setAsked(null);
-  }, [asked, at]);
+    if (asked !== null && !busy) setAsked(null);
+  }, [asked, busy]);
   const field = useRef<HTMLTextAreaElement>(null);
   const label = useId();
   const form = busy ? asked.form : decision === null || draft !== undefined;
   const reason = busy ? asked.reason : (draft ?? '');
-  const run = async (change: () => Promise<string | null>) => {
+  // What was typed when a suggestion was accepted, there again when that is taken back.
+  const aside = `aside ${question}`;
+  const run = async (change: () => Promise<string | null>, typed: 'recorded' | 'aside' | 'back') => {
     if (busy) return;
     // Said again when it is refused again.
     setRefused(null);
@@ -337,21 +350,35 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
     const why = await change();
     if (why !== null) {
       setAsked(null);
-      setRefused(why);
+      setRefused({ why, suggested: typed === 'aside' });
       return;
     }
-    deciding.onDraft(question, null);
+    deciding.onDraft(question, typed === 'back' ? (deciding.drafts.get(aside) ?? null) : null);
+    deciding.onDraft(aside, typed === 'aside' && reason.trim() !== '' ? reason : null);
     // What was pressed is gone with the answer: the report's row stays.
     onDone();
   };
   // Nothing is decided by it: what is typed stays, and the reason is what is left to give.
-  const dismiss = async () => {
+  const dismiss = async (which: ChangeSuggestion) => {
     if (busy) return;
     setRefused(null);
-    setAsked({ reason, form, at });
-    setRefused(await deciding.dismiss(report));
-    setAsked(null);
+    setAsked({ reason, form, at, dismissed: which.at });
+    const why = await deciding.dismiss(report, which);
+    if (why !== null) {
+      setAsked(null);
+      setRefused({ why, suggested: true });
+      return;
+    }
     field.current?.focus();
+  };
+  const accept = (which: ChangeSuggestion) => {
+    if (busy) return;
+    if (replaced) {
+      setRead(which.at);
+      setRefused({ why: t('changesAcceptAgain'), suggested: true });
+      return;
+    }
+    void run(() => deciding.accept(report, which), 'aside');
   };
   const cancel = () => {
     deciding.onDraft(question, null);
@@ -361,89 +388,94 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
   const waiting = { unavailable: busy, reason: t('checking') };
   const blank = reason.trim() === '';
   return (
-    <div
-      className="af-change-decision"
-      role="group"
-      aria-labelledby={`${label} ${nameId}`}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !form || decision === null || busy) return;
-        event.stopPropagation();
-        cancel();
-      }}
-    >
-      <p id={label} className="af-change-label">{t('changesDecision')}</p>
-      {!form && decision !== null ? (
-        <>
-          <p>
-            <span>{t(VERDICTS[decision.verdict])}</span>
-            {decision.reason !== null && <span className="af-change-note">{decision.reason}</span>}
+    <>
+      {suggestion !== null && form && (
+        <div className="af-change-suggestion" role="group" aria-labelledby={`${label}-suggested ${nameId}`}>
+          <p id={`${label}-suggested`} className="af-change-label">{t('changesSuggestedBy', { client: deciding.client(suggestion.client) })}</p>
+          <p id={`${label}-says`}>
+            <span>{t(VERDICTS[suggestion.verdict])}</span>
+            <span className="af-change-note">{suggestion.reason}</span>
           </p>
-          {decision.suggestedBy !== null && <p className="datum-meta">{t('changesSuggestedBy', { client: deciding.client(decision.suggestedBy) })}</p>}
-          <p className="datum-meta">{t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: deciding.time(decision.at) })}</p>
+          {/* By its time, so a third is said as the second was. */}
+          {replaced && <p key={suggestion.at} role="alert">{t('changesSuggestionChanged', { decision: t(VERDICTS[suggestion.verdict]) })}</p>}
           <div className="af-change-verdicts">
-            <Button
-              {...waiting}
-              onClick={() => {
-                deciding.onDraft(question, decision.reason ?? '');
-                requestAnimationFrame(() => field.current?.focus());
-              }}
-            >
-              {t('changesDecideAgain')}
+            <Button {...waiting} aria-describedby={`${label}-says`} onClick={() => accept(suggestion)}>
+              {t('changesAccept')}
             </Button>
-            <Button variant="ghost" {...waiting} onClick={() => void run(() => deciding.undecide(report))}>
-              {t('changesTakeBack')}
+            <Button variant="ghost" {...waiting} onClick={() => void dismiss(suggestion)}>
+              {t('changesDismiss')}
             </Button>
           </div>
-          {refused !== null && <p role="alert">{refused}</p>}
-        </>
-      ) : (
-        <>
-          {suggestion !== null && (
-            <div className="af-change-suggestion" role="group" aria-labelledby={`${label}-suggested ${nameId}`}>
-              <p id={`${label}-suggested`} className="af-change-label">{t('changesSuggestedBy', { client: deciding.client(suggestion.client) })}</p>
-              <p>
-                <span>{t(VERDICTS[suggestion.verdict])}</span>
-                <span className="af-change-note">{suggestion.reason}</span>
-              </p>
-              <div className="af-change-verdicts">
-                <Button {...waiting} onClick={() => void run(() => deciding.decide(report, suggestion.verdict, suggestion.reason))}>
-                  {t('changesAccept')}
-                </Button>
-                <Button variant="ghost" {...waiting} onClick={() => void dismiss()}>
-                  {t('changesDismiss')}
-                </Button>
-              </div>
-            </div>
-          )}
-          <Field
-            multiline
-            ref={field}
-            label={t('changesReason')}
-            rows={2}
-            value={reason}
-            readOnly={busy}
-            onChange={(event) => {
-              setRefused(null);
-              deciding.onDraft(question, event.target.value);
-            }}
-          />
-          <div className="af-change-verdicts">
-            <Button unavailable={blank || busy} reason={t(busy ? 'checking' : 'changesReasonNeeded')} onClick={() => void run(() => deciding.decide(report, 'stillValid', reason))}>
-              {t('changesStillValid')}
-            </Button>
-            <Button {...waiting} onClick={() => void run(() => deciding.decide(report, 'needsNewEvidence', reason))}>
-              {t('changesNeedsEvidence')}
-            </Button>
-            {decision !== null && (
-              <Button variant="ghost" onClick={cancel}>
-                {t('cancel')}
-              </Button>
-            )}
-          </div>
-          {refused !== null && <p role="alert">{refused}</p>}
-          {deciding.recordedAs}
-        </>
+          {refused?.suggested && !replaced && <p role="alert">{refused.why}</p>}
+        </div>
       )}
-    </div>
+      <div
+        className="af-change-decision"
+        role="group"
+        aria-labelledby={`${label} ${nameId}`}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !form || decision === null || busy) return;
+          event.stopPropagation();
+          cancel();
+        }}
+      >
+        <p id={label} className="af-change-label">{t('changesDecision')}</p>
+        {!form && decision !== null ? (
+          <>
+            <p>
+              <span>{t(VERDICTS[decision.verdict])}</span>
+              {decision.reason !== null && <span className="af-change-note">{decision.reason}</span>}
+            </p>
+            {decision.suggestedBy !== null && <p className="datum-meta">{t('changesSuggestedBy', { client: deciding.client(decision.suggestedBy) })}</p>}
+            <p className="datum-meta">{t(decidedWords(decision), { name: decision.by ?? '', when: deciding.time(decision.at) })}</p>
+            <div className="af-change-verdicts">
+              <Button
+                {...waiting}
+                onClick={() => {
+                  deciding.onDraft(question, decision.reason ?? '');
+                  requestAnimationFrame(() => field.current?.focus());
+                }}
+              >
+                {t('changesDecideAgain')}
+              </Button>
+              <Button variant="ghost" {...waiting} onClick={() => void run(() => deciding.undecide(report), 'back')}>
+                {t('changesTakeBack')}
+              </Button>
+            </div>
+            {refused !== null && !(refused.suggested && suggestion !== null) && <p role="alert">{refused.why}</p>}
+          </>
+        ) : (
+          <>
+            <Field
+              multiline
+              ref={field}
+              label={t('changesReason')}
+              rows={2}
+              value={reason}
+              readOnly={busy}
+              onChange={(event) => {
+                setRefused(null);
+                deciding.onDraft(question, event.target.value);
+              }}
+            />
+            <div className="af-change-verdicts">
+              <Button unavailable={blank || busy} reason={t(busy ? 'checking' : 'changesReasonNeeded')} onClick={() => void run(() => deciding.decide(report, 'stillValid', reason), 'recorded')}>
+                {t('changesStillValid')}
+              </Button>
+              <Button {...waiting} onClick={() => void run(() => deciding.decide(report, 'needsNewEvidence', reason), 'recorded')}>
+                {t('changesNeedsEvidence')}
+              </Button>
+              {decision !== null && (
+                <Button variant="ghost" onClick={cancel}>
+                  {t('cancel')}
+                </Button>
+              )}
+            </div>
+            {refused !== null && !(refused.suggested && suggestion !== null) && <p role="alert">{refused.why}</p>}
+            {deciding.recordedAs}
+          </>
+        )}
+      </div>
+    </>
   );
 }

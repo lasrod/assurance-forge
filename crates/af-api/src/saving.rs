@@ -437,7 +437,7 @@ impl Core {
                 suggestions: envelope
                     .review
                     .as_ref()
-                    .map_or(0, |review| count(review.suggestions().len())),
+                    .map_or(0, |review| count(review.waiting_suggestions().count())),
                 review_of_other_file: envelope.xmi.is_empty() && envelope.base != open.base,
                 name: envelope.name,
                 written_at: envelope.written_at,
