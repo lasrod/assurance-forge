@@ -1564,3 +1564,29 @@ fn issue_1307_texts_with_no_language_offer_the_dialog_that_tags_them() {
         after.problems
     );
 }
+
+/// #1421: of two tags in one proposal, the second is the fault, whichever
+/// of the two a later step writes in.
+#[test]
+fn a_second_language_tagged_after_another_is_the_step_refused() {
+    let tag =
+        |language: &str| serde_json::json!({ "command": "tagUntagged", "language": language });
+    let write = |language: &str| {
+        serde_json::json!({
+            "command": "setText", "element": "G1", "field": "Statement",
+            "text": "Le freinage est sur", "language": language,
+        })
+    };
+    let refused = |commands: serde_json::Value| {
+        let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+        propose(&mut core, commands).expect_err("a third language is refused")
+    };
+    for written in ["fr", "de"] {
+        let refusal = refused(serde_json::json!([tag("fr"), tag("de"), write(written)]));
+        assert_eq!(refusal.code, "AF-REVIEW-028", "{written}");
+        assert_eq!(refusal.arguments, ["2", "AF-EDIT-129"], "{written}");
+    }
+    // One tag, and a text in it, is a proposal.
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    propose(&mut core, serde_json::json!([tag("fr"), write("fr")])).expect("it is taken");
+}
