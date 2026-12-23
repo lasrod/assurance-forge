@@ -5,7 +5,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ChangeMark } from '../canvas/draw';
-import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, ChangeVerdict, OutlineRow } from '../core/Core';
+import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, ChangeVerdict, KeptSuggestion, OutlineRow } from '../core/Core';
 import { Button, ChevronDown, Field, SegmentedControl } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
@@ -257,6 +257,78 @@ export function ChangeGroups({
         </section>
       )}
     </div>
+  );
+}
+
+/** What agents suggested that no report shown asks for (#1551), for another change or an earlier version: to be read, and dismissed. */
+export function OtherSuggestions({ suggestions, client, dismiss, t }: { suggestions: readonly KeptSuggestion[]; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null>; t: T }) {
+  if (suggestions.length === 0) return null;
+  return (
+    <section className="af-change-others" aria-labelledby="overview-others" data-part>
+      <h3 id="overview-others" tabIndex={-1}>{t('changesOtherSuggested')}</h3>
+      <p>{t('changesSuggestedCount', { count: suggestions.length })}</p>
+      <Few items={suggestions} t={t}>
+        {(each) => <OtherSuggestion key={each.question} kept={each} client={client} dismiss={dismiss} t={t} />}
+      </Few>
+    </section>
+  );
+}
+
+/** Why a press did nothing is seen, however low its button is. */
+const seen = (said: HTMLElement | null) => said?.scrollIntoView({ block: 'nearest' });
+
+function OtherSuggestion({ kept, client, dismiss, t }: { kept: KeptSuggestion; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null>; t: T }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const name = useId();
+  const { suggestion } = kept;
+  const press = async () => {
+    if (busy) return;
+    setRefused(null);
+    setBusy(true);
+    const why = await dismiss(kept);
+    // Dismissed, the row goes once the review is read again.
+    if (why === null) return;
+    setBusy(false);
+    setRefused(why);
+  };
+  return (
+    <li>
+      <button type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="af-change-said">
+          <span id={name}>{kept.name ?? t('changesNoName')}</span>
+          <span className="af-change-for">{kept.change}</span>
+        </span>
+        <ChevronDown aria-hidden size={14} />
+      </button>
+      {open && (
+        <div className="af-change-opened">
+          {kept.about.map((input) => (
+            <p key={input.key}>
+              {nameOf({ ...input, nameLanguage: null }, t)} <span>{versions({ ...input, nameLanguage: null, note: null, compared: 'changed' }, t)}</span>
+            </p>
+          ))}
+          <div className="af-change-suggestion" role="group" aria-labelledby={`${name}-by ${name}`}>
+            <p id={`${name}-by`} className="af-change-label">{t('changesSuggestedBy', { client: client(suggestion.client) })}</p>
+            <p>
+              <span>{t(VERDICTS[suggestion.verdict])}</span>
+              <span className="af-change-note">{suggestion.reason}</span>
+            </p>
+            <div className="af-change-verdicts">
+              <Button variant="ghost" unavailable={busy} reason={t('checking')} onClick={() => void press()}>
+                {t('changesDismiss')}
+              </Button>
+            </div>
+            {refused !== null && (
+              <p ref={seen} role="alert">
+                {refused}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 

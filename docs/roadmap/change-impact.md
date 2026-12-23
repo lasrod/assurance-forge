@@ -63,7 +63,7 @@ the case and the change file ([the guide](../user-guide/what-changed.md)).
 | WC8 | What can the user decide? | For each report: **Still valid**, with a reason, or **Needs an update**. The first takes its marks away; the second keeps them. An update is of the evidence, or of a claim it supports: "every design change up to baseline 4.2 was assessed" stays true in 4.3, and no longer says enough | The reason is what a later assessor asks for, and says which of the two is to be updated |
 | WC9 | Where is the decision kept? | In the review file, with who, when, the report's version and the input's versions it was about. Another version of either asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
 | WC10 | How does it end? | New evidence, or the claim reworded, is put in the case as any edit, the evidence with the version it covers. The file then finds nothing changed for that evidence | No command moves a baseline by itself (#1375) |
-| WC11 | What may an agent do? | Read what is affected, look into a report, and propose a decision with its reason, which a person accepts or not | As for findings: nothing an agent files decides anything |
+| WC11 | What may an agent do? | Read what is affected, look into a report, and propose a decision with its reason, which a person accepts or not. One the change file open does not ask for waits in a list of its own, to be read and dismissed | As for findings: nothing an agent files decides anything |
 
 ## The change file
 

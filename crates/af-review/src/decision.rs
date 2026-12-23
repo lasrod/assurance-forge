@@ -103,7 +103,8 @@ pub struct Suggestion {
 }
 
 impl Suggestion {
-    fn question(&self) -> String {
+    /// What it answers ([`question`]).
+    pub fn question(&self) -> String {
         question(&self.report, self.version.as_deref(), &self.about)
     }
 }

@@ -148,7 +148,7 @@ export function useFindings({
     doc.say({ kind: 'changeDecided', name: report.name, verdict });
     return null;
   };
-  const dismissOn = async (report: ChangeReport, { at }: ChangeSuggestion): Promise<string | null> => {
+  const dismissOn = async (report: Pick<ChangeReport, 'artifact' | 'question' | 'name'>, { at }: ChangeSuggestion): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.dismissSuggestion(report.artifact, report.question, at));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: 'suggestionDismissed', name: report.name });

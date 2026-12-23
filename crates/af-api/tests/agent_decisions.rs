@@ -307,3 +307,44 @@ fn the_reports_are_paged_and_a_page_is_of_one_change() {
         assert!(cursor.is_string(), "{first}");
     }
 }
+
+#[test]
+fn a_suggestion_for_another_change_is_told_from_one_asked_now_and_dismissed() {
+    let mut side = Side::new();
+    side.change();
+    let question = side.read("ART_FIT")["question"].clone();
+    side.suggest("ART_FIT", &question, "Why.")
+        .unwrap_or_else(|code| panic!("{code}"));
+    let waiting = |side: &Side| {
+        side.core
+            .review()
+            .and_then(|review| review.suggestions)
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        waiting(&side)[0].question,
+        side.shown("ART_FIT").question,
+        "asked now"
+    );
+
+    let other = String::from_utf8(repository("changes/braking-baseline-4.3.changes.json"))
+        .unwrap_or_else(|error| panic!("setup: {error}"))
+        .replace("\"4.3\"", "\"4.4\"");
+    assert_eq!(
+        side.core.open_changes(other.as_bytes()),
+        ChangesOpened::Opened
+    );
+    let kept = waiting(&side).remove(0);
+    assert_ne!(kept.question, side.shown("ART_FIT").question);
+    assert_eq!(side.shown("ART_FIT").suggestion, None);
+    assert_eq!(kept.change, "Design baseline 4.3");
+
+    // It needs no change file.
+    side.core.close_changes();
+    assert_eq!(waiting(&side).len(), 1);
+    let gone = side
+        .core
+        .dismiss_suggestion(&kept.report, &kept.question, kept.suggestion.at);
+    assert!(matches!(gone, ReviewResult::Done { .. }), "{gone:?}");
+    assert!(waiting(&side).is_empty());
+}

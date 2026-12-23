@@ -238,12 +238,16 @@ async function suggest(page: Page, name: string, verdict: string, reason: string
   expect((await call(page, 'suggest_decision', { report: report.report, question: report.question, verdict, reason })).code).toBeNull();
 }
 
-test('an agent suggests a decision, which decides nothing until the person accepts it (WC11)', async ({ page }) => {
+async function withAgent(page: Page, height = 900) {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height });
   await page.goto('/?sample=assurance-forge-braking-example.sacm.xmi&lang=en&agents=fake');
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+test('an agent suggests a decision, which decides nothing until the person accepts it (WC11)', async ({ page }) => {
+  await withAgent(page);
   expect((await call(page, 'change_impact')).code).toBe('AF-MCP-050');
   await change(page);
   const again = group(page, 'Evidence to look at again');
@@ -316,4 +320,101 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(again).toContainText('1 of 5 decided');
   await expect(again).not.toContainText('Suggested by Claude Code');
   expect((await hook(page)).revision).toBe(1);
+});
+
+test('a suggestion for another change is listed apart, read and dismissed, with no change file too (#1551)', async ({ page }) => {
+  await withAgent(page);
+  await change(page);
+  await suggest(page, 'DFA-03', 'still_valid', 'Section 4 examines the supplies.');
+  await suggest(page, 'FIT-07', 'needs_update', 'The processor is replaced.');
+  await suggest(page, 'CL-4.2', 'needs_update', 'FG6 stops at 4.2.');
+  const others = group(page, 'Other suggested decisions');
+  await expect(group(page, 'Evidence to look at again')).toContainText('3 suggested by an agent');
+  await expect(others).toHaveCount(0);
+
+  const file = readFileSync(BASELINE, 'utf8').replaceAll('"4.3"', '"4.4"').replace('Design baseline 4.3', 'Design baseline 4.4');
+  await change(page, { name: 'baseline-4.4.changes.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await expect(group(page, 'What changed: Design baseline 4.4')).toBeVisible();
+  await expect(others).toContainText('3 suggested by an agent');
+  await expect(group(page, 'Evidence to look at again')).not.toContainText('suggested by an agent');
+  const report = others.getByRole('button', { name: /DFA-03/ });
+  await expect(report).toContainText('Design baseline 4.3');
+  await report.click();
+  const said = others.getByRole('group', { name: /^Suggested by Claude Code .*DFA-03/ });
+  await expect(said).toContainText('Still valid');
+  await expect(said).toContainText('Section 4 examines the supplies.');
+  await expect(others).toContainText('4.2 → 4.3');
+  await page.addScriptTag({ path: AXE });
+  expect(
+    await page.evaluate(async () => {
+      const { axe } = window as unknown as { axe: { run: (on: string) => Promise<{ violations: { id: string }[] }> } };
+      return (await axe.run('[data-testid="overview"]')).violations.map((each) => each.id);
+    }),
+  ).toEqual([]);
+  await said.getByRole('button', { name: 'Dismiss Suggestion' }).press('Enter');
+  // To the row in its place, none passed over; the last gone, to the one before.
+  await expect(others).toContainText('2 suggested by an agent');
+  await expect(others).not.toContainText('DFA-03');
+  await expect(others.getByRole('button', { name: /FIT-07/ })).toBeFocused();
+  await others.getByRole('button', { name: /CL-4\.2/ }).click();
+  await others.getByRole('button', { name: 'Dismiss Suggestion' }).press('Enter');
+  await expect(others).toContainText('1 suggested by an agent');
+  await expect(others.getByRole('button', { name: /FIT-07/ })).toBeFocused();
+
+  // With no change file they wait there still.
+  await page.getByRole('button', { name: 'Close Change File' }).click();
+  await expect(others).toContainText('1 suggested by an agent');
+  await others.getByRole('button', { name: /FIT-07/ }).click();
+  await others.getByRole('button', { name: 'Dismiss Suggestion' }).press('Enter');
+  await expect(others).toHaveCount(0);
+  await expect(overview(page).getByRole('heading', { name: 'To resolve' })).toBeFocused();
+});
+
+test('what is typed in stays where it is when a suggestion arrives above it (#1552)', async ({ page }) => {
+  await withAgent(page, 600);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  await again.getByRole('button', { name: /FIT-07/ }).click();
+  await again.getByRole('button', { name: /DFA-03/ }).click();
+  const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
+  await reason.fill('My own');
+  const top = () => reason.evaluate((field) => Math.round(field.getBoundingClientRect().top));
+  const long = 'Section 4 examines the supplies, which 4.3 keeps. '.repeat(12);
+  // Over it, longer, and in the report above, out of sight.
+  for (const [name, says] of [['DFA-03', 'Short.'], ['DFA-03', long], ['FIT-07', long], ['FIT-07', 'Short.']] as const) {
+    const was = await top();
+    await suggest(page, name, 'needs_update', says);
+    await expect(again.getByRole('group', { name: new RegExp(`^Suggested by Claude Code .*${name}`) })).toContainText(says.trim());
+    // Once the browser has settled its own scrolling too.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(Math.abs((await top()) - was), `${name} ${says.length}`).toBeLessThanOrEqual(1);
+  }
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveValue('My own');
+});
+
+test('nor in a list shown whole, which scrolls by itself (#1552)', async ({ page }) => {
+  await withAgent(page);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  // As it is of seven reports or more.
+  const list = again.locator('.af-overview-items');
+  await list.evaluate((each) => each.setAttribute('data-all', 'true'));
+  await again.getByRole('button', { name: /DFA-03/ }).click();
+  const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
+  await reason.fill('My own');
+  // At its top, where the browser holds nothing by itself.
+  await list.evaluate((each) => each.scrollTo(0, 0));
+  const places = () =>
+    reason.evaluate((field) => {
+      const [at, box] = [field.getBoundingClientRect(), field.closest('.af-overview-items')!.getBoundingClientRect()];
+      return { top: Math.round(at.top), list: Math.round(box.top), seen: at.top >= box.top && at.bottom <= box.bottom };
+    });
+  const was = await places();
+  expect(was.seen).toBe(true);
+  await suggest(page, 'DFA-03', 'needs_update', 'Section 4 examines the supplies, which 4.3 keeps. '.repeat(12));
+  await expect(again.getByRole('group', { name: /^Suggested by Claude Code .*DFA-03/ })).toBeAttached();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await places()).toEqual(was);
+  await expect(reason).toBeFocused();
 });

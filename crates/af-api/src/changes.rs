@@ -354,6 +354,7 @@ pub(crate) fn waits(suggestion: &af_review::Suggestion) -> KeptSuggestion {
         name: suggestion.name.clone(),
         change: suggestion.change.clone(),
         about: about(&suggestion.about),
+        question: suggestion.question(),
         suggestion: suggested(suggestion),
     }
 }

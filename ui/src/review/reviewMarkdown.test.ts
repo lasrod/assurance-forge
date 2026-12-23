@@ -485,7 +485,7 @@ describe('reviewMarkdown', () => {
         { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsUpdate', reason: null, by: null, at: 6, suggestedBy: null } },
       ],
       suggestions: [
-        { report: 'ART3', name: 'DFA-03', change: 'Baseline 4.4', about: [{ key: 'bcu', name: null, examined: ['4.2'], now: '4.4' }], suggestion: { verdict: 'stillValid', reason: 'Supplies *kept*.', client: 'Other agent', at: 7 } },
+        { report: 'ART3', name: 'DFA-03', change: 'Baseline 4.4', about: [{ key: 'bcu', name: null, examined: ['4.2'], now: '4.4' }], question: 'q', suggestion: { verdict: 'stillValid', reason: 'Supplies *kept*.', client: 'Other agent', at: 7 } },
       ],
     };
     const markdown = reviewMarkdown({
