@@ -34,9 +34,20 @@ export const before = ({ compared, examined, now }: Pick<Thing, 'compared' | 'ex
 
 export const reportsOf = (impact: ChangeImpact, state: ChangeReport['state']) => impact.reports.filter((report) => report.state === state);
 
+/** Whether a person found it still valid for this change: nothing is left to look at (WC8). */
+export const settled = (report: ChangeReport) => report.decision?.verdict === 'stillValid';
+
+/** Whether it was found still valid for what changed, and something it covers is not known still, which is never said to be settled. */
+export const unsure = (report: ChangeReport) => settled(report) && (report.unread || report.inputs.some((input) => input.compared === 'notKnown'));
+
+/** The reports still to look at again, or to be made again. */
+export const openOf = (impact: ChangeImpact) => reportsOf(impact, 'lookAgain').filter((report) => !settled(report));
+
+const notKnownOf = (impact: ChangeImpact) => impact.reports.filter((report) => report.state === 'notKnown' || unsure(report));
+
 /** How much nothing is known about: the reports, and the elements that cite none or rest on another file. */
 export const unknownOf = (impact: ChangeImpact) => ({
-  reports: reportsOf(impact, 'notKnown').length,
+  reports: notKnownOf(impact).length,
   others: impact.noReport.length + impact.elsewhere.length,
 });
 
@@ -47,13 +58,13 @@ export function marksOfChange(impact: ChangeImpact): ChangeMarks {
   const mark = (ids: readonly string[], as: ChangeMark) => {
     for (const id of ids) if (!nodes.has(id)) nodes.set(id, as);
   };
-  const again = reportsOf(impact, 'lookAgain');
+  const again = openOf(impact);
   for (const report of again) mark([...report.evidence, ...report.repeats], 'again');
   for (const report of again) {
     mark(report.rests, 'rests');
     for (const line of report.lines) lines.add(edgeKey(line));
   }
-  for (const report of reportsOf(impact, 'notKnown')) mark([...report.evidence, ...report.repeats], 'unknown');
+  for (const report of notKnownOf(impact)) mark([...report.evidence, ...report.repeats], 'unknown');
   mark(impact.noReport, 'unknown');
   mark(impact.elsewhere, 'unknown');
   return { nodes, lines };

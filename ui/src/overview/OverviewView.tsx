@@ -14,7 +14,7 @@ import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
 import { changeCounts, marksOfChange } from './change';
-import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown } from './ChangeView';
+import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { usePictures } from './useOverview';
 
@@ -166,7 +166,7 @@ export interface OverviewViewProps {
   /** A saved review found beside the file and not opened. */
   unopened: { name: string; onOpen: () => void } | null;
   /** What the change file held affects (#1489), and whether that is shown or the review; null with none held. */
-  change: { impact: ChangeImpact; shown: ChangeShown; onShown: (shown: ChangeShown) => void; onClose: () => void } | null;
+  change: { impact: ChangeImpact; shown: ChangeShown; onShown: (shown: ChangeShown) => void; onClose: () => void; deciding: Deciding; opened: ReadonlySet<string>; onOpen: (id: string) => void } | null;
 }
 
 export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change }: OverviewViewProps) {
@@ -177,7 +177,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
   // The change is what is shown, not the review.
   const affected = change?.shown === 'change' ? changed : null;
   const changeMarks = useMemo(() => (affected ? { change: affected } : null), [affected]);
-  // The modules and claims of the table that are open, and the reports of a change.
+  // The modules and claims of the table that are open.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) =>
     setOpen((now) => {
@@ -372,7 +372,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
         </p>
       </header>
       {change && <ChangeHead impact={change.impact} shown={change.shown} t={t} onShown={change.onShown} onClose={change.onClose} />}
-      {change && affected ? <ChangeGroups impact={change.impact} rows={read.rows} open={open} t={t} onOpen={toggle} onShow={onShow} /> : (
+      {change && affected ? <ChangeGroups impact={change.impact} rows={read.rows} open={change.opened} deciding={change.deciding} t={t} onOpen={change.onOpen} onShow={onShow} /> : (
       <div className="af-overview-groups">
         <section aria-labelledby="overview-resolve" data-part>
           <h3 id="overview-resolve" tabIndex={-1}>{t('overviewToResolve')}</h3>

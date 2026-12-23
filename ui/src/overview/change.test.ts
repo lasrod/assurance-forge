@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { edgeKey } from '../canvas/draw';
 import type { ChangeImpact, ChangeInput, ChangeReport } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { before, changeCounts, citedFor, marksOfChange, thingsOf, unknownOf } from './change';
+import { before, changeCounts, citedFor, marksOfChange, openOf, thingsOf, unknownOf } from './change';
 import { unknownWords } from './ChangeView';
 
 const input = (key: string | null, compared: ChangeInput['compared'], examined: string[], now: string | null, name: string | null = key): ChangeInput => ({
@@ -30,6 +30,8 @@ const report = (artifact: string, state: ChangeReport['state'], evidence: string
   repeats: [],
   rests: [],
   lines: [],
+  question: artifact,
+  decision: null,
   ...more,
 });
 const impact = (reports: ChangeReport[], more: Partial<ChangeImpact> = {}): ChangeImpact => ({
@@ -104,5 +106,37 @@ describe('what a change affects, in the overview (#1489)', () => {
       { relationship: 'answer', from: 's2', to: 'g2' },
     ];
     expect(citedFor(report('A', 'lookAgain', ['s1', 's2'], { lines }))).toEqual(['g1', 'g2']);
+  });
+
+  it('marks nothing for a report still valid, and all of one that needs new evidence (WC8)', () => {
+    const decided = (verdict: 'stillValid' | 'needsNewEvidence') => ({ decision: { verdict, reason: 'Why.', by: null, at: 1 } });
+    const line = { relationship: 'r', from: 'g1', to: 's1' };
+    const held = impact([report('A', 'lookAgain', ['s1'], { rests: ['g1'], lines: [line], ...decided('stillValid') }), report('B', 'lookAgain', ['s2'], { rests: ['g1'], ...decided('needsNewEvidence') })]);
+    const marks = marksOfChange(held);
+    expect([...marks.nodes]).toEqual([
+      ['s2', 'again'],
+      ['g1', 'rests'],
+    ]);
+    expect(marks.lines.has(edgeKey(line))).toBe(false);
+    expect(openOf(held).map((each) => each.artifact)).toEqual(['B']);
+  });
+
+  it('says a report still valid is not known while something it covers is not', () => {
+    const decision = { verdict: 'stillValid' as const, reason: 'Why.', by: null, at: 1 };
+    const inputs = [input('unit', 'changed', ['1'], '2'), input('bench', 'notKnown', ['1'], null)];
+    const held = impact([
+      report('A', 'lookAgain', ['s1'], { rests: ['g1'], inputs, decision }),
+      report('B', 'lookAgain', ['s2'], { unread: true, decision }),
+      report('C', 'lookAgain', ['s3'], { inputs: [inputs[0]!], decision }),
+      // Not decided yet: to look at again, which is said first.
+      report('D', 'lookAgain', ['s4'], { inputs }),
+    ]);
+    expect([...marksOfChange(held).nodes]).toEqual([
+      ['s4', 'again'],
+      ['s1', 'unknown'],
+      ['s2', 'unknown'],
+    ]);
+    expect(unknownOf(held).reports).toBe(2);
+    expect(openOf(held).map((each) => each.artifact)).toEqual(['D']);
   });
 });

@@ -326,6 +326,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     openChangesBytes: (bytes) => invoke<ChangesOpened>('open_changes_bytes', bytes),
     closeChanges: () => invoke<boolean>('close_changes'),
     changeImpact: () => invoke<ChangeImpact | null>('change_impact'),
+    decideChange: (artifact, question, verdict, reason, by, at) => invoke<ReviewResult>('decide_change', { artifact, question, verdict, reason, by, at }),
+    undecideChange: (artifact, question) => invoke<ReviewResult>('undecide_change', { artifact, question }),
     openReviewBytes: (bytes, at) => invoke<ReviewOpened>('open_review_bytes', bytes, { headers: { 'af-at': String(at) } }),
     reviewBeside: {
       exists: () => invoke<boolean>('review_beside'),

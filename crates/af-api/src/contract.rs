@@ -29,7 +29,8 @@ pub use agents::{
     ReviewAsk, ReviewScope,
 };
 pub use changes::{
-    ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState, ChangesOpened, Compared,
+    ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
+    ChangeVerdict, ChangesOpened, Compared,
 };
 pub use choices::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, AwayCandidate,
@@ -107,10 +108,10 @@ pub use registers::{
     EvidenceRegister, EvidenceRow, EvidenceTarget,
 };
 pub use review::{
-    Amendment, ChallengeEnding, ChallengeOutcome, Doubt, FiledAgainst, FiledText, FindingChange,
-    FindingState, FindingStatus, NoLongerApplies, PacketPackageShown, PacketPassShown,
-    PacketPrecheckShown, PacketReason, PacketResult, RecordResult, RequestKind, Review,
-    ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
+    Amendment, ChallengeEnding, ChallengeOutcome, DecidedInput, Doubt, FiledAgainst, FiledText,
+    FindingChange, FindingState, FindingStatus, KeptDecision, NoLongerApplies, PacketPackageShown,
+    PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult, RecordResult, RequestKind,
+    Review, ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
     ReviewRequestStatus, ReviewResult, StillApplies, Unmarked,
 };
 
@@ -274,6 +275,7 @@ pub fn typescript() -> String {
         ChangeReport::decl(&cfg),
         ChangeLine::decl(&cfg),
         ChangeState::decl(&cfg),
+        ChangeDecision::decl(&cfg),
         ChangeInput::decl(&cfg),
         Compared::decl(&cfg),
         CitableEvidence::decl(&cfg),
@@ -335,6 +337,9 @@ pub fn typescript() -> String {
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
         ReviewMark::decl(&cfg),
+        KeptDecision::decl(&cfg),
+        DecidedInput::decl(&cfg),
+        ChangeVerdict::decl(&cfg),
         Unmarked::decl(&cfg),
         PacketResult::decl(&cfg),
         ReviewPacket::decl(&cfg),

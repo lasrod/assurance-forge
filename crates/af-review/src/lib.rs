@@ -32,6 +32,7 @@ use std::collections::BTreeSet;
 
 pub mod amend;
 pub mod challenge;
+pub mod decision;
 pub mod packet;
 pub mod proposal;
 pub mod report;
@@ -44,6 +45,10 @@ pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
+};
+pub use decision::{
+    ChangedInput, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
+    VALID_WITHOUT_REASON, Verdict, question,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -479,6 +484,10 @@ pub struct Review {
     /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     challenged: Vec<Mark>,
+    /// What was decided of the reports a change affects (WC9, #1489), in the
+    /// order first decided. Not written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    decisions: Vec<Decision>,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -546,7 +555,7 @@ impl Review {
         self.findings.iter().find(|finding| finding.id == id)
     }
 
-    /// Whether it holds no finding, mark, request or proposal.
+    /// Whether it holds no finding, mark, request, decision or proposal.
     /// A proposal started and not yet changed is not counted: closed, it
     /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
@@ -554,6 +563,7 @@ impl Review {
             && self.marks.is_empty()
             && self.challenged.is_empty()
             && self.requests.is_empty()
+            && self.decisions.is_empty()
             && self.held().next().is_none()
     }
 
@@ -749,6 +759,7 @@ impl Review {
         self.taken.clear();
         self.marks = kept.marks;
         self.challenged = kept.challenged;
+        self.decisions = kept.decisions;
         self.revision += 1;
     }
 

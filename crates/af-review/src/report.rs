@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
+use crate::decision::Decision;
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
 use crate::{
@@ -95,6 +96,10 @@ struct File {
     /// none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     challenged: Vec<ChallengedOut>,
+    /// What was decided of the reports a change to the product
+    /// affects (WC9, #1489); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    decisions: Vec<Decision>,
     next: Next,
 }
 
@@ -476,6 +481,9 @@ pub fn write(
     for mark in kept.marks.iter().chain(&kept.challenged) {
         name(&mark.by);
     }
+    for decision in &kept.decisions {
+        name(&decision.by);
+    }
     for proposal in &kept.proposals {
         name(&proposal.by);
         match &proposal.status {
@@ -506,6 +514,7 @@ pub fn write(
             .collect(),
         requests: kept.requests.iter().map(request_out).collect(),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
+        decisions: kept.decisions.clone(),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
@@ -752,6 +761,10 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.challenged = file.challenged.into_iter().map(challenged_in).collect();
+    review.decisions = file.decisions;
+    if let Some(report) = review.decision_not_written() {
+        return Err(Refusal::new(MALFORMED, vec![format!("{report} decision")]));
+    }
     review.proposals = proposals;
     review.set_linked_recorded(file.case.linked);
     // A request names a node, as asking checks (AF-REVIEW-037); one no

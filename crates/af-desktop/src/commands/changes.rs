@@ -2,7 +2,7 @@
 
 use crate::commands::raw;
 use crate::{Shared, lock};
-use af_api::contract::{ChangeImpact, ChangesOpened};
+use af_api::contract::{ChangeImpact, ChangeVerdict, ChangesOpened, ReviewResult};
 use tauri::ipc::Request;
 use tauri_plugin_dialog::DialogExt;
 
@@ -50,4 +50,34 @@ pub(crate) fn close_changes(state: Shared<'_>) -> Result<bool, String> {
 #[tauri::command]
 pub(crate) fn change_impact(state: Shared<'_>) -> Result<Option<ChangeImpact>, String> {
     Ok(lock(&state)?.core.change_impact())
+}
+
+/// What is decided of a report the change affects, kept in the review.
+#[tauri::command]
+pub(crate) fn decide_change(
+    artifact: String,
+    question: String,
+    verdict: ChangeVerdict,
+    reason: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<ReviewResult, String> {
+    Ok(lock(&state)?.core.decide_change(
+        &artifact,
+        &question,
+        verdict,
+        reason.as_deref(),
+        by.as_deref(),
+        at,
+    ))
+}
+
+#[tauri::command]
+pub(crate) fn undecide_change(
+    artifact: String,
+    question: String,
+    state: Shared<'_>,
+) -> Result<ReviewResult, String> {
+    Ok(lock(&state)?.core.undecide_change(&artifact, &question))
 }

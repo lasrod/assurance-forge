@@ -304,6 +304,7 @@ fn a_review_of_a_gsn_metamodel_file_is_recovered() {
         af_api::contract::FoundRecovery::Found {
             findings: 1,
             base_matches: true,
+            decisions: 0,
             review_of_other_file: false,
             ..
         }
@@ -770,6 +771,7 @@ fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
             af_api::contract::FoundRecovery::Found {
                 findings: 1,
                 base_matches: false,
+                decisions: 0,
                 review_of_other_file: true,
                 ..
             }

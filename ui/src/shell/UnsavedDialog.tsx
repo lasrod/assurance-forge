@@ -6,12 +6,13 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** Names as one, in the interface language: "3 findings, 2 proposals and 4 checks". */
 export type ListOf = (items: readonly string[]) => string;
 
-/** What a review holds that is not saved: findings, proposals, checks marked as having found nothing, review requests. */
+/** What a review holds that is not saved: findings, proposals, checks marked as having found nothing, review requests, decisions on reports a change affects. */
 export interface Held {
   findings: number;
   proposals: number;
   marks: number;
   requests?: number;
+  decisions?: number;
 }
 
 /** Each count held, with its words, whose singular the count chooses. */
@@ -21,6 +22,7 @@ function countsHeld(held: Held): { count: number; words: MessageKey }[] {
     { count: held.proposals, words: 'countProposals' as const },
     { count: held.marks, words: 'countChecks' as const },
     { count: held.requests ?? 0, words: 'countRequests' as const },
+    { count: held.decisions ?? 0, words: 'countDecisions' as const },
   ].filter((each) => each.count > 0);
 }
 
@@ -53,6 +55,7 @@ export function LosingDialog({
   findings,
   proposals,
   marks,
+  decisions,
   open,
   t,
   list,
@@ -65,6 +68,8 @@ export function LosingDialog({
   proposals: number;
   /** And its passes marked as having found nothing (PK7). */
   marks: number;
+  /** And its decisions on reports a change affects (#1489). */
+  decisions: number;
   open: boolean;
   t: T;
   list: ListOf;
@@ -72,7 +77,7 @@ export function LosingDialog({
   onClose: () => void;
   onSave: () => void;
 }) {
-  const counts = heldCounts({ findings, proposals, marks }, t, list);
+  const counts = heldCounts({ findings, proposals, marks, decisions }, t, list);
   return (
     <Dialog
       role="alertdialog"
@@ -94,8 +99,8 @@ export function LosingDialog({
       )}
     >
       <p data-testid="losing-text">
-        {/* Only review requests changed (DL16): nothing to count. */}
-        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts, count: heldTotal({ findings, proposals, marks }) })}
+        {/* Only review requests changed (DL16), or something was taken back: nothing to count. */}
+        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts, count: heldTotal({ findings, proposals, marks, decisions }) })}
       </p>
     </Dialog>
   );

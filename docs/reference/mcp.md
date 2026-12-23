@@ -2351,7 +2351,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 388 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 392 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2407,7 +2407,7 @@ The 388 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-048 | You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review\_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken. |
 | AF-MCP-049 | The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on. |
 
-### AF-REVIEW (60)
+### AF-REVIEW (64)
 
 | Code | Meaning |
 |---|---|
@@ -2463,6 +2463,10 @@ The 388 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-057 | The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn. |
 | AF-REVIEW-058 | Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend\_finding the finding. |
 | AF-REVIEW-059 | A finding (the argument) said no longer to apply needs a reason: say in reason why its problem is no longer there, from the node as the packet shows it. The user reads it to decide whether to resolve the finding. |
+| AF-REVIEW-061 | The change held affects no such report (the argument), so there is nothing to decide of it. Only the user decides on a report a change affects, in Assurance Forge. |
+| AF-REVIEW-062 | A report (the argument) held still valid needs a reason. Only the user decides on a report a change affects, in Assurance Forge. |
+| AF-REVIEW-063 | There is no decision on this report (the argument) for the change held. Only the user decides on a report a change affects, in Assurance Forge. |
+| AF-REVIEW-064 | What the change affects of this report (the argument) is not what was shown when it was decided on, so nothing was decided. Only the user decides on a report a change affects, in Assurance Forge. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |
 | AF-REVIEW-036 | The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge. |
 | AF-REVIEW-037 | A review request must name at least one node. Only the user asks for reviews, in Assurance Forge. |

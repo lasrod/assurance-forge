@@ -12,6 +12,7 @@ const found = (writtenAt: number): FoundRecovery => ({
   proposals: 0,
   marks: 0,
   requests: 0,
+  decisions: 0,
   reviewOfOtherFile: false,
 });
 

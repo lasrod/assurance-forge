@@ -3,18 +3,32 @@
 // what they are cited for, and what is not known, which is never said to be
 // unaffected. Everything is read from the core.
 
-import { useState, type ReactNode } from 'react';
-import type { ChangeImpact, ChangeReport, OutlineRow } from '../core/Core';
-import { Button, ChevronDown, SegmentedControl } from '../design';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { ChangeImpact, ChangeReport, ChangeVerdict, OutlineRow } from '../core/Core';
+import { Button, ChevronDown, Field, SegmentedControl } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
-import { before, citedFor, reportsOf, thingsOf, unknownOf, type Thing } from './change';
+import { before, citedFor, openOf, reportsOf, settled, thingsOf, unknownOf, unsure, type Thing } from './change';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 const FIRST = 5;
 
 export type ChangeShown = 'change' | 'review';
+
+/** What a person decides of a report, and takes back: each answers why it was refused, or null. */
+export interface Deciding {
+  decide: (report: ChangeReport, verdict: ChangeVerdict, reason: string) => Promise<string | null>;
+  undecide: (report: ChangeReport) => Promise<string | null>;
+  /** The reasons typed and not recorded, each by the question it answers: one given for a change is never another's. */
+  drafts: ReadonlyMap<string, string>;
+  onDraft: (question: string, reason: string | null) => void;
+  /** Who it is recorded as, with what changes that. */
+  recordedAs: ReactNode;
+  time: (at: number) => string;
+}
+
+export const VERDICTS = { stillValid: 'changesStillValid', needsNewEvidence: 'changesNeedsEvidence' } as const;
 
 /** The marks of the pictures and the table, beside their words. */
 export function ChangeKey({ mark }: { mark: 'again' | 'rests' | 'unknown' | 'none' | 'rest' }) {
@@ -100,14 +114,16 @@ export function ChangeGroups({
   impact,
   rows,
   open,
+  deciding,
   t,
   onOpen,
   onShow,
 }: {
   impact: ChangeImpact;
   rows: ReadonlyMap<string, OutlineRow>;
-  /** The reports opened, by SACM id. */
+  /** The reports opened, by SACM id; one listed again as not known apart. */
   open: ReadonlySet<string>;
+  deciding: Deciding;
   t: T;
   onOpen: (id: string) => void;
   onShow: (id: string) => void;
@@ -125,10 +141,14 @@ export function ChangeGroups({
     </li>
   );
   const unaffected = reportsOf(impact, 'notAffected');
-  const goals = new Set(again.flatMap((report) => report.rests).filter((id) => rows.get(id)?.kind === 'goal' && rows.get(id)?.away === null)).size;
+  const goals = new Set(openOf(impact).flatMap((report) => report.rests).filter((id) => rows.get(id)?.kind === 'goal' && rows.get(id)?.away === null)).size;
   const unsaid = unknown.filter((report) => report.inputs.every((input) => input.itself) && !report.unread);
-  const partly = unknown.filter((report) => !unsaid.includes(report));
-  const report = (each: ChangeReport) => <Report key={each.artifact} report={each} rows={rows} open={open.has(each.artifact)} t={t} onOpen={() => onOpen(each.artifact)} onShow={onShow} />;
+  // Still valid for what changed, with something it covers not known still.
+  const partly = [...unknown.filter((report) => !unsaid.includes(report)), ...again.filter(unsure)];
+  const report = (each: ChangeReport, asUnknown = false) => {
+    const id = asUnknown ? `${each.artifact} unknown` : each.artifact;
+    return <Report key={id} report={each} asUnknown={asUnknown} rows={rows} open={open.has(id)} deciding={deciding} t={t} onOpen={() => onOpen(id)} onShow={onShow} />;
+  };
   const nodes = (ids: readonly string[]) => (
     <Few items={ids} t={t}>
       {(id) => <Node key={id} id={id} rows={rows} onShow={onShow} mark="unknown" />}
@@ -168,9 +188,11 @@ export function ChangeGroups({
             ? t('changesNothingAgain')
             : [t('changesReports', { count: again.length }), t('changesCited', { count: cited })].join(t('overviewListComma'))}
         </p>
-        {goals > 0 && <p>{t('changesGoals', { count: goals })}</p>}
+        {again.length > 0 && <p>{t('changesDecided', { decided: again.filter((each) => each.decision !== null).length, count: again.length })}</p>}
+        {/* Some settled, "them" is not all the reports above. */}
+        {goals > 0 && <p>{t(again.some(settled) ? 'changesGoalsOpen' : 'changesGoals', { count: goals })}</p>}
         <Few items={again} t={t}>
-          {report}
+          {(each) => report(each)}
         </Few>
       </section>
       <section aria-labelledby="overview-unknown" data-part>
@@ -180,7 +202,7 @@ export function ChangeGroups({
           <>
             <h4>{t('changesUnsaid')}</h4>
             <Few items={unsaid} t={t}>
-              {report}
+              {(each) => report(each)}
             </Few>
           </>
         )}
@@ -188,7 +210,7 @@ export function ChangeGroups({
           <>
             <h4>{t('changesPartly')}</h4>
             <Few items={partly} t={t}>
-              {report}
+              {(each) => report(each, each.state === 'lookAgain')}
             </Few>
           </>
         )}
@@ -210,7 +232,7 @@ export function ChangeGroups({
           <h3 id="overview-unaffected" tabIndex={-1}>{t('changesUnaffected')}</h3>
           <p>{t('changesUnaffectedCount', { count: unaffected.length })}</p>
           <Few items={unaffected} t={t}>
-            {report}
+            {(each) => report(each)}
           </Few>
         </section>
       )}
@@ -219,7 +241,7 @@ export function ChangeGroups({
 }
 
 /** An element, which a press shows in the diagram. */
-function Node({ id, rows, mark, onShow }: { id: string; rows: ReadonlyMap<string, OutlineRow>; mark: 'again' | 'rests' | 'unknown' | 'none'; onShow: (id: string) => void }) {
+function Node({ id, rows, mark, onShow }: { id: string; rows: ReadonlyMap<string, OutlineRow>; mark: 'again' | 'rests' | 'unknown' | 'none' | 'rest'; onShow: (id: string) => void }) {
   const row = rows.get(id);
   if (!row) return null;
   const [says, language] = row.name !== null ? [row.name, row.nameLanguage] : [row.statement, row.statementLanguage];
@@ -234,18 +256,21 @@ function Node({ id, rows, mark, onShow }: { id: string; rows: ReadonlyMap<string
   );
 }
 
-/** A report: opened, why it is where it is, and the evidence that cites it. */
-function Report({ report, rows, open, t, onOpen, onShow }: { report: ChangeReport; rows: ReadonlyMap<string, OutlineRow>; open: boolean; t: T; onOpen: () => void; onShow: (id: string) => void }) {
-  const mark = report.state === 'lookAgain' ? 'again' : report.state === 'notKnown' ? 'unknown' : 'none';
+/** A report: opened, why it is where it is, and the evidence that cites it. `asUnknown` is one decided on, listed for what is not known of it. */
+function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: { report: ChangeReport; asUnknown: boolean; rows: ReadonlyMap<string, OutlineRow>; open: boolean; deciding: Deciding; t: T; onOpen: () => void; onShow: (id: string) => void }) {
+  const row = useRef<HTMLButtonElement>(null);
+  const nameId = useId();
+  const mark = unsure(report) ? 'unknown' : settled(report) ? 'rest' : report.state === 'lookAgain' ? 'again' : report.state === 'notKnown' ? 'unknown' : 'none';
   const claims = citedFor(report).flatMap((id) => rows.get(id)?.identifier ?? []);
-  const said = report.state === 'notAffected' ? report.inputs : report.inputs.filter((input) => input.compared !== 'same');
+  const cited = t('changesFor', { names: claims.join(t('overviewListComma')) });
+  const said = report.state === 'notAffected' ? report.inputs : report.inputs.filter((input) => (asUnknown ? input.compared === 'notKnown' : input.compared !== 'same'));
   return (
     <li>
-      <button type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={onOpen}>
+      <button ref={row} type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={onOpen}>
         <ChangeKey mark={mark} />
         <span className="af-change-said">
-          <span>{report.name ? caseText(report.name, report.nameLanguage, report.name) : t('changesNoName')}</span>
-          {claims.length > 0 && <span className="af-change-for">{t('changesFor', { names: claims.join(t('overviewListComma')) })}</span>}
+          <span id={nameId}>{report.name ? caseText(report.name, report.nameLanguage, report.name) : t('changesNoName')}</span>
+          {report.decision !== null ? <span className="af-change-verdict">{t(VERDICTS[report.decision.verdict])}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
         </span>
         <ChevronDown aria-hidden size={14} />
       </button>
@@ -258,14 +283,126 @@ function Report({ report, rows, open, t, onOpen, onShow }: { report: ChangeRepor
             </p>
           ))}
           {report.unread && <p>{t('changesUnread')}</p>}
+          {/* The row says its decision instead. */}
+          {report.decision !== null && claims.length > 0 && <p className="af-change-for">{cited}</p>}
           <p className="af-change-label">{t('changesCitedBy')}</p>
           <ul aria-label={t('changesCitedBy')}>
             {report.evidence.map((id) => (
               <Node key={id} id={id} rows={rows} mark={mark} onShow={onShow} />
             ))}
           </ul>
+          {report.state === 'lookAgain' && !asUnknown && <Decision key={report.question} report={report} nameId={nameId} deciding={deciding} t={t} onDone={() => row.current?.focus()} />}
         </div>
       )}
     </li>
+  );
+}
+
+/** What was decided of a report, or what asks for it (WC8): still valid only with its reason. */
+function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeReport; nameId: string; deciding: Deciding; t: T; onDone: () => void }) {
+  const { decision, question } = report;
+  // Held above the overview: looking at the evidence, or closing the row, keeps it.
+  const draft = deciding.drafts.get(question);
+  const at = decision?.at ?? null;
+  const [refused, setRefused] = useState<string | null>(null);
+  // Asked, and answered but not read again yet: what was there stays, and is not pressed twice.
+  const [asked, setAsked] = useState<{ reason: string; form: boolean; at: number | null } | null>(null);
+  const busy = asked !== null && asked.at === at;
+  useEffect(() => {
+    if (asked !== null && asked.at !== at) setAsked(null);
+  }, [asked, at]);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const label = useId();
+  const form = busy ? asked.form : decision === null || draft !== undefined;
+  const reason = busy ? asked.reason : (draft ?? '');
+  const run = async (change: () => Promise<string | null>) => {
+    if (busy) return;
+    // Said again when it is refused again.
+    setRefused(null);
+    setAsked({ reason, form, at });
+    const why = await change();
+    if (why !== null) {
+      setAsked(null);
+      setRefused(why);
+      return;
+    }
+    deciding.onDraft(question, null);
+    // What was pressed is gone with the answer: the report's row stays.
+    onDone();
+  };
+  const cancel = () => {
+    deciding.onDraft(question, null);
+    setRefused(null);
+    onDone();
+  };
+  const waiting = { unavailable: busy, reason: t('checking') };
+  const blank = reason.trim() === '';
+  return (
+    <div
+      className="af-change-decision"
+      role="group"
+      aria-labelledby={`${label} ${nameId}`}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !form || decision === null || busy) return;
+        event.stopPropagation();
+        cancel();
+      }}
+    >
+      <p id={label} className="af-change-label">{t('changesDecision')}</p>
+      {!form && decision !== null ? (
+        <>
+          <p>
+            <span>{t(VERDICTS[decision.verdict])}</span>
+            {decision.reason !== null && <span className="af-change-note">{decision.reason}</span>}
+          </p>
+          <p className="datum-meta">{t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: deciding.time(decision.at) })}</p>
+          <div className="af-change-verdicts">
+            <Button
+              {...waiting}
+              onClick={() => {
+                deciding.onDraft(question, decision.reason ?? '');
+                requestAnimationFrame(() => field.current?.focus());
+              }}
+            >
+              {t('changesDecideAgain')}
+            </Button>
+            <Button variant="ghost" {...waiting} onClick={() => void run(() => deciding.undecide(report))}>
+              {t('changesTakeBack')}
+            </Button>
+          </div>
+          {refused !== null && <p role="alert">{refused}</p>}
+        </>
+      ) : (
+        <>
+          <Field
+            multiline
+            ref={field}
+            label={t('changesReason')}
+            rows={2}
+            value={reason}
+            readOnly={busy}
+            onChange={(event) => {
+              setRefused(null);
+              deciding.onDraft(question, event.target.value);
+            }}
+          />
+          <div className="af-change-verdicts">
+            <Button unavailable={blank || busy} reason={t(busy ? 'checking' : 'changesReasonNeeded')} onClick={() => void run(() => deciding.decide(report, 'stillValid', reason))}>
+              {t('changesStillValid')}
+            </Button>
+            <Button {...waiting} onClick={() => void run(() => deciding.decide(report, 'needsNewEvidence', reason))}>
+              {t('changesNeedsEvidence')}
+            </Button>
+            {decision !== null && (
+              <Button variant="ghost" onClick={cancel}>
+                {t('cancel')}
+              </Button>
+            )}
+          </div>
+          {refused !== null && <p role="alert">{refused}</p>}
+          {deciding.recordedAs}
+        </>
+      )}
+    </div>
   );
 }

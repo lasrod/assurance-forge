@@ -24,6 +24,7 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  * needs one unless it reads the same for one or is never said of one.
  */
 const NO_SINGULAR: Readonly<Record<string, string>> = {
+  changesDecided: '"1 of 1 decided": nothing agrees with the count.',
   glossaryInUseMore: '"and 1 more" reads as "and 2 more".',
   sharedWithMore: '"and 1 more" reads as "and 2 more".',
   askReviewBranch: '"(1 more)" reads as "(2 more)".',

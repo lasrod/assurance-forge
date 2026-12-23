@@ -18,6 +18,7 @@ import type {
   BallGone,
   ReviewOpened,
   ChangesOpened,
+  ChangeVerdict,
   SaveResult,
   SvgExport,
   PageExport,
@@ -77,7 +78,7 @@ import type {
 } from './core/Core';
 import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
-import { reportsOf, unknownOf } from './overview/change';
+import { openOf, unknownOf } from './overview/change';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
 import type { Details } from './properties/ElementProperties';
@@ -350,6 +351,8 @@ type Said =
   | { kind: 'proposalRemade'; id: string }
   | { kind: 'markSet'; node: string; pass: string }
   | { kind: 'markRemoved'; node: string; pass: string }
+  /** A report a change affects decided on, or its decision taken back with null (#1489). */
+  | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'markTaken'; node: string; pass: string }
   /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
   | { kind: 'linkedRead'; document: string }
@@ -3222,7 +3225,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setState({ kind: 'changesRefused', code: 'AF-CHANGE-010', arguments: [] });
       return false;
     }
-    setState({ kind: 'changesOpened', name: impact.name, again: reportsOf(impact, 'lookAgain').length, unknown: unknownOf(impact) });
+    setState({ kind: 'changesOpened', name: impact.name, again: openOf(impact).length, unknown: unknownOf(impact) });
     return true;
   }, []);
   const closeChanges = useCallback(async (): Promise<void> => {

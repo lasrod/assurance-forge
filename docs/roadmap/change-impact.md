@@ -9,6 +9,7 @@ report (WC7, WC8), and what a report covers kept in the case file (WC2). The
 rest of WC1 to WC11 is built as proposed here. Step 1 is built: what each
 report covers is recorded in the case and edited in Element Properties. Step 2
 is built in the core (`af-changes`), and step 3 shows it in the Overview.
+Step 4 keeps what is decided of each report in the review.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -58,7 +59,7 @@ as its documents are.
 | WC6 | What is compared? | The version the case records for an input with the file's, as text. Another version is a change; the same is not; an input the file does not name is not known | The case already says what its evidence was made for, so no second baseline has to be kept. No rule reads one version as newer than another |
 | WC7 | What is marked? | Each report with a changed input, once, with the Solutions that cite it and the goals above them, through away goals, module references and contracts into other modules. An away goal in context counts too, as it stands in place of a justification. What rests on another file is said to be not known. The goals are said to **rest on it**, and are no task of their own | One decision for each report, not one for each goal above it |
 | WC8 | What can the user decide? | For each report: **Still valid**, with a reason, or **Needs new evidence**. The first takes its marks away; the second keeps them | The reason is what a later assessor asks for |
-| WC9 | Where is the decision kept? | In the review file, with who, when, and the input's versions it was about. Another version asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
+| WC9 | Where is the decision kept? | In the review file, with who, when, the report's version and the input's versions it was about. Another version of either asks again. The case is never changed by it | As RW2 and CA-7: the case holds the argument, not the bookkeeping of reviewing it |
 | WC10 | How does it end? | New evidence is put in the case as any edit, with the version it covers. The file then finds nothing changed for it | No command moves a baseline by itself (#1375) |
 | WC11 | What may an agent do? | Read what is affected, look into a report, and propose a decision with its reason, which a person accepts or not | As for findings: nothing an agent files decides anything |
 
@@ -121,7 +122,7 @@ Each is a pull request of its own.
 2. **The change file and what it affects** (built), in the core, with tests over the
    example.
 3. **The Overview** shows it (built).
-4. **Decisions**, kept in the review file.
+4. **Decisions** (built), kept in the review file, and in its Markdown.
 5. **Agents** read it and propose a decision.
 
 Steps 1 to 4 make the demonstration for the event in February 2027. Step 5

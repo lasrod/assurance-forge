@@ -12,7 +12,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The version this core writes. It reads any up to it, as what a copy holds
 /// says what is in it; one of a later version is set aside, not read wrongly
 /// (R7).
-const VERSION: u32 = 16;
+/// 17 may hold decisions on reports (#1489), which a build before it would
+/// drop without a word.
+const VERSION: u32 = 17;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,10 +69,11 @@ impl Envelope {
     /// knows is given twice in it, which serde refuses.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
-        let in_order = envelope
-            .review
-            .as_ref()
-            .is_none_or(|review| review.after_in_order() && review.one_request_active());
+        let in_order = envelope.review.as_ref().is_none_or(|review| {
+            review.after_in_order()
+                && review.one_request_active()
+                && review.decision_not_written().is_none()
+        });
         (envelope.format == FORMAT && (1..=VERSION).contains(&envelope.version) && in_order)
             .then_some(envelope)
     }

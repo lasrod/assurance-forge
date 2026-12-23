@@ -588,6 +588,8 @@ export function createWasmCalls(
     openChangesBytes: async (bytes) => answered<ChangesOpened>(core.openChanges(bytes)),
     closeChanges: async () => core.closeChanges(),
     changeImpact: async () => parse<ChangeImpact>(core.changeImpact()),
+    decideChange: async (artifact, question, verdict, reason, by, at) => answered<ReviewResult>(core.decideChange(artifact, question, verdict, reason ?? undefined, by ?? undefined, at)),
+    undecideChange: async (artifact, question) => answered<ReviewResult>(core.undecideChange(artifact, question)),
     openReviewBytes: async (bytes, at) => {
       const json = core.openReview(bytes, at);
       // The report handed over with the case's Save, opened from where the

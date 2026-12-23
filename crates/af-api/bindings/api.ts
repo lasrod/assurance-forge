@@ -2575,11 +2575,32 @@ rests: Array<string>,
 /**
  * The lines between them.
  */
-lines: Array<ChangeLine>, };
+lines: Array<ChangeLine>, 
+/**
+ * What is asked of it, which a decision is told: the same text while
+ * its version and what changed of what it covers are the same (WC9).
+ * Not for reading.
+ */
+question: string, 
+/**
+ * What was decided of it for this change (WC8), kept in the review;
+ * null when it is still to be decided.
+ */
+decision: ChangeDecision | null, };
 
 export type ChangeLine = { relationship: string, from: string, to: string, };
 
 export type ChangeState = "lookAgain" | "notAffected" | "notKnown";
+
+export type ChangeDecision = { verdict: ChangeVerdict, 
+/**
+ * Why; never null for one still valid.
+ */
+reason: string | null, by: string | null, 
+/**
+ * When, in milliseconds since 1970.
+ */
+at: number, };
 
 export type ChangeInput = { 
 /**
@@ -3095,6 +3116,10 @@ marks: number,
  */
 requests: number, 
 /**
+ * How many decisions on reports a change affects it carries (#1489).
+ */
+decisions: number, 
+/**
  * The copy holds a review alone, no SACM, made while a GSN
  * Metamodel file of this name was open read-only (GF-1), and the
  * file open holds other content: restored, its findings go on this
@@ -3211,7 +3236,12 @@ nextRequest: string,
  * round), each a mark with no pass and its state against the case as
  * shown; absent for none.
  */
-challenged?: Array<ReviewMark>, };
+challenged?: Array<ReviewMark>, 
+/**
+ * What was decided of the reports a change affects (WC9, #1489), in the
+ * order first decided, for whichever change; absent for none.
+ */
+decisions?: Array<KeptDecision>, };
 
 export type ReviewFinding = { 
 /**
@@ -3380,6 +3410,20 @@ state: FindingState,
  * for a node no longer in the case.
  */
 profile: string | null, };
+
+export type KeptDecision = { 
+/**
+ * The SACM id of the report's `Artifact`.
+ */
+report: string, name: string | null, 
+/**
+ * The name of the change it was decided for.
+ */
+change: string, about: Array<DecidedInput>, decision: ChangeDecision, };
+
+export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
+
+export type ChangeVerdict = "stillValid" | "needsNewEvidence";
 
 export type Unmarked = { 
 /**

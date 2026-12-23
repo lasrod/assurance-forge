@@ -614,6 +614,13 @@ impl Core {
                 })
                 .unwrap_or_default(),
             next_request: open.review.next_request(),
+            decisions: (!open.review.decisions().is_empty()).then(|| {
+                open.review
+                    .decisions()
+                    .iter()
+                    .map(crate::changes::kept)
+                    .collect()
+            }),
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()
