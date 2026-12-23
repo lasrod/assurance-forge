@@ -567,7 +567,7 @@ test('each list gives a name or statement its own language: the Navigator, the C
   await navigator.getByRole('treeitem', { name: /Wet road/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

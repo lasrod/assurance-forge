@@ -365,7 +365,7 @@ describe('when an agent may challenge (CR11)', () => {
     shown([]);
     const group = document.querySelector('[data-testid="agents-challenges"]')!;
     expect(group.querySelector('legend')?.textContent).toBe('When an agent may challenge');
-    expect(radios().map((radio) => [radio.value, radio.checked, radio.closest('label')?.textContent])).toEqual([
+    expect(radios().map((radio) => [radio.value, radio.checked, radio.labels?.[0].textContent])).toEqual([
       ['whenAsked', true, 'When I ask'],
       ['whileBuilding', false, 'While it builds'],
       ['never', false, 'Never'],
@@ -380,7 +380,7 @@ describe('when an agent may challenge (CR11)', () => {
   it('shows the setting kept, in Japanese too', () => {
     shown([], 'ja', 'whileBuilding');
     expect(radios().map((radio) => radio.checked)).toEqual([false, true, false]);
-    expect(radios()[1].closest('label')?.textContent).toBe('構築中も');
+    expect(radios()[1].labels?.[0].textContent).toBe('構築中も');
   });
 });
 
