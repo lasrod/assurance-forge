@@ -63,6 +63,7 @@ test('Stop covering takes a row away, the focus to the one beside it, then to th
 
 test('what the case has already is chosen, its version filled in, what is covered already refused', async ({ page }) => {
   await opened(page, 'Sn1');
+  await expect(rows(page)).toHaveCount(3);
   await page.getByTestId('covers-add').click();
   await expect(dialog(page)).toHaveAccessibleName('Add what “Fault injection test report FIT-07” covers');
   await expect(page.getByTestId('covered-filter')).toBeFocused();
@@ -84,7 +85,7 @@ test('what the case has already is chosen, its version filled in, what is covere
   await expect(page.getByTestId('covered-new-version')).toHaveValue('4.2');
   await confirm.click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page)).toHaveCount(4);
   await expect(page.getByTestId('covers-add')).toBeFocused();
   await expect(status(page)).toContainText('“Fault injection test report FIT-07” now covers “Hydraulic backup”, 4.2.');
 });
