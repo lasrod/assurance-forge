@@ -65,11 +65,10 @@
       <name content="Sn2" />
       <description xmi:id="d_Sn2"><content><value lang="en" content="Vehicle test results" /></content></description>
     </argumentElement>
-    <!-- Evidence in another document: an href is a location. -->
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">
+    <!-- Evidence that cites the same Resource as Sn1. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_tests">
       <name content="Sn3" />
       <description xmi:id="d_Sn3"><content><value lang="en" content="Supplier report" /></content></description>
-      <referencedArtifactElement href="supplier.sacm.xmi#report" />
     </argumentElement>
     <!-- Recorded as a Solution and linked to nothing, with no location
          (AF-REG-001, AF-REG-002). -->

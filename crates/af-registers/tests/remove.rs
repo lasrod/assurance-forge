@@ -363,17 +363,16 @@ fn af_evid_016_a_resource_an_xpointer_here_may_cite_is_neither_reported_nor_remo
     let mut document = with_href("#xpointer(id('R_lone'))");
     assert!(document.referrers("R_lone").is_empty(), "setup");
     let before = document.clone();
-    assert!(af_registers::edit::hrefs(&document).xpointer);
     assert_eq!(uncited(&document), Vec::<String>::new());
     assert_eq!(
         resource_removal(&document, "R_lone"),
-        Some(Refusal::ResourceXPointer)
+        Some(Refusal::ResourceShared)
     );
     assert_eq!(
         refused(remove_resource(&mut document, "R_lone")),
-        Refusal::ResourceXPointer
+        Refusal::ResourceShared
     );
-    assert_eq!(Refusal::ResourceXPointer.code(), "AF-EVID-016");
+    assert_eq!(Refusal::ResourceShared.code(), "AF-EVID-016");
     assert!(document == before, "Sn9 was left citing nothing");
     // One something here refers to says so first.
     assert_eq!(
@@ -382,16 +381,42 @@ fn af_evid_016_a_resource_an_xpointer_here_may_cite_is_neither_reported_nor_remo
     );
 }
 
+/// #1409: a file that names another's element is one of several of a case,
+/// and one of those may cite this file's Resource, which nothing here reads.
 #[test]
-fn w52_an_href_into_another_file_still_offers_the_resource() {
-    // What another file may cite of this one is #1409's, not this rule's:
-    // an href into another file is no XPointer into this one.
+fn issue_1409_a_resource_of_a_file_linked_with_another_is_neither_reported_nor_removed() {
     let mut document = with_href("standards.sacm.xmi#iso26262");
-    let hrefs = af_registers::edit::hrefs(&document);
-    assert!(hrefs.any && !hrefs.xpointer);
-    assert_eq!(uncited(&document), ["R_lone"]);
-    assert_eq!(resource_removal(&document, "R_lone"), None);
-    remove_resource(&mut document, "R_lone").unwrap_or_else(|error| panic!("{error:?}"));
+    let before = document.clone();
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        resource_removal(&document, "R_lone"),
+        Some(Refusal::ResourceShared)
+    );
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_lone")),
+        Refusal::ResourceShared
+    );
+    assert!(document == before);
+}
+
+/// #1409: a Resource an interface holds is what the module publishes, for
+/// others to cite, though the file names nothing by an href.
+#[test]
+fn issue_1409_a_resource_a_package_interface_holds_is_neither_reported_nor_removed() {
+    let text = CASE.replace(
+        "<artifactPackage ",
+        r#"<artifactPackage xmi:type="sacm:ArtifactPackageInterface" "#,
+    );
+    assert_ne!(text, CASE, "setup");
+    let document = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    assert!(!af_registers::edit::names_by_href(&document), "setup");
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        resource_removal(&document, "R_lone"),
+        Some(Refusal::ResourceShared)
+    );
 }
 
 #[test]

@@ -129,11 +129,10 @@ pub(crate) fn problem_list(
             }
             if let Some((element, artifact)) = uncited {
                 problem.repairs = vec![if artifact {
-                    // AF-REG-005 is raised only in a file that names
-                    // nothing by an href, and AF-REG-003 only in one with
-                    // no XPointer into itself: `af_registers::problems`
-                    // asked it of this same document, so the hrefs are not
-                    // read again here (#1407).
+                    // Raised only in a file that names nothing by an
+                    // href: `af_registers::problems` asked it of this same
+                    // document, so the hrefs are not read again here
+                    // (#1407).
                     let refusal =
                         af_registers::edit::artifact_removal_with(document, &element, || false)
                             .map(|refusal| refusal.code().to_owned());
