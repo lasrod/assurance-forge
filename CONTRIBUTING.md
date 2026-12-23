@@ -110,8 +110,10 @@ The maintainer releases; a release is built by the **Release** workflow
    `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), writes its
    section in `CHANGELOG.md` from the fragments
    (`cargo xtask changelog release 0.4.0-alpha.1 YYYY-MM-DD`, which removes
-   them), and makes
-   the capabilities and the website's files again. Run the Release
+   them), makes
+   the capabilities and the website's files again, and adds the files every
+   later version is to read (`cargo run -p af-api --example kept`,
+   [docs/testing/compatibility.md](docs/testing/compatibility.md)). Run the Release
    workflow on its branch by hand (Actions, Release, Run workflow): the
    same build and checks as a tag's, with no release.
 2. Once it is merged, tag the merge commit on `main` with the version and

@@ -47,6 +47,8 @@ af-registers = { path = "../af-registers", features = ["scan-count"] }
 # Counts the bytes allocated, for the bench's memory of the undo history
 # (`examples/bench.rs`): a global allocator needs no unsafe code this way.
 cap = "0.1.2"
+# What a file holds, apart from how libSACM reads it (tests/kept.rs).
+roxmltree = "0.21.2"
 
 # The website's files (X6): its tests run with the crate's.
 [[example]]
