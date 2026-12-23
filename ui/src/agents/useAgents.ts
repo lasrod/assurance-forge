@@ -27,11 +27,11 @@ interface CheckRound {
   before: ReadonlyMap<string | null, number> | null;
 }
 
-/** When each pass of a node's check was last filed: marked, a finding filed in it, or one cited or said no longer to apply. */
+/** When each pass of a node's check was last filed: marked, assessed, a finding filed in it, or one cited or said no longer to apply. */
 function lastFiled(checked: NodeChecked): Map<string | null, number> {
   const last = new Map<string | null, number>();
   const filed = (pass: string | null, at: number) => last.set(pass, Math.max(last.get(pass) ?? at, at));
-  for (const mark of checked.marks) filed(mark.pass, mark.at);
+  for (const mark of [...checked.marks, ...checked.assessments]) filed(mark.pass, mark.at);
   for (const finding of checked.findings) {
     filed(finding.pass, finding.filedAt);
     for (const said of [finding.stillApplies, finding.noLongerApplies]) if (said) filed(finding.pass, said.at);
@@ -135,13 +135,14 @@ export function useAgents(
   }, [review, passesOf]);
   agentFiled.current = (what) => {
     doc.reviewChanged();
-    if (what.node && (what.kind === 'mark' || what.kind === 'finding' || what.kind === 'citation' || what.kind === 'noLongerApplies')) {
-      const mark = what.kind === 'mark' ? what : null;
+    const checks = what.kind === 'mark' || what.kind === 'assessment';
+    if (what.node && (checks || what.kind === 'finding' || what.kind === 'citation' || what.kind === 'noLongerApplies')) {
+      const mark = checks ? what : null;
       const round = rounds.current.get(what.node);
       if (round) round.mark = mark;
       else rounds.current.set(what.node, { mark, before: checkedBefore(nodeChecks(review, passesOf).get(what.node)) });
     }
-    if (what.kind !== 'mark') say(what);
+    if (!checks) say(what);
     setNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
     if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
       const key = itemKey(what.kind, what.id);

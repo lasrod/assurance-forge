@@ -457,10 +457,11 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      open finding of the guideline. An agent records them with `assess`,
      and `mark_nothing_found` stays `no_finding` for each guideline of the
      pass not assessed otherwise. The gaps listed under L6a are closed. The
-     report and the recovery copy take no new version: they hold
-     `assessments` only where there are some, as the decisions of a change
-     are held, and a build before it refuses such a file by its unknown
-     field rather than drop them. The refusals are AF-REVIEW-068 to 074;
+     report takes no new version: it holds `assessments` only where there
+     are some, as the decisions of a change are held, and a build before it
+     refuses such a file by its unknown field rather than drop them. The
+     recovery copy is version 19, as an earlier build would drop them
+     without a word. The refusals are AF-REVIEW-068 to 074;
    - L6d (S–M): the result export, if wanted.
 4. **L7, the Confidence Argument (M–L)**, after L2 and D4.
 5. **L9, the review-quality eval on main (L–XL)**, independent (D8): does

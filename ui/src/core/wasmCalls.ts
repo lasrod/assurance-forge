@@ -360,6 +360,7 @@ export function createWasmCalls(
     packet: async (node, intent) => answered<PacketResult>(core.packet(node, intent ?? undefined)),
     markNothingFound: async (node, pass, by, at) => answered<ReviewResult>(core.markNothingFound(node, pass ?? undefined, by ?? undefined, at)),
     removeMark: async (node, pass) => answered<ReviewResult>(core.removeMark(node, pass ?? undefined)),
+    removeAssessment: async (node, guideline) => answered<ReviewResult>(core.removeAssessment(node, guideline)),
     askReview: async (scope, nodes, by, at) => answered<ReviewResult>(core.askReview(scope, nodes, by ?? undefined, at)),
     askChallenge: async (scope, nodes, by, at) => answered<ReviewResult>(core.askChallenge(scope, nodes, by ?? undefined, at)),
     fileChallenge: async (node, guidelines, problem, repair, doubt, reviewer, at) =>

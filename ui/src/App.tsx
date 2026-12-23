@@ -491,6 +491,7 @@ export function App({
   // guidelines with their titles, a node's statement as it is now.
   const reviewWords = {
     passName: (profile: string | null, pass: string | null) => passName(profile, pass),
+    packages: guidelines && guidelines !== 'unavailable' ? guidelines.packages : [],
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
     guidelineRule: (id: string) => (guidelines && guidelines !== 'unavailable' ? guidelines.guidelines.find((each) => each.id === id)?.shortRule || null : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
@@ -2320,7 +2321,7 @@ export function App({
     besideAsked.current = opened;
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
-      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0 && !now.decisions?.length && !now.suggestions;
+      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && !now.assessments?.length && now.proposals.length === 0 && !now.decisions?.length && !now.suggestions;
       if (!exists || !empty || besideAsked.current !== opened) return;
       // Its answer returns focus to where it was as it opened: the diagram, not the page (#1060).
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
@@ -2355,6 +2356,7 @@ export function App({
       },
       guidelineTitle: (id) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
       passName: (profile, pass) => passName(profile, pass),
+      packages: guidelines && guidelines !== 'unavailable' ? guidelines.packages : [],
       termName,
       identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
       time: (at) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
@@ -3288,6 +3290,8 @@ export function App({
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
+                        assessments: selectedElement ? (review?.assessments ?? []).filter((each) => each.node.id === selectedElement.id) : [],
+                        onUnassess: (guideline) => (selectedElement ? findings.unassess(selectedElement.id, selectedName(), guideline) : Promise.resolve(null)),
                         onMark: (pass, on) => (selectedElement ? marking(selectedElement.id, selectedName(), pass, on) : Promise.resolve(null)),
                         onPacket: development ? findings.openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
@@ -3556,6 +3560,7 @@ export function App({
                               checked: reviewProgress.checked.size,
                               total: reviewProgress.nodes.length,
                               done: reviewProgress.done,
+                              notJudged: reviewProgress.notJudged,
                               // By its identifier, as the plan's strip says it: "Checking G5".
                               checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
                               reach: agentsReach,
@@ -4203,9 +4208,12 @@ export function App({
             fetch={findings.fetchPacket}
             openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && findingOpen(finding))}
             marks={(review?.marks ?? []).filter((mark) => mark.node.id === packetFor.node)}
+            assessments={(review?.assessments ?? []).filter((each) => each.node.id === packetFor.node)}
+            packages={guidelines && guidelines !== 'unavailable' ? guidelines.packages : []}
             canMark={!proposalOpen}
             onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
+            onUnassess={(guideline) => findings.unassess(packetFor.node, packetFor.name, guideline)}
             onClose={() => findings.closePacket()}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />

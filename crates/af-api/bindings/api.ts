@@ -377,7 +377,12 @@ profiles: Array<GuidelineProfile>,
 /**
  * The deterministic pre-checks, each with what its result means (SG6).
  */
-prechecks: Array<GuidelinePrecheck>, };
+prechecks: Array<GuidelinePrecheck>, 
+/**
+ * The data packages of a review packet, by which a guideline that could
+ * not be judged names what stopped it.
+ */
+packages: Array<GuidelinePackage>, };
 
 export type ElementSccg = { role: string, profile: string | null, };
 
@@ -434,6 +439,8 @@ roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>,
 export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
 
 export type GuidelinePrecheck = { id: string, displayName: string, guidelineIds: Array<string>, interpretation: string, };
+
+export type GuidelinePackage = { id: string, displayName: string, };
 
 export type DiagnosticCounts = { errors: number, warnings: number, infos: number, };
 
@@ -958,6 +965,11 @@ export type OverviewCounts = {
  */
 elements: number, reviewed: number, partly: number, never: number, 
 /**
+ * Elements with a guideline that could not be judged, each once; `partly`
+ * holds them (#1397, L6c).
+ */
+notJudged: number, 
+/**
  * Elements changed since something was filed on them that still counts.
  */
 changed: number, 
@@ -1004,6 +1016,11 @@ unanswered: boolean, gap: OverviewGap | null, incomplete: Array<OverviewIncomple
  * Null for a node no review can check, as `OutlineRow::reviewable`.
  */
 review: OverviewReview | null, 
+/**
+ * A guideline of its review could not be judged on the data given, so it
+ * is at most partly reviewed (#1397, L6c).
+ */
+notJudged: boolean, 
 /**
  * It changed since a mark, or a finding still open, was filed on it.
  */

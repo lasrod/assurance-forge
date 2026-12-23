@@ -1040,6 +1040,57 @@
     gap: var(--datum-space-4);
   }
 
+  /* A pass assessed one guideline at a time says more, and its command is
+     longer: what it says has the row's whole width, under both. */
+  .af-element-pass-row:is([data-standing='assessed'], :has(> .af-pass-not-judged)) {
+    & > .af-element-pass-name {
+      display: contents;
+    }
+
+    & > .af-element-pass-name > .datum-meta {
+      grid-area: 2 / 1 / auto / -1;
+    }
+
+    & > .af-element-pass-commands {
+      grid-area: 1 / 2;
+    }
+  }
+
+  /* A pass's guidelines that could not be judged (#1397): each with what
+     stopped it and why, and its Remove at the row's end. */
+  .af-element-pass-row > .af-pass-not-judged {
+    grid-column: 1 / -1;
+  }
+
+  .af-pass-not-judged {
+    margin: var(--datum-space-4) 0 0;
+    padding: 0;
+    list-style: none;
+
+    & > li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: first baseline;
+      justify-content: space-between;
+      gap: 0 var(--datum-space-8);
+    }
+
+    & > li > div {
+      flex: 1 1 10rem;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    & p {
+      margin: 0 0 0 var(--datum-space-8);
+    }
+  }
+
+  /* Why a guideline could not be judged, under its line in the Checked filter. */
+  .af-finding li > .datum-meta {
+    margin: 0;
+  }
+
   .af-element-pass-row > .af-finding-refusal {
     grid-column: 1 / -1;
   }

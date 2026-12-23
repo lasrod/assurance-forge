@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ReviewMark } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { ElementPass, type PassShown } from './ElementProperties';
-import type { PassStanding } from '../review/PacketDialog';
+import type { PassStanding } from '../review/assessments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

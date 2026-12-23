@@ -86,6 +86,7 @@ const FORWARDED: Record<Forwarded, true> = {
   packet: true,
   markNothingFound: true,
   removeMark: true,
+  removeAssessment: true,
   askReview: true,
   askChallenge: true,
   fileChallenge: true,

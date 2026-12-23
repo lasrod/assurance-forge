@@ -33,6 +33,8 @@ export interface ReviewRequestShown {
   checked: number;
   total: number;
   done: boolean;
+  /** Its nodes with a guideline that could not be judged. */
+  notJudged?: number;
   /** The node an agent is on, as the core measured it, by its identifier ("G5"); null when none is said (`checkingNode`). */
   checking: string | null;
   /** The user's own agents can reach the case: Agents (MCP) is on. */
@@ -127,6 +129,12 @@ export function ReviewRequestStrip({
           <span data-testid="review-request-what">{request.what}</span>
           {' · '}
           <span data-testid="review-request-progress">{t(word('reviewRequestProgress', 'challengeRequestProgress'), { checked: request.checked, total: request.total })}</span>
+          {!!request.notJudged && (
+            <>
+              {' · '}
+              <span data-testid="review-request-not-judged">{t('reviewCoverageNotJudged', { count: request.notJudged })}</span>
+            </>
+          )}
           {challenge && (
             <>
               {' · '}

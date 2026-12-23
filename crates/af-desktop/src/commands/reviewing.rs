@@ -120,17 +120,6 @@ pub(crate) fn remove_mark(
 }
 
 #[tauri::command]
-pub(crate) fn assess(
-    node: String,
-    asked: Vec<af_api::contract::AssessGuideline>,
-    by: Option<String>,
-    at: f64,
-    state: Shared<'_>,
-) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?.core.assess(&node, &asked, by.as_deref(), at))
-}
-
-#[tauri::command]
 pub(crate) fn remove_assessment(
     node: String,
     guideline: String,

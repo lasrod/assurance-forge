@@ -12,7 +12,7 @@ import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, Outl
 import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
-import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
+import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
 import { ChangeGroups, ChangeHead, ChangeKey, OtherSuggestions, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
@@ -35,6 +35,7 @@ const HEADINGS: Record<Concern, MessageKey> = {
   uninstantiated: 'overviewUninstantiated',
   noText: 'overviewNoText',
   noLocation: 'overviewNoLocation',
+  notJudged: 'overviewNotJudged',
 };
 
 type MarkShape = 'error' | 'resolve' | 'gap' | 'incomplete';
@@ -148,7 +149,8 @@ function Items({ items, t, onShow }: { items: readonly Item[]; t: T; onShow: (id
                 .map(({ row }) => (
                   <li key={row.id}>
                     <button type="button" className="af-overview-item" onClick={() => onShow(row.id)}>
-                      <Mark shape={shapeOf(concern)} />
+                      {/* What could not be judged is the review's, not a mark of the argument: the pictures have none for it. */}
+                      {concern === 'notJudged' ? <span /> : <Mark shape={shapeOf(concern)} />}
                       <RowName row={row} />
                     </button>
                   </li>
@@ -224,7 +226,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     return module?.name ? caseText(module.name, module.nameLanguage) : identifier;
   };
   const counts = overview?.counts ?? NO_COUNTS;
-  const lists = useMemo(() => (read ? { resolve: read.items(TO_RESOLVE), unfinished: read.items(NOT_FINISHED) } : { resolve: [], unfinished: [] }), [read]);
+  const lists = useMemo(() => (read ? { resolve: read.items(TO_RESOLVE), unfinished: read.items(NOT_FINISHED), notJudged: read.items(NOT_JUDGED) } : { resolve: [], unfinished: [], notJudged: [] }), [read]);
   const next = useMemo(() => read?.next() ?? null, [read]);
   const evidence = useMemo(() => {
     const solutions = read ? [...read.rows.values()].filter((row) => row.kind === 'solution' && row.away === null) : [];
@@ -428,8 +430,10 @@ export function OverviewView({ core, overview, outline, packages, title, version
               [counts.partly, 'overviewPartlyCount'],
               [counts.never, 'overviewNeverCount'],
               [counts.changed, 'overviewChangedCount'],
+              [counts.notJudged, 'overviewNotJudgedCount'],
             ])}
           </p>
+          <Items items={lists.notJudged} t={t} onShow={onShow} />
           {unopened && (
             <p className="af-overview-unopened">
               {t('overviewUnopened', { name: unopened.name })}{' '}

@@ -1,6 +1,6 @@
 //! Per-guideline assessments in the core (D3 of the SCCG 0.12 plan, L6c):
 //! the review state lists them and how each pass of a node stands, and the
-//! recovery copy keeps them as version 17, which earlier versions do not
+//! recovery copy keeps them as version 19, which earlier versions do not
 //! read.
 
 use af_api::contract::{AssessGuideline, AssessmentCode, OpenResult, ReviewResult};

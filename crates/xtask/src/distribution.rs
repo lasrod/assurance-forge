@@ -1463,7 +1463,7 @@ mod tests {
                 ("as `guideline`", "as the guideline"),
                 ("two findings", "one finding"),
                 ("`assess`", "`mark_nothing_found`"),
-                ("the pass is complete when", "the pass is complete once"),
+                ("pass is complete when", "pass is complete once"),
             ] {
                 assert_eq!(
                     broken(path, &|t| t.replace(said, instead)),

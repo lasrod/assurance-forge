@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
-import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
+import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, PassCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
 import { Button, Checkbox, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, RadioGroup, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
@@ -48,6 +48,8 @@ import {
   type ReviewFilter,
   type ReviewOrder,
 } from './reviewQueue';
+import { notJudgedNow } from './reviewRequest';
+import { stoppedText } from './assessments';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -147,6 +149,8 @@ export interface ReviewWords {
   statementLanguage?: (node: string) => string | null | undefined;
   /** A term or category's name in the glossary shown, for a change in words. */
   termName: TermName;
+  /** The catalogue's names of the data packages a guideline could not be judged without. */
+  packages?: readonly GuidelinePackage[];
   /** A node as the interface names it ("Goal G7"), or null when the case does not draw it: a counter goal recorded (CR7). */
   nodeName?: (node: string) => string | null;
   /** The case's nodes drawn, by identifier to SACM id: those a finding's text also names are linked in its detail (#1031). */
@@ -863,7 +867,8 @@ export function ReviewPanel({
   const items =
     filter === 'checked'
       ? checked.map((each) => {
-          const filings = [...each.marks, ...each.findings];
+          const filings = [...each.marks, ...each.findings, ...each.assessments];
+          const notJudged = each.assessments.filter(notJudgedNow).length;
           const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
@@ -872,6 +877,7 @@ export function ReviewPanel({
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
+              notJudged > 0 ? t('passNotJudged', { count: notJudged }) : null,
               changedSince(each) ? t('reviewStaleTag') : null,
             ]),
           };
@@ -919,7 +925,7 @@ export function ReviewPanel({
     ...(showDone ? [t('findingsShownDone')] : []),
     ...(only !== null ? [t('findingsShownOnly', { element: words.nodeName?.(only) ?? only })] : []),
   ];
-  const empty = findings.length === 0 && proposals.length === 0 && (review?.marks.length ?? 0) === 0;
+  const empty = findings.length === 0 && proposals.length === 0 && (review?.marks.length ?? 0) === 0 && !review?.assessments?.length;
 
   // Checked against the case as it is, and previewed when it still applies (RT4).
   const check = (id: string) =>
@@ -1269,6 +1275,7 @@ export function ReviewPanel({
                   t('reviewCoverage', { checked: checkedCount, count: covered.elements }),
                   t('reviewCoverageFindings', { count: covered.withFindings }),
                   t('reviewCoverageChanged', { count: covered.changedSince }),
+                  ...(covered.notJudged > 0 ? [t('reviewCoverageNotJudged', { count: covered.notJudged })] : []),
                 ].join(' · ')}
               </p>
             )}
@@ -1354,7 +1361,7 @@ export function ReviewPanel({
                 described={proposalDescribed(proposal, described)}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} passes={review?.coverage?.find((each) => each.node === checkedNode.node)?.passes ?? []} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -2081,6 +2088,8 @@ function ProposalDetail({
 function CheckedDetail({
   marks,
   findings,
+  assessments,
+  passes,
   cited,
   language,
   t,
@@ -2090,6 +2099,10 @@ function CheckedDetail({
   marks: readonly ReviewMark[];
   /** The findings that count towards its check (RP2). */
   findings: readonly ReviewFinding[];
+  /** Its guidelines assessed one by one that count (D3). */
+  assessments: readonly ReviewAssessment[];
+  /** Its passes as the core has them, for how many guidelines each has. */
+  passes: readonly PassCoverage[];
   /** The ids of the findings that count by being cited again (MF18). */
   cited: ReadonlySet<string>;
   language: Language;
@@ -2097,7 +2110,17 @@ function CheckedDetail({
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
-  const first = marks[0] ?? findings[0];
+  const first = marks[0] ?? findings[0] ?? assessments[0];
+  const who = (each: { by: string | null; client: string | null }) => (each.client ? t('reviewAgentTag', { client: agentName(each.client, t) }) : (each.by ?? t('reviewReviewerNone')));
+  const notJudged = (pass: string | null) => assessments.some((each) => each.pass === pass && notJudgedNow(each));
+  // The passes assessed one guideline at a time, each by the last of its assessments; a pass marked is said by its mark.
+  const assessed = [...new Set(assessments.map((each) => each.pass))].flatMap((pass) => {
+    if (marks.some((mark) => mark.pass === pass)) return [];
+    const these = assessments.filter((each) => each.pass === pass);
+    const last = these.reduce((latest, each) => (each.at > latest.at ? each : latest));
+    const total = passes.find((each) => each.pass === pass)?.guidelines.length ?? these.length;
+    return [{ pass, last, assessed: these.length, total, stale: these.some((each) => each.state.state === 'stale') }];
+  });
   return (
     <article className="af-finding" data-testid="review-checked">
       <h3 tabIndex={-1}>
@@ -2106,14 +2129,39 @@ function CheckedDetail({
       <ul>
         {marks.map((mark) => (
           <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>
-            {t('reviewCheckedLine', {
+            {t(notJudged(mark.pass) ? 'reviewCheckedElseLine' : 'reviewCheckedLine', {
               check: words.passName(mark.profile, mark.pass),
-              who: mark.client ? t('reviewAgentTag', { client: agentName(mark.client, t) }) : (mark.by ?? t('reviewReviewerNone')),
+              who: who(mark),
               time: new Date(mark.at).toLocaleString(language),
             })}
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
           </li>
         ))}
+        {assessed.map((each) => (
+          <li key={`assessed:${each.pass ?? ''}`}>
+            {t('reviewCheckedAssessedLine', {
+              check: words.passName(each.last.profile, each.pass),
+              assessed: each.assessed,
+              total: each.total,
+              who: who(each.last),
+              time: new Date(each.last.at).toLocaleString(language),
+            })}
+            {each.stale && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+          </li>
+        ))}
+        {assessments
+          .filter((each) => each.code === 'cannot_judge')
+          .map((each) => (
+            <li key={`stopped:${each.guideline}`} data-testid="review-checked-not-judged">
+              {t('reviewCheckedNotJudgedLine', {
+                check: words.passName(each.profile, each.pass),
+                guideline: each.guideline,
+                stopped: stoppedText(each, words.packages ?? [], t),
+              })}
+              {each.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+              {each.reason && <p className="datum-meta">{each.reason}</p>}
+            </li>
+          ))}
         {findings.map((finding) => {
           // Counted by its citation, or by an agent's word that it no
           // longer applies (#832): when it was said, and by whom.

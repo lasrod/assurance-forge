@@ -28,7 +28,7 @@ const catalogue: Guidelines = {
   guidelines: [],
   retired: [],
   profiles: [],
-  prechecks: [],
+  prechecks: [], packages: [],
 };
 
 const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);

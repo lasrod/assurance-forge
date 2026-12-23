@@ -230,7 +230,7 @@ describe('coverage', () => {
       [mark('G1'), mark('G2', 'stale'), mark('G9')],
     );
     const covered = coverage(shown, ['G1', 'G2', 'G3', 'G4'], onePass);
-    expect({ ...covered, nodes: [...covered.nodes.keys()] }).toEqual({ elements: 4, checked: 3, nodes: ['G1', 'G2', 'G3'], withFindings: 2, changedSince: 2 });
+    expect({ ...covered, nodes: [...covered.nodes.keys()] }).toEqual({ elements: 4, checked: 3, nodes: ['G1', 'G2', 'G3'], withFindings: 2, changedSince: 2, notJudged: 0 });
   });
 
   // #850: "checked" means one thing in the Review tab, the request strip and

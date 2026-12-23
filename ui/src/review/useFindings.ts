@@ -128,6 +128,13 @@ export function useFindings({
     doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
     return null;
   };
+  /** Removes the assessment of one guideline of a node, which is then not assessed (D3); answers why not, in words. */
+  const unassess = async (node: string, name: string, guideline: string): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.removeAssessment(node, guideline));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'assessmentRemoved', node: name, guideline });
+    return null;
+  };
   // What a person decides of a report a change affects (WC8), kept in the review.
   const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
     const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
@@ -225,6 +232,7 @@ export function useFindings({
     fetchPacket,
     selectedName,
     marking,
+    unassess,
     decideOn,
     undecideOn,
     acceptOn,

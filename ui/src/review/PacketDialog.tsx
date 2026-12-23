@@ -7,10 +7,10 @@
 // catalogue's, and is not.
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { PacketPackageShown, PacketResult, ReviewFinding, ReviewMark, ReviewPacket } from '../core/Core';
+import type { GuidelinePackage, PacketPackageShown, PacketResult, ReviewAssessment, ReviewFinding, ReviewMark, ReviewPacket } from '../core/Core';
 import { Button, Dialog, Field, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { agentName } from '../agents/agentNames';
+import { NotJudged, notJudgedIn, passStanding, standingText, stateText } from './assessments';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -22,35 +22,6 @@ export interface PacketFor {
   name: string;
 }
 
-/** Where a pass of a node stands (PK7): its open findings, or its mark, or nothing yet. */
-export type PassStanding =
-  | { kind: 'findings'; count: number }
-  | { kind: 'nothingFound'; mark: ReviewMark }
-  | { kind: 'notReviewed' };
-
-/** Where the pass `pass` (null for a profile without passes) of a node stands. */
-export function passStanding(pass: string | null, openFindings: readonly ReviewFinding[], marks: readonly ReviewMark[]): PassStanding {
-  const count = openFindings.filter((finding) => finding.pass === pass).length;
-  if (count > 0) return { kind: 'findings', count };
-  const mark = marks.find((each) => each.pass === pass);
-  return mark ? { kind: 'nothingFound', mark } : { kind: 'notReviewed' };
-}
-
-/** A pass's standing in words. */
-export function standingText(standing: PassStanding, t: T): string {
-  switch (standing.kind) {
-    case 'findings':
-      return t('packetPassFindings', { count: standing.count });
-    case 'nothingFound': {
-      const said = standing.mark.state.state === 'current' ? t('packetNothingFound') : t('packetNothingFoundStale');
-      // A pass an agent marked says so (FI5).
-      return standing.mark.client ? `${said} · ${t('reviewAgentTag', { client: agentName(standing.mark.client, t) })}` : said;
-    }
-    case 'notReviewed':
-      return t('packetNotReviewed');
-  }
-}
-
 /** A node's GSN identifier, by its SACM id; the id itself for one not drawn. */
 export type IdentifierOf = (id: string) => string;
 
@@ -59,19 +30,6 @@ function reasonText(packageShown: PacketPackageShown, t: T): string {
   const reason = packageShown.reason;
   if (!reason) return '';
   return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(t('listSeparator')) }) : t('packetNoCarrier');
-}
-
-function stateText(state: string, t: T): string {
-  switch (state) {
-    case 'available':
-      return t('packetAvailable');
-    case 'partial':
-      return t('packetPartial');
-    case 'empty':
-      return t('packetEmpty');
-    default:
-      return t('packetNotImplemented');
-  }
 }
 
 function resultText(result: string, t: T): string {
@@ -183,9 +141,12 @@ export function PacketDialog({
   fetch,
   openFindings,
   marks,
+  assessments,
+  packages,
   canMark,
   onMark,
   onUnmark,
+  onUnassess,
   onClose,
   identifierOf,
 }: {
@@ -199,11 +160,17 @@ export function PacketDialog({
   openFindings: readonly ReviewFinding[];
   /** The node's marks. */
   marks: readonly ReviewMark[];
+  /** The node's guidelines assessed one by one. */
+  assessments: readonly ReviewAssessment[];
+  /** The catalogue's names of the data packages. */
+  packages: readonly GuidelinePackage[];
   /** Whether a pass can be marked: not while a proposal is open (PP8). */
   canMark: boolean;
   /** Mark a pass as having found nothing; answers why not, in words, or null. */
   onMark: (pass: string | null) => Promise<string | null>;
   onUnmark: (pass: string | null) => Promise<string | null>;
+  /** Remove a guideline's own assessment; answers as `onMark`. */
+  onUnassess: (guideline: string) => Promise<string | null>;
   onClose: () => void;
   identifierOf: IdentifierOf;
 }) {
@@ -318,7 +285,7 @@ export function PacketDialog({
               <h3>{t('packetPasses')}</h3>
               <ul className="af-packet-passes" data-testid="packet-passes">
                 {packet.passes.map((pass) => {
-                  const standing = passStanding(pass.id, openFindings, marks);
+                  const standing = passStanding(pass.id, openFindings, marks, assessments, pass.guidelineIds);
                   return (
                     <li key={pass.id ?? 'one'} data-testid="packet-pass" data-pass={pass.id ?? ''}>
                       <div className="af-packet-pass-head">
@@ -350,7 +317,7 @@ export function PacketDialog({
                             </Button>
                           </>
                         ) : (
-                          standing.kind === 'notReviewed' && (
+                          (standing.kind === 'notReviewed' || standing.kind === 'assessedBefore' || (standing.kind === 'assessed' && standing.partly !== null)) && (
                             <Button
                               variant="ghost"
                               unavailable={!canMark}
@@ -358,7 +325,7 @@ export function PacketDialog({
                               onClick={() => canMark && act(onMark(pass.id))}
                               data-testid="packet-mark"
                             >
-                              {t('packetMark')}
+                              {t(standing.kind === 'assessed' ? 'passMarkRest' : 'packetMark')}
                             </Button>
                           )
                         )}
@@ -369,6 +336,15 @@ export function PacketDialog({
                         </p>
                       )}
                       <p className="datum-meta datum-mono">{pass.guidelineIds.join(' ')}</p>
+                      <NotJudged
+                        name={pass.displayName ?? t('packetOnePass')}
+                        items={notJudgedIn(pass.id, openFindings, assessments)}
+                        packages={packages}
+                        marked={standing.kind === 'nothingFound'}
+                        t={t}
+                        unavailable={canMark ? undefined : t('previewingReason')}
+                        onRemove={(guideline) => act(onUnassess(guideline))}
+                      />
                     </li>
                   );
                 })}

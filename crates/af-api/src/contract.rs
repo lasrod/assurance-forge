@@ -73,8 +73,8 @@ pub use glossary::{
 };
 pub use guidelines::{
     Guideline, GuidelineCategory, GuidelineDistinction, GuidelineExamples, GuidelineLicence,
-    GuidelinePass, GuidelinePrecheck, GuidelineProfile, GuidelineReference, GuidelineRepair,
-    Guidelines, RetiredGuideline,
+    GuidelinePackage, GuidelinePass, GuidelinePrecheck, GuidelineProfile, GuidelineReference,
+    GuidelineRepair, Guidelines, RetiredGuideline,
 };
 pub use languages::{
     EditLanguages, LangText, LangValue, SecondFrom, SecondLanguage, UntaggedTexts,
@@ -163,6 +163,7 @@ pub fn typescript() -> String {
         GuidelineProfile::decl(&cfg),
         GuidelinePass::decl(&cfg),
         GuidelinePrecheck::decl(&cfg),
+        GuidelinePackage::decl(&cfg),
         DiagnosticCounts::decl(&cfg),
         Refusal::decl(&cfg),
         MessageArgument::decl(&cfg),

@@ -8,7 +8,9 @@ import { nodesUnder } from '../review/reviewRequest';
 /** What an element is listed for, in the order it is listed. */
 export const TO_RESOLVE = ['error', 'warning', 'finding', 'unanswered'] as const;
 export const NOT_FINISHED = ['undeveloped', 'byContract', 'noSupport', 'uninstantiated', 'noText', 'noLocation'] as const;
-export type Concern = (typeof TO_RESOLVE)[number] | (typeof NOT_FINISHED)[number];
+/** What a review left open: not the argument's fault, but the data it had. */
+export const NOT_JUDGED = ['notJudged'] as const;
+export type Concern = (typeof TO_RESOLVE)[number] | (typeof NOT_FINISHED)[number] | (typeof NOT_JUDGED)[number];
 
 export interface Item {
   concern: Concern;
@@ -25,6 +27,7 @@ export const NO_COUNTS: OverviewCounts = {
   reviewed: 0,
   partly: 0,
   never: 0,
+  notJudged: 0,
   changed: 0,
   errors: 0,
   warnings: 0,
@@ -43,6 +46,7 @@ export function concerns(element: OverviewElement): Concern[] {
     ...(element.unanswered ? (['unanswered'] as const) : []),
     ...(element.gap ? [element.gap] : []),
     ...element.incomplete,
+    ...(element.notJudged ? NOT_JUDGED : []),
   ];
 }
 

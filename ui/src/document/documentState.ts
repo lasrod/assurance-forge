@@ -252,6 +252,7 @@ export type Said =
   | { kind: 'proposalRemade'; id: string }
   | { kind: 'markSet'; node: string; pass: string }
   | { kind: 'markRemoved'; node: string; pass: string }
+  | { kind: 'assessmentRemoved'; node: string; guideline: string }
   /** A report a change affects decided on, or its decision taken back with null (#1489). */
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'suggestionDismissed'; name: string | null }

@@ -238,6 +238,7 @@ fn argued(
                 incomplete,
                 review: role.is_some().then_some(OverviewReview::Never),
                 changed: false,
+                not_judged: false,
             }
         })
         .collect();
@@ -358,6 +359,8 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
         any: bool,
         open: u32,
         changed: bool,
+        assessed: HashMap<Option<&'a str>, HashSet<&'a str>>,
+        not_judged: bool,
     }
     let stale = |state: &af_review::State| matches!(state, af_review::State::Stale(_));
     let role_changed = |state: &af_review::State| matches!(state, af_review::State::Stale(changes) if changes.contains(&af_review::Change::Role));
@@ -391,6 +394,21 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
             these.passes.insert(finding.pass.as_deref());
         }
     }
+    for assessment in review.assessments() {
+        let state = review.assessment_state(case, assessment);
+        let these = filed.entry(assessment.node.as_str()).or_default();
+        these.any = true;
+        these.changed |= stale(&state);
+        if !role_changed(&state) {
+            these
+                .assessed
+                .entry(assessment.pass.as_deref())
+                .or_default()
+                .insert(assessment.guideline.as_str());
+        }
+        these.not_judged |= state == af_review::State::Current
+            && assessment.code == af_review::AssessmentCode::CannotJudge;
+    }
     let roles = af_sccg::roles(case.view);
     for element in elements {
         let Some(these) = filed.get(element.id.as_str()) else {
@@ -404,17 +422,25 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
             continue;
         }
         element.changed = these.changed;
+        element.not_judged = these.not_judged;
         let whole = af_sccg::profile_of(case.catalogue, *role).is_some_and(|profile| {
+            // A pass filed in, or each of its guidelines assessed (D3).
+            let done = |pass: Option<&str>, guidelines: &[String]| {
+                these.passes.contains(&pass)
+                    || these.assessed.get(&pass).is_some_and(|assessed| {
+                        guidelines.iter().all(|id| assessed.contains(id.as_str()))
+                    })
+            };
             if profile.review_passes.is_empty() {
-                these.passes.contains(&None)
+                done(None, &profile.guideline_ids)
             } else {
                 profile
                     .review_passes
                     .iter()
-                    .all(|pass| these.passes.contains(&Some(pass.id.as_str())))
+                    .all(|pass| done(Some(pass.id.as_str()), &pass.guideline_ids))
             }
         });
-        element.review = Some(if whole {
+        element.review = Some(if whole && !these.not_judged {
             OverviewReview::Reviewed
         } else {
             OverviewReview::Partly
@@ -431,6 +457,7 @@ fn add(counts: &mut OverviewCounts, element: &OverviewElement) {
     counts.gaps += u32::from(element.gap.is_some());
     counts.incomplete += u32::from(!element.incomplete.is_empty());
     counts.changed += u32::from(element.changed);
+    counts.not_judged += u32::from(element.not_judged);
     match element.review {
         None => return,
         Some(OverviewReview::Never) => counts.never += 1,
