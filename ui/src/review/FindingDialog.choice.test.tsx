@@ -7,7 +7,7 @@
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Guidelines } from '../core/Core';
 import { FindingDialog, type Filing } from './FindingDialog';
 import { translate, type MessageKey } from '../i18n/messages';
@@ -115,5 +115,42 @@ describe('a finding saved citing several (D2)', () => {
     act(() => radio('CL.2').click());
     await act(async () => fileButton().click());
     expect(filed).toEqual([['CL.2']]);
+  });
+});
+
+describe('a search that finds nothing (#1460)', () => {
+  const NOTHING = 'No guideline matches “zzz”.';
+  const picker = () => document.querySelector('[data-testid="finding-picker"] [role="radiogroup"]')!;
+  const status = () => document.querySelector('[data-testid="finding-search-status"]')!;
+  const search = (text: string) =>
+    act(() => {
+      const field = document.querySelector<HTMLInputElement>('input[data-testid="finding-search"], [data-testid="finding-search"] input')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('is drawn at once, and said once the typing pauses', () => {
+    opened({ node: 'G3', name: 'Goal G3', profile: 'claim', guidelines: [], problem: '' });
+    expect(status().getAttribute('role')).toBe('status');
+    search('zzz');
+    expect(picker().textContent).toContain(NOTHING);
+    expect(status().textContent).toBe('');
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(status().textContent).toBe(NOTHING);
+    search('CL');
+    expect(status().textContent).toBe('');
+    expect(picker().textContent).not.toContain(NOTHING);
+  });
+
+  it('is drawn and said also where the one chosen stays in the list', () => {
+    opened({ node: 'G3', name: 'Goal G3', profile: 'claim', guidelines: ['CL.2'], problem: '' });
+    search('zzz');
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(radios().map((each) => each.value)).toEqual(['CL.2']);
+    expect(picker().textContent).toContain(NOTHING);
+    expect(status().textContent).toBe(NOTHING);
   });
 });

@@ -163,6 +163,27 @@ function matches(guideline: Guideline, query: string): boolean {
   return [guideline.id, guideline.title, guideline.shortRule].some((text) => text.toLowerCase().includes(words));
 }
 
+/** How long after the last key a search that finds nothing is said: a word is typed first. */
+const SAID_AFTER = 1000;
+
+/**
+ * Says to a screen reader that the search found nothing, which the list only
+ * draws (#1460). It goes when DATUM's list says so itself (lasrod/datum-ui#347),
+ * or it is said twice.
+ */
+function SearchStatus({ text }: { text: string | null }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(text), text === null ? 0 : SAID_AFTER);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return (
+    <span role="status" className="af-visually-hidden" data-testid="finding-search-status">
+      {text === null ? null : said}
+    </span>
+  );
+}
+
 export function FindingDialog({
   filing,
   catalogue,
@@ -260,6 +281,13 @@ export function FindingDialog({
             .map((guideline) => choice(guideline.id, guideline.title, guideline.shortRule)),
         },
   );
+  // Nothing found, said also where the one chosen, or one outside the profile, keeps the list from being empty.
+  const found = profile.guidelineIds.some((id) => {
+    const guideline = byId.get(id);
+    return guideline !== undefined && matches(guideline, query);
+  });
+  const nothingFound = found ? null : t('reviewNoGuideline', { text: query.trim() });
+  const listed = picks.some((group) => group.choices.length > 0);
   // The published repair statements of the one chosen, each once.
   const repairs = [...new Set(chosen === null ? [] : (byId.get(chosen)?.repairs.map((each) => each.statement) ?? []))];
   // The refusal about the problem's text is the Problem field's error, under
@@ -313,9 +341,11 @@ export function FindingDialog({
               groups={picks}
               value={chosen}
               onChange={choose}
-              emptyLabel={t('reviewNoGuideline', { text: query.trim() })}
+              emptyLabel={nothingFound}
+              hint={listed ? nothingFound : undefined}
               aria-describedby={several ? earlierId : undefined}
             />
+            <SearchStatus text={nothingFound} />
           </div>
         </div>
         {/* A kind of doubt makes it a challenge (CR4); what each means is behind the (?). */}
