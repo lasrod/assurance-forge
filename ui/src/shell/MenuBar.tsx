@@ -73,6 +73,8 @@ interface MenuBarProps {
   onExample: () => void;
   /** Help ▸ Keyboard Shortcuts… (MB7). */
   onShortcuts: () => void;
+  /** Opens What's New, from Help and from the version in the bar (#1577). */
+  onWhatsNew: () => void;
   /** Help ▸ About Assurance Forge… (MB7). */
   onAbout: () => void;
   /**
@@ -173,7 +175,7 @@ export function MenuBar(props: MenuBarProps) {
         )}
         {props.beta && <Beta t={props.t} report={props.beta.report} />}
         {/* Always there, so that a screenshot says which build it is of (#1266). */}
-        <Build t={props.t} />
+        <Build t={props.t} onWhatsNew={props.onWhatsNew} />
       </div>
     </header>
   );
@@ -207,18 +209,24 @@ export function Beta({ t, report }: { t: MenuBarProps['t']; report: Partial<Para
   );
 }
 
-/** Which build is running (#1266). A release shows its version alone, so what the number is, is said to a screen reader. */
-export function Build({ t, build = BUILD }: { t: MenuBarProps['t']; build?: BuildName }) {
+/**
+ * Which build is running (#1266), and, pressed, what is new in it (#1577). A
+ * release shows its version alone, so what the number is, is said to a
+ * screen reader.
+ */
+export function Build({ t, build = BUILD, onWhatsNew }: { t: MenuBarProps['t']; build?: BuildName; onWhatsNew: () => void }) {
   return (
-    <p className="datum-meta af-build" data-testid="build">
-      {build.channel === 'release' && <span className="af-visually-hidden">{t('buildVersion')} </span>}
-      {buildLabel(t, build).map((part, at) => (
-        <Fragment key={at}>
-          {at > 0 && ' · '}
-          <span className="af-build-part">{part}</span>
-        </Fragment>
-      ))}
-    </p>
+    <div className="datum-meta af-build">
+      <StatusBarButton title={t('whatsNewTitle')} onClick={onWhatsNew} data-testid="build">
+        {build.channel === 'release' && <span className="af-visually-hidden">{t('buildVersion')} </span>}
+        {buildLabel(t, build).map((part, at) => (
+          <Fragment key={at}>
+            {at > 0 && ' · '}
+            <span className="af-build-part">{part}</span>
+          </Fragment>
+        ))}
+      </StatusBarButton>
+    </div>
   );
 }
 
@@ -254,6 +262,7 @@ function Menus({
   onReviewerName,
   onExample,
   onShortcuts,
+  onWhatsNew,
   onAbout,
   secondLanguage = null,
   panels,
@@ -565,6 +574,9 @@ function Menus({
           {t('openExample')}
         </MenuItem>
         <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('whatsNewMenu')} id="whatsNew" onAction={onWhatsNew}>
+          {t('whatsNewMenu')}
+        </MenuItem>
         <MenuItem mnemonic={mnemonic('aboutMenu')} id="about" onAction={onAbout}>
           {t('aboutMenu')}
         </MenuItem>

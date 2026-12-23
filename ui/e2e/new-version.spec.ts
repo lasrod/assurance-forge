@@ -189,6 +189,17 @@ const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page:
     connection: 'The list of licences could not be read.',
     failed: { en: 'The list of licences could not be read.', ja: 'ライセンスの一覧を読み込めませんでした。' },
   },
+  {
+    name: 'the changelog',
+    file: '**/changelog.json',
+    at: '/?',
+    ask: async (page) => {
+      await page.getByRole('banner').getByTestId('build').click();
+    },
+    said: (page) => page.getByTestId('whats-new').locator('p.datum-meta'),
+    connection: 'The changelog could not be read.',
+    failed: { en: 'The changelog could not be read.', ja: '更新履歴を読み込めませんでした。' },
+  },
 ];
 
 for (const { name, file, at, ask, said, connection, failed } of LATE) {

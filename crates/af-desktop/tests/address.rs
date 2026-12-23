@@ -119,6 +119,41 @@ fn an_address_off_the_products_list_is_refused_even_when_the_case_holds_it() {
     }
 }
 
+#[test]
+fn a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does() {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let page = |rest: &str| format!("{SOURCE}/blob/{rest}");
+    for address in [
+        format!("{SOURCE}/issues/1577"),
+        "https://github.com/lasrod/datum-ui/issues/339".to_owned(),
+        page(&format!("{commit}/docs/user-guide/did-not-start.md")),
+    ] {
+        assert_eq!(checked_product(&address), Ok(address.clone()));
+    }
+    for address in [
+        // What a script in the page could carry a case's text out with.
+        format!("{SOURCE}/issues/new?body=text"),
+        format!("{SOURCE}/issues/new"),
+        format!("{SOURCE}/issues/12?body=text"),
+        format!("{SOURCE}/issues/12#text"),
+        format!("{SOURCE}/issues/12/text"),
+        format!("{SOURCE}/issues/12345678"),
+        format!("{SOURCE}/issues/"),
+        "https://github.com/lasrod/other/issues/12".to_owned(),
+        "https://github.com.evil.example/lasrod/assurance-forge/issues/12".to_owned(),
+        "http://github.com/lasrod/assurance-forge/issues/12".to_owned(),
+        page(&format!("{commit}/docs/../secrets.md")),
+        page(&format!("{commit}/docs/a.md?x")),
+        page(&format!("{commit}/docs//a.md")),
+        page(&format!("{commit}/README.md")),
+        page(&format!("{commit}/docs/a.html")),
+        page("main/docs/a.md"),
+        page("0123/docs/a.md"),
+    ] {
+        assert_eq!(checked_product(&address), Err(REFUSED), "{address:?}");
+    }
+}
+
 /// A case whose one Goal's statement is `statement`.
 fn holding(statement: &str) -> Core {
     let xml = format!(

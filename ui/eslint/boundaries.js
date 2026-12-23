@@ -52,6 +52,7 @@ export const exceptions = [
   { file: 'main.tsx', names: 'fetch', why: 'reads the measured faces of its own build' },
   { file: 'document/useDocument.ts', names: 'fetch', why: 'reads the example and the samples of its own build' },
   { file: 'shell/AboutDialog.tsx', names: 'fetch', why: 'reads licences.json of its own build' },
+  { file: 'shell/whatsNew.ts', names: 'fetch', why: 'reads changelog.json of its own build' },
   { file: 'viewer/element.ts', names: 'fetch', why: "reads the diagram and the style beside it, on the reader's website" },
   { file: 'document/useDocument.ts', names: '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', why: 'the example a build carries' },
 ];
