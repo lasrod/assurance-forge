@@ -13,6 +13,8 @@ export interface Runtime {
   placed(core: Core): Promise<OpenedFile | null>;
   /** A sample's bytes, by its file's name. */
   sample(name: string): Promise<Uint8Array>;
+  /** A change file's bytes, by its name. */
+  changes(name: string): Promise<Uint8Array>;
 }
 
 /** The revision after `result`, or before it. */
@@ -327,6 +329,22 @@ async function patterns(core: Core, runtime: Runtime): Promise<void> {
   await core.removePattern(copy, (await core.history()).revision);
 }
 
+/** A change file opened on the case it is of: each report it asks about decided, or refused, and one taken back. */
+async function changeDecided(core: Core, runtime: Runtime): Promise<void> {
+  await core.open(await runtime.sample('assurance-forge-braking-example.sacm.xmi'), 'braking.sacm.xmi');
+  await core.openChangesBytes(await runtime.changes('braking-baseline-4.3.changes.json'));
+  const reports = (await core.changeImpact())?.reports ?? [];
+  for (const [index, report] of reports.entries()) {
+    await core.decideChange(report.artifact, report.question, index % 2 === 0 ? 'stillValid' : 'needsNewEvidence', index === 0 ? null : 'As tested.', 'Ana', AT + index);
+  }
+  await core.decideChange(reports[0]?.artifact ?? '', 'another question', 'stillValid', 'Why.', null, AT);
+  await core.changeImpact();
+  for (const report of reports.slice(0, 3)) await core.undecideChange(report.artifact, report.question);
+  await core.changeImpact();
+  await core.review();
+  await core.closeChanges();
+}
+
 /** Samples read whole, and files that are refused or read-only. */
 async function read(core: Core, runtime: Runtime): Promise<void> {
   for (const name of ['assurance-forge-example', 'contract', 'linked-case', 'untagged']) {
@@ -339,6 +357,7 @@ async function read(core: Core, runtime: Runtime): Promise<void> {
   await core.linkFile('not-cited.sacm.xmi', new Uint8Array([1, 2]));
   await core.linkFailed('linked-steering.sacm.xmi', 'AF-LINKED-001');
   await core.linkedFiles();
+  await changeDecided(core, runtime);
   await core.open(await runtime.sample('modular.sacm.xmi'), 'modular.sacm.xmi');
   await core.addContractModule('A contract', ((await core.contractParticipants())?.modules ?? []).map((each) => each.id).slice(0, 2));
   await core.clearAwayText('nothing', (await core.history()).revision);
