@@ -402,6 +402,8 @@ fn every_command() -> Vec<Command> {
             new_package_name: s("Terms"),
             name: s("Brake"),
             text: s("brake"),
+            definition: String::new(),
+            language: None,
         },
         Command::SetTermText {
             element: s("t1"),

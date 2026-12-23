@@ -139,7 +139,7 @@ test('a text set and taken back before the answer that held it was read shows th
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
   const source = page.getByTestId('glossary-source');
   await expect(source).toHaveValue('ISO 34503:2023');
   await source.fill('ISO 21448');
@@ -162,7 +162,7 @@ test('a text set and typed back before the answer that held it was read is appli
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
   const source = page.getByTestId('glossary-source');
   await source.fill('ISO 21448');
   await source.press('Enter');
@@ -181,7 +181,7 @@ async function glossaryOpened(page: Page, query = '') {
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
 }
 
 /** Waits until the glossary shown is of revision `at`. */

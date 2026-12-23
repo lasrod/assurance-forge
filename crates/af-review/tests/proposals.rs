@@ -1066,3 +1066,31 @@ fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
         );
     }
 }
+
+#[test]
+fn a_term_is_proposed_by_its_text_alone_or_with_empty_fields() {
+    // A full name, a definition and its language may be left out, or given
+    // as nothing (#1586).
+    let read = |extra: serde_json::Value| {
+        let mut command = serde_json::json!({
+            "command": "addTerm", "package": null, "newPackageName": "Glossary",
+            "text": "SOTIF", "created": ["T1"],
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            command[key] = value.clone();
+        }
+        let step =
+            af_review::report::read_step(command.as_object().unwrap().clone()).expect("it is read");
+        serde_json::to_value(&step.command).unwrap()
+    };
+    let alone = read(serde_json::json!({}));
+    assert_eq!(alone["name"], "");
+    assert!(alone.get("definition").is_none(), "{alone}");
+    assert_eq!(
+        read(serde_json::json!({ "name": "", "definition": "", "language": null })),
+        alone
+    );
+    let given = read(serde_json::json!({ "definition": "Safety of it.", "language": "en" }));
+    assert_eq!(given["definition"], "Safety of it.");
+    assert_eq!(given["language"], "en");
+}

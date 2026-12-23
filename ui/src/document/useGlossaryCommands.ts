@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import type { Core, EditResult, GlossaryUses, TermField } from '../core/Core';
 import type { TextOutcome } from '../properties/textDraft';
 import type { DocumentState, EditShown, GlossaryAnswer } from './documentState';
+import { IN_NO_LANGUAGE } from '../shared/caseText';
 import type { Edits } from './edits';
 
 /** The language a name first written is tagged with (W16), as the core's `af_terms::text::DEFAULT_LANGUAGE`. */
@@ -40,17 +41,17 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
     [edit],
   );
   /**
-   * Adds a term written `text`, named `name`, to `packageId` or the file's
-   * one (W40); `newGlossary` when the file has none, and the status says one
+   * Adds a term written `text`, defined as `definition` in `language`, to
+   * `packageId` or the file's one (W40); `newGlossary` when the file has none, and the status says one
    * was made for it.
    */
   const addTerm = useCallback(
-    (packageId: string | null, newPackageName: string, name: string, text: string, newGlossary: boolean, onShown: EditShown) =>
-      // A new name is written in English (W16); a term's text is in no language (LG7).
-      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, {
+    (packageId: string | null, newPackageName: string, text: string, definition: string, language: string, newGlossary: boolean, onShown: EditShown) =>
+      glossaryEdit((on) => on.addTerm(packageId, newPackageName, text, definition, language), onShown, {
         kind: 'termAdded',
-        name: name.trim() || text.trim(),
-        language: name.trim() ? ENGLISH : null,
+        name: text.trim(),
+        // A term's text is in no language (LG7).
+        language: IN_NO_LANGUAGE,
         newGlossary,
       }),
     [glossaryEdit],

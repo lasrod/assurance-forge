@@ -16,13 +16,18 @@ pub(crate) fn add_term_context(
 pub(crate) fn add_term(
     package: Option<String>,
     new_package_name: String,
-    name: String,
     text: String,
+    definition: String,
+    language: String,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?
-        .core
-        .add_term(package.as_deref(), &new_package_name, &name, &text))
+    Ok(lock(&state)?.core.add_term(
+        package.as_deref(),
+        &new_package_name,
+        &text,
+        &definition,
+        &language,
+    ))
 }
 
 /// Sets a text of a term, a name or a definition in `language`, one of

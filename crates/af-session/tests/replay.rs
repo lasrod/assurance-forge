@@ -74,7 +74,15 @@ fn edits(session: &mut Session) {
         package: None,
         new_package_name: "Glossary",
     };
-    let term = match session.add_term(place, "Brake", "brake") {
+    let term = match session.add_term(
+        place,
+        "Brake",
+        "brake",
+        Some(af_terms::edit::Definition {
+            text: "Slows the car.",
+            language: "en",
+        }),
+    ) {
         Ok((made, _)) => made.element,
         Err(error) => panic!("{error}"),
     };

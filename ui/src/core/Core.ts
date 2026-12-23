@@ -627,12 +627,13 @@ export interface Core {
   /** What refers to a term or a category, which is not removed while anything does; null when nothing is open. */
   glossaryUses(id: string): Promise<GlossaryUses | null>;
   /**
-   * Adds a term written `text`, named `name` (none when empty), to the
+   * Adds a term written `text`, defined as `definition` (none when empty)
+   * in `language`, one of the two, as one undo step, to the
    * terminology package `package`, or to the file's one; with none, to a new
    * one named `newPackageName`. Refused with AF-TERM-008 when the file has
    * several and none is named.
    */
-  addTerm(packageId: string | null, newPackageName: string, name: string, text: string): Promise<EditResult>;
+  addTerm(packageId: string | null, newPackageName: string, text: string, definition: string, language: string): Promise<EditResult>;
   /**
    * Sets the name, text, definition or source of a term: a definition in
    * `language`, one of `editLanguages` (LG1), a name taking it (LG6).

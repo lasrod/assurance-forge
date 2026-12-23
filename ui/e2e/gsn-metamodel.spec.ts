@@ -248,7 +248,7 @@ test('the Glossary and the Evidence register of a read-only file offer no edit',
     await expect(glossary.getByTestId(testId)).toHaveAccessibleDescription(EDIT_126);
   };
   await unavailable('glossary-add');
-  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
   await unavailable('glossary-remove');
   // Its values, nothing to type in or choose.
   const detail = glossary.getByTestId('glossary-detail');
@@ -260,7 +260,7 @@ test('the Glossary and the Evidence register of a read-only file offer no edit',
   await expect(detail.locator('input, textarea')).toHaveCount(0);
   await expect(detail.getByTestId('glossary-categories-menu')).toHaveCount(0);
   // Delete on the list removes nothing.
-  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).press('Delete');
+  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).press('Delete');
   await page.screenshot({ path: `${SHOTS_972}/glossary-read-only.png` });
   // A category likewise, reached from the term: nothing to change, but it opens.
   await detail.getByTestId('glossary-term-categories').getByRole('button', { name: 'Scope' }).click();

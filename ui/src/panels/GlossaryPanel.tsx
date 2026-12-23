@@ -37,6 +37,7 @@ import type { TextOutcome } from '../properties/textDraft';
 import type { GlossaryAnswer } from '../document/documentState';
 import { actionable, type Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
+import type { LanguageSide } from '../languages/languageView';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -51,7 +52,7 @@ const NAMED_USES = 5;
 
 export interface GlossaryActions {
   /** `newGlossary` when the file has none: one is made for the term, and the status says so. */
-  addTerm: (packageId: string | null, name: string, text: string, newGlossary: boolean) => Promise<GlossaryAnswer>;
+  addTerm: (packageId: string | null, text: string, definition: string, language: string, newGlossary: boolean) => Promise<GlossaryAnswer>;
   /** A definition in `language`, one of the two (LG2); a name taking it (LG6). `onMade` hears the revision it made. */
   setTermText: (id: string, field: TermField, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
@@ -78,9 +79,9 @@ export function freshName(base: string, taken: readonly (string | null)[]): stri
   return `${base} ${n}`;
 }
 
-/** A term as the list and the status name it: its name, or its text when it has none (L2). */
+/** A term as the list and the status name it: as the statements write it (L2), or its full name when its text is empty, which only another tool writes. */
 export function termLabel(term: GlossaryTerm): string {
-  return term.name ?? term.value;
+  return term.value.trim() || (term.name ?? term.value);
 }
 
 /** A category a term's menu offers: its name, else its id, and its name's language (undefined for an id, which is no case text). */
@@ -108,9 +109,9 @@ export function categoryChoices(term: GlossaryTerm, pkg: GlossaryPackage, packag
   return [...pkg.categories.map(choice), ...others];
 }
 
-/** The language of `termLabel` (#1171): its name's; a term's text is in no language (LG7). */
+/** The language of `termLabel` (#1171): none for a term's text (LG7); its name's where that stands in for it. */
 export function termLabelLanguage(term: GlossaryTerm): string | null | undefined {
-  return term.name !== null ? term.nameLanguage : IN_NO_LANGUAGE;
+  return term.value.trim() || term.name === null ? IN_NO_LANGUAGE : term.nameLanguage;
 }
 
 /**
@@ -129,6 +130,12 @@ export function termPlace(glossary: Glossary | null, selected: string | null): {
 export interface GlossaryReveal {
   term: string;
   focus: boolean;
+}
+
+/** A term just added, and the side its definition is still to be written in, or null when it was given one (#1586). */
+export interface TermMade {
+  term: string;
+  define: LanguageSide | null;
 }
 
 export function GlossaryPanel({
@@ -166,8 +173,8 @@ export function GlossaryPanel({
   onRevealed?: () => void;
   /** Asks for a new term, in a dialog drawn outside the panel (#1243). */
   onAddTerm: () => void;
-  /** The term just added, selected already: its definition is shown, ready to type in. */
-  made?: string | null;
+  /** The term just added, selected already: its row focused, or its definition where that is still to be written. */
+  made?: TermMade | null;
   /** The term just added has been taken up: it is not shown again. */
   onMade?: () => void;
   /**
@@ -286,20 +293,30 @@ export function GlossaryPanel({
   const shownInUse = inUse && inUse.element === selected && inUse.revision === glossary?.revision ? inUse : null;
 
   // A field to focus once the element just made is shown.
-  const [focus, setFocus] = useState<{ id: string; field: string } | null>(null);
+  const [focus, setFocus] = useState<{ id: string; field: string | null } | null>(null);
   useEffect(() => {
     if (!focus || focus.id !== selected) return;
+    // Added with its definition (#1586), nothing waits to be typed: its row,
+    // in its package opened, once the glossary holds it.
+    if (focus.field === null) {
+      const holds = glossary?.packages.find((entry) => entry.terms.some((each) => each.id === focus.id));
+      if (!holds) return;
+      setFocus(null);
+      setClosed((before) => (before.has(holds.id) ? new Set([...before].filter((id) => id !== holds.id)) : before));
+      setFocusRow(focus.id);
+      return;
+    }
     const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
     if (!field) return;
+    setFocus(null);
     field.focus();
     field.select();
-    setFocus(null);
   }, [focus, selected, glossary]);
 
   useEffect(() => {
     if (made === null) return;
     setPane('detail');
-    setFocus({ id: made, field: 'glossary-definition' });
+    setFocus({ id: made.term, field: made.define === null ? null : made.define === 'second' ? 'glossary-definition-second' : 'glossary-definition' });
     onMade?.();
   }, [made, onMade]);
 
@@ -580,9 +597,9 @@ function TermDetail({
     return (
       // As Element Properties shows a node of such a file: its values, each under its label.
       <div className="af-text-properties" key={term.id}>
-        {term.name !== null && <ValueRow label={t('glossaryName')} text={term.name} lang={langOf(term.nameLanguage)} data-testid="glossary-name" />}
         <ValueRow label={t('glossaryText')} text={term.value} lang={IN_NO_LANGUAGE} data-testid="glossary-text" />
         <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
+        {term.name !== null && <ValueRow label={t('glossaryFullName')} text={term.name} lang={langOf(term.nameLanguage)} data-testid="glossary-name" />}
         {term.kind === 'term' && term.source && <ValueRow label={t('glossarySource')} text={term.source} lang={IN_NO_LANGUAGE} data-testid="glossary-source" />}
         <LabelledRow label={t('glossaryTermCategories')}>
           {/* Nothing to change here, but each category can still be opened. */}
@@ -606,18 +623,6 @@ function TermDetail({
   return (
     // Keyed by the term, so a draft never moves to another one.
     <div className="af-text-properties" key={term.id} {...{ [FIELDS_OF]: term.id }}>
-      <NameInLanguages
-        label={t('glossaryName')}
-        name={term.name}
-        nameLanguage={term.nameLanguage}
-        languages={languages}
-        t={t}
-        revision={revision}
-        onCommit={(text, language, onMade) => actions.setTermText(term.id, 'name', text, language, onMade)}
-        onUndo={onUndo}
-        hint={t('fieldHint')}
-        data-testid="glossary-name"
-      />
       <TextProperty
         label={t('glossaryText')}
         value={term.value}
@@ -636,6 +641,18 @@ function TermDetail({
         hint={t('statementHint', { apply: applyShortcut() })}
         multiline
         data-testid="glossary-definition"
+      />
+      <NameInLanguages
+        label={t('glossaryFullName')}
+        name={term.name}
+        nameLanguage={term.nameLanguage}
+        languages={languages}
+        t={t}
+        revision={revision}
+        onCommit={(text, language, onMade) => actions.setTermText(term.id, 'name', text, language, onMade)}
+        onUndo={onUndo}
+        hint={t('fieldHint')}
+        data-testid="glossary-name"
       />
       {term.kind === 'term' && (
         <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text) => set('source')(text)} hint={t('fieldHint')} data-testid="glossary-source" />

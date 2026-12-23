@@ -310,6 +310,8 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             new_package_name: "Glossary".to_owned(),
             name: ["Brake", "Fade", ""][choices.below(3)].to_owned(),
             text: "brake".to_owned(),
+            definition: ["Slows the car.", ""][choices.below(2)].to_owned(),
+            language: flag.then(|| "ja".to_owned()),
         },
         30 => Command::SetTermText {
             element: names.kept(&[Sacm::Term, Sacm::Expression], choices),

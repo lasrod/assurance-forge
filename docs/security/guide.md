@@ -7,13 +7,14 @@ to let an agent reach your cases and no further, what leaves your computer,
 and how to remove everything the application keeps.
 
 To start using the application, read the [quick start](../user-guide/quick-start.md)
-first. The menus named here, such as **View ▸ Agents (MCP)…**, are those of
+first. The menus named here, such as **Review ▸ Agents…**, are those of
 the menu bar inside the Assurance Forge window; on macOS, not the system's
 menu bar at the top of the screen.
 
 Written on 15 December 2026 for release 0.4.0-alpha.2, against `main` at
 `2104f0a1`, as step SR13 of [Security for 1.0](../roadmap/security-1-0.md),
-and checked again against `main` at `9a051d0a` on 17 December 2026.
+and checked again on 17 December 2026 and, for release 0.6.0, on
+23 December 2026.
 Each statement was checked against the code; the file or decision behind it
 is named where that helps. The full lists behind this page are
 [the threat model's data inventory](threat-model.md#data-v1411-v1412),
@@ -26,8 +27,8 @@ is named where that helps. The full lists behind this page are
 |---|---|---|
 | The desktop application | The editor, for Windows x64, macOS on Apple silicon and Linux x64 | A package from the [releases page](https://github.com/lasrod/assurance-forge/releases) |
 | af-mcp | The MCP server your own agent starts, so it can read a case and file findings | Inside each desktop package, beside the application |
-| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **View ▸ Agents (MCP)…** opens them |
-| The web application | The same editor in your browser | `https://app.assurance-forge.com` for releases. It shows "Coming soon" until a release is deployed there. `https://daily.assurance-forge.com` is the daily build of `main`, for trying what is not released |
+| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **Review ▸ Agents…** opens them |
+| The web application | The same editor in your browser | `https://app.assurance-forge.com` for releases. `https://daily.assurance-forge.com` is the daily build of `main`, for trying what is not released |
 
 Assurance Forge contains no AI model, calls no AI service and stores no API
 key. An agent reaches a case only when you run one yourself and allow it.
@@ -41,7 +42,11 @@ Each release has these files:
 | `assurance-forge-<version>-windows-x86_64-setup.exe` | The Windows installer |
 | `assurance-forge-<version>-macos-aarch64.dmg` | The macOS disk image |
 | `assurance-forge-<version>-linux-x86_64.deb` | The Debian and Ubuntu package |
-| `<package>.cdx.json` | Each package's software bill of materials (CycloneDX) |
+| `assurance-forge-<version>-<system>-af-mcp`, with `.exe` on Windows | af-mcp alone, for an agent that works with the web application |
+| `assurance-forge-<version>-<system>.mcpb` | The bundle that adds af-mcp to Claude Desktop |
+| `assurance-forge-<version>-<system>-claude-code.zip` | The Claude Code plugin, with af-mcp in it |
+| `<file>.cdx.json` | The software bill of materials (CycloneDX) of each package, and of each file with af-mcp |
+| `assurance-forge-<version>-<system>-af-mcp-licences.txt` | The licences of what af-mcp is built from |
 | `assurance-forge-<version>-manifest.json` | The commit, the tag, the toolchain and the DATUM version it was built from, with each file's SHA-256 |
 | `assurance-forge-<version>-ui-licences.json` | The licences of the interface's packages |
 | `SHA256SUMS` | The SHA-256 of every file above |
@@ -56,7 +61,7 @@ release's tag: a file someone changed fails it.
 On **Windows**, in PowerShell, in the folder you downloaded to:
 
 ```powershell
-$file = 'assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.6.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
@@ -86,10 +91,10 @@ which runner. GitHub keeps it. You check it with the
 (`gh auth login`):
 
 ```bash
-gh attestation verify assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe \
+gh attestation verify assurance-forge-0.6.0-windows-x86_64-setup.exe \
   --repo lasrod/assurance-forge \
   --signer-workflow lasrod/assurance-forge/.github/workflows/release.yml \
-  --source-ref refs/tags/0.4.0-alpha.2 \
+  --source-ref refs/tags/0.6.0 \
   --deny-self-hosted-runners
 ```
 
@@ -147,7 +152,7 @@ at `/Applications/Assurance Forge.app/Contents/MacOS/af-mcp`.
 ### Linux
 
 ```bash
-sudo apt install ./assurance-forge-0.4.0-alpha.2-linux-x86_64.deb
+sudo apt install ./assurance-forge-0.6.0-linux-x86_64.deb
 ```
 
 apt does not ask about a signature for a file on your disk: the two checks
@@ -241,7 +246,7 @@ Agents are off until you turn them on. Once on, they stay on when you
 start the application again, until you turn them off. An agent reaches a
 case in one of two ways, and you set each up apart:
 
-1. **The case open in Assurance Forge**, with **View ▸ Agents (MCP)…** on.
+1. **The case open in Assurance Forge**, with **Review ▸ Agents…** on.
    You answer a question in the application before the agent reads the
    case, again before it files anything, and again before it saves or reads
    the files the case cites.
@@ -253,7 +258,7 @@ case in one of two ways, and you set each up apart:
 ### Setting af-mcp up with the fewest folders
 
 **Allow no folder unless you need the second way.** The setup that
-**View ▸ Agents (MCP)…** gives for each client allows none. af-mcp then works
+**Review ▸ Agents…** gives for each client allows none. af-mcp then works
 only with the case open in the application, and only as you allow there.
 
 If you allow a folder, af-mcp may, inside it:
@@ -271,7 +276,7 @@ the application), and never follows a link out of the folder. So allow
 your home folder, a whole drive, or a folder of keys, configuration or
 other projects.
 
-How each client is set up. The application's **View ▸ Agents (MCP)…** shows
+How each client is set up. The application's **Review ▸ Agents…** shows
 each with its **Copy**, and af-mcp's full path filled in:
 
 | Client | Setup | The folder |
@@ -280,7 +285,10 @@ each with its **Copy**, and af-mcp's full path filled in:
 | Claude Code, the plugin | **Show the plugin**, then in Claude Code `/plugin marketplace add <that folder>` and install `assurance-forge` | **Folder of case files**: leave it empty for none |
 | Claude Desktop, the bundle | **Open the bundle**: Claude Desktop installs it, asking you first | **Folder of case files**: leave it empty for none |
 | Claude Desktop, by hand | The JSON shown, in `claude_desktop_config.json` | None. To allow one, add `"args": ["--allow", "<folder>"]` |
-| VS Code | The JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json`, the files with `mcpServers` that [VS Code's reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names | As Claude Desktop's |
+| Codex | `codex mcp add assurance-forge -- <af-mcp's path>` | None. To allow one, add `--allow <folder>` after af-mcp's path |
+| Gemini CLI | `gemini mcp add -s user assurance-forge <af-mcp's path>` | None. To allow one, add `"args": ["--allow", "<folder>"]` to its entry in `~/.gemini/settings.json` |
+| Cursor | **Install in Cursor**, or the JSON shown, in `~/.cursor/mcp.json` or a project's `.cursor/mcp.json` | As Claude Desktop's |
+| VS Code | **Install in VS Code**, or the JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json`, the files with `mcpServers` that [VS Code's reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names | As Claude Desktop's |
 | Another MCP client | af-mcp's path, started over stdio | `--allow <folder>`, once for each folder |
 
 af-mcp's other options: `--challenges whenAsked|whileBuilding|never` says
@@ -308,7 +316,7 @@ or turn agents off; **For this session** ends sooner, with that agent's
 session.
 
 **Always for this client** is kept with your settings until you withdraw
-it. In **View ▸ Agents (MCP)…**, every agent you always allow is listed
+it. In **Review ▸ Agents…**, every agent you always allow is listed
 under **Always allowed to file**, whether it has called since you started
 the application or not, with agents on or off. **Ask before filing**
 beside it withdraws it at once, and drops that agent's other grants to
@@ -319,7 +327,7 @@ could also give: prefer **For this session**.
 ### The web application and your agent
 
 The browser cannot start af-mcp: your agent does. In the web application,
-open **View ▸ Agents (MCP)…**:
+open **Review ▸ Agents…**:
 
 1. Under **Set up your agent**, choose your agent and download the file it
    offers for your system, from the release's page on GitHub. For Claude
@@ -349,7 +357,7 @@ questions above are then asked in the page, as on the desktop.
 
 ### Turning agents off
 
-In **View ▸ Agents (MCP)…**, clear **Let my agents reach this case**. On the
+In **Review ▸ Agents…**, clear **Let my agents reach this case**. On the
 desktop nothing listens any more and the instance record and its token are
 removed; in the browser the pairing ends and the code is dropped. Every
 grant goes, but **Always for this client**, which you withdraw apart
@@ -423,9 +431,9 @@ The full statement is [the OWASP assessment's](owasp.md#ai-risks-and-known-limit
   the Patterns tab. The files in your folders are not touched.
 - **A recovery copy**: save, or choose **Discard** when it is offered.
 - **Sharing your pattern library with an agent**: **Stop sharing the
-  pattern library** in **View ▸ Agents (MCP)…**.
+  pattern library** in **Review ▸ Agents…**.
 - **Always for this client**: **Ask before filing** beside the agent,
-  under **Always allowed to file** in **View ▸ Agents (MCP)…**.
+  under **Always allowed to file** in **Review ▸ Agents…**.
 
 ### From your account
 

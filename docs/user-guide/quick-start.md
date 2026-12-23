@@ -17,7 +17,7 @@ and download, into one folder, the package for your computer and
 
 Or use the beta in your browser, with nothing to install, at
 <https://app.assurance-forge.com>. To connect an agent there, open
-**View ▸ Agents (MCP)…**, which offers the file your agent needs for your
+**Review ▸ Agents…**, which offers the file your agent needs for your
 system ([the steps](../security/guide.md#the-web-application-and-your-agent)).
 
 ## 2. Check
@@ -59,10 +59,13 @@ The start page offers, among others:
   `.sacm` file where you choose.
 - **Open a file…** opens a SACM 2.3 file you have.
 
-Select an element to read and edit its text. Right-click one to add
-elements under it. While you have changes not saved, a recovery copy is
-kept beside the file, in a folder named `<file>.af`, and offered if the
-application stops before you save.
+[Your first case](first-case.md) builds a small one step by step, in about
+ten minutes. In short: select an element to read and edit its text, and
+right-click one to add elements under it.
+
+While you have changes not saved, a recovery copy is kept beside the file, in
+a folder named `<file>.af`, and offered if the application stops before you
+save.
 
 ## 5. Connect your agent
 
@@ -71,7 +74,7 @@ agent you already run, such as Claude Code or Claude Desktop, through af-mcp.
 The menus are those in the Assurance Forge window (on macOS, not the menu
 bar at the top of the screen).
 
-1. Choose **View ▸ Agents (MCP)…** and tick **Let my agents reach this
+1. Choose **Review ▸ Agents…** and tick **Let my agents reach this
    case**.
 2. Under **Set up your agent**, choose your agent and **Copy** its setup:
    for Claude Code, Codex and Gemini CLI a command to run in a terminal,
@@ -95,6 +98,7 @@ To stop, clear **Let my agents reach this case**.
 
 ## Next
 
+[Your first case](first-case.md) builds a case from its first claim.
 [Installing, configuring and securing Assurance Forge](../security/guide.md)
 says what the application keeps and where, how to give af-mcp the fewest
 folders, what leaves your computer, and how to remove everything.

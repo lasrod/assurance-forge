@@ -3,10 +3,12 @@
 // puts it in another dock, and would take what is typed here along (#1243).
 
 import { useEffect, useRef, useState } from 'react';
-import type { GlossaryPackage } from '../core/Core';
-import { Button, Dialog, Field, HelpTip, ListBox } from '../design';
+import type { EditLanguages, GlossaryPackage } from '../core/Core';
+import { Button, Dialog, Field, HelpTip, ListBox, languageName } from '../design';
 import { DialogForm } from '../shared/DialogForm';
 import type { MessageKey } from '../i18n/messages';
+import { primary } from '../languages/languages';
+import { switched, tagOf, type LanguageSide } from '../languages/languageView';
 import { caseText } from '../shared/caseText';
 import { useRefusalFocus } from '../shared/refusalFocus';
 
@@ -24,8 +26,10 @@ export function addTermMissing(text: string, unchosen: boolean, checking: boolea
 }
 
 /**
- * Asks for a new term's text and name, and the package it goes in when the
- * file has several and none is chosen (L1). A refusal is shown on the field,
+ * Asks for a new term and its definition, and the package it goes in when
+ * the file has several and none is chosen (L1). The definition is in the
+ * language the language switch is on, which its label names in a case of two
+ * (#1454); it may be left for later. A refusal is shown on the field,
  * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
  * term is added.
  */
@@ -35,6 +39,8 @@ export function AddTermDialog({
   place,
   ask,
   checking,
+  languages,
+  side,
   onCancel,
   onAdd,
 }: {
@@ -45,12 +51,15 @@ export function AddTermDialog({
   ask: GlossaryPackage[] | null;
   /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
   checking: boolean;
+  /** The case's two languages, and the one the definition is written in. */
+  languages: EditLanguages;
+  side: LanguageSide;
   onCancel: () => void;
   /** Adds it; answers why it was not added, in words, or null. */
-  onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
+  onAdd: (packageId: string | null, text: string, definition: string, language: string) => Promise<string | null>;
 }) {
   const [text, setText] = useState('');
-  const [name, setName] = useState('');
+  const [definition, setDefinition] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,11 +69,12 @@ export function AddTermDialog({
     if (!open) return;
     opening.current += 1;
     setText('');
-    setName('');
+    setDefinition('');
     setPicked(null);
     setRefusal(null);
     setBusy(false);
   }, [open]);
+  const written = tagOf(side, languages);
   const packageId = ask ? picked : (place?.id ?? null);
   const missing = addTermMissing(text, ask !== null && picked === null, checking);
   const { field, action } = useRefusalFocus(busy, refusal);
@@ -72,7 +82,7 @@ export function AddTermDialog({
     if (missing !== null || busy) return;
     setBusy(true);
     const asked = opening.current;
-    void onAdd(packageId, name, text).then((why) => {
+    void onAdd(packageId, text, definition, written).then((why) => {
       if (asked !== opening.current) return;
       setBusy(false);
       setRefusal(why);
@@ -119,7 +129,16 @@ export function AddTermDialog({
           }}
           data-testid="add-term-text"
         />
-        <Field label={t('glossaryName')} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="add-term-name" />
+        <Field
+          multiline
+          rows={3}
+          label={switched(languages) ? `${t('glossaryDefinition')} · ${primary(written).toUpperCase()}` : t('glossaryDefinition')}
+          aria-label={switched(languages) ? `${t('glossaryDefinition')} · ${languageName(written, languages.interface)}` : undefined}
+          lang={written}
+          value={definition}
+          onChange={(event) => setDefinition(event.target.value)}
+          data-testid="add-term-definition"
+        />
         {ask && (
           <div className="af-glossary-add-package">
             {/* The list's label, seen: its name is the ListBox's own (DG2). */}

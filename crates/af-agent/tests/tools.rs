@@ -355,6 +355,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             Some("connect" | "connectChild") => &["asContext"],
             // The node's own module when none is named (W107, #1361).
             Some("setPublic") => &["module"],
+            // A term needs its text alone (#1586).
+            Some("addTerm") => &["name", "definition", "language"],
             _ => &[],
         };
         for field in left_out {

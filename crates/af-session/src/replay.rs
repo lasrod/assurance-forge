@@ -311,12 +311,18 @@ impl Session {
                 new_package_name,
                 name,
                 text,
+                definition,
+                language,
             } => {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
                 };
-                Some(term(self.add_term(place, name, text))?.1)
+                let definition = (!definition.is_empty()).then(|| af_terms::edit::Definition {
+                    text: definition,
+                    language: language.as_deref().unwrap_or("en"),
+                });
+                Some(term(self.add_term(place, name, text, definition))?.1)
             }
             Command::SetTermText {
                 element,
