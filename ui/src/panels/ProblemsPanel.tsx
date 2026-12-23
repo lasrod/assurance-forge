@@ -539,47 +539,53 @@ export function ProblemsPanel({
       )}
       {picked && offered.length === 1 && (
         // The button is the repair: it says what it does (R8).
-        <div className="af-problem-repair" data-testid="problem-repair">
-          <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
-            {repairShown(offered[0].repair, named, t)}
-          </Button>
+        <div className="af-problem-repair">
+          <span data-testid="problem-repair">
+            <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
+              {repairShown(offered[0].repair, named, t)}
+            </Button>
+          </span>
           {about}
         </div>
       )}
       {picked && offered.length > 1 && (
         // Several, as a cycle's lines: a menu of them, so the list stays in
         // view.
-        <div className="af-problem-repair" data-testid="problem-repair">
-          <Menu
-            label={t('repairs')}
-            trigger={
-              <Button loading={busy} unavailable={checking} reason={t('checking')}>
-                {t('repair')}
-              </Button>
-            }
-            onAction={(id) => {
-              const chosen = offered[Number(id)];
-              if (chosen) make(chosen.repair);
-            }}
-          >
-            {offered.map(({ repair }, index) => (
-              // DATUM opens no menu from a trigger at work or unavailable (lasrod/datum-ui#225), but one
-              // open as a check starts stays open (lasrod/datum-ui#245): its items say why they do nothing then.
-              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={checking} reason={t('checking')}>
-                {repairShown(repair, named, t)}
-              </MenuItem>
-            ))}
-          </Menu>
+        <div className="af-problem-repair">
+          <span data-testid="problem-repair">
+            <Menu
+              label={t('repairs')}
+              trigger={
+                <Button loading={busy} unavailable={checking} reason={t('checking')}>
+                  {t('repair')}
+                </Button>
+              }
+              onAction={(id) => {
+                const chosen = offered[Number(id)];
+                if (chosen) make(chosen.repair);
+              }}
+            >
+              {offered.map(({ repair }, index) => (
+                // DATUM opens no menu from a trigger at work or unavailable (lasrod/datum-ui#225), but one
+                // open as a check starts stays open (lasrod/datum-ui#245): its items say why they do nothing then.
+                <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={checking} reason={t('checking')}>
+                  {repairShown(repair, named, t)}
+                </MenuItem>
+              ))}
+            </Menu>
+          </span>
           {about}
         </div>
       )}
       {picked && refused && (
         // None can be made here: Repair is there, unavailable, and says why
         // when it is tried (PP4, UT4).
-        <div className="af-problem-repair" data-testid="problem-repair-refused">
-          <Button unavailable reason={refusedText(refused)}>
-            {t('repair')}
-          </Button>
+        <div className="af-problem-repair">
+          <span data-testid="problem-repair-refused">
+            <Button unavailable reason={refusedText(refused)}>
+              {t('repair')}
+            </Button>
+          </span>
           {about}
         </div>
       )}
