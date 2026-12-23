@@ -16,7 +16,7 @@ depart from D9 of
 | MB4 | **File** keeps the case's files: New Case, New Pattern, Open…, Open Recent ▸, Import GSN…, Save, Save As…, Linked Files…, **Second language…** (**Add a second language…** while the case has none, #1482), Export ▸, Close | Second language changes the case's file (its texts' languages), as Linked Files does |
 | MB5 | **Edit** keeps Undo and Redo. Use pattern… leaves it for Element, which offers it on a Goal and with nothing selected (step 1). It may stay short | Edit is where a user looks for Undo; a near-empty Edit is not a defect |
 | MB6 | **View** keeps Panels, **Overview** or **Diagram** in the centre (#1488), Draw shared elements once, Development mode and Appearance ▸. Agents… leaves it (MB3) | View is the window |
-| MB7 | **Help** holds **Keyboard Shortcuts…**, a dialog of the diagram's keys, the application's and those of a text being written; **Explore an example**; and **About Assurance Forge…**, a dialog (decided by the user, 21 December 2026) with the version, the build, the licences (the application's and its dependencies'), the source link, and that it is made by Jesper Brännström. The diagram's keys are one table (`ui/src/canvas/keys.ts`) that the canvas answers by, `aria-keyshortcuts` is made from and the dialog lists, so none can say another thing than the canvas does | The canvas's keys were listed nowhere; the licences must be reachable in the application |
+| MB7 | **Help** holds **Keyboard Shortcuts…**, a dialog of the diagram's keys, the application's and those of a text being written; **Explore an example**; **What's New…** (#1577), the changelog, which the version at the menu bar's end opens too; and **About Assurance Forge…**, a dialog (decided by the user, 21 December 2026) with the version, the build, the licences (the application's and its dependencies'), the source link, and that it is made by Jesper Brännström. The diagram's keys are one table (`ui/src/canvas/keys.ts`) that the canvas answers by, `aria-keyshortcuts` is made from and the dialog lists, so none can say another thing than the canvas does | The canvas's keys were listed nowhere; the licences must be reachable in the application |
 | MB8 | No command is removed. Every command that moves keeps its id and its unavailable reason; a context menu was left as it was, except the empty canvas's, which follows MB2 | The simplification is in finding, not in less |
 | MB9 | The desktop application uses the same menu bar, in the window (DATUM's `MenuBar`), as now: no native menu | One interface for both shells (AGENTS.md); the native menu is a separate decision |
 
@@ -37,3 +37,10 @@ depart from D9 of
   `ui/src/diagram/selectionMenuItems.tsx`).
 - **The licences** About shows are listed when the interface is built
   (`ui/scripts/licences.mjs`).
+- **What's New…** shows the build's own changelog, read as the interface is
+  built from `CHANGELOG.md` and `changes/` (`ui/scripts/changelog.mjs`), from
+  0.4.0-alpha.1 on. What is not yet released comes first in a build that has
+  some. The page reads `/changelog.json` once, when it is idle after the
+  start, so it shows with no connection. Its text is English in either
+  language (decided by the user, 23 December 2026), and is drawn as text,
+  never as HTML.

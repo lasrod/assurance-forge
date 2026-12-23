@@ -1192,6 +1192,17 @@ describe('relationships', () => {
     expect(hitEdge(both, unit, 103, 100)?.relationship).toBe('i2');
   });
 
+  it('takes a solid ball’s label for its line, where the label is drawn (#1579)', () => {
+    const label = { text: '0..x', role: 'multiplicity' as const, x: 109, baseline: 186, width: 40, size: 11, weight: 400 };
+    const many: DiagramEdge = { ...edge('m1', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 }), multiplicity: { kind: 'many', centre: { x: 100, y: 183 }, radius: 4, label } };
+    const labelled: Diagram = { ...withEdges, edges: [many, other] };
+    expect(hitEdge(labelled, unit, 140, 182)?.relationship).toBe('m1');
+    expect(hitOneEdge(labelled, unit, 140, 182)).toMatchObject({ edge: { relationship: 'm1' }, ambiguous: false });
+    expect(hitEdge(labelled, unit, 155, 182)).toBeNull();
+    // Far out the label is not drawn: nothing is there to press.
+    expect(hitEdge(labelled, { scale: 0.5, offsetX: 0, offsetY: 0 }, 70, 91)).toBeNull();
+  });
+
   it('names no line where two are as near, as on a trunk they share', () => {
     // i3 leaves G1 along i1's first segment, then turns away.
     const sharing = edge('i3', [{ x: 100, y: 80 }, { x: 100, y: 140 }, { x: 0, y: 140 }, { x: 0, y: 190 }], { x: 0, y: 200 });

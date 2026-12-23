@@ -56,9 +56,11 @@ describe('details of an element no longer selected (#737)', () => {
     expect(behindSelection(of('g1'), null)).toBe(true);
   });
 
-  it('are never so for a line, which nothing in the panel changes', () => {
-    const line = { type: 'relationship', relationship: {}, edge: { from: 'a', to: 'b', toRelationship: false } } as unknown as Details;
-    expect(behindSelection(line, 'g1')).toBe(false);
+  it('are so for a line too, whose ball’s label is typed there (#1579)', () => {
+    const line = { type: 'relationship', relationship: {}, edge: { relationship: 'i1', from: 'a', to: 'b', toRelationship: false } } as unknown as Details;
+    expect(behindSelection(line, 'i1 a b')).toBe(false);
+    expect(behindSelection(line, 'i1 a c')).toBe(true);
+    expect(behindSelection(line, 'g1')).toBe(true);
   });
 });
 

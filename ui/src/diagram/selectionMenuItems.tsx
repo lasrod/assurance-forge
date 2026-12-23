@@ -145,6 +145,17 @@ export function selectionMenuItems({
             {item.label}
           </MenuItem>
         ))}
+      {/* GSN's choice, with the elements added (#1576): in a pattern file, on
+          any Goal, unavailable until there are Goals below to choose between. */}
+      {addMenu?.parent && !moving && addMenu.choice && (
+        <MenuItem
+          id={ADD_CHOICE}
+          unavailable={addMenu.choice.refusal !== null}
+          reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
+        >
+          {t('addChoice')}
+        </MenuItem>
+      )}
       {nodeGrouped && addMenu && addMoreOffered && (
         <Submenu id={ADD_MORE} label={t('menuAdd')}>
           {moreAddItems(addMenu.choices, t).map((item) => (
@@ -199,7 +210,7 @@ export function selectionMenuItems({
       {addMenu?.parent &&
         !moving &&
         (nodeGrouped
-          ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
+          ? firstAddItems(addMenu.choices, t).length > 0 || Boolean(addMenu.choice) || addMoreOffered
           : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
       {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
         <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
@@ -308,22 +319,13 @@ export function selectionMenuItems({
           {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
         </MenuItem>
       )}
-      {addMenu?.parent && !moving && addMenu.choice && (
-        <MenuItem
-          id={ADD_CHOICE}
-          unavailable={addMenu.choice.refusal !== null}
-          reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
-        >
-          {t('addChoice')}
-        </MenuItem>
-      )}
       {/* The line that places the node's row, with its key (#1291); a root has none.
           It starts the group of the node's place under its parent, apart from
           the marks before it. */}
       {addMenu?.parent &&
         !moving &&
         Boolean(addMenu.rowLine) &&
-        (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
+        (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public) && <MenuSeparator />}
       {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
         <MenuItem id={SELECT_LINE} shortcut={shownKeys('line', isMac())[0]}>
           {t('selectLine')}
