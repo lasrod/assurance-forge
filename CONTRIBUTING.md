@@ -113,7 +113,11 @@ The maintainer releases; a release is built by the **Release** workflow
    them), makes
    the capabilities and the website's files again, and adds the files every
    later version is to read (`cargo run -p af-api --example kept`,
-   [docs/testing/compatibility.md](docs/testing/compatibility.md)). Run the Release
+   [docs/testing/compatibility.md](docs/testing/compatibility.md)). Its description
+   answers the four points of
+   [At a release](docs/engineering/compatibility.md#at-a-release): what breaks,
+   what a user does about it, the test of each changed format, and the
+   platforms. Run the Release
    workflow on its branch by hand (Actions, Release, Run workflow): the
    same build and checks as a tag's, with no release.
 2. Once it is merged, tag the merge commit on `main` with the version and

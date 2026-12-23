@@ -46,7 +46,9 @@ accordingly. Keep the original file unmodified if you can — it is the evidence
 - **Certification support.** Assurance Forge is not certified or qualified for
   use in any regulated process. See
   [What this policy does not claim](SECURITY.md#what-this-policy-does-not-claim).
-- **Older releases.** Only the latest release is maintained.
+- **Older releases.** Only the latest release is maintained. What stays the same
+  from one release to the next is in
+  [Versions, compatibility and support](docs/engineering/compatibility.md).
 - **Platforms other than the built ones.** CI builds and tests Windows, Linux
   and macOS. From 0.4.0-alpha.1, each release has unsigned packages for Windows
   x64, macOS on Apple silicon and Linux x64 (`.deb`); earlier releases are
