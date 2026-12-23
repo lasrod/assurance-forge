@@ -76,7 +76,8 @@ on 13 December 2026.
 ## Supported versions
 
 Only the **latest release** receives security fixes. There are no long-term
-support branches, and older releases are not patched.
+support branches, and older releases are not patched
+([Versions, compatibility and support](docs/engineering/compatibility.md)).
 
 ## Scope
 

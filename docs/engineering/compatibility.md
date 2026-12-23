@@ -1,9 +1,6 @@
 # Versions, compatibility and support
 
-**Proposed on 22 December 2026 (#1499), and not in force until the maintainer
-has agreed to it.** Until then only what [SUPPORT.md](https://github.com/lasrod/assurance-forge/blob/main/SUPPORT.md)
-and [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md)
-say holds. What the maintainer has to decide is [at the end](#for-the-maintainer-to-decide).
+Agreed by the maintainer on 23 December 2026 ([what was decided](#decided)).
 
 For someone deciding whether to depend on Assurance Forge: what stays the same
 from one release to the next, what may change, and what is supported.
@@ -79,9 +76,11 @@ The release pull request says, for the changes since the last release:
 3. that a format changed has a test reading the format before;
 4. the platforms, if they changed, here and in SUPPORT.md.
 
-## For the maintainer to decide
+## Decided
 
-| | Proposed | Instead |
+By the maintainer on 23 December 2026 (#1499, #1525), as proposed:
+
+| | Decided | Not chosen |
 |---|---|---|
 | Case files open across major versions | Yes: a safety case outlives a tool's version | Only within a major version |
 | MCP is a kept surface at 1.0 | Yes: other tools are configured against it | "Experimental" for 1.x, free to change |

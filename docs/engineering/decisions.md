@@ -109,6 +109,7 @@ that part.
 |---|---|---|---|---|
 | EN1 | What each crate and each part of the interface may use is recorded and checked, and changed only with its reason ([boundaries](../architecture/boundaries.md)) | Rules held by memory drift, the more so with agents writing much of the code | 22 December 2026, #1504 | built |
 | EN2 | **Before 1.0 nothing is kept for compatibility**: an interface, a setting or a report format may change, and code that only reads what an earlier version wrote is removed. A SACM file keeps its meaning all the same | There are next to no users yet, and such code costs maintenance | 22 December 2026, by the maintainer | in progress |
+| EN3 | From 1.0, the case files, review reports, MCP, af-mcp's options and the exported tables are kept within a major version, and case files across them; only the latest release is supported ([versions, compatibility and support](compatibility.md)) | Someone deciding whether to depend on Assurance Forge must know what stays, and one maintainer can keep only so many promises | 23 December 2026, by the maintainer | in force |
 
 ## Recording a decision
 
