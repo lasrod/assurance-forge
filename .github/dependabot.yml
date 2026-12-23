@@ -44,6 +44,21 @@ updates:
         patterns:
           - "*"
 
+  # What builds the website: requirements-docs.in, and the versions and
+  # hashes requirements-docs.txt makes of it (#897).
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "docs"
+    groups:
+      docs:
+        patterns:
+          - "*"
+
   # Workflow actions run third-party code with repository credentials.
   - package-ecosystem: github-actions
     directory: "/"

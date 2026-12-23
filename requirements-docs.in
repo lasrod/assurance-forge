@@ -1,0 +1,3 @@
+# What builds the website (docs/). requirements-docs.txt is made from this,
+# each package at one version with its hashes (#897); its head says how.
+mkdocs-material>=9.7.7,<10
