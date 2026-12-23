@@ -6,7 +6,7 @@ import { inDesktop } from './core/tauriCore';
 import { ArgumentNavigator } from './diagram/ArgumentNavigator';
 import { StartupSplash } from './shell/StartupSplash';
 import type { StartProgress } from './core/startProgress';
-import { AskReviewDialog, type AskReviewFor } from './review/AskReviewDialog';
+import { AskReviewDialog } from './review/AskReviewDialog';
 import { challengeable, findingOpen } from './review/challenges';
 import { AgentsDialog } from './agents/AgentsDialog';
 import { useAgents } from './agents/useAgents';
@@ -14,7 +14,7 @@ import { clientName } from './agents/agentNames';
 import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
 import { connectedAgent, loadSaveOnAccept, saveSaveOnAccept } from './agents/agents';
-import type { ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import type { ContractTable, Doubt, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme, kitUnopened } from './export/kitReadme';
@@ -25,7 +25,7 @@ import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointe
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './diagram/ConnectDialog';
@@ -35,7 +35,7 @@ import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvid
 import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
+import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, FIRST_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -56,7 +56,8 @@ import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './
 import { cseCsv } from './panels/cseExport';
 import { LegendPanel, useLegend } from './diagram/LegendPanel';
 import { EvidencePanel } from './panels/EvidencePanel';
-import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile } from './modules/LinkedFilesDialog';
+import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
+import { useLinkedFiles } from './modules/useLinkedFiles';
 import { ImportDialog, importName, type ImportAsk } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
@@ -130,9 +131,10 @@ import {
   type PanelId,
   type ProblemFilters,
 } from './shell/layout';
-import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './review/reviewRequest';
-import { ReviewStatus, reviewStatusText } from './review/ReviewStatus';
+import { holdsNotices, requestWhat } from './review/reviewRequest';
+import { ReviewStatus } from './review/ReviewStatus';
 import { ReviewRequestStrip } from './review/ReviewRequestStrip';
+import { useReviewRequest } from './review/useReviewRequest';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, explorerTree, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
@@ -171,7 +173,7 @@ import { ZoomBar } from './diagram/ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
 import type { FacesWait } from './core/facesOnDemand';
-import { CASE_BYTES_MAX, CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
+import { CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -497,66 +499,8 @@ export function App({
   // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
   const [naming, setNaming] = useState(false);
-  // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md):
-  // listed again for each file opened, each revision, as an edit may cite
-  // another, and each layout, as a Save As elsewhere forgets those read;
-  // the dialog is open while `linkedShown`.
-  const [linked, setLinked] = useState<LinkedFile[]>([]);
-  const [linkedShown, setLinkedShown] = useState(false);
-  const linkedAt = diagram ? `${diagram.revision}:${diagram.layout}` : null;
-  useEffect(() => {
-    if (!core || linkedAt === null) {
-      setLinked([]);
-      return;
-    }
-    let current = true;
-    core.linkedFiles().then(
-      (files) => {
-        if (current) setLinked(files);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [core, opened, linkedAt]);
-  const linkedUnread = linked.filter((file) => file.state === 'unread').length;
-  const relisted = async () => {
-    if (core) setLinked(await core.linkedFiles());
-  };
-  const linkedAnswer = async (document: string, result: LinkResult) => {
-    if (result.result === 'read') doc.say({ kind: 'linkedRead', document });
-    else doc.say({ kind: 'linkedNotRead', document, code: result.code, cause: result.cause });
-    // Its away elements read through to it now, or say why not (SF3).
-    await Promise.all([relisted(), doc.relinked()]);
-  };
-  // The desktop reads it from the case's folder, the path the row shows.
-  const readLinked = (document: string) => {
-    const read = core?.readLinkedFile;
-    if (!read) return;
-    void read(document).then((result) => linkedAnswer(document, result));
-  };
-  // A file picked or dropped: only one of the name the case cites (SF2),
-  // read whole up to a case's cap.
-  const pickLinked = (document: string, file: File) => {
-    if (!core) return;
-    if (file.name !== linkedFileName(document)) {
-      doc.say({ kind: 'linkedWrongName', document, chosen: file.name });
-      return;
-    }
-    // The case's own file is never read beside it as another (#970).
-    if (linkedIsOwnFile(document, fileName)) {
-      void core.linkFailed(document, 'AF-LINKED-008').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-008', cause: null }));
-      return;
-    }
-    // Too large or unreadable: recorded, so the row says why (AF-LINKED-003).
-    const unreadable = () =>
-      core.linkFailed(document, 'AF-LINKED-003').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }));
-    void readCapped(file, CASE_BYTES_MAX).then(
-      (read) => (read.kind === 'bytes' ? core.linkFile(document, read.bytes).then((result) => linkedAnswer(document, result)) : unreadable()),
-      unreadable,
-    );
-  };
+  // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md).
+  const linkedFiles = useLinkedFiles(core, { opened, diagram, fileName, doc });
   const setReviewer = (name: string) => {
     setReviewerName(name);
     saveReviewer(name);
@@ -654,175 +598,30 @@ export function App({
     doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
     return null;
   };
-  // Ask an agent to review… (DL16): offered while the user's own agents can
-  // reach the case (Agents (MCP) on, in the desktop). Asking is a change to
-  // the review, as filing is: the request is kept in it, and in its report
-  // and recovery copy, the next replacing it. The page shows the active one
-  // in the Review tab and on the diagram until it is withdrawn, and tells
-  // the shell it and the node selected, which an agent reads with
-  // `review_request` when the user asks it to in its chat. Nothing is
-  // copied: the user asks in their own words.
-  const agentsReach = !!core?.agents && agents?.on === true;
-  // Held with the file it was made on: one of an earlier file is none, from
-  // the render that shows the new file.
-  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; kind: RequestKind; of: typeof opened } | null>(null);
-  // File ▸ Close leaves `opened` as it was: with no case open there is no
-  // request either.
-  const caseOpen = diagram !== null;
-  const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
-  useEffect(() => {
-    if (caseOpen) return;
-    setAskingFor(null);
-  }, [caseOpen]);
-  const askingKind: RequestKind = askingFor?.kind ?? 'review';
-  const setAskingReview = (about: AskReviewFor | null, kind: RequestKind = 'review') => setAskingFor(about ? { about, kind, of: opened } : null);
-  // The review's active request, as the shell is told it. The review is of
-  // the file open (`useReview`), so the shell is never told the last case's
-  // request after the case changed.
-  const activeRequest = caseOpen ? (review?.requests.find((request) => request.status.status === 'active') ?? null) : null;
-  const reviewAsk = useMemo<ReviewAsk | null>(
-    () => (activeRequest ? { id: activeRequest.id, scope: activeRequest.scope, nodes: activeRequest.nodes, at: activeRequest.at } : null),
-    // A new review read holds the same request again: told once, unless
-    // what it is changed (another report opened in place of the review).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
-  );
-  const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
-  useEffect(() => {
-    const link = core?.agents;
-    if (!link || !agentsReach) return;
-    link.tell(reviewAsk, selectedNode, fileName ?? null).catch(() => undefined);
-  }, [core, agentsReach, reviewAsk, selectedNode, fileName]);
   const nodeName = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
     return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
   };
-  /** Ask an agent to review… or, with `challenge`, Ask an agent to challenge… (CR3 of the challenge round), about the node `id`. */
-  const startAskReview = (id: string, kind: RequestKind = 'review') => {
-    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length }, kind);
-  };
-  const askReview = async (scope: ReviewScope) => {
-    const about = askingReview;
-    if (!about) return;
-    const kind = askingKind;
-    setAskingReview(null);
-    const nodes = requestNodes(outline, about.node, scope);
-    const at = Date.now();
-    const result = await doc.changeReview((on) => (kind === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
-    if (result.result === 'refused') {
-      doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-      return;
-    }
-    doc.say({ kind: kind === 'challenge' ? 'challengeAsked' : 'reviewAsked', id: result.finding ?? '' });
-    // Where it is kept: the Review tab, with how to start it.
-    showPanel('review');
-  };
-  // How far the request has come: a node is checked once every pass of its
-  // profile has filed since it was asked, by anyone (RP2). A node no longer
-  // in the case, and a neutral node, which has no profile and so no packet,
-  // cannot be: they are left out, of the count and of the marks.
-  // A challenge request counts its nodes challenged, and the challenges
-  // open on them (CR10 of the challenge round).
-  const reviewKind: RequestKind = activeRequest?.kind ?? 'review';
-  const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review, reviewKind) : null), [reviewAsk, review, reviewKind]);
-  // What agents did on the request, as the core measured it from the
-  // calls it answered (step 2): what waiting, in progress and quiet are
-  // read from (RP3), and the node being checked. Not any call: a call for
-  // another request, or for none, is not activity on this one.
-  const reviewActivity = reviewAsk ? activityOf(reviewAsk, agents?.activity) : null;
-  // In the browser, whether af-mcp was paired since agents were turned on:
-  // dialing again is then a pairing lost, not one still to be made.
-  const [agentsPaired, setAgentsPaired] = useState(false);
-  const pairingState = agents?.pairing?.state ?? null;
-  useEffect(() => {
-    if (pairingState === 'connected') setAgentsPaired(true);
-    else if (pairingState === null) setAgentsPaired(false);
-  }, [pairingState]);
-  // The request's state, said in the status bar (RP1, RP3): derived, never set.
-  const reviewState =
-    reviewAsk && reviewProgress
-      ? requestState(
-          reviewAsk,
-          reviewProgress,
-          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, paired: agentsPaired, activity: reviewActivity },
-          now,
-        )
-      : null;
-  // What the status bar's review button says, said for a screen reader as
-  // the state changes (WCAG 4.1.3): not each count or minute, and not
-  // finished, which the Notice says. A cancel is the status line's.
-  const [reviewAnnounced, setReviewAnnounced] = useState('');
-  const reviewStateSaid = useRef<string | null>(null);
-  const reviewStateKey = reviewAsk && reviewState ? `${reviewAsk.id} ${reviewState.state}` : null;
-  useEffect(() => {
-    if (reviewStateKey === reviewStateSaid.current) return;
-    reviewStateSaid.current = reviewStateKey;
-    if (!reviewAsk || !reviewProgress || !reviewState || reviewState.state === 'done') return;
-    setReviewAnnounced(reviewStatusText({ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }, t));
-    // Once per state of a request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewStateKey]);
-  const requestedMarks = useMemo<RequestedMarks | null>(
-    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked, being: reviewProgress.being } : null),
-    [reviewProgress],
-  );
-  // "Checking G5" in the strip (step 2): the node an agent last read a
-  // packet of or filed on, while it is not checked yet.
-  const reviewCheckingNode = checkingNode(reviewState, reviewProgress, reviewActivity?.node);
-  /**
-   * Cancel review (RP4 to RP7): the request ends, and with it its review;
-   * the core refuses agents its nodes until the user asks again. What was
-   * filed stays (RP9), and the status line says how many findings. The
-   * shell is then told none. A proposal open does not hold it.
-   */
-  const cancelReviewRequest = async () => {
-    if (!reviewAsk) return;
-    const id = reviewAsk.id;
-    const findings = reviewProgress?.findings ?? 0;
-    const result = await doc.changeReview((on) => on.withdrawReviewRequest(id, Date.now()));
-    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-    else {
-      // The status line says it, a polite region itself.
-      doc.say({ kind: 'reviewCancelled', id, findings, challenge: reviewKind === 'challenge' });
-    }
-  };
-  /** Dismiss, once every node is checked. The shell is then told none. */
-  const dismissReviewRequest = async () => {
-    if (!reviewAsk) return;
-    const id = reviewAsk.id;
-    const result = await doc.changeReview((on) => on.dismissReviewRequest(id, Date.now()));
-    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-  };
-  // A request that finishes while the page watches is announced once, in
-  // the one Notice (RP10, RP11): finished is read from the filings, never
-  // said by the agent. One already done when the case is opened is not.
-  const [reviewFinished, setReviewFinished] = useState<{ id: string; kind: RequestKind; checked: number; total: number } | null>(null);
-  const reviewUnfinished = useRef(new Set<string>());
-  const finishedNow = reviewAsk && reviewProgress?.done ? { id: reviewAsk.id, kind: reviewKind, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length } : null;
-  useEffect(() => {
-    if (!reviewAsk || !reviewProgress) return;
-    if (!reviewProgress.done) reviewUnfinished.current.add(reviewAsk.id);
-    else if (finishedNow && reviewUnfinished.current.delete(reviewAsk.id)) setReviewFinished(finishedNow);
-    // Once per request, as it becomes done.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewAsk?.id, reviewProgress?.done]);
-  // The Notice is the request's: it goes when the request is dismissed,
-  // cancelled or replaced, or another review is opened.
-  useEffect(() => {
-    setReviewFinished((finished) => (finished && finished.id === reviewAsk?.id ? finished : null));
-  }, [reviewAsk?.id]);
-  useEffect(() => {
-    reviewUnfinished.current.clear();
-    setReviewFinished(null);
-  }, [opened]);
-  // What Cancel review asks first, once something was picked up (RP5):
-  // what stays, and that the agent is stopped in its own chat.
-  const confirmCancel =
-    reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, reviewActivity)
-      ? reviewProgress.filed
-        ? t(reviewKind === 'challenge' ? 'challengeCancelConfirm' : 'reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
-        : t(reviewKind === 'challenge' ? 'challengeCancelConfirmNothing' : 'reviewCancelConfirmNothing', { id: reviewAsk.id })
-      : null;
+  // False once File ▸ Close is chosen, which leaves `opened` as it was.
+  const caseOpen = diagram !== null;
+  // The review asked of the user's agents (DL16): asking, how far it has come, and its end.
+  const reviewRequest = useReviewRequest(core, {
+    opened,
+    caseOpen,
+    review,
+    outline,
+    diagram,
+    selected,
+    fileName,
+    agents,
+    now,
+    named,
+    nodeName,
+    t,
+    doc,
+    onAsked: () => showPanel('review'),
+  });
+  const { reach: agentsReach, request: reviewAsk, kind: reviewKind, progress: reviewProgress, state: reviewState, start: startAskReview, asking } = reviewRequest;
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
@@ -1287,15 +1086,15 @@ export function App({
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
-    const wasFinished = reviewFinished !== null;
+    const wasFinished = reviewRequest.finished !== null;
     agentLink.forgetNews();
-    setReviewFinished(null);
+    reviewRequest.forgetFinished();
     if (target) setReviewReveal(target);
     if (target || wasFinished) showPanel('review');
   };
   const dismissAgentNews = () => {
     agentLink.forgetNews();
-    setReviewFinished(null);
+    reviewRequest.forgetFinished();
   };
   const newsNames = {
     client: (client: string) => clientName(client, t),
@@ -3063,7 +2862,7 @@ export function App({
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedShown) return;
+    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
     if (file) guard(() => doc.openFile(file));
   };
@@ -3899,8 +3698,8 @@ export function App({
   // the user confirms. The desktop rewrites them on a save elsewhere.
   const [linkedSave, setLinkedSave] = useState<{ files: string[]; then: () => void } | null>(null);
   const linkedSaveAsked = useRef<number | null>(null);
-  const linkedNow = useRef(linked);
-  linkedNow.current = linked;
+  const linkedNow = useRef(linkedFiles.files);
+  linkedNow.current = linkedFiles.files;
   const askingWeb = core !== null && core.saveAs === null;
   const linkedGate = useCallback(
     (then: () => void) => {
@@ -4929,7 +4728,7 @@ export function App({
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
         changes={{ reason: !hasFile ? t('changesNoFile') : hasOverview ? null : t('changesNotHere'), onOpen: openChanges }}
-        onLinkedFiles={hasFile && linked.length > 0 ? () => setLinkedShown(true) : null}
+        onLinkedFiles={hasFile && linkedFiles.files.length > 0 ? linkedFiles.show : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
         onExportPage={() => setExportingPage('page')}
@@ -5632,17 +5431,17 @@ export function App({
                               total: reviewProgress.nodes.length,
                               done: reviewProgress.done,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewCheckingNode === null ? null : (outline.find((row) => row.id === reviewCheckingNode && !row.reference)?.identifier ?? nodeName(reviewCheckingNode)),
+                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
                               // but a cancel: an agent still files then (AU5, RP4).
                               canDismiss: !proposalOpen,
-                              confirmCancel,
+                              confirmCancel: reviewRequest.confirmCancel,
                             }}
                             t={t}
-                            onCancel={() => void cancelReviewRequest()}
-                            onDismiss={() => void dismissReviewRequest()}
+                            onCancel={() => void reviewRequest.cancel()}
+                            onDismiss={() => void reviewRequest.dismiss()}
                             onCopy={(text) => {
                               // Nothing is sent: the user pastes it in their agent's chat (R9).
                               const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
@@ -5742,7 +5541,7 @@ export function App({
               onLinkOpen={opener.open}
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
-              requested={proposalOpen ? null : requestedMarks}
+              requested={proposalOpen ? null : reviewRequest.marks}
               chosen={interfaceMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
@@ -6028,12 +5827,12 @@ export function App({
         )}
         {hasFile && (
           <LinkedFilesDialog
-            files={linkedShown ? linked : null}
+            files={linkedFiles.shown ? linkedFiles.files : null}
             t={t}
             reads={core?.readLinkedFile != null}
-            onRead={readLinked}
-            onPick={pickLinked}
-            onClose={() => setLinkedShown(false)}
+            onRead={linkedFiles.read}
+            onPick={linkedFiles.pick}
+            onClose={linkedFiles.close}
           />
         )}
         {hasFile && (
@@ -6301,15 +6100,15 @@ export function App({
             onClose={() => setExportingSvg(null)}
           />
         )}
-        {hasFile && askingReview && (
+        {hasFile && asking && (
           <AskReviewDialog
-            key={`${askingKind}:${askingReview.node}`}
-            about={askingReview}
-            kind={askingKind}
+            key={`${asking.kind}:${asking.about.node}`}
+            about={asking.about}
+            kind={asking.kind}
             replacing={reviewAsk?.id ?? null}
             t={t}
-            onAsk={(scope) => void askReview(scope)}
-            onClose={() => setAskingReview(null)}
+            onAsk={(scope) => void reviewRequest.ask(scope)}
+            onClose={() => reviewRequest.stopAsking()}
           />
         )}
         {naming && (
@@ -6398,12 +6197,12 @@ export function App({
           {shownCopySaid}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
-          {reviewAnnounced}
+          {reviewRequest.announced}
         </span>
-        {hasFile && linkedUnread > 0 && (
+        {hasFile && linkedFiles.unread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
-          <StatusBarButton onClick={() => setLinkedShown(true)} data-testid="linked-status">
-            {t('linkedStatus', { count: linkedUnread })}
+          <StatusBarButton onClick={linkedFiles.show} data-testid="linked-status">
+            {t('linkedStatus', { count: linkedFiles.unread })}
           </StatusBarButton>
         )}
         {hasFile && shownCopy && (
@@ -6572,7 +6371,7 @@ export function App({
       {/* Mounted from the start, so its live region is in the page before
           its text (DATUM decision 0033); F6 reaches its actions. */}
       <Notice
-        open={reviewFinished !== null || shownNews.length > 0}
+        open={reviewRequest.finished !== null || shownNews.length > 0}
         label={t('agentNoticeLabel')}
         onDismiss={dismissAgentNews}
         actions={[
@@ -6581,7 +6380,7 @@ export function App({
         ]}
       >
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
-        {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
+        {reviewRequest.finished ? t(reviewRequest.finished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewRequest.finished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />

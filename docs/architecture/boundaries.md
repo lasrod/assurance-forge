@@ -50,6 +50,9 @@ reads each import with them:
   `shared/`, `canvas/`) do not import a feature. `viewer/`, a program of its
   own, imports three modules by name.
 - **The workspace** (`App.tsx`, `useDocument.ts`) is imported by nothing.
+  `App.tsx` puts the features together; the state of one feature is a hook in
+  that feature's folder (`agents/useAgents.ts`, `review/useReviewRequest.ts`,
+  `modules/useLinkedFiles.ts`), with tests of its own.
 - **What is outside `src/`** is imported only as types, from the core's contract
   (`crates/af-api/bindings/`); the example case is the one exception.
 - **What is outside the page**, such as `fetch`, `WebSocket`, `indexedDB` or a
