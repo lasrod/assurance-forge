@@ -1,0 +1,76 @@
+en G1 Goal G1 Some("BrakingSafe") Some("The braking system is acceptably safe.") in Some("pkg_braking") []
+en C1 Context C1 Some("WinterConditions") Some("Operation on roads above -10 °C.") in Some("pkg_braking") []
+en A1 Assumption A1 Some("DriversAttentive") Some("Drivers keep their attention on the road.") in Some("pkg_braking") ["defeated"]
+en S1 Strategy S1 Some("OverFunctions") Some("Argument over each braking function.") in Some("pkg_braking") []
+en J1 Justification J1 Some("FunctionsComplete") Some("The functions listed are all the braking system has.") in Some("pkg_braking") ["defeated"]
+en G2 Goal G2 Some("ServiceBrakeSafe") Some("The service brake stops the vehicle within the required distance.") in Some("pkg_braking") ["defeated"]
+en G3 Goal G3 Some("ParkingBrakeSafe") Some("The parking brake holds the vehicle on a 20 % slope.") in Some("pkg_braking") ["undeveloped", "defeated"]
+en G6 Goal G6 Some("AbsSafe") Some("The anti-lock function keeps the wheels from locking.") in Some("pkg_braking") []
+en Sn1 Solution Sn1 Some("AbsTrials") Some("Trials on each road surface.") in Some("pkg_braking") []
+en G4 Goal G4 Some("EmergencyBrakeSafe") Some("Emergency braking engages within 150 ms.") in Some("pkg_braking") ["defeated"]
+en G5 Neutral G5 Some("HillHoldSafe") Some("Hill hold releases only when the driver pulls away.") in Some("pkg_braking") ["defeated"]
+en CG1 Goal CG1 Some("WetStopsLonger") Some("On wet roads the stopping distance exceeds the requirement.") in Some("pkg_braking") []
+en CG2 Goal CG2 Some("TrialsOnDryOnly") Some("The trials covered dry roads only.") in Some("pkg_braking") []
+en CG3 Goal CG3 Some("AbsLocksOnIce") Some("The wheels lock on ice.") in Some("pkg_braking") []
+en CSn1 Solution CSn1 Some("LatencyReport") Some("Bench report: engagement took 210 ms.") in Some("pkg_braking") []
+en claim_1 Goal G7 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_braking") []
+en V1 Goal V1 Some("VehicleSafe") Some("The vehicle is acceptably safe.") in Some("pkg_vehicle") []
+en AG2 Goal G2 Some("ServiceBrakeSafe") Some("The service brake stops the vehicle within the required distance.") in Some("pkg_vehicle") ["defeated", "away"]
+en AG3 Goal G3 Some("ParkingBrakeSafe") Some("The parking brake holds the vehicle on a 20 % slope.") in Some("pkg_vehicle") ["undeveloped", "defeated", "away"]
+en AA1 Assumption A1 Some("DriversAttentive") Some("Drivers keep their attention on the road.") in Some("pkg_vehicle") ["defeated", "away"]
+en G1 -> C1 InContextOf by X1 None defeated
+en G1 -> A1 InContextOf by X2 None
+en S1 -> J1 InContextOf by X3 None
+en G1 -> S1 SupportedBy by I1 None
+en S1 -> G2 SupportedBy by I1 None
+en S1 -> G3 SupportedBy by I1 None
+en S1 -> G6 SupportedBy by I1 None
+en G1 -> G4 SupportedBy by I2 None defeated
+en G1 -> G5 SupportedBy by I3 None
+en G6 -> Sn1 SupportedBy by E1 Some((Many, None)) defeated
+en CG1 -> G2 Challenge by CH1 None
+en CSn1 -> I2 Challenge by CH2 None
+en CG2 -> E1 Challenge by CH3 None
+en CG3 -> G6 Challenge by CH4 None defeated
+en V1 -> AG2 SupportedBy by VI1 None
+en V1 -> AG3 SupportedBy by VI1 None
+en V1 -> AA1 InContextOf by VX1 None
+en ACP I2 "ACP1"
+ja G1 Goal G1 Some("BrakingSafe") Some("制動システムは許容できる程度に安全である。") in Some("pkg_braking") []
+ja C1 Context C1 Some("WinterConditions") Some("-10 °C を上回る路面での運用。") in Some("pkg_braking") []
+ja A1 Assumption A1 Some("DriversAttentive") Some("運転者は道路に注意を払い続ける。") in Some("pkg_braking") ["defeated"]
+ja S1 Strategy S1 Some("OverFunctions") Some("各制動機能についての論証。") in Some("pkg_braking") []
+ja J1 Justification J1 Some("FunctionsComplete") Some("挙げた機能は制動システムの機能のすべてである。") in Some("pkg_braking") ["defeated"]
+ja G2 Goal G2 Some("ServiceBrakeSafe") Some("常用ブレーキは要求距離内で車両を停止させる。") in Some("pkg_braking") ["defeated"]
+ja G3 Goal G3 Some("ParkingBrakeSafe") Some("駐車ブレーキは 20 % の勾配で車両を保持する。") in Some("pkg_braking") ["undeveloped", "defeated"]
+ja G6 Goal G6 Some("AbsSafe") Some("アンチロック機能は車輪のロックを防ぐ。") in Some("pkg_braking") []
+ja Sn1 Solution Sn1 Some("AbsTrials") Some("路面ごとの試験。") in Some("pkg_braking") []
+ja G4 Goal G4 Some("EmergencyBrakeSafe") Some("緊急ブレーキは 150 ms 以内に作動する。") in Some("pkg_braking") ["defeated"]
+ja G5 Neutral G5 Some("HillHoldSafe") Some("坂道発進補助は運転者が発進するときにだけ解除される。") in Some("pkg_braking") ["defeated"]
+ja CG1 Goal CG1 Some("WetStopsLonger") Some("濡れた路面では停止距離が要求を超える。") in Some("pkg_braking") []
+ja CG2 Goal CG2 Some("TrialsOnDryOnly") Some("試験は乾いた路面だけを扱った。") in Some("pkg_braking") []
+ja CG3 Goal CG3 Some("AbsLocksOnIce") Some("氷上では車輪がロックする。") in Some("pkg_braking") []
+ja CSn1 Solution CSn1 Some("LatencyReport") Some("台上試験報告: 作動に 210 ms かかった。") in Some("pkg_braking") []
+ja claim_1 Goal G7 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_braking") []
+ja V1 Goal V1 Some("VehicleSafe") Some("車両は許容できる程度に安全である。") in Some("pkg_vehicle") []
+ja AG2 Goal G2 Some("ServiceBrakeSafe") Some("常用ブレーキは要求距離内で車両を停止させる。") in Some("pkg_vehicle") ["defeated", "away"]
+ja AG3 Goal G3 Some("ParkingBrakeSafe") Some("駐車ブレーキは 20 % の勾配で車両を保持する。") in Some("pkg_vehicle") ["undeveloped", "defeated", "away"]
+ja AA1 Assumption A1 Some("DriversAttentive") Some("運転者は道路に注意を払い続ける。") in Some("pkg_vehicle") ["defeated", "away"]
+ja G1 -> C1 InContextOf by X1 None defeated
+ja G1 -> A1 InContextOf by X2 None
+ja S1 -> J1 InContextOf by X3 None
+ja G1 -> S1 SupportedBy by I1 None
+ja S1 -> G2 SupportedBy by I1 None
+ja S1 -> G3 SupportedBy by I1 None
+ja S1 -> G6 SupportedBy by I1 None
+ja G1 -> G4 SupportedBy by I2 None defeated
+ja G1 -> G5 SupportedBy by I3 None
+ja G6 -> Sn1 SupportedBy by E1 Some((Many, None)) defeated
+ja CG1 -> G2 Challenge by CH1 None
+ja CSn1 -> I2 Challenge by CH2 None
+ja CG2 -> E1 Challenge by CH3 None
+ja CG3 -> G6 Challenge by CH4 None defeated
+ja V1 -> AG2 SupportedBy by VI1 None
+ja V1 -> AG3 SupportedBy by VI1 None
+ja V1 -> AA1 InContextOf by VX1 None
+ja ACP I2 "ACP1"
