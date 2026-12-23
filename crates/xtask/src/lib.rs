@@ -3,16 +3,17 @@
 //! it in a minute or less: the capability file, the changelog's fragments
 //! (`changelog`), the bundle and plugin that
 //! carry an af-mcp built before (`distribution`), and the MCP reference
-//! page, made from `af-agent`, the one crate of the workspace xtask builds
-//! (`mcp_reference`); and the samples rebuilt by the interface's own
+//! page, made from `af-agent` (`mcp_reference`); and the samples rebuilt by the interface's own
 //! commands (`rebuild`), with `af-rebuild`; and the SCCG catalogue checked
 //! against its release's attestation and hashes (`sccg_verify`); and the
-//! crates against the boundaries recorded for them (`architecture`); and what a
+//! crates against the boundaries recorded for them (`architecture`); what a commit
+//! asks to be looked at again in the security case (`assurance`); and what a
 //! contributor runs: what the machine lacks, and the checks CI runs
 //! (`develop`, `areas`).
 
 pub mod architecture;
 pub mod areas;
+pub mod assurance;
 pub mod capabilities;
 pub mod changelog;
 pub mod develop;

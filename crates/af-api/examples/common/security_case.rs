@@ -20,6 +20,11 @@
 //! [`Pin`], which gives each Solution an artifact whose version is the
 //! release commit and whose date is the release's (SD17).
 //!
+//! The few Solutions `docs/assurance/baseline.json` names (#1503) have such
+//! an artifact already, of the release the file names, and say what each
+//! covers, so that `cargo xtask assurance` can tell which to look at again.
+//! Only a person moves that baseline: with a pin, they keep its commit.
+//!
 //! Shared by the example (`examples/security_case.rs`) and its test
 //! (`tests/security_case.rs`).
 
@@ -28,6 +33,41 @@ use af_api::contract::{
     ArtifactField, EditResult, ElementKind, OpenResult, TextField, WriteResult,
 };
 use af_layout::Style;
+use serde::Deserialize;
+
+/// The release the pilot's evidence was accepted at, and what each piece
+/// covers (#1503).
+#[derive(Deserialize)]
+pub struct Baseline {
+    pub commit: String,
+    pub date: String,
+    pub inputs: Vec<BaselineInput>,
+    pub evidence: Vec<BaselineEvidence>,
+}
+
+/// A file, a folder or a locked crate, at the version it had there.
+#[derive(Deserialize)]
+pub struct BaselineInput {
+    pub key: String,
+    pub version: String,
+}
+
+/// A Solution, by its location, and the keys of what it covers.
+#[derive(Deserialize)]
+pub struct BaselineEvidence {
+    pub location: String,
+    pub covers: Vec<String>,
+}
+
+/// `docs/assurance/baseline.json`.
+///
+/// # Errors
+///
+/// What in it cannot be read.
+pub fn baseline() -> Result<Baseline, String> {
+    serde_json::from_str(include_str!("../../../../docs/assurance/baseline.json"))
+        .map_err(|error| format!("docs/assurance/baseline.json: {error}"))
+}
 
 /// The case's path from the repository's root.
 pub const PATH: &str = "docs/assurance/security-1-0.sacm";
@@ -1016,6 +1056,7 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
     let mut made = Made {
         core,
         pin,
+        baseline: baseline()?,
         counts: Counts::default(),
         strategies: std::collections::HashSet::new(),
     };
@@ -1024,6 +1065,9 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
     };
     made.texts(&root, identifier, statement)?;
     made.under(&root, identifier, under)?;
+    if let Some(left) = made.baseline.evidence.first() {
+        return Err(format!("the baseline's {}: no Solution", left.location));
+    }
     match made.core.write() {
         WriteResult::Written { xmi, .. } => Ok(xmi),
         WriteResult::Refused { code } => Err(format!("not written: {code}")),
@@ -1095,6 +1139,8 @@ pub fn counts() -> Counts {
 struct Made<'a> {
     core: Core,
     pin: Option<Pin<'a>>,
+    /// The baseline, its evidence those no Solution has been made for yet.
+    baseline: Baseline,
     /// The numbers given so far, for the identifiers numbered in order.
     counts: Counts,
     /// The Strategies' identifiers given so far.
@@ -1156,25 +1202,7 @@ impl Made<'_> {
                     self.core
                         .set_evidence_location(&id, None, EVIDENCE_PACKAGE, location),
                 )?;
-                if let Some(pin) = self.pin {
-                    for (field, text) in [
-                        (ArtifactField::Version, pin.commit),
-                        (ArtifactField::Date, pin.date),
-                    ] {
-                        applied(
-                            &format!("{identifier}'s artifact"),
-                            self.core.set_evidence_artifact(
-                                &id,
-                                None,
-                                EVIDENCE_PACKAGE,
-                                field,
-                                text,
-                                None,
-                            ),
-                        )?;
-                    }
-                }
-                Ok(())
+                self.artifact(&id, &identifier, location)
             }
             Context(statement) => {
                 self.counts.contexts += 1;
@@ -1211,6 +1239,58 @@ impl Made<'_> {
                 self.under(&id, &identifier, under)
             }
         }
+    }
+
+    /// Gives the Solution `id` the artifact its evidence is: at the baseline,
+    /// with what it covers, when the baseline names `location`, else at the
+    /// pin, if there is one.
+    fn artifact(&mut self, id: &str, identifier: &str, location: &str) -> Result<(), String> {
+        let named = self
+            .baseline
+            .evidence
+            .iter()
+            .position(|evidence| evidence.location == location)
+            .map(|at| self.baseline.evidence.remove(at));
+        let (commit, date) = match (&named, self.pin) {
+            (Some(_), _) => (self.baseline.commit.clone(), self.baseline.date.clone()),
+            (None, Some(pin)) => (pin.commit.to_owned(), pin.date.to_owned()),
+            (None, None) => return Ok(()),
+        };
+        for (field, text) in [
+            (ArtifactField::Version, commit),
+            (ArtifactField::Date, date),
+        ] {
+            applied(
+                &format!("{identifier}'s artifact"),
+                self.core
+                    .set_evidence_artifact(id, None, EVIDENCE_PACKAGE, field, &text, None),
+            )?;
+        }
+        let Some(named) = named else {
+            return Ok(());
+        };
+        let artifact = self
+            .core
+            .evidence()
+            .and_then(|evidence| evidence.rows.into_iter().find(|row| row.id == id))
+            .and_then(|row| row.artifacts.into_iter().next())
+            .ok_or_else(|| format!("{identifier} has no artifact"))?
+            .artifact;
+        for key in &named.covers {
+            let version = self
+                .baseline
+                .inputs
+                .iter()
+                .find(|input| input.key == *key)
+                .map(|input| input.version.clone())
+                .ok_or_else(|| format!("the baseline has no input {key}"))?;
+            applied(
+                &format!("{identifier} covers {key}"),
+                self.core
+                    .set_covers(&artifact, key, Some(key), Some("en"), Some(&version)),
+            )?;
+        }
+        Ok(())
     }
 
     /// Adds a node of `kind` under `parent` by the add menu's command; its id.

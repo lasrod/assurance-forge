@@ -1,0 +1,93 @@
+{
+  "release": "0.5.0",
+  "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
+  "date": "2026-12-22",
+  "inputs": [
+    {
+      "key": "crates/af-api/tests/save.rs",
+      "version": "7012f037298b790c2ff08dcd999faa2553d0b07e"
+    },
+    {
+      "key": "crates/af-api/src",
+      "version": "953a368c6e737200fe534acaf2f1c5564872d3cc"
+    },
+    {
+      "key": "testdata/sacm",
+      "version": "8c6e62adcbdc789e6d31c8660f5cdebc2aa7007b"
+    },
+    {
+      "key": "crate sacm",
+      "version": "0.7.3"
+    },
+    {
+      "key": "crates/af-desktop/tests/link.rs",
+      "version": "f94ad15ef559a62b2ddd05b5ad0eebda31af5fc7"
+    },
+    {
+      "key": "crates/af-agent/src",
+      "version": "79ec0c6cf1fe4b6ee0cae79b60dacd28ea302916"
+    },
+    {
+      "key": "crates/af-link/src",
+      "version": "2b2d4bee3bec7cc0652d885388a3cd41f5c1f15e"
+    },
+    {
+      "key": ".github/workflows/security.yml",
+      "version": "134fce51c932be500abd778d4f8ebf9b10bb5a77"
+    },
+    {
+      "key": "deny.toml",
+      "version": "c8275275cd281e41903f7e32034856cb8a471148"
+    },
+    {
+      "key": "Cargo.lock",
+      "version": "947528ef7191652b5e04fad0daa8b9dcbef0553f"
+    },
+    {
+      "key": "crates/xtask/tests/network.rs",
+      "version": "b2d9ea85a6ca0ccd56bec40cd996afcf6a94ca78"
+    },
+    {
+      "key": "crates",
+      "version": "f6fc4e381d2f88604852416a4fd8cbef4f2f1ead"
+    }
+  ],
+  "evidence": [
+    {
+      "location": "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits",
+      "check": "Rust (fmt, clippy, test, wasm)",
+      "covers": [
+        "crates/af-api/tests/save.rs",
+        "crates/af-api/src",
+        "testdata/sacm",
+        "crate sacm"
+      ]
+    },
+    {
+      "location": "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it",
+      "check": "Desktop (Windows build and smoke test)",
+      "covers": [
+        "crates/af-desktop/tests/link.rs",
+        "crates/af-agent/src",
+        "crates/af-link/src"
+      ]
+    },
+    {
+      "location": ".github/workflows/security.yml#cargo-deny",
+      "check": "Rust dependencies (cargo-deny)",
+      "covers": [
+        ".github/workflows/security.yml",
+        "deny.toml",
+        "Cargo.lock"
+      ]
+    },
+    {
+      "location": "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection",
+      "check": "Rust (fmt, clippy, test, wasm)",
+      "covers": [
+        "crates/xtask/tests/network.rs",
+        "crates"
+      ]
+    }
+  ]
+}

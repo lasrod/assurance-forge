@@ -1,0 +1,534 @@
+//! `cargo xtask assurance [<commit>] [--since <commit>] [--checks]` says
+//! which of the pilot's evidence a commit asks to be looked at again (#1503).
+//!
+//! [`BASELINE`] names a release, a few pieces of evidence of the security
+//! case, and what each covers: a file or a folder at its git object, or a
+//! crate at the version `Cargo.lock` locks. This writes a change file (WC5 of
+//! `docs/roadmap/change-impact.md`) with the same at the commit, and asks
+//! `af-changes`, as the application does, what it affects. It decides
+//! nothing and changes no baseline: a person does, and moves it by a pull
+//! request.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+use std::process::Command;
+
+use af_changes::{ChangeFile, Compared, Impact, ReportImpact, State};
+use af_gsn::view::{NodeKind, View, view};
+use af_registers::evidence::evidence;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+use serde::Deserialize;
+
+/// The baseline's path from the repository's root.
+pub const BASELINE: &str = "docs/assurance/baseline.json";
+/// The security case's.
+pub const CASE: &str = "docs/assurance/security-1-0.sacm";
+/// Where the change file is written, for the application to open.
+pub const CHANGES: &str = "target/assurance/changes.json";
+/// What begins the key of a crate `Cargo.lock` locks; any other is a path.
+const LOCKED: &str = "crate ";
+
+/// The release the evidence was accepted at.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    pub release: String,
+    pub commit: String,
+    pub date: String,
+    pub inputs: Vec<Input>,
+    pub evidence: Vec<Evidence>,
+}
+
+/// Something evidence covers, at the version it has at the release.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub key: String,
+    pub version: String,
+}
+
+/// A Solution of the case, by its location.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Evidence {
+    pub location: String,
+    /// The CI job that runs it.
+    pub check: String,
+    pub covers: Vec<String>,
+}
+
+/// How a CI job ended at the commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check {
+    Passed,
+    Failed,
+    /// It has not ended.
+    Running,
+    /// CI left it out, or never had it, for this commit.
+    NotRun,
+}
+
+/// The inputs at a commit, by key; one that is not there has no version.
+pub type Versions = BTreeMap<String, Option<String>>;
+
+/// Reads the baseline.
+///
+/// # Errors
+///
+/// What in it is wrong: it cannot be read, or names an input twice, not at
+/// all, or without use.
+pub fn read(text: &str) -> Result<Baseline, String> {
+    let baseline: Baseline =
+        serde_json::from_str(text).map_err(|error| format!("{BASELINE}: {error}"))?;
+    for (at, input) in baseline.inputs.iter().enumerate() {
+        if baseline.inputs[..at].iter().any(|it| it.key == input.key) {
+            return Err(format!("{BASELINE}: {} is there twice", input.key));
+        }
+        if !baseline
+            .evidence
+            .iter()
+            .any(|evidence| evidence.covers.contains(&input.key))
+        {
+            return Err(format!("{BASELINE}: nothing covers {}", input.key));
+        }
+    }
+    for evidence in &baseline.evidence {
+        for key in &evidence.covers {
+            if !baseline.inputs.iter().any(|input| input.key == *key) {
+                return Err(format!(
+                    "{BASELINE}: {} covers {key}, which is no input",
+                    evidence.location
+                ));
+            }
+        }
+    }
+    Ok(baseline)
+}
+
+/// What `git` says, or why it did not.
+fn git(root: &Path, arguments: &[&str]) -> Result<String, String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(arguments)
+        .output()
+        .map_err(|error| format!("git: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    } else {
+        Err(format!(
+            "git {}: {}",
+            arguments.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+/// The full id of the commit `name` says.
+///
+/// # Errors
+///
+/// When the repository has no such commit.
+pub fn commit(root: &Path, name: &str) -> Result<String, String> {
+    git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{name}^{{commit}}"),
+        ],
+    )
+}
+
+/// The version of the crate `name` in `lock`; more than one, all of them.
+fn locked(lock: &str, name: &str) -> Result<Option<String>, String> {
+    #[derive(Deserialize)]
+    struct Lock {
+        package: Vec<Package>,
+    }
+    #[derive(Deserialize)]
+    struct Package {
+        name: String,
+        version: String,
+    }
+    let lock: Lock = toml::from_str(lock).map_err(|error| format!("Cargo.lock: {error}"))?;
+    let versions: Vec<String> = lock
+        .package
+        .into_iter()
+        .filter(|package| package.name == name)
+        .map(|package| package.version)
+        .collect();
+    Ok((!versions.is_empty()).then(|| versions.join(", ")))
+}
+
+/// What the baseline's inputs are at `commit`, a full id.
+///
+/// # Errors
+///
+/// When git cannot say.
+pub fn versions(root: &Path, baseline: &Baseline, commit: &str) -> Result<Versions, String> {
+    let mut found = Versions::new();
+    for input in &baseline.inputs {
+        let version = if let Some(name) = input.key.strip_prefix(LOCKED) {
+            locked(
+                &git(root, &["show", &format!("{commit}:Cargo.lock")])?,
+                name,
+            )?
+        } else {
+            // `<mode> <type> <object>\t<path>`, or nothing for no such path.
+            git(
+                root,
+                &["ls-tree", "--full-tree", commit, "--", input.key.as_str()],
+            )?
+            .split_whitespace()
+            .nth(2)
+            .map(str::to_owned)
+        };
+        found.insert(input.key.clone(), version);
+    }
+    Ok(found)
+}
+
+/// Where the versions the baseline records are not those of its commit.
+#[must_use]
+pub fn unlike(baseline: &Baseline, there: &Versions) -> Vec<String> {
+    baseline
+        .inputs
+        .iter()
+        .filter(|input| there.get(&input.key).and_then(Option::as_deref) != Some(&input.version))
+        .map(|input| {
+            format!(
+                "{BASELINE}: {} is {} at release {}, not {}",
+                input.key,
+                there
+                    .get(&input.key)
+                    .and_then(Option::as_deref)
+                    .unwrap_or("not there"),
+                baseline.release,
+                input.version
+            )
+        })
+        .collect()
+}
+
+/// The change file: each input as it is `now`, named `name`. What is not
+/// there is left out, so it is not known. With `before`, an input that is
+/// another there says so.
+#[must_use]
+pub fn changes(name: &str, now: &Versions, before: Option<&Versions>) -> serde_json::Value {
+    let inputs: Vec<serde_json::Value> = now
+        .iter()
+        .filter_map(|(key, version)| {
+            let version = version.as_ref()?;
+            let mut input = serde_json::json!({ "key": key, "version": version });
+            if before.is_some_and(|before| before.get(key) != now.get(key)) {
+                input["note"] = "changed by this change".into();
+            }
+            Some(input)
+        })
+        .collect();
+    serde_json::json!({
+        "format": af_changes::file::FORMAT,
+        "version": af_changes::file::VERSION,
+        "name": name,
+        "inputs": inputs,
+    })
+}
+
+/// How each CI job ended at `commit`, by its name, as GitHub says with `gh`.
+///
+/// # Errors
+///
+/// When `gh` cannot say.
+pub fn checks(root: &Path, commit: &str) -> Result<BTreeMap<String, Check>, String> {
+    let output = Command::new("gh")
+        .current_dir(root)
+        .args([
+            "api",
+            "--paginate",
+            "--jq",
+            ".check_runs[] | [.name, .conclusion // \"\"] | @json",
+            &format!("repos/{{owner}}/{{repo}}/commits/{commit}/check-runs?per_page=100"),
+        ])
+        .output()
+        .map_err(|error| format!("gh: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "gh: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let mut found = BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let (name, conclusion): (String, String) =
+            serde_json::from_str(line).map_err(|error| format!("gh: {error}"))?;
+        let check = ended(&conclusion);
+        // Two jobs of one name: what is wrong with either is said.
+        found
+            .entry(name)
+            .and_modify(|held| *held = worse(*held, check))
+            .or_insert(check);
+    }
+    Ok(found)
+}
+
+/// How a job with GitHub's `conclusion` ended; one it has none for runs.
+fn ended(conclusion: &str) -> Check {
+    match conclusion {
+        "success" => Check::Passed,
+        "" => Check::Running,
+        "skipped" | "neutral" => Check::NotRun,
+        _ => Check::Failed,
+    }
+}
+
+fn worse(one: Check, other: Check) -> Check {
+    let rank = |check| match check {
+        Check::Passed => 0,
+        Check::NotRun => 1,
+        Check::Running => 2,
+        Check::Failed => 3,
+    };
+    if rank(one) >= rank(other) { one } else { other }
+}
+
+/// What is known of the CI jobs.
+#[derive(Clone, Debug)]
+pub enum Checks {
+    /// Nobody asked.
+    NotAsked,
+    /// GitHub did not say, and why.
+    NotKnown(String),
+    Known(BTreeMap<String, Check>),
+}
+
+/// What `changes` affects in the case `xmi`, as Markdown for a pull
+/// request's summary or a release's report.
+///
+/// # Errors
+///
+/// When the case or the change file is refused, or the case does not have
+/// the baseline's evidence.
+pub fn report(
+    baseline: &Baseline,
+    xmi: &str,
+    changes: &[u8],
+    checks: &Checks,
+) -> Result<String, String> {
+    let output = xmi::read(
+        xmi.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .map_err(|error| format!("{CASE}: {error:?}"))?;
+    let document = output.into_document();
+    let view = view(&document, "en");
+    let file = af_changes::read(changes).map_err(|error| format!("the change file: {error}"))?;
+    let impact = af_changes::impact(&document, &view, &file);
+    let located = located(&document, &view);
+    for evidence in &baseline.evidence {
+        if !impact.reports.iter().any(|report| {
+            report
+                .evidence
+                .iter()
+                .any(|id| located.get(id) == Some(&evidence.location))
+        }) {
+            return Err(format!(
+                "{CASE}: no evidence at {}, which the baseline names",
+                evidence.location
+            ));
+        }
+    }
+    Ok(markdown(baseline, &file, &impact, &view, &located, checks))
+}
+
+/// Where each Solution is, by its SACM id.
+fn located(document: &Document, view: &View) -> BTreeMap<String, String> {
+    evidence(document, view, "en")
+        .into_iter()
+        .filter_map(|row| Some((row.id, row.locations.into_iter().next()?.text)))
+        .collect()
+}
+
+fn markdown(
+    baseline: &Baseline,
+    file: &ChangeFile,
+    impact: &Impact,
+    view: &View,
+    located: &BTreeMap<String, String>,
+    checks: &Checks,
+) -> String {
+    let count = |state| {
+        impact
+            .reports
+            .iter()
+            .filter(|report| report.state == state)
+            .count()
+    };
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "## Evidence to look at again: {}\n\n\
+         Compared with release {} (`{}`), of the {} pieces of evidence followed: \
+         **{} to look at again**, {} not affected, {} not known.\n",
+        file.name,
+        baseline.release,
+        short(&baseline.commit),
+        impact.reports.len(),
+        count(State::LookAgain),
+        count(State::NotAffected),
+        count(State::NotKnown),
+    );
+    out.push_str(
+        "| Evidence | Answer | Why | Goals that rest on it | CI job |\n|---|---|---|---|---|\n",
+    );
+    for report in &impact.reports {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {} |",
+            shown(report, view, located),
+            match report.state {
+                State::LookAgain => "**Look at again**",
+                State::NotAffected => "Not affected",
+                State::NotKnown => "Not known",
+            },
+            why(report),
+            goals(report, view),
+            job(baseline, report, located, checks),
+        );
+    }
+    let _ = writeln!(
+        out,
+        "\nNothing says what the case's other {} pieces of evidence cover: whether \
+         this affects them is not known.",
+        impact.no_report.len()
+    );
+    if !impact.elsewhere.is_empty() {
+        let _ = writeln!(
+            out,
+            "{} nodes rest on another file, of which nothing is known.",
+            impact.elsewhere.len()
+        );
+    }
+    if let Checks::NotKnown(reason) = checks {
+        let _ = writeln!(out, "How the CI jobs ended is not known: {reason}.");
+    }
+    out.push_str(
+        "\nA passed job does not make evidence valid. A person decides whether each \
+         still holds or is needed anew; nothing here moves the baseline.\n",
+    );
+    out
+}
+
+/// The Solutions citing `report`, with their location.
+fn shown(report: &ReportImpact, view: &View, located: &BTreeMap<String, String>) -> String {
+    report
+        .evidence
+        .iter()
+        .map(|id| {
+            format!(
+                "{} `{}`",
+                identifier(view, id),
+                located.get(id).map_or("no location", String::as_str)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("<br>")
+}
+
+fn why(report: &ReportImpact) -> String {
+    let of = |compared| {
+        report
+            .inputs
+            .iter()
+            .filter(move |input| input.compared == compared)
+    };
+    let mut said: Vec<String> = of(Compared::Changed)
+        .map(|input| {
+            format!(
+                "`{}`: {} → {}{}",
+                input.key.as_deref().unwrap_or_default(),
+                input
+                    .examined
+                    .iter()
+                    .map(|version| short(version))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                input.now.as_deref().map_or("not known", short),
+                input
+                    .note
+                    .as_deref()
+                    .map(|note| format!(" ({note})"))
+                    .unwrap_or_default()
+            )
+        })
+        .collect();
+    said.extend(of(Compared::NotKnown).map(|input| {
+        format!(
+            "`{}`: not there, or not named",
+            input.key.as_deref().unwrap_or("something without a key")
+        )
+    }));
+    if said.is_empty() {
+        said.push(if report.inputs.is_empty() {
+            "Nothing says what it covers".to_owned()
+        } else {
+            "All it covers is as at the release".to_owned()
+        });
+    }
+    said.join("<br>")
+}
+
+fn goals(report: &ReportImpact, view: &View) -> String {
+    view.nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Goal && report.rests.contains(&node.id))
+        .map(|node| node.identifier.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn job(
+    baseline: &Baseline,
+    report: &ReportImpact,
+    located: &BTreeMap<String, String>,
+    checks: &Checks,
+) -> String {
+    let Some(evidence) = baseline.evidence.iter().find(|evidence| {
+        report
+            .evidence
+            .iter()
+            .any(|id| located.get(id) == Some(&evidence.location))
+    }) else {
+        return "Not known".to_owned();
+    };
+    let ended = match checks {
+        Checks::NotAsked => "not asked",
+        Checks::NotKnown(_) => "not known",
+        Checks::Known(found) => match found.get(&evidence.check) {
+            Some(Check::Passed) => "passed",
+            Some(Check::Failed) => "**failed**",
+            Some(Check::Running) => "not finished",
+            Some(Check::NotRun) | None => "**not run** at this commit",
+        },
+    };
+    format!("{}: {ended}", evidence.check)
+}
+
+fn identifier<'a>(view: &'a View, id: &str) -> &'a str {
+    view.nodes
+        .iter()
+        .find(|node| node.id == id)
+        .map_or("?", |node| node.identifier.as_str())
+}
+
+/// A git object's id cut to twelve, as git shows it; anything else whole.
+fn short(version: &str) -> &str {
+    if version.len() == 40 && version.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        &version[..12]
+    } else {
+        version
+    }
+}

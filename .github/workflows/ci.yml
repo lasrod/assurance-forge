@@ -168,6 +168,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2   # the merge and what it merges into
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Three commands: capabilities --check; architecture, what each crate
@@ -177,6 +179,16 @@ jobs:
       # the instructions fails here until `cargo xtask mcp-reference` is run
       # and the page committed.
       - run: cargo xtask check records
+      # What the change asks to be looked at again in the security case
+      # (#1503), in the run's summary. Advisory: it fails only when the
+      # baseline is not what its release's commit holds.
+      - name: Evidence to look at again
+        if: github.event_name == 'pull_request'
+        run: |
+          baseline=$(jq -r .commit docs/assurance/baseline.json)
+          base=$(git rev-parse HEAD^1)
+          git fetch --no-tags --depth 1 origin "$baseline"
+          cargo xtask assurance --since "$base" >> "$GITHUB_STEP_SUMMARY"
 
   # The security assurance case (SR14): it is what its generator makes, and
   # each Solution locates a file of the repository and the test, job, table

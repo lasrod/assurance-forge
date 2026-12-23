@@ -8,6 +8,15 @@
 //! all, or with `--changed` those the change since `origin/main` needs;
 //! `--list` only names them (#1501).
 //!
+//! `cargo xtask assurance [<commit>] [--since <commit>] [--checks]` prints, as
+//! Markdown, which of the pilot's evidence the commit, HEAD unless named,
+//! asks to be looked at again since the release `docs/assurance/baseline.json`
+//! names, and writes the change file for the application to
+//! `target/assurance/changes.json` (#1503). `--since` says which inputs the
+//! change since that commit changed, and `--checks` asks GitHub how the CI
+//! jobs ended. It fails when the baseline is wrong, never for evidence to
+//! look at again.
+//!
 //! `cargo xtask capabilities` makes `docs/capabilities.json` from
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
@@ -48,6 +57,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use xtask::architecture;
+use xtask::assurance;
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::changelog;
 use xtask::develop;
@@ -59,6 +69,7 @@ use xtask::sccg_verify;
 const USAGE: &str = "usage: cargo xtask doctor [<part>...]
        cargo xtask check [<part>...] [--changed] [--list]
        cargo xtask architecture
+       cargo xtask assurance [<commit>] [--since <commit>] [--checks]
        cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
@@ -90,6 +101,7 @@ fn main() -> ExitCode {
             )
         }
         ["architecture"] => architecture_check(),
+        ["assurance", rest @ ..] => assured(rest),
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),
         ["changelog"] => changelog_check(true),
@@ -152,6 +164,98 @@ fn architecture_check() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn assured(rest: &[&str]) -> ExitCode {
+    let mut commit = None;
+    let mut since = None;
+    let mut checks = false;
+    let mut words = rest.iter();
+    while let Some(&word) = words.next() {
+        match word {
+            "--checks" => checks = true,
+            "--since" if since.is_none() => match words.next() {
+                Some(&name) => since = Some(name),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            name if !name.starts_with('-') && commit.is_none() => commit = Some(name),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    match assurance_report(commit.unwrap_or("HEAD"), since, checks) {
+        Ok(report) => {
+            print!("{report}");
+            eprintln!("{} written", assurance::CHANGES);
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn assurance_report(name: &str, since: Option<&str>, checks: bool) -> Result<String, String> {
+    let root = root();
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).map_err(|error| format!("{path}: {error}"))
+    };
+    let baseline = assurance::read(&read(assurance::BASELINE)?)?;
+    let accepted = assurance::commit(&root, &baseline.commit).map_err(|error| {
+        format!(
+            "{error}\nthe release's commit is not here: `git fetch --depth 1 origin {}`",
+            baseline.commit
+        )
+    })?;
+    let unlike = assurance::unlike(
+        &baseline,
+        &assurance::versions(&root, &baseline, &accepted)?,
+    );
+    if !unlike.is_empty() {
+        return Err(unlike.join("\n"));
+    }
+    let commit = assurance::commit(&root, name)?;
+    let now = assurance::versions(&root, &baseline, &commit)?;
+    let before = match since {
+        Some(name) => Some(assurance::versions(
+            &root,
+            &baseline,
+            &assurance::commit(&root, name)?,
+        )?),
+        None => None,
+    };
+    let changes = assurance::changes(
+        &format!("Assurance Forge at {}", &commit[..12]),
+        &now,
+        before.as_ref(),
+    );
+    let changes = format!("{changes:#}\n");
+    let out = root.join(assurance::CHANGES);
+    if let Some(folder) = out.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    std::fs::write(&out, &changes).map_err(|error| format!("{}: {error}", out.display()))?;
+    let checks = if checks {
+        match assurance::checks(&root, &commit) {
+            Ok(found) => assurance::Checks::Known(found),
+            Err(error) => assurance::Checks::NotKnown(error),
+        }
+    } else {
+        assurance::Checks::NotAsked
+    };
+    assurance::report(
+        &baseline,
+        &read(assurance::CASE)?,
+        changes.as_bytes(),
+        &checks,
+    )
 }
 
 fn capabilities(only_check: bool) -> ExitCode {

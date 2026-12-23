@@ -278,7 +278,10 @@ fn the_anchor_is_mkdocs() {
 
 #[test]
 fn pinned_each_solution_cites_the_release() {
+    // Those of the baseline keep its release: only a person moves it (#1503).
     let pin = PIN;
+    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
+    let mut kept = 0;
     let made = security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"));
     let core = opened(&made);
     let evidence = core.evidence().expect("open");
@@ -287,9 +290,24 @@ fn pinned_each_solution_cites_the_release() {
         let [artifact] = row.artifacts.as_slice() else {
             panic!("{:?}: {} artifacts", row.identifier, row.artifacts.len());
         };
-        assert_eq!(artifact.version.as_deref(), Some(pin.commit));
-        assert_eq!(artifact.date.as_deref(), Some(pin.date));
+        let held = baseline
+            .evidence
+            .iter()
+            .find(|evidence| evidence.location == row.locations[0].text);
+        let (commit, date, covers) = match held {
+            Some(held) => (
+                baseline.commit.as_str(),
+                baseline.date.as_str(),
+                held.covers.len(),
+            ),
+            None => (pin.commit, pin.date, 0),
+        };
+        kept += usize::from(held.is_some());
+        assert_eq!(artifact.version.as_deref(), Some(commit));
+        assert_eq!(artifact.date.as_deref(), Some(date));
+        assert_eq!(artifact.covers.len(), covers, "{}", row.identifier);
     }
+    assert_eq!(kept, baseline.evidence.len());
 }
 
 #[test]
