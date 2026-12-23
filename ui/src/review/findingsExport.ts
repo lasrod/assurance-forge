@@ -11,7 +11,7 @@ import type { ReviewFinding } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
-import { findingSummary } from './findingSummary';
+import { findingSummary } from '../shared/findingSummary';
 import { findingOpen } from './challenges';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 

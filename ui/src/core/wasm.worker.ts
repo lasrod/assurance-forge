@@ -15,7 +15,7 @@ import type { Packer } from '../wasm-export/af_export_wasm';
 import { createWasmCalls, type Exported, type Pack, type WasmCalls } from './wasmCalls';
 import { JsonText, POISONED, crossing, type Answer, type Call, type CoreDownload, type Loading, type Lost, type Phase, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
-import { contentTotal } from '../shell/startProgress';
+import { contentTotal } from './startProgress';
 
 let calls: WasmCalls | null = null;
 // Set once a call trapped in the WebAssembly (a Rust panic, memory run out,

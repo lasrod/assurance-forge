@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FacesProgress, facesFetching, useFacesShown } from './FacesProgress';
-import { createStartProgress } from './startProgress';
+import { createStartProgress } from '../core/startProgress';
 import { translate, type MessageKey } from '../i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

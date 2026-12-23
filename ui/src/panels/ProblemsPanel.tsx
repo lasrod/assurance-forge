@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { quoting, slot, type Quoted } from '../shared/caseText';
-import { unslotted } from '../shell/slots';
+import { unslotted } from '../shared/slots';
 import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, Problems } from '../core/Core';
 import { heldText, refusalText } from '../diagram/addMenu';
 import {

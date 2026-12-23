@@ -19,7 +19,7 @@ none = [
 # interface's side of it is built from (#1496).
 rust = [
   "crates/", "Cargo.toml", "Cargo.lock", ".cargo/", "rust-toolchain.toml", "rustfmt.toml",
-  "testdata/", "distribution/", "ui/src/core/", "ui/contract/", "ui/src/review/reviewFile.ts",
+  "testdata/", "distribution/", "ui/src/core/", "ui/contract/",
   "ui/package.json", "ui/pnpm-lock.yaml", "ui/tsconfig.contract.json", ".node-version", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
   "assets/", "external/safety-case-core-guidelines", ".github/workflows/ci.yml", ".github/areas.toml",
 ]

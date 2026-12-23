@@ -8,23 +8,9 @@ import type {
   AcpGoal,
   AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, HeldLine, LineHolding, NodeKind, PublicNarrowing, RemovalCiter } from '../core/Core';
 import { isMessageKey, type MessageKey } from '../i18n/messages';
+import { KINDS } from '../shared/nodeNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
-
-const KINDS: Record<ElementKind | NodeKind, MessageKey> = {
-  goal: 'kindGoal',
-  strategy: 'kindStrategy',
-  solution: 'kindSolution',
-  context: 'kindContext',
-  assumption: 'kindAssumption',
-  justification: 'kindJustification',
-  moduleReference: 'kindModuleReference',
-  contractReference: 'kindContractReference',
-  choice: 'kindChoice',
-  neutral: 'kindNeutral',
-  module: 'kindModule',
-  contract: 'kindContract',
-};
 
 export interface AddItem {
   kind: ElementKind;
@@ -208,10 +194,6 @@ export interface ContractOffer {
 export function contractOffered(details: ElementDetails | null): ContractOffer | null {
   if (!details || details.acpDescription || details.kind !== 'goal' || details.supportedByContractRefusal !== null) return null;
   return { marked: details.supportedByContract, identifier: details.identifier, undeveloped: details.undeveloped };
-}
-
-export function kindName(kind: ElementKind | NodeKind, t: T): string {
-  return t(KINDS[kind]);
 }
 
 /** The menu's challenge items: the challengers that may challenge there, in the core's order. */

@@ -402,14 +402,14 @@ describe('DATUM stays out (DX20)', () => {
     const statements = [...text.matchAll(/^\s*(?:import|export)\b[^;]*\bfrom\b[^;]*;/gm)].map((match) => match[0].trim());
     expect(statements.length).toBeGreaterThan(0);
     // The one rule for a finding's summary (#1031), shared with the Review tab.
-    const SUMMARY = "import { findingSummary } from '../review/findingSummary';";
+    const SUMMARY = "import { findingSummary } from '../shared/findingSummary';";
     // The places of the case's texts in a sentence (#1190).
-    const SLOTS = "import { slot, unslotted } from '../shell/slots';";
+    const SLOTS = "import { slot, unslotted } from '../shared/slots';";
     // How the codes a problem names are joined (#1239).
     const CODES = "import { codeList } from '../shared/codeList';";
     for (const statement of statements) if (statement !== SUMMARY && statement !== SLOTS && statement !== CODES) expect(statement).toMatch(/^import type\b/);
     expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|\/design\b|react/i);
-    for (const file of ['../review/findingSummary.ts', '../shell/slots.ts', '../shared/codeList.ts']) {
+    for (const file of ['../shared/findingSummary.ts', '../shared/slots.ts', '../shared/codeList.ts']) {
       // Its code: a comment may say why it is apart.
       const code = readFileSync(resolve(folder, file), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
       expect(code, file).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);

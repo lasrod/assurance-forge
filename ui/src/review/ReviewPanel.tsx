@@ -19,7 +19,7 @@ import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, R
 import { Button, Checkbox, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
-import { alsoNames, findingSummary, problemParts } from './findingSummary';
+import { alsoNames, findingSummary, problemParts } from '../shared/findingSummary';
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';

@@ -1,0 +1,235 @@
+// Using a pattern (W80, W81; TP9): from a file, from the Patterns panel, or
+// drawn in the case; where it may be used, and why not.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PatternUseAsk } from '../core/Core';
+import { addItems, reasonPhrase } from '../diagram/addMenu';
+import { PATTERN_UNREADABLE } from './patternUse';
+import type { MessageKey } from '../i18n/messages';
+import type { UsePatternAsk } from './UsePatternDialog';
+import { INSTANTIATE_UNREAD } from './instantiate';
+import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
+import type { CaseDocument } from '../useDocument';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+export function usePatternUse({
+  core,
+  opened,
+  diagram,
+  outline,
+  caseOpen,
+  isPattern,
+  selected,
+  proposalOpen,
+  shownPackage,
+  shownContract,
+  readOnlyView,
+  editReadOnly,
+  library,
+  guard,
+  t,
+  doc,
+}: Pick<CaseDocument, 'opened' | 'diagram' | 'outline'> & {
+  core: CaseDocument['core'];
+  caseOpen: boolean;
+  isPattern: boolean;
+  selected: string | null;
+  proposalOpen: string | null;
+  shownPackage: string | null;
+  shownContract: boolean;
+  readOnlyView: boolean;
+  editReadOnly: string | undefined;
+  library: ReturnType<typeof usePatternLibrary>;
+  guard: (then: () => void) => void;
+  t: T;
+  doc: CaseDocument;
+}) {
+  const { refresh: refreshLibrary } = library;
+  const { addChoices } = doc;
+  // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
+  // dialog or the browser's file input, read by the core, and its dialog
+  // opened for the Goal `goal`, or for a new top-level Goal.
+  const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
+  const patternInput = useRef<HTMLInputElement>(null);
+  const patternGoal = useRef<string | null>(null);
+  useEffect(() => setUseAsk(null), [opened]);
+  /** Why Use pattern… cannot be used on `goal` (null: the empty canvas), or null when it can. */
+  const patternRefusal = (goal: string | null): string | null => {
+    if (goal === null) return null;
+    const node = diagram?.diagram.nodes.find((each) => each.id === goal);
+    if (!node || node.kind !== 'goal') return t('usePatternOnlyGoal');
+    if (diagram?.diagram.edges.some((edge) => edge.from === goal && edge.kind === 'supportedBy')) return t('menuReasonSupportedBelow');
+    return null;
+  };
+  /** The Goal Use pattern… was asked on, as its dialog names it, or null for a new top-level Goal. */
+  const patternGoalAsked = (): UsePatternAsk['goal'] => {
+    const goal = patternGoal.current;
+    const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
+    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
+  };
+  const readPattern = async (file: string, text: string) => {
+    if (!core || !diagram) return;
+    const goal = patternGoalAsked();
+    const revision = diagram.revision;
+    let result;
+    try {
+      result = await core.patternForm(text);
+    } catch {
+      return;
+    }
+    setUseAsk({
+      file,
+      text,
+      result,
+      revision,
+      goal,
+    });
+  };
+  /** A file chosen that could not be read: refused as a file that is not a pattern is, and another can be chosen. */
+  const patternUnreadable = (file: string) => {
+    if (!diagram) return;
+    setUseAsk({ file, text: '', result: { kind: 'refused', code: PATTERN_UNREADABLE }, revision: diagram.revision, goal: patternGoalAsked() });
+  };
+  const startUsePattern = (goal: string | null) => {
+    if (!core) return;
+    patternGoal.current = goal;
+    if (core.pickPatternFile) {
+      void core.pickPatternFile().then(
+        (picked) => {
+          if (picked) void readPattern(picked.name, picked.text);
+        },
+        // The desktop names no file it could not read.
+        () => patternUnreadable(''),
+      );
+    } else patternInput.current?.click();
+  };
+  // Instantiate… (T10; TP17): the core reads the branch drawn with pattern
+  // notation as the pattern it would be once moved into a pattern package,
+  // and the dialog opens on the Goal it hangs from.
+  const startInstantiate = async (node: string) => {
+    if (!core || !diagram) return;
+    const revision = diagram.revision;
+    let read: Awaited<ReturnType<typeof core.instantiateForm>>;
+    try {
+      read = await core.instantiateForm(node);
+    } catch {
+      // Not silent: the dialog says the branch was not read.
+      read = { kind: 'refused', code: INSTANTIATE_UNREAD };
+    }
+    const goal = read.kind === 'form' ? read.goal : node;
+    const row = outline.find((each) => each.id === goal && !each.reference);
+    setUseAsk({
+      file: '',
+      text: '',
+      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
+      revision,
+      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
+      instantiate: true,
+    });
+  };
+  const previewPattern = useCallback(
+    (text: string, ask: PatternUseAsk) => (core ? core.patternPreview(text, ask) : Promise.reject(new Error('no core'))),
+    [core],
+  );
+  const patternOffered = () => caseOpen && !isPattern && !readOnlyView && proposalOpen === null;
+  // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
+  // canvas when nothing is: where the menus would offer it, a Goal added
+  // there (W81). The core's add choices say so, as for the menus.
+  const editPatternGoal = selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
+  const editPatternKey = `${diagram?.revision ?? ''}|${shownPackage ?? ''}|${selected ?? ''}`;
+  const [editPatternChecked, setEditPatternChecked] = useState<{ key: string; reason: string | null } | null>(null);
+  useEffect(() => {
+    if (!diagram || isPattern || readOnlyView) return;
+    const key = editPatternKey;
+    const goal = editPatternGoal;
+    // A line or an ACP selected: nothing is built on it.
+    if (selected !== null && goal === null) {
+      setEditPatternChecked({ key, reason: t('usePatternOnlyGoal') });
+      return;
+    }
+    let live = true;
+    void addChoices(goal).then(
+      (answer) => {
+        if (!live || !answer) return;
+        let reason: string | null;
+        if (goal !== null) {
+          const first = answer.choices.find((choice) => choice.refusal !== null)?.refusal ?? null;
+          reason = addItems(answer.choices, t).length > 0 ? null : first ? reasonPhrase(first, 'goal', t) : t('usePatternOnlyGoal');
+        } else {
+          const offered = answer.choices.find((choice) => choice.kind === 'goal');
+          reason = shownContract
+            ? reasonPhrase('AF-EDIT-080', null, t)
+            : !offered
+              ? t('usePatternOnlyGoal')
+              : offered.refusal !== null
+                ? reasonPhrase(offered.refusal, null, t)
+                : null;
+        }
+        setEditPatternChecked({ key, reason });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+    // The key names the revision, the module shown and the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editPatternKey, isPattern, readOnlyView, shownContract, addChoices, t]);
+  /** Why Edit ▸ Use pattern… is unavailable, or null when it is not; undefined while the core is asked. */
+  const editPatternReason = (): string | null | undefined => {
+    const refused = patternRefusal(editPatternGoal);
+    if (refused !== null) return refused;
+    return editPatternChecked?.key === editPatternKey ? editPatternChecked.reason : undefined;
+  };
+
+  /**
+   * Why the Patterns panel's Use pattern… cannot use `entry` now (TP9): as
+   * Edit ▸ Use pattern…, on the Goal selected or a new top-level Goal, and
+   * not with a pattern Use pattern… would refuse. Undefined while the core
+   * is asked.
+   */
+  const whyNotUse = (entry: LibraryEntry): string | null | undefined => {
+    if (!caseOpen) return t('patternsNoCase');
+    if (isPattern) return t('patternsWithinPattern');
+    if (proposalOpen !== null) return t('patternsProposalOpen');
+    if (readOnlyView) return editReadOnly ?? t('patternsReadOnly');
+    if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
+    return editPatternReason();
+  };
+  const useFromLibrary = (entry: LibraryEntry) => {
+    if (whyNotUse(entry) !== null) return;
+    patternGoal.current = editPatternGoal;
+    // The file as it is now: a file of a folder may have changed since it was listed.
+    void library.text(entry).then((text) => {
+      if (text !== null) {
+        void readPattern(entry.file.name, text);
+        return;
+      }
+      patternUnreadable(entry.file.name);
+      void refreshLibrary();
+    });
+  };
+  const openFromLibrary = (entry: LibraryEntry) =>
+    guard(() => {
+      if (entry.kind !== 'shipped') return doc.openLibrary(entry.file.id, entry.file.name);
+      void library.text(entry).then((text) => {
+        if (text !== null) doc.openShipped(entry.file.name, text);
+      });
+    });
+  return {
+    useAsk,
+    setUseAsk,
+    patternInput,
+    patternRefusal,
+    readPattern,
+    patternUnreadable,
+    startUsePattern,
+    startInstantiate,
+    previewPattern,
+    patternOffered,
+    whyNotUse,
+    useFromLibrary,
+    openFromLibrary,
+  };
+}

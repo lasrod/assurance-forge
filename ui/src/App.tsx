@@ -1,75 +1,76 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
 import { inDesktop } from './core/tauriCore';
 import { ArgumentNavigator } from './diagram/ArgumentNavigator';
 import { StartupSplash } from './shell/StartupSplash';
-import type { StartProgress } from './shell/startProgress';
-import { AskReviewDialog, type AskReviewFor } from './review/AskReviewDialog';
+import type { StartProgress } from './core/startProgress';
+import { AskReviewDialog } from './review/AskReviewDialog';
 import { challengeable, findingOpen } from './review/challenges';
 import { AgentsDialog } from './agents/AgentsDialog';
+import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
-import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agents/agentNotice';
+import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
-import { agentsKeptChanged, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents/agents';
-import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import { connectedAgent } from './agents/agents';
+import type { ContractTable } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
-import { exportWords as exportWordsOf } from './export/exportWords';
-import { kitReadme, kitUnopened } from './export/kitReadme';
-import { asked as readingAsked, loadReading, saveReading } from './export/exportReading';
+import { loadReading } from './export/exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './export/ExportSvgDialog';
-import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './export/exportSplit';
+import { NO_SPLIT, loadSplit, viewKey } from './export/exportSplit';
+import { useExports } from './export/useExports';
 import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
-import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './diagram/addMenu';
+import type { AcpKind, AcpMark, CseClaim, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Problem, TextField, TextStyle } from './core/Core';
+import { addItems, awayItems, moreAddItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
-import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './diagram/ConnectDialog';
+import { ConnectDialog, type ConnectMode } from './diagram/ConnectDialog';
 import { AddCoveredDialog, type CoverAsk } from './panels/AddCoveredDialog';
 import { coveredRows } from './properties/Covers';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvidenceDialog';
-import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './modules/MoveToModuleDialog';
+import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, citedName, declarationWords, ElementProperties, FIRST_FIELD, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
-import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './modules/ContractModuleDialog';
-import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
-import { ModuleDialog, freshModuleName, type ModuleAsk } from './modules/ModuleDialog';
-import { UntaggedDialog, type UntaggedAsk } from './languages/UntaggedDialog';
+import { ContractModuleDialog, contractMenuReason } from './modules/ContractModuleDialog';
+import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './languages/languages';
+import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
+import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './languages/secondLanguage';
+import { useCaseLanguages } from './languages/useCaseLanguages';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
+import { focusCanvas, secondField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
 import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './panels/CsePanel';
 import { cseCsv } from './panels/cseExport';
 import { LegendPanel, useLegend } from './diagram/LegendPanel';
 import { EvidencePanel } from './panels/EvidencePanel';
-import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './modules/LinkedFilesDialog';
-import { ImportDialog, importName, type ImportAsk } from './modules/ImportDialog';
+import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
+import { useLinkedFiles } from './modules/useLinkedFiles';
+import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
+import { useSaveGuard } from './shell/useSaveGuard';
+import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
-import { recoveryReason, unreadableSaid } from './shell/recoveryOffers';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
-import { reviewName } from './review/reviewFile';
+import { reviewName } from './core/reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './review/ProposalBanner';
 import { undoable } from './shell/statusUndo';
-import { sharingChanged, sharingText } from './modules/moduleSharing';
+import { messageKey, nameWords, packageNamed, saidAtControl, statusShown, statusWords } from './shell/statusWords';
 import {
   AnchoredTooltip,
   type AnchorRect,
-  AgentIcon,
   Button,
   Consequence,
   ChevronDown,
@@ -77,7 +78,6 @@ import {
   ContextMenu,
   DatumRoot,
   HelpTip,
-  languageName,
   MenuItem,
   MenuSection,
   MenuSeparator,
@@ -93,10 +93,8 @@ import {
   StatusBarMessage,
   Notice,
   Popover,
-  Submenu,
   Tree,
   Workspace,
-  useContextMenu,
   type ContextMenuSource,
   type WorkspaceCopy,
   type TableSort,
@@ -105,9 +103,8 @@ import {
   type WorkspaceLayout,
   type WorkspaceMeasure,
 } from './design';
-import { initialTheme, isExportRefusal, isMessageKey, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
-import { IN_NO_LANGUAGE, quoting, slot, type Quoted } from './shared/caseText';
-import { wordRefusal } from './i18n/refusals';
+import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { IN_NO_LANGUAGE, quoting, slot } from './shared/caseText';
 import {
   choosePanels,
   isPanel,
@@ -130,32 +127,36 @@ import {
   type PanelId,
   type ProblemFilters,
 } from './shell/layout';
-import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './review/reviewRequest';
-import { ReviewStatus, reviewStatusText } from './review/ReviewStatus';
+import { holdsNotices, requestWhat } from './review/reviewRequest';
+import { ReviewStatus } from './review/ReviewStatus';
 import { ReviewRequestStrip } from './review/ReviewRequestStrip';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shell/shortcuts';
+import { useReviewRequest } from './review/useReviewRequest';
+import { useProposals } from './review/useProposals';
+import { useFindings } from './review/useFindings';
+import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, drawnName, explorerTree, lineName, opensOnModules, outlineTree, rowName, saidBeside, type LineEnd, type ProblemCount } from './diagram/outline';
-import { UsePatternDialog, type UsePatternAsk } from './patterns/UsePatternDialog';
+import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
-import { usePatternLibrary, type LibraryEntry } from './patterns/patternLibrary';
-import { packageKind } from './i18n/packages';
+import { usePatternLibrary } from './patterns/patternLibrary';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './shell/checking';
-import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patterns/patternEditor';
-import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type Connecting, type DocumentState, type EditShown } from './useDocument';
+import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
+import { usePatternUse } from './patterns/usePatternUse';
+import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type EditShown } from './useDocument';
 import { addressOpener } from './shared/openAddress';
 import { openItems } from './shell/openItems';
 import { hrefOf } from './shared/addresses';
-import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './review/FindingDialog';
-import { PacketDialog, type PacketFor } from './review/PacketDialog';
+import { drawnName, kindName, saidBeside } from './shared/nodeNames';
+import { FindingDialog } from './review/FindingDialog';
+import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
-import { acceptedSavedWords, isReportCode, reviewModifiedTip, saveReason, savedWords } from './shell/saveWords';
-import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
+import { reviewModifiedTip } from './shell/saveWords';
+import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
-import { afterGoneWords, proposalWords, touching, type TermName } from './review/proposalWords';
+import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
@@ -163,21 +164,28 @@ import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
+import { useImport } from './modules/useImport';
 import { OverviewView } from './overview/OverviewView';
-import { unknownWords, VERDICTS, type ChangeShown } from './overview/ChangeView';
+import { type ChangeShown } from './overview/ChangeView';
 import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
+import { useMoving } from './diagram/useMoving';
+import {
+  REMOVE, OPEN_ADDRESS, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
+  MOVE_TO_MODULE, JOIN_SUPPORT, JOIN_CONTEXT, SELECT_LINE, UNDEVELOPED, NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES,
+  RENAME_MODULE, RENAME_CASE, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
+  MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE, type AddMenu,
+} from './diagram/menuItems';
+import { selectionMenuItems } from './diagram/selectionMenuItems';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
 import type { FacesWait } from './core/facesOnDemand';
-import { CASE_BYTES_MAX, CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
+import { CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
 // view of the canvas and its selection (canvas/useViewport.ts).
 
-/** The Case Explorer's row for the file itself, above its packages. */
-const FILE_ROW = ':file';
 /** The architecture view's canvas opens no menu and removes nothing (CA13). */
 const noMenu = () => undefined;
 const noRemoval = () => undefined;
@@ -187,41 +195,6 @@ const noRemoval = () => undefined;
 const TERM_DELAY_MS = 300;
 /** How long the pointer rests on a web address drawn in a node before the address shows (#1038, CS6). */
 const LINK_DELAY_MS = 600;
-/** The menu item that removes the node; the others are the kinds to add. */
-const REMOVE = 'remove';
-/** The menu item that opens a web address (#1038, CS5): its id is this, then the address. */
-const OPEN_ADDRESS = 'open-address:';
-/** Open evidence where no location is a web address: unavailable, with why. */
-const OPEN_NONE = 'open-none';
-// The Element menu's one item when the selection offers nothing (#1453).
-const ELEMENT_NOTHING = 'element-nothing';
-/** Remove an ACP of the line, by its Claim's SACM id. */
-const REMOVE_ACP = 'removeAcp:';
-/** Remove an ACP of the line and its confidence argument, by its Claim's SACM id (R6). */
-const REMOVE_ACP_ARGUMENT = 'removeAcpArgument:';
-/** Remove the line itself (W37). */
-const REMOVE_LINE = 'removeLine';
-/** Link an ACP of the line to a goal that exists, by its Claim's SACM id. */
-const LINK_ACP = 'linkAcp:';
-/** The menu items of a move: start one, make it here, give it up. */
-const MOVE = 'move';
-const MOVE_HERE = 'moveHere';
-const MOVE_CANCEL = 'moveCancel';
-/** The menu item that gives a node another parent (W47): chosen as a move is. */
-const CONNECT = 'connect';
-/** What the banner says while a connection is chosen, by its side. */
-const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt', first: 'connectFirstPrompt', child: 'connectChildPrompt' };
-/** The menu item that connects an element under the node (W96; #1324): chosen as a move is. */
-const CONNECT_CHILD = 'connectChild';
-/** Cite existing evidence… on a Solution's menu (#1380, W101). */
-const CITE_EVIDENCE = 'citeEvidence';
-/** Move to Module… on a node's menu (W105, #1359). */
-const MOVE_TO_MODULE = 'moveToModule';
-/** The kind question's items, where either line is allowed (#1324). */
-const JOIN_SUPPORT = 'joinSupport';
-const JOIN_CONTEXT = 'joinContext';
-/** The node's menu item that selects the line that places its row (#1291): Alt+↑'s. */
-const SELECT_LINE = 'selectLine';
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
@@ -237,706 +210,13 @@ const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   cse: ['cse', 'cseInText'],
   legend: ['legend', 'legendInText'],
 };
-/** The menu item that marks a Goal undeveloped, or clears the mark. */
-const UNDEVELOPED = 'undeveloped';
-/** The Case Explorer's menu items (W57 to W59). */
-const NEW_MODULE = 'new-module';
-const NEW_MODULE_INSIDE = 'new-module-inside';
-const ARCHITECTURE_VIEW = 'architecture-view';
-const WHOLE_CASE = 'whole-case';
-const CASE_MODULES = 'case-modules';
-const RENAME_MODULE = 'rename-module';
-const RENAME_CASE = 'rename-case';
-const REMOVE_MODULE = 'remove-module';
-/** The Case Explorer's item that removes a pattern's copy from the case (W82). */
-const REMOVE_PATTERN = 'remove-pattern';
-const NEW_CONTRACT_MODULE = 'new-contract-module';
-/** The menu item that marks a node uninstantiated, or clears the mark (W54). */
-const UNINSTANTIATED = 'uninstantiated';
-/** The menu items that add a choice below a Goal and remove one (W83, W85; pattern plan G5). */
-const ADD_CHOICE = 'add-choice';
-const REMOVE_CHOICE = 'remove-choice';
-/** The menu item that makes a node public, or private (W67, MX16). */
-const PUBLIC = 'public';
-/** The menu item that marks a Goal to be supported by contract, or clears the mark (W70, MX18). */
-const CONTRACT = 'supported-by-contract';
-/** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
-const MULTIPLICITY = 'multiplicity';
-const MULTIPLICITY_CHOICE = 'multiplicity:';
-/** The words of each ball in the menu. */
-const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
-  none: 'multiplicityNone',
-  many: 'multiplicityMany',
-  optional: 'multiplicityOptional',
-};
-/** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
-const CHALLENGE = 'challenge:';
-/** Mark Defeated, or Clear Defeat, on a node or a line (W87, W88). */
-const DEFEAT = 'defeat';
-/** An away element of a kind, chosen in a dialog (W60). */
-const AWAY = 'away:';
-/** A module reference, its module chosen in a dialog (W68). */
-const MODULE_REFERENCE = 'moduleReference';
-const ACP = 'acp:';
-/** A Solution's or Context's Add ACP, which says why it is not yet. */
-const ACP_NODE = 'acpNode';
-/** Ask an agent to review… (DL16). */
-const ASK_REVIEW = 'askReview';
-const ASK_CHALLENGE = 'askChallenge';
-/** Use pattern… on a Goal, or on the empty canvas (W80). */
-const USE_PATTERN = 'use-pattern';
-const INSTANTIATE = 'instantiate';
-// A node's menu's submenus (#1450): the rarer additions, and the challenges.
-const ADD_MORE = 'add-more';
-const CHALLENGE_MENU = 'challenge-menu';
+/** What the banner says while a connection is chosen, by its side. */
+const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt', first: 'connectFirstPrompt', child: 'connectChildPrompt' };
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/**
- * A move being chosen: the node's places at a revision, its kind and
- * identifier for the status, and whether it is dragged (no prompt is shown,
- * and the choice ends with the drop). `connect`: the node is given another
- * parent there, and keeps the one it has (W47 to W50), or its first
- * (`first`); or, from the parent's side (`child`), the node is the parent
- * and what is chosen is connected under it (W96; #1324). `connecting`: the
- * same targets, with the lines each place takes.
- */
-type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: ConnectMode; connecting?: Connecting };
-
-/** A text of an element, as Element Properties labels it. */
-const TEXT_FIELDS: Record<TextField, MessageKey> = {
-  identifier: 'propertyId',
-  name: 'propertyName',
-  statement: 'propertyStatement',
-  multiplicityLabel: 'propertyMultiplicityLabel',
-  participant: 'propertyParticipant',
-};
-
-/**
- * A line's Multiplicity (W55, pattern plan PT9): a submenu of None, Many and
- * Optional, the ball it carries checked, each refused one saying why. With
- * every one refused, the item alone, saying why. A choice reaches
- * `chooseMenu` through the menu's `onAction`, as every item does: the
- * section's selection only shows the ball it carries.
- */
-function multiplicityItem(offered: MultiplicityChoices, t: T) {
-  const key = (kind: MultiplicityKind | null) => kind ?? 'none';
-  const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
-  if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
-    return (
-      <MenuItem id={MULTIPLICITY} unavailable reason={reasonPhrase(refused, null, t)}>
-        {t('multiplicity')}
-      </MenuItem>
-    );
-  }
-  return (
-    <Submenu id={MULTIPLICITY} label={t('multiplicity')}>
-      <MenuSection
-        label={t('multiplicity')}
-        selection="single"
-        selected={[`${MULTIPLICITY_CHOICE}${key(offered.current)}`]}
-      >
-        {offered.choices.map((choice) => (
-          <MenuItem
-            key={key(choice.kind)}
-            id={`${MULTIPLICITY_CHOICE}${key(choice.kind)}`}
-            unavailable={choice.refusal !== null}
-            reason={choice.refusal ? reasonPhrase(choice.refusal, null, t) : undefined}
-          >
-            {t(BALL_WORDS[key(choice.kind)])}
-          </MenuItem>
-        ))}
-      </MenuSection>
-    </Submenu>
-  );
-}
-
-/** A field of Element Properties that an action leaves ready to type in. */
-type TypedField = 'name' | 'statement' | 'location';
-
-/** Focuses Element Properties' first field `field` of the element shown, its text selected. */
-function typeInto(field: TypedField) {
-  const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${field}"]`);
-  input?.focus();
-  input?.select();
-}
-
-/**
- * The same, for Element Properties just turned on or its dock just opened:
- * tried again at the next frames until the field is there, for a few frames
- * at most.
- */
-function typeIntoSoon(field: TypedField, frames = 10) {
-  if (document.querySelector(`[data-testid="element-${field}"]`) || frames <= 0) typeInto(field);
-  else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
-}
-
-/** Focuses the diagram's canvas: its host, which takes its focus (#1293). */
-function focusCanvas() {
-  document.querySelector<HTMLElement>('.af-canvas-host')?.focus({ preventScroll: true });
-}
-
-/** Why a review report was not saved or opened, in words: its code's, with its arguments. */
-function reportReason(code: string, args: readonly string[], t: T): string {
-  if (isReportCode(code)) {
-    return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
-  }
-  return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
-}
-
-/** Why a change file was not opened (#1489), in words. */
-function changesReason(code: string, args: readonly string[], t: T): string {
-  return isMessageKey(code) ? t(code, { 0: args[0] ?? '' }) : code;
-}
-
-/** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
-function ballGone(ball: BallGone, identifier: string, t: T): string[] {
-  const said = [t(ball.kind === 'many' ? 'ballWentMany' : 'ballWentOptional', { identifier })];
-  // The mark is not the ball's (W54): said only where there is one.
-  if (ball.marked) said.push(t('ballWentMarked', { identifier }));
-  if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
-  return said;
-}
-
-/** Each state the document is set to says something new: its own key, for the status line's polite region. */
-/**
- * The statement's field in the second language, where one is seen and can be
- * typed in: not a read-only element's, whose text is no field, nor one in a
- * closed section (`hidden`, which WebKit's checkVisibility reads as visible).
- * Asked while a dialog is open too, which makes the page behind it inert.
- */
-function secondField(): HTMLTextAreaElement | null {
-  const field = document.querySelector(`[data-testid="${SECOND_FIELD}"]`);
-  return field instanceof HTMLTextAreaElement && !field.readOnly && field.closest('[hidden]') === null && field.checkVisibility({ visibilityProperty: true }) ? field : null;
-}
-
-const messageKeys = new WeakMap<DocumentState, number>();
-let messagesSaid = 0;
-function messageKey(state: DocumentState): number {
-  let key = messageKeys.get(state);
-  if (key === undefined) {
-    messagesSaid += 1;
-    key = messagesSaid;
-    messageKeys.set(state, key);
-  }
-  return key;
-}
-
-/**
- * The messages a popup at a control says as well (UT3): the status line
- * shows them, with Undo, and leaves saying them to the popup, so a screen
- * reader hears each once (#990). Kept for the message, so the popup closing
- * does not make the status line say it after all.
- */
-const saidAtControl = new WeakSet<DocumentState>();
-
-/**
- * What the status line says: the interface's words, with the place of each
- * case text it quotes held by its `slot`, and those texts with their
- * languages (WCAG 3.1.2, #1190).
- */
-interface StatusWords {
-  text: string;
-  tone?: 'error';
-  quoted?: Quoted[];
-}
-
-/** A status's words on the page: each case text it quotes in a span with its `lang`. */
-function statusShown(words: Pick<StatusWords, 'text' | 'quoted'>): ReactNode {
-  return words.quoted ? quoting(words.text, words.quoted) : words.text;
-}
-
-/** The sentence `key` says, its `name` the case text `name` in `language`. */
-function nameWords(t: T, key: MessageKey, name: string, language: string | null | undefined): StatusWords {
-  return { text: t(key, { name: slot(0) }), quoted: [{ text: name, language }] };
-}
-
 /** The id of the name, in the status bar's chip, of the pattern's copy shown. */
 const COPY_NAME_ID = 'af-pattern-copy-name';
-
-/** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
-function packageNamed(item: Package): { name: string; language: string | null | undefined } {
-  const name = item.name?.trim();
-  return name ? { name, language: item.nameLanguage } : { name: item.id, language: undefined };
-}
-
-/** What the status says of an Artifact's name, version or date set (W53; the name, #1362): for its evidence, or for every evidence citing it. */
-const ARTIFACT_CHANGED: Record<ArtifactField, { one: MessageKey; shared: MessageKey }> = {
-  name: { one: 'artifactNameChanged', shared: 'artifactNameChangedFor' },
-  version: { one: 'versionChanged', shared: 'versionChangedFor' },
-  date: { one: 'dateChanged', shared: 'dateChangedFor' },
-};
-
-function message(state: DocumentState, t: T, language: Language): StatusWords {
-  switch (state.kind) {
-    case 'starting':
-      return { text: t('starting') };
-    case 'failed':
-      if (state.code === 'font-unreadable') return { text: t('fontUnreadable', { face: state.detail }), tone: 'error' };
-      if (state.code === 'font-missing') return { text: t('fontMissing'), tone: 'error' };
-      return { text: t('failed'), tone: 'error' };
-    // The Welcome screen says how to start (R11).
-    case 'empty':
-      return { text: '' };
-    case 'recentCleared':
-      return { text: t('recentCleared') };
-    case 'openCancelled':
-      return { text: state.name ? t('openCancelled', { name: state.name }) : t('openCancelledUnnamed') };
-    case 'recentGone':
-      return { text: t('recentGone'), tone: 'error' };
-    case 'libraryGone':
-      return { text: t('libraryGone'), tone: 'error' };
-    case 'unreadable':
-      return { text: t('unreadable'), tone: 'error' };
-    case 'relayoutFailed':
-      return { text: t('relayoutFailed'), tone: 'error' };
-    case 'fontsMissing':
-      return { text: t('fontsMissing'), tone: 'error' };
-    case 'fontsFailed':
-      return { text: t(state.open ? 'fontsFailed' : 'fontsNotLoaded'), tone: 'error' };
-    case 'added': {
-      const said = [
-        state.module
-          ? t('awayAdded', { kind: kindName(state.added, t), identifier: state.identifier, module: state.module })
-          : t('added', { kind: kindName(state.added, t), identifier: state.identifier }),
-      ];
-      // The line it joins as a premise keeps its description (#944).
-      if (state.described && state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'acpAdded':
-      return { text: t('acpAdded', { identifier: state.identifier }) };
-    case 'acpLinked':
-      return { text: t('acpLinked', { label: state.label }) };
-    case 'acpRemoved':
-      return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
-    case 'lineRemoved': {
-      const said = [
-        state.acps.length > 0
-          ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(t('listSeparator')) })
-          : t('lineRemoved', { from: state.from, to: state.to }),
-      ];
-      // The ball on it went with it, and its label (W37, W55).
-      if (state.ball) said.push(...ballGone(state.ball, state.to, t));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'challenged':
-      return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
-    case 'textChanged':
-      return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
-    case 'patternTextChanged':
-      return { text: t('textChanged', { field: t(PATTERN_TOPICS[state.topic].label) }) };
-    case 'packageDescriptionChanged':
-      return { text: t('textChanged', { field: t('propertyStatement') }) };
-    case 'furtherDescription':
-      return {
-        text: t(state.action === 'added' ? 'furtherDescriptionAdded' : state.action === 'changed' ? 'furtherDescriptionChanged' : 'furtherDescriptionRemoved', { n: state.place }),
-      };
-    case 'statementLanguage': {
-      // Each language named in the interface's (#1307); a text in none said so.
-      const named = (tag: string | null) => (tag ? languageName(tag, language) : '');
-      const from = named(state.from);
-      const to = named(state.to);
-      const said = [
-        state.action === 'remove'
-          ? state.from
-            ? t('statementRemoved', { language: from })
-            : t('statementRemovedNone')
-          : state.action === 'swap'
-            ? t('statementSwapped', { from, to })
-            : state.action === 'replace'
-              ? t(state.from ? 'statementReplacedStatus' : 'statementReplacedStatusNone', { from, to })
-              : t(state.from ? 'statementMoved' : 'statementMovedNone', { from, to }),
-      ];
-      // What the diagram shows changed with it (LG5).
-      if (state.shownNow !== undefined) said.push(state.shownNow ? t('statementShownNow', { language: named(state.shownNow) }) : t('statementShownNone'));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'labelMarked':
-      return {
-        text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
-      };
-    case 'removed': {
-      const said = [
-        state.more === 0
-          ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
-          : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, count: state.more }),
-      ];
-      // What went with it besides the elements under it (R4): ACPs, its
-      // citations in interfaces, and an interface left with nothing, whose
-      // module shares everything again (MX16).
-      if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(t('listSeparator')) }));
-      if (state.publications.length > 0) said.push(t('removedFromInterface', { identifiers: state.publications.join(t('listSeparator')) }));
-      for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
-      // A line that lost it as a premise keeps its description (#929).
-      if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'moved': {
-      const said = [
-        state.to === null
-          ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
-          : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
-      ];
-      // To the top level, its line went, and the ball on it (W21, W55).
-      if (state.ball) said.push(...ballGone(state.ball, state.identifier, t));
-      // A line that gained or lost it as a premise keeps its description (#937).
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'movedToModule':
-      return {
-        text:
-          state.more > 0
-            ? t('movedToModuleWithMore', { kind: kindName(state.moved, t), identifier: state.identifier, count: state.more, module: state.module })
-            : t('movedToModule', { kind: kindName(state.moved, t), identifier: state.identifier, module: state.module }),
-      };
-    case 'connected': {
-      const said = [t(state.first ? 'connectedFirst' : 'connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'challengeMoved':
-      return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
-    case 'undevelopedSet':
-      return {
-        text: t(state.undeveloped ? (state.wasContract ? 'markedUndevelopedReplaced' : 'markedUndeveloped') : 'clearedUndeveloped', {
-          identifier: state.identifier,
-        }),
-      };
-    case 'contractSet':
-      return {
-        text: t(
-          state.supportedByContract ? (state.wasUndeveloped ? 'markedSupportedByContractReplaced' : 'markedSupportedByContract') : 'clearedSupportedByContract',
-          { identifier: state.identifier },
-        ),
-      };
-    case 'secondLanguage':
-      return { text: state.language === null ? t('secondLanguageEnglishOnly') : t('secondLanguageChosen', { language: languageName(state.language, language) }) };
-    case 'untaggedTagged':
-      return { text: t('untaggedTagged', { count: state.count, language: languageName(state.language, language) }) };
-    case 'declarationCleared':
-      return { text: t('declarationCleared', { line: heldLineName(state, t), declaration: declarationWords(state.declaration, t) }) };
-    case 'defeatSet':
-      if (state.line)
-        return { text: t(state.defeated ? 'markedLineDefeated' : 'clearedLineDefeat', { from: state.line.from, to: state.line.to }) };
-      return { text: t(state.defeated ? 'markedDefeated' : 'clearedDefeat', { identifier: state.identifier }) };
-    case 'uninstantiatedSet':
-      return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
-    case 'awayTextCleared':
-      return { text: t('awayTextCleared', { identifier: state.identifier }) };
-    case 'publicSet':
-      if (state.module !== undefined && state.isPublic && state.cited)
-        return { text: t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }) };
-      if (state.module !== undefined)
-        return { text: t(state.isPublic ? 'madePublicNarrowed' : 'clearedPublicShared', { identifier: state.identifier, module: state.module }) };
-      return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
-    case 'multiplicitySet': {
-      // What the ball did, then what came with it: the mark (PT6), the label gone.
-      const named = state.choice === null ? state.identifier : t('choiceName', { identifier: state.choice });
-      const said = [t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', { identifier: named })];
-      if (state.marked) said.push(t('markedUninstantiated', { identifier: state.identifier }));
-      if (state.unlabelled) said.push(t('multiplicityLabelRemoved'));
-      // W91: a choice's mark, which nothing else needed, went with its ball.
-      if (state.unmarked) said.push(t('clearedUninstantiated', { identifier: named }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'choiceAdded':
-      return { text: t('choiceAdded', { goal: state.goal }) };
-    case 'choiceRemoved':
-      return { text: t('choiceRemoved') };
-    case 'strategyFolded':
-      return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
-    // A name quoted from the case, in its language (#1190).
-    case 'termAdded':
-      return nameWords(t, state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', state.name, state.language);
-    case 'termRemoved':
-      return nameWords(t, 'termRemoved', state.name, state.language);
-    case 'parameterDeclared':
-      return { text: t('parameterDeclared', { token: state.token }) };
-    case 'parameterRemoved':
-      return { text: t('parameterRemoved', { token: state.token }) };
-    case 'patternUsed':
-      return nameWords(t, 'usePatternUsed', state.name, state.language);
-    case 'categoryAdded':
-      return nameWords(t, 'categoryAdded', state.name, state.language);
-    case 'categoryRemoved':
-      return nameWords(t, 'categoryRemoved', state.name, state.language);
-    case 'glossaryChanged':
-      return { text: t('glossaryChanged') };
-    // Shared with other evidence (EV8): the change is theirs too, and said so.
-    case 'locationChanged':
-      return { text: state.shared ? t('locationChangedFor', { identifiers: nameList(language, state.shared) }) : t('locationChanged') };
-    case 'artifactChanged':
-      if (state.shared) return { text: t(ARTIFACT_CHANGED[state.field].shared, { identifiers: nameList(language, state.shared) }) };
-      return { text: t(ARTIFACT_CHANGED[state.field].one) };
-    // Cited (W101, #1380): with the others citing it, whom an edit of it changes too (EV8).
-    case 'evidenceCited': {
-      const key: MessageKey = state.resource
-        ? state.shared.length > 0
-          ? 'evidenceCitedResourceShared'
-          : 'evidenceCitedResource'
-        : state.shared.length > 0
-          ? 'evidenceCitedArtifactShared'
-          : 'evidenceCitedArtifact';
-      return {
-        text: t(key, { identifier: state.identifier, name: slot(0), identifiers: nameList(language, [...state.shared]) }),
-        quoted: [{ text: state.name, language: state.language }],
-      };
-    }
-    // No longer cited (W104, #1380): by whom it still is, or by no Solution, whose problem then follows.
-    case 'evidenceUncited': {
-      const still = state.still.length > 0;
-      const key: MessageKey = state.resource
-        ? still
-          ? 'evidenceUncitedResourceStill'
-          : 'evidenceUncitedResource'
-        : still
-          ? 'evidenceUncitedArtifactStill'
-          : 'evidenceUncitedArtifact';
-      return {
-        text: t(key, { identifier: state.identifier, name: slot(0), identifiers: nameList(language, [...state.still]) }),
-        quoted: [{ text: state.name, language: state.language }],
-      };
-    }
-    // What a report covers (W106, #1489): the report and the thing covered, each in its language.
-    case 'coversChanged': {
-      const key: MessageKey = state.change === 'added' ? 'coversAdded' : state.change === 'version' ? 'coversVersionChanged' : 'coversStopped';
-      return {
-        text: t(key, { report: slot(0), name: slot(1), version: state.version }),
-        quoted: [
-          { text: state.report, language: state.reportLanguage },
-          { text: state.name, language: state.language },
-        ],
-      };
-    }
-    case 'resourceRemoved':
-      return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
-    case 'artifactRemoved':
-      return state.name === null ? { text: t('artifactRemovedUnnamed') } : nameWords(t, 'artifactRemoved', state.name, state.language);
-    case 'moduleAdded':
-      return { text: t('moduleAdded', { name: state.name }) };
-    case 'moduleAddedInside':
-      return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
-    case 'contractModuleAdded':
-      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules.join(t('listSeparator')) }) };
-    case 'moduleRenamed':
-      return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
-    case 'moduleRemoved':
-      return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
-    case 'caseRenamed':
-      // Its name shown is what it was when its language alone changed (LG6).
-      if (state.retagged && state.language) return { text: t('caseNameLanguage', { language: languageName(state.language, language) }) };
-      return nameWords(t, 'caseRenamed', state.name, state.language);
-    case 'patternRemoved':
-      return nameWords(t, 'patternRemoved', state.name, state.language);
-    case 'renumbered':
-      return { text: t('renumbered', { identifiers: state.identifiers.join(t('listSeparator')) }) };
-    case 'repaired': {
-      const said = [t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim()];
-      // The line it leaves keeps its description (#944).
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
-    }
-    case 'undone':
-      return { text: t('undone') };
-    case 'redone':
-      return { text: t('redone') };
-    case 'editRefused': {
-      // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
-      // #940: refused for what a line holds, the line and its declaration by name.
-      // A restore's refusal is the recovery copy's (AF-RECOVER-*).
-      const reason = state.code.startsWith('AF-REVIEW-')
-        ? reviewRefusal(state.code, [], t)
-        : state.code.startsWith('AF-RECOVER-')
-          ? recoveryReason(state.code, t)
-          : state.held
-          ? heldText(state.held.line, state.held.change, t)
-          : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
-      return { text: t('editRefused', { reason }), tone: 'error' };
-    }
-    case 'saved':
-      // SF8: a save to another folder says which references it rewrote;
-      // SG5 of the agent save plan: then how the review's report fared.
-      return savedWords(state, t, (code) => reportReason(code, [], t));
-    case 'imported':
-      return { text: t(state.downloaded ? 'importedDownloaded' : 'imported', { source: state.source, name: state.name }) };
-    case 'saveRefused':
-      return { text: t('saveRefused', { reason: saveReason(state.code, state.document, t) }), tone: 'error' };
-    case 'reviewSaved':
-      return {
-        text: state.markdown
-          ? t(state.downloaded ? 'reviewExportDownloaded' : 'reviewExported', { name: state.name })
-          : t(state.downloaded ? 'reviewDownloaded' : 'reviewSaved', { name: state.name }),
-      };
-    case 'findingsExported':
-      return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'findingsExported', { name: state.name }) };
-    case 'cseExported':
-      return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'cseExported', { name: state.name }) };
-    case 'cseExportRefused':
-      return { text: t('cseNotWritten', { reason: reportReason(state.code, [], t) }), tone: 'error' };
-    case 'findingsExportRefused':
-      return { text: t('findingsNotWritten', { reason: reportReason(state.code, [], t) }), tone: 'error' };
-    case 'reviewSaveRefused':
-      return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
-    case 'svgExported':
-      // The interactive page says what it is and holds (X10, X11 of the UI text plan); the kit, where to read how it goes on a site (X5).
-      if (state.as === 'page') return { text: t(state.downloaded ? 'pageExportDownloaded' : 'pageExported', { name: state.name }) };
-      if (state.as === 'kit') return { text: t(state.downloaded ? 'kitExportDownloaded' : 'kitExported', { name: state.name }) };
-      return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
-    case 'svgExportRefused': {
-      return { text: t('svgNotExported', { reason: isExportRefusal(state.code) ? t(state.code) : state.code }), tone: 'error' };
-    }
-    case 'reviewOpened': {
-      // Each count with its noun, which agrees with it (#780).
-      const held = {
-        findings: t('countFindings', { count: state.findings }),
-        marks: t('countChecksFoundNothing', { count: state.marks }),
-        proposals: t('countProposals', { count: state.proposals }),
-      };
-      return {
-        text:
-          state.stale + state.orphaned === 0
-            ? t('reviewOpened', held)
-            : t('reviewOpenedChanged', { ...held, stale: state.stale, orphaned: state.orphaned }),
-      };
-    }
-    case 'reviewOpenRefused':
-      return { text: t('reviewNotOpened', { reason: reportReason(state.code, state.arguments, t) }), tone: 'error' };
-    case 'changesOpened':
-      return { text: t('changesOpened', { name: state.name, again: t('changesReports', { count: state.again }), unknown: unknownWords(state.unknown, t) }) };
-    case 'changesRefused':
-      return { text: t('changesNotOpened', { reason: changesReason(state.code, state.arguments, t) }), tone: 'error' };
-    case 'changesClosed':
-      return { text: t('changesClosed') };
-    case 'restored':
-      return { text: t('restored') };
-    case 'findingsRestored':
-      return { text: t('findingsRestored') };
-    case 'proposalShown':
-      return { text: t('proposalShownStatus', { id: state.id }) };
-    case 'proposalClosed':
-      return { text: t('proposalClosedStatus', { id: state.id }) };
-    case 'proposalAccepted': {
-      // What the public marks it set changed in modules' sharing, as a mark
-      // made from the menu says it (MX16, #753).
-      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
-      // Saved on accept (SG9 of the agent save plan): the accept was made
-      // whatever the save says, and a save refused says why, as an error.
-      return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
-    }
-    case 'proposalRejected':
-      return { text: t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }) };
-    case 'proposalRemoved':
-      return { text: t('proposalRemovedStatus', { id: state.id }) };
-    case 'proposalRemade':
-      return { text: t('proposalRemadeStatus', { id: state.id }) };
-    case 'markSet':
-      return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
-    case 'changeDecided':
-      return { text: t('changesDecidedStatus', { name: state.name ?? t('changesNoName'), decision: t(state.verdict === null ? 'changesUndecided' : VERDICTS[state.verdict]) }) };
-    case 'markRemoved':
-      return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
-    case 'markTaken':
-      return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
-    case 'linkedRead':
-      return { text: t('linkedReadDone', { name: state.document }) };
-    case 'linkedNotRead':
-      return { text: t('linkedNotRead', { name: state.document, reason: linkedReason(state, t) }), tone: 'error' };
-    case 'linkedWrongName':
-      return { text: t('linkedWrongName', { name: linkedFileName(state.document), chosen: state.chosen }), tone: 'error' };
-    case 'agentSaved':
-      if (state.case !== null && state.review !== null) return { text: t('agentSavedBoth', { client: state.client, case: state.case }) };
-      if (state.case !== null) return { text: t('agentSavedCase', { client: state.client, case: state.case }) };
-      return { text: t('agentSavedReview', { client: state.client, review: state.review ?? '' }) };
-    case 'agentFiled':
-      return {
-        text:
-          state.what === 'mark'
-            ? t('agentFiledMark', { client: state.client, node: state.node })
-            : state.what === 'proposal'
-              ? t('agentFiledProposal', { client: state.client, id: state.id })
-              : state.what === 'citation'
-                ? t('agentCitedFinding', { client: state.client, id: state.id, node: state.node })
-                : state.what === 'noLongerApplies'
-                  ? t('agentNoLongerApplies', { client: state.client, id: state.id, node: state.node })
-                : state.what === 'amended'
-                  ? t('agentAmendedFinding', { client: state.client, id: state.id })
-                  : state.what === 'withdrawn'
-                    ? t('agentWithdrewFinding', { client: state.client, id: state.id })
-                    : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
-      };
-    case 'reviewAsked':
-      return { text: t('reviewAskedStatus', { id: state.id }) };
-    case 'challengeAsked':
-      return { text: t('challengeAskedStatus', { id: state.id }) };
-    case 'challengeRecorded':
-      return { text: t(state.refuted ? 'challengeRefutedRecordedStatus' : 'challengeRecordedStatus', { id: state.finding, identifier: state.identifier, counteredBy: state.counteredBy ?? '' }) };
-    case 'pairingCopied':
-      return state.copied ? { text: t('agentsPairingCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
-    case 'setupCopied':
-      return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
-    case 'addressOpening':
-      return { text: t(state.inBrowser ? 'addressOpeningBrowser' : 'addressOpeningTab', { address: state.address }) };
-    case 'addressFailed':
-      // The shell's codes (af_desktop::address): no opener, an address the
-      // case does not hold, or one that is not a web address that opens.
-      return {
-        text: t(state.code === 'address-unopened' ? 'addressUnopened' : state.code === 'address-not-held' ? 'addressNotHeld' : 'addressRefused', { address: state.address }),
-        tone: 'error',
-      };
-    case 'agentFileOpened':
-      if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
-      if (state.which === 'vscode' || state.which === 'cursor') {
-        // The desktop's shell opened the client's install link, or could not.
-        const client = state.which === 'vscode' ? 'VS Code' : 'Cursor';
-        return state.opened ? { text: t('agentsInstallOpened', { client }) } : { text: t('agentsInstallNotOpened', { client }), tone: 'error' };
-      }
-      return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
-    case 'agentInstallAsked':
-      return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
-    case 'requestCopied':
-      return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
-    case 'agentsTurnedOn':
-      return { text: t('agentsTurnedOn') };
-    case 'agentChallengesNotSet':
-      return { text: t('agentsChallengesNotSet'), tone: 'error' };
-    case 'agentFindingsCapNotSet':
-      return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
-    case 'agentAlwaysStopped':
-      return state.stopped
-        ? { text: t('agentsAlwaysStopped', { client: state.client }) }
-        : { text: t('agentsAlwaysNotStopped', { client: state.client }), tone: 'error' };
-    case 'findingConfirmed':
-      return { text: t('findingStillApplies', { id: state.id }) };
-    case 'findingRemoved':
-      return { text: t('findingRemovedStatus', { id: state.id }) };
-    case 'proposalWhySaved':
-      return { text: t(state.cleared ? 'proposalWhyClearedStatus' : 'proposalWhySavedStatus', { id: state.id }) };
-    case 'reviewCancelled':
-      return { text: t(state.challenge ? 'challengeCancelledStatus' : 'reviewCancelledStatus', { id: state.id, count: state.findings }) };
-    case 'reviewRequestRefused':
-      return { text: state.text, tone: 'error' };
-    case 'recoveryDiscarded':
-      return { text: t('recoveryDiscarded') };
-    case 'reportDiscarded':
-      return { text: t('reportDiscarded') };
-    case 'recoverySetAside':
-      return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
-    case 'recoveryNotKept':
-      return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
-    case 'recoveryEarlierSetAside':
-      return { text: t('recoveryEarlierSetAside') };
-    case 'result': {
-      const result = state.result;
-      // The counts come with the problem list, after the diagram (RS7).
-      if (result.result === 'opened') return { text: t('opened', { nodes: t('countNodes', { count: result.nodes }), edges: t('countEdges', { count: result.edges }) }) };
-      // A new case not made had no file to open: its words say so alone.
-      if (result.code === 'AF-NEW-001') return { text: wordRefusal(result, language), tone: 'error' };
-      return { text: t('notOpened', { reason: wordRefusal(result, language) }), tone: 'error' };
-    }
-  }
-}
 
 /**
  * The application. `progress`, the start's (#1110), shows the startup
@@ -1045,349 +325,23 @@ export function App({
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
   const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
-  // Agents over MCP (milestone 5, step 2): the setting the page keeps,
-  // handed to the shell; the questions; what an agent filed (DL5 to DL10).
-  const [agents, setAgents] = useState<Agents | null>(null);
-  // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
-  const [agentsHandOverFailed, setAgentsHandOverFailed] = useState(false);
-  const [agentsShown, setAgentsShown] = useState(false);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
-  const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
-  const agentSaved = useRef<(what: AgentSaved) => void>(() => undefined);
-  // What an agent filed that the user has not been to see: the notice asks
-  // whether to show it (DL8). Another file, a report opened in place of the
-  // review or a recovery copy restored starts with none: their ids are
-  // another review's.
-  const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
-  // What an agent filed that the user has not chosen in the Review tab yet:
-  // its row is marked new there.
-  const [agentUnseen, setAgentUnseen] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    setAgentNews([]);
-    setAgentUnseen(new Set());
-  }, [opened]);
-  useEffect(() => {
-    // A recovery copy restored over the same diagram says findingsRestored.
-    if (state.kind !== 'reviewOpened' && state.kind !== 'restored' && state.kind !== 'findingsRestored') return;
-    setAgentNews([]);
-    setAgentUnseen(new Set());
-  }, [state]);
-  // What the user has dealt with otherwise goes for good: reopened later, it
-  // is not news from the agent again.
-  useEffect(() => {
-    setAgentNews((before) => {
-      const next = unsettledNews(before, review);
-      return next.length === before.length ? before : next;
-    });
-  }, [review]);
-  // The setting kept, handed to the shell as the page starts: what the user
-  // changes after waits for it, so the hand-over cannot undo the change.
-  const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
-  /**
-   * `step` asked of the agents' link once what was asked of it before has answered, and what is asked after held until
-   * it has: a withdrawal of Always and the setting handed over again are never crossed, so neither undoes the other
-   * (#1280).
-   */
-  const agentsInTurn = <T,>(step: () => Promise<T>): Promise<T> => {
-    const run = agentsHandedOver.current.then(step);
-    agentsHandedOver.current = run.catch(() => undefined);
-    return run;
-  };
-  // An agent's save (SG6 of the agent save plan): said in the status
-  // line, and the save state read again, as the user's own Save does.
-  agentSaved.current = (what) => {
-    doc.agentSaved({ kind: 'agentSaved', client: clientName(what.client, t), case: what.case, review: what.review });
-  };
-  agentFiled.current = (what) => {
-    doc.reviewChanged();
-    const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
-    const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
-    doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
-    setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
-    if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
-      const key = itemKey(what.kind, what.id);
-      setAgentUnseen((before) => new Set([...before, key]));
-    }
-  };
-  useEffect(() => {
-    const link = core?.agents;
-    if (!link) {
-      setAgents(null);
-      return;
-    }
-    let live = true;
-    let stop: (() => void) | null = null;
-    const kept = loadAgents();
-    // Listening first: a question an agent asks as the link starts is heard.
-    // When an agent may challenge goes first: no call is answered before
-    // the link is on (CR11 of the challenge round).
-    const handOver = () =>
-      link
-        .setChallenges(loadAgentChallenges())
-        .catch(() => undefined)
-        // The cap on an agent's findings too (#1151): no finding is counted
-        // against another before the link is on.
-        .then(() => link.setFindingsCap(loadFindingsCap()))
-        .catch(() => undefined)
-        .then(() => link.set(kept.on, kept.always))
-        .then(
-        (state) => {
-          if (live) setAgents(state);
-        },
-        // The agents button says so, rather than starting for ever (#1464).
-        () => {
-          if (live) setAgentsHandOverFailed(true);
-        },
-      );
-    agentsHandedOver.current = link
-      .listen(
-        () => {
-          link.state().then(
-            (state) => {
-              if (live) setAgents(state);
-            },
-            () => undefined,
-          );
-        },
-        (what) => agentFiled.current(what),
-        (what) => agentSaved.current(what),
-      )
-      .then(
-        (unlisten) => {
-          if (live) stop = unlisten;
-          else unlisten();
-        },
-        () => undefined,
-      )
-      .then(handOver);
-    // Always withdrawn in another tab of this origin is withdrawn here too, at
-    // once, filing on the case open with it; one given there is not taken up
-    // here, which would widen what this tab's user allowed (#1280).
-    const keptElsewhere = (event: StorageEvent) => {
-      if (!agentsKeptChanged(event)) return;
-      const kept = loadAgents().always;
-      agentsInTurn(async () => {
-        const now = await link.state();
-        for (const name of now.always) if (!kept.includes(name)) await link.withdrawAlways(name);
-        return link.state();
-      }).then(
-        (state) => {
-          if (live) setAgents(state);
-        },
-        () => undefined,
-      );
-    };
-    window.addEventListener('storage', keptElsewhere);
-    return () => {
-      live = false;
-      stop?.();
-      window.removeEventListener('storage', keptElsewhere);
-    };
-  }, [core]);
-  // Who called lately is said for two minutes: the clock moves it on.
-  useEffect(() => {
-    if (!agents?.on) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(tick);
-  }, [agents?.on]);
-  useEffect(() => {
-    setNow(Date.now());
-  }, [agents]);
-  const setAgentsOn = (on: boolean, then?: (state: Agents | null) => void) => {
-    const link = core?.agents;
-    if (!link) return;
-    // Kept only once the shell has it: the box and what is kept agree. With
-    // the clients always allowed as the shell holds them now, not as they
-    // were shown: one withdrawn just before is not given back (#1280).
-    agentsInTurn(() => link.state().then((now) => link.set(on, now.always)))
-      .then(
-      (state) => {
-        setAgents(state);
-        saveAgents({ on: state.on, always: state.always });
-        then?.(state);
-      },
-      () => then?.(null),
-    );
-  };
-  // When an agent may challenge (CR11 of the challenge round), the Agents
-  // dialog's choice: kept per user once the core has it, so what the dialog
-  // shows is what the core holds.
-  const [agentChallenges, setAgentChallengesShown] = useState<AgentChallenges>(loadAgentChallenges);
-  const setAgentChallenges = (setting: AgentChallenges) => {
-    const link = core?.agents;
-    if (!link) return;
-    agentsHandedOver.current
-      .then(() => link.setChallenges(setting))
-      .then(
-        () => {
-          setAgentChallengesShown(setting);
-          saveAgentChallenges(setting);
-        },
-        // Not taken: the choice stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentChallengesNotSet' }),
-      );
-  };
-  // How many findings an agent files before the user is asked
-  // whether it may file more (ASVS V2.4.1, #1151), the Agents dialog's
-  // number: kept per user once the link has it, as the challenge setting is.
-  const [findingsCap, setFindingsCapShown] = useState<number>(loadFindingsCap);
-  const setFindingsCap = (cap: number) => {
-    const link = core?.agents;
-    if (!link) return;
-    agentsHandedOver.current
-      .then(() => link.setFindingsCap(cap))
-      .then(
-        // A question it answered goes at once.
-        (state) => {
-          setAgents(state);
-          setFindingsCapShown(cap);
-          saveFindingsCap(cap);
-        },
-        // Not taken: the number stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentFindingsCapNotSet' }),
-      );
-  };
-  // The review request's Turn on agents (R10 of the UI text plan): as the
-  // dialog's checkbox. In the browser an agent pairs with a code, which the
-  // dialog shows: it opens to show it. Not turned on, or on with its link
-  // not started, the dialog opens too: it says why.
-  const turnOnAgents = () =>
-    setAgentsOn(true, (state) => {
-      if (state?.on && !state.failed) doc.say({ kind: 'agentsTurnedOn' });
-      if (!state?.on || state.failed || state.pairing) setAgentsShown(true);
-    });
-  const answerAgent = (id: string, answer: AgentAnswer, library: boolean) => {
-    const link = core?.agents;
-    if (!link) return;
-    link.answer(id, answer, library).then(
-      (state) => {
-        setAgents(state);
-        // Always for this client is kept per user (DL7).
-        saveAgents({ on: state.on, always: state.always });
-      },
-      // The question is gone, as when the case changed: what waits now is read again.
-      () => {
-        link.state().then(setAgents, () => undefined);
-      },
-    );
-  };
-  // The dialog shows the agents as the shell has them now.
-  const showAgents = () => {
-    const link = core?.agents;
-    if (!link) return;
-    // af-mcp as the desktop has it, for the setup of each client (RA17);
-    // none in the browser, or where the shell could not say.
-    Promise.all([link.state(), link.server().catch(() => null)]).then(
-      ([state, server]) => {
-        setAgents(state);
-        setAgentServer(server);
-        setAgentsShown(true);
-      },
-      () => undefined,
-    );
-  };
+  // Agents over MCP (milestone 5): the setting, the questions, what an agent filed (DL5 to DL10).
+  const agentLink = useAgents(core, { opened, state, review, outline, language, t, doc });
+  const { agents, news: agentNews, now } = agentLink;
   const selectedElement = details?.type === 'element' ? details.element : null;
   // The details shown are of a node no longer selected, while the selected
   // one's are read (#737): nothing is filed on it, nor its packet opened.
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
-  // The node a finding is being filed on (FI8), with what is chosen already.
-  const [filing, setFiling] = useState<Filing | null>(null);
-  // Who started the filing open, told once whether it filed a finding (#1150).
-  const filingEnded = useRef<((filed: boolean) => void) | null>(null);
-  const endFiling = (filed: boolean) => {
-    const ended = filingEnded.current;
-    filingEnded.current = null;
-    ended?.(filed);
-    setFiling(null);
-  };
-  useEffect(() => {
-    endFiling(false);
-  }, [opened]);
-  const startFiling = (ids: string[], problem: string, ended?: (filed: boolean) => void) => {
-    const profile = selectedElement?.sccg?.profile;
-    if (!selectedElement || !profile || detailsBehind) {
-      ended?.(false);
-      return;
-    }
-    filingEnded.current?.(false);
-    filingEnded.current = ended ?? null;
-    setFiling({
-      node: selectedElement.id,
-      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
-      profile,
-      guidelines: ids,
-      problem,
-    });
-  };
   // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
   // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
   const [naming, setNaming] = useState(false);
-  // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md):
-  // listed again for each file opened, each revision, as an edit may cite
-  // another, and each layout, as a Save As elsewhere forgets those read;
-  // the dialog is open while `linkedShown`.
-  const [linked, setLinked] = useState<LinkedFile[]>([]);
-  const [linkedShown, setLinkedShown] = useState(false);
-  const linkedAt = diagram ? `${diagram.revision}:${diagram.layout}` : null;
-  useEffect(() => {
-    if (!core || linkedAt === null) {
-      setLinked([]);
-      return;
-    }
-    let current = true;
-    core.linkedFiles().then(
-      (files) => {
-        if (current) setLinked(files);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [core, opened, linkedAt]);
-  const linkedUnread = linked.filter((file) => file.state === 'unread').length;
-  const relisted = async () => {
-    if (core) setLinked(await core.linkedFiles());
-  };
-  const linkedAnswer = async (document: string, result: LinkResult) => {
-    if (result.result === 'read') doc.say({ kind: 'linkedRead', document });
-    else doc.say({ kind: 'linkedNotRead', document, code: result.code, cause: result.cause });
-    // Its away elements read through to it now, or say why not (SF3).
-    await Promise.all([relisted(), doc.relinked()]);
-  };
-  // The desktop reads it from the case's folder, the path the row shows.
-  const readLinked = (document: string) => {
-    const read = core?.readLinkedFile;
-    if (!read) return;
-    void read(document).then((result) => linkedAnswer(document, result));
-  };
-  // A file picked or dropped: only one of the name the case cites (SF2),
-  // read whole up to a case's cap.
-  const pickLinked = (document: string, file: File) => {
-    if (!core) return;
-    if (file.name !== linkedFileName(document)) {
-      doc.say({ kind: 'linkedWrongName', document, chosen: file.name });
-      return;
-    }
-    // The case's own file is never read beside it as another (#970).
-    if (linkedIsOwnFile(document, fileName)) {
-      void core.linkFailed(document, 'AF-LINKED-008').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-008', cause: null }));
-      return;
-    }
-    // Too large or unreadable: recorded, so the row says why (AF-LINKED-003).
-    const unreadable = () =>
-      core.linkFailed(document, 'AF-LINKED-003').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }));
-    void readCapped(file, CASE_BYTES_MAX).then(
-      (read) => (read.kind === 'bytes' ? core.linkFile(document, read.bytes).then((result) => linkedAnswer(document, result)) : unreadable()),
-      unreadable,
-    );
-  };
+  // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md).
+  const linkedFiles = useLinkedFiles(core, { opened, diagram, fileName, doc });
   const setReviewer = (name: string) => {
     setReviewerName(name);
     saveReviewer(name);
@@ -1403,352 +357,47 @@ export function App({
     },
     [guidelines],
   );
-  // A pass of a profile in words: its name, or the whole profile (PK7).
-  const passName = (profile: string | null | undefined, pass: string | null) => {
-    if (pass === null) return t('packetOnePass');
-    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
-    return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
-  };
-  // A finding open in a pass marked as having found nothing takes the mark
-  // away (PK7), however it came to be open there: said in the status, from
-  // what the core says it took away.
-  const sayUnmarked = (result: ReviewResult, profile: string | null = null) => {
-    if (result.result !== 'done') return;
-    const [taken] = result.unmarked;
-    if (!taken) return;
-    const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
-    const name = mark ? elementName(mark.node, language) : taken.node;
-    const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
-    doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
-  };
-  const fileFinding = async (ids: string[], problem: string, repair: string, doubt: Doubt | null): Promise<FindingRefusal | null> => {
-    if (!filing) return null;
-    const fix = repair.trim() === '' ? null : repair;
-    const editing = filing.edit;
-    // With a kind of doubt, a challenge (CR4 of the challenge round).
-    const result = await doc.changeReview((on) =>
-      editing
-        ? on.editFinding(editing, ids, problem, fix, Date.now())
-        : doubt
-          ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
-          : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
-    );
-    if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
-    sayUnmarked(result, filing.profile);
-    endFiling(true);
-    return null;
-  };
-  // A node's review packet (PK6), and its passes marked as having found
-  // nothing (PK7).
-  const [packetFor, setPacketFor] = useState<PacketFor | null>(null);
-  useEffect(() => {
-    setPacketFor(null);
-  }, [opened]);
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);
   const setDevelopment = (on: boolean) => {
     setDevelopmentOn(on);
     saveDevelopment(on);
-    if (!on) setPacketFor(null);
+    if (!on) findings.closePacket();
   };
-  const openPacket = () => {
-    if (!selectedElement || detailsBehind) return;
-    setPacketFor({ node: selectedElement.id, name: selectedName() });
-  };
-  const fetchPacket = useCallback(
-    (node: string, intent: string | null) =>
-      core ? core.packet(node, intent) : Promise.resolve<PacketResult>({ result: 'refused', code: 'AF-REVIEW-010', arguments: [] }),
-    [core],
-  );
-  // The selected node's name, as the review packet and a mark's status line say it.
-  const selectedName = () =>
-    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language) : '';
-  const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
-    // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
-    const profile = selectedElement?.sccg?.profile;
-    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
-    return null;
-  };
-  // What a person decides of a report a change affects (WC8), kept in the review.
-  const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict });
-    return null;
-  };
-  const undecideOn = async (report: ChangeReport): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.undecideChange(report.artifact, report.question));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
-    return null;
-  };
-  // Ask an agent to review… (DL16): offered while the user's own agents can
-  // reach the case (Agents (MCP) on, in the desktop). Asking is a change to
-  // the review, as filing is: the request is kept in it, and in its report
-  // and recovery copy, the next replacing it. The page shows the active one
-  // in the Review tab and on the diagram until it is withdrawn, and tells
-  // the shell it and the node selected, which an agent reads with
-  // `review_request` when the user asks it to in its chat. Nothing is
-  // copied: the user asks in their own words.
-  const agentsReach = !!core?.agents && agents?.on === true;
-  // Held with the file it was made on: one of an earlier file is none, from
-  // the render that shows the new file.
-  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; kind: RequestKind; of: typeof opened } | null>(null);
-  // File ▸ Close leaves `opened` as it was: with no case open there is no
-  // request either.
-  const caseOpen = diagram !== null;
-  const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
-  useEffect(() => {
-    if (caseOpen) return;
-    setAskingFor(null);
-  }, [caseOpen]);
-  const askingKind: RequestKind = askingFor?.kind ?? 'review';
-  const setAskingReview = (about: AskReviewFor | null, kind: RequestKind = 'review') => setAskingFor(about ? { about, kind, of: opened } : null);
-  // The review's active request, as the shell is told it. The review is of
-  // the file open (`useReview`), so the shell is never told the last case's
-  // request after the case changed.
-  const activeRequest = caseOpen ? (review?.requests.find((request) => request.status.status === 'active') ?? null) : null;
-  const reviewAsk = useMemo<ReviewAsk | null>(
-    () => (activeRequest ? { id: activeRequest.id, scope: activeRequest.scope, nodes: activeRequest.nodes, at: activeRequest.at } : null),
-    // A new review read holds the same request again: told once, unless
-    // what it is changed (another report opened in place of the review).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
-  );
-  const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
-  useEffect(() => {
-    const link = core?.agents;
-    if (!link || !agentsReach) return;
-    link.tell(reviewAsk, selectedNode, fileName ?? null).catch(() => undefined);
-  }, [core, agentsReach, reviewAsk, selectedNode, fileName]);
   const nodeName = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
     return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
   };
-  /** Ask an agent to review… or, with `challenge`, Ask an agent to challenge… (CR3 of the challenge round), about the node `id`. */
-  const startAskReview = (id: string, kind: RequestKind = 'review') => {
-    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length }, kind);
+  // A pass of a profile in words: its name, or the whole profile (PK7).
+  const passName = (profile: string | null | undefined, pass: string | null) => {
+    if (pass === null) return t('packetOnePass');
+    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+    return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
-  const askReview = async (scope: ReviewScope) => {
-    const about = askingReview;
-    if (!about) return;
-    const kind = askingKind;
-    setAskingReview(null);
-    const nodes = requestNodes(outline, about.node, scope);
-    const at = Date.now();
-    const result = await doc.changeReview((on) => (kind === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
-    if (result.result === 'refused') {
-      doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-      return;
-    }
-    doc.say({ kind: kind === 'challenge' ? 'challengeAsked' : 'reviewAsked', id: result.finding ?? '' });
-    // Where it is kept: the Review tab, with how to start it.
-    showPanel('review');
-  };
-  // How far the request has come: a node is checked once every pass of its
-  // profile has filed since it was asked, by anyone (RP2). A node no longer
-  // in the case, and a neutral node, which has no profile and so no packet,
-  // cannot be: they are left out, of the count and of the marks.
-  // A challenge request counts its nodes challenged, and the challenges
-  // open on them (CR10 of the challenge round).
-  const reviewKind: RequestKind = activeRequest?.kind ?? 'review';
-  const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review, reviewKind) : null), [reviewAsk, review, reviewKind]);
-  // What agents did on the request, as the core measured it from the
-  // calls it answered (step 2): what waiting, in progress and quiet are
-  // read from (RP3), and the node being checked. Not any call: a call for
-  // another request, or for none, is not activity on this one.
-  const reviewActivity = reviewAsk ? activityOf(reviewAsk, agents?.activity) : null;
-  // In the browser, whether af-mcp was paired since agents were turned on:
-  // dialing again is then a pairing lost, not one still to be made.
-  const [agentsPaired, setAgentsPaired] = useState(false);
-  const pairingState = agents?.pairing?.state ?? null;
-  useEffect(() => {
-    if (pairingState === 'connected') setAgentsPaired(true);
-    else if (pairingState === null) setAgentsPaired(false);
-  }, [pairingState]);
-  // The request's state, said in the status bar (RP1, RP3): derived, never set.
-  const reviewState =
-    reviewAsk && reviewProgress
-      ? requestState(
-          reviewAsk,
-          reviewProgress,
-          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, paired: agentsPaired, activity: reviewActivity },
-          now,
-        )
-      : null;
-  // What the status bar's review button says, said for a screen reader as
-  // the state changes (WCAG 4.1.3): not each count or minute, and not
-  // finished, which the Notice says. A cancel is the status line's.
-  const [reviewAnnounced, setReviewAnnounced] = useState('');
-  const reviewStateSaid = useRef<string | null>(null);
-  const reviewStateKey = reviewAsk && reviewState ? `${reviewAsk.id} ${reviewState.state}` : null;
-  useEffect(() => {
-    if (reviewStateKey === reviewStateSaid.current) return;
-    reviewStateSaid.current = reviewStateKey;
-    if (!reviewAsk || !reviewProgress || !reviewState || reviewState.state === 'done') return;
-    setReviewAnnounced(reviewStatusText({ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }, t));
-    // Once per state of a request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewStateKey]);
-  const requestedMarks = useMemo<RequestedMarks | null>(
-    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked, being: reviewProgress.being } : null),
-    [reviewProgress],
-  );
-  // "Checking G5" in the strip (step 2): the node an agent last read a
-  // packet of or filed on, while it is not checked yet.
-  const reviewCheckingNode = checkingNode(reviewState, reviewProgress, reviewActivity?.node);
-  /**
-   * Cancel review (RP4 to RP7): the request ends, and with it its review;
-   * the core refuses agents its nodes until the user asks again. What was
-   * filed stays (RP9), and the status line says how many findings. The
-   * shell is then told none. A proposal open does not hold it.
-   */
-  const cancelReviewRequest = async () => {
-    if (!reviewAsk) return;
-    const id = reviewAsk.id;
-    const findings = reviewProgress?.findings ?? 0;
-    const result = await doc.changeReview((on) => on.withdrawReviewRequest(id, Date.now()));
-    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-    else {
-      // The status line says it, a polite region itself.
-      doc.say({ kind: 'reviewCancelled', id, findings, challenge: reviewKind === 'challenge' });
-    }
-  };
-  /** Dismiss, once every node is checked. The shell is then told none. */
-  const dismissReviewRequest = async () => {
-    if (!reviewAsk) return;
-    const id = reviewAsk.id;
-    const result = await doc.changeReview((on) => on.dismissReviewRequest(id, Date.now()));
-    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-  };
-  // A request that finishes while the page watches is announced once, in
-  // the one Notice (RP10, RP11): finished is read from the filings, never
-  // said by the agent. One already done when the case is opened is not.
-  const [reviewFinished, setReviewFinished] = useState<{ id: string; kind: RequestKind; checked: number; total: number } | null>(null);
-  const reviewUnfinished = useRef(new Set<string>());
-  const finishedNow = reviewAsk && reviewProgress?.done ? { id: reviewAsk.id, kind: reviewKind, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length } : null;
-  useEffect(() => {
-    if (!reviewAsk || !reviewProgress) return;
-    if (!reviewProgress.done) reviewUnfinished.current.add(reviewAsk.id);
-    else if (finishedNow && reviewUnfinished.current.delete(reviewAsk.id)) setReviewFinished(finishedNow);
-    // Once per request, as it becomes done.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewAsk?.id, reviewProgress?.done]);
-  // The Notice is the request's: it goes when the request is dismissed,
-  // cancelled or replaced, or another review is opened.
-  useEffect(() => {
-    setReviewFinished((finished) => (finished && finished.id === reviewAsk?.id ? finished : null));
-  }, [reviewAsk?.id]);
-  useEffect(() => {
-    reviewUnfinished.current.clear();
-    setReviewFinished(null);
-  }, [opened]);
-  // What Cancel review asks first, once something was picked up (RP5):
-  // what stays, and that the agent is stopped in its own chat.
-  const confirmCancel =
-    reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, reviewActivity)
-      ? reviewProgress.filed
-        ? t(reviewKind === 'challenge' ? 'challengeCancelConfirm' : 'reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
-        : t(reviewKind === 'challenge' ? 'challengeCancelConfirmNothing' : 'reviewCancelConfirmNothing', { id: reviewAsk.id })
-      : null;
-  // What the Review tab does to a finding (FI9); each answers why not, in words.
-  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
-    const result = await doc.changeReview(run);
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    sayUnmarked(result);
-    return null;
-  };
-  const reviewActions: ReviewActions = {
-    edit: (finding) => {
-      // The node's profile now: what the core checks new guidelines against.
-      const profile = finding.profile;
-      if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
-      filingEnded.current?.(false);
-      filingEnded.current = null;
-      setFiling({
-        node: finding.node.id,
-        name: elementName(finding.node, language),
-        profile,
-        guidelines: finding.guidelines,
-        problem: finding.problem,
-        repair: finding.repair ?? '',
-        edit: finding.id,
-      });
-      return null;
-    },
-    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
-    // A challenge's three endings (CR7 of the challenge round): fixed or
-    // refuted in the review, recorded as a counter goal in the case, one
-    // undo step, which the diagram then shows selected.
-    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
-    // Refuted and also recorded in the case (CR8): the same, refuted with its note.
-    recordChallenge: async (id, note, refuted) => {
-      if (!diagram) return t('reviewRefusedUnavailable');
-      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
-      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
-      if (!refused) return null;
-      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
-      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
-      return reviewRefusal(refused.code, said, t);
-    },
-    reopen: (id) => answered((on) => on.reopenFinding(id)),
-    // Said once done (RV5 of the UI text plan).
-    confirm: async (id) => {
-      const result = await doc.changeReview((on) => on.confirmFinding(id));
-      if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-      // A mark it took is the more urgent news.
-      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
-      else doc.say({ kind: 'findingConfirmed', id });
-      return null;
-    },
-    // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
-    remove: async (id) => {
-      const result = await doc.changeReview((on) => on.removeFinding(id));
-      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
-      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
-      else doc.say({ kind: 'findingRemoved', id });
-      return { removed: true, refusal: null };
-    },
-    openGuideline: (id, role) => openGuideline(id, role),
-    // Set below, with the proposal open.
-    propose: null,
-    proposals: {
-      preview: () => Promise.resolve(),
-      accept: () => undefined,
-      acceptChain: () => undefined,
-      reject: () => undefined,
-      setWhy: () => Promise.resolve(null),
-      remake: () => Promise.resolve(null),
-      remove: () => Promise.resolve({ removed: false, refusal: null }),
-      openPattern: () => undefined,
-    },
-  };
-  // The proposal open (milestone 4, step 2): every view is of the case as
-  // it leaves it, and every edit goes into it (PP3). What it adds and
-  // changes is marked on the diagram of the revision it was read at (PP4).
-  const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
-  const { value: proposing } = useProposing(core, diagram);
-  // What the proposal previewed changes, of the revision drawn.
-  const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
-  const proposedMarks = useMemo<ProposedMarks | null>(() => {
-    if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
-    const theirs = proposing.after ? [...proposing.after.added, ...proposing.after.changed] : [];
-    return { added: new Set(proposing.added), changed: new Set(proposing.changed), theirs: new Set(theirs) };
-  }, [proposing, diagram]);
-  // The node the Review tab asked to select once the proposal it chose is
-  // shown (RT9): on the diagram of that proposal, which may add it.
-  const wantedNode = useRef<{ node: string; proposal: string | null } | null>(null);
-  useEffect(() => {
-    const wanted = wantedNode.current;
-    if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
-    wantedNode.current = null;
-    showNode(wanted.node);
-    // Only once the proposal asked for is the one shown.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagram, proposalOpen]);
+  // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
+  const findings = useFindings({ core, opened, diagram, review, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const { startFiling, marking, selectedName, filing, packetFor } = findings;
+  // False once File ▸ Close is chosen, which leaves `opened` as it was.
+  const caseOpen = diagram !== null;
+  // The review asked of the user's agents (DL16): asking, how far it has come, and its end.
+  const reviewRequest = useReviewRequest(core, {
+    opened,
+    caseOpen,
+    review,
+    outline,
+    diagram,
+    selected,
+    fileName,
+    agents,
+    now,
+    named,
+    nodeName,
+    t,
+    doc,
+    onAsked: () => showPanel('review'),
+  });
+  const { reach: agentsReach, request: reviewAsk, kind: reviewKind, progress: reviewProgress, state: reviewState, start: startAskReview, asking } = reviewRequest;
   // What an edit made from the canvas or its menu changed besides what was
   // chosen (UT3; R4): said in a popup at the node, or where the node or the
   // line removed was drawn, while the status line says it with Undo. Closed
@@ -1770,186 +419,6 @@ export function App({
     },
     [diagram, viewport],
   );
-  // Accept… or Reject… asked of a proposal.
-  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
-  useEffect(() => {
-    setDeciding(null);
-  }, [opened]);
-  const proposal = doc.proposal;
-  /** Starts a proposal, answering `finding` if given, with `node` selected. */
-  const starting = useRef(false);
-  const startProposal = (finding: string | null, node: string | null) => {
-    // A second click before the first is answered starts nothing more.
-    if (starting.current) return;
-    starting.current = true;
-    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then((outcome) => {
-      starting.current = false;
-      if (outcome === 'applied' && node) setSelected(node);
-    });
-  };
-  const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
-  /**
-   * Accepts the proposals `ids` with `accept`, saying with it what the
-   * public marks they set changed in modules' sharing, as a mark made from
-   * the menu says it (MX16; #753): in the status line, and in a popup at the
-   * node when it is drawn (UT3). The marks are read on the case before: a
-   * proposal shown is closed first, as a step of its own, as the accept
-   * would close it, and shown again if the accept is refused.
-   */
-  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
-    const marked = new Set<string>();
-    for (const id of ids) {
-      for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
-        if (change.command === 'setPublic' && change.elements[0]) marked.add(change.elements[0].id);
-      }
-    }
-    const nodes = [...marked];
-    // One that changes nothing is dropped as it closes: it is left to the
-    // accept, which refuses it.
-    const empty = proposing?.id === proposalOpen && proposing?.commands === 0;
-    const open = nodes.length > 0 && proposalOpen !== null && ids.includes(proposalOpen) && !empty ? proposalOpen : null;
-    if (open !== null) {
-      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: open }, followEdit);
-      if (closed !== 'applied') return;
-    }
-    let made: number | null = null;
-    let at: string | null = null;
-    // Why the accept was refused, for the status once the proposal is shown again.
-    let refused: DocumentState = { kind: 'relayoutFailed' };
-    const outcome = await proposal(
-      async (on) => {
-        if (nodes.length === 0) return accept(on);
-        const read = (id: string) => on.element(id).catch(() => null);
-        const before = await Promise.all(nodes.map(read));
-        const result = await accept(on);
-        if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
-        if (result.result !== 'applied') return result;
-        made = result.revision;
-        const after = await Promise.all(nodes.map(read));
-        // An away element is reported once what it cites is not public:
-        // one made public by the same accept is not, nor one it removed.
-        const reported = new Map<string, boolean>();
-        for (const was of before) {
-          for (const citer of was?.publicNarrowing?.affected ?? []) {
-            if (reported.has(citer.id)) continue;
-            const away = await read(citer.id);
-            const cited = away?.away ? await read(away.away.cites) : null;
-            reported.set(citer.id, away !== null && (cited === null || !cited.public));
-          }
-        }
-        said.modules = sharingChanged(
-          nodes.map((_, index) => ({ before: before[index], after: after[index] })),
-          (citer) => reported.get(citer.id) ?? false,
-          t,
-        );
-        at = nodes.find((_, index) => before[index]?.public !== after[index]?.public) ?? null;
-        return result;
-      },
-      said,
-      followEdit,
-    );
-    if (outcome === 'applied') {
-      if (made !== null && (said.modules ?? []).length > 0) setCanvasSaid({ made, node: at, at: null, package: null });
-    } else if (open !== null) {
-      // Shown again as it was, the refusal still said.
-      void proposal((on) => on.openProposal(open), refused, followEdit);
-    }
-  };
-  // A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
-  // opened as a new pattern, with no file, in place of the case, which is
-  // asked about first as opening another file asks.
-  const { openProposedPattern: openProposedPatternWith } = doc;
-  const openProposedPattern = (id: string) => {
-    const made = review?.proposals.find((each) => each.id === id)?.pattern ?? null;
-    const name = made?.name ?? made?.identifier ?? t('newPatternName');
-    guardSettled(() => openProposedPatternWith(patternFileName(name, t('newPatternFile')), id));
-  };
-  // Save when I accept a proposal (SG9 of the agent save plan): kept per
-  // user, never in a file, and offered only where the shell saves with the
-  // accept in one call (the desktop; not the browser, question 6).
-  const [saveOnAccept, setSaveOnAcceptShown] = useState(loadSaveOnAccept);
-  const setSaveOnAccept = (on: boolean) => {
-    setSaveOnAcceptShown(on);
-    saveSaveOnAccept(on);
-  };
-  const savesOnAccept = typeof core?.acceptProposalSaving === 'function' && typeof core?.acceptChainSaving === 'function';
-  /** The accept of `accepting`, its save's outcome put in `said` for the status. */
-  const acceptedSaving = async (said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accepting: Promise<AcceptedSaved>): Promise<EditResult> => {
-    const { edit, save } = await accepting;
-    if (save) said.saved = save;
-    return edit;
-  };
-  const acceptProposal = (id: string, resolve: boolean) => {
-    setDeciding(null);
-    // The note is written into the finding as a reviewer's note is, in the
-    // interface language of the moment: a text kept, not translated (FI13).
-    const note = resolve ? t('proposalResolvedNote', { id }) : null;
-    // A new pattern is recorded accepted, the case unchanged, then opened:
-    // the review's change is asked about with the case's.
-    if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      void doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now())).then((result) => {
-        if (result.result !== 'done') {
-          doc.say({ kind: 'editRefused', code: result.code, about: null });
-          return;
-        }
-        openProposedPattern(id);
-      });
-      return;
-    }
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: [id] };
-    const saving = saveOnAccept && savesOnAccept;
-    void acceptSaying([id], said, (on) =>
-      saving && on.acceptProposalSaving
-        ? acceptedSaving(said, on.acceptProposalSaving(id, note, named, Date.now()))
-        : on.acceptProposal(id, note, named, Date.now()),
-    );
-  };
-  /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
-  const acceptChain = (id: string, resolve: boolean) => {
-    setDeciding(null);
-    const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
-    if (chain.length === 0) return;
-    const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
-    const saving = saveOnAccept && savesOnAccept;
-    void acceptSaying(chain, said, (on) =>
-      saving && on.acceptChainSaving
-        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, named, Date.now()))
-        : on.acceptChain(chain, notes, named, Date.now()),
-    );
-  };
-  const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
-    setDeciding(null);
-    if (proposalOpen === id) {
-      // One that changes nothing is dropped as it closes: nothing to reject.
-      const empty = proposing?.id === id && proposing.commands === 0;
-      // The proposal open is closed first: the core does not reject it open.
-      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
-      if (closed !== 'applied' || empty) return;
-    }
-    const why = note.trim() === '' ? null : note;
-    const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
-    if (result.result !== 'done') {
-      doc.say({ kind: 'editRefused', code: result.code, about: null });
-      return;
-    }
-    // Those built on it, when the user chose to reject them too (AU4):
-    // only those the core rejected are said so.
-    const rejected = [id];
-    for (const each of those) {
-      const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
-      if (also.result === 'done') rejected.push(each);
-    }
-    doc.say({ kind: 'proposalRejected', ids: rejected });
-  };
-  /** The open finding a proposal answers, which accepting it may resolve. */
-  const answeredOpen = (id: string): string | null => {
-    const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
-    const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
-    // A challenge open again, its counter goal gone, waits as an open one does (CR7).
-    return finding && findingOpen(finding) ? finding.id : null;
-  };
-  reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
   // A term or category named in a change, from the glossary shown (PP10);
   // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
@@ -1962,115 +431,13 @@ export function App({
     }
     return null;
   };
-  // What the Review tab asks to show (RT9): the proposal chosen, the one
-  // shown closed first, as the core opens none while one is open; or the
-  // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null } | null>(null);
-  const previewRun = useRef<Promise<void> | null>(null);
-  const preview = (id: string | null, node: string | null): Promise<void> => {
-    previewWanted.current = { id, node };
-    if (previewRun.current) return previewRun.current;
-    const running = (async () => {
-      try {
-        for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
-          previewWanted.current = null;
-          const on = core;
-          if (!on) return;
-          let shown: string | null;
-          try {
-            shown = (await on.history()).proposal ?? null;
-          } catch {
-            continue;
-          }
-          // Shown as asked already: its node selected now.
-          if (shown === next.id) {
-            if (next.node) showNodeLatest.current(next.node);
-            continue;
-          }
-          // Its node, selected once what was asked for is shown.
-          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
-          wantedNode.current = wanted;
-          const forget = () => {
-            if (wantedNode.current === wanted) wantedNode.current = null;
-          };
-          if (shown !== null) {
-            const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
-            if (closed !== 'applied') {
-              forget();
-              continue;
-            }
-          }
-          // Asked for something else meanwhile: that, not this.
-          if (previewWanted.current !== null) {
-            forget();
-            continue;
-          }
-          if (next.id === null) continue;
-          const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
-          if (opened !== 'applied') forget();
-        }
-      } finally {
-        previewRun.current = null;
-      }
-    })();
-    previewRun.current = running;
-    return running;
-  };
-  // A proposal from the Review tab (PP6, PP7, PP9, RT9).
-  reviewActions.proposals = {
-    preview,
-    accept: (id) => setDeciding({ id, how: 'accept' }),
-    acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
-    reject: (id) => setDeciding({ id, how: 'reject' }),
-    openPattern: (id) => openProposedPattern(id),
-    setWhy: async (id, why) => {
-      const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why.trim()));
-      if (result.result !== 'done') return reviewRefusal(result.code, result.arguments, t);
-      // Said once done (#1054): the heading focus goes to says nothing new.
-      doc.say({ kind: 'proposalWhySaved', id, cleared: why.trim() === '' });
-      return null;
-    },
-    remake: async (id) => {
-      const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
-      if (result.result === 'done') {
-        doc.say({ kind: 'proposalRemade', id });
-        return null;
-      }
-      // Built on one rejected, removed or stale (AU4): that one, as it is.
-      if (result.code === 'AF-REVIEW-033' && result.arguments.length >= 2) {
-        return afterGoneWords(result.arguments[0], result.arguments[1], review?.proposals ?? [], t);
-      }
-      // The change that no longer applies, by its place, in words (PP7).
-      const place = Number(result.arguments[1]);
-      const made = review?.proposals.find((each) => each.id === id);
-      const words = made ? proposalWords(made, t, termName)[place - 1] : undefined;
-      if (result.code !== 'AF-REVIEW-014' || words === undefined) return reviewRefusal(result.code, result.arguments, t);
-      const own = result.arguments[2];
-      return own
-        ? t('reviewRefusedNotMadeBecause', { place, change: words, reason: refusalText(own, null, t) })
-        : t('reviewRefusedNotMadeAt', { place, change: words });
-    },
-    remove: async (id) => {
-      // The open one is closed first; the core answers what is shown then.
-      let code: string | null = null;
-      const outcome = await proposal(
-        async (on) => {
-          const result = await on.removeProposal(id, Date.now());
-          if (result.result === 'refused') code = result.code;
-          return result;
-        },
-        undefined,
-        followEdit,
-      );
-      if (outcome === 'applied') {
-        doc.say({ kind: 'proposalRemoved', id });
-        return { removed: true, refusal: null };
-      }
-      // Not made: refused, said; or the edit dropped or superseded, which says nothing (#1054).
-      if (code === null) return { removed: false, refusal: null };
-      const refused: string = code;
-      return { removed: false, refusal: refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t) };
-    },
+  // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
+  const { value: proposing } = useProposing(core, diagram);
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const reviewActions: ReviewActions = {
+    ...findings.findingActions,
+    propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
+    proposals: proposalActions,
   };
   // A finding or a proposal opened from another panel: chosen in the Review tab.
   const [reviewReveal, setReviewReveal] = useState<ReviewReveal | null>(null);
@@ -2118,15 +485,15 @@ export function App({
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
-    const wasFinished = reviewFinished !== null;
-    setAgentNews([]);
-    setReviewFinished(null);
+    const wasFinished = reviewRequest.finished !== null;
+    agentLink.forgetNews();
+    reviewRequest.forgetFinished();
     if (target) setReviewReveal(target);
     if (target || wasFinished) showPanel('review');
   };
   const dismissAgentNews = () => {
-    setAgentNews([]);
-    setReviewFinished(null);
+    agentLink.forgetNews();
+    reviewRequest.forgetFinished();
   };
   const newsNames = {
     client: (client: string) => clientName(client, t),
@@ -2328,9 +695,8 @@ export function App({
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
-  const { connectTargets, connect: connectWith, connectChildren, connectChild: connectChildWith } = doc;
   const {
     foldStrategy: foldStrategyWith,
     removeResource: removeResourceWith,
@@ -2341,9 +707,8 @@ export function App({
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
-  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, setCaseName: setCaseNameWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
-  const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
-  const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
+  const { contractTable: contractTableOf } = doc;
+  const { challengeChoices, challenge: challengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
   // The last mark Element Properties says at its control as well as in the
   // status line (UT3): the revision it made, on the element `id`; set with
@@ -2497,87 +862,7 @@ export function App({
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
   // being read, or none open, closes it: its choices are of the file before.
-  const [addMenu, setAddMenu] = useState<{
-    revision: number;
-    parent: string | null;
-    about: NodeKind | null;
-    at: { x: number; y: number };
-    source: ContextMenuSource;
-    choices: AddChoice[];
-    /**
-     * For a Goal whose undeveloped mark can be changed: what it is now, its
-     * identifier, and whether marking it replaces its to-be-supported-by-contract mark.
-     */
-    undeveloped?: { marked: boolean; identifier: string; contract: boolean } | null;
-    /** For a Goal whose to-be-supported-by-contract mark can be changed (W70, MX18). */
-    contract?: ContractOffer | null;
-    /**
-     * For a node of a known kind: its uninstantiated mark now, and its
-     * identifier (W54). Choosing the item asks the core, which says why
-     * when the mark cannot be changed.
-     */
-    uninstantiated?: { marked: boolean; identifier: string } | null;
-    /** For a Goal in a pattern file: Add choice, with why it is refused, if it is (W83). */
-    choice?: { refusal: string | null; identifier: string } | null;
-    /** For a choice: Remove choice, with why it is refused, if it is (W85). */
-    choiceRemoval?: { refusal: string | null } | null;
-    /** For a node GSN lets an away element repeat, or one public: its public mark (W67, MX16). */
-    public?: PublicOffer | null;
-    /**
-     * The empty canvas's menu where the module shown has its top goal
-     * (#1453, MB2): a Goal added there would be a second top goal, so Add
-     * Goal is not offered, and New Module… and Use pattern… are.
-     */
-    goalHidden?: boolean;
-    /** The Element menu (#1453) for a selection that offers nothing: why. */
-    nothing?: string | null;
-    /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
-    line?: ({ relationship: string } & LineEnds) | null;
-    /** The challengers that may challenge the node or the line. */
-    challenges?: AddChoice[];
-    /**
-     * Mark Defeated, or Clear Defeat when it is defeated, with why it is
-     * refused, if it is (W87, W88; DF5, DF6).
-     */
-    defeat?: DefeatChoice | null;
-    /** A node's away goal, assumption and justification (W60), with what each may cite. */
-    away?: AwayChoices | null;
-    /**
-     * What an away element chosen goes under: the node, or on the canvas of
-     * a contract module shown, that contract module (W72).
-     */
-    awayParent?: string | null;
-    /** A line's ACPs, and the identifier the next one takes. */
-    acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
-    /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
-    acpNode?: boolean;
-    /** A line's menu: the ACPs it carries, which it offers to remove. */
-    acpsOn?: { claim: string; label: string; argument: number | null }[];
-    /**
-     * A node's menu in a file open read-only (GF-1) or a pattern's copy
-     * (TP14): it opens what the node's text holds (#1038, CS5), asks an
-     * agent where `askable`, and changes nothing.
-     */
-    reviewOnly?: boolean;
-    /** A read-only menu that asks an agent to review or challenge (GF-1, DL16). */
-    askable?: boolean;
-    /** A support or context line's menu offers Remove Line, which says why when it cannot. */
-    removable?: boolean;
-    /**
-     * In a case of more than one module, the modules the node may be moved
-     * into (W105, #1359), or why it cannot be moved into any; 'checking'
-     * while the core is asked, which does not hold the menu back; null when
-     * it did not answer, or answered of another revision.
-     */
-    moduleMove?: ModuleTargets | 'checking' | 'failed';
-    /** A support or context line's balls (W55), each with why it cannot be chosen. */
-    multiplicity?: MultiplicityChoices | null;
-    /**
-     * A node's menu: the line of the canvas's row it was asked from, which
-     * Select Line selects (#1291), as the canvas gave it; none for a root.
-     */
-    rowLine?: string | null;
-  } | null>(null);
+  const [addMenu, setAddMenu] = useState<AddMenu | null>(null);
   // The node a menu asked for on the canvas selected, while its menu is
   // asked for and open: the Argument Navigator brings its row in once the
   // menu has closed, as DATUM's menu closes at any scroll on the page.
@@ -2597,339 +882,15 @@ export function App({
   useEffect(() => {
     if (reading || noDiagram) setAddMenu(null);
   }, [reading, noDiagram]);
-  // A move being chosen: the node to move and where the core says it may
-  // go, at a revision. Another revision on screen, or another file, ends it:
-  // its targets are of the document before.
-  const [moving, setMoving] = useState<Moving | null>(null);
-  // The node being dragged: places that come after it was dropped are not shown.
-  const dragged = useRef<string | null>(null);
-  // Each move or connection begun: the core's answer to an earlier one is
-  // not shown over a later one.
-  const choosing = useRef(0);
-  // The move of the drag under way, as soon as the core has answered: a drop
-  // that comes before the answer is on screen still finds it.
-  const dragMove = useRef<Moving | null>(null);
-  // A drop that came before the core's answer, kept for it.
-  const earlyDrop = useRef<{ id: string; end: DragEnd } | null>(null);
-  // With no diagram there is no drag: one the canvas took away with it is over.
-  useEffect(() => {
-    if (diagram) return;
-    dragged.current = null;
-    dragMove.current = null;
-    earlyDrop.current = null;
-  }, [diagram]);
-  const shownRevision = diagram?.revision ?? null;
-  if (moving && moving.targets.revision !== shownRevision) setMoving(null);
-  // Nothing moves or connects in the architecture view (CA13): a Move or
-  // Connect chosen before it is shown ends, and a click opens a symbol.
-  if (moving && diagram?.architecture === true) setMoving(null);
-  /** Whether the node `id` is drawn under another node (a challenge is not). */
-  const drawnUnder = useCallback(
-    (id: string) => diagram?.diagram.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge') ?? false,
-    [diagram],
-  );
-  /**
-   * Whether the node `id` may be given a parent at all (W47), as the diagram
-   * draws it: a node of a known kind other than a Strategy that challenges
-   * nothing; `other` under at least one node, `first` under none (#1324).
-   * Where it goes is the core's.
-   */
-  const connectable = useCallback(
-    (id: string): 'other' | 'first' | null => {
-      const drawn = diagram?.diagram;
-      const node = drawn?.nodes.find((candidate) => candidate.id === id);
-      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral' || node.kind === 'module' || node.kind === 'contract') return null;
-      if (drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge')) return null;
-      return drawnUnder(id) ? 'other' : 'first';
-    },
-    [diagram, drawnUnder],
-  );
-  /**
-   * Whether an element may be connected under the node `id` (W96): a Goal
-   * or a Strategy of this case, not an away goal. What goes under it is the
-   * core's, which says why when nothing can.
-   */
-  const childConnectable = useCallback(
-    (id: string) => {
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      return !!node && (node.kind === 'goal' || node.kind === 'strategy') && node.away === null;
-    },
-    [diagram],
-  );
-  // Either line allowed where the element was chosen: which, asked at the
-  // element (#1324). The connection stays chosen until it is answered.
-  const [joinAsk, setJoinAsk] = useState<{ current: Moving; to: string; at: { x: number; y: number }; source: ContextMenuSource } | null>(null);
-  if (joinAsk && (!moving || joinAsk.current.targets.revision !== shownRevision)) setJoinAsk(null);
-  // The same chosen from a list (#1324): open while the connection is.
-  const [connectAsk, setConnectAsk] = useState<ConnectAsk | null>(null);
-  // Move to Module… (W105, #1359): the dialog's ask, while open; another edit closes it.
-  const [moveModuleAsk, setMoveModuleAsk] = useState<MoveToModuleAsk | null>(null);
-  if (moveModuleAsk && shownRevision !== null && moveModuleAsk.targets.revision !== shownRevision) setMoveModuleAsk(null);
-  // A move made from the dialog: the focus goes to the canvas that shows the node moved.
-  const moduleMade = useRef(false);
-  // A connection made from the list: the focus goes to the canvas that shows it, not the banner gone.
-  const connectMade = useRef(false);
-  /**
-   * The focus to the canvas once a menu has closed, where it had nowhere to
-   * go back to: the kind question opens after the menu it came from (#1324).
-   */
-  const canvasIfLost = useCallback(() => {
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
-    });
-  }, []);
-  if (connectAsk && (!moving?.connect || connectAsk.revision !== shownRevision)) setConnectAsk(null);
-  /**
-   * Makes the connection `current` is choosing to the node `to`, by the
-   * line `asContext` chose where both were allowed: the node under `to`, or
-   * from the parent's side, `to` under the node (W96), an element of
-   * another module through an away element.
-   */
-  const finishConnect = useCallback(
-    (current: Moving, to: string, asContext: boolean | null) => {
-      const connecting = current.connecting;
-      if (!connecting) return;
-      const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
-      setMoving(null);
-      setJoinAsk(null);
-      setConnectAsk(null);
-      const target = connecting.nodes.find((node) => node.id === to);
-      // Where only one line is allowed, that one: nothing was asked.
-      const said = asContext ?? oneLine(target);
-      if (current.connect === 'child') {
-        // A reused away element is what is connected, and what the status names.
-        const child = target?.reuses ?? to;
-        const kind = diagram?.diagram.nodes.find((node) => node.id === child)?.kind ?? 'goal';
-        connectChildWith(connecting, to, current, { kind, identifier: name(child), first: !drawnUnder(child) }, followEdit, said);
-        return;
-      }
-      connectWith(connecting, to, current, name(to), followEdit, said, current.connect === 'first');
-    },
-    [outline, diagram, drawnUnder, connectChildWith, connectWith, followEdit],
-  );
-  const moveMarks = useMemo(
-    () =>
-      moving
-        ? {
-            source: moving.targets.id,
-            allowed: new Set(moving.targets.nodes.filter((target) => target.refusal === null).map((target) => target.id)),
-            lines: moving.targets.lines.length
-              ? new Set(moving.targets.lines.filter((line) => line.refusal === null).map((line) => edgeKey(line)))
-              : undefined,
-          }
-        : null,
-    [moving],
-  );
-  /** Moves the node being moved under `to` (null: to the top level), or says why it cannot go there. */
-  const moveTo = useCallback(
-    (to: string | null, current: Moving | null = moving, source: ContextMenuSource = 'pointer') => {
-      if (!current) return;
-      const place = to === null ? null : current.targets.nodes.find((target) => target.id === to);
-      const refusal = to === null ? current.targets.canvas : place ? place.refusal : 'AF-EDIT-011';
-      if (refusal !== null) {
-        // The kind a leaf's refusal names is the place's, not the node's moved.
-        const kind = to ? (diagram?.diagram.nodes.find((node) => node.id === to)?.kind ?? null) : null;
-        // #940: refused for what a line holds, the line by name.
-        const line = to === null ? current.targets.canvasHeld : (place?.held ?? null);
-        const identifier = outline.find((row) => row.id === current.targets.id)?.identifier ?? current.targets.id;
-        moveRefused(refusal, kind, line ? { line, change: { kind: current.connect ? 'connect' : 'move', identifier } } : undefined);
-        return;
-      }
-      if (current.connect) {
-        if (!to) return;
-        // Either line allowed there: asked at the element, the choice kept until answered.
-        if (joinAsked(current.connecting?.nodes.find((target) => target.id === to))) {
-          const box = drawnAt(to);
-          const at = box ? { x: box.x, y: box.y + box.height + 4 } : (addMenu?.at ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
-          setJoinAsk({ current, to, at, source });
-          return;
-        }
-        finishConnect(current, to, null);
-        return;
-      }
-      const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
-      setMoving(null);
-      // A counter goal or counter evidence: its challenge is moved.
-      if (to && current.targets.lines.length) moveChallengeWith(current.targets, to, current, toIdentifier ?? to, followEdit);
-      else moveWith(current.targets, to, current, toIdentifier, followEdit);
-    },
-    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, finishConnect, drawnAt, addMenu, followEdit],
-  );
-  /** Moves the challenge being moved onto the line `edge`, or says why it cannot go there. */
-  const moveToLine = useCallback(
-    (edge: { relationship: string } & LineEnds, current: Moving | null = moving) => {
-      // Only a challenge goes onto a line: for another node, a drop on one
-      // is a drop on the canvas, and is given up.
-      if (!current || !current.targets.lines.length) return;
-      const line = current.targets.lines.find(
-        (candidate) => candidate.relationship === edge.relationship && candidate.from === edge.from && candidate.to === edge.to,
-      );
-      const refusal = line ? line.refusal : 'AF-EDIT-011';
-      if (refusal !== null) {
-        moveRefused(refusal, null);
-        return;
-      }
-      const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
-      // A challenge line ends at a relationship, which has no identifier: it
-      // is named by its challenger, and the view keeps in place the node
-      // that challenge is drawn to, not the challenger beside it.
-      const drawn = diagram?.diagram.edges;
-      const ofChallenge = drawn?.find((candidate) => edgeKey(candidate) === edgeKey(edge))?.toRelationship === true;
-      const challenged = ofChallenge ? drawn?.find((candidate) => candidate.relationship === edge.to) : undefined;
-      const anchor = challenged && !challenged.toRelationship ? challenged.to : edge.from;
-      setMoving(null);
-      moveChallengeWith(
-        current.targets,
-        { relationship: edge.relationship, from: edge.from, to: edge.to },
-        current,
-        ofChallenge ? t('challengeBy', { from: name(edge.from) }) : t('lineBetween', { from: name(edge.from), to: name(edge.to) }),
-        followEdit,
-        anchor,
-      );
-    },
-    [moving, diagram, outline, moveRefused, moveChallengeWith, followEdit, t],
-  );
-  /**
-   * Starts choosing where the node `id` goes, from the menu or by a drag;
-   * the status says why when it cannot be moved. Answers whether it can.
-   */
-  const startMove = useCallback(
-    async (id: string, byDrag: boolean): Promise<boolean> => {
-      // A menu still being asked for does not open into the move.
-      menuRequest.current += 1;
-      choosing.current += 1;
-      dragged.current = byDrag ? id : null;
-      dragMove.current = null;
-      earlyDrop.current = null;
-      const targets = await moveTargets(id);
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      if (!targets || !node) {
-        // Not movable: the drag is over, and a Goal's menu opens again.
-        if (dragged.current === id) dragged.current = null;
-        return false;
-      }
-      const row = outline.find((candidate) => candidate.id === id);
-      const move = { targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: byDrag };
-      // Dropped, or given up, before the core answered: a drop on a node is
-      // made now, as it would have been.
-      if (byDrag && dragged.current !== id) {
-        // Set by the drop while the core was answering, which narrowing does not see.
-        const early = earlyDrop.current as { id: string; end: DragEnd } | null;
-        earlyDrop.current = null;
-        if (early?.id === id && early.end.on === 'node') moveTo(early.end.id, move);
-        if (early?.id === id && early.end.on === 'line') moveToLine(early.end.edge, move);
-        return true;
-      }
-      setSelected(id);
-      if (byDrag) dragMove.current = move;
-      setMoving(move);
-      return true;
-    },
-    [moveTargets, diagram, outline, setSelected, moveTo, moveToLine],
-  );
-  /**
-   * Starts choosing another parent for the node `id`, or its first, or from
-   * the parent's side an element to connect under it (`child`), from the
-   * menu, as a move is chosen; the status says why when nothing can be.
-   */
-  const startConnect = useCallback(
-    async (id: string, mode: ConnectMode) => {
-      menuRequest.current += 1;
-      // A move, a drag or another connection begun after this one wins over
-      // its answer.
-      const request = ++choosing.current;
-      dragged.current = null;
-      dragMove.current = null;
-      earlyDrop.current = null;
-      const targets = await (mode === 'child' ? connectChildren(id) : connectTargets(id));
-      if (request !== choosing.current) return;
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      if (!targets || !node) return;
-      const row = outline.find((candidate) => candidate.id === id);
-      setSelected(id);
-      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: mode, connecting: targets });
-    },
-    [connectTargets, connectChildren, diagram, outline, setSelected],
-  );
-  /**
-   * The rows of the list a connection is chosen from (#1324): each element
-   * the core allows, once, in the Navigator's order, with its module in the
-   * whole case.
-   */
-  const connectRows = useCallback(
-    (current: Moving): ConnectRow[] => {
-      const allowed = new Map((current.connecting?.nodes ?? []).filter((target) => target.refusal === null).map((target) => [target.id, target]));
-      const nodes = new Map((diagram?.diagram.nodes ?? []).map((node) => [node.id, node]));
-      const seen = new Set<string>();
-      return outline.flatMap((row) => {
-        const target = allowed.get(row.id);
-        if (row.reference || seen.has(row.id) || !target || row.id === current.targets.id) return [];
-        seen.add(row.id);
-        const node = nodes.get(row.id);
-        const kind = kindName(node?.kind ?? row.kind, t);
-        return [
-          {
-            id: row.id,
-            identifier: row.identifier,
-            module: target.module,
-            kind: node?.away ? t('connectAway', { kind }) : kind,
-            name: row.name,
-            nameLanguage: row.nameLanguage,
-            statement: row.statement,
-            statementLanguage: row.statementLanguage,
-            target,
-          },
-        ];
-      });
-    },
-    [diagram, outline, t],
-  );
-  /** Opens the list of what the connection being chosen may be made to (#1324). */
-  const chooseConnectFromList = useCallback(() => {
-    if (!moving?.connect) return;
-    connectMade.current = false;
-    setConnectAsk({
-      mode: moving.connect,
-      source: moving.targets.id,
-      sourceIdentifier: moving.identifier,
-      about: moving.kind,
-      revision: moving.targets.revision,
-      rows: connectRows(moving),
-    });
-  }, [moving, connectRows]);
-  /**
-   * A dragged node was dropped: on a place it may go, it moves there; on one
-   * it may not, the status says why. A drop on nothing gives the drag up: a
-   * Goal goes to the top level from the menu, not by a drop that missed.
-   * The choice ends with the drop either way.
-   */
-  const endDrag = useCallback(
-    (end: DragEnd) => {
-      const current = dragMove.current ?? moving;
-      const id = dragged.current;
-      dragged.current = null;
-      dragMove.current = null;
-      setMoving(null);
-      if (!current) {
-        // The core has not answered yet: the drop waits for it.
-        if (id !== null) earlyDrop.current = { id, end };
-        return;
-      }
-      if (end.on !== 'node' && end.on !== 'line') return;
-      // The argument changed under the drag: its places are of before.
-      if (current.targets.revision !== shownRevision) moveRefused('AF-EDIT-009', null);
-      else if (end.on === 'line') moveToLine(end.edge, current);
-      else moveTo(end.id, current);
-    },
-    [moving, moveTo, moveToLine, moveRefused, shownRevision],
-  );
+  // Each request for a menu: an answer to an earlier one is dropped.
+  const menuRequest = useRef(0);
+  // Moving a node, and connecting one: the places offered, and the change (W21, W47 to W50, W96).
+  const { moving, setMoving, dragged, shownRevision, joinAsk, setJoinAsk, connectAsk, setConnectAsk, moveModuleAsk, setMoveModuleAsk, moduleMade, connectMade, connectable, childConnectable, canvasIfLost, finishConnect, moveMarks, moveTo, moveToLine, startMove, startConnect, chooseConnectFromList, endDrag } = useMoving({ diagram, outline, menuAt: addMenu?.at ?? null, setSelected, followEdit, drawnAt, menuRequest, t, doc });
   /**
    * Opens the menu of a node, or of the empty canvas, at a client point: the
    * node is selected first. It lists what can be added there and, for a
    * node, Remove; with nothing to list, it does not open.
    */
-  // Each request for a menu: an answer to an earlier one is dropped.
-  const menuRequest = useRef(0);
   // A move begun or ended drops an answer asked for before: the menu it
   // would open is of the other state.
   useEffect(() => {
@@ -3161,7 +1122,7 @@ export function App({
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal, elementNothing],
+    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, dragged, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal, elementNothing],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -3452,91 +1413,8 @@ export function App({
     frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
-  // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
-  // dialog or the browser's file input, read by the core, and its dialog
-  // opened for the Goal `goal`, or for a new top-level Goal.
-  const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
-  const patternInput = useRef<HTMLInputElement>(null);
-  const patternGoal = useRef<string | null>(null);
-  useEffect(() => setUseAsk(null), [opened]);
-  /** Why Use pattern… cannot be used on `goal` (null: the empty canvas), or null when it can. */
-  const patternRefusal = (goal: string | null): string | null => {
-    if (goal === null) return null;
-    const node = diagram?.diagram.nodes.find((each) => each.id === goal);
-    if (!node || node.kind !== 'goal') return t('usePatternOnlyGoal');
-    if (diagram?.diagram.edges.some((edge) => edge.from === goal && edge.kind === 'supportedBy')) return t('menuReasonSupportedBelow');
-    return null;
-  };
-  /** The Goal Use pattern… was asked on, as its dialog names it, or null for a new top-level Goal. */
-  const patternGoalAsked = (): UsePatternAsk['goal'] => {
-    const goal = patternGoal.current;
-    const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
-    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
-  };
-  const readPattern = async (file: string, text: string) => {
-    if (!core || !diagram) return;
-    const goal = patternGoalAsked();
-    const revision = diagram.revision;
-    let result;
-    try {
-      result = await core.patternForm(text);
-    } catch {
-      return;
-    }
-    setUseAsk({
-      file,
-      text,
-      result,
-      revision,
-      goal,
-    });
-  };
-  /** A file chosen that could not be read: refused as a file that is not a pattern is, and another can be chosen. */
-  const patternUnreadable = (file: string) => {
-    if (!diagram) return;
-    setUseAsk({ file, text: '', result: { kind: 'refused', code: PATTERN_UNREADABLE }, revision: diagram.revision, goal: patternGoalAsked() });
-  };
-  const startUsePattern = (goal: string | null) => {
-    if (!core) return;
-    patternGoal.current = goal;
-    if (core.pickPatternFile) {
-      void core.pickPatternFile().then(
-        (picked) => {
-          if (picked) void readPattern(picked.name, picked.text);
-        },
-        // The desktop names no file it could not read.
-        () => patternUnreadable(''),
-      );
-    } else patternInput.current?.click();
-  };
-  // Instantiate… (T10; TP17): the core reads the branch drawn with pattern
-  // notation as the pattern it would be once moved into a pattern package,
-  // and the dialog opens on the Goal it hangs from.
-  const startInstantiate = async (node: string) => {
-    if (!core || !diagram) return;
-    const revision = diagram.revision;
-    let read: Awaited<ReturnType<typeof core.instantiateForm>>;
-    try {
-      read = await core.instantiateForm(node);
-    } catch {
-      // Not silent: the dialog says the branch was not read.
-      read = { kind: 'refused', code: INSTANTIATE_UNREAD };
-    }
-    const goal = read.kind === 'form' ? read.goal : node;
-    const row = outline.find((each) => each.id === goal && !each.reference);
-    setUseAsk({
-      file: '',
-      text: '',
-      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
-      revision,
-      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
-      instantiate: true,
-    });
-  };
-  const previewPattern = useCallback(
-    (text: string, ask: PatternUseAsk) => (core ? core.patternPreview(text, ask) : Promise.reject(new Error('no core'))),
-    [core],
-  );
+  // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
+  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guard(then), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -3560,92 +1438,6 @@ export function App({
     setMenuSelected(parent);
     setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
   };
-  const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
-  // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
-  // canvas when nothing is: where the menus would offer it, a Goal added
-  // there (W81). The core's add choices say so, as for the menus.
-  const editPatternGoal = selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
-  const editPatternKey = `${diagram?.revision ?? ''}|${shownPackage ?? ''}|${selected ?? ''}`;
-  const [editPatternChecked, setEditPatternChecked] = useState<{ key: string; reason: string | null } | null>(null);
-  useEffect(() => {
-    if (!diagram || isPattern || readOnlyView) return;
-    const key = editPatternKey;
-    const goal = editPatternGoal;
-    // A line or an ACP selected: nothing is built on it.
-    if (selected !== null && goal === null) {
-      setEditPatternChecked({ key, reason: t('usePatternOnlyGoal') });
-      return;
-    }
-    let live = true;
-    void addChoices(goal).then(
-      (answer) => {
-        if (!live || !answer) return;
-        let reason: string | null;
-        if (goal !== null) {
-          const first = answer.choices.find((choice) => choice.refusal !== null)?.refusal ?? null;
-          reason = addItems(answer.choices, t).length > 0 ? null : first ? reasonPhrase(first, 'goal', t) : t('usePatternOnlyGoal');
-        } else {
-          const offered = answer.choices.find((choice) => choice.kind === 'goal');
-          reason = shownContract
-            ? reasonPhrase('AF-EDIT-080', null, t)
-            : !offered
-              ? t('usePatternOnlyGoal')
-              : offered.refusal !== null
-                ? reasonPhrase(offered.refusal, null, t)
-                : null;
-        }
-        setEditPatternChecked({ key, reason });
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-    // The key names the revision, the module shown and the selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editPatternKey, isPattern, readOnlyView, shownContract, addChoices, t]);
-  /** Why Edit ▸ Use pattern… is unavailable, or null when it is not; undefined while the core is asked. */
-  const editPatternReason = (): string | null | undefined => {
-    const refused = patternRefusal(editPatternGoal);
-    if (refused !== null) return refused;
-    return editPatternChecked?.key === editPatternKey ? editPatternChecked.reason : undefined;
-  };
-
-  /**
-   * Why the Patterns panel's Use pattern… cannot use `entry` now (TP9): as
-   * Edit ▸ Use pattern…, on the Goal selected or a new top-level Goal, and
-   * not with a pattern Use pattern… would refuse. Undefined while the core
-   * is asked.
-   */
-  const whyNotUse = (entry: LibraryEntry): string | null | undefined => {
-    if (!hasFile) return t('patternsNoCase');
-    if (isPattern) return t('patternsWithinPattern');
-    if (proposalOpen !== null) return t('patternsProposalOpen');
-    if (readOnlyView) return editReadOnly ?? t('patternsReadOnly');
-    if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
-    return editPatternReason();
-  };
-  const useFromLibrary = (entry: LibraryEntry) => {
-    if (whyNotUse(entry) !== null) return;
-    patternGoal.current = editPatternGoal;
-    // The file as it is now: a file of a folder may have changed since it was listed.
-    void library.text(entry).then((text) => {
-      if (text !== null) {
-        void readPattern(entry.file.name, text);
-        return;
-      }
-      patternUnreadable(entry.file.name);
-      void refreshLibrary();
-    });
-  };
-  const openFromLibrary = (entry: LibraryEntry) =>
-    guard(() => {
-      if (entry.kind !== 'shipped') return doc.openLibrary(entry.file.id, entry.file.name);
-      void library.text(entry).then((text) => {
-        if (text !== null) doc.openShipped(entry.file.name, text);
-      });
-    });
-
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
     const menu = addMenu;
@@ -3894,7 +1686,7 @@ export function App({
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedShown) return;
+    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
     if (file) guard(() => doc.openFile(file));
   };
@@ -3988,289 +1780,10 @@ export function App({
     setExpanded((open) => (closed.every((id) => open.has(id)) ? open : new Set([...open, ...closed])));
   }, [selected, argument]);
 
-  // The Case Explorer: the file, and its packages under it, the pattern
-  // packages under Patterns (TP14).
-  const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
-  const explorer = useMemo(() => {
-    const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules, item.confidence);
-    const built = explorerTree(packages, kind, explorerWords);
-    return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
-  }, [packages, fileName, t, explorerWords]);
-  const explorerOpen = useMemo(() => new Set([FILE_ROW, ...explorerTree(packages, () => '', explorerWords).branches]), [packages, explorerWords]);
-  const [explorerExpanded, setExplorerExpanded] = useState<Set<string>>(new Set());
-  useEffect(() => setExplorerExpanded(explorerOpen), [explorerOpen]);
-  const [explorerSelected, setExplorerSelected] = useState<string | null>(FILE_ROW);
-  // The case's row chosen last, which keeps the selection while the whole
-  // case's architecture view is shown; none after the file's row, or a file
-  // opened, which shows it too (#1304).
-  const chosenCase = useRef<string | null>(null);
-  // The argument interface whose row is chosen (#1309): its module is
-  // shown, its public elements in full and the rest faint, while that module
-  // is shown and nothing on the canvas is selected.
-  const [chosenInterface, setChosenInterface] = useState<string | null>(null);
-  useEffect(() => {
-    chosenCase.current = null;
-    setChosenInterface(null);
-    setExplorerSelected(FILE_ROW);
-  }, [fileName]);
-  const interfaceRow = packages.find((item) => item.id === chosenInterface && item.implements !== null) ?? null;
-  const interfaceShown = interfaceRow !== null && interfaceRow.implements === shownPackage && !shownArchitecture;
-  // Something selected on the canvas, or another diagram shown, ends it:
-  // the canvas shows what the selection names.
-  useEffect(() => {
-    if (selected !== null) setChosenInterface(null);
-  }, [selected]);
-  useEffect(() => {
-    setChosenInterface((chosen) => {
-      const row = packages.find((item) => item.id === chosen);
-      return row && row.implements === shownPackage && !shownArchitecture ? chosen : null;
-    });
-  }, [packages, shownPackage, shownArchitecture]);
-  // Only what the module's view draws: an element a module of modules
-  // promotes from one it holds is not drawn there, and with none drawn
-  // nothing is drawn faint.
-  const interfaceMarks = useMemo(() => {
-    if (!interfaceShown || !interfaceRow || selected !== null || !diagram) return null;
-    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
-    const marked = interfaceRow.publishes.filter((id) => drawn.has(id));
-    return marked.length > 0 ? new Set(marked) : null;
-  }, [interfaceShown, interfaceRow, selected, diagram]);
-  // The diagram is of the whole case, or of one argument package (A5 of the
-  // ACP plan): the Case Explorer's row for it is the selected one, whatever
-  // showed it; an interface's row while its module is shown with it marked.
-  // The whole case's architecture view is the file's row's, or the case's
-  // row's when that was chosen; of several, the one chosen keeps it.
-  const caseRow = packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ?? null;
-  // An interface's row chosen keeps the selection while its module is on
-  // its way, as when it is shown.
-  useEffect(
-    () => setExplorerSelected(chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
-    [shownPackage, shownArchitecture, caseRow, chosenInterface],
-  );
-  /**
-   * The file's row shows the modules, the whole case's architecture view, in
-   * a case of more than one module, and else the whole case (#1304); an
-   * argument package's or a contract module's row that diagram (R30); the
-   * case's row the whole case's architecture view, and a module of modules'
-   * with no argument its own (MX21 a, CA9); an argument interface's row its
-   * module, its public elements marked (#1309); another row is only
-   * selected.
-   */
-  const chooseExplorerRow = (row: string | null) => {
-    setExplorerSelected(row);
-    const item = packages.find((each) => each.id === row);
-    // Another row than an interface's ends that one's marks, even where it shows the module shown.
-    if (!item?.implements) setChosenInterface(null);
-    if (row === FILE_ROW) {
-      chosenCase.current = null;
-      void (opensOnModules(packages) ? showArchitecture(null) : showPackage(null));
-    } else if (item?.implements) {
-      setSelected(null);
-      setChosenInterface(item.id);
-      void showPackage(item.implements);
-    } else if (item?.opens) void showPackage(item.id);
-    else if (item?.architecture) {
-      if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
-      void showArchitecture(item.id);
-    }
-  };
-  // The Case Explorer's menu (W57 to W59, W93): a new module beside the row's
-  // argument package, or the one shown; an argument package's row renamed
-  // or removed, and the case's renamed. The row it opened on is not chosen: the diagram stays.
-  const [explorerMenuRow, setExplorerMenuRow] = useState<string>(FILE_ROW);
-  const explorerMenu = useContextMenu({
-    onOpen: (request) => {
-      const row = request.target.closest('[role="treeitem"]')?.getAttribute('data-value');
-      setExplorerMenuRow(row ?? FILE_ROW);
-      return true;
-    },
-  });
-  // A contract module the view draws is renamed and removed as a module is (W73).
-  // A pattern's copy and what it holds are read only (TP14): no module of the
-  // case, so their rows offer what the file's row offers.
-  const menuModule =
-    packages.find(
-      (item) => item.id === explorerMenuRow && !item.pattern && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens)),
-    ) ?? null;
-  const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
-  /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
-  const menuCase =
-    packages.find((item) => item.id === explorerMenuRow && item.theCase) ?? null;
-  /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
-  const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
-  /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
-  const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
-  const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
-  const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
-  // Asked of the file that was open: another's package may have the same id,
-  // and the revision is read as the answer is given.
-  useEffect(() => setModuleAsk(null), [opened]);
-  // File ▸ Second language… (#1322): the case's languages it opened on, and
-  // the choice last made, said at its field with Undo until dismissed.
-  const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
-  const [secondChosen, setSecondChosen] = useState<{ language: string; at: number; before: EditLanguages } | null>(null);
-  useEffect(() => {
-    setSecondAsk(null);
-    setSecondChosen(null);
-  }, [opened]);
-  // Said at the field of the node it was chosen at, until the next edit: once
-  // a text is written in it, the file holds it and Undo could not take it back.
-  useEffect(() => setSecondChosen(null), [selected, shownRevision]);
-  // Chosen, the focus goes to the new language's field (#1322), after the
-  // dialog has given it back to what opened it, which a menu's item has
-  // handed on to the menu bar.
-  useEffect(() => {
-    if (!secondChosen) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => secondField()?.focus());
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [secondChosen]);
-  const startSecond = () => {
-    if (editLanguages) setSecondAsk(editLanguages);
-  };
-  const secondDone = async (asked: string | null): Promise<SecondRefusal | null> => {
-    // Not asked, nothing is chosen: the dialog stays, and may try again.
-    if (!core || !secondAsk) throw new Error('second language: no case open');
-    const before = secondAsk;
-    const answer = await core.chooseSecondLanguage(asked);
-    const refused = secondRefusal(answer);
-    if (refused !== null || answer.result !== 'chosen') return refused;
-    // The new language's field is drawn before the dialog closes, so the
-    // focus goes straight to it rather than by what opened the dialog.
-    flushSync(() => takeEditLanguages(answer.languages));
-    setSecondAsk(null);
-    // A language new to the case is said by the popup at its field, and the
-    // status bar shows it, silent. English alone, the one it had, or one with
-    // no field seen (nothing selected, the panel or its section closed, an
-    // element read only) the status bar says: the menu alone would seem to
-    // have done nothing (#1482).
-    const second = answer.languages.second;
-    const atField = second !== null && second !== before.second && secondField() !== null;
-    setSecondChosen(atField ? { language: second, at: Date.now(), before } : null);
-    doc.sayNews({ kind: 'secondLanguage', language: second, atField });
-    return null;
-  };
-  const secondUndo = async () => {
-    const chosen = secondChosen;
-    setSecondChosen(null);
-    if (!core || !chosen) return;
-    const undo = secondUndoOf(chosen.before);
-    const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
-    if (answer.result !== 'chosen') return;
-    flushSync(() => takeEditLanguages(answer.languages));
-    doc.sayNews({ kind: 'secondLanguage', language: answer.languages.second, atField: false });
-    // The field the popup gave the focus back to has gone with the choice:
-    // it goes to the second language there was before, or the first's field.
-    requestAnimationFrame(() => (secondField() ?? document.querySelector<HTMLElement>(`[data-testid="${FIRST_FIELD}"]`))?.focus());
-  };
-  // The repair of AF-LANG-001 (#1307): the case's texts with no language
-  // tagged with the language the person chooses (#1195, W92), in the dialog
-  // Edit ▸ Set language of untagged texts… had. Opened on the count asked as
-  // it opens, which it shows; nothing is tagged until a language is chosen.
-  const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
-  // Whether a proposal is shown now, read after the count is awaited.
-  const proposalShown = useRef(false);
-  proposalShown.current = proposalOpen !== null;
-  const startUntagged = async (): Promise<void> => {
-    // Not while a proposal is shown, whose repair says so (#1195).
-    if (!core || !editLanguages || proposalShown.current) return;
-    const languages = editLanguages;
-    const untagged = await core.untaggedTexts(null);
-    // Nor when one was opened while the texts were counted.
-    if (proposalShown.current) return;
-    // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
-    if (untagged) setUntaggedAsk({ languages, untagged });
-  };
-  const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
-  const untaggedDone = async (asked: string, revision: number, count: number): Promise<string | null> => {
-    const code = await doc.tagUntagged(asked, revision, count, (before, next) => followEdit(before, next, null, null));
-    if (code === null) {
-      setUntaggedAsk(null);
-      return null;
-    }
-    if (code === UNTAGGED_UNCHANGED) return t('untaggedUnchanged');
-    return code ? refusalText(code, null, t) : t('editRefused', { reason: '' });
-  };
-  // Asked of the file that was open: another's texts are counted again.
-  useEffect(() => setUntaggedAsk(null), [opened]);
-  // Nor while a proposal is shown: one opened closes the dialog.
-  useEffect(() => {
-    if (proposalOpen !== null) setUntaggedAsk(null);
-  }, [proposalOpen]);
-  const chooseExplorerMenu = (id: string) => {
-    if (id === ARCHITECTURE_VIEW) {
-      if (menuRow?.architecture) void showArchitecture(menuRow.id);
-      return;
-    }
-    // The whole case drawn on one canvas, on request (#1304): the file's
-    // row shows the modules.
-    if (id === WHOLE_CASE || id === CASE_MODULES) {
-      chosenCase.current = null;
-      void (id === WHOLE_CASE ? showPackage(null) : showArchitecture(null));
-      return;
-    }
-    const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern)?.id ?? null;
-    const beside = menuContract ? null : (menuModule?.id ?? null);
-    const fresh = freshModuleName(t('newModuleName'), packages);
-    // MX21 (a): New Module… on a module of modules' row adds one inside it;
-    // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || null, language: into.nameLanguage }, name: fresh });
-    // A file open read-only (GF-1): no module is added, renamed or removed.
-    if (fileReadOnly !== null) return;
-    if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
-    else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
-    else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
-    else if (id === NEW_CONTRACT_MODULE && contractReason === null) {
-      // An answer that comes after another file was opened is of that one.
-      const request = contractRequest.current;
-      void contractParticipants().then((answer) => {
-        if (answer && request === contractRequest.current)
-          setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
-      });
-    }
-    else if (id === RENAME_MODULE && menuModule)
-      setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
-    else if (id === RENAME_CASE && menuCase) setModuleAsk({ mode: 'case', id: menuCase.id, name: menuCase.name ?? '', language: menuCase.nameLanguage });
-    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
-      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
-    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
-      const named = packageNamed(menuCopy);
-      void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
-    }
-  };
-  // A new contract module being named and given its modules (W71).
-  const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
-  const contractRequest = useRef(0);
-  useEffect(() => {
-    contractRequest.current += 1;
-    setContractAsk(null);
-  }, [opened]);
-  /** The contract module dialog's answer: the contract module made is shown; a refusal is said in the dialog. */
-  const contractDone = async (name: string, chosen: string[]): Promise<string | null> => {
-    const modules = chosenNames(contractAsk?.modules ?? [], chosen);
-    const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
-    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setContractAsk(null);
-    if (answer.element) void showPackage(answer.element);
-    return null;
-  };
-  /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
-  const moduleDone = async (ask: ModuleAsk, name: string, language: string): Promise<string | null> => {
-    const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
-    const answer =
-      ask.mode === 'rename'
-        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
-        : ask.mode === 'case'
-          ? await setCaseNameWith(ask.id, name, language, { written: nameWrittenIn(ask.language, language), retagged: name.trim() === ask.name }, shownAfter)
-          : ask.inside
-            ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
-            : await addModuleWith(ask.beside, name, shownAfter);
-    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setModuleAsk(null);
-    if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
-    return null;
-  };
+  // File ▸ Second language… (#1322), and the texts with no language (#1307).
+  const { secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, followEdit, t, doc });
+  // The Case Explorer: its tree, menu and dialogs.
+  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuCopy, menuInside, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, t, doc });
   // Element Properties with nothing selected (#1358): the module, contract
   // module or case whose diagram is open, the case in the whole case's
   // views; none in a pattern file, whose description is Pattern
@@ -4655,173 +2168,10 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
-  // Changes that are not saved are asked about before anything loses them
-  // (plan decision S8): `guard` runs `then` at once, or once the user has
-  // saved or chosen not to.
-  const modifiedNow = useRef(modified);
-  modifiedNow.current = modified;
-  const [unsaved, setUnsaved] = useState<(() => void) | null>(null);
-  useEffect(() => {
-    if (!modified) setUnsaved(null);
-  }, [modified]);
-  // Review findings and proposals are not saved with the case (FI11,
-  // PP11): closing the file, opening another or quitting with any asks
-  // first, before the question about changes not saved. A proposal started
-  // and unchanged is not counted: closed, it is dropped.
-  const findingsHeld = review?.findings.length ?? 0;
-  const marksHeld = review?.marks.length ?? 0;
-  const decisionsHeld = review?.decisions?.length ?? 0;
-  const proposalsHeld =
-    review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
-  // Asked only while the review has changes not saved to a report (RR8):
-  // one saved there, or holding nothing, loses nothing.
-  const reviewModified = diagram !== null && (history?.reviewModified ?? false);
-  // Whether File ▸ Save keeps the review here (the browser cannot for a new
-  // case, or while it keeps nothing): asked again as the history moves.
-  // Not known to keep it until the core says so: a private window may not.
-  const [saveKeepsReview, setSaveKeepsReview] = useState(false);
-  useEffect(() => {
-    if (!reviewModified || !core?.handedOver) {
-      setSaveKeepsReview(true);
-      return;
-    }
-    let current = true;
-    // Not said to keep it while the answer is pending, nor when none comes.
-    setSaveKeepsReview(false);
-    void core.handedOver
-      .keeps()
-      .then((keeps) => current && setSaveKeepsReview(keeps))
-      .catch(() => current && setSaveKeepsReview(false));
-    return () => {
-      current = false;
-    };
-  }, [reviewModified, history, core]);
-  const findingsNow = useRef(reviewModified);
-  findingsNow.current = reviewModified;
-  const [losing, setLosing] = useState<(() => void) | null>(null);
-  useEffect(() => {
-    if (!reviewModified) setLosing(null);
-  }, [reviewModified]);
-  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
-  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
-    const unsavedThen = () => {
-      if (modified) setUnsaved(() => then);
-      else then();
-    };
-    if (reviewModified) setLosing(() => unsavedThen);
-    else unsavedThen();
-  }, []);
-  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
-  // `guard`, once the edits on their way are answered: a text field left by
-  // the click that asked has sent its text, and is asked about.
-  const { settledHistory } = doc;
-  const guardSettled = useCallback(
-    (then: () => void) =>
-      void settledHistory().then(
-        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
-        () => guard(then),
-      ),
-    [ask, guard, settledHistory],
-  );
-  const { save: saveWith } = doc;
-  // SF8: the browser knows no folders, so a save rewrites no reference: once
-  // each opening, before the first save, it names the files the case cites
-  // by a path from its folder, which must stay where those name them, and
-  // the user confirms. The desktop rewrites them on a save elsewhere.
-  const [linkedSave, setLinkedSave] = useState<{ files: string[]; then: () => void } | null>(null);
-  const linkedSaveAsked = useRef<number | null>(null);
-  const linkedNow = useRef(linked);
-  linkedNow.current = linked;
-  const askingWeb = core !== null && core.saveAs === null;
-  const linkedGate = useCallback(
-    (then: () => void) => {
-      const files = linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document);
-      if (!askingWeb || files.length === 0 || linkedSaveAsked.current === opened) then();
-      else setLinkedSave({ files, then });
-    },
-    [askingWeb, opened],
-  );
-  // A file open read-only (GF-1) is refused at once: the files it cites are
-  // not named first, since nothing is saved (#1027). Before its history has
-  // loaded, the core's says.
-  const historyLoaded = history !== null;
-  const gatedSave = useCallback(
-    (as: boolean) => {
-      const asked = () => linkedGate(() => void saveWith(as));
-      if (fileReadOnly !== null) void saveWith(as);
-      else if (historyLoaded) asked();
-      else void settledHistory().then((past) => (past?.readOnly ? void saveWith(as) : asked()), asked);
-    },
-    [fileReadOnly, historyLoaded, linkedGate, saveWith, settledHistory],
-  );
-  const save = useCallback(() => gatedSave(false), [gatedSave]);
-  const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
-
-  // File ▸ Import GSN Metamodel File… (GF-2, GM5): the review held on the
-  // file read-only is asked about first, as an open asks, since the case
-  // opens in its place. Nothing is decided: the dialog lists what refuses
-  // the file, or its choices and away contexts as each is carried, and is
-  // skipped when it has nothing to list. In the browser, the files the
-  // file cites are named before the download, as before a first save (SF8).
-  const [importAsk, setImportAsk] = useState<ImportAsk | null>(null);
-  const importing = useRef(false);
-  // The focus goes to the diagram, where the case imported or the element
-  // shown now is (WCAG 2.4.3); closed otherwise, the dialog gives it back as
-  // every one does (design/returnFocus.ts).
-  const importFocusDiagram = useCallback(() => {
-    // Moved here once the dialog, if one was needed, has closed and the case
-    // is drawn, unless another dialog has it by then.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
-      }, 0),
-    );
-  }, []);
-  const { importGsnMetamodel: importWith } = doc;
-  const runImport = useCallback(
-    (source: string, listed: ImportAsk['listed']) =>
-      linkedGate(() => {
-        if (importing.current) return;
-        importing.current = true;
-        setImportAsk((ask) => (ask ? { ...ask, busy: true } : ask));
-        importWith(source, importName(source))
-          .then(
-            (outcome) => {
-              if (outcome === 'imported') {
-                importFocusDiagram();
-                setImportAsk(null);
-              }
-              else if (outcome === 'cancelled') setImportAsk((ask) => (ask ? { ...ask, busy: false } : ask));
-              // What the file itself refuses (AF-IMPORT-001 to 008) refuses it
-              // again at every press: Close alone is offered. What the place
-              // chosen refuses (AF-IMPORT-009, 010, a save's code) can be
-              // chosen otherwise: Import stays.
-              else if (outcome.every((refusal) => /^AF-IMPORT-00[1-8]$/.test(refusal.code))) setImportAsk({ source, listed, refused: outcome, after: null, busy: false });
-              else setImportAsk({ source, listed, refused: [], after: outcome, busy: false });
-            },
-            // The shell failed: the case written, if it was, did not open.
-            () => setImportAsk({ source, listed, refused: [], after: [{ code: 'AF-SAVE-007', element: '', detail: null }], busy: false }),
-          )
-          .finally(() => {
-            importing.current = false;
-          });
-      }),
-    [importFocusDiagram, importWith, linkedGate],
-  );
-  const startImport = useCallback(() => {
-    if (!core || fileName === null) return;
-    const source = fileName;
-    guard(() => {
-      core.importQuestions().then(
-        (asked) => {
-          if (asked.result === 'refused') setImportAsk({ source, listed: [], refused: [{ code: asked.code, element: '', detail: null }], after: null, busy: false });
-          else if (asked.refused.length === 0 && asked.listed.length === 0) runImport(source, []);
-          else setImportAsk({ source, listed: asked.listed, refused: asked.refused, after: null, busy: false });
-        },
-        () => setImportAsk({ source, listed: [], refused: [{ code: 'AF-SAVE-007', element: '', detail: null }], after: null, busy: false }),
-      );
-    });
-  }, [core, fileName, guard, runImport]);
+  // What asks before changes not saved are lost (S8), and File ▸ Save.
+  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
+  // File ▸ Import GSN Metamodel File… (GF-2, GM5).
+  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
@@ -4893,7 +2243,7 @@ export function App({
     };
     if (findingsNow.current) setReplacing(() => go);
     else go();
-  }, [core, openReviewWith, followEdit]);
+  }, [core, openReviewWith, followEdit, findingsNow]);
   const reviewInput = useRef<HTMLInputElement>(null);
   // Review ▸ Open Change File… (#1489): held, never written to the file, and
   // shown by the overview. It replaces only another change file.
@@ -4984,55 +2334,8 @@ export function App({
           void saveFindings(format === 'md' ? findingsMarkdown(input) : findingsCsv(input), format);
         };
 
-  // File ▸ Export ▸ Diagram as SVG… (X1): the dialog, then the core's file
-  // with the words it holds in the interface's language. The dialog opens
-  // with what the core offers to split the diagram shown at (X2), so the
-  // cuts kept are checked against it.
-  const [exportingSvg, setExportingSvg] = useState<ExportSplitOffer | null>(null);
-  const openExportSvg = () => {
-    if (!core || fileName === null) return;
-    const none: ExportSplitOffer = { stem: '', cuts: [] };
-    void core.exportSplitOffer(fileName).then(
-      (offer) => setExportingSvg(offer ?? none),
-      () => setExportingSvg(none),
-    );
-  };
-  const { exportSvg: exportSvgWith } = doc;
-  // The split of the diagram shown (X2) is kept per user and case, in this
-  // browser's storage, never in the file (DX8): the case by its file's name
-  // and its assurance case package, the diagram by the package shown.
-  const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
-  const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
-  // The words an exported file holds, in the interface's language: the core sends none.
-  const exportWords = () => exportWordsOf(t);
-  const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
-    setExportingSvg(null);
-    // An architecture view is not split (CA9): the argument view's split is kept.
-    if (splitKey !== null && !shownArchitecture) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
-    void exportSvgWith({
-      scope,
-      theme: look,
-      words: exportWords(),
-      split: scope === 'shown' ? splitRequest(split, (n) => t('exportSplitFragment', { n })) : null,
-    });
-  };
-
-  // File ▸ Export ▸ Interactive Diagram… (X3): what readers can see, then
-  // the page the core makes with the viewer, which is built apart and loaded
-  // only now (vite.config.ts, `viewer()`). File ▸ Export ▸ Diagram for a
-  // Website… (X5) asks the same, and makes the website kit with the viewer
-  // as a module and the README in the interface's words.
-  const [exportingPage, setExportingPage] = useState<'page' | 'kit' | null>(null);
-  const { exportPage: exportPageWith } = doc;
-  const exportPage = (reading: PageReading, kit: boolean) => {
-    setExportingPage(null);
-    // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
-    saveReading(reading);
-    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentPackages), kit: kit ? { readme: kitReadme(language), unopened: kitUnopened(t) } : null }, async () => {
-      const { script, style } = kit ? await import('virtual:af-viewer-kit') : await import('virtual:af-viewer');
-      return { script, style };
-    });
-  };
+  // File ▸ Export: the diagram as SVG, as a page and for a website (X1 to X5).
+  const { exportingSvg, setExportingSvg, openExportSvg, splitKey, exportSvg, exportingPage, setExportingPage, exportPage } = useExports({ core, fileName, packages, diagram, argumentPackages, shownArchitecture, language, t, doc });
 
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
@@ -5230,14 +2533,14 @@ export function App({
   };
 
   const statusUndo = undoable(state, history);
-  const status = message(state, t, language);
+  const status = statusWords(state, t, language);
   // An agent's news after the user's edit is shown before that edit's words,
   // whose Undo stays beside them (#1075); alone once the edit is not the last.
   // The live region says the news; the edit's words, said when it was made,
   // are the Undo's description.
   const besideNews =
     state.edit !== undefined && statusUndo !== null && !status.tone
-      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(message(state.edit, t, language)) }
+      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(statusWords(state.edit, t, language)) }
       : null;
   const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -5259,7 +2562,7 @@ export function App({
   // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
@@ -5381,293 +2684,29 @@ export function App({
       if (active === null || active === document.body || active.closest('.af-menubar')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
     }, 50);
   };
-  // The selection's menu: on a right-click, Shift+F10 or the menu key, and
-  // as the menu bar's Element menu (#1453, MB2). One list, two ways in.
-  const selectionMenuItems = (
-    <>
-      {menuOpen?.items.map((item) => (
-        <MenuItem key={`open-${item.href}`} id={`${OPEN_ADDRESS}${item.href}`} textValue={item.label} note={item.href} noteMono>
-          {item.label}
-        </MenuItem>
-      ))}
-      {menuOpen?.none && (
-        <MenuItem id={OPEN_NONE} unavailable reason={menuOpen.none}>
-          {menuOpen.noneLabel}
-        </MenuItem>
-      )}
-      {/* With what it opens, what a Solution of this case cites from the file (W101, #1380); an away one's evidence is the cited one's. */}
-      {citeOffered && <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>}
-      {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
-      {((menuOpen && (menuOpen.items.length > 0 || menuOpen.none)) || citeOffered) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
-      {/* A node's menu groups (#1450): the core kinds first, the rarer additions under Add ▸, the
-          challenges under Challenge ▸. The empty canvas's and a line's menus stay as they were. */}
-      {addMenu &&
-        (nodeGrouped ? firstAddItems : addItems)(addMenu.choices, t)
-          .filter((item) => !(addMenu.goalHidden && item.kind === 'goal'))
-          .map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
-      {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
-      {addMenu &&
-        !moving &&
-        heldAddItems(addMenu.choices, t).map((item) => (
-          <MenuItem key={`held-${item.kind}`} id={`held-${item.kind}`} unavailable reason={item.reason}>
-            {item.label}
-          </MenuItem>
-        ))}
-      {nodeGrouped && addMenu && addMoreOffered && (
-        <Submenu id={ADD_MORE} label={t('menuAdd')}>
-          {moreAddItems(addMenu.choices, t).map((item) => (
-            <MenuItem key={item.kind} id={item.kind}>
-              {item.label}
-            </MenuItem>
-          ))}
-          {awaySubItems(addMenu.away?.kinds ?? [], t).map((item) => (
-            <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
-              {item.label}
-            </MenuItem>
-          ))}
-          {referenceOffered(addMenu.away) && (
-            <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
-              {t('moduleReferenceItem')}
-            </MenuItem>
-          )}
-          {usePatternShown && (
-            <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
-              {t('usePattern')}
-            </MenuItem>
-          )}
-          {instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
-        </Submenu>
-      )}
-      {!nodeGrouped &&
-        (addMenu?.parent || addMenu?.awayParent) &&
-        !moving &&
-        awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
-          <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
-            {item.label}
-          </MenuItem>
-        ))}
-      {!nodeGrouped && addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
-        <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
-          {t('addModuleReference')}
-        </MenuItem>
-      )}
-      {/* Where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81). */}
-      {!nodeGrouped && addMenu && usePatternShown && (
-        <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
-          {t('usePattern')}
-        </MenuItem>
-      )}
-      {!nodeGrouped && instantiateShown && <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>}
-      {/* The empty canvas leads to a module, beside Use pattern… (#1453, MB2). */}
-      {addMenu && !addMenu.parent && !addMenu.line && addMenu.nothing === undefined && canvasModuleOffered && (
-        <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly ?? undefined}>
-          {t('newModule')}
-        </MenuItem>
-      )}
-      {addMenu?.parent &&
-        !moving &&
-        (nodeGrouped
-          ? firstAddItems(addMenu.choices, t).length > 0 || addMoreOffered
-          : addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0) && <MenuSeparator />}
-      {nodeGrouped && addMenu && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && (
-        <Submenu id={CHALLENGE_MENU} label={t('menuChallenge')}>
-          {challengeSubItems(addMenu.challenges ?? [], t).map((item) => (
-            <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
-              {item.label}
-            </MenuItem>
-          ))}
-          {addMenu.defeat && (
-            <MenuItem
-              id={DEFEAT}
-              unavailable={addMenu.defeat.refusal !== null}
-              reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
-            >
-              {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
-            </MenuItem>
-          )}
-        </Submenu>
-      )}
-      {!nodeGrouped &&
-        addMenu &&
-        !moving &&
-        challengeItems(addMenu.challenges ?? [], t).map((item) => (
-          <MenuItem key={`${CHALLENGE}${item.kind}`} id={`${CHALLENGE}${item.kind}`}>
-            {item.label}
-          </MenuItem>
-        ))}
-      {/* Defeat follows a challenge (DF6): beside the challenges, and
-          unavailable with its reason where it cannot be marked. */}
-      {!nodeGrouped && addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
-        <MenuItem
-          id={DEFEAT}
-          unavailable={addMenu.defeat.refusal !== null}
-          reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
-        >
-          {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
-        </MenuItem>
-      )}
-      {addMenu?.line && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && acpItems(addMenu.acps?.choices ?? [], t).length > 0 && (
-        <MenuSeparator />
-      )}
-      {addMenu?.line &&
-        !moving &&
-        acpItems(addMenu.acps?.choices ?? [], t).map((item) => (
-          <MenuItem key={`${ACP}${item.kind}`} id={`${ACP}${item.kind}`}>
-            {item.label}
-          </MenuItem>
-        ))}
-      {addMenu?.line && !moving && acpGoalItems(addMenu.acps?.goals ?? []).length > 0 && (
-        <Submenu id={LINK_ACP} label={t('linkAcp')}>
-          {acpGoalItems(addMenu.acps?.goals ?? []).map((goal) => (
-            <MenuItem key={`${LINK_ACP}${goal.claim}`} id={`${LINK_ACP}${goal.claim}`}>
-              {goal.label}
-            </MenuItem>
-          ))}
-        </Submenu>
-      )}
-      {addMenu?.line && !moving && addMenu.multiplicity && (
-        challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
-      ) && <MenuSeparator />}
-      {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
-      {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
-        challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
-      ) && <MenuSeparator />}
-      {addMenu?.line &&
-        !moving &&
-        (addMenu.acpsOn ?? []).flatMap((acp) => [
-          <MenuItem key={`${REMOVE_ACP}${acp.claim}`} id={`${REMOVE_ACP}${acp.claim}`} danger>
-            {t('removeAcp', { label: acp.label })}
-          </MenuItem>,
-          ...(acp.argument !== null
-            ? [
-                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
-                  {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
-                </MenuItem>,
-              ]
-            : []),
-        ])}
-      {addMenu?.line &&
-        !moving &&
-        addMenu.removable &&
-        (addMenu.acpsOn ?? []).length === 0 &&
-        (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
-      {addMenu?.line && !moving && addMenu.removable && (
-        <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
-          {t('removeLine')}
-        </MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.acpNode && <MenuItem id={ACP_NODE}>{t('addAcp')}</MenuItem>}
-      {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || addMenu.acpNode) && <MenuSeparator />}
-      {addMenu?.parent && !moving && addMenu.undeveloped && (
-        <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.contract && (
-        <MenuItem id={CONTRACT}>{t(addMenu.contract.marked ? 'clearSupportedByContract' : 'markSupportedByContract')}</MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.uninstantiated && (
-        <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.public && (
-        <MenuItem
-          id={PUBLIC}
-          unavailable={addMenu.public.refusal !== null}
-          reason={addMenu.public.refusal ? reasonPhrase(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
-        >
-          {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
-        </MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.choice && (
-        <MenuItem
-          id={ADD_CHOICE}
-          unavailable={addMenu.choice.refusal !== null}
-          reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
-        >
-          {t('addChoice')}
-        </MenuItem>
-      )}
-      {/* The line that places the node's row, with its key (#1291); a root has none.
-          It starts the group of the node's place under its parent, apart from
-          the marks before it. */}
-      {addMenu?.parent &&
-        !moving &&
-        Boolean(addMenu.rowLine) &&
-        (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
-      {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
-        <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
-          {t('selectLine')}
-        </MenuItem>
-      )}
-      {/* A choice is not moved, connected or reviewed: it is the
-          reasoning of the lines below its Goal (AF-EDIT-114). */}
-      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
-      {/* W105 (#1359): into another module, in a case of several; why not, where it cannot be. */}
-      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
-        <MenuItem
-          id={MOVE_TO_MODULE}
-          unavailable={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) !== null}
-          reason={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) ?? undefined}
-          data-testid="move-to-module-item"
-        >
-          {t('moveToModule')}
-        </MenuItem>
-      )}
-      {/* Offered only where W47 may allow it: not on a Strategy, a
-          node of no known kind or a challenger; under none, its first
-          parent (#1324). */}
-      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && (
-        <MenuItem id={CONNECT}>{t(connectable(addMenu.parent) === 'first' ? 'connectParent' : 'connect')}</MenuItem>
-      )}
-      {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
-      {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
-      {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
-      {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
-        <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
-          {t('askReview')}
-        </MenuItem>
-      )}
-      {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
-          node whose profile has SU.1: a claim, strategy, evidence, assumption,
-          justification or context of this case, never a counter goal (CR6, #1024). */}
-      {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
-        <MenuItem id={ASK_CHALLENGE} icon={<AgentIcon aria-hidden="true" />} textValue={t('askChallenge')}>
-          {t('askChallenge')}
-        </MenuItem>
-      )}
-      {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
-        <MenuItem
-          id={REMOVE_CHOICE}
-          danger
-          unavailable={addMenu.choiceRemoval.refusal !== null}
-          reason={addMenu.choiceRemoval.refusal ? reasonPhrase(addMenu.choiceRemoval.refusal, 'choice', t) : undefined}
-        >
-          {t('removeChoice')}
-        </MenuItem>
-      )}
-      {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && (
-        <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
-          {t('remove')}
-        </MenuItem>
-      )}
-      {addMenu &&
-        moving &&
-        (addMenu.line
-          ? moveMarks?.lines?.has(edgeKey(addMenu.line))
-          : addMenu.parent
-            ? moveMarks?.allowed.has(addMenu.parent)
-            : moving.targets.canvas === null) && (
-        <MenuItem id={MOVE_HERE}>
-          {t(moving.connect === 'child' ? 'connectChildHere' : moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
-        </MenuItem>
-      )}
-      {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
-      {/* The Element menu for a selection that offers nothing, saying why. */}
-      {addMenu?.nothing !== undefined && (
-        <MenuItem id={ELEMENT_NOTHING} unavailable reason={addMenu.nothing ?? undefined}>
-          {t('elementNothing')}
-        </MenuItem>
-      )}
-    </>
-  );
+  const menuItems = selectionMenuItems({
+    addMenu,
+    menuNode,
+    menuOpen,
+    citeOffered,
+    nodeGrouped,
+    addMoreOffered,
+    usePatternShown,
+    instantiateShown,
+    canvasModuleOffered,
+    moving,
+    moveMarks,
+    connectable,
+    childConnectable,
+    patternRefusal,
+    fileReadOnly,
+    editReadOnly,
+    agentsReach,
+    proposalOpen,
+    diagram,
+    guidelines,
+    t,
+  });
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
   const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
@@ -5760,7 +2799,7 @@ export function App({
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
         changes={{ reason: !hasFile ? t('changesNoFile') : hasOverview ? null : t('changesNotHere'), onOpen: openChanges }}
-        onLinkedFiles={hasFile && linked.length > 0 ? () => setLinkedShown(true) : null}
+        onLinkedFiles={hasFile && linkedFiles.files.length > 0 ? linkedFiles.show : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
         onExportPage={() => setExportingPage('page')}
@@ -5778,7 +2817,7 @@ export function App({
         onThemeChange={setTheme}
         language={language}
         onLanguageChange={setLanguage}
-        onAgents={core?.agents ? showAgents : null}
+        onAgents={core?.agents ? agentLink.show : null}
         // The web application is in beta: stamped so, with where to report a problem.
         beta={inDesktop() ? null : { report: productOpener.link(REPORT_PROBLEM) }}
         agentsButton={
@@ -5786,9 +2825,9 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentsHandOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
-                return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: showAgents };
+                return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
             : null
         }
@@ -5800,7 +2839,7 @@ export function App({
         element={
           hasFile
             ? {
-                items: elementOpen ? selectionMenuItems : null,
+                items: elementOpen ? menuItems : null,
                 // Asked of the core while open: unavailable, checking, until it answers.
                 checking: elementOpen && addMenu === null,
                 unavailable: readOnlyView && !(fileReadOnly !== null || shownCopy !== null) ? t('elementReadOnly') : null,
@@ -5940,7 +2979,7 @@ export function App({
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
-            onAgents={core?.agents ? showAgents : null}
+            onAgents={core?.agents ? agentLink.show : null}
             recent={recent}
             recentRead={doc.recentRead}
             onRecent={doc.openRecent}
@@ -6196,7 +3235,7 @@ export function App({
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
                         onMark: (pass, on) => (selectedElement ? marking(selectedElement.id, selectedName(), pass, on) : Promise.resolve(null)),
-                        onPacket: development ? openPacket : null,
+                        onPacket: development ? findings.openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
                         onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                         onAskChallenge: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id, 'challenge') : null,
@@ -6443,14 +3482,8 @@ export function App({
                       onName={() => setNaming(true)}
                       actions={reviewActions}
                       words={reviewWords}
-                      unseen={agentUnseen}
-                      onSeen={(key) =>
-                        setAgentUnseen((before) => {
-                          const next = new Set(before);
-                          next.delete(key);
-                          return next;
-                        })
-                      }
+                      unseen={agentLink.unseen}
+                      onSeen={agentLink.seen}
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
@@ -6469,17 +3502,17 @@ export function App({
                               total: reviewProgress.nodes.length,
                               done: reviewProgress.done,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewCheckingNode === null ? null : (outline.find((row) => row.id === reviewCheckingNode && !row.reference)?.identifier ?? nodeName(reviewCheckingNode)),
+                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
                               // but a cancel: an agent still files then (AU5, RP4).
                               canDismiss: !proposalOpen,
-                              confirmCancel,
+                              confirmCancel: reviewRequest.confirmCancel,
                             }}
                             t={t}
-                            onCancel={() => void cancelReviewRequest()}
-                            onDismiss={() => void dismissReviewRequest()}
+                            onCancel={() => void reviewRequest.cancel()}
+                            onDismiss={() => void reviewRequest.dismiss()}
                             onCopy={(text) => {
                               // Nothing is sent: the user pastes it in their agent's chat (R9).
                               const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
@@ -6489,7 +3522,7 @@ export function App({
                               );
                             }}
                             // Not before the shell has said whether they are on.
-                            onTurnOn={core?.agents && agents ? turnOnAgents : null}
+                            onTurnOn={core?.agents && agents ? agentLink.turnOn : null}
                           />
                         ) : null
                       }
@@ -6579,7 +3612,7 @@ export function App({
               onLinkOpen={opener.open}
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
-              requested={proposalOpen ? null : requestedMarks}
+              requested={proposalOpen ? null : reviewRequest.marks}
               chosen={interfaceMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
@@ -6603,7 +3636,7 @@ export function App({
                 onModule={showModuleFromOverview}
                 onProblems={() => showPanel('problems')}
                 // Not while a proposal is shown, when the core refuses a request.
-                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
+                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
                 unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
                 change={
                   changesHeld && impact
@@ -6624,8 +3657,8 @@ export function App({
                             return { ...now, opened: next };
                           }),
                         deciding: {
-                          decide: decideOn,
-                          undecide: undecideOn,
+                          decide: findings.decideOn,
+                          undecide: findings.undecideOn,
                           drafts: changes.drafts,
                           onDraft: (question, reason) =>
                             setChanges((now) => {
@@ -6716,7 +3749,7 @@ export function App({
             }}
             onAction={(id) => chooseMenu(String(id))}
           >
-            {selectionMenuItems}
+            {menuItems}
           </ContextMenu>
         )}
         {hasFile && (
@@ -6865,12 +3898,12 @@ export function App({
         )}
         {hasFile && (
           <LinkedFilesDialog
-            files={linkedShown ? linked : null}
+            files={linkedFiles.shown ? linkedFiles.files : null}
             t={t}
             reads={core?.readLinkedFile != null}
-            onRead={readLinked}
-            onPick={pickLinked}
-            onClose={() => setLinkedShown(false)}
+            onRead={linkedFiles.read}
+            onPick={linkedFiles.pick}
+            onClose={linkedFiles.close}
           />
         )}
         {hasFile && (
@@ -7093,7 +4126,7 @@ export function App({
             onDismiss={() => setCanvasSaid(null)}
           >
             {/* The edit's own words, also beside an agent's news after it (#1075). */}
-            {canvasSaidShown ? statusShown(state.edit !== undefined ? message(state.edit, t, language) : status) : null}
+            {canvasSaidShown ? statusShown(state.edit !== undefined ? statusWords(state.edit, t, language) : status) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (
@@ -7103,13 +4136,13 @@ export function App({
             // Built again when the case, the review or the language changes.
             version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`}
             t={t}
-            fetch={fetchPacket}
+            fetch={findings.fetchPacket}
             openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && findingOpen(finding))}
             marks={(review?.marks ?? []).filter((mark) => mark.node.id === packetFor.node)}
             canMark={!proposalOpen}
             onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
-            onClose={() => setPacketFor(null)}
+            onClose={() => findings.closePacket()}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
@@ -7138,15 +4171,15 @@ export function App({
             onClose={() => setExportingSvg(null)}
           />
         )}
-        {hasFile && askingReview && (
+        {hasFile && asking && (
           <AskReviewDialog
-            key={`${askingKind}:${askingReview.node}`}
-            about={askingReview}
-            kind={askingKind}
+            key={`${asking.kind}:${asking.about.node}`}
+            about={asking.about}
+            kind={asking.kind}
             replacing={reviewAsk?.id ?? null}
             t={t}
-            onAsk={(scope) => void askReview(scope)}
-            onClose={() => setAskingReview(null)}
+            onAsk={(scope) => void reviewRequest.ask(scope)}
+            onClose={() => reviewRequest.stopAsking()}
           />
         )}
         {naming && (
@@ -7169,8 +4202,8 @@ export function App({
             catalogue={guidelines}
             t={t}
             recorded={recordedAs}
-            onCancel={() => endFiling(false)}
-            onFile={fileFinding}
+            onCancel={() => findings.endFiling(false)}
+            onFile={findings.fileFinding}
           />
         )}
       </main>
@@ -7235,12 +4268,12 @@ export function App({
           {shownCopySaid}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
-          {reviewAnnounced}
+          {reviewRequest.announced}
         </span>
-        {hasFile && linkedUnread > 0 && (
+        {hasFile && linkedFiles.unread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
-          <StatusBarButton onClick={() => setLinkedShown(true)} data-testid="linked-status">
-            {t('linkedStatus', { count: linkedUnread })}
+          <StatusBarButton onClick={linkedFiles.show} data-testid="linked-status">
+            {t('linkedStatus', { count: linkedFiles.unread })}
           </StatusBarButton>
         )}
         {hasFile && shownCopy && (
@@ -7340,16 +4373,16 @@ export function App({
         )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
-      {agentsShown && agents && (
+      {agentLink.shown && agents && (
         <AgentsDialog
           agents={agents}
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
-          onSet={setAgentsOn}
-          challenges={agentChallenges}
-          onChallenges={setAgentChallenges}
-          findingsCap={findingsCap}
-          onFindingsCap={setFindingsCap}
+          onSet={agentLink.setOn}
+          challenges={agentLink.challenges}
+          onChallenges={agentLink.setChallenges}
+          findingsCap={agentLink.findingsCap}
+          onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
@@ -7367,7 +4400,7 @@ export function App({
             });
             return copied;
           }}
-          server={agentServer}
+          server={agentLink.server}
           web={core?.agents?.web ?? true}
           onCopySetup={(text, client) => {
             // What the user pastes next is what was copied, or they are told it was not.
@@ -7401,44 +4434,15 @@ export function App({
           // The build's own release, but for the browser tests, whose build is stamped with none.
           release={import.meta.env.MODE === 'e2e' ? (new URLSearchParams(location.search).get('agentsRelease') ?? undefined) : undefined}
           releaseLink={(href) => productOpener.link(href)}
-          onWithdrawLibrary={(client) => {
-            const link = core?.agents;
-            if (!link) return;
-            link.withdrawLibrary(client).then(setAgents, () => {
-              link.state().then(setAgents, () => undefined);
-            });
-          }}
-          onWithdrawAlways={(client) => {
-            const link = core?.agents;
-            if (!link) return Promise.resolve(false);
-            const shown = clientName(agents.clients.find((each) => each.name === client)?.title ?? client, t);
-            // Kept per user as the shell has it once withdrawn, as Always was kept (DL7, #1280): the page's storage
-            // follows the shell, so a withdrawal is never undone by the setting handed over again.
-            const kept = (state: Agents) => {
-              setAgents(state);
-              const withdrawn = !state.always.includes(client);
-              if (withdrawn) saveAgents({ on: state.on, always: state.always });
-              doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: withdrawn });
-              return withdrawn;
-            };
-            // In turn with the setting handed over, which would give it back.
-            return agentsInTurn(() => link.withdrawAlways(client))
-              .then(kept, () =>
-                // Not answered: the shell is read again; a core started in place of one that stopped has it as the
-                // page last gave it, without the client (#1280).
-                link.state().then(kept, () => {
-                  doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: false });
-                  return false;
-                }),
-              );
-          }}
-          onClose={() => setAgentsShown(false)}
+          onWithdrawLibrary={agentLink.withdrawLibrary}
+          onWithdrawAlways={agentLink.withdrawAlways}
+          onClose={agentLink.close}
         />
       )}
       {/* Mounted from the start, so its live region is in the page before
           its text (DATUM decision 0033); F6 reaches its actions. */}
       <Notice
-        open={reviewFinished !== null || shownNews.length > 0}
+        open={reviewRequest.finished !== null || shownNews.length > 0}
         label={t('agentNoticeLabel')}
         onDismiss={dismissAgentNews}
         actions={[
@@ -7447,10 +4451,10 @@ export function App({
         ]}
       >
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
-        {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
+        {reviewRequest.finished ? t(reviewRequest.finished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewRequest.finished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(
