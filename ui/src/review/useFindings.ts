@@ -141,6 +141,12 @@ export function useFindings({
     doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
     return null;
   };
+  const dismissOn = async (report: ChangeReport): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.dismissSuggestion(report.artifact, report.question));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'suggestionDismissed', name: report.name });
+    return null;
+  };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
@@ -214,6 +220,7 @@ export function useFindings({
     marking,
     decideOn,
     undecideOn,
+    dismissOn,
     findingActions,
   };
 }

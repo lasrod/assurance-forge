@@ -34,6 +34,9 @@ fn arguments(tool: &str) -> Value {
         "amend_finding" | "withdraw_finding" => json!({ "finding": "F1" }),
         "pair" => json!({ "code": "x" }),
         "outcome" => json!({ "request": "A99" }),
+        "suggest_decision" => {
+            json!({ "report": "x", "question": "x", "verdict": "still_valid", "reason": "r" })
+        }
         "propose" => json!({ "commands": [], "state": "x" }),
         _ => json!({}),
     }

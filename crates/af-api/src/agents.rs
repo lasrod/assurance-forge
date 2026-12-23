@@ -399,6 +399,8 @@ impl AgentSide {
                     // reviewer (#997): filed, as the finding was.
                     Request::AmendFinding(_) => Some(("amended", None)),
                     Request::WithdrawFinding(_) => Some(("withdrawn", None)),
+                    // What to decide on a report, for the person (WC11).
+                    Request::SuggestDecision(_) => Some(("suggestion", None)),
                     _ => None,
                 };
                 // The catalogue needs no grant (DL6); every case tool does.
@@ -655,6 +657,8 @@ impl AgentSide {
         let id = answer
             .get("finding")
             .or_else(|| answer.get("proposal"))
+            // A suggestion is told by the report's name (WC11).
+            .or_else(|| answer.get("report").and(answer.get("name")))
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned);
         self.events.push(AgentEvent::Filed(AgentFiled {

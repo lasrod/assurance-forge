@@ -78,6 +78,21 @@ pub struct ChangeReport {
     /// What was decided of it for this change (WC8), kept in the review;
     /// null when it is still to be decided.
     pub decision: Option<ChangeDecision>,
+    /// What an agent suggests be decided, waiting for a person (WC11); null
+    /// for none, and once it is decided.
+    pub suggestion: Option<ChangeSuggestion>,
+}
+
+/// What an agent suggests be decided of a report. It decides nothing.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSuggestion {
+    pub verdict: ChangeVerdict,
+    pub reason: String,
+    /// The agent's client.
+    pub client: String,
+    pub at: f64,
 }
 
 /// What a person decided of a report to look at again.
@@ -91,6 +106,8 @@ pub struct ChangeDecision {
     pub by: Option<String>,
     /// When, in milliseconds since 1970.
     pub at: f64,
+    /// The agent whose suggestion it is as it stood; null for a person's own.
+    pub suggested_by: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

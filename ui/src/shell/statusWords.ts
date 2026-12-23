@@ -476,6 +476,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
     case 'changeDecided':
       return { text: t('changesDecidedStatus', { name: state.name ?? t('changesNoName'), decision: t(state.verdict === null ? 'changesUndecided' : VERDICTS[state.verdict]) }) };
+    case 'suggestionDismissed':
+      return { text: t('changesDismissedStatus', { name: state.name ?? t('changesNoName') }) };
     case 'markRemoved':
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
@@ -497,6 +499,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
             ? t('agentFiledMark', { client: state.client, node: state.node })
             : state.what === 'proposal'
               ? t('agentFiledProposal', { client: state.client, id: state.id })
+              : state.what === 'suggestion'
+              ? t('agentSuggestedDecision', { client: state.client, id: state.id })
               : state.what === 'citation'
                 ? t('agentCitedFinding', { client: state.client, id: state.id, node: state.node })
                 : state.what === 'noLongerApplies'

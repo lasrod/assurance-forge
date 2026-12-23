@@ -232,6 +232,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
       const what = about.map((each) => `${plain(each.name ?? each.key)} ${t('changesFromTo', { from: each.examined.map(plain).join(t('listSeparator')), to: plain(each.now) })}`);
       lines.push(`- **${plain(name ?? report)}** (${t(VERDICTS[decision.verdict])}${t('listSeparator')}${plain(change)}): ${what.join('; ')}`);
       if (decision.reason !== null) lines.push(`  - ${t('changesReason')}: ${plain(decision.reason)}`);
+      if (decision.suggestedBy !== null) lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(decision.suggestedBy, t) }))}`);
       lines.push(`  - ${plain(t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: input.time(decision.at) }))}`);
     }
     lines.push('');

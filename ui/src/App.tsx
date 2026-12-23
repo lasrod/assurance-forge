@@ -2171,7 +2171,7 @@ export function App({
   useEffect(() => saveLayout(layout), [layout]);
 
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
+  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
@@ -2274,7 +2274,7 @@ export function App({
     besideAsked.current = opened;
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
-      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0 && !now.decisions?.length;
+      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0 && !now.decisions?.length && !now.suggestions;
       if (!exists || !empty || besideAsked.current !== opened) return;
       // Its answer returns focus to where it was as it opened: the diagram, not the page (#1060).
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
@@ -3661,6 +3661,8 @@ export function App({
                         deciding: {
                           decide: findings.decideOn,
                           undecide: findings.undecideOn,
+                          dismiss: findings.dismissOn,
+                          client: (name) => clientName(name, t),
                           drafts: changes.drafts,
                           onDraft: (question, reason) =>
                             setChanges((now) => {
@@ -3857,6 +3859,7 @@ export function App({
             proposals={proposalsHeld}
             marks={marksHeld}
             decisions={decisionsHeld}
+            suggestions={suggestionsHeld}
             open={losing !== null}
             t={t}
             list={(items) => nameList(language, items)}

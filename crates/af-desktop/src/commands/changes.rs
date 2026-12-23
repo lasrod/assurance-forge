@@ -73,6 +73,16 @@ pub(crate) fn decide_change(
     ))
 }
 
+/// Takes away what an agent suggested of a report.
+#[tauri::command]
+pub(crate) fn dismiss_suggestion(
+    artifact: String,
+    question: String,
+    state: Shared<'_>,
+) -> Result<ReviewResult, String> {
+    Ok(lock(&state)?.core.dismiss_suggestion(&artifact, &question))
+}
+
 #[tauri::command]
 pub(crate) fn undecide_change(
     artifact: String,

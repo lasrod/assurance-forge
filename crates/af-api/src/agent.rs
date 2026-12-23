@@ -698,7 +698,7 @@ fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> 
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the
 /// next cursor, bound to the tool and `state`.
-fn page<T: Clone>(
+pub(crate) fn page<T: Clone>(
     tool: &str,
     rows: &[T],
     limit: Option<u32>,
@@ -1210,6 +1210,16 @@ impl Core {
             Request::CitedFile(asked) => {
                 let of = self.of(&context)?;
                 self.agent_cited(of, &asked).map(Answer::Cited)
+            }
+            Request::ChangeImpact(asked) => {
+                let of = self.of(&context)?;
+                self.agent_impact(of, &asked)
+                    .map(|impact| Answer::ChangeImpact(Box::new(impact)))
+            }
+            Request::SuggestDecision(asked) => {
+                let of = self.of(&context)?;
+                self.agent_suggest(of, asked, context.client, context.at)
+                    .map(Answer::SuggestionFiled)
             }
             Request::Pattern(asked) => {
                 let of = self.of(&context)?;

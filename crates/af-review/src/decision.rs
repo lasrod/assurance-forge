@@ -24,6 +24,15 @@ pub const DECISION_UNKNOWN: &str = "AF-REVIEW-063";
 /// the case or the change file moved meanwhile. The report is the argument.
 pub const DECIDED_ON_OTHER: &str = "AF-REVIEW-064";
 
+/// An agent's suggestion on a report a person has decided on already: the
+/// decision stands. The report is the argument.
+pub const DECIDED_ALREADY: &str = "AF-REVIEW-065";
+/// A suggestion with no reason, or a blank one: the person judges it by its
+/// reason. The report is the argument.
+pub const SUGGESTED_WITHOUT_REASON: &str = "AF-REVIEW-066";
+/// No such suggestion to dismiss. The report is the argument.
+pub const SUGGESTION_UNKNOWN: &str = "AF-REVIEW-067";
+
 /// What was decided of a report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,6 +74,38 @@ pub struct Decision {
     pub change: String,
     /// What had changed, at least one.
     pub about: Vec<ChangedInput>,
+    /// The agent whose suggestion it is, verdict and reason as suggested;
+    /// absent for a person's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_by: Option<String>,
+}
+
+/// What an agent suggests be decided on a report, and why (WC11). It
+/// decides nothing: a person takes it as theirs, or not.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Suggestion {
+    /// The SACM id of the report's `Artifact`.
+    pub report: String,
+    /// The report's name then.
+    pub name: Option<String>,
+    /// The report's own version then.
+    pub version: Option<String>,
+    pub verdict: Verdict,
+    pub reason: String,
+    /// The agent's client.
+    pub client: String,
+    pub at: f64,
+    /// The name of the change it was suggested for.
+    pub change: String,
+    /// What had changed, at least one.
+    pub about: Vec<ChangedInput>,
+}
+
+impl Suggestion {
+    fn question(&self) -> String {
+        question(&self.report, self.version.as_deref(), &self.about)
+    }
 }
 
 /// What a decision answers, as one text: the report, at its version, and
@@ -122,6 +163,15 @@ impl Review {
             return Err(Refusal::new(VALID_WITHOUT_REASON, vec![decision.report]));
         }
         let question = decision.question();
+        // An agent's only as it stands: another verdict or reason is the
+        // person's own.
+        decision.suggested_by = self
+            .suggestion(&question)
+            .filter(|each| {
+                each.verdict == decision.verdict
+                    && Some(each.reason.as_str()) == decision.reason.as_deref()
+            })
+            .map(|each| each.client.clone());
         match self
             .decisions
             .iter()
@@ -149,6 +199,81 @@ impl Review {
             .ok_or_else(|| Refusal::new(DECISION_UNKNOWN, vec![report.to_owned()]))?;
         self.revision += 1;
         Ok(self.decisions.remove(index))
+    }
+
+    /// What agents suggested, in the order first suggested.
+    pub fn suggestions(&self) -> &[Suggestion] {
+        &self.suggestions
+    }
+
+    /// The suggestion that answers `question` ([`question`]), if there is
+    /// one, decided on since or not.
+    pub fn suggestion(&self, question: &str) -> Option<&Suggestion> {
+        self.suggestions
+            .iter()
+            .find(|each| each.question() == question)
+    }
+
+    /// Keeps an agent's `suggestion`, in place of one for the same question.
+    ///
+    /// # Errors
+    ///
+    /// [`NOTHING_TO_DECIDE`] with nothing changed,
+    /// [`SUGGESTED_WITHOUT_REASON`], and [`DECIDED_ALREADY`].
+    pub fn suggest(&mut self, mut suggestion: Suggestion) -> Result<(), Refusal> {
+        let refused = |code| Err(Refusal::new(code, vec![suggestion.report.clone()]));
+        if suggestion.about.is_empty() {
+            return refused(NOTHING_TO_DECIDE);
+        }
+        let Some(reason) = text(Some(&suggestion.reason)) else {
+            return refused(SUGGESTED_WITHOUT_REASON);
+        };
+        let question = suggestion.question();
+        if self.decision(&question).is_some() {
+            return refused(DECIDED_ALREADY);
+        }
+        // As a person's is, so that accepted it is the same.
+        suggestion.reason = reason.trim().to_owned();
+        match self
+            .suggestions
+            .iter()
+            .position(|each| each.question() == question)
+        {
+            Some(index) => self.suggestions[index] = suggestion,
+            None => self.suggestions.push(suggestion),
+        }
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// Takes away the suggestion on `report` that answers `question`.
+    ///
+    /// # Errors
+    ///
+    /// [`SUGGESTION_UNKNOWN`].
+    pub fn dismiss(&mut self, report: &str, question: &str) -> Result<(), Refusal> {
+        let index = self
+            .suggestions
+            .iter()
+            .position(|each| each.question() == question)
+            .ok_or_else(|| Refusal::new(SUGGESTION_UNKNOWN, vec![report.to_owned()]))?;
+        self.suggestions.remove(index);
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// The first suggestion no build writes, by its report: one with no
+    /// reason, about nothing, or made twice for the same change.
+    pub fn suggestion_not_written(&self) -> Option<&str> {
+        let mut answered = HashSet::new();
+        self.suggestions
+            .iter()
+            .find(|each| {
+                each.about.is_empty()
+                    || each.reason.trim().is_empty()
+                    || !answered.insert(each.question())
+            })
+            .map(|each| each.report.as_str())
     }
 
     /// The first decision no build writes, by its report: one still valid

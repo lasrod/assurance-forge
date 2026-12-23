@@ -480,9 +480,9 @@ describe('reviewMarkdown', () => {
           name: 'Fault test FIT-07',
           change: 'Baseline 4.3',
           about: [{ key: 'bcu', name: 'Brake unit', examined: ['4.2'], now: '4.3' }],
-          decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5 },
+          decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5, suggestedBy: 'Claude Code' },
         },
-        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6 } },
+        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6, suggestedBy: null } },
       ],
     };
     const markdown = reviewMarkdown({
@@ -502,6 +502,7 @@ describe('reviewMarkdown', () => {
         '',
         '- **Fault test FIT-07** (changesStillValid, Baseline 4.3): Brake unit changesFromTo(from=4.2,to=4.3)',
         '  - changesReason: Logging \\*only\\*.',
+        '  - changesSuggestedBy(client=Claude Code)',
         '  - changesDecidedBy(name=Bo,when=T5)',
         '- **ART2** (changesNeedsEvidence, Baseline 4.3): bcu changesFromTo(from=4.1, 4.2,to=4.3)',
         '  - changesDecidedAt(name=,when=T6)',

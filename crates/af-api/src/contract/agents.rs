@@ -168,9 +168,11 @@ pub struct AgentFiled {
     /// `finding`, `citation` (MF18), `noLongerApplies` for a finding an
     /// agent said no longer applies (#832), `mark`, `proposal`, or
     /// `amended` or `withdrawn` for a finding its agent amended or withdrew
-    /// (#997).
+    /// (#997), or `suggestion` of a decision on a report a change affects
+    /// (WC11).
     pub kind: String,
-    /// The finding's or proposal's id; null for a mark.
+    /// The finding's or proposal's id, or the report's name for a
+    /// suggestion; null for a mark.
     pub id: Option<String>,
     /// The node it is on, by its SACM id; null for a proposal, and for a
     /// finding amended or withdrawn.

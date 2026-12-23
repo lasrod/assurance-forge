@@ -457,6 +457,29 @@ pub const ACCESS: &[Access] = &[
         own_form: None,
         particular: &[codes::NOT_THIS_REVIEW, codes::REVIEW_STOPPED],
     },
+    // Of the change file the user has open, which only the application holds.
+    Access {
+        tool: "change_impact",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::ONLY_IN_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::NO_CHANGE_FILE, codes::CURSOR],
+    },
+    Access {
+        tool: "suggest_decision",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::ONLY_IN_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::NO_CHANGE_FILE],
+    },
     // On a file the folders allowed are the consent (RA8); over the link it
     // is `save` of the review alone, under save's grant (SG8).
     Access {

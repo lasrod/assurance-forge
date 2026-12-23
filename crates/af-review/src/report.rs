@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
-use crate::decision::Decision;
+use crate::decision::{Decision, Suggestion};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
 use crate::{
@@ -100,6 +100,9 @@ struct File {
     /// affects (WC9, #1489); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     decisions: Vec<Decision>,
+    /// What agents suggested be decided (WC11, #1489); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions: Vec<Suggestion>,
     next: Next,
 }
 
@@ -515,6 +518,7 @@ pub fn write(
         requests: kept.requests.iter().map(request_out).collect(),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
         decisions: kept.decisions.clone(),
+        suggestions: kept.suggestions.clone(),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
@@ -764,6 +768,13 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.decisions = file.decisions;
     if let Some(report) = review.decision_not_written() {
         return Err(Refusal::new(MALFORMED, vec![format!("{report} decision")]));
+    }
+    review.suggestions = file.suggestions;
+    if let Some(report) = review.suggestion_not_written() {
+        return Err(Refusal::new(
+            MALFORMED,
+            vec![format!("{report} suggestion")],
+        ));
     }
     review.proposals = proposals;
     review.set_linked_recorded(file.case.linked);

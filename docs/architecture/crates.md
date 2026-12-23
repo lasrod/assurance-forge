@@ -303,6 +303,7 @@ Built:
 - `propose`, its commands' schema generated from the editor's `Command` (step 2, DL9)
 - what the user lets each client do, per session and per client, asked once and refused until the case opens again, with each client's last requests, and `outcome`, and the user's pattern library only when the user included it in the question to read, which they can stop apart (`grants`, DL6, DL7, DL10, DL14; TP15, #900)
 - `review_request`, the user's active review request and the node selected, read from what the application holds and refused on a file, called without an id when the user asks to review their request, and a request named that is not the active one refused (AF-MCP-017, AF-MCP-018, DL16, DL17)
+- `change_impact` and `suggest_decision`, what the change file the user has open affects and what to decide of a report, refused on a file (AF-MCP-017) and with none open (AF-MCP-050, MF27)
 - in `review`, each proposal's `created` as it is now, the elements renamed since it was filed, and why it is stale (AU2, AU3)
 - `propose` with `after`, an open proposal to build on, and each proposal's `after` in `review` (AU4)
 - why a `propose` from an earlier state is not made against the case now, the third argument of AF-MCP-006 (`since`, AU6)
@@ -394,6 +395,7 @@ Built:
 - a recorded challenge undone is a problem again
 - the recovery copy's version 13, every earlier version still read
 - what a person decides of a report the change file held affects, `decide_change` and `undecide_change`, told as `ChangeReport.decision` and kept in the review (`af-review`'s `decision.rs`) with who, when, why, the report's version and the versions it was about, so another asks again (WC8, WC9): each names the `question` it was shown with, and is refused when another is asked by now; the report's `decisions`, and the recovery copy's version 17
+- what an agent reads of it and suggests be decided, `change_impact` and `suggest_decision`, told as `ChangeReport.suggestion` until a person decides, and `dismiss_suggestion` (MF27)
 - `amend_finding` and `withdraw_finding` answered for a finding the session filed in the review under way that the person has not acted on, the AF-REVIEW-058 warning on a filing or an amendment, a finding's `amended` and the status `withdrawn` in `review`, `element` and the recovery copy, and the filing kinds `amended` and `withdrawn` the status bar says (#997, MF20)
 - `no_longer_applies` answered, refused for a finding of the review the session is doing (AF-MCP-023), a finding's `noLongerApplies` in the review, in `review` for an agent and in the recovery copy, and the filing kind `noLongerApplies` the status bar says (#832, MF23)
 - when an agent may challenge held by the core (`set_agent_challenges`), an agent's challenge and its counter goal refused as it says (AF-MCP-029, AF-MCP-030), its challenge filed with its kind of doubt and its node marked as challenged with nothing found, a recorded challenge whose counter goal is gone open for an agent and cited as open (MF21)

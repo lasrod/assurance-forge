@@ -251,6 +251,7 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
             marks: 0,
             requests: 0,
             decisions: 0,
+            suggestions: 0,
             review_of_other_file: false,
         }
     );

@@ -37,6 +37,7 @@ const offered = (earlier: boolean | undefined): OfferedRecovery => ({
   marks: 0,
   requests: 0,
   decisions: 0,
+  suggestions: 0,
   reviewOfOtherFile: false,
   earlier,
 });

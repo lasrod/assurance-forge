@@ -4,6 +4,7 @@ use crate::answers::{
     Cases, Guidelines, Opened, OutcomeAnswer, Paired, Refusal, SaveAnswer, Saved, Status,
 };
 use crate::case::{CitedFile, Element, Overview, Problems, Tree};
+use crate::change::{ChangeImpact, ChangeImpactRequest, SuggestDecision, SuggestionFiled};
 use crate::codes;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::{
@@ -246,6 +247,20 @@ pub const TOOLS: &[Tool] = &[
         "Withdraws a finding this session filed in the review under way, filed by mistake: it is kept, shown to the user as withdrawn by its reviewer, and no longer open. Refused once the user has acted on it, and for a finding of another session or an earlier review. To correct what it says, amend_finding it instead."
     ),
     tool!(
+        "change_impact",
+        true,
+        ChangeImpactRequest,
+        ChangeImpact,
+        "What a change to the product affects in the case: the change file the user has open in Assurance Forge, compared with what the case says each report covers, paged. state says what is to be done with a report: look_again, something it covers is at another version; not_affected; not_known, the case or the change file does not say enough, which is never the same as not affected. It never says a report is wrong. cited_for is what its evidence supports directly, and rests how many goals and strategies rest on it. decision is what the user decided, suggestion what an agent suggested and the user has not answered. Refused when no change file is open (AF-MCP-050)."
+    ),
+    tool!(
+        "suggest_decision",
+        false,
+        SuggestDecision,
+        SuggestionFiled,
+        "Suggests what to decide on a report that change_impact says to look at again: still_valid, the change does not touch what the report shows, or needs_new_evidence. Give reason: what the report examined, what changed, and why the one does or does not touch the other; the user judges the suggestion by it. Read the report first, with cited_file on a Solution that cites it. Where it could not be read, do not suggest still_valid. Nothing is decided: the user accepts it, dismisses it or decides otherwise, and change_impact then gives their decision. Another suggestion on the same report replaces the one waiting. Neither the case nor what is marked in it changes."
+    ),
+    tool!(
         "save_review",
         false,
         Nothing,
@@ -316,7 +331,7 @@ To use a pattern, read it with patterns and pattern, then propose usePattern wit
 to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
-When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
+When the user asks what a change to the product affects, work as the assess_change prompt says: change_impact, then suggest_decision on each report to look at again; the user decides. When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
 In the desktop application you may instead save with save, which writes only what the user accepted, once they allow it. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. \
 Each finding cites one guideline; in a review, a pass with a guideline that cannot be judged on the data supplied (cannot_judge) \
@@ -438,6 +453,8 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "no_longer_applies" => Call::Ask(Request::NoLongerApplies(read(given)?)),
         "amend_finding" => Call::Ask(Request::AmendFinding(read(given)?)),
         "withdraw_finding" => Call::Ask(Request::WithdrawFinding(read(given)?)),
+        "change_impact" => Call::Ask(Request::ChangeImpact(read(given)?)),
+        "suggest_decision" => Call::Ask(Request::SuggestDecision(read(given)?)),
         "patterns" => read::<Nothing>(given).map(|_| Call::Ask(Request::Patterns))?,
         "pattern" => Call::Ask(Request::Pattern(read(given)?)),
         _ => return Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),

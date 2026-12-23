@@ -176,7 +176,7 @@ The code cites a decision by its code, such as DL6.
 | [The Review tab as one list](docs/architecture/review-tab.md) | How the Review tab lists what is to be done | RT1 to RT10 |
 | [Review reports](docs/architecture/review-reports.md) | The file a review is saved in | RR1 to RR12 |
 | [Saving what an agent's work changed](docs/architecture/agent-save.md) | How an agent learns what is saved, and how it saves | SG1 to SG10 |
-| [Agents over MCP on a file](docs/architecture/agents-on-a-file.md) | af-mcp on a case file, in the folders allowed it | MF1 to MF26 |
+| [Agents over MCP on a file](docs/architecture/agents-on-a-file.md) | af-mcp on a case file, in the folders allowed it | MF1 to MF27 |
 | [Agents over MCP on the desktop](docs/architecture/agents-on-the-desktop.md) | af-mcp on the case open in the desktop application | DL1 to DL23 |
 | [The web link](docs/architecture/web-link.md) | af-mcp on the case open in the browser | WL1 to WL12 |
 | [Distribution](docs/architecture/distribution.md) | Packages, the plugin and the bundle, and the web hosting | DI1 to DI15 |

@@ -3328,6 +3328,16 @@
     inline-size: 100%;
   }
 
+  .af-change-suggestion {
+    display: grid;
+    gap: var(--datum-space-8);
+    box-sizing: border-box;
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
   .af-change-verdicts {
     display: flex;
     flex-wrap: wrap;

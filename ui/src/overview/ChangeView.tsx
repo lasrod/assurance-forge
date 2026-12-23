@@ -21,6 +21,10 @@ export type ChangeShown = 'change' | 'review';
 export interface Deciding {
   decide: (report: ChangeReport, verdict: ChangeVerdict, reason: string) => Promise<string | null>;
   undecide: (report: ChangeReport) => Promise<string | null>;
+  /** Takes away what an agent suggested. */
+  dismiss: (report: ChangeReport) => Promise<string | null>;
+  /** An agent's client as people are shown it. */
+  client: (name: string) => string;
   /** The reasons typed and not recorded, each by the question it answers: one given for a change is never another's. */
   drafts: ReadonlyMap<string, string>;
   onDraft: (question: string, reason: string | null) => void;
@@ -134,6 +138,7 @@ export function ChangeGroups({
   const again = reportsOf(impact, 'lookAgain');
   const unknown = reportsOf(impact, 'notKnown');
   const cited = new Set(again.flatMap((report) => report.evidence)).size;
+  const suggested = again.filter((each) => each.suggestion !== null).length;
   const same = things.filter((thing) => thing.compared === 'same');
   const thing = (thing: Thing) => (
     <li key={`${thing.key ?? ''} ${thing.name ?? ''}`} className="af-change-thing" data-compared={thing.compared}>
@@ -189,7 +194,14 @@ export function ChangeGroups({
             ? t('changesNothingAgain')
             : [t('changesReports', { count: again.length }), t('changesCited', { count: cited })].join(t('overviewListComma'))}
         </p>
-        {again.length > 0 && <p>{t('changesDecided', { decided: again.filter((each) => each.decision !== null).length, count: again.length })}</p>}
+        {again.length > 0 && (
+          <p>
+            {[
+              t('changesDecided', { decided: again.filter((each) => each.decision !== null).length, count: again.length }),
+              ...(suggested > 0 ? [t('changesSuggestedCount', { count: suggested })] : []),
+            ].join(t('overviewListComma'))}
+          </p>
+        )}
         {/* Some settled, "them" is not all the reports above. */}
         {goals > 0 && <p>{t(again.some(settled) ? 'changesGoalsOpen' : 'changesGoals', { count: goals })}</p>}
         <Few items={again} t={t}>
@@ -263,6 +275,7 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
   const nameId = useId();
   const mark = unsure(report) ? 'unknown' : settled(report) ? 'rest' : report.state === 'lookAgain' ? 'again' : report.state === 'notKnown' ? 'unknown' : 'none';
   const claims = citedFor(report).flatMap((id) => rows.get(id)?.identifier ?? []);
+  const rowSays = report.decision !== null ? t(VERDICTS[report.decision.verdict]) : report.suggestion !== null ? t('changesSuggested', { decision: t(VERDICTS[report.suggestion.verdict]) }) : null;
   const cited = t('changesFor', { names: claims.join(t('overviewListComma')) });
   const said = report.state === 'notAffected' ? report.inputs : report.inputs.filter((input) => (asUnknown ? input.compared === 'notKnown' : input.compared !== 'same'));
   return (
@@ -271,7 +284,7 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
         <ChangeKey mark={mark} />
         <span className="af-change-said">
           <span id={nameId}>{report.name ? caseText(report.name, report.nameLanguage, report.name) : t('changesNoName')}</span>
-          {report.decision !== null ? <span className="af-change-verdict">{t(VERDICTS[report.decision.verdict])}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
+          {rowSays !== null ? <span className="af-change-verdict">{rowSays}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
         </span>
         <ChevronDown aria-hidden size={14} />
       </button>
@@ -284,8 +297,8 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
             </p>
           ))}
           {report.unread && <p>{t('changesUnread')}</p>}
-          {/* The row says its decision instead. */}
-          {report.decision !== null && claims.length > 0 && <p className="af-change-for">{cited}</p>}
+          {/* The row says its decision, or the one suggested, instead. */}
+          {rowSays !== null && claims.length > 0 && <p className="af-change-for">{cited}</p>}
           <p className="af-change-label">{t('changesCitedBy')}</p>
           <ul aria-label={t('changesCitedBy')}>
             {report.evidence.map((id) => (
@@ -301,7 +314,7 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
 
 /** What was decided of a report, or what asks for it (WC8): still valid only with its reason. */
 function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeReport; nameId: string; deciding: Deciding; t: T; onDone: () => void }) {
-  const { decision, question } = report;
+  const { decision, question, suggestion } = report;
   // Held above the overview: looking at the evidence, or closing the row, keeps it.
   const draft = deciding.drafts.get(question);
   const at = decision?.at ?? null;
@@ -331,6 +344,15 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
     // What was pressed is gone with the answer: the report's row stays.
     onDone();
   };
+  // Nothing is decided by it: what is typed stays, and the reason is what is left to give.
+  const dismiss = async () => {
+    if (busy) return;
+    setRefused(null);
+    setAsked({ reason, form, at });
+    setRefused(await deciding.dismiss(report));
+    setAsked(null);
+    field.current?.focus();
+  };
   const cancel = () => {
     deciding.onDraft(question, null);
     setRefused(null);
@@ -356,6 +378,7 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
             <span>{t(VERDICTS[decision.verdict])}</span>
             {decision.reason !== null && <span className="af-change-note">{decision.reason}</span>}
           </p>
+          {decision.suggestedBy !== null && <p className="datum-meta">{t('changesSuggestedBy', { client: deciding.client(decision.suggestedBy) })}</p>}
           <p className="datum-meta">{t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: deciding.time(decision.at) })}</p>
           <div className="af-change-verdicts">
             <Button
@@ -375,6 +398,23 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
         </>
       ) : (
         <>
+          {suggestion !== null && (
+            <div className="af-change-suggestion" role="group" aria-labelledby={`${label}-suggested ${nameId}`}>
+              <p id={`${label}-suggested`} className="af-change-label">{t('changesSuggestedBy', { client: deciding.client(suggestion.client) })}</p>
+              <p>
+                <span>{t(VERDICTS[suggestion.verdict])}</span>
+                <span className="af-change-note">{suggestion.reason}</span>
+              </p>
+              <div className="af-change-verdicts">
+                <Button {...waiting} onClick={() => void run(() => deciding.decide(report, suggestion.verdict, suggestion.reason))}>
+                  {t('changesAccept')}
+                </Button>
+                <Button variant="ghost" {...waiting} onClick={() => void dismiss()}>
+                  {t('changesDismiss')}
+                </Button>
+              </div>
+            </div>
+          )}
           <Field
             multiline
             ref={field}

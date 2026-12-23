@@ -30,7 +30,7 @@ pub use agents::{
 };
 pub use changes::{
     ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
-    ChangeVerdict, ChangesOpened, Compared,
+    ChangeSuggestion, ChangeVerdict, ChangesOpened, Compared,
 };
 pub use choices::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, AwayCandidate,
@@ -276,6 +276,7 @@ pub fn typescript() -> String {
         ChangeLine::decl(&cfg),
         ChangeState::decl(&cfg),
         ChangeDecision::decl(&cfg),
+        ChangeSuggestion::decl(&cfg),
         ChangeInput::decl(&cfg),
         Compared::decl(&cfg),
         CitableEvidence::decl(&cfg),

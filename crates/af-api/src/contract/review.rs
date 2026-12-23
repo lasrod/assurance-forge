@@ -50,6 +50,11 @@ pub struct Review {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub decisions: Option<Vec<KeptDecision>>,
+    /// How many suggestions of agents on such reports it holds, decided on
+    /// or not; absent for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub suggestions: Option<u32>,
 }
 
 /// A decision on a report as the review keeps it: with what it was about,

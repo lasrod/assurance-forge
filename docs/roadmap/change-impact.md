@@ -9,7 +9,8 @@ report (WC7, WC8), and what a report covers kept in the case file (WC2). The
 rest of WC1 to WC11 is built as proposed here. Step 1 is built: what each
 report covers is recorded in the case and edited in Element Properties. Step 2
 is built in the core (`af-changes`), and step 3 shows it in the Overview.
-Step 4 keeps what is decided of each report in the review.
+Step 4 keeps what is decided of each report in the review, and step 5 lets an
+agent suggest it.
 
 Written on 22 December 2026 against `main` at `94a68f22`.
 
@@ -125,7 +126,8 @@ Each is a pull request of its own.
    example.
 3. **The Overview** shows it (built).
 4. **Decisions** (built), kept in the review file, and in its Markdown.
-5. **Agents** read it and propose a decision.
+5. **Agents** (built) read it and suggest a decision, MF27 of
+   [an agent on a file](../architecture/agents-on-a-file.md).
 
 Steps 1 to 4 make the demonstration for the event in February 2027. Step 5
 is worth having for it, and is the first to leave out.

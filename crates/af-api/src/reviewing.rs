@@ -621,6 +621,9 @@ impl Core {
                     .map(crate::changes::kept)
                     .collect()
             }),
+            suggestions: u32::try_from(open.review.suggestions().len())
+                .ok()
+                .filter(|count| *count > 0),
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()

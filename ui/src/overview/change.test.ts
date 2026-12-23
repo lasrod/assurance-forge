@@ -32,6 +32,7 @@ const report = (artifact: string, state: ChangeReport['state'], evidence: string
   lines: [],
   question: artifact,
   decision: null,
+  suggestion: null,
   ...more,
 });
 const impact = (reports: ChangeReport[], more: Partial<ChangeImpact> = {}): ChangeImpact => ({
@@ -117,7 +118,7 @@ describe('what a change affects, in the overview (#1489)', () => {
   });
 
   it('marks nothing for a report still valid, and all of one that needs new evidence (WC8)', () => {
-    const decided = (verdict: 'stillValid' | 'needsNewEvidence') => ({ decision: { verdict, reason: 'Why.', by: null, at: 1 } });
+    const decided = (verdict: 'stillValid' | 'needsNewEvidence') => ({ decision: { verdict, reason: 'Why.', by: null, at: 1, suggestedBy: null } });
     const line = { relationship: 'r', from: 'g1', to: 's1' };
     const held = impact([report('A', 'lookAgain', ['s1'], { rests: ['g1'], lines: [line], ...decided('stillValid') }), report('B', 'lookAgain', ['s2'], { rests: ['g1'], ...decided('needsNewEvidence') })]);
     const marks = marksOfChange(held);
@@ -130,7 +131,7 @@ describe('what a change affects, in the overview (#1489)', () => {
   });
 
   it('says a report still valid is not known while something it covers is not', () => {
-    const decision = { verdict: 'stillValid' as const, reason: 'Why.', by: null, at: 1 };
+    const decision = { verdict: 'stillValid' as const, reason: 'Why.', by: null, at: 1, suggestedBy: null };
     const inputs = [input('unit', 'changed', ['1'], '2'), input('bench', 'notKnown', ['1'], null)];
     const held = impact([
       report('A', 'lookAgain', ['s1'], { rests: ['g1'], inputs, decision }),

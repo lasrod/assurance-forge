@@ -54,7 +54,7 @@ review as a person's does (PP1).
 | AF-MCP-013 | On the link, the application decides which case is open (`cases`, `open_case`; narrowed by DL21) |
 | AF-MCP-014 | The link closed during a change: it may or may not have been made, and is not tried again |
 | AF-MCP-015 | No longer sent (#974). It refused `propose` with `after` naming the proposal the user had open, or one built on it (AU4 of the [authoring plan](../roadmap/agent-authoring.md)), and until AU5 any filing while a proposal was open; the authoring trial met it on 13 of 13 tries. Such a proposal is now taken, and held stale with AF-REVIEW-034 if the open one is edited after it. Its meaning is kept for an answer of an earlier build |
-| AF-MCP-017 | `review_request` on a file: only the application has a selection and the user's review requests (DL17) |
+| AF-MCP-017 | `review_request` on a file: only the application has a selection and the user's review requests (DL17); `change_impact` and `suggest_decision` on a file, as only it holds a change file (MF27) |
 | AF-MCP-024 | The user stopped the review: a packet or a filing on a node of the review request they cancelled, until they ask again, or from a session that took a request replaced since, until it takes the new one; the arguments are that request and the new one, if any (RP6, RP8) |
 | AF-MCP-027 | `element` or `review_packet` on an element of a linked file, qualified `file#id`: that file is read-only here and not reviewed in this case; the id is the argument (module files plan SF6) |
 | AF-MCP-032 | Saving not allowed yet: asked in the application; the request id is the argument (DL21) |
@@ -66,6 +66,7 @@ review as a person's does (PP1).
 | AF-MCP-045 | The user did not allow reading the files the case cites (Not now), until the case is opened again; it stops no review (DL22) |
 | AF-MCP-048 | `file_finding` from a client that filed a batch of findings on the case open, in all its sessions: asked in the application whether it may file more; the request id and the number filed are the arguments (DL23) |
 | AF-MCP-049 | `file_finding` after the user answered Not now to that question: refused for the client, in every session, until the case is closed or opened again; marks, citations and proposals still taken (DL23) |
+| AF-MCP-050 | `change_impact` or `suggest_decision` with no change file open beside the case (MF27) |
 | AF-MCP-028 | `amend_finding` or `withdraw_finding` on a finding this session did not file in the review under way, or one the person changed since; the finding's id is the argument (MF20) |
 | AF-MCP-023 | `cite_finding` or `no_longer_applies` on a finding this session filed in the review under way: only a prior finding is cited or said no longer to apply; the finding's id is the argument (MF18, MF23) |
 | AF-REVIEW-059 | `no_longer_applies` with no reason, or a blank one; the finding's id is the argument (MF23) |

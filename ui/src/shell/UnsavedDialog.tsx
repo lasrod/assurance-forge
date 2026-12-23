@@ -13,6 +13,7 @@ export interface Held {
   marks: number;
   requests?: number;
   decisions?: number;
+  suggestions?: number;
 }
 
 /** Each count held, with its words, whose singular the count chooses. */
@@ -23,6 +24,7 @@ function countsHeld(held: Held): { count: number; words: MessageKey }[] {
     { count: held.marks, words: 'countChecks' as const },
     { count: held.requests ?? 0, words: 'countRequests' as const },
     { count: held.decisions ?? 0, words: 'countDecisions' as const },
+    { count: held.suggestions ?? 0, words: 'countSuggestions' as const },
   ].filter((each) => each.count > 0);
 }
 
@@ -56,6 +58,7 @@ export function LosingDialog({
   proposals,
   marks,
   decisions,
+  suggestions,
   open,
   t,
   list,
@@ -70,6 +73,8 @@ export function LosingDialog({
   marks: number;
   /** And its decisions on reports a change affects (#1489). */
   decisions: number;
+  /** And what agents suggested be decided of them. */
+  suggestions: number;
   open: boolean;
   t: T;
   list: ListOf;
@@ -77,7 +82,7 @@ export function LosingDialog({
   onClose: () => void;
   onSave: () => void;
 }) {
-  const counts = heldCounts({ findings, proposals, marks, decisions }, t, list);
+  const counts = heldCounts({ findings, proposals, marks, decisions, suggestions }, t, list);
   return (
     <Dialog
       role="alertdialog"
@@ -100,7 +105,7 @@ export function LosingDialog({
     >
       <p data-testid="losing-text">
         {/* Only review requests changed (DL16), or something was taken back: nothing to count. */}
-        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts, count: heldTotal({ findings, proposals, marks, decisions }) })}
+        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts, count: heldTotal({ findings, proposals, marks, decisions, suggestions }) })}
       </p>
     </Dialog>
   );

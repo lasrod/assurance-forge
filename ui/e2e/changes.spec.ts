@@ -220,3 +220,77 @@ for (const theme of ['light', 'dark'] as const) {
     expect(found).toEqual([]);
   });
 }
+
+interface Reply {
+  answer: Record<string, unknown> | null;
+  code: string | null;
+}
+
+/** A call of the scripted agent Claude Code, answered on the core. */
+const call = (page: Page, tool: string, args: Record<string, unknown> = {}) =>
+  page.evaluate(([tool, args]) => window.__assuranceForgeAgents!.call('Claude Code', 's1', tool, args) as Promise<Reply>, [tool, args] as const);
+
+/** What the agent suggests of the report named, from what `change_impact` gave it. */
+async function suggest(page: Page, name: string, verdict: string, reason: string) {
+  const read = await call(page, 'change_impact');
+  expect(read.code).toBeNull();
+  const report = (read.answer as { reports: { report: string; name: string; question?: string }[] }).reports.find((each) => each.name.includes(name))!;
+  expect((await call(page, 'suggest_decision', { report: report.report, question: report.question, verdict, reason })).code).toBeNull();
+}
+
+test('an agent suggests a decision, which decides nothing until the person accepts it (WC11)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?sample=assurance-forge-braking-example.sacm.xmi&lang=en&agents=fake');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  expect((await call(page, 'change_impact')).code).toBe('AF-MCP-050');
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  await suggest(page, 'DFA-03', 'still_valid', 'Section 4 examines the supplies, which 4.3 keeps.');
+  await suggest(page, 'FIT-07', 'needs_new_evidence', 'The faults were injected into the processor that 4.3 replaces.');
+  await expect(page.getByTestId('status')).toContainText('Claude Code suggested a decision on');
+
+  // Nothing is decided, and its marks stay.
+  await expect(again).toContainText('0 of 4 decided, 2 suggested by an agent');
+  await expect(again).toContainText('11 goals rest on them');
+  const report = again.getByRole('button', { name: /DFA-03/ });
+  await expect(report).toContainText('Suggested: Still valid');
+  await report.click();
+  const suggestion = again.getByRole('group', { name: /^Suggested by Claude Code .*DFA-03/ });
+  await expect(suggestion).toContainText('Section 4 examines the supplies');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addScriptTag({ path: AXE });
+    const found = await page.evaluate(async () => {
+      const { axe } = window as unknown as { axe: { run: (on: string) => Promise<{ violations: { id: string }[] }> } };
+      return (await axe.run('[data-testid="overview"]')).violations.map((each) => each.id);
+    });
+    expect(found).toEqual([]);
+  }
+
+  // Accepted, it is the person's decision, and says whose words it has.
+  await suggestion.getByRole('button', { name: 'Accept Suggestion' }).click();
+  await expect(again).toContainText('1 of 4 decided, 1 suggested by an agent');
+  await expect(report).toBeFocused();
+  await expect(report).toContainText('Still valid');
+  await expect(suggestion).toHaveCount(0);
+  await expect(again).toContainText('Suggested by Claude Code');
+  await expect(again).toContainText('10 goals rest on those not settled');
+  // Taken back, it waits again.
+  await again.getByRole('button', { name: 'Take Back Decision' }).click();
+  await expect(suggestion).toBeVisible();
+
+  // Dismissed, what was typed stays, and it is still to be decided.
+  const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
+  await reason.fill('My own.');
+  await suggestion.getByRole('button', { name: 'Dismiss Suggestion' }).click();
+  await expect(suggestion).toHaveCount(0);
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveValue('My own.');
+  await expect(again).toContainText('0 of 4 decided, 1 suggested by an agent');
+  await again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('button', { name: 'Still valid' }).click();
+  await expect(again).toContainText('1 of 4 decided');
+  await expect(again).not.toContainText('Suggested by Claude Code');
+  expect((await hook(page)).revision).toBe(1);
+});

@@ -21,6 +21,7 @@ pub mod meanings;
 
 mod answers;
 mod case;
+pub mod change;
 mod patterns;
 mod prompts;
 mod requests;
@@ -260,6 +261,9 @@ pub mod codes {
     /// citations and proposals are still taken. Apart from AF-MCP-005, as
     /// filing as such is still allowed.
     pub const FINDINGS_NOT_NOW: &str = "AF-MCP-049";
+    /// `change_impact`, `suggest_decision`: the user has no change file open
+    /// beside the case (WC11, #1489).
+    pub const NO_CHANGE_FILE: &str = "AF-MCP-050";
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts

@@ -3,7 +3,7 @@
 
 use af_gsn::view::view;
 use af_review::report::{self, FIELD_UNKNOWN, MALFORMED};
-use af_review::{Case, ChangedInput, Decision, Review, Verdict, question};
+use af_review::{Case, ChangedInput, Decision, Review, Suggestion, Verdict, question};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
@@ -37,6 +37,21 @@ fn valid(report: &str, about: Vec<ChangedInput>, reason: Option<&str>) -> Decisi
         reason: reason.map(str::to_owned),
         by: Some("Bo".to_owned()),
         at: 5.0,
+        change: "Design baseline 4.3".to_owned(),
+        about,
+        suggested_by: None,
+    }
+}
+
+fn suggestion(report: &str, about: Vec<ChangedInput>, reason: &str) -> Suggestion {
+    Suggestion {
+        report: report.to_owned(),
+        name: Some("FIT-07".to_owned()),
+        version: Some("1".to_owned()),
+        verdict: Verdict::StillValid,
+        reason: reason.to_owned(),
+        client: "Claude Code".to_owned(),
+        at: 4.0,
         change: "Design baseline 4.3".to_owned(),
         about,
     }
@@ -227,4 +242,104 @@ fn very_many_decisions_are_read_in_one_pass() {
     );
     // Compared two by two it is over a billion comparisons: minutes.
     assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+}
+
+#[test]
+fn wc11_a_suggestion_decides_nothing_and_is_the_agents_only_as_it_stood() {
+    let about = || vec![input("unit", &["4.2"], "4.3")];
+    let asked = question("FIT", Some("1"), &about());
+    let mut review = Review::new();
+    assert_eq!(
+        code(review.suggest(suggestion("FIT", Vec::new(), "Why."))),
+        af_review::NOTHING_TO_DECIDE
+    );
+    assert_eq!(
+        code(review.suggest(suggestion("FIT", about(), " "))),
+        af_review::SUGGESTED_WITHOUT_REASON
+    );
+    assert!(review.is_empty());
+    for reason in ["First.", " Logging only. "] {
+        review
+            .suggest(suggestion("FIT", about(), reason))
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    // The later in place of the earlier; and nothing is decided.
+    assert_eq!(review.suggestions().len(), 1);
+    assert_eq!(review.decision(&asked), None);
+    assert!(!review.is_empty());
+
+    let by = |review: &Review| {
+        review
+            .decision(&asked)
+            .and_then(|each| each.suggested_by.clone())
+    };
+    // The person's own reason, or verdict, is theirs, whatever they claim.
+    let mut own = valid("FIT", about(), Some("Read it myself."));
+    own.suggested_by = Some("Someone".to_owned());
+    decide(&mut review, own);
+    assert_eq!(by(&review), None);
+    let mut other = valid("FIT", about(), Some("Logging only."));
+    other.verdict = Verdict::NeedsNewEvidence;
+    decide(&mut review, other);
+    assert_eq!(by(&review), None);
+    decide(&mut review, valid("FIT", about(), Some("Logging only.")));
+    assert_eq!(by(&review).as_deref(), Some("Claude Code"));
+
+    // Decided, it is the person's: no agent suggests another.
+    assert_eq!(
+        code(review.suggest(suggestion("FIT", about(), "Else."))),
+        af_review::DECIDED_ALREADY
+    );
+    // Taken back, the suggestion is there still, until dismissed.
+    assert!(review.undecide("FIT", &asked).is_ok());
+    assert!(review.suggestion(&asked).is_some());
+    assert!(review.dismiss("FIT", &asked).is_ok());
+    assert_eq!(
+        code(review.dismiss("FIT", &asked)),
+        af_review::SUGGESTION_UNKNOWN
+    );
+    assert!(review.is_empty());
+}
+
+#[test]
+fn a_review_with_a_suggestion_reads_back() {
+    let case = case();
+    let mut review = Review::new();
+    review
+        .suggest(suggestion(
+            "FIT",
+            vec![input("unit", &["4.2"], "4.3")],
+            "Why.",
+        ))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let bytes = report::write(&review, &case, "brake.sacm", "0.12.2", 10.0);
+    let file: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    let back = read(&bytes, &case).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(back.suggestions(), review.suggestions());
+    let mut restored = Review::new();
+    restored.restore(back, &case);
+    assert_eq!(restored.suggestions(), review.suggestions());
+
+    let refused = |change: &dyn Fn(&mut Value)| {
+        let mut other = file.clone();
+        change(&mut other);
+        code(read(other.to_string().as_bytes(), &case))
+    };
+    assert_eq!(
+        refused(&|file| file["suggestions"][0]["more"] = 1.into()),
+        FIELD_UNKNOWN
+    );
+    assert_eq!(
+        refused(&|file| file["suggestions"][0]["reason"] = " ".into()),
+        MALFORMED
+    );
+    assert_eq!(
+        refused(&|file| {
+            let twice = file["suggestions"][0].clone();
+            if let Some(all) = file["suggestions"].as_array_mut() {
+                all.push(twice);
+            }
+        }),
+        MALFORMED
+    );
 }

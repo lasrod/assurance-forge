@@ -158,6 +158,7 @@ fn wc8_a_decision_is_kept_in_the_review_and_another_version_asks_again() {
             reason: Some("Logging only.".to_owned()),
             by: Some("Bo".to_owned()),
             at: 5.0,
+            suggested_by: None,
         })
     );
     assert_eq!(state(&core, "ART_FIT"), ChangeState::LookAgain);
