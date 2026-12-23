@@ -540,6 +540,11 @@ step ends with `owasp.md` brought up to date.
       against the code, by a reviewer that had not seen the work (a fresh
       agent); what it found was corrected in the same pull request. The
       macOS webview's folders are macOS's usual ones, not seen on a Mac.
+      On 23 December 2026 the guide was brought up to release 0.6.0 (the
+      files af-mcp comes in, and Codex, Gemini CLI and Cursor), and
+      [Your first case](../user-guide/first-case.md) added: built step by
+      step, with pictures, and followed by a browser test
+      (`ui/e2e/first-case.spec.ts`), which makes the pictures too.
       Checked again against `main` on 17 December 2026: every label it
       names is in the interface, and nothing kept was added since. The
       inventory now names the settings it had left out, the view's
