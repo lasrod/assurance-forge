@@ -175,6 +175,7 @@ test('a name in the other language is read only; replaced, it is one edit, the p
   await expect(name).toBeFocused();
   await expect(name).toHaveValue('');
   await expect(name).toHaveAttribute('lang', 'ja');
+  await expect(name).toHaveAccessibleDescription(/英語の名前を置き換えます/);
   await name.press('Escape');
   await expect(name).toHaveCount(0);
   await expect(replace).toBeFocused();
@@ -192,6 +193,9 @@ test('a name in the other language is read only; replaced, it is one edit, the p
   await expect(held).toHaveCount(0);
   const popup = consequence(page);
   await expect(popup).toContainText('英語の名前を置き換えました');
+  // At the name: under its field, clear of the switch.
+  const at = (await name.boundingBox())!;
+  await expect.poll(async () => Math.abs((await popup.boundingBox())!.y - (at.y + at.height))).toBeLessThanOrEqual(16);
   await popup.getByRole('button', { name: '元に戻す' }).click();
   await expect.poll(() => revision(page)).toBe(3);
   await expect(held).toContainText('Braking is acceptably safe');
@@ -220,6 +224,58 @@ test('what is typed when the switch is used is applied in the language it was ty
 
 /** Selects the first row of the Argument Navigator. */
 const firstRow = (page: Page) => page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ }).getByRole('treeitem').first().click();
+
+test('Tab from a missing text written keeps the focus, on the menu that is now the field’s', async ({ page }) => {
+  await opened(page, ENGLISH_ONLY, 'ja');
+  await select(page, 'G1');
+  await showLanguage(page, 'JA');
+  await page.getByTestId('element-name-replace').click();
+  await typeIn(page, 'element-name', '制動');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-name-held')).toHaveCount(0);
+  await expect(nameMenu(page)).toBeFocused();
+  await typeIn(page, 'element-statement-second', '停止する。');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('element-statement-held')).toHaveCount(0);
+  await expect(page.locator('.af-text-property', { has: page.getByTestId('element-statement-second') }).locator('.datum-field-label-action')).toBeFocused();
+});
+
+test('Mark as Japanese marks the name just typed, not the one it replaced', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${ENGLISH_ONLY}&theme=light&lang=ja&slowTexts=800`);
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await nameMenu(page).click();
+  await page.getByRole('menuitem', { name: '日本語に設定', exact: true }).click();
+  await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(3);
+  await expect(name).toHaveAttribute('lang', 'ja');
+  await expect(name).toHaveValue('Braking is safe');
+});
+
+test('in a narrow, low window, Shift+Tab up the panel leaves nothing focused under the switch', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator('.datum-rail, .datum-workspace').getByRole('button', { name: 'Element', exact: true }).filter({ visible: true }).first().click();
+  const bar = page.getByTestId('language-switch');
+  await expect(bar).toBeVisible();
+  await page.getByTestId('element-review').getByRole('button').last().focus();
+  for (let press = 0; press < 25; press += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const seen = await page.evaluate(() => {
+      const at = document.activeElement!;
+      const bar = document.querySelector('.af-language-switch')!;
+      if (bar.contains(at) || !bar.parentElement!.contains(at)) return null;
+      return at.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom;
+    });
+    if (seen === null) break;
+    expect(seen).toBeGreaterThan(0);
+  }
+  await expect(bar.locator(':focus')).toHaveCount(1);
+});
 
 test('the switch starts on Japanese for a file that holds it in the Japanese interface, and an interface change does not move it', async ({ page }) => {
   await opened(page, 'oasc-ja.sacm.xmi', 'ja');

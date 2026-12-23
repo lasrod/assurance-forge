@@ -4,7 +4,7 @@
 // (LG1 to LG8; the interface design of 13 December 2026). The browser
 // checks, against the core, are in e2e/languages.spec.ts.
 
-import { act } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditLanguages, LangText } from '../core/Core';
@@ -638,13 +638,17 @@ describe('a statement’s language menu (#1307)', () => {
 });
 
 describe('under the language switch (#1454)', () => {
-  const view = (on: LanguageSide) => ({ on, choose: vi.fn() });
+  // The view as App holds it: which name is being replaced outlives its field.
+  function View({ on, children }: { on: LanguageSide; children: ReactNode }) {
+    const [replacing, replace] = useState<string | null>(null);
+    return <LanguageViewContext.Provider value={{ on, choose: () => {}, replacing, replace }}>{children}</LanguageViewContext.Provider>;
+  }
   const statement = (on: LanguageSide, texts: LangText, readOnly = false) =>
     act(() =>
       root.render(
-        <LanguageViewContext.Provider value={view(on)}>
+        <View on={on}>
           <TextInLanguages label="Description" texts={texts} languages={JA_SECOND_EN} t={en} onCommit={commit} hint="" multiline readOnly={readOnly} data-testid="statement" />
-        </LanguageViewContext.Provider>,
+        </View>,
       ),
     );
   const commit = vi.fn(async () => 'applied' as const);
@@ -686,9 +690,9 @@ describe('under the language switch (#1454)', () => {
   const named = (on: LanguageSide, name: string | null, nameLanguage: string | null, onCommit: OnNameIn, readOnly = false) =>
     act(() =>
       root.render(
-        <LanguageViewContext.Provider value={view(on)}>
+        <View on={on}>
           <NameInLanguages label="Name" name={name} nameLanguage={nameLanguage} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onCommit} onUndo={() => {}} hint="" readOnly={readOnly} data-testid="name" />
-        </LanguageViewContext.Provider>,
+        </View>,
       ),
     );
 

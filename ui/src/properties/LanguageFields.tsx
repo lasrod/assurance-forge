@@ -17,7 +17,7 @@
 // written only in the other is a row read only where the missing one would
 // be, so it is never taken for a text of the language chosen.
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { sideOf, switched, tagOf, useLanguageView, type LanguageSide } from '../languages/languageView';
 import type { EditLanguages, LangText } from '../core/Core';
@@ -165,6 +165,7 @@ export function TextInLanguages({
   const [said, setSaid] = useState<{ made: number; text: string } | null>(null);
   const [focusAfter, setFocusAfter] = useState<{ made: number; testId: string; side: LanguageSide } | null>(null);
   const revision = languageMenu?.revision ?? null;
+  const rowGone = useRowFocus(group);
   // Before the frame is drawn, so the focus does not rest on the page as
   // the menu it was chosen in goes.
   useLayoutEffect(() => {
@@ -345,7 +346,7 @@ export function TextInLanguages({
     // Written in the other language only: shown under the empty field, which says so to a screen reader.
     const elsewhere = field.text === '' && other.text !== '';
     return (
-      <div className="af-language-group" data-single={elsewhere || others.length > 0 ? undefined : ''} ref={group}>
+      <div className="af-language-group" data-single={multiline || elsewhere || others.length > 0 ? undefined : ''} ref={group}>
         <TextProperty
           // Keyed by its language: what is typed in one never moves to the other.
           key={on === 'english' ? 'english' : field.writes}
@@ -381,6 +382,7 @@ export function TextInLanguages({
               mono={mono}
               status={shown(other.shown)}
               action={menuOn(on === 'english' ? 'second' : 'english')}
+              onGone={rowGone}
               data-testid={`${testId}-held`}
             />
           </>
@@ -500,6 +502,26 @@ function LanguageMenu({
   );
 }
 
+/**
+ * Keeps the focus as a row read only goes with the focus in it, as when Tab
+ * from the field applies the text the row was there for want of: it goes to
+ * the menu now on the field, the same command in its new place, else to the
+ * field. Answers what the row calls as it goes with the focus.
+ */
+function useRowFocus(box: RefObject<HTMLElement | null>): () => void {
+  const lost = useRef(false);
+  // In the commit that takes the row away, after its own cleanup.
+  useLayoutEffect(() => {
+    if (!lost.current) return;
+    lost.current = false;
+    const field = box.current?.querySelector('.af-text-property');
+    (field?.querySelector<HTMLElement>('.datum-field-label-action') ?? field?.querySelector<HTMLElement>('input, textarea'))?.focus();
+  });
+  return useCallback(() => {
+    lost.current = true;
+  }, []);
+}
+
 /** A value read only, labelled with its language: not a control, not a Tab stop. */
 function OtherRow({
   label,
@@ -512,6 +534,7 @@ function OtherRow({
   action,
   after,
   side,
+  onGone,
   'data-testid': testId,
 }: {
   label: string;
@@ -528,10 +551,19 @@ function OtherRow({
   after?: ReactNode;
   /** Which of the case's two languages it is in, for what looks for it. */
   side?: LanguageSide;
+  /** It goes with the focus in it. */
+  onGone?: () => void;
   'data-testid': string;
 }) {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const drawn = at.current;
+    return () => {
+      if (drawn?.contains(document.activeElement)) onGone?.();
+    };
+  }, [onGone]);
   return (
-    <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
+    <div className="af-text-property" ref={at} data-multiline={multiline ? '' : undefined}>
       <ReadOnlyField
         label={label}
         language={row.lang}
@@ -611,6 +643,8 @@ export interface NameInLanguagesProps {
   name: string | null | undefined;
   /** The name's `lang`; null for none. */
   nameLanguage: string | null | undefined;
+  /** Whose name it is, by id: a replacement being typed is its own (#1454). */
+  holds?: string;
   languages: EditLanguages;
   t: T;
   /** The revision the name is of: the consequence of a commit is said once it is shown. */
@@ -639,6 +673,9 @@ export function NameInLanguages(props: NameInLanguagesProps) {
   return useLanguageView() ? <SwitchedName {...props} /> : <ChosenName {...props} />;
 }
 
+/** The names on the page, by what they are of: one drawn anew with its panel is there again at once. */
+const namesDrawn = new Map<string, number>();
+
 /** The words of the command that writes a name in `tag` in place of the one there is. */
 function replaceWords(tag: string, ui: string, t: T): string {
   if (primary(tag) === 'en') return t('nameReplaceWithEnglish');
@@ -656,6 +693,7 @@ function SwitchedName({
   label,
   name,
   nameLanguage,
+  holds = '',
   languages,
   t,
   revision,
@@ -681,23 +719,46 @@ function SwitchedName({
   // Without a second language, one field: a name keeps the language it has.
   const here = !two || side === on;
   const box = useRef<HTMLDivElement>(null);
-  const [replacing, setReplacing] = useState<LanguageSide | null>(null);
+  const replacesId = useId();
+  const rowGone = useRowFocus(box);
+  const { choose, replacing, replace } = view;
+  // The replacement being typed: of this name, in the language shown.
+  const mine = `${testId} ${holds} `;
+  const key = `${mine}${on}`;
   const [said, setSaid] = useState<{ made: number; text: string } | null>(null);
   // Where the focus goes once a revision is shown: the name, in its field or its row.
-  const [focusAfter, setFocusAfter] = useState<{ from: number | null; side: LanguageSide | null } | null>(null);
+  const [focusAfter, setFocusAfter] = useState<{ after: number | null; side: LanguageSide | null } | null>(null);
   const field = () => box.current?.querySelector<HTMLInputElement>('input[type="text"]') ?? null;
-  const typing = !here && replacing === on;
+  const typing = !here && replacing === key;
+  const openReplacing = () => {
+    flushSync(() => replace(key));
+    field()?.focus();
+  };
   useEffect(() => {
     // The name is in this language now, or another language is shown: nothing is being replaced.
-    if (here || replacing !== on) setReplacing(null);
-  }, [here, on, replacing]);
-  useEffect(() => {
-    if (typing) field()?.focus();
-  }, [typing]);
-  const { choose } = view;
+    if (!typing && replacing?.startsWith(mine)) replace(null);
+  }, [typing, replacing, mine, replace]);
+  // Gone, and not drawn anew at once with its panel: it is not open on coming back.
+  useLayoutEffect(() => {
+    namesDrawn.set(mine, (namesDrawn.get(mine) ?? 0) + 1);
+    return () => {
+      const left = (namesDrawn.get(mine) ?? 1) - 1;
+      if (left > 0) namesDrawn.set(mine, left);
+      else namesDrawn.delete(mine);
+      if (openNow.current?.startsWith(mine)) queueMicrotask(() => !namesDrawn.has(mine) && replace(null));
+    };
+  }, [mine, replace]);
+  const openNow = useRef(replacing);
+  openNow.current = replacing;
+  // The popup is placed under the name as it is drawn, its field or its row:
+  // the box round them has no place of its own.
+  const anchor = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    anchor.current = [...(box.current?.querySelectorAll<HTMLElement>('.af-text-property') ?? [])].at(-1) ?? null;
+  });
   useLayoutEffect(() => {
     setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
-    if (!focusAfter || revision === null || revision === focusAfter.from) return;
+    if (!focusAfter || revision === null || revision <= (focusAfter.after ?? -1)) return;
     if (focusAfter.side !== null && focusAfter.side !== on) {
       choose(focusAfter.side);
       return;
@@ -709,6 +770,10 @@ function SwitchedName({
     }
     setFocusAfter(null);
   }, [revision, focusAfter, on, choose, testId]);
+  // The name last sent: until the revision it made is shown, it is the name, not the one read.
+  const sent = useRef<{ text: string; made: number | null; answer: Promise<TextAnswer> } | null>(null);
+  const shownNow = useRef({ name, revision });
+  shownNow.current = { name, revision };
   const commit = async (text: string, takes: () => boolean): Promise<TextAnswer> => {
     // An empty field in place of a name in another language replaces nothing.
     if (!here && text.trim() === '') return 'unchanged';
@@ -716,7 +781,10 @@ function SwitchedName({
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     // One language: the name keeps its own. Two: the one shown (LG6).
     const language = two ? to : nameChoice(name, nameLanguage, languages).choice;
-    const answer = await onCommit(text, language, (revision) => (made = revision), takes);
+    const on: NonNullable<typeof sent.current> = { text, made: null, answer: Promise.resolve('refused') };
+    on.answer = onCommit(text, language, (revision) => (made = on.made = revision), takes);
+    sent.current = on;
+    const answer = await on.answer;
     if (answer === 'applied' && made !== null && nameReplaced(before, language)) {
       setSaid({ made, text: t('nameReplaced', { language: languageName(before.lang || languages.english, ui) }) });
     }
@@ -725,11 +793,18 @@ function SwitchedName({
   const mark = async (into: LanguageSide) => {
     const language = tagOf(into, languages);
     let made: number | null = null;
-    const answer = await onCommit(name ?? '', language, (revision) => (made = revision));
+    // A name typed just before, applied as the menu was opened: that one is marked, never the one it replaced.
+    const before = sent.current;
+    const answered = await before?.answer.catch((): TextAnswer => 'refused');
+    if (answered !== undefined && typeof answered !== 'string') return;
+    if (answered === 'refused' && before === sent.current && before?.made === null && field()?.getAttribute('aria-invalid') === 'true') return;
+    const now = shownNow.current;
+    const text = before && answered === 'applied' && before.made !== null && (now.revision ?? 0) < before.made ? before.text : (now.name ?? '');
+    const answer = await onCommit(text, language, (revision) => (made = revision));
     if (answer !== 'applied' || made === null) return;
     setSaid({ made, text: t('nameMarked', { language: languageName(language, ui) }) });
     // The switch follows the name to its language.
-    setFocusAfter({ from: revision, side: into });
+    setFocusAfter({ after: made - 1, side: into });
   };
   const marks = two && written && !readOnly ? (['english', 'second'] as const).filter((each) => each !== side) : [];
   const menu =
@@ -760,16 +835,17 @@ function SwitchedName({
       data-name-of={testId}
       onKeyDown={(event) => {
         // Escape with nothing typed: the name stays as it is.
-        if (event.key !== 'Escape' || !typing || event.target !== field()) return;
+        // While an input method is composing, Escape is its own.
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !typing || event.target !== field() || field()?.value !== '') return;
         event.preventDefault();
         event.stopPropagation();
-        flushSync(() => setReplacing(null));
+        flushSync(() => replace(null));
         box.current?.querySelector<HTMLElement>(`[data-testid="${testId}-replace"]`)?.focus();
       }}
       onBlur={(event) => {
         // The window left, not the field: it is still there on coming back.
         if (!typing || event.target !== field() || !document.hasFocus()) return;
-        if (field()?.value.trim() === '') setReplacing(null);
+        if (field()?.value.trim() === '') replace(null);
       }}
     >
       {fieldShown && (
@@ -786,11 +862,17 @@ function SwitchedName({
           errorLabel={t('severityError')}
           hint={hint}
           placeholder={placeholder}
+          describedBy={here ? undefined : replacesId}
           help={help}
           {...(two ? { language: here ? (own ?? to) : to, languageCopy: copy } : {})}
           action={here ? action : undefined}
           data-testid={testId}
         />
+      )}
+      {typing && (
+        <span id={replacesId} hidden>
+          {t('nameReplaces', { language: languageName(own!, ui) })}
+        </span>
       )}
       {!here && (
         <OtherRow
@@ -802,25 +884,26 @@ function SwitchedName({
           action={action}
           after={
             typing || readOnly || waiting ? undefined : (
-              <FieldAction onClick={() => setReplacing(on)} data-testid={`${testId}-replace`}>
+              <FieldAction onClick={openReplacing} data-testid={`${testId}-replace`}>
                 {replaceWords(to, ui, t)}
               </FieldAction>
             )
           }
           side={side ?? undefined}
+          onGone={rowGone}
           data-testid={`${testId}-held`}
         />
       )}
       <Consequence
         open={said !== null && said.made === revision && !waiting}
-        anchor={box}
+        anchor={anchor}
         action={
           said
             ? {
                 label: t('undo'),
                 onClick: () => {
                   // The name goes back to its own language, which the switch may not be on.
-                  setFocusAfter({ from: revision, side: null });
+                  setFocusAfter({ after: revision, side: null });
                   onUndo(said.made);
                 },
               }

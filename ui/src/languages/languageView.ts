@@ -14,6 +14,13 @@ export type LanguageSide = 'english' | 'second';
 export interface LanguageView {
   on: LanguageSide;
   choose: (side: LanguageSide) => void;
+  /**
+   * The name being replaced by one in the language shown, as its field names
+   * it; null for none. Kept here, not in the field, which goes and comes back
+   * as the panel is drawn anew at another width (#1251).
+   */
+  replacing: string | null;
+  replace: (name: string | null) => void;
 }
 
 export const LanguageViewContext = createContext<LanguageView | null>(null);

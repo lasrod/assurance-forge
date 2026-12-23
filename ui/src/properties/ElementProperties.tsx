@@ -925,6 +925,7 @@ export function EvidenceSection({
                 never the Solution's: in a language as a node's name (W16, LG6). */}
             <NameInLanguages
               label={dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')}
+              holds={`${row.id} ${pair.artifact ?? ''}`}
               name={pair.name}
               nameLanguage={pair.nameLanguage}
               languages={languages}
@@ -2084,6 +2085,7 @@ function ElementSection({
                 // Keyed by the element, so a draft or a popup never moves to another.
                 key={details.id}
                 label={t('propertyName')}
+                holds={details.id}
                 name={details.name}
                 nameLanguage={details.nameLanguage}
                 languages={languages}

@@ -2235,8 +2235,8 @@
   }
 
   /* What takes the focus is scrolled clear of the switch. */
-  .datum-panel-body:has(.af-language-switch) {
-    scroll-padding-block-start: calc(var(--datum-control-height) + 2 * var(--datum-space-8) + var(--datum-space-4));
+  .af-language-switch ~ * :is(a, button, input, textarea, select, summary, [tabindex]) {
+    scroll-margin-block-start: calc(var(--datum-control-height) + 2 * var(--datum-space-8) + var(--datum-space-4));
   }
 
   /* One text's fields in its languages: closer to each other than to the

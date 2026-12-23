@@ -253,7 +253,10 @@ seen at once changed.
   it is read only, with "Replace with a Japanese name", which opens an empty
   field; its "⋯" marks it as the other language. Both are one edit and say so
   with Undo. A new name takes the switch's language, which replaces Q4's rule
-  here. A name in a third language is read only in both positions.
+  here. A name in a third language is read only in both positions. A name being
+  replaced stays open as the panel is drawn anew at another width (#1251).
+- **The switch stays in view** as the panel scrolls, and what the keyboard
+  focuses is scrolled clear of it, whichever box scrolls (WCAG 2.4.11).
 - **It is drawn** where the case has a second language and an element or a
   package is shown, read only too; not for a line or an empty panel.
 - `ui/src/languages/languageView.ts` holds the rules,

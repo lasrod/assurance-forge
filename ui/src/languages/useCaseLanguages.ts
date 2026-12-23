@@ -62,7 +62,11 @@ export function useCaseLanguages({
   }, [editLanguages, languagesOf, opened]);
   const languageOn: LanguageSide = edited?.file === opened ? edited.side : 'english';
   const chooseLanguage = useCallback((side: LanguageSide) => setEdited({ file: opened, side }), [opened]);
-  const languageView = useMemo<LanguageView>(() => ({ on: languageOn, choose: chooseLanguage }), [languageOn, chooseLanguage]);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const languageView = useMemo<LanguageView>(
+    () => ({ on: languageOn, choose: chooseLanguage, replacing, replace: setReplacing }),
+    [languageOn, chooseLanguage, replacing],
+  );
   // File ▸ Second language… (#1322): the case's languages it opened on, and
   // the choice last made, said at its field with Undo until dismissed.
   const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
