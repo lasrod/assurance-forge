@@ -3964,3 +3964,6 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
   }, [core, selected, diagram]);
   return details;
 }
+
+/** The open document as the page uses it: its answers from the core, and its commands. */
+export type CaseDocument = ReturnType<typeof useDocument>;

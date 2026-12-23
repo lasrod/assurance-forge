@@ -8,23 +8,15 @@ import { unsettledNews, withNews, type AgentNews } from './agentNotice';
 import { agentsKeptChanged, loadAgentChallenges, loadAgents, loadFindingsCap, saveAgentChallenges, saveAgents, saveFindingsCap } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, Core, OutlineRow, Review } from '../core/Core';
 import type { Language, MessageKey } from '../i18n/messages';
-import type { DocumentState } from '../useDocument';
+import type { CaseDocument, DocumentState } from '../useDocument';
 import { itemKey } from '../review/ReviewPanel';
 import { elementName } from '../i18n/problems';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What of the document's commands the agents' news and settings are said through. */
-interface Says {
-  say: (state: DocumentState) => void;
-  sayNews: (news: DocumentState) => void;
-  agentSaved: (said: DocumentState) => void;
-  reviewChanged: () => void;
-}
-
 export function useAgents(
   core: Core | null,
-  { opened, state, review, outline, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; language: Language; t: T; doc: Says },
+  { opened, state, review, outline, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
 ) {
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).

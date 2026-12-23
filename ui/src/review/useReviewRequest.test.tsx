@@ -1,0 +1,78 @@
+// @vitest-environment happy-dom
+//
+// The review asked of the user's agents (DL16): what the shell is told of it,
+// and that its finish is announced once, only when the page saw it unfinished.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Agents, Core, Review } from '../core/Core';
+import { translate } from '../i18n/messages';
+import { requestProgress } from './reviewRequest';
+import { useReviewRequest } from './useReviewRequest';
+
+vi.mock('./reviewRequest', async (original) => ({ ...(await original<typeof import('./reviewRequest')>()), requestProgress: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const tell = vi.fn(async () => undefined);
+const core = { agents: { tell } } as unknown as Core;
+const doc = { say: vi.fn(), changeReview: vi.fn() };
+const asked = (id: string) => ({ requests: [{ id, scope: 'node', nodes: ['g1'], at: 1, kind: 'review', status: { status: 'active' } }], findings: [], marks: [], proposals: [] }) as unknown as Review;
+const progress = (done: boolean) =>
+  vi.mocked(requestProgress).mockReturnValue({ nodes: ['g1'], checked: new Set(done ? ['g1'] : []), being: new Set(), done, findings: 0, filed: done, open: 0 } as unknown as ReturnType<typeof requestProgress>);
+
+let root: Root;
+let hook: ReturnType<typeof useReviewRequest>;
+
+function Page({ review, caseOpen, on }: { review: Review | null; caseOpen: boolean; on: boolean }) {
+  hook = useReviewRequest(core, {
+    opened: 1, caseOpen, review, outline: [], diagram: null, selected: null, fileName: 'case.sacm',
+    agents: { on, listening: true } as Agents, now: 2, named: null, nodeName: (id) => id,
+    t: (key, values) => translate('en', key, values), doc, onAsked: () => undefined,
+  });
+  return null;
+}
+const show = (review: Review | null, { caseOpen = true, on = true } = {}) => act(async () => root.render(<Page review={review} caseOpen={caseOpen} on={on} />));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  progress(false);
+  root = createRoot(document.createElement('div'));
+});
+afterEach(() => act(async () => root.unmount()));
+
+describe('the review asked for', () => {
+  it('is told to the shell, and none once the case is closed', async () => {
+    await show(asked('R1'));
+    expect(tell).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'R1' }), null, 'case.sacm');
+    await show(asked('R1'), { caseOpen: false });
+    expect(tell).toHaveBeenLastCalledWith(null, null, 'case.sacm');
+  });
+
+  it('is not told while agents are off', async () => {
+    await show(asked('R1'), { on: false });
+    expect(hook.reach).toBe(false);
+    expect(tell).not.toHaveBeenCalled();
+  });
+
+  it('is announced when it finishes, until another takes its place', async () => {
+    // The review is read after the file is open.
+    await show(null);
+    await show(asked('R1'));
+    expect(hook.finished).toBeNull();
+    progress(true);
+    await show({ ...asked('R1') });
+    expect(hook.finished).toMatchObject({ id: 'R1', checked: 1, total: 1 });
+    progress(false);
+    await show(asked('R2'));
+    expect(hook.finished).toBeNull();
+  });
+
+  it('is not announced when it was finished already as the case opened', async () => {
+    await show(null);
+    progress(true);
+    await show(asked('R1'));
+    expect(hook.finished).toBeNull();
+  });
+});
