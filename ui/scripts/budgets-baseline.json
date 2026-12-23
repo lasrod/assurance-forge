@@ -1,44 +1,7 @@
 {
-  "about": "The overs of the responsiveness budgets known after P3 to P6 and P8 (re-measured 5 December 2026 at the batch checkpoint; first recorded 4 December 2026, when the user decided the nightly budget row fails on regressions only: scripts/budgets.mjs, docs/testing/nightly.md). Each figure is the median of that run, rounded up, on the maintainer's machine shared with another build. A known over fails the row when its median is more than margin (a fraction) above its figure here. Remove an entry in the change that brings its figure within its budget; the row names it then.",
-  "recorded": "2026-12-05",
-  "commit": "1dbbfad0",
+  "about": "The overs of the responsiveness budgets known and let pass: none since 23 December 2026, when hover was the last to come within (#701). The user decided on 4 December 2026 that the nightly budget row fails on regressions only: scripts/budgets.mjs, docs/testing/nightly.md. Each entry's figure is the median of the run that recorded it, rounded up, on the maintainer's machine shared with another build; it fails the row when its median is more than margin (a fraction) above that. Remove an entry in the change that brings its figure within its budget; the row names it then.",
+  "recorded": "2026-12-23",
+  "commit": "83fbd3d8",
   "margin": 0.5,
-  "known": [
-    {
-      "case": "the large case",
-      "measure": "hover",
-      "value": 2,
-      "budget": 1
-    },
-    {
-      "case": "2,000 nodes",
-      "measure": "open",
-      "value": 1650,
-      "budget": 1500
-    },
-    {
-      "case": "2,000 nodes",
-      "measure": "hover",
-      "value": 2,
-      "budget": 1
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "open",
-      "value": 4120,
-      "budget": 3000
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "hover",
-      "value": 2,
-      "budget": 1
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "longTask",
-      "value": 65,
-      "budget": 50
-    }
-  ]
+  "known": []
 }

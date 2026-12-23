@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   AcpMark, DiagramAt, DiagramEdge, DiagramNode, OutlineRow, TextStyle } from '../core/Core';
 import type { ContextMenuSource } from '../design';
@@ -772,11 +773,21 @@ export function DiagramCanvas({
         // A problem mark is over its node, and over a use of a term there.
         const mark = move ? null : hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
         pointProblem(mark);
-        setHovered(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
+        const id = mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y);
         // An address is a link, and a term inside it is not marked (CS6).
         const link = onLinkOpen && !move && !mark ? hitLink(diagram.diagram, viewport, openAddresses, point.x, point.y) : null;
+        const term = onTermHover && !move && !mark && !link ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null;
+        if (id !== hovered) {
+          // Drawn in the frame the pointer moved in (#701), all of it at
+          // once: React leaves what a pointer's move sets to a task after it.
+          flushSync(() => {
+            setHovered(id);
+            setLinkHover(link);
+            setTermHover(term);
+          });
+        }
         pointLink(link);
-        pointTerm(onTermHover && !move && !mark && !link ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
+        pointTerm(term);
       }
       return;
     }

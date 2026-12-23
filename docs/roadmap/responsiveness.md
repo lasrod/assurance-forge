@@ -14,11 +14,10 @@ beside the budgets, are built; their first tables are
 H6, is built ([measured below](#the-fixes-measured-p3)). libSACM 0.5.2
 took H9, the undo history's memory, away
 ([measured below](#libsacm-052-measured)), and 0.5.3 made a removal cost
-about what it removes ([measured below](#libsacm-053-measured)). Nothing
-else is built yet.
-What is decided is folded into
-[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
-when the goals are done.
+about what it removes ([measured below](#libsacm-053-measured)). P4 to P8
+are built too, and [hover](#hover-measured) is drawn in the frame the pointer
+moved in. P9 is not needed: every budget is met to 5,000 nodes. What is built is described in
+[how state is kept](../architecture/state.md) (P10).
 
 Tracked in issue #701. Written on 4 December 2026 against `main` at
 `524d9b3b`, from the code, the local verification reports and the plans and
@@ -1535,11 +1534,27 @@ In order; each is small and checked on its own.
       names what that one made while both wait; each was seen to fail with
       the case it was judged on not recorded, and with what the one built
       on leaves read on the case as it is.
-- [ ] **P9.** Slices for any other background call P1 or P2 finds over
+- [x] **P9.** Not needed (23 December 2026): every budget is met to 5,000
+      nodes, and the nightly run fails on one missed. The goal was: slices for any other background call P1 or P2 finds over
       50 ms at 10,000 nodes, and incremental work (RS12) where a budget is
       still missed. Only if needed; planned then.
-- [ ] **P10.** What is built folded into `ARCHITECTURE.md`: the state
-      table's lanes and the worker, the rules unchanged.
+- [x] **P10.** What is built folded into the architecture: the state
+      table's lanes and the worker, the rules unchanged. It is in
+      [how state is kept](../architecture/state.md), beside `ARCHITECTURE.md`.
+
+### Hover, measured
+
+Hover was drawn two frames after the pointer moved, at every size, on every
+night to 22 December 2026: React leaves what a pointer's move sets to a task
+after the frame. The canvas now draws it at once when what is under the pointer
+changes (`ui/src/canvas/DiagramCanvas.tsx`). The median of three, on 23 December
+2026 in Chromium, against the night of the 22nd:
+
+| | Before | After |
+|---|---|---|
+| The large case | 2 frames, 30 ms | 1 frame, 14 ms |
+| 2,000 nodes | 2 frames, 26 ms | 1 frame, 11 ms |
+| 5,000 nodes | 2 frames, 29 ms | 1 frame, 16 ms |
 
 ## Out of scope
 
