@@ -972,7 +972,7 @@ export function draw(
   context.globalAlpha = 1;
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, snap, marks);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, snap, scale, visible, marks);
-  if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
+  if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size, marks);
   if (marks.change) drawUnknownMarks(context, diagram, viewport, palette, families, marks.change, size);
   if (marks.overview) drawOverviewMarks(context, diagram, viewport, palette, marks.overview, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, snap, scale, visible, marks);
@@ -1150,6 +1150,12 @@ function drawRequestedMarks(
     const [x, y] = [centre.x - further, centre.y - further];
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
+    // The focus ring goes round the request's outline, so under its mark.
+    if (marks.focus === drawnKey(node)) {
+      context.beginPath();
+      context.arc(x, y, half, 0, Math.PI * 2);
+      drawBadgeHalo(context, palette);
+    }
     drawRequestedMark(context, palette, check, x, y, half);
   }
   context.restore();
@@ -1266,6 +1272,22 @@ export function cutEdge(shape: Diagram['nodes'][number]['shape']): [number, numb
   }
 }
 
+/** The ground kept round a badge that sits over a node's selection or focus lines, in CSS px. */
+export const BADGE_HALO = 1;
+
+/**
+ * The ground round a badge on a selected or focused node's corner, the path
+ * begun being the badge's edge: the lines stop short of it and read on past
+ * it (DATUM decisions/0023, "Changed by #290", point 4; #1425). Drawn before
+ * the badge is filled, `outline` px being the badge's own outline's width.
+ */
+function drawBadgeHalo(context: CanvasRenderingContext2D, palette: Palette, outline = 0) {
+  context.lineJoin = 'round';
+  context.strokeStyle = palette.ground;
+  context.lineWidth = 2 * BADGE_HALO + outline;
+  context.stroke();
+}
+
 /**
  * The problem marks (PL4), over the nodes in CSS px whatever the zoom: an
  * error a circle with a cross, a warning a triangle with a bar and a dot, as
@@ -1279,6 +1301,7 @@ function drawProblemMarks(
   palette: Palette,
   problems: ReadonlyMap<string, ProblemMarkSeverity>,
   size: { width: number; height: number; dpr: number },
+  marks: Marks,
 ) {
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
@@ -1296,11 +1319,15 @@ function drawProblemMarks(
       context.lineWidth = 1;
       context.stroke();
     };
+    const halo = () => {
+      if (marks.selected === node.id || marks.focus === drawnKey(node)) drawBadgeHalo(context, palette, palette.forced ? 1 : 0);
+    };
     const glyph = half > 6 ? 1.75 : 1.25;
     if (severity === 'error') {
       context.fillStyle = palette.error;
       context.beginPath();
       context.arc(x, y, half, 0, Math.PI * 2);
+      halo();
       context.fill();
       outline();
       context.lineWidth = glyph;
@@ -1319,6 +1346,7 @@ function drawProblemMarks(
       context.lineTo(x + half, y + half * 0.8);
       context.lineTo(x - half, y + half * 0.8);
       context.closePath();
+      halo();
       context.fill();
       outline();
       context.lineWidth = glyph;
@@ -1578,27 +1606,27 @@ function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, pal
 }
 
 /**
- * A selected choice's ring, in CSS px: the ground between it and the
- * diamond's edge at its heaviest (2px, hovered or in forced colours; 2.5px
- * at the plain 1px), and the ring's own width (the heavy outline's).
- * Its centre line is `away` out from the diamond's path, its outer edge
- * `reach`.
+ * A selected choice's ring, in CSS px: the second line of its doubled
+ * outline, as wide as `DOUBLED`'s and as far from the diamond's edge, but
+ * outside it, as the diamond is solid (DATUM decisions/0023, "Changed by
+ * #290", point 2; #1425). `label` is the ground it keeps from the choice's
+ * label beside it.
  */
-export const CHOICE_RING = {
-  gap: 2,
-  width: NODE_OUTLINE.heavy,
-  away: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy / 2,
-  reach: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy,
-} as const;
+export const CHOICE_RING = { gap: DOUBLED.gap, width: DOUBLED.line, label: 2 } as const;
 
 /** Whether `node` is a choice drawn ringed, selected and no move chosen. */
 function ringed(node: DiagramNode, marks: Marks): boolean {
   return node.shape.type === 'diamond' && !marks.move && marks.selected === node.id;
 }
 
+/** How far out from a ringed choice's path its ring starts, in CSS px: past the diamond's outline, heavier where the choice rests on a change, and the gap. */
+function ringStart(node: DiagramNode, marks: Marks): number {
+  return (marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain) / 2 + CHOICE_RING.gap;
+}
+
 /**
  * How much further out the marks about a node's shape go for a selected
- * choice's ring, in CSS px, so 2px of ground stays between them and it:
+ * choice's ring, in CSS px, so they stay as clear of it as of a shape:
  * along the shape (`along`, as the focus ring follows it) and from its
  * rectangle (`box`, as a proposal's or a review request's outline is
  * drawn, which the ring's points reach past); else 0.
@@ -1607,22 +1635,23 @@ export function ringRoom(node: DiagramNode, marks: Marks): { along: number; box:
   if (!ringed(node, marks)) return { along: 0, box: 0 };
   const { width, height } = node.shape.rect;
   const side = Math.hypot(width, height);
+  const reach = ringStart(node, marks) + CHOICE_RING.width;
   // The ring's point furthest past the rectangle, at its sharper corners.
-  const past = (CHOICE_RING.reach * side) / Math.min(width, height);
-  return { along: CHOICE_RING.reach, box: past + CHOICE_RING.gap };
+  const past = (reach * side) / Math.min(width, height);
+  return { along: reach, box: past + CHOICE_RING.gap };
 }
 
 /**
  * The path of a selected choice's ring: a diamond about the same centre
- * whose sides run parallel to the choice's, `CHOICE_RING.away` from its
- * edge, on screen at every zoom.
+ * whose sides run parallel to the choice's, `out` CSS px from its path at
+ * every zoom.
  */
-function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number) {
+function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number, out: number) {
   const a = rect.width / 2;
   const b = rect.height / 2;
   const cx = rect.x + a;
   const cy = rect.y + b;
-  const away = CHOICE_RING.away / scale;
+  const away = out / scale;
   const side = Math.hypot(a, b);
   const ra = a + (away * side) / b;
   const rb = b + (away * side) / a;
@@ -1912,12 +1941,9 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
  * A node's outline's width in CSS px. A selected node keeps the plain one,
  * doubled inside (`doubled`), so its footprint does not change. A choice's
  * diamond is solid, in its outline's colour: selected, the selection's, and
- * the heavier outline says hovered. Neither a heavier outline nor a line
- * inside would show on it, so selected it keeps the plain one and is ringed
- * (#1353), not knocked out as DATUM's solid shape is: on a small diamond a
- * line knocked out would read as GSN's hollow undeveloped decorator, a
- * departure recorded with DATUM (datum-ui#290). In forced colours, the
- * heavy one as well. A node to be doubled that is too small on screen at
+ * the heavier outline says hovered. A line inside would not show on it, so
+ * selected it keeps the plain one, hovered too as any selected node does,
+ * and its second line is outside it (`CHOICE_RING`, #1425). A node to be doubled that is too small on screen at
  * `scale` to hold a line inside (`roomForDoubled`) takes the heavy outline
  * instead, so its selection is still not told by colour alone (WCAG 1.4.1).
  * The marks about a node are placed from it (#1090).
@@ -1927,8 +1953,8 @@ function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: 
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const heavier = (selected && solid && palette.forced) || (doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr));
-  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) || marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+  const heavier = doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr);
+  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered && !selected) || marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
 }
 
 /**
@@ -2068,11 +2094,12 @@ function drawNode(
     context.stroke();
   }
   context.setLineDash([]);
-  // A selected choice takes the selected outline, 2px, around its diamond
-  // with the ground showing between, where it would not show on the solid
-  // diamond itself: the cue that is not colour (WCAG 1.4.1, #1353). Not
-  // GSN notation: drawn only while selected, never exported or saved.
-  if (ringed(node, marks)) {
+  // A selected choice's second line goes outside its solid diamond, where
+  // one inside would not show: the cue that is not colour (WCAG 1.4.1,
+  // #1353, #1425). Not GSN notation: drawn only while selected, never
+  // exported or saved. The node moved has it in forced colours alone, as
+  // it is doubled in them alone (`doubled`).
+  if (ringed(node, marks) || (solid && selected && palette.forced)) {
     context.save();
     // Its label beside it is kept clear: zoomed out, the ring's side point
     // would reach the label's first letter. The ring is open there, cut
@@ -2082,12 +2109,12 @@ function drawNode(
       const { rect } = node.shape;
       const room = rect.width + rect.height;
       context.beginPath();
-      context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.gap / scale - (rect.x - room), rect.height + 2 * room);
+      context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.label / scale - (rect.x - room), rect.height + 2 * room);
       context.clip();
     }
-    choiceRing(context, node.shape.rect, scale);
+    choiceRing(context, node.shape.rect, scale, ringStart(node, marks) + CHOICE_RING.width / 2);
     context.strokeStyle = palette.selectedLine;
-    context.lineWidth = NODE_OUTLINE.heavy / scale;
+    context.lineWidth = snap.width(CHOICE_RING.width);
     context.stroke();
     context.restore();
   }
