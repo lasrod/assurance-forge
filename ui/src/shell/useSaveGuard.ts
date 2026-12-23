@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../i18n/messages';
 import type { LinkedFile, Review } from '../core/Core';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 export function useSaveGuard({
   core,

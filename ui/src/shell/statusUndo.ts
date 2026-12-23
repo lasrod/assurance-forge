@@ -2,7 +2,7 @@
 // edit did, while that edit is the last one Undo would take back, and
 // beside an agent's news after it (#1075).
 
-import type { DocumentState } from '../useDocument';
+import type { DocumentState } from '../document/documentState';
 
 /** What `undoable` needs of the history: the revision shown, and whether Undo has a step. */
 interface Undoing {

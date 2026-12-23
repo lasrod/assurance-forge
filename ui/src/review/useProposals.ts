@@ -14,7 +14,8 @@ import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
-import type { CaseDocument, DocumentState } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
+import type { DocumentState } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

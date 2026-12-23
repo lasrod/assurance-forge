@@ -92,7 +92,7 @@ element's kind.
 | The contract: `MoveTargets`, `move_targets`, `move_node` | `af-api`, `af-wasm`, `af-desktop` |
 | The places drawn, and the click | `ui/src/canvas` (`Marks.move`) |
 | The drag: the press, the badge, the pan at the edges | `ui/src/canvas/DiagramCanvas.tsx`, `drag.ts`, `draw.ts` (`Marks.badge`) |
-| The menu items, the prompt and the status | `ui/src/App.tsx`, `ui/src/useDocument.ts` |
+| The menu items, the prompt and the status | `ui/src/App.tsx`, `ui/src/document/useDocument.ts` |
 
 ## The goals
 

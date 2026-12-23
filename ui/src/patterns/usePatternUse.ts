@@ -9,7 +9,7 @@ import type { MessageKey } from '../i18n/messages';
 import type { UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD } from './instantiate';
 import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

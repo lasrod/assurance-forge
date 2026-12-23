@@ -34,7 +34,7 @@ import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
 import { LANGUAGES_UNKNOWN } from '../languages/languages';
 import { FIELDS_OF } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
-import type { GlossaryAnswer } from '../useDocument';
+import type { GlossaryAnswer } from '../document/documentState';
 import { actionable, type Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 

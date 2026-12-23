@@ -8,7 +8,8 @@ import { unsettledNews, withNews, type AgentNews } from './agentNotice';
 import { agentsKeptChanged, loadAgentChallenges, loadAgents, loadFindingsCap, saveAgentChallenges, saveAgents, saveFindingsCap } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, Core, OutlineRow, Review } from '../core/Core';
 import type { Language, MessageKey } from '../i18n/messages';
-import type { CaseDocument, DocumentState } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
+import type { DocumentState } from '../document/documentState';
 import { itemKey } from '../review/ReviewPanel';
 import { elementName } from '../i18n/problems';
 

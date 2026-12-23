@@ -14,7 +14,8 @@ import type { MessageKey } from '../i18n/messages';
 import { explorerTree, opensOnModules } from '../diagram/outline';
 import { packageKind } from '../i18n/packages';
 import { NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES, RENAME_MODULE, RENAME_CASE, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE } from '../diagram/menuItems';
-import type { CaseDocument, EditShown } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
+import type { EditShown } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

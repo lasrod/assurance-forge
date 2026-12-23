@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import type { LinkedFile, LinkResult, Core } from '../core/Core';
 import { linkedFileName, linkedIsOwnFile } from './LinkedFilesDialog';
 import { CASE_BYTES_MAX, readCapped } from '../shell/fileCaps';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 export function useLinkedFiles(
   core: Core | null,

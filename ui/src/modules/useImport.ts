@@ -3,7 +3,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { importName, type ImportAsk } from './ImportDialog';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 export function useImport({
   core,

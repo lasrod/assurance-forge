@@ -5,7 +5,7 @@
 import type { ElementDetails, RemovalCiter } from '../core/Core';
 import { citerNames } from '../diagram/addMenu';
 import type { MessageKey } from '../i18n/messages';
-import type { ModuleSharing } from '../useDocument';
+import type { ModuleSharing } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

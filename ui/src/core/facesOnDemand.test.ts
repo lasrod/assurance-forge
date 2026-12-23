@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { relayoutFailed, showInstead } from '../useDocument';
+import { relayoutFailed, showInstead } from '../document/documentState';
 import type { Core, DiagramAt } from './Core';
 import { coverageOf, createFacesWait, FACES_WANTED, facesOnDemand, wantsFaces } from './facesOnDemand';
 import { StartError } from './start';

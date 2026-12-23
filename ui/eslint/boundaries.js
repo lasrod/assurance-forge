@@ -34,8 +34,8 @@ export const compiled = { wasm: 'core', 'wasm-export': 'core' };
 /** The two implementations of the core's interface, chosen between when the application starts. */
 export const adapters = { modules: ['core/tauriCore', 'core/wasmCore', 'core/wasm.worker'], from: ['core/', 'main.tsx'] };
 
-/** The workspace: nothing takes code from it, though it may name its types. */
-export const workspace = { modules: ['App', 'useDocument', 'main'], from: ['App.tsx', 'main.tsx'] };
+/** The workspace, and the open document it holds: nothing takes code from them, though it may name their types. */
+export const workspace = { modules: ['App', 'main', 'document/'], from: ['App.tsx', 'main.tsx', 'document/'] };
 
 /** What reaches outside the page, and the files that may. `core/` may use them all. */
 export const platform = {
@@ -50,10 +50,10 @@ export const outside = ['../../crates/af-api/bindings/'];
 export const exceptions = [
   { file: 'App.tsx', names: 'core/tauriCore', why: 'asks inDesktop, not the adapter' },
   { file: 'main.tsx', names: 'fetch', why: 'reads the measured faces of its own build' },
-  { file: 'useDocument.ts', names: 'fetch', why: 'reads the example and the samples of its own build' },
+  { file: 'document/useDocument.ts', names: 'fetch', why: 'reads the example and the samples of its own build' },
   { file: 'shell/AboutDialog.tsx', names: 'fetch', why: 'reads licences.json of its own build' },
   { file: 'viewer/element.ts', names: 'fetch', why: "reads the diagram and the style beside it, on the reader's website" },
-  { file: 'useDocument.ts', names: '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', why: 'the example a build carries' },
+  { file: 'document/useDocument.ts', names: '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', why: 'the example a build carries' },
 ];
 
 const isIn = (file, places) => places.some((place) => (place === '' || place.endsWith('/') ? file.startsWith(place) : file === place));
@@ -69,7 +69,7 @@ function refusal(file, from, onlyTypes) {
   if (adapters.modules.includes(from) && !isIn(file, adapters.from)) {
     return 'an adapter of one shell: ask the core through Core.ts, which both implement';
   }
-  if (workspace.modules.includes(from) && !isIn(file, workspace.from)) {
+  if (isIn(from, workspace.modules) && !isIn(file, workspace.from)) {
     return 'the workspace is above every feature: take what is needed as a property, or move it below both';
   }
   const may = foundations[folder];
