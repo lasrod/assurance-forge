@@ -22,6 +22,7 @@ export function useReviewRequest(
     outline,
     diagram,
     selected,
+    described,
     fileName,
     agents,
     now,
@@ -34,6 +35,8 @@ export function useReviewRequest(
     caseOpen: boolean;
     review: Review | null;
     selected: string | null;
+    /** The ACPs' descriptions (`descriptionNames`). */
+    described: ReadonlyMap<string, string>;
     agents: Agents | null;
     now: number;
     /** The user's name for reviews; null for none. */
@@ -75,7 +78,8 @@ export function useReviewRequest(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
   );
-  const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
+  // A node, or an ACP's description, which is reviewed as one (V14).
+  const selectedNode = selected !== null && (diagram?.diagram.nodes.some((node) => node.id === selected) || described.has(selected)) ? selected : null;
   useEffect(() => {
     const link = core?.agents;
     if (!link || !reach) return;

@@ -12,6 +12,7 @@ import { StartupSplash } from './shell/StartupSplash';
 import type { StartProgress } from './core/startProgress';
 import { AskReviewDialog } from './review/AskReviewDialog';
 import { challengeable, findingOpen } from './review/challenges';
+import { descriptionNames, describedFiled } from './review/descriptions';
 import { AgentsDialog } from './agents/AgentsDialog';
 import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
@@ -358,7 +359,8 @@ export function App({
     [guidelines],
   );
   // Agents over MCP (milestone 5): the setting, the questions, what an agent filed (DL5 to DL10).
-  const agentLink = useAgents(core, { opened, state, review, outline, passesOf: profilePasses, language, t, doc });
+  const described = useMemo(() => descriptionNames(outline ?? [], diagram?.diagram.edges ?? [], review), [outline, diagram, review]);
+  const agentLink = useAgents(core, { opened, state, review, outline, described, passesOf: profilePasses, language, t, doc });
   const { agents, news: agentNews, now } = agentLink;
   const selectedElement = details?.type === 'element' ? details.element : null;
   // The details shown are of a node no longer selected, while the selected
@@ -388,7 +390,7 @@ export function App({
   };
   const nodeName = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
-    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (described.get(id) ?? id);
   };
   // A pass of a profile in words: its name, or the whole profile (PK7).
   const passName = (profile: string | null | undefined, pass: string | null) => {
@@ -409,6 +411,7 @@ export function App({
     outline,
     diagram,
     selected,
+    described,
     fileName,
     agents,
     now,
@@ -502,7 +505,7 @@ export function App({
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
     statementLanguage: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statementLanguage,
     termName,
-    nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) ? nodeName(id) : null),
+    nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) || described.has(id) ? nodeName(id) : null),
     identifiers: reviewIdentifiers,
   };
   const viewAgentNews = () => {
@@ -524,7 +527,7 @@ export function App({
       if (row) return elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language);
       // An agent files against the case (AU5): while a proposal that
       // removes the node is shown, it is named as it was filed against.
-      return review?.findings.find((finding) => finding.node.id === id)?.filedAgainst.identifier ?? id;
+      return described.get(id) ?? review?.findings.find((finding) => finding.node.id === id)?.filedAgainst.identifier ?? id;
     },
   };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
@@ -2938,7 +2941,10 @@ export function App({
           hasFile
             ? (() => {
                 // The element selected, as Element's menu has it (#1453, MB3).
-                const node = selected ? diagram?.diagram.nodes.find((item) => item.id === selected) : undefined;
+                // An ACP's description, drawn as no node, is reviewed as a justification (V14).
+                const node =
+                  (selected ? diagram?.diagram.nodes.find((item) => item.id === selected) : undefined) ??
+                  (selectedElement?.acpDescription && selectedElement.id === selected ? { ...selectedElement, kind: 'justification' as const } : undefined);
                 // A read-only file asks an agent too, but not a pattern's copy (TP14) nor the
                 // architecture view (CA13), as their context menus do not.
                 const askableHere = !shownArchitecture && (!readOnlyView || (fileReadOnly !== null && shownCopy === null));
@@ -3562,7 +3568,7 @@ export function App({
                       fileOn={
                         selectedElement?.sccg?.profile && !proposalOpen
                           ? {
-                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.acpDescription ? null : selectedElement.kind }, language),
                               profile: selectedElement.sccg.profile,
                               onFile: (id) => startFiling([id], ''),
                               waiting: detailsBehind,
@@ -3583,8 +3589,9 @@ export function App({
                       review={review}
                       language={language}
                       t={t}
-                      nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
-                      reviewable={outline?.filter((row) => !row.reference && row.reviewable).map((row) => row.id) ?? []}
+                      nodeOrder={[...(outline?.filter((row) => !row.reference).map((row) => row.id) ?? []), ...described.keys()]}
+                      // An ACP's description counts once something is filed on it.
+                      reviewable={[...(outline?.filter((row) => !row.reference && row.reviewable).map((row) => row.id) ?? []), ...describedFiled(review, described)]}
                       passesOf={profilePasses}
                       passesLoading={guidelines === null}
                       selected={selected}

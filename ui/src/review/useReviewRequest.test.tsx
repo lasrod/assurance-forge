@@ -25,15 +25,16 @@ const progress = (done: boolean) =>
 let root: Root;
 let hook: ReturnType<typeof useReviewRequest>;
 
-function Page({ review, caseOpen, on }: { review: Review | null; caseOpen: boolean; on: boolean }) {
+function Page({ review, caseOpen, on, selected }: { review: Review | null; caseOpen: boolean; on: boolean; selected: string | null }) {
   hook = useReviewRequest(core, {
-    opened: 1, caseOpen, review, outline: [], diagram: null, selected: null, fileName: 'case.sacm',
+    opened: 1, caseOpen, review, outline: [], diagram: null, selected, described: new Map([['_a', 'ACP1']]), fileName: 'case.sacm',
     agents: { on, listening: true } as Agents, now: 2, named: null, nodeName: (id) => id,
     t: (key, values) => translate('en', key, values), doc, onAsked: () => undefined,
   });
   return null;
 }
-const show = (review: Review | null, { caseOpen = true, on = true } = {}) => act(async () => root.render(<Page review={review} caseOpen={caseOpen} on={on} />));
+const show = (review: Review | null, { caseOpen = true, on = true, selected = null as string | null } = {}) =>
+  act(async () => root.render(<Page review={review} caseOpen={caseOpen} on={on} selected={selected} />));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -47,6 +48,13 @@ describe('the review asked for', () => {
     await show(asked('R1'));
     expect(tell).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'R1' }), null, 'case.sacm');
     await show(asked('R1'), { caseOpen: false });
+    expect(tell).toHaveBeenLastCalledWith(null, null, 'case.sacm');
+  });
+
+  it('is told with the element selected, an ACP’s description too, and no line', async () => {
+    await show(null, { selected: '_a' });
+    expect(tell).toHaveBeenLastCalledWith(null, '_a', 'case.sacm');
+    await show(null, { selected: 'E1 G1 S1' });
     expect(tell).toHaveBeenLastCalledWith(null, null, 'case.sacm');
   });
 

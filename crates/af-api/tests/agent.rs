@@ -1263,11 +1263,11 @@ fn an_acps_description_is_read_with_element_and_marked() {
     );
 }
 
-/// #847 (AD1): a finding a review holds on a claim from when it was a node,
-/// read back once the claim is a description, is the review's, orphaned,
-/// and not the description's: `element` has no findings or marks for it.
+/// A finding a review holds on a claim from when it was drawn as a goal,
+/// read back once the claim is a description, is still that claim's
+/// (V14): stale, its role a justification's now.
 #[test]
-fn a_description_reads_no_finding_the_review_holds_on_its_id() {
+fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
     let sample = std::fs::read_to_string(format!(
         "{}/../../testdata/sacm/acps.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
@@ -1308,8 +1308,8 @@ fn a_description_reads_no_finding_the_review_holds_on_its_id() {
         panic!("element");
     };
     assert!(element.node.description);
-    assert!(element.findings.is_empty(), "{:?}", element.findings);
-    // `review` still lists it.
+    // Its role changed with the claim's (V14): the finding is still its own.
+    assert_eq!(element.findings.len(), 1, "{:?}", element.findings);
     let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
     else {
         panic!("review");
@@ -1320,123 +1320,155 @@ fn a_description_reads_no_finding_the_review_holds_on_its_id() {
         .find(|finding| finding.node.id == "ACP1")
         .map(|finding| finding.id.clone())
         .unwrap_or_else(|| panic!("{:?}", review.findings));
-    // Orphaned, as one whose node is gone: confirming it, or citing other
-    // guidelines, is refused as for a node the case lacks (AF-REVIEW-001),
-    // which the interface words so; it is resolved or removed.
+    // Stale by its role, and cited from a claim's profile: confirming it, or
+    // citing another guideline a justification's profile does not have, is
+    // refused by that guideline; one it has is taken.
     let refused = |result: af_api::contract::ReviewResult| match result {
         af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
         other => panic!("{other:?}"),
     };
-    let gone = ("AF-REVIEW-001".to_owned(), vec!["ACP1".to_owned()]);
-    assert_eq!(refused(core.confirm_finding(&id)), gone);
+    let (code, arguments) = refused(core.confirm_finding(&id));
+    assert_eq!(code, "AF-REVIEW-005");
     assert_eq!(
-        refused(core.edit_finding(&id, &guidelines[1..2], "Vague.", None, AT)),
-        gone
+        arguments.last().map(String::as_str),
+        Some("justification_review")
+    );
+    let edited = core.edit_finding(&id, &["AR.9".to_owned()], "Of another line.", None, AT);
+    assert!(
+        matches!(edited, af_api::contract::ReviewResult::Done { .. }),
+        "{edited:?}"
     );
 }
 
-/// #847 (AD3): a description has no role, so no packet, finding, mark,
-/// citation or review request: each is refused with AF-REVIEW-040, naming
-/// it and the relationship it is the ACP of, in place of AF-REVIEW-001,
-/// which an id the case does not have still gets.
+/// D4 of the SCCG 0.12 plan: a description is reviewed as a node is, as a
+/// justification of SCCG's type `GSN Confidence Argument`. Its packet names
+/// the line it is about and reads that line's scope; it takes findings
+/// and a review request, from an agent and from the interface.
 #[test]
-fn an_acps_description_has_no_packet_and_takes_no_finding() {
+fn an_acps_description_is_reviewed_as_a_justification() {
     let mut core = opened_sample("acps.sacm.xmi");
-    let forty = (
-        "AF-REVIEW-040".to_owned(),
-        vec!["ACP1".to_owned(), "I1".to_owned()],
-    );
-    let said = |refusal: Refusal| (refusal.code, refusal.arguments);
-    let packet = |node: &str| {
-        Request::ReviewPacket(PacketRequest {
-            node: node.to_owned(),
-            intent: None,
-            pass: None,
-            passes_only: None,
-        })
+    let asked = Request::ReviewPacket(PacketRequest {
+        node: "ACP1".to_owned(),
+        intent: None,
+        pass: None,
+        passes_only: None,
+    });
+    let Answer::Packet(read) = answer(&mut core, asked) else {
+        panic!("not a packet");
     };
-    assert_eq!(said(refusal(&mut core, packet("ACP1"))), forty);
-    assert_eq!(
-        said(refusal(&mut core, packet("nothing"))),
-        ("AF-REVIEW-001".to_owned(), vec!["nothing".to_owned()])
+    let packet = &read.packet;
+    assert_eq!(packet["profile"]["id"], "justification_review");
+    assert_eq!(packet["element"]["element_role"], "justification");
+    assert_eq!(packet["element"]["element_type"], "GSN Confidence Argument");
+    let data = |id: &str| {
+        packet["data_packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|package| package["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    let selected = data("SELECTED_JUSTIFICATION");
+    assert_eq!(selected["data"]["element_type"], "GSN Confidence Argument");
+    assert!(
+        selected["data"]["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("HAZOP")),
+        "{selected}"
     );
-    // No outline row is a description (R17): the tree from one is refused
-    // with the same code.
+    let points = &data("CONFIDENCE_OF")["data"]["assurance_claim_points"];
+    assert_eq!(points.as_array().map(Vec::len), Some(1), "{points}");
+    assert_eq!(points[0]["relationship"], "I1");
+    assert_eq!(data("PARENT")["state"], "empty");
+
+    // An agent files on it as on a node.
+    let file = Request::FileFinding(FileFinding {
+        packet: read.packet_ref.clone(),
+        pass: None,
+        guideline: "SU.3".to_owned(),
+        problem: "It rests on opinion.".to_owned(),
+        repair: None,
+        reviewer: None,
+        doubt: None,
+    });
+    assert!(matches!(answer(&mut core, file), Answer::Filed(_)));
+    let findings = core
+        .review()
+        .map(|review| review.findings)
+        .unwrap_or_default();
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].node.id, "ACP1");
+    assert_eq!(findings[0].node.identifier.as_deref(), Some("ACP1"));
+    // Not said to be a goal: the diagram draws it as none.
+    assert_eq!(findings[0].node.kind, None);
+    assert_eq!(findings[0].profile.as_deref(), Some("justification_review"));
+
+    // The interface's own paths take it alike.
+    let done = |result: af_api::contract::ReviewResult| {
+        assert!(
+            matches!(result, af_api::contract::ReviewResult::Done { .. }),
+            "{result:?}"
+        );
+    };
+    done(core.file_finding(
+        "ACP1",
+        &["AR.9".to_owned()],
+        "Of another line.",
+        None,
+        None,
+        AT,
+    ));
+    done(core.ask_review(
+        af_api::contract::ReviewScope::Element,
+        vec!["ACP1".to_owned()],
+        None,
+        AT,
+    ));
+
+    // A challenge of it is not recorded in the case as a counter goal, which
+    // stands on a node: refused, and the finding left as it was.
+    let filed = core.file_challenge(
+        "ACP1",
+        &["SU.1".to_owned()],
+        "The study may have missed a hazard.",
+        None,
+        af_api::contract::Doubt::Rebutting,
+        None,
+        AT,
+    );
+    done(filed);
+    let doubt = core
+        .review()
+        .and_then(|review| review.findings.last().map(|finding| finding.id.clone()))
+        .unwrap_or_default();
+    let revision = core.revision();
+    let recorded = core.record_challenge(&doubt, None, None, AT, revision);
+    assert!(
+        matches!(recorded, af_api::contract::RecordResult::Refused { .. }),
+        "{recorded:?}"
+    );
+    assert_eq!(core.revision(), revision);
+
+    // The outline has no row for it (R17), and says so; nor for an id the
+    // case does not have.
+    let said = |refusal: Refusal| (refusal.code, refusal.arguments);
     let tree = |from: &str| {
         Request::ArgumentTree(TreeRequest {
             from: Some(from.to_owned()),
             ..TreeRequest::default()
         })
     };
-    assert_eq!(said(refusal(&mut core, tree("ACP1"))), forty);
+    assert_eq!(
+        said(refusal(&mut core, tree("ACP1"))),
+        (
+            "AF-REVIEW-040".to_owned(),
+            vec!["ACP1".to_owned(), "I1".to_owned()]
+        )
+    );
     assert_eq!(
         said(refusal(&mut core, tree("nothing"))),
         ("AF-REVIEW-001".to_owned(), vec!["nothing".to_owned()])
-    );
-
-    // A packet's reference made to name it, as an agent could write one.
-    let of_goal = packet_ref(&mut core, "G1");
-    let mut forged: serde_json::Value =
-        serde_json::from_str(&of_goal).unwrap_or_else(|error| panic!("{error}"));
-    forged["node"] = serde_json::json!("ACP1");
-    let forged = forged.to_string();
-    let (pass, guidelines) = claim_pass();
-    let file = Request::FileFinding(FileFinding {
-        packet: forged.clone(),
-        pass: Some(pass.clone()),
-        guideline: guidelines[0].clone(),
-        problem: "Vague.".to_owned(),
-        repair: None,
-        reviewer: None,
-        doubt: None,
-    });
-    assert_eq!(said(refusal(&mut core, file)), forty);
-    let mark = Request::MarkNothingFound(MarkRequest {
-        packet: forged.clone(),
-        pass: Some(pass.clone()),
-        reviewer: None,
-        challenge: None,
-    });
-    assert_eq!(said(refusal(&mut core, mark)), forty);
-    let cite = Request::CiteFinding(af_agent::CiteRequest {
-        packet: forged,
-        pass: Some(pass.clone()),
-        finding: "F1".to_owned(),
-        reviewer: None,
-    });
-    assert_eq!(said(refusal(&mut core, cite)), forty);
-
-    // The interface's own paths are refused alike.
-    let refused = |result: af_api::contract::ReviewResult| match result {
-        af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(
-        refused(core.file_finding("ACP1", &guidelines[..1], "Vague.", None, None, AT)),
-        forty
-    );
-    assert_eq!(
-        refused(core.mark_nothing_found("ACP1", Some(&pass), None, AT)),
-        forty
-    );
-    assert_eq!(
-        refused(core.ask_review(
-            af_api::contract::ReviewScope::Element,
-            vec!["ACP1".to_owned()],
-            None,
-            AT
-        )),
-        forty
-    );
-    match core.packet("ACP1", None) {
-        af_api::contract::PacketResult::Refused { code, arguments } => {
-            assert_eq!((code, arguments), forty);
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        core.review()
-            .is_none_or(|review| review.findings.is_empty())
     );
 }
 
@@ -1476,7 +1508,7 @@ fn a_review_request_marks_a_description_selected_or_requested() {
     assert_eq!(
         nodes,
         [
-            ("ACP1", Some("goal"), None, true),
+            ("ACP1", Some("goal"), Some("justification_review"), true),
             ("G1", Some("goal"), Some("claim_review"), false),
         ]
     );

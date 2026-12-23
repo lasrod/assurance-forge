@@ -50,7 +50,7 @@ function roundDone(round: CheckRound, checked: NodeChecked | undefined): boolean
 
 export function useAgents(
   core: Core | null,
-  { opened, state, review, outline, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
+  { opened, state, review, outline, described, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; described: ReadonlyMap<string, string>; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
 ) {
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
@@ -108,7 +108,7 @@ export function useAgents(
   };
   const named = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id);
-    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (described.get(id) ?? id);
   };
   const say = (what: AgentFiled, nodes: readonly string[] = what.node ? [what.node] : []) =>
     doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node: nodes.map(named).join(t('listSeparator')) });

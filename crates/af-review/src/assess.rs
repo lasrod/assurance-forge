@@ -447,10 +447,7 @@ impl Review {
         case: Case<'_>,
         assessments: impl IntoIterator<Item = &'a Assessment>,
     ) -> Vec<State> {
-        let nodes: HashMap<&str, &Node> = case
-            .view
-            .nodes
-            .iter()
+        let nodes: HashMap<&str, &Node> = crate::all_reviewed(case.view)
             .map(|node| (node.id.as_str(), node))
             .collect();
         let roles = roles(case.view);
@@ -525,9 +522,7 @@ impl Review {
         }
         let none = Filed::default();
         let roles = roles(case.view);
-        case.view
-            .nodes
-            .iter()
+        crate::all_reviewed(case.view)
             .filter(|node| named.contains(node.id.as_str()))
             .filter_map(|node| {
                 let filed = by_node.get(node.id.as_str()).unwrap_or(&none);

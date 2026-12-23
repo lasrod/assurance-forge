@@ -3087,14 +3087,20 @@ fn an_element_gives_its_sccg_role_and_profile() {
         sccg(&core, "Sn1"),
         Some(("evidence".to_owned(), Some("evidence_review".to_owned())))
     );
-    // A confidence Claim shown as an ACP's description: not a node, no role.
+    // A confidence Claim shown as an ACP's description: a justification (V14).
     core.open(&testdata("sacm/acps.sacm.xmi"));
     let acp = core.element("ACP1");
     assert!(
         acp.as_ref().is_some_and(|details| details.acp_description),
         "{acp:?}"
     );
-    assert_eq!(acp.map(|details| details.sccg), Some(None));
+    assert_eq!(
+        sccg(&core, "ACP1"),
+        Some((
+            "justification".to_owned(),
+            Some("justification_review".to_owned())
+        ))
+    );
 }
 
 // ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====

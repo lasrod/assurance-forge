@@ -129,8 +129,34 @@ test('a click on an ACP shows its confidence argument, or its description', asyn
   // Named as what it is: not a Goal, and with no undeveloped mark.
   await expect(page.getByText('ACP description')).toBeVisible();
   await expect(page.getByTestId('element-support')).toHaveCount(0);
-  // No profile, so no Review section: nothing to file or ask an agent to review (V14, #847).
-  await expect(page.getByTestId('element-review')).toHaveCount(0);
+  // Reviewed as the justification it is (V14, #1397).
+  await expect(page.getByTestId('element-sccg-profile')).toHaveText('Justification review');
+});
+
+test('a finding is filed on an ACP’s description, and its row in the Problems list goes back to it', async ({ page }) => {
+  await opened(page);
+  const described = await onAcp(page, 'ACP1');
+  await page.mouse.click(described.x, described.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  // From the Review menu, as from Element Properties: the description is what is selected.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New finding…' }).click();
+  const filing = page.getByRole('dialog', { name: 'File a finding on ACP1' });
+  await expect(filing).toBeVisible();
+  // DATUM's label covers the whole row and takes the press.
+  await filing.getByRole('radio', { name: /^SU\.3/ }).check({ force: true });
+  await filing.getByTestId('finding-problem').fill('The study is named, not cited.');
+  await filing.getByTestId('finding-file').click();
+  await expect(filing).toBeHidden();
+  await expect(page.getByTestId('element-review-findings')).toContainText('The study is named, not cited.');
+
+  // Away and back by the finding's row.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G1/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBe('ACP1');
+  await page.getByTestId('problem-counts').click();
+  const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on ACP1' });
+  await row.click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
 });
 
 test('a click on the line beside an ACP selects the line', async ({ page }) => {

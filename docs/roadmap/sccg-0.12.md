@@ -464,6 +464,17 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      without a word. The refusals are AF-REVIEW-068 to 074;
    - L6d (S–M): the result export, if wanted.
 4. **L7, the Confidence Argument (M–L)**, after L2 and D4.
+   - Built 23 December 2026: an ACP's description has the role
+     `justification` and the type `GSN Confidence Argument` (V14), so it has
+     a packet, takes findings, marks, assessments and a review request, and
+     Element Properties shows its Review section. AF-REVIEW-040 is left for
+     one thing, an outline asked from a description. The skill reviews one
+     by its own packet; AD8 stands: it is no premise of its line's ends.
+   - Left: a review request of the whole case, or of a branch, and the
+     Overview's count of what was never reviewed do not take descriptions
+     in; they list the outline's nodes.
+   - The three conformance gaps stay: that case's ACP is on an element,
+     which SACM 2.3 has no carrier for (E11).
 5. **L9, the review-quality eval on main (L–XL)**, independent (D8): does
    SCCG 0.12 review as well as or better than 0.11? Claude Code reviews the
    same cases over af-mcp on two commits, the parent of #1411's merge (SCCG

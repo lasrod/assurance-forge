@@ -1393,7 +1393,7 @@ function ReviewSection({
   proposeReason?: string;
 }) {
   const catalogue = guidelines.catalogue;
-  if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
+  if (!catalogue || catalogue === 'unavailable') return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
   if ((!sccg || !profile) && guidelines.proposals.length === 0) return null;
