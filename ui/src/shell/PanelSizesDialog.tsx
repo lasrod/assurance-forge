@@ -22,11 +22,15 @@ export function PanelSizesDialog({ open, t, measure, layout, onLayoutChange, onC
   // every dock is below, whatever its id.
   const named = measure && {
     ...measure,
-    docks: measure.docks.map((dock) => ({
-      ...dock,
-      name: t(dock.id === 'bottom' || measure.tier === 'narrow' ? 'panelHeight' : 'panelWidth', { name: dock.name }),
-      resizable: dock.resizable?.map((view) => ({ ...view, name: t('panelHeight', { name: view.name }) })),
-    })),
+    docks: measure.docks.map((dock) => {
+      const below = dock.id === 'bottom' || measure.tier === 'narrow';
+      const name = dock.views.length > 2 ? t(below ? 'panelsLower' : 'panelsSide') : dock.name;
+      return {
+        ...dock,
+        name: t(below ? 'panelHeight' : 'panelWidth', { name }),
+        resizable: dock.resizable?.map((view) => ({ ...view, name: t('panelHeight', { name: view.name }) })),
+      };
+    }),
   };
   return (
     <Dialog

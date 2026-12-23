@@ -1772,6 +1772,9 @@ const en = {
   panelSizesNone: 'No panel is open',
   panelSizesFixed: 'The window is too small to size panels',
   // Which way a size goes: a dock at the side has a width, the others a height.
+  // A dock of many panels, by where it is rather than by each name.
+  panelsLower: 'Lower panels',
+  panelsSide: 'Side panels',
   panelWidth: '{name} width',
   panelHeight: '{name} height',
   panelSmaller: 'Make {name} smaller',
@@ -4626,6 +4629,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   panelSizesTitle: 'パネルのサイズ',
   panelSizesNone: '開いているパネルがありません',
   panelSizesFixed: 'ウィンドウが小さいため、パネルのサイズを変更できません',
+  panelsLower: '下部のパネル',
+  panelsSide: 'サイドのパネル',
   panelWidth: '{name}の幅',
   panelHeight: '{name}の高さ',
   panelSmaller: '{name}を小さくする',

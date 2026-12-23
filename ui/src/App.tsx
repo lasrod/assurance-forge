@@ -1718,7 +1718,10 @@ export function App({
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
     setMeasure(next);
-    setSizable(panelsSizable());
+    const now = panelsSizable();
+    setSizable(now);
+    // Closed for good, not back when the window is wide again.
+    if (!now) setPanelSizesShown(false);
   }, []);
   const panelSizesReason = !measure?.docks.some((dock) => dock.open) ? t('panelSizesNone') : sizable ? null : t('panelSizesFixed');
   const changeLayout = (next: WorkspaceLayout) => setLayout((kept) => keptLayout(next, kept));

@@ -76,7 +76,7 @@ test('in a narrow window the dock is sized by its height; too short as well, the
   await opened(page);
   await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
   const dialog = await sizes(page);
-  const larger = dialog.getByRole('button', { name: /^Make .* height larger$/ });
+  const larger = dialog.getByRole('button', { name: 'Make Lower panels height larger' });
   await expect(larger).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: /width/ })).toHaveCount(0);
   const height = async () => (await page.locator('.af-canvas-host').boundingBox())!.height;
