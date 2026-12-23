@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_languages">
+  <name lang="en" content="Languages" />
+  <argumentPackage xmi:id="pkg_languages">
+    <name lang="en" content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="en" content="Braking is acceptably safe" />
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="The braking system stops the vehicle within the stated distance." />
+          <value lang="de" content="Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name lang="en" content="Argument over each hazard" />
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Argument over each identified hazard." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name lang="de" content="Bremsen ist hinreichend sicher" />
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="The stopping distance is met on a dry, level road." />
+          <value lang="de" content="Der Anhalteweg wird auf trockener, ebener Straße eingehalten." />
+          <value lang="fr" content="La distance d'arrêt est respectée sur route sèche et plane." />
+          <value content="Stops within the stated distance." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name lang="en" content="Wet road" />
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="de" content="Auf nasser Straße wird der Anhalteweg eingehalten." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3" target="G1" />
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="ART_wet">
+      <name lang="de" content="Bremsprüfung auf nasser Straße" />
+      <description xmi:id="d_Sn1">
+        <content>
+          <value lang="de" content="Prüfbericht der Bremsanlage auf nasser Fahrbahn." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G3">
+      <name content="AE1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_1">
+      <name lang="en" content="互換性 &amp; &lt;kept&gt;" />
+      <taggedValue xmi:id="tagged_value_1">
+        <content>
+          <value content="G4" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_1">
+        <content>
+          <value lang="en" content="Written by a release, &quot;read&quot; by the next." />
+        </content>
+      </description>
+    </argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="arp_languages">
+    <name lang="en" content="Artifacts" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_wet">
+      <name lang="fr" content="Rapport d'essai de freinage sur route mouillée" />
+    </artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

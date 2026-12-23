@@ -21,6 +21,138 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+### Upgrading
+
+- **Cases and reviews from 0.4.0-alpha.1 on open as they are.** The other way,
+  0.5.0 does not open a review file that holds a decision, or an agent's
+  suggestion of one, on a report a change affects (AF-REPORT-004), and does
+  not offer a recovery copy this release wrote. Use 0.6.0 for such a review
+  (#1489, #1504).
+
+### Added
+
+- **An Overview of the whole case.** Choose Overview beside the zoom controls,
+  or in View, to see what is left to do: what is to be resolved, what is not
+  finished, and how much has been reviewed with the Safety Case Core
+  Guidelines (SCCG). A goal marked undeveloped is listed apart from one that
+  simply has no support. Small cases are shown as a picture of each module,
+  filled in as elements are reviewed; large ones as a table of modules that
+  open into their claims. Choosing an element shows it in the diagram, and
+  Ask an agent to review… starts from the first claim never reviewed (#1488).
+- **What each report covers.** Element Properties shows, under a cited report's
+  version and date, what the report examined: components, requirements or
+  conditions, each at a version. Add covered item… chooses one the case has
+  already or names a new one, and Stop covering takes one away. It is kept in
+  the SACM file. The braking example says what its reports cover (#1489).
+- **What a change affects.** Review ▸ Open Change File… reads the versions the
+  product's parts are now at, and the Overview shows which reports examined
+  another version, the goals that rest on them, what is not known, and what
+  rests on that. It calls nothing wrong, and does not change the case (#1489).
+- **Decide on each report a change affects.** Still valid, with a reason, or
+  needs an update, of the evidence or of the claim it supports: kept in the
+  review file with who and when, and asked again when the change is to another
+  version (#1489).
+- **An agent can look into what a change affects.** It reads the change, reads
+  each report, and suggests a decision with its reason. The Overview shows the
+  suggestion, for you to accept or dismiss; until you do, nothing is decided
+  (#1489).
+- **A demonstration to follow.** The project's repository has a folder,
+  `testdata/demo/braking`, with the braking example and the nine documents it
+  cites, to read or to give to an agent, and a guide, "When the product
+  changes". The example also says that track test TT-12
+  covers the brake control unit, so a new unit asks for it to be looked at
+  again (#1489).
+
+### Changed
+
+- **What the pointer is over is marked sooner.** The diagram now draws it in the
+  frame the pointer moved in, one frame earlier than before, on small and large
+  cases alike (#701).
+
+- **Setting up an agent in the browser starts with the file it needs.** The
+  Agents dialog has three steps: set up your agent, pair it, and the agents
+  that have called. The first downloads Claude Desktop's bundle, or af-mcp for
+  another client, for your system. When nothing has answered for a minute, the
+  dialog says so and what to check, such as an older Assurance Forge server
+  in the agent (#1465).
+
+- **A second language is added from the File menu.** **File ▸ Add a second
+  language…** replaces the Add a language… button under every element's
+  description. Once the case has a second language, the item is **Second
+  language…**, to see or change it. The status bar confirms the choice when no
+  element is selected (#1482).
+
+- **A more realistic example.** The example on the welcome page and in **Help**
+  is now a small safety case for a car's braking function. It argues each hazard
+  against a measurable safety goal, and explains in modules of their own how the
+  hazard analysis and the FMEA were done. One doubt is answered, and one goal is
+  left open, as in a real case under way (#1484).
+
+- The welcome page says what Assurance Forge is for: building, reviewing and
+  challenging an assurance case, with your own AI agent and the Safety Case
+  Core Guidelines. **Explore an example** and **Connect an AI agent…** lead
+  when you have no recent files; when you have some, they come first. **Help ▸
+  Open the example** is now **Help ▸ Explore an example**.
+
+### Removed
+
+- Review reports are always written as version 13 and recovery copies as version 18, not in the lowest version that could hold them. An earlier release does not offer a recovery copy this one wrote. A review report of versions 1 to 3, from test builds of the start of December 2026, is no longer read (AF-REPORT-002).
+
+### Fixed
+
+- **The standard's clause for a problem is shown above the list.** Choose the
+  problem, then the (?). It was a button inside the row, which screen readers
+  could not announce properly (#1398).
+
+- **The ⋯ menu of a description says what it is.** It was named after the
+  text's language; it is now "Actions for Description, English" (#1401).
+
+- **The fields in Element Properties stay in place.** They moved sideways when
+  you went from an element to the open module (#1408).
+
+- **A resource that another file may cite is no longer offered for removal.** In a
+  case split over several files, the Problems panel said that nothing cited such
+  a resource, and removing it could break the other file (#1409).
+
+- **A language used only in an evidence location counts as the case's second
+  language.** A third language could be added to such a case (#1438).
+
+- **An agent can write in a language its own earlier proposal adds.** A proposal
+  built on one that tags the case's texts with a new language was refused when
+  it wrote in that language (#1439).
+
+- **Help ▸ Open the example asks before it replaces your case.** It opened the
+  example at once, and changes not saved were lost. It now asks whether to
+  save them, as File ▸ Open does (#1480).
+
+- **The Review panel's Checked count can be completed.** It counted away
+  elements, which are reviewed in their own module, so a case with one never
+  reached its total (#1490).
+
+- An accept of a chain of proposals that is refused leaves the open proposal open. It was closed when it held no change yet, when it was edited after another was built on it, or when the chain together changed nothing.
+
+- **An agent's review is announced once per element, not once per check.** The
+  status line says each finding as it is filed, and an element once when its
+  last check finds nothing (#1506).
+
+- The Claude Desktop bundle and the Claude Code plugin carry the licence text
+  of every package af-mcp is built of, and a release has the same texts beside
+  af-mcp alone.
+
+- A case that holds something that is not valid SACM, such as another tool's own attribute or a reference to nothing, can be saved again: it is written back as it was, and Problems still names it. Every save, and the recovery copy, was refused as a fault in Assurance Forge.
+- A line that holds another tool's content is not replaced by a move, a repaired join or a folded Strategy, which would have dropped that content.
+
+- A finding or a proposal that names a removed element no longer moves to a new one once the case is opened again: the new element is not given the old one's id.
+
+- Suggestions an agent made for another change file, or before the case was
+  edited, are listed in the Overview, where you can read and dismiss them.
+  Before, they were kept in the review and shown nowhere (#1551).
+
+- What you are typing in stays where it is on the screen when an agent's
+  suggestion arrives above it in the Overview (#1552).
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
@@ -1389,7 +1521,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.5.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.6.0...main
+[0.6.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.6.0
 [0.5.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.5.0
 [0.4.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1

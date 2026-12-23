@@ -1,0 +1,78 @@
+en G1 Goal G1 Some("VehicleSafe") Some("The vehicle is acceptably safe to drive on public roads.") in Some("pkg_vehicle") []
+en G2 Goal G2 Some("BrakingSafe") Some("Braking is acceptably safe.") in Some("pkg_vehicle") ["public"]
+en G3 Goal G3 Some("PlatformSafe") Some("The computing platform is acceptably safe.") in Some("pkg_vehicle") []
+en G4 Goal G4 Some("SpeedLimited") Some("The vehicle's speed is limited to 120 km/h.") in Some("pkg_vehicle") ["public"]
+en VG_steering Goal SG1 Some("SteeringSafe") Some("Steering is acceptably safe.") in Some("pkg_vehicle") ["away"]
+en VC_environment Context EC1 Some("OperatingDomain") Some("Public roads in dry and wet weather.") in Some("pkg_vehicle") ["away"]
+en ref_platform ModuleReference Platform Some("") None in Some("pkg_vehicle") []
+en VG_sensors Goal SnG1 Some("SensorsReliable") Some("The sensors detect obstacles reliably.") in Some("pkg_vehicle") ["away"]
+en ref_contract ContractReference BrakingContract Some("") None in Some("pkg_vehicle") []
+en claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+en SG1 Goal SG1 Some("SteeringSafe") Some("Steering is acceptably safe.") in Some("pkg_steering") []
+en EC1 Context EC1 Some("OperatingDomain") Some("Public roads in dry and wet weather.") in Some("pkg_environment") ["public"]
+en EG1 Goal EG1 Some("DomainBounded") Some("The vehicle stays within its operating domain.") in Some("pkg_environment") []
+en EG_speed Goal G4 Some("SpeedLimited") Some("The vehicle's speed is limited to 120 km/h.") in Some("pkg_environment") ["away"]
+en SnG1 Goal SnG1 Some("SensorsReliable") Some("The sensors detect obstacles reliably.") in Some("pkg_sensors") ["public"]
+en CG1 Goal CG1 Some("ComputeCorrect") Some("The compute unit acts on what the sensors detect.") in Some("pkg_compute") []
+en CG_sensors Goal SnG1 Some("SensorsReliable") Some("The sensors detect obstacles reliably.") in Some("pkg_compute") ["away"]
+en BG1 Goal BG1 Some("BrakingSystemSafe") Some("The braking system stops the vehicle within the required distance.") in Some("pkg_braking") ["public"]
+en BC1 Context BC1 Some("BrakingConditions") Some("Road friction of at least 0.4.") in Some("pkg_braking") ["public"]
+en away_required Goal G2 Some("BrakingSafe") Some("Braking is acceptably safe.") in Some("contract_braking") ["away"]
+en away_provided Goal BG1 Some("BrakingSystemSafe") Some("The braking system stops the vehicle within the required distance.") in Some("contract_braking") ["away"]
+en away_conditions Context BC1 Some("BrakingConditions") Some("Road friction of at least 0.4.") in Some("contract_braking") ["away"]
+en CC1 Goal CC1 Some("DomainDescriptionTrusted") Some("The operating domain is described completely.") in Some("pkg_confidence") []
+en CSn1 Solution CSn1 Some("DomainReview") Some("Review of the operating domain description.") in Some("pkg_confidence") []
+en G1 -> G2 SupportedBy by inf_vehicle None
+en G1 -> G3 SupportedBy by inf_vehicle None
+en G1 -> VG_steering SupportedBy by inf_vehicle None
+en G1 -> VC_environment InContextOf by ctx_vehicle None
+en G2 -> ref_contract SupportedBy by ev_contract None
+en G3 -> ref_platform SupportedBy by ev_platform None
+en G3 -> VG_sensors SupportedBy by inf_platform None
+en SG1 -> EC1 InContextOf by ctx_steering None
+en EG1 -> EG_speed SupportedBy by inf_environment None
+en CG1 -> CG_sensors SupportedBy by inf_compute None
+en BG1 -> BC1 InContextOf by ctx_BG1 None
+en away_required -> away_provided SupportedBy by inf_contract None
+en away_required -> away_conditions InContextOf by ctx_contract None
+en CC1 -> CSn1 SupportedBy by ev_confidence None
+en ACP ctx_vehicle "CC1"
+ja G1 Goal G1 Some("VehicleSafe") Some("車両は、公道を走行するうえで許容できる程度に安全である。") in Some("pkg_vehicle") []
+ja G2 Goal G2 Some("BrakingSafe") Some("制動は許容できる程度に安全である。") in Some("pkg_vehicle") ["public"]
+ja G3 Goal G3 Some("PlatformSafe") Some("計算プラットフォームは許容できる程度に安全である。") in Some("pkg_vehicle") []
+ja G4 Goal G4 Some("SpeedLimited") Some("車両の速度は時速120 kmに制限される。") in Some("pkg_vehicle") ["public"]
+ja VG_steering Goal SG1 Some("SteeringSafe") Some("操舵は許容できる程度に安全である。") in Some("pkg_vehicle") ["away"]
+ja VC_environment Context EC1 Some("OperatingDomain") Some("乾燥時と雨天時の公道。") in Some("pkg_vehicle") ["away"]
+ja ref_platform ModuleReference Platform Some("") None in Some("pkg_vehicle") []
+ja VG_sensors Goal SnG1 Some("SensorsReliable") Some("センサは障害物を確実に検出する。") in Some("pkg_vehicle") ["away"]
+ja ref_contract ContractReference BrakingContract Some("") None in Some("pkg_vehicle") []
+ja claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+ja SG1 Goal SG1 Some("SteeringSafe") Some("操舵は許容できる程度に安全である。") in Some("pkg_steering") []
+ja EC1 Context EC1 Some("OperatingDomain") Some("乾燥時と雨天時の公道。") in Some("pkg_environment") ["public"]
+ja EG1 Goal EG1 Some("DomainBounded") Some("車両は運用設計領域内にとどまる。") in Some("pkg_environment") []
+ja EG_speed Goal G4 Some("SpeedLimited") Some("車両の速度は時速120 kmに制限される。") in Some("pkg_environment") ["away"]
+ja SnG1 Goal SnG1 Some("SensorsReliable") Some("センサは障害物を確実に検出する。") in Some("pkg_sensors") ["public"]
+ja CG1 Goal CG1 Some("ComputeCorrect") Some("計算ユニットはセンサが検出したものに基づいて動作する。") in Some("pkg_compute") []
+ja CG_sensors Goal SnG1 Some("SensorsReliable") Some("センサは障害物を確実に検出する。") in Some("pkg_compute") ["away"]
+ja BG1 Goal BG1 Some("BrakingSystemSafe") Some("制動システムは、要求される距離内で車両を停止させる。") in Some("pkg_braking") ["public"]
+ja BC1 Context BC1 Some("BrakingConditions") Some("路面摩擦係数0.4以上。") in Some("pkg_braking") ["public"]
+ja away_required Goal G2 Some("BrakingSafe") Some("制動は許容できる程度に安全である。") in Some("contract_braking") ["away"]
+ja away_provided Goal BG1 Some("BrakingSystemSafe") Some("制動システムは、要求される距離内で車両を停止させる。") in Some("contract_braking") ["away"]
+ja away_conditions Context BC1 Some("BrakingConditions") Some("路面摩擦係数0.4以上。") in Some("contract_braking") ["away"]
+ja CC1 Goal CC1 Some("DomainDescriptionTrusted") Some("運用設計領域は完全に記述されている。") in Some("pkg_confidence") []
+ja CSn1 Solution CSn1 Some("DomainReview") Some("運用設計領域記述のレビュー。") in Some("pkg_confidence") []
+ja G1 -> G2 SupportedBy by inf_vehicle None
+ja G1 -> G3 SupportedBy by inf_vehicle None
+ja G1 -> VG_steering SupportedBy by inf_vehicle None
+ja G1 -> VC_environment InContextOf by ctx_vehicle None
+ja G2 -> ref_contract SupportedBy by ev_contract None
+ja G3 -> ref_platform SupportedBy by ev_platform None
+ja G3 -> VG_sensors SupportedBy by inf_platform None
+ja SG1 -> EC1 InContextOf by ctx_steering None
+ja EG1 -> EG_speed SupportedBy by inf_environment None
+ja CG1 -> CG_sensors SupportedBy by inf_compute None
+ja BG1 -> BC1 InContextOf by ctx_BG1 None
+ja away_required -> away_provided SupportedBy by inf_contract None
+ja away_required -> away_conditions InContextOf by ctx_contract None
+ja CC1 -> CSn1 SupportedBy by ev_confidence None
+ja ACP ctx_vehicle "CC1"
