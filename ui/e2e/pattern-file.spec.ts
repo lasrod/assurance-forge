@@ -222,9 +222,11 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await shown.getByRole('button', { name: 'About the label' }).click();
   await expect(await toggletipSaid(page.getByTestId('element-multiplicity-label-tip'))).toHaveText('Labels are set in a pattern file.');
   await page.keyboard.press('Escape');
-  await shown.getByRole('button', { name: 'Remove label' }).click();
+  await shown.getByRole('button', { name: 'Remove label' }).press('Enter');
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });
   await expect(page.getByTestId('element-multiplicity-label-case')).toHaveCount(0);
+  // The button is gone: the focus is on the panel's section, not at the page's start.
+  await expect(page.getByRole('button', { name: 'Element', exact: true, expanded: true })).toBeFocused();
   await expect(page.getByTestId('element-multiplicity-label')).toHaveCount(0);
 
   // Clear the mark of a node with no ball left.

@@ -125,7 +125,7 @@ test('a solid ball’s label is typed with its line selected, straight after Man
   // The focus is not moved to it.
   await expect(label).not.toBeFocused();
   await page.getByRole('button', { name: 'About the label' }).click();
-  await expect(page.getByText('such as "n", "0..x" or "one per hazard"')).toBeVisible();
+  await expect(page.getByText('Drawn beside the solid ball (GSN Table 1:3-1)')).toBeVisible();
   await page.keyboard.press('Escape');
   await label.fill('0..x');
   await label.press('Enter');

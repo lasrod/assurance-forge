@@ -2157,7 +2157,9 @@ function ElementSection({
               <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
             </LabelledRow>
           )}
-          <MultiplicityLabel details={details} revision={revision} languages={languages} t={t} behind={behind} onText={onText} />
+          <div className="af-contents" {...{ [LABEL_OF]: details.id }}>
+            <MultiplicityLabel details={details} revision={revision} languages={languages} t={t} behind={behind} onText={onText} />
+          </div>
           {/* A pattern's own text about the element (GSN v3 §1:3.4.6; R33,
               W78): set in a pattern file only; a case shows one a file holds. */}
           {details.participantRefusal === null ? (
@@ -2280,6 +2282,34 @@ function onlyElsewhere(texts: LangText | null | undefined, languages: EditLangua
   return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
 }
 
+/** On what holds a ball's label, with the id of the element it is of. */
+const LABEL_OF = 'data-multiplicity-label-of';
+
+/**
+ * A ball's label can go with the control that has the focus: Remove label
+ * in a case, or Undo of the ball from its (?). The focus then goes to the
+ * panel's first section, not to the page's start (WCAG 2.4.3, #1579).
+ */
+function useFocusAfterLabel(selected: string | null) {
+  const held = useRef<{ control: Element; selected: string | null } | null>(null);
+  const now = useRef(selected);
+  useEffect(() => {
+    const focused = ({ target }: globalThis.FocusEvent) => {
+      held.current = target instanceof Element && target.closest(`[${LABEL_OF}]`) ? { control: target, selected: now.current } : null;
+    };
+    document.addEventListener('focusin', focused);
+    return () => document.removeEventListener('focusin', focused);
+  }, []);
+  useLayoutEffect(() => {
+    now.current = selected;
+    const before = held.current;
+    if (!before || before.control.isConnected) return;
+    held.current = null;
+    if (before.selected !== selected || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    document.querySelector<HTMLElement>('[data-testid="element-properties"] button[aria-expanded], [data-testid="relationship-properties"] button[aria-expanded]')?.focus();
+  });
+}
+
 /**
  * A solid ball's label (W56), of the element below the line, which records
  * it: shown with that element, and with its line (#1579), as the one field.
@@ -2382,10 +2412,12 @@ function RelationshipSection({
   onOpenLine: (line: string | null) => void;
 }) {
   const none = t('propertyNone');
+  const freshness = useFreshness(behind);
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
   const ball = selected.edge.multiplicity ?? null;
   const below = selected.below ?? null;
+  const ballWords = ball && t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional');
   const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(t('listSeparator')) : null);
   // #940: the declaration GSN draws no notation for (E6, AF-VIEW-008),
   // shown here and cleared here (W89). Asserted is the default, cleared
@@ -2405,24 +2437,43 @@ function RelationshipSection({
     ? heldLineName({ from: uppers.map((end) => end.identifier ?? end.id).join(t('listSeparator')), to: details.sources.map((end) => end.identifier ?? end.id) }, t)
     : details.id;
   return (
-    <div data-testid="relationship-properties">
+    // Another selection's details, until its own come, are inert, as an element's are.
+    <div data-testid="relationship-properties" inert={behind} aria-busy={behind || undefined} className={freshness === 'checking' ? 'af-behind' : undefined}>
       {/* The line that is selected, as its arrow points. */}
       <Section title={t('sectionConnection')}>
-        <PropertyGrid data-values="text" className="af-properties" data-testid="connection">
-          <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
-          <PropertyRow label={t('propertyFrom')} value={from} mono />
-          <PropertyRow label={t('propertyTo')} value={to} mono />
-          {/* GSN's ball on the line (E13): the node below records it, and
-              its menu sets it (W55). */}
-          {ball && <PropertyRow label={t('propertyMultiplicity')} value={t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional')} />}
-          {ball?.label && !below && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
-        </PropertyGrid>
-        {/* The solid ball's label, the node below's own field (#1579): its
-            draft is that node's, whichever of the two is selected. */}
-        {below && (
-          <div className="af-text-properties" key={below.id} {...{ [FIELDS_OF]: below.id }} data-testid="line-multiplicity-label">
-            <MultiplicityLabel details={below} revision={selected.revision} languages={languages} t={t} behind={behind} onText={onText} />
+        {below ? (
+          <div className="af-text-properties" data-testid="connection">
+            {/* One grid with the field, so the values share its column. */}
+            <LabelledRow label={t('propertyType')}>
+              <p className="af-text-value">{t(RELATIONSHIPS[details.kind])}</p>
+            </LabelledRow>
+            <LabelledRow label={t('propertyFrom')}>
+              <p className="af-text-value datum-mono">{from}</p>
+            </LabelledRow>
+            <LabelledRow label={t('propertyTo')}>
+              <p className="af-text-value datum-mono">{to}</p>
+            </LabelledRow>
+            {ballWords && (
+              <LabelledRow label={t('propertyMultiplicity')}>
+                <p className="af-text-value">{ballWords}</p>
+              </LabelledRow>
+            )}
+            {/* The solid ball's label, the node below's own field (#1579): its
+                draft is that node's, whichever of the two is selected. */}
+            <div className="af-contents" key={below.id} {...{ [FIELDS_OF]: below.id, [LABEL_OF]: below.id }} data-testid="line-multiplicity-label">
+              <MultiplicityLabel details={below} revision={selected.revision} languages={languages} t={t} behind={behind} onText={onText} />
+            </div>
           </div>
+        ) : (
+          <PropertyGrid data-values="text" className="af-properties" data-testid="connection">
+            <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
+            <PropertyRow label={t('propertyFrom')} value={from} mono />
+            <PropertyRow label={t('propertyTo')} value={to} mono />
+            {/* GSN's ball on the line (E13): the node below records it, and
+                its menu sets it (W55). */}
+            {ballWords && <PropertyRow label={t('propertyMultiplicity')} value={ballWords} />}
+            {ball?.label && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
+          </PropertyGrid>
         )}
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
@@ -2559,6 +2610,7 @@ export function ElementProperties({
   /** In a case of several modules, each module's identifier by its SACM id (W105, #1359). */
   moduleNames?: ReadonlyMap<string, string> | null;
 }) {
+  useFocusAfterLabel(selected);
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
   const [openLine, setOpenLine] = useState<string | null>(null);

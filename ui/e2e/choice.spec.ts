@@ -65,6 +65,7 @@ test('a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and e
   // G3's one line goes to evidence: offered, unavailable, with why.
   let menu = await menuOf(page, 'G3');
   await expect(menu.getByRole('menuitem', { name: /Add choice/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(menu.getByRole('menuitem', { name: /Add choice/ })).toContainText('Only Goals can be below it');
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 

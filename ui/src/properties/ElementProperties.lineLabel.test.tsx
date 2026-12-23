@@ -74,6 +74,20 @@ describe('a solid ball’s label on its line (#1579)', () => {
   it('is not typed while another selection’s details are read (#737)', () => {
     show(line('many', {}), 'i1 g1 g3');
     expect(field()?.readOnly).toBe(true);
+    const panel = () => host.querySelector<HTMLElement>('[data-testid="relationship-properties"]')!;
+    expect(panel().inert).toBe(true);
+    expect(panel().getAttribute('aria-busy')).toBe('true');
+    show(line('many', {}));
+    expect(panel().inert).toBe(false);
+  });
+
+  it('gives the focus to the panel when it goes with the control that has it (WCAG 2.4.3)', () => {
+    show(line('many', { multiplicityLabel: 'n', multiplicityLabelRefusal: 'AF-EDIT-069' }));
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="element-multiplicity-label-remove"]')!.focus());
+    show(line('many', { multiplicityLabelRefusal: 'AF-EDIT-069' }));
+    expect(host.querySelector('[data-testid="element-multiplicity-label-remove"]')).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true');
+    expect(host.contains(document.activeElement)).toBe(true);
   });
 
   it('is only removed in a case, and there is none for a hollow ball', () => {
