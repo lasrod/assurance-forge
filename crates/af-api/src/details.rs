@@ -6,7 +6,7 @@ use crate::exporting::copy_view;
 use crate::texts::citers;
 use crate::{Core, convert, count, gsn_metamodel};
 use af_gsn::{commands, view};
-use sacm::model::AbstractClass;
+use sacm::model::{AbstractClass, Document};
 
 impl Core {
     /// What the details panel shows for the node with SACM id `id`: a node
@@ -352,6 +352,11 @@ impl Core {
                             .unwrap_or_else(|| package.clone())
                     })
             },
+            public_in: if described.is_some() {
+                Vec::new()
+            } else {
+                public_in(open.session.document(), view, id, read_only)
+            },
         })
     }
 
@@ -581,4 +586,74 @@ impl Core {
         }
         packages
     }
+}
+
+/// The modules the node `id` may be public in, when its own is held in
+/// another (W107), each with what changing it there does. In a pattern's
+/// copy (`read_only`) none can be changed (AF-EDIT-103).
+fn public_in(
+    document: &Document,
+    view: &view::View,
+    id: &str,
+    read_only: bool,
+) -> Vec<contract::PublicModule> {
+    let modules = commands::public_modules(document, id);
+    if modules.len() < 2 {
+        return Vec::new();
+    }
+    let named = |package: &str| {
+        view::module_identifier(document, package).unwrap_or_else(|| package.to_owned())
+    };
+    modules
+        .iter()
+        .map(|module| {
+            let module = module.as_str();
+            let public = commands::is_public_in(document, id, module);
+            let plan = if read_only {
+                Err(commands::Refusal::InPatternPackage)
+            } else {
+                commands::public_plan(document, view, id, !public, Some(module))
+            };
+            let refusal = plan.as_ref().err().copied();
+            let plan = plan.ok().flatten();
+            contract::PublicModule {
+                module: module.to_owned(),
+                identifier: named(module),
+                public,
+                refusal: refusal.map(|refusal| refusal.code().to_owned()),
+                cited_by: if refusal == Some(commands::Refusal::PublicCitedByAway) {
+                    citers(
+                        document,
+                        view,
+                        &commands::public_citers_in(document, view, id, Some(module)),
+                    )
+                } else {
+                    Vec::new()
+                },
+                narrowing: plan
+                    .iter()
+                    .flat_map(|plan| plan.narrowings(document, view))
+                    .map(|narrowing| contract::PublicNarrowing {
+                        module: named(&narrowing.package),
+                        affected: citers(document, view, &narrowing.affected),
+                    })
+                    .collect(),
+                widening: plan
+                    .iter()
+                    .flat_map(|plan| plan.emptied(document))
+                    .filter_map(|interface| {
+                        Some(named(
+                            document.get(interface.as_str())?.implements()?.as_str(),
+                        ))
+                    })
+                    .collect(),
+                with: plan
+                    .iter()
+                    .flat_map(|plan| &plan.with)
+                    .filter_map(|with| view.nodes.iter().find(|node| node.id == *with))
+                    .map(|node| node.identifier.clone())
+                    .collect(),
+            }
+        })
+        .collect()
 }

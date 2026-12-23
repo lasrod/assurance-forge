@@ -297,10 +297,13 @@ pub(crate) fn set_uninstantiated(
 pub(crate) fn set_public(
     id: String,
     public: bool,
+    module: Option<String>,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_public(&id, public, revision))
+    Ok(lock(&state)?
+        .core
+        .set_public(&id, public, module.as_deref(), revision))
 }
 
 #[tauri::command]

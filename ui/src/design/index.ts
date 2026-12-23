@@ -56,6 +56,7 @@ export {
   Tooltip,
   Tree,
   Workspace,
+  WorkspaceSizes,
   externalHref,
   languageCode,
   languageName,

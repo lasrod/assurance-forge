@@ -1012,6 +1012,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-139",
         "setPackageDescription sets the description of a module (an argument package, a module of modules among them), a contract module or the case's own package, which case_overview gives with their ids, and the element named is none of these: an interface, a pattern's copy or what it holds, a node, or a package of a pattern file, whose description is the pattern's, set with setPatternText (topic Intent).",
     ),
+    // A node made public in a module around its own (W107, #1361).
+    (
+        "AF-EDIT-144",
+        "setPublic names a module that is neither the node's own nor a module of modules around it: an element is published by its own module, and promoted only by the modules that hold that one (GSN v3 1:4.6.5). Name one of those, or leave module out for its own.",
+    ),
     // A node moved into another module (W105, #1359).
     (
         "AF-EDIT-140",

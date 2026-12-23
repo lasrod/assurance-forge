@@ -538,27 +538,30 @@ impl Session {
         Ok(Some(self.made(before, command, &mutation)?))
     }
 
-    /// Makes the node `element` public, or clears the mark (W67). `None`
-    /// when it was that already.
+    /// Makes the node `element` public, or clears the mark, in `module`,
+    /// or in its own module with none named (W67, W107). `None` when it was
+    /// that already.
     ///
     /// # Errors
     ///
-    /// What [`commands::set_public`] refuses; the document and the revision
-    /// are then unchanged.
+    /// What [`commands::set_public_in`] refuses; the document and the
+    /// revision are then unchanged.
     pub fn set_public(
         &mut self,
         view: &View,
         element: &str,
         public: bool,
+        module: Option<&str>,
     ) -> Result<Option<ChangeRecord>, AddError> {
         let before = self.document.clone();
-        let set = commands::set_public(&mut self.document, view, element, public)?;
+        let set = commands::set_public_in(&mut self.document, view, element, public, module)?;
         let TextSet::Changed(mutation) = set else {
             return Ok(None);
         };
         let command = Command::SetPublic {
             element: element.to_owned(),
             public,
+            module: module.map(str::to_owned),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

@@ -144,16 +144,18 @@ pub(crate) fn proposal_changes(
     }
     // A node made public or private: the citations that publish it are in
     // an interface, which no node or line draws (R26, W67), so the node
-    // itself changed.
-    let was_public: std::collections::HashMap<&str, bool> = case_view
+    // itself changed. So did one a module around its own promotes, or no
+    // longer does (W107).
+    let was_public = af_gsn::interfaces::published_in(case);
+    let now_public = af_gsn::interfaces::published_in(shown);
+    let of_case: std::collections::HashSet<&str> = case_view
         .nodes
         .iter()
-        .map(|node| (node.id.as_str(), node.public))
+        .map(|node| node.id.as_str())
         .collect();
     for node in &shown_view.nodes {
-        if was_public
-            .get(node.id.as_str())
-            .is_some_and(|public| *public != node.public)
+        if of_case.contains(node.id.as_str())
+            && was_public.get(&node.id) != now_public.get(&node.id)
         {
             note(node.id.clone(), false);
         }

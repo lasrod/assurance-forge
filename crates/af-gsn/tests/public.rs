@@ -10,8 +10,9 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Narrowing, Refusal, TextSet, add_away, away_choices, public_change, public_citers,
-    public_narrowing, public_widening, removal, remove, set_public,
+    AddError, Narrowing, Refusal, TextSet, add_away, add_contract_module, away_choices,
+    is_public_in, public_change, public_citers, public_citers_in, public_modules, public_narrowing,
+    public_plan, public_widening, removal, remove, set_public, set_public_in,
 };
 use af_gsn::view::{Code, View, module_identifier, view};
 use af_gsn::wellformed::{self, Finding, Rule};
@@ -1061,4 +1062,355 @@ fn af_gsn_016_is_silent_on_every_other_sample_though_the_modular_one_has_an_inte
         read += 1;
     }
     assert!(read > 20, "setup: {read} samples read");
+}
+
+// W107 (#1361; GSN v3 §1:4.6.5): a module of modules promotes what a module
+// in it publishes.
+
+/// `platform` holds `sensors` and `compute`; `outer` around it when
+/// `deeper`. In Sensors, goal `sg` with context `sc` and assumption `sa`,
+/// and goal `sg2` with context `sc` too. Compute has `cg`, and Vehicle `g`,
+/// supported by an away goal citing `cg`.
+fn modules(sensors: &str, platform: &str) -> Document {
+    let braking = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="platform"><name content="Platform"/>
+<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="sensors"><name content="Sensors"/>{}{}{}{}
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sc"><name content="sc"/></argumentElement>
+<argumentElement xmi:type="sacm:AssertedContext" xmi:id="x1" source="sc" target="sg"><name content="x1"/></argumentElement>
+<argumentElement xmi:type="sacm:AssertedContext" xmi:id="x2" source="sc" target="sg2"><name content="x2"/></argumentElement>
+<argumentElement xmi:type="sacm:AssertedContext" xmi:id="x3" source="sa" target="sg"><name content="x3"/></argumentElement>
+</argumentElement>
+<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="compute"><name content="Compute"/>{}</argumentElement>{platform}</argumentElement>"#,
+        claim("sg"),
+        claim("sg2"),
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="sa" assertionDeclaration="assumed"><name content="sa"/></argumentElement>"#,
+        sensors,
+        claim("cg"),
+    );
+    let vehicle = format!(
+        "{}{}{}",
+        claim("g"),
+        citation("away", "cg"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="away" target="g"><name content="i"/></argumentElement>"#
+    );
+    case(&vehicle, &braking, "")
+}
+
+fn publish(document: &mut Document, id: &str, public: bool, module: &str) {
+    let shown = view(document, "en");
+    let set = set_public_in(document, &shown, id, public, Some(module));
+    assert!(
+        matches!(set, Ok(TextSet::Changed(_))),
+        "{id} {public} in {module}: {set:?}"
+    );
+    reads_back(document);
+}
+
+/// The modules `id` is public in, its own first.
+fn public_in(document: &Document, id: &str) -> Vec<String> {
+    public_modules(document, id)
+        .iter()
+        .filter(|module| is_public_in(document, id, module.as_str()))
+        .map(|module| module.as_str().to_owned())
+        .collect()
+}
+
+fn refused_in(document: &mut Document, id: &str, to: bool, module: &str, refusal: Refusal) {
+    let before = bytes(document);
+    let shown = view(document, "en");
+    let set = set_public_in(document, &shown, id, to, Some(module));
+    assert!(
+        matches!(set, Err(AddError::Refused(got)) if got == refusal),
+        "{id} in {module}: {set:?}"
+    );
+    assert_eq!(bytes(document), before, "{id}: unchanged");
+}
+
+/// Made again on the sample without it, the promotion is the sample's own:
+/// the outer interface's citation cites the inner interface's.
+#[test]
+fn w107_a_promotion_is_written_as_the_architecture_sample_has_it() {
+    let mut document = sample("architecture.sacm.xmi");
+    let citation = |document: &Document, id: &str| {
+        let element = document.get(id).expect("the citation");
+        (
+            element.kind(),
+            element.is_citation(),
+            element.cited_element().cloned(),
+            element.assertion_declaration(),
+            element.parent().expect("held").id().clone(),
+        )
+    };
+    let was = citation(&document, "api_platform_SnG1");
+    assert_eq!(
+        public_in(&document, "SnG1"),
+        ["pkg_sensors", "pkg_platform"]
+    );
+    // An away goal cites the promotion: taken out first.
+    refused_in(
+        &mut document,
+        "SnG1",
+        false,
+        "pkg_platform",
+        Refusal::PublicCitedByAway,
+    );
+    let shown = view(&document, "en");
+    assert_eq!(
+        public_citers_in(&document, &shown, "SnG1", Some("pkg_platform")),
+        ["VG_sensors"]
+    );
+    remove(&mut document, &shown, "VG_sensors").expect("removed");
+    publish(&mut document, "SnG1", false, "pkg_platform");
+    assert!(!document.contains("api_platform_SnG1"));
+    assert_eq!(public_in(&document, "SnG1"), ["pkg_sensors"]);
+    // The file's own interface stays, and takes it again.
+    publish(&mut document, "SnG1", true, "pkg_platform");
+    let made = af_gsn::interfaces::interface_citations(&document, "SnG1")[0].clone();
+    assert_eq!(citation(&document, made.as_str()), was);
+    assert!(is_public(&document, "SnG1"));
+}
+
+/// The maintainer's decision 3 and 4 on #1361: every module between is
+/// published in, and the goal's context with it, in one batch.
+#[test]
+fn w107_promoting_a_goal_publishes_every_module_between_and_its_context() {
+    let mut document = modules("", "");
+    let shown = view(&document, "en");
+    let modules = public_modules(&document, "sg");
+    let modules: Vec<&str> = modules.iter().map(|module| module.as_str()).collect();
+    assert_eq!(modules, ["sensors", "platform", "braking"]);
+    let plan = public_plan(&document, &shown, "sg", true, Some("platform"))
+        .expect("allowed")
+        .expect("a change");
+    assert_eq!(plan.with, ["sc", "sa"]);
+    // Both modules are given an interface; Compute, in Platform, is then
+    // narrowed by Platform's, so what cites it is named there.
+    assert_eq!(
+        plan.narrowings(&document, &shown),
+        [
+            Narrowing {
+                package: "sensors".to_owned(),
+                affected: Vec::new()
+            },
+            Narrowing {
+                package: "platform".to_owned(),
+                affected: vec!["away".to_owned()]
+            },
+        ]
+    );
+    publish(&mut document, "sg", true, "platform");
+    for id in ["sg", "sc", "sa"] {
+        assert_eq!(public_in(&document, id), ["sensors", "platform"], "{id}");
+        let citations = af_gsn::interfaces::interface_citations(&document, id);
+        assert_eq!(citations.len(), 2);
+        let outer = document.get(citations[0].as_str()).expect("held");
+        assert_eq!(outer.cited_element(), Some(&citations[1]), "{id}");
+    }
+    assert!(public_in(&document, "sg2").is_empty());
+    let found: Vec<Vec<String>> = wellformed::check(&document, &view(&document, "en"))
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayNotPublished)
+        .map(|finding| finding.nodes)
+        .collect();
+    assert_eq!(found, [["away".to_owned()]], "what the narrowing named");
+    // Further out: only the module still without it is written.
+    let before = document.elements().count();
+    publish(&mut document, "sg", true, "braking");
+    assert_eq!(public_in(&document, "sg"), modules);
+    assert_eq!(
+        document.elements().count(),
+        before + 4,
+        "one interface, three citations"
+    );
+    // Set already: nothing changes.
+    let shown = view(&document, "en");
+    assert!(matches!(
+        set_public_in(&mut document, &shown, "sg", true, Some("platform")),
+        Ok(TextSet::Unchanged)
+    ));
+}
+
+/// Its own module is W67's: nothing else is published with it.
+#[test]
+fn w107_a_goal_s_context_is_not_published_with_it_in_its_own_module() {
+    let mut document = modules("", "");
+    publish(&mut document, "sg", true, "sensors");
+    assert_eq!(public_in(&document, "sg"), ["sensors"]);
+    assert!(!is_public(&document, "sc") && !is_public(&document, "sa"));
+    // A context promoted by itself takes nothing with it.
+    publish(&mut document, "sc", true, "platform");
+    assert_eq!(public_in(&document, "sg"), ["sensors"]);
+}
+
+#[test]
+fn w107_taking_a_promotion_back_takes_its_context_unless_it_is_needed_there() {
+    let mut document = modules("", "");
+    publish(&mut document, "sg", true, "braking");
+    publish(&mut document, "sg2", true, "platform");
+    // From Platform out: `sc` stays in Platform, for `sg2`, and `sa` goes.
+    let shown = view(&document, "en");
+    let plan = public_plan(&document, &shown, "sg", false, Some("platform"))
+        .expect("allowed")
+        .expect("a change");
+    assert_eq!(plan.with, ["sc", "sa"]);
+    publish(&mut document, "sg", false, "platform");
+    assert_eq!(public_in(&document, "sg"), ["sensors"]);
+    assert_eq!(public_in(&document, "sc"), ["sensors", "platform"]);
+    assert_eq!(public_in(&document, "sa"), ["sensors"]);
+    assert!(package_interface(&document, "braking").is_none(), "emptied");
+    // The last goal: now nothing is left in Platform, whose interface goes.
+    publish(&mut document, "sg2", false, "platform");
+    assert_eq!(public_in(&document, "sc"), ["sensors"]);
+    assert!(
+        package_interface(&document, "platform").is_none(),
+        "emptied"
+    );
+    assert!(package_interface(&document, "sensors").is_some());
+}
+
+/// What was promoted on its own further out than the goal, or is cited
+/// there, is not the goal's to take back.
+#[test]
+fn w107_a_context_promoted_further_out_or_cited_stays() {
+    let mut document = modules("", "");
+    publish(&mut document, "sg", true, "platform");
+    publish(&mut document, "sc", true, "braking");
+    publish(&mut document, "sg", false, "platform");
+    assert_eq!(
+        public_in(&document, "sc"),
+        ["sensors", "platform", "braking"]
+    );
+    assert_eq!(public_in(&document, "sa"), ["sensors"]);
+}
+
+fn package_interface(document: &Document, package: &str) -> Option<String> {
+    af_gsn::interfaces::package_interfaces(document, package)
+        .first()
+        .map(|id| id.as_str().to_owned())
+}
+
+/// Clearing W67's mark, in every module, takes the promotions with it.
+#[test]
+fn w107_clearing_the_mark_in_its_own_module_clears_every_module() {
+    for module in [None, Some("sensors")] {
+        let mut document = modules("", "");
+        publish(&mut document, "sg", true, "braking");
+        let shown = view(&document, "en");
+        set_public_in(&mut document, &shown, "sg", false, module).expect("cleared");
+        reads_back(&document);
+        assert!(public_in(&document, "sg").is_empty());
+        assert_eq!(
+            public_in(&document, "sc"),
+            ["sensors"],
+            "its own mark stays"
+        );
+        assert!(package_interface(&document, "platform").is_none());
+    }
+}
+
+#[test]
+fn w107_a_module_not_around_it_or_with_several_interfaces_is_refused() {
+    let mut document = modules("", "");
+    for module in ["compute", "vehicle", "case", "nothing", "sg"] {
+        refused_in(&mut document, "sg", true, module, Refusal::NotAround);
+        refused_in(&mut document, "sg", false, module, Refusal::NotAround);
+    }
+    let two = format!(
+        "{}{}",
+        interface("one", "platform", ""),
+        interface("two", "platform", "")
+    );
+    let mut document = modules("", &two);
+    refused_in(
+        &mut document,
+        "sg",
+        true,
+        "platform",
+        Refusal::SeveralInterfaces,
+    );
+    refused_in(
+        &mut document,
+        "sg",
+        true,
+        "braking",
+        Refusal::SeveralInterfaces,
+    );
+    publish(&mut document, "sg", true, "sensors");
+}
+
+/// An outer citation of the element itself, a form a file may hold, is read
+/// as it is and continued from, never rewritten.
+#[test]
+fn w107_an_outer_interface_that_cites_the_element_itself_is_kept() {
+    let mut document = modules(
+        "",
+        &interface("api_platform", "platform", &citation("direct", "sg")),
+    );
+    assert_eq!(public_in(&document, "sg"), ["platform"]);
+    publish(&mut document, "sg", true, "braking");
+    let citations = af_gsn::interfaces::interface_citations(&document, "sg");
+    assert_eq!(citations.len(), 2);
+    assert_eq!(citations[1].as_str(), "direct");
+}
+
+/// What a promotion is for: a contract, and an away element, outside the
+/// module of modules cites it.
+#[test]
+fn w107_what_is_promoted_is_cited_from_outside() {
+    let mut document = modules("", "");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "g", true).expect("set");
+    publish(&mut document, "sg", true, "platform");
+    let shown = view(&document, "en");
+    let away = add_away(&mut document, &shown, "g", ElementKind::Goal, "sg", false)
+        .expect("an away goal")
+        .element;
+    let contract = add_contract_module(&mut document, "Contract", &["vehicle", "platform"])
+        .expect("a contract module")
+        .element;
+    let shown = view(&document, "en");
+    let top = add_away(
+        &mut document,
+        &shown,
+        contract.as_str(),
+        ElementKind::Goal,
+        "g",
+        false,
+    )
+    .expect("the top away goal")
+    .element;
+    let shown = view(&document, "en");
+    let through = add_away(
+        &mut document,
+        &shown,
+        top.as_str(),
+        ElementKind::Goal,
+        "sg",
+        false,
+    )
+    .expect("an away goal through Platform's interface")
+    .element;
+    let promotion = af_gsn::interfaces::interface_citations(&document, "sg")[0].clone();
+    assert_eq!(
+        document
+            .get(through.as_str())
+            .expect("made")
+            .cited_element(),
+        Some(&promotion)
+    );
+    reads_back(&document);
+    let shown = view(&document, "en");
+    for id in [away.as_str(), through.as_str()] {
+        let node = shown
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .expect("drawn");
+        assert_eq!(node.away.as_ref().expect("away").cites, "sg");
+    }
+    // The contract's citation holds the promotion; the other does not.
+    assert_eq!(
+        public_citers_in(&document, &shown, "sg", Some("platform")),
+        [through.as_str()]
+    );
 }

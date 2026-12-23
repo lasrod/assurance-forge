@@ -186,9 +186,11 @@ impl Session {
                 element,
                 uninstantiated,
             } => gsn(self.set_uninstantiated(&view, element, *uninstantiated))?,
-            Command::SetPublic { element, public } => {
-                gsn(self.set_public(&view, element, *public))?
-            }
+            Command::SetPublic {
+                element,
+                public,
+                module,
+            } => gsn(self.set_public(&view, element, *public, module.as_deref()))?,
             Command::SetSupportedByContract {
                 element,
                 supported_by_contract,

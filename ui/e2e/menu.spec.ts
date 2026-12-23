@@ -49,7 +49,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
   await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode']);
-  await expect(view.getByRole('menuitem')).toHaveText(['Appearance']);
+  await expect(view.getByRole('menuitem')).toHaveText(['Panel Sizes…', 'Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   // From the start of each: an unavailable item's reason is its description, inside it.

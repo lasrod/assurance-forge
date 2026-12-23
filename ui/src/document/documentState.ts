@@ -33,6 +33,17 @@ export interface ModuleSharing {
   cited?: string;
 }
 
+/**
+ * What setting a node's public mark in one of several modules changed
+ * (W107, GSN v3 §1:4.6.5): the modules it is now public in, or no longer,
+ * the goal's context that went with it, and the modules' sharing.
+ */
+export interface Promotion {
+  modules: string[];
+  context: string[];
+  sharing: ModuleSharing[];
+}
+
 export type Said =
   | { kind: 'starting' }
   | { kind: 'recentGone' }
@@ -115,9 +126,10 @@ export type Said =
   /**
    * A node's public mark set or cleared (W67): with `module`, the module that
    * now shares only its public elements, or everything again (MX16); with
-   * `cited`, the away elements that first mark reports, named.
+   * `cited`, the away elements that first mark reports, named. With
+   * `promotion`, where its module is held in others (W107), in which.
    */
-  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string }
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; promotion?: Promotion }
   /**
    * A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18):
    * its identifier, and whether it was undeveloped, which the mark replaced.

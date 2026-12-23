@@ -317,6 +317,25 @@
     gap: var(--datum-space-4);
   }
 
+  /* Public in (W107): its label and (?) over a checkbox per module. */
+  .af-text-property[data-testid='element-public-in'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-public-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    /* Each checkbox as wide as its words: a press beside it changes nothing. */
+    justify-items: start;
+    gap: var(--datum-space-4);
+    min-width: 0;
+  }
+
+  .af-public-in .datum-checkbox > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* The Support choice (UT7): its legend and (?), DATUM's, over the choice,
      which takes the width. */
   .af-text-property[data-testid='element-support'] {

@@ -142,7 +142,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'setUninstantiated':
       return t('proposalChangeUninstantiated', { node: node(a) });
     case 'setPublic':
-      return t('proposalChangePublic', { node: node(a) });
+      // In one module of several, by its identifier (W107).
+      return b ? t('proposalChangePublicIn', { node: node(a), module: module(b) }) : t('proposalChangePublic', { node: node(a) });
     case 'setSupportedByContract':
       return t('proposalChangeContract', { node: node(a) });
     case 'clearAwayText':

@@ -33,7 +33,7 @@ edit makes:
 |---|---|
 | A contract reference (`ref_contract`) | Left out on purpose: `commands/module_reference.rs` leaves contract references "to the files that hold them" |
 | A context drawn from another module (`ctx_steering`, its source in `pkg_environment`) | Connect refuses a line between packages (`Refusal::OtherPackage`) |
-| A module of modules' interface citing its inner module's interface (`api_platform_SnG1`, a promotion) | Make Public (W67) cites only the node's own package |
+| A module of modules' interface citing its inner module's interface (`api_platform_SnG1`, a promotion) | Make Public (W67) cites only the node's own package; built since, as Public in (W107, #1361) |
 | A description of an argument package or of the case, and the case's own name | No command sets them |
 | An away element citing an interface's citation rather than the element (outside a contract module) | W60 cites the element; R20 reads both the same, so this is a difference of form that the mapping record must rule on |
 

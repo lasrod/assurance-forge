@@ -9,7 +9,7 @@ import type { Proposing, Review, AcceptedSaved, Core, EditResult } from '../core
 import { refusalText } from '../diagram/addMenu';
 import type { ProposedMarks } from '../canvas/draw';
 import { patternFileName } from '../patterns/PatternDialog';
-import { sharingChanged } from '../modules/moduleSharing';
+import { narrowedBy, sharingChanged } from '../modules/moduleSharing';
 import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
@@ -131,8 +131,9 @@ export function useProposals({
         // An away element is reported once what it cites is not public:
         // one made public by the same accept is not, nor one it removed.
         const reported = new Map<string, boolean>();
-        for (const was of before) {
-          for (const citer of was?.publicNarrowing?.affected ?? []) {
+        for (const [index, was] of before.entries()) {
+          const now = after[index];
+          for (const citer of was && now ? narrowedBy(was, now).flatMap((narrowing) => narrowing.affected) : []) {
             if (reported.has(citer.id)) continue;
             const away = await read(citer.id);
             const cited = away?.away ? await read(away.away.cites) : null;
@@ -144,7 +145,7 @@ export function useProposals({
           (citer) => reported.get(citer.id) ?? false,
           t,
         );
-        at = nodes.find((_, index) => before[index]?.public !== after[index]?.public) ?? null;
+        at = nodes.find((_, index) => before[index]?.public !== after[index]?.public || before[index]?.publicIn.some((module, at) => module.public !== after[index]?.publicIn[at]?.public)) ?? null;
         return result;
       },
       said,

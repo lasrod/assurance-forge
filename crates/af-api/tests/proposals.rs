@@ -325,12 +325,28 @@ fn pp4_making_a_node_public_or_private_changes_it() {
     for (id, public) in [("SSn1", true), ("BG1", false)] {
         let mut core = opened(&bytes);
         shown(core.start_proposal(None, None, AT));
-        applied(&core.set_public(id, public, core.revision()));
+        applied(&core.set_public(id, public, None, core.revision()));
         let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
         assert_eq!(proposing.changed, vec![id.to_owned()], "{proposing:?}");
         assert!(proposing.added.is_empty(), "{proposing:?}");
         assert!(proposing.removed.is_empty(), "{proposing:?}");
     }
+}
+
+#[test]
+fn pp4_promoting_a_node_public_already_changes_it() {
+    // W107: only the outer module's interface changes, and the node keeps
+    // its public decorator; it is what changed all the same.
+    let path = format!(
+        "{}/../../testdata/sacm/nested-modules.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.set_public("G1", true, Some("pkg_system"), core.revision()));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert_eq!(proposing.changed, vec!["G1".to_owned()], "{proposing:?}");
 }
 
 #[test]
