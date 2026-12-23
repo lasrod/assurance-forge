@@ -44,9 +44,10 @@ const CHANGE_COLUMNS = [
   { mark: 'again', heading: 'changesLookAgain' },
   { mark: 'rests', heading: 'changesRests' },
   { mark: 'unknown', heading: 'changesUnknown' },
+  { mark: 'aboveUnknown', heading: 'changesAboveUnknown' },
 ] as const;
 
-const NAMED = { again: 'changesAgainNamed', rests: 'changesRestsNamed', unknown: 'changesUnknownNamed' } as const;
+const NAMED = { again: 'changesAgainNamed', rests: 'changesRestsNamed', unknown: 'changesUnknownNamed', aboveUnknown: 'changesAboveUnknownNamed' } as const;
 
 /** The pictures' marks, beside their words: a circle with a cross, a triangle, a filled diamond, a ring. */
 function Mark({ shape }: { shape: MarkShape }) {
@@ -249,7 +250,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     const diagram = pictures.get(id);
     if (!diagram) return <div className="af-overview-picture" />;
     if (affected && changeMarks) {
-      const marked = (['again', 'rests', 'unknown'] as const).map((mark) => ({
+      const marked = CHANGE_COLUMNS.map(({ mark }) => ({
         mark,
         names: [...new Set(diagram.nodes.flatMap((node) => (affected.nodes.get(node.id) === mark ? [read.rows.get(node.id)?.identifier ?? node.id] : [])))],
       }));
@@ -341,7 +342,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       {open.has(id) &&
         (nodes.length <= PICTURE_MOST || claims().length === 0 ? (
           <tr className="af-overview-opened">
-            <td colSpan={affected ? 4 : 5}>
+            <td colSpan={5}>
               {picture(id, plain, of)}
               <Button variant="ghost" onClick={show}>
                 {showing}

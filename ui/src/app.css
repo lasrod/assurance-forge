@@ -3378,6 +3378,10 @@
     text-align: center;
   }
 
+  .af-overview i.af-change-key[data-mark='aboveUnknown'] {
+    border-style: dotted;
+  }
+
   .af-overview i.af-change-key[data-mark='none'] {
     visibility: hidden;
   }
@@ -3393,11 +3397,14 @@
   }
 
   .af-overview-table[data-shows='change'] {
-    min-inline-size: 0;
+    min-inline-size: 30rem;
   }
 
-  .af-overview-table[data-shows='change'] thead th:is(:nth-child(2), :nth-child(3), :nth-child(4)) {
-    inline-size: 6.5rem;
+  /* Its headings wrap, so that the names keep the room. */
+  .af-overview-table[data-shows='change'] thead th:nth-child(n + 2) {
+    inline-size: 6rem;
+    vertical-align: bottom;
+    white-space: normal;
   }
 
   @media (forced-colors: active) {

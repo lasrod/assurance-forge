@@ -121,10 +121,13 @@ export interface Marks {
 /**
  * How the overview marks a node for a change (#1489): evidence to look at
  * again, filled; what rests on it, a heavier outline in the same colour; of
- * which nothing is known, a dashed outline and a question mark. What has no
- * mark is faint.
+ * which nothing is known, a dashed outline and a question mark; what rests on
+ * that and on nothing to look at again, a dotted outline. What has no mark is
+ * faint.
  */
-export type ChangeMark = 'again' | 'rests' | 'unknown';
+export type ChangeMark = 'again' | 'rests' | 'unknown' | 'aboveUnknown';
+
+const CHANGE_DASH: { [mark in ChangeMark]?: readonly [number, number] } = { unknown: [4, 3], aboveUnknown: [1.5, 3] };
 
 /** The marks by node, and the lines from what is looked at again up to what rests on it, by `edgeKey`. */
 export interface ChangeMarks {
@@ -2055,7 +2058,9 @@ function drawNode(
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
   context.lineWidth = snap.width(outline);
-  context.setLineDash(node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' || marks.change?.nodes.get(node.id) === 'unknown' ? [4 / scale, 3 / scale] : []);
+  const changed = marks.change?.nodes.get(node.id);
+  const dash = (changed && CHANGE_DASH[changed]) ?? (node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' ? [4, 3] : []);
+  context.setLineDash(dash.map((length) => length / scale));
   context.stroke();
   // Selected, the second line inside it, in the same colour, width and dashes (#1391).
   if (doubled(node, palette, marks) && doubledPath(context, node, snap, scale, outline)) {

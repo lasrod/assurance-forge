@@ -236,6 +236,8 @@ fn evidence_without_a_report_is_listed_as_such() {
         .sum();
     assert!(solutions > 0);
     assert!(impact.no_report.len() + cited >= solutions);
+    assert!(!impact.above_unknown.is_empty());
+    assert!(of(&example(), &baseline()).above_unknown.is_empty());
     assert_eq!(impact.unused.len(), 6);
 }
 
@@ -362,6 +364,11 @@ fn evidence_in_another_file_is_said_to_be_elsewhere() {
     let impact = of(&text, &baseline());
     assert_eq!(impact.elsewhere, ["HSn1"]);
     assert!(impact.no_report.is_empty());
+    // What rests on it is said, as for a report: through the module to the top.
+    assert_eq!(
+        impact.above_unknown,
+        ["G1", "S1", "away_HG1", "HG1", "HS1", "HG2"]
+    );
 
     // An argument in another file, read or not.
     let impact = of(&repository("sacm/linked-case.sacm.xmi"), &baseline());

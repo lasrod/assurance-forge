@@ -37,6 +37,9 @@ pub struct ChangeImpact {
     /// The nodes that rest on something the open file does not hold, by SACM
     /// id: whatever is said of the rest, of that nothing is known.
     pub elsewhere: Vec<String>,
+    /// What rests on those two, by SACM id, with the away Solutions that
+    /// repeat them. What rests on a report is its own `rests`.
+    pub above_unknown: Vec<String>,
     /// The keys of the file no report cited as evidence covers.
     pub unused: Vec<String>,
 }

@@ -145,7 +145,7 @@ What a change to the product affects in a case (#1489): the change file read (`f
 
 Built:
 
-- yes (steps 1 to 3 of [the change-impact plan](../roadmap/change-impact.md)); no decision about a report is kept yet
+- yes (steps 1 to 4 of [the change-impact plan](../roadmap/change-impact.md)); what is decided of a report is kept by `af-review`; what rests on evidence of which nothing is known is said too (`above_unknown`)
 
 ## af-sccg
 

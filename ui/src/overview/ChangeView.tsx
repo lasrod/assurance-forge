@@ -4,6 +4,7 @@
 // unaffected. Everything is read from the core.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { ChangeMark } from '../canvas/draw';
 import type { ChangeImpact, ChangeReport, ChangeVerdict, OutlineRow } from '../core/Core';
 import { Button, ChevronDown, Field, SegmentedControl } from '../design';
 import type { MessageKey } from '../i18n/messages';
@@ -31,7 +32,7 @@ export interface Deciding {
 export const VERDICTS = { stillValid: 'changesStillValid', needsNewEvidence: 'changesNeedsEvidence' } as const;
 
 /** The marks of the pictures and the table, beside their words. */
-export function ChangeKey({ mark }: { mark: 'again' | 'rests' | 'unknown' | 'none' | 'rest' }) {
+export function ChangeKey({ mark }: { mark: ChangeMark | 'none' | 'rest' }) {
   return (
     <i className="af-change-key" data-mark={mark} aria-hidden="true">
       {mark === 'unknown' ? '?' : null}
@@ -241,7 +242,7 @@ export function ChangeGroups({
 }
 
 /** An element, which a press shows in the diagram. */
-function Node({ id, rows, mark, onShow }: { id: string; rows: ReadonlyMap<string, OutlineRow>; mark: 'again' | 'rests' | 'unknown' | 'none' | 'rest'; onShow: (id: string) => void }) {
+function Node({ id, rows, mark, onShow }: { id: string; rows: ReadonlyMap<string, OutlineRow>; mark: ChangeMark | 'none' | 'rest'; onShow: (id: string) => void }) {
   const row = rows.get(id);
   if (!row) return null;
   const [says, language] = row.name !== null ? [row.name, row.nameLanguage] : [row.statement, row.statementLanguage];

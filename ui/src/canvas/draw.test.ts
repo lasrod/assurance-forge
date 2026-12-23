@@ -2104,6 +2104,15 @@ describe('what a change affects, in the overview (#1489)', () => {
     expect(drawn(palette, {}).texts).not.toContain('?');
   });
 
+  it('dots what rests on what is not known, with no question mark', () => {
+    const above = { change: { ...change, nodes: new Map([['else', 'aboveUnknown']] as const) } };
+    const made = drawn(palette, above);
+    expect(made.texts).not.toContain('?');
+    const [dash] = made.dashes.filter((each) => each.length > 0);
+    const [unknown] = drawn().dashes.filter((each) => each.length > 0);
+    expect(dash![0]).toBeLessThan(unknown![0]!);
+  });
+
   it('draws all else faint but for its text, and nothing faint without a change or in forced colours', () => {
     const label = [{ text: 'G9', x: 460, baseline: 20, width: 20, size: 12, weight: 500, role: 'identifier' }] as unknown as DiagramNode['text'];
     const written = drawn(palette, { change }, { ...diagram, nodes: [node('else', 450, { text: label })], edges: [] });

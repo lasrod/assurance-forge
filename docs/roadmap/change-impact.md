@@ -96,6 +96,8 @@ show it, with a switch back to the review:
 - the goals and strategies that rest on it, and the lines between: outlined
   in the same colour;
 - evidence nothing is known about: dashed, with a question mark;
+- what rests on that, and on nothing to look at again: dotted, so that a gap
+  shows all the way up;
 - all else: faint.
 
 A report opens to its decision where it is listed. Closing the file brings

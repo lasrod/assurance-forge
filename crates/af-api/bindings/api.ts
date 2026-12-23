@@ -2539,6 +2539,11 @@ noReport: Array<string>,
  */
 elsewhere: Array<string>, 
 /**
+ * What rests on those two, by SACM id, with the away Solutions that
+ * repeat them. What rests on a report is its own `rests`.
+ */
+aboveUnknown: Array<string>, 
+/**
  * The keys of the file no report cited as evidence covers.
  */
 unused: Array<string>, };
