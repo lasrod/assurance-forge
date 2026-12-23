@@ -211,7 +211,7 @@ The code cites a decision by its code, such as DL6.
 | `distribution/` | The sources of the Claude Code plugin (`claude-code/`) and the Claude Desktop bundle's manifest with its schema (`mcpb/`), which `cargo xtask distribution` makes into files ([distribution](docs/architecture/distribution.md)) |
 | `deploy/web/` | The web application's hosting: its headers, the Worker's configuration and what deploys it ([distribution](docs/architecture/distribution.md), #562) |
 | `fuzz/` | The fuzz targets (`cargo-fuzz`, SR9): a workspace of its own on a dated nightly toolchain, with their seeds and dictionaries |
-| `scripts/nightly/` | The nightly run on the maintainer's machine ([docs/testing/nightly.md](docs/testing/nightly.md)) |
+| `scripts/nightly/` | The checks run on the maintainer's machine before a release, and ZAP's rules for the nightly run on GitHub ([docs/testing/nightly.md](docs/testing/nightly.md)) |
 | `docs/` | The documentation site: roadmap, standards notes, reference; `docs/af/`, the website's files (X6), made by `ui/website/files.mjs` |
 | `testdata/sacm/` | Sample SACM files |
 | `testdata/rebuild/` | The core rebuild's known gaps, `gaps.toml`, each with the user's ruling (RB6) |

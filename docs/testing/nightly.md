@@ -1,24 +1,58 @@
 # The nightly run
 
-CI checks the interface and runs its browser tests, but it does not run
-`verify`'s captures and timings, a real agent (it holds no API key) or a ZAP
-scan of the web build. The nightly run does those, on the maintainer's own Windows machine, every night
-at about 02:00, and opens an issue when something fails.
+CI checks each push to `main`, with the browser tests in three browsers. The
+nightly run adds what CI leaves out, on GitHub's own runners, and opens an
+issue when something fails. Two checks need the maintainer's machine, and
+are run there by hand before a release.
 
-Decided by the user on 3 December 2026:
+| Check | Where | When |
+|---|---|---|
+| [ZAP's baseline](#the-zap-baseline) of the web build | GitHub, [`nightly.yml`](https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/nightly.yml) | each night at about 03:17 in Japan |
+| `verify`'s captures, timings and layout gallery, with the generated cases | GitHub, the same workflow | each night |
+| The timings checked against [the budgets](#the-budget-row) | the maintainer's machine, `run.ps1 -BeforeRelease` | before a release |
+| [A real agent's review](#the-real-agent-run) | the maintainer's machine, the same run | before a release |
 
-- It runs on the maintainer's machine from a Windows scheduled task. Never on
-  a self-hosted GitHub runner: the repository is public, and any pull request
-  could run its code there.
-- It includes a real agent: Claude Code, headless, driving af-mcp over a
-  sample case. It uses the maintainer's own Claude usage, which the user
-  accepted. No API key is anywhere in the repository or CI.
-- Reports stay on the machine. On a failure, a GitHub issue gets a text-only
-  summary: no screenshots.
+Decided by the user:
 
-## What runs
+- On 23 December 2026, the nightly run moved from a scheduled task on the
+  maintainer's machine to GitHub, as each night there used the maintainer's
+  Claude usage and repeated what CI had run. The task stays off.
+- On 3 December 2026: never a self-hosted GitHub runner, as the repository is
+  public and any pull request could run its code there; and no API key
+  anywhere in the repository or CI, so the real agent stays on the
+  maintainer's machine, on the maintainer's own Claude usage.
 
-`scripts/nightly/run.ps1`, in this order. Each step has a time limit; a step
+## On GitHub
+
+The workflow has two jobs, and a third that reports. On a failure it opens an
+issue labelled `nightly`, or comments on the one open; the first green run
+after a failure says so there. It never closes an issue: close it once the
+cause is understood.
+
+The run's page shows ZAP's report and the timings beside their budgets, and
+keeps two artifacts for 14 days: `zap` (`zap.html`) and `verify`
+(`index.html` with the screenshots, `report.md`, the gallery, and traces of
+what failed). The timings are **for information**: a shared runner is another
+machine each night, so a figure over its budget does not fail the run. One
+not measured does.
+
+Start it by hand with `gh workflow run nightly.yml`. A pull request that
+changes the workflow or ZAP's rules runs it too, and opens no issue.
+
+## On the maintainer's machine
+
+Before a release, in about half an hour and about 0.35 USD of Claude usage:
+
+```powershell
+powershell -File scripts\nightly\run.ps1 -BeforeRelease -NoIssue
+```
+
+Without `-BeforeRelease` the script runs everything, CI's checks and the
+browser tests among them, in three to four hours. The rest of this page
+describes that full run; `-BeforeRelease` leaves out fmt, clippy, test,
+wasm32, deny, the browser tests, web-build and zap.
+
+`scripts/nightly/run.ps1` runs these, in this order. Each step has a time limit; a step
 that fails does not stop the steps that do not need it.
 
 | Step | What | Limit |
@@ -36,7 +70,7 @@ that fails does not stop the steps that do not need it.
 
 The whole run stops starting steps after 220 minutes, and no step runs past
 that; a step not run for want of time fails, as the night did not check it.
-The scheduled task stops the run at 4 hours.
+A scheduled task stops the run at 4 hours.
 
 So that the machine stays usable if the maintainer is up, the run is at
 **BelowNormal** priority (its children inherit it), with
@@ -169,11 +203,11 @@ model is `sonnet` (`-AgentModel` changes it).
 
 ### The ZAP baseline
 
-The production build is served by `vite preview` on `127.0.0.1:4196` with
+On GitHub and in the full run here alike, the production build is served by `vite preview` on `127.0.0.1:4196` with
 the headers the hosting sends (`AF_PREVIEW_HEADERS=1`, from
 `deploy/web/_headers`: SD16, [web hosting](../security/web-hosting.md)),
 and ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`)
-runs in Docker against it, reaching the host as `af-nightly.localhost`, a
+runs in Docker against it, reaching it as `af-nightly.localhost`, a
 name Vite's preview lets in. Its passive scan reports headers and content
 findings. Over plain HTTP the browser ignores HSTS, which only the
 deployment's own scan can show (SR15). The header rules those headers
@@ -188,7 +222,7 @@ ZAP's other warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 
-If Docker Desktop is not running, the run starts it (`docker desktop start`)
+On the maintainer's machine, if Docker Desktop is not running, the run starts it (`docker desktop start`)
 and stops it after; if its engine does not start, the step fails. The scan's
 container is named `af-nightly-zap` and removed after, even when it is
 stopped at its time limit. Without Docker the step says "not run: no
@@ -238,7 +272,7 @@ powershell -File scripts\nightly\run.ps1 -DryRun
 # -Skip leaves steps out; -NoIssue keeps it off GitHub.
 powershell -File scripts\nightly\run.ps1 -Ref main -Skip zap -NoIssue
 
-# The scheduled task: daily at 02:00.
+# A scheduled task, daily at 02:00. Off since the run moved to GitHub.
 powershell -File scripts\nightly\register.ps1
 powershell -File scripts\nightly\register.ps1 -At 03:30
 powershell -File scripts\nightly\register.ps1 -Unregister
@@ -252,7 +286,7 @@ Get-ScheduledTask -TaskName 'Assurance Forge nightly'
 Get-ScheduledTaskInfo -TaskName 'Assurance Forge nightly'
 ```
 
-**Nothing runs each night until the maintainer registers the task**, once,
+**Nothing runs here each night unless the maintainer registers the task**,
 from their own session: no script and no agent registers it for them. The
 runs of 4, 8 and 11 December 2026 were all started by hand, as the task had
 never been registered (#1183). `-DryRun` says whether it is in its plan's

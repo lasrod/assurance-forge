@@ -1,0 +1,172 @@
+name: Nightly
+
+# What CI does not check on every push to main (docs/testing/nightly.md):
+# ZAP's baseline scan of the web build, and `verify`'s captures, timings and
+# layout gallery. The browser tests are not repeated: CI runs them in three
+# browsers on every push to main. A real agent's review runs on the
+# maintainer's machine alone (scripts/nightly/run.ps1), as no API key is in
+# the repository or its CI.
+
+on:
+  schedule:
+    - cron: '17 18 * * *'   # 03:17 in Japan
+  workflow_dispatch:
+  # A change to the run itself is tried in its pull request, and opens no issue.
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - scripts/nightly/zap-rules.tsv
+
+permissions: {}
+
+concurrency:
+  group: nightly-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  zap:
+    name: OWASP ZAP baseline of the web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui wasm
+      - run: pnpm --dir ui build
+      # Served with the hosting's headers (deploy/web/_headers, SD16), under a
+      # name in .localhost, which Vite's preview lets in. -silent: ZAP makes no
+      # requests of its own; its add-on update once never ended (#1473).
+      - name: Serve the build and scan it
+        env:
+          AF_PREVIEW_HEADERS: 1
+        run: |
+          mkdir zap
+          cp scripts/nightly/zap-rules.tsv zap/
+          chmod -R a+rwX zap   # the image runs as a user of its own
+          pnpm --dir ui exec vite preview --outDir dist --port 4196 --strictPort --host 127.0.0.1 > zap/preview.log 2>&1 &
+          curl --silent --show-error --fail --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:4196/
+          code=0
+          timeout 600 docker run --rm --network host --add-host af-nightly.localhost:127.0.0.1 \
+            -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://af-nightly.localhost:4196/ -c zap-rules.tsv \
+            -J zap.json -w zap.md -r zap.html -z -silent || code=$?
+          if [ -f zap/zap.md ]; then cat zap/zap.md >> "$GITHUB_STEP_SUMMARY"; fi
+          # 0 passed, 1 a FAIL rule, 2 warnings alone, else it could not scan.
+          echo "ZAP exited $code"
+          test "$code" -eq 0 || test "$code" -eq 2
+          # A scan that read no page is no scan.
+          test -s zap/zap.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap
+          path: zap
+          retention-days: 14
+
+  # On Windows, as CI's browser tests are.
+  captures:
+    name: Captures, timings and layout gallery
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui exec playwright install chromium
+      - run: pnpm --dir ui verify --quick --out "${{ runner.temp }}/verify"
+      # Shown, never failed: the budgets are for the maintainer's machine, and
+      # a shared runner's speed is another one each night. A timing not
+      # measured at all has failed verify above.
+      - name: The timings beside their budgets
+        if: always()
+        shell: bash
+        run: |
+          node ui/scripts/budgets.mjs "$RUNNER_TEMP/verify" --out "$RUNNER_TEMP/budgets.md" || true
+          if [ -f "$RUNNER_TEMP/budgets.md" ]; then
+            { echo "Timed on a shared runner: for information, not checked."; echo; cat "$RUNNER_TEMP/budgets.md"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: verify
+          path: |
+            ${{ runner.temp }}/verify
+            ${{ runner.temp }}/budgets.md
+          retention-days: 14
+
+  # Opens an issue labelled `nightly`, or comments on the one open; the first
+  # green run after a failure says so there. It never closes one. It runs no
+  # code of the repository, as its token may write issues.
+  report:
+    name: Report
+    needs: [zap, captures]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ZAP: ${{ needs.zap.result }}
+          CAPTURES: ${{ needs.captures.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label nightly --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ "$ZAP" = success ] && [ "$CAPTURES" = success ]; then
+            if [ -n "$open" ]; then
+              last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | map(select(startswith("Nightly run "))) | last // ""')
+              case "$last" in
+                "Nightly run failed"*) gh issue comment "$open" --body "Nightly run passed on ${GITHUB_SHA::8}: $RUN" ;;
+              esac
+            fi
+            exit 0
+          fi
+          printf 'Nightly run failed on %s: %s\n\n| Job | Result |\n|---|---|\n| ZAP baseline of the web build | %s |\n| Captures, timings and layout gallery | %s |\n' \
+            "${GITHUB_SHA::8}" "$RUN" "$ZAP" "$CAPTURES" > body.md
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --title "Nightly run failed on $(date -u +%F) (${GITHUB_SHA::8})" --label nightly --body-file body.md
+          fi

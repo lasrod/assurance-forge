@@ -970,7 +970,7 @@ waited for). The stress variants are timed natively only: in the browser
 their edits run for seconds to minutes each (P1), which would make
 `verify` hours long.
 
-**Every night.** The nightly run (`scripts/nightly/run.ps1`, merged in #699)
+**Every night.** (Since 23 December 2026 before each release instead: [the nightly run](../testing/nightly.md) moved to GitHub, where the timings are not checked.) The nightly run (`scripts/nightly/run.ps1`, merged in #699)
 runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.

@@ -1,7 +1,9 @@
 <#
 .SYNOPSIS
-The nightly test run of Assurance Forge, on the maintainer's own Windows
-machine (docs/testing/nightly.md).
+The full test run of Assurance Forge, by hand on the maintainer's own Windows
+machine (docs/testing/nightly.md). What runs each night is GitHub's
+.github/workflows/nightly.yml; before a release, -BeforeRelease runs what
+GitHub cannot.
 
 .DESCRIPTION
 Resets a checkout of its own to origin/<Ref>, then runs: rustfmt, clippy, the
@@ -24,6 +26,10 @@ ASCII, and every file it writes is UTF-8 without a BOM.
 
 .PARAMETER DryRun
 Print the plan and check what the run needs. Builds and runs nothing.
+
+.PARAMETER BeforeRelease
+Only what GitHub does not run: the browser's timings against their budgets,
+and a real agent's review. The browser tests, which CI runs, are left out.
 
 .PARAMETER TaskName
 The scheduled task the dry run reports, named as register.ps1 -TaskName
@@ -48,6 +54,7 @@ param(
     [string]$AgentBudgetUsd = '2',
     # Steps not to run, by name, e.g. -Skip zap,agent.
     [string[]]$Skip = @(),
+    [switch]$BeforeRelease,
     # Write the report, but open and comment on no issue.
     [switch]$NoIssue,
     # The scheduled task -DryRun reports, as register.ps1 -TaskName names it.
@@ -61,6 +68,8 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2
 $Skip = @($Skip | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
+if ($BeforeRelease) { $Skip += @('fmt', 'clippy', 'test', 'wasm32', 'deny', 'web-build', 'zap') }
+$VerifyOptions = if ($BeforeRelease) { ' --quick' } else { '' }
 
 $E2ePort = 4194
 $CapturePort = 4195
@@ -198,7 +207,7 @@ function Get-Steps {
         (New-Step 'deny' 'cargo deny check' 15 @() 'cargo deny check' { param($log) Get-DenySummary $log } $null `
             { if (-not (Test-Tool 'cargo-deny')) { 'not run: cargo-deny is not installed (cargo install --locked cargo-deny)' } }),
         (New-Step 'verify' 'pnpm --dir ui verify (wasm, check, e2e x3, generated cases, captures and timings, gallery)' 150 @('ui-install') `
-            ('pnpm --dir ui verify --out "' + (Join-Path $RunDir 'verify') + '"') $null $null $null),
+            ('pnpm --dir ui verify' + $VerifyOptions + ' --out "' + (Join-Path $RunDir 'verify') + '"') $null $null $null),
         (New-Step 'budgets' 'Responsiveness budgets: verify''s timings, each a median of 3' 2 @() `
             ('node ui/scripts/budgets.mjs "' + (Join-Path $RunDir 'verify') + '" --out "' + (Join-Path $RunDir 'budgets.md') + '"') `
             { param($log) Get-BudgetSummary $log } $null `

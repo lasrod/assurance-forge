@@ -126,8 +126,8 @@ the user.
   too ([WB4](threat-model.md#b6-af-mcp-and-the-page-over-the-web-link)).
 - **No model is evaluated for 1.0.** Assurance Forge does not test,
   benchmark or recommend any model or agent; how good an agent's review is
-  depends on the agent and the model the user chose. The nightly run drives
-  one real agent through one review to check af-mcp's protocol, not the
+  depends on the agent and the model the user chose. Before a release,
+  one real agent is driven through one review to check af-mcp's protocol, not the
   quality of its findings ([the nightly run](../testing/nightly.md)).
   Expanded AI benchmarking is after 1.0 (#712, Priority 2).
 - **Agents are off until the user turns them on** (DL5), and turning them
@@ -195,7 +195,7 @@ the rules in `AGENTS.md`.
 | | Defect management | 1 | An issue per finding; code scanning alerts, each with an issue or a reason; Dependabot. Time frames for fixing by severity ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames), SD22); no metrics yet |
 | Verification | Architecture assessment | 1 | This self-assessment, and the security assurance case (`docs/assurance/security-1-0.sacm`, SR14). No independent review |
 | | Requirements-driven testing | 1 | Tests hold MF3, MF10, the grants and the link's token |
-| | Security testing | 1 | CodeQL, cargo-deny, osv-scanner and gitleaks in CI; the readers of untrusted input fuzzed weekly under AddressSanitizer (SR9). ZAP and a real-agent run in the [nightly run](../testing/nightly.md): both first ran on 11 December 2026, started by hand, the agent passing and ZAP warning with no failure ([read](#the-zap-baseline-read)); no night has yet run on its own, as its scheduled task waits on the maintainer (#1183) |
+| | Security testing | 1 | CodeQL, cargo-deny, osv-scanner and gitleaks in CI; the readers of untrusted input fuzzed weekly under AddressSanitizer (SR9). ZAP and a real-agent run in the [nightly run](../testing/nightly.md): both first ran on 11 December 2026, started by hand, the agent passing and ZAP warning with no failure ([read](#the-zap-baseline-read)); since 23 December 2026 ZAP runs on GitHub each night, and the agent before each release |
 | Operations | Incident management | 1 | Private reporting through GitHub advisories, with response targets (SECURITY.md) |
 | | Environment management | 1 | Dependabot; the desktop configuration held by CI |
 | | Operational management | not applicable | No hosted service: the user runs the application |
@@ -299,8 +299,8 @@ limitations](#ai-risks-and-known-limitations).
 | **Release** (`.github/workflows/release.yml`, `ui/scripts/release.mjs`) | A tag that is not the workspace version, not on `main` or without its dated CHANGELOG section; a package that does not install or mount with af-mcp, the bundle and the plugin; a `.deb` version apt would order after the release; an SBOM that is unsound; an interface licence neither `deny.toml` allows nor the script names; a file whose SHA-256 is not what its build recorded. For a tag only: GitHub's attestations and a draft release (SR12) | CI, on a pushed version tag; a dry run on a pull request that changes it, and by hand |
 | **OpenSSF Scorecard** | How the repository is run: pinned dependencies, token permissions, branch protection, code review, signed releases | CI, on `main` and weekly; published |
 | Rust tests | MF3, MF10, the grants, the link's token, everything else | CI (`ci.yml`) |
-| **OWASP ZAP baseline** | The web build's headers (served with `deploy/web/_headers`) and passive findings | The local [nightly run](../testing/nightly.md); the deployment's own scan before 1.0 and after each release (SD16, SR15) |
-| **A real-agent MCP run** | af-mcp driven by a real agent (Claude Code, headless) reviewing one node of a sample case, checked by a scripted client | The local [nightly run](../testing/nightly.md) |
+| **OWASP ZAP baseline** | The web build's headers (served with `deploy/web/_headers`) and passive findings | GitHub's [nightly run](../testing/nightly.md); the deployment's own scan before 1.0 and after each release (SD16, SR15) |
+| **A real-agent MCP run** | af-mcp driven by a real agent (Claude Code, headless) reviewing one node of a sample case, checked by a scripted client | The maintainer's machine, [before a release](../testing/nightly.md#on-the-maintainers-machine) |
 
 **What is required on `main`.** The repository ruleset `main-protection`
 (active, with no bypass actors; read with
@@ -364,7 +364,8 @@ SHA-256. Issue #865 keeps this exception open.
 ### The ZAP baseline, read
 
 The nightly run's ZAP baseline (`zap-baseline.py`, passive) scans the
-production build served by `vite preview` on the maintainer's machine,
+production build served by `vite preview`, on GitHub since 23 December 2026
+and on the maintainer's machine before,
 with the `/*` rule of `deploy/web/_headers` (SD16). It first ran on
 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`), cut
 before #562 made the preview send the headers: **2 medium, 5 low,
