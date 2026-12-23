@@ -263,3 +263,21 @@ test('a term opened from the list is not opened again when the Glossary tab is s
   await expect(row).not.toBeFocused();
   await expect(page.getByRole('tab', { name: 'Glossary' })).toBeFocused();
 });
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap beside a term opens it, and one farther off selects the element (#1587)', async ({ page }) => {
+    await opened(page);
+    const odd = await onTerm(page, 'G1', 'term_odd');
+    // A finger's width above the line's middle: outside the line itself.
+    const above = 16;
+    await page.touchscreen.tap(odd.x, odd.y - above);
+    await expect(page.getByTestId('glossary-text')).toHaveValue('ODD');
+    await expect.poll(async () => (await hook(page)).selected).toBe('G1');
+    const id = await onIdentifier(page, 'G2');
+    await page.touchscreen.tap(id.x, id.y);
+    await expect.poll(async () => (await hook(page)).selected).toBe('G2');
+    await expect(page.getByTestId('glossary-text')).toHaveValue('ODD');
+  });
+});

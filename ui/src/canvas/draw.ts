@@ -2469,22 +2469,27 @@ export function hitLink(diagram: Diagram, viewport: Viewport, open: OpenLinks, x
   return link ? { node: drawnKey(node), link } : null;
 }
 
+/** How far from a term a finger may land and still open it (#1587): a line of text is lower than a finger is wide. */
+export const TOUCH_REACH_PX = 10;
+
 /**
  * The use of a term under the canvas point: on a mark's stretch of its line,
- * the whole line box. Null where the text is too small to read, or on no use.
+ * the whole line box, or the nearest within `reach` CSS px of it. Null where
+ * the text is too small to read, or on no use.
  */
-export function hitTerm(diagram: Diagram, viewport: Viewport, x: number, y: number): TermHit | null {
+export function hitTerm(diagram: Diagram, viewport: Viewport, x: number, y: number, reach = 0): TermHit | null {
   const node = hitTest(diagram, viewport, x, y);
   if (!node || node.terms.length === 0) return null;
   if (node.terms[0].size * viewport.scale < SMALLEST_TEXT_PX) return null;
   const point = toDiagram(viewport, x, y);
-  const mark = node.terms.find(
-    (each) =>
-      point.x >= each.x &&
-      point.x <= each.x + each.width &&
-      point.y >= each.baseline - each.size &&
-      point.y <= each.baseline + each.size * 0.4,
-  );
+  // How far the point is outside each box, in CSS px; the nearest within reach.
+  const outside = (at: number, from: number, to: number) => Math.max(from - at, 0, at - to) * viewport.scale;
+  let mark: TermMark | null = null;
+  let nearest = reach;
+  for (const each of node.terms) {
+    const away = Math.max(outside(point.x, each.x, each.x + each.width), outside(point.y, each.baseline - each.size, each.baseline + each.size * 0.4));
+    if (away < nearest || (away === nearest && mark === null)) [mark, nearest] = [each, away];
+  }
   return mark ? { node: node.id, mark } : null;
 }
 

@@ -654,3 +654,20 @@ test('the welcome page has no accessibility violation axe finds, first time and 
     }
   }
 });
+
+test('a file that does not open leaves the focus on what was chosen (#1571)', async ({ page }) => {
+  await page.route('**/assets/*.xmi', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  const example = page.getByRole('button', { name: 'Explore an example' });
+  await example.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).not.toHaveText('');
+  await expect(example).toBeFocused();
+  // Through the chooser too: Open, which was pressed.
+  const open = welcome(page).getByRole('button', { name: /^Open a file/ });
+  const chooser = page.waitForEvent('filechooser');
+  await open.press('Enter');
+  await (await chooser).setFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<?xml version="1.0"?><a') });
+  await expect(page.getByTestId('status')).toContainText('SACM-XML');
+  await expect(open).toBeFocused();
+});

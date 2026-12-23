@@ -59,7 +59,7 @@ test('Move… then a click on a goal moves the node under it, and Undo takes it 
   await startMove(page, 'ev_2');
   await expect(banner(page)).toContainText('Moving Solution ev_2');
   // Evidence is not a top-level element: the banner does not offer it.
-  await expect(banner(page).getByRole('button')).toHaveText(['Cancel move']);
+  await expect(banner(page).getByRole('button', { name: /top level/ })).toHaveCount(0);
 
   await click(page, 'cl_sub_1');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
@@ -141,4 +141,22 @@ test('the move is worded in Japanese', async ({ page }) => {
   await expect(banner(page)).toContainText('移動先をクリックしてください');
   await click(page, 'cl_sub_1');
   await expect(status(page)).toContainText('の下へ移動しました');
+});
+
+test('with the keyboard alone, a node is moved from the Argument Navigator, as the banner says (#1299)', async ({ page }) => {
+  await opened(page);
+  const row = (id: string) => page.getByRole('tree', { name: 'Argument Navigator' }).locator(`[role="treeitem"][data-value="${id}"]`);
+  await row('ev_2').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Move…' }).press('Enter');
+  await expect(banner(page)).toContainText('Moving Solution ev_2');
+  await page.getByTestId('move-keys-tip').getByRole('button').press('Enter');
+  await expect(page.getByText('press Shift+F10 and choose Move ev_2 here')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeVisible();
+  await row('cl_sub_1').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Move ev_2 here' }).press('Enter');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
 });

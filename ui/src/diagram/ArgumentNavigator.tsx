@@ -2,7 +2,7 @@
 // node's row brought into view when the selection is made elsewhere (#813).
 
 import { useEffect, useMemo, useRef } from 'react';
-import { Tree, type TreeNode } from '../design';
+import { Tree, useContextMenu, type ContextMenuSource, type TreeNode } from '../design';
 import { nodeOf } from './outline';
 
 export interface ArgumentNavigatorProps {
@@ -22,6 +22,12 @@ export interface ArgumentNavigatorProps {
    * page, so the row waits until it has closed.
    */
   hold?: boolean;
+  /**
+   * Asks for the menu of a row's node, as the canvas does for the node
+   * itself (#1299), at a client point; the tree is what it was opened on.
+   * Answers whether one is opened. Null where the canvas has none.
+   */
+  onMenu?: ((node: string, row: string, at: { x: number; y: number }, source: ContextMenuSource, tree: Element) => boolean) | null;
 }
 
 /** Every row's value, under closed branches too. */
@@ -45,7 +51,28 @@ function valuesOf(nodes: ReadonlyArray<TreeNode<string>>): Set<string> {
  * this render, is brought in once it is drawn, and while a context menu is
  * open, once it has closed.
  */
-export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false }: ArgumentNavigatorProps) {
+export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false, onMenu = null }: ArgumentNavigatorProps) {
+  // The menu itself is the diagram's, drawn by the application: the hook
+  // reads the pointer and the keys, and marks the row while it is open.
+  // Windows sends a contextmenu event of the menu key's own after it: as on
+  // the canvas, the first within a second, unless a pointer was pressed.
+  const menuKeyed = useRef<number | null>(null);
+  const { triggerProps, menuProps, close } = useContextMenu({
+    onOpen: ({ x, y, source, element, target }) => {
+      const active = element.querySelector('[role="tree"]')?.getAttribute('aria-activedescendant');
+      const row = target.closest('[role="treeitem"]') ?? (active ? document.getElementById(active) : null);
+      const value = row?.getAttribute('data-value');
+      const keyed = menuKeyed.current;
+      menuKeyed.current = source === 'keyboard' ? performance.now() : null;
+      if (source === 'pointer' && keyed !== null && performance.now() - keyed < 1000) return true;
+      return value != null && onMenu !== null && onMenu(nodeOf(value), value, { x, y }, source, element);
+    },
+  });
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    if (wasHeld.current && !hold && menuProps.open) close();
+    wasHeld.current = hold;
+  }, [hold, menuProps.open, close]);
   const box = useRef<HTMLDivElement>(null);
   const values = useMemo(() => valuesOf(nodes), [nodes]);
   // The node a row chosen here is to select, until it or another node is
@@ -84,6 +111,10 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
     <div
       ref={box}
       className="af-navigator"
+      {...triggerProps}
+      onPointerDown={() => {
+        menuKeyed.current = null;
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) chosen.current = null;
       }}

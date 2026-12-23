@@ -170,7 +170,7 @@ import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './p
 import { AddTermDialog } from './panels/AddTermDialog';
 import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './panels/GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
-import { Welcome } from './shell/Welcome';
+import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { useImport } from './modules/useImport';
 import { OverviewView } from './overview/OverviewView';
@@ -901,6 +901,8 @@ export function App({
   }, [reading, noDiagram]);
   // Each request for a menu: an answer to an earlier one is dropped.
   const menuRequest = useRef(0);
+  // The Argument Navigator, while the menu is of one of its rows (#1299).
+  const menuTree = useRef<Element | null>(null);
   // Moving a node, and connecting one: the places offered, and the change (W21, W47 to W50, W96).
   const { moving, setMoving, dragged, shownRevision, joinAsk, setJoinAsk, connectAsk, setConnectAsk, moveModuleAsk, setMoveModuleAsk, moduleMade, connectMade, connectable, childConnectable, canvasIfLost, finishConnect, moveMarks, moveTo, moveToLine, startMove, startConnect, chooseConnectFromList, endDrag } = useMoving({ diagram, outline, menuAt: addMenu?.at ?? null, setSelected, followEdit, drawnAt, menuRequest, t, doc });
   /**
@@ -2786,6 +2788,8 @@ export function App({
   useEffect(() => {
     if (welcome) fromWelcome.current = true;
   }, [welcome]);
+  // What was chosen there, for the page to focus again when it did not open (#1571).
+  const welcomeChosen = useRef<WelcomeChoice | null>(null);
   const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
@@ -2798,6 +2802,7 @@ export function App({
     const gone = started !== null && started !== document.body && !started.isConnected;
     if ((at === null || at === document.body) && (fromWelcome.current || gone || asksOnOpen)) focusCanvas();
     fromWelcome.current = false;
+    welcomeChosen.current = null;
     setFocusedFor(opened);
   }, [caseOpen, opened, asksOnOpen]);
   const questionsMayOpen = caseOpen && focusedFor === opened;
@@ -3041,6 +3046,7 @@ export function App({
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
+            chosen={welcomeChosen}
           />
         )}
         {hasFile && (
@@ -3122,6 +3128,7 @@ export function App({
                     <span className="af-move-prompt">
                       {t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
                     </span>
+                    {!moving.connect && <HelpTip label={t('moveKeysAbout')} text={t('moveKeysTip', { identifier: moving.identifier })} data-testid="move-keys-tip" />}
                     {moving.targets.canvas === null && (
                       <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
                     )}
@@ -3254,6 +3261,15 @@ export function App({
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                         hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
+                        // As on the canvas (#1299): a row's node has the menu it has there.
+                        onMenu={(node, row, at, source, tree) => {
+                          if (shownArchitecture || !diagram?.diagram.nodes.some((each) => each.id === node)) return false;
+                          menuTree.current = tree;
+                          setNavigatorRow({ key: row });
+                          const line = rowLine(canvasRows(outline, diagram.diagram), node, row);
+                          (fileReadOnly !== null || shownCopy !== null ? openReviewMenu : openAddMenu)(node, at, source, line);
+                          return true;
+                        }}
                       />
                     ),
                 },
@@ -3806,10 +3822,11 @@ export function App({
             // not one of a panel beside it, such as the tree bringing a row into view.
             // Its focusable host, so Tab and Shift+Tab in the menu move on from
             // where the canvas's own Tab stop is (lasrod/datum-ui#273).
-            anchor={addMenu ? document.querySelector('.af-canvas-host') : null}
+            anchor={addMenu ? (menuTree.current ?? document.querySelector('.af-canvas-host')) : null}
             openedBy={addMenu?.source}
             onOpenChange={(open) => {
               if (!open) {
+                menuTree.current = null;
                 // A menu still being asked for does not open after this.
                 menuRequest.current += 1;
                 setAddMenu(null);

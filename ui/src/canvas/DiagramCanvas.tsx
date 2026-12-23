@@ -42,6 +42,7 @@ import {
   hitPackage,
   hitProblemMark,
   hitTerm,
+  TOUCH_REACH_PX,
   hitTest,
   overlaps,
   pan,
@@ -920,7 +921,7 @@ export function DiagramCanvas({
       return;
     }
     // A use of a term opens it (L5); with Ctrl or ⌘ the click is the node's.
-    const term = onTermClick && !event.ctrlKey && !event.metaKey ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null;
+    const term = onTermClick && !event.ctrlKey && !event.metaKey ? hitTerm(diagram.diagram, viewport, point.x, point.y, event.pointerType === 'touch' ? TOUCH_REACH_PX : 0) : null;
     if (term && onTermClick) {
       onTermClick(pointedOf(term));
       return;

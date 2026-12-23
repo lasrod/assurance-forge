@@ -10,7 +10,7 @@
 // MCP, no model is built in, and nothing here says a review shows a system
 // to be safe.
 
-import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import type { RecentFile } from '../core/Core';
 import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
@@ -41,7 +41,12 @@ interface WelcomeProps {
   onClearRecent: () => void;
   /** The list holds copies of the files (the browser), which the page says. */
   keepsCopies: boolean;
+  /** What was last chosen here, kept while the page is away: a file that does not open brings the page back, and focus to it (#1571). */
+  chosen: RefObject<WelcomeChoice | null>;
 }
+
+/** A choice of the welcome page that opens something: a button by its `data-start`, or a recent file. */
+export type WelcomeChoice = { start: string } | { recent: string };
 
 /** What the application is for, in the order of the work. */
 const CAPABILITIES = [
@@ -102,7 +107,20 @@ export function openedOn(openedAt: number, language: Language): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
 }
 
-export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
+export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, onAgents, recent, recentRead, onRecent, onClearRecent, keepsCopies, chosen }: WelcomeProps) {
+  // The page goes while a file opens, and the focus with it. Back because
+  // the file did not open, it focuses what was chosen, or Open where a
+  // recent file has gone from the list (#1571).
+  const page = useRef<HTMLDivElement>(null);
+  const open = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const last = chosen.current;
+    chosen.current = null;
+    if (last === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    const wanted = 'start' in last ? `[data-start="${last.start}"]` : `[data-value="${CSS.escape(last.recent)}"]`;
+    (page.current?.querySelector<HTMLElement>(wanted) ?? open.current)?.focus();
+    // Only as the page comes back.
+  }, [chosen]);
   // A file dragged over the page outlines the block (R11). The window takes
   // the drop; entering and leaving each child is counted, so the outline
   // stays while the pointer crosses them.
@@ -113,7 +131,6 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // Once the list is gone, so a clear that fails leaves focus where it was.
   // The list comes back from the core after each clear, emptied or not: the
   // clear is over then, so a list emptied later for another reason moves nothing.
-  const open = useRef<HTMLButtonElement>(null);
   const clearing = useRef(false);
   const clearRecent = () => {
     // Before the core has started there is nothing to clear, and no list comes back.
@@ -138,7 +155,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   const waiting = ready && !recentRead;
   const openAction = (
     <div className="af-welcome-action">
-      <Button ref={open} icon={<FolderOpen aria-hidden="true" />} onClick={onOpen} unavailable={!ready} aria-keyshortcuts={openKeyShortcuts()}>
+      <Button ref={open} data-start="open" icon={<FolderOpen aria-hidden="true" />} onClick={onOpen} unavailable={!ready} aria-keyshortcuts={openKeyShortcuts()}>
         {t('openFile')}
       </Button>
       {/* The key the File menu shows for the same command. */}
@@ -147,7 +164,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   );
   const newCaseAction = (
     <div className="af-welcome-action">
-      <Button icon={<FilePlus aria-hidden="true" />} onClick={onNewCase} unavailable={!ready} aria-keyshortcuts={newCaseShortcut ? newCaseKeyShortcuts() : undefined}>
+      <Button data-start="case" icon={<FilePlus aria-hidden="true" />} onClick={onNewCase} unavailable={!ready} aria-keyshortcuts={newCaseShortcut ? newCaseKeyShortcuts() : undefined}>
         {t('newCase')}
       </Button>
       {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
@@ -155,7 +172,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   );
   const newPatternAction = (
     <div className="af-welcome-action">
-      <Button icon={<Shapes aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
+      <Button data-start="pattern" icon={<Shapes aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
         {t('newPattern')}
       </Button>
       <HelpTip label={t('newPatternAbout')} text={t('newPatternHint')} data-testid="welcome-new-pattern-tip" />
@@ -165,6 +182,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // list of the user's own files nothing is filled, and the list leads.
   const exampleButton = (
     <Button
+      data-start="example"
       variant={returning ? undefined : 'primary'}
       icon={<BookOpen aria-hidden="true" />}
       onClick={onExample}
@@ -182,8 +200,13 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   return (
     // In the window's main landmark (#1068), as the case is.
     <div
+      ref={page}
       className="af-welcome"
       data-testid="welcome"
+      onClickCapture={(event) => {
+        const start = (event.target as Element).closest<HTMLElement>('[data-start]')?.dataset.start;
+        if (start !== undefined) chosen.current = { start };
+      }}
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return;
         inside.current += 1;
@@ -235,7 +258,10 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   <ListBox
                     label={t('recentFiles')}
                     className="af-welcome-recent"
-                    onAction={onRecent}
+                    onAction={(id) => {
+                      chosen.current = { recent: id };
+                      onRecent(id);
+                    }}
                     items={recent.map((file) => {
                       const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
                       // Heard as one name until DATUM's items take a description
