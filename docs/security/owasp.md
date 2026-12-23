@@ -314,8 +314,9 @@ browser tests, required since 8 December 2026 with #895); and the Security
 workflow's cargo-deny, osv-scanner, gitleaks, CodeQL (javascript-typescript),
 CodeQL (rust), Desktop configuration and SBOM: thirteen in all. Not
 required: OpenSSF Scorecard, which runs on `main` only and reports; the Rust
-tests on Windows and macOS (`rust-platforms`) and the Firefox and WebKit
-browser tests, which run on `main` only, and the desktop packages' jobs. No
+tests on Windows and macOS (`rust-platforms`), which run on a pull request
+too since 23 December 2026; the Firefox and WebKit browser tests, which run
+on `main` only; and the desktop packages' jobs. No
 approving review is required (0), and a branch need not be up to
 date before it is merged. Read on 8 December 2026.
 
