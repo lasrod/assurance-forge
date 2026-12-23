@@ -411,6 +411,7 @@ export function App({
     outline,
     diagram,
     selected,
+    described,
     fileName,
     agents,
     now,
