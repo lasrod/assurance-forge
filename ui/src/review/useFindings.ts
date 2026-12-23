@@ -67,7 +67,7 @@ export function useFindings({
     filingEnded.current = ended ?? null;
     setFiling({
       node: selectedElement.id,
-      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.acpDescription ? null : selectedElement.kind }, language),
       profile,
       guidelines: ids,
       problem,
@@ -119,7 +119,7 @@ export function useFindings({
   );
   // The selected node's name, as the review packet and a mark's status line say it.
   const selectedName = () =>
-    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language) : '';
+    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.acpDescription ? null : selectedElement.kind }, language) : '';
   const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
     // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
     const profile = selectedElement?.sccg?.profile;

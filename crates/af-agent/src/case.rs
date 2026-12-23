@@ -286,8 +286,8 @@ pub struct NodeRef {
     pub kind: Option<String>,
     /// An ACP's description (R17): the text an assurance claim point shows,
     /// a claim not drawn as a node, its kind `goal` as the case holds it.
-    /// `element` reads it; it has no review packet (AF-REVIEW-040). Absent
-    /// for a node.
+    /// `element` reads it, and `review_packet` gives its packet, a
+    /// justification's. Absent for a node.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub description: bool,
     /// GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4;
@@ -611,7 +611,7 @@ pub struct Acp {
     /// relationship's (GSN v3 §1:5.2.3).
     pub label: String,
     /// The claim is the ACP's description (R17): text, not a node. Read it
-    /// with `element`; it has no review packet (AF-REVIEW-040).
+    /// with `element`; it is reviewed by itself, as a node is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub description: bool,
 }

@@ -120,9 +120,10 @@ pub const NO_REASON: &str = "AF-REVIEW-059";
 /// A pass the node's profile does not have, or none named where it has
 /// passes (PK7).
 pub const PASS_UNKNOWN: &str = "AF-REVIEW-027";
-/// An ACP's description (R17), not a node: it has no role, so no packet,
-/// finding, mark or review request (V14, AD3 of #847). Its id, then each
-/// relationship it is the ACP of, are the arguments.
+/// An ACP's description (R17) asked for as a row of the argument's outline,
+/// where only nodes are: it is reviewed as a node is (V14, D4 of the SCCG
+/// 0.12 plan), but stands under none. Its id, then each relationship it is
+/// the ACP of, are the arguments.
 pub const ACP_DESCRIPTION: &str = "AF-REVIEW-040";
 
 /// Why a filing or a change was not made: a code, and what it names.
@@ -148,14 +149,27 @@ pub struct Case<'a> {
 }
 
 impl<'a> Case<'a> {
+    /// The node `id`, or the ACP's description (R17), which is reviewed as
+    /// a node is (V14).
     fn node(&self, id: &str) -> Option<&'a Node> {
-        self.view.nodes.iter().find(|node| node.id == id)
+        reviewed(self.view, id)
     }
 
     /// Why `id` is not a node of the case, as [`not_a_node`] says.
     pub fn not_a_node(&self, id: &str) -> Refusal {
         not_a_node(self.view, id)
     }
+}
+
+/// What a review may be of in `view`: the node `id`, or the ACP's
+/// description, a confidence argument written as text (V14).
+pub fn reviewed<'a>(view: &'a View, id: &str) -> Option<&'a Node> {
+    all_reviewed(view).find(|node| node.id == id)
+}
+
+/// Each thing [`reviewed`] finds: the nodes, then the ACPs' descriptions.
+pub fn all_reviewed(view: &View) -> impl Iterator<Item = &Node> {
+    view.nodes.iter().chain(&view.descriptions)
 }
 
 /// Why `id` is not a node of `view`: an ACP's description, named with the

@@ -1297,7 +1297,7 @@ impl Core {
     /// the shell holds them, each node read on the case: a node removed
     /// since has no identifier, kind or profile. The view's nodes and ACPs'
     /// descriptions are found by id once, as a whole case's request names
-    /// every one; a description is marked, with no profile (AD2 of #847).
+    /// every one; a description is marked (AD2 of #847).
     fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
         let view = self.open.as_ref().map(|open| &open.view);
         let by_id: std::collections::HashMap<&str, (&af_gsn::view::Node, bool)> = view
@@ -1320,10 +1320,7 @@ impl Core {
                 id: id.to_owned(),
                 identifier: node.map(af_gsn::view::Node::shown_identifier),
                 kind: node.map(|node| word(&convert::node_kind(node.kind))),
-                // A description has no role (V14), though the view builds
-                // it as a goal's node.
                 profile: node
-                    .filter(|_| !description)
                     .zip(view)
                     .and_then(|(node, view)| af_sccg::role(view, node))
                     .zip(catalogue)
@@ -2454,8 +2451,8 @@ impl Core {
             .into_iter()
             .filter(|problem| problem.elements.iter().any(|element| element == id))
             .collect();
-        let (mut findings, mut marks) = self.agent_findings(Some(id), current);
-        let mut assessments = self.agent_assessments(Some(id), current);
+        let (findings, marks) = self.agent_findings(Some(id), current);
+        let assessments = self.agent_assessments(Some(id), current);
         let open = self
             .open
             .as_ref()
@@ -2465,16 +2462,9 @@ impl Core {
             return Err(refused(codes::LINKED_ELEMENT, vec![id.to_owned()]));
         }
         // An ACP's description is read as a node (AD1 of #847): no line
-        // reaches it (R17), and it has no profile, so no finding or mark.
-        let (node, description) = described(&open.view, id)
+        // reaches it (R17).
+        let (node, _) = described(&open.view, id)
             .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![id.to_owned()]))?;
-        // One a review holds from when the claim was a node is the
-        // review's, listed by `review`, orphaned: not the description's.
-        if description {
-            findings.clear();
-            marks.clear();
-            assessments.clear();
-        }
         let line = |edge: &af_gsn::view::Edge, other: &str| Line {
             kind: word(&convert::edge_kind(edge.kind)),
             node: self.node_ref(other),

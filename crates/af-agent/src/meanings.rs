@@ -483,7 +483,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-040",
-        "The id (the first argument) is an assurance claim point's description: text that argues for confidence in the relationships whose ids follow it, not a node. It has no SCCG profile, so no review packet, finding or mark, and a review request does not take it. Read it with element; file nothing on it, nor, in its place, on the nodes at those relationships' ends.",
+        "The id (the first argument) is an assurance claim point's description: text that argues for confidence in the relationships whose ids follow it, not a node, so the argument's outline has no row for it. Read it with element, and review it with review_packet as you do a node.",
     ),
     (
         "AF-REVIEW-101",

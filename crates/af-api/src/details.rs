@@ -280,14 +280,10 @@ impl Core {
                     })
                 })
                 .collect(),
-            // A node of the view (not an ACP's description): its role, and
-            // the profile the catalogue gives it (SG3, SG5). A node of a
+            // Its role, an ACP's description's too (V14), and the profile the catalogue gives it (SG3, SG5). A node of a
             // pattern's copy is not reviewed: the copy is read only (TP14).
-            sccg: view
-                .nodes
-                .iter()
+            sccg: af_review::reviewed(view, id)
                 .filter(|_| !read_only)
-                .find(|drawn| drawn.id == id)
                 .and_then(|drawn| af_sccg::role(view, drawn))
                 .map(|role| contract::ElementSccg {
                     role: role.as_str().to_owned(),

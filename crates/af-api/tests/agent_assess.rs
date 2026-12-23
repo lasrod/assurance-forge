@@ -212,3 +212,116 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
     );
     assert_eq!(core.review().map(|review| review.revision), before);
 }
+
+/// V14 (#1397): an ACP's description is assessed as a node is. Its SACM id
+/// is not its identifier here, so nothing can name it by the id unseen.
+#[test]
+fn an_acps_description_is_assessed_and_named_by_its_identifier() {
+    let path = format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let tag = r#"<taggedValue xmi:id="tv_ACP1_acp">"#;
+    let identifier = r#"<taggedValue xmi:id="tv_ACP1_id"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="ACP1" /></content></taggedValue>"#;
+    let text = text
+        .replace(r#"xmi:id="ACP1""#, r#"xmi:id="_hazards""#)
+        .replace(r#"metaClaim="ACP1""#, r#"metaClaim="_hazards""#)
+        .replace(tag, &format!("{identifier}{tag}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(text.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let Ok(Answer::Packet(packet)) = ask(
+        &mut core,
+        "s1",
+        Request::ReviewPacket(PacketRequest {
+            node: "_hazards".to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+    ) else {
+        panic!("a packet");
+    };
+    let profile = af_sccg::built_in()
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "justification_review")
+        .unwrap_or_else(|| panic!("justification_review"));
+    let assessments = profile
+        .guideline_ids
+        .iter()
+        .enumerate()
+        .map(|(at, id)| {
+            assessed(
+                id,
+                if at == 0 {
+                    "not_applicable"
+                } else {
+                    "no_finding"
+                },
+            )
+        })
+        .collect();
+    let done = ask(
+        &mut core,
+        "s1",
+        Request::Assess(AssessRequest {
+            packet: packet.packet_ref.clone(),
+            assessments,
+            reviewer: None,
+        }),
+    );
+    assert!(matches!(done, Ok(Answer::Filed(_))), "{done:?}");
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    let kept = review.assessments.unwrap_or_default();
+    assert!(!kept.is_empty());
+    for each in &kept {
+        assert_eq!(each.state, af_api::contract::FindingState::Current);
+        assert_eq!(each.node.identifier.as_deref(), Some("ACP1"));
+    }
+    let covered = review
+        .coverage
+        .unwrap_or_default()
+        .into_iter()
+        .find(|each| each.node == "_hazards")
+        .unwrap_or_else(|| panic!("the description is covered"));
+    assert!(covered.passes.iter().all(|pass| pass.completed));
+
+    // A finding that names the ACP names what the case has, and its problem
+    // is of the ACP, not of a SACM id.
+    let filed = ask(
+        &mut core,
+        "s1",
+        Request::FileFinding(FileFinding {
+            packet: packet.packet_ref,
+            pass: None,
+            guideline: "SU.3".to_owned(),
+            problem: "ACP1 names the HAZOP but not its report.".to_owned(),
+            repair: None,
+            reviewer: None,
+            doubt: None,
+        }),
+    );
+    let Ok(answered) = filed else {
+        panic!("{filed:?}");
+    };
+    assert!(
+        !format!("{answered:?}").contains(af_review::IDENTIFIER_UNKNOWN),
+        "{answered:?}"
+    );
+    let named = core
+        .problems()
+        .unwrap_or_else(|| panic!("the problems"))
+        .problems
+        .into_iter()
+        .flat_map(|problem| problem.elements)
+        .find(|element| element.id == "_hazards")
+        .unwrap_or_else(|| panic!("a problem of the description"));
+    assert_eq!(named.identifier.as_deref(), Some("ACP1"));
+    assert_eq!(named.kind, None);
+}

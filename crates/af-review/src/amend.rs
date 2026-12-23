@@ -187,7 +187,7 @@ impl Review {
     }
 }
 
-/// The node identifiers `texts` name that no node of `view` has, of a kind
+/// The node identifiers `texts` name that no node or ACP's description of `view` has, of a kind
 /// its identifiers have (#997, [`IDENTIFIER_UNKNOWN`]): a word of letters
 /// then digits, its letters those some identifier starts with, as `Sn` of
 /// `Sn11`. Each once, in the order named.
@@ -211,9 +211,7 @@ pub fn unknown_identifiers(view: &View, texts: &[&str]) -> Vec<String> {
             .map_or(identifier, |(_, bare)| bare)
             .to_owned()
     };
-    let identifiers: BTreeSet<String> = view
-        .nodes
-        .iter()
+    let identifiers: BTreeSet<String> = crate::all_reviewed(view)
         .map(|node| bare(&node.identifier))
         .collect();
     let kinds: BTreeSet<String> = identifiers
