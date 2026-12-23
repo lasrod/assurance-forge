@@ -23,8 +23,11 @@ pub struct Impact {
     /// there, and an away element of another file. Whatever is said of the
     /// rest, of that nothing is known.
     pub elsewhere: Vec<String>,
-    /// What rests on those two, by SACM id, in document order: as a
-    /// report's `rests`, with the away Solutions that repeat them.
+    /// The away Solutions that repeat those two in another module: no more
+    /// is known of them.
+    pub unknown_repeats: Vec<String>,
+    /// What rests on those, by SACM id, in document order: as a report's
+    /// `rests`.
     pub above_unknown: Vec<String>,
     /// The keys of the file that no report cited as evidence covers: their
     /// change marks nothing, and is to be said, as a misspelt key looks so too.
@@ -169,8 +172,7 @@ pub fn impact(document: &Document, view: &View, file: &ChangeFile) -> Impact {
         (report.rests, report.repeats, report.lines) = above.resting_on(&report.evidence);
     }
     let unknown: Vec<String> = no_report.iter().chain(&elsewhere).cloned().collect();
-    let (rests, repeats, _) = above.resting_on(&unknown);
-    let above_unknown = rests.into_iter().chain(repeats).collect();
+    let (above_unknown, unknown_repeats, _) = above.resting_on(&unknown);
     let covered: HashSet<&str> = reports
         .iter()
         .flat_map(|report| &report.inputs)
@@ -186,6 +188,7 @@ pub fn impact(document: &Document, view: &View, file: &ChangeFile) -> Impact {
         reports,
         no_report,
         elsewhere,
+        unknown_repeats,
         above_unknown,
         unused,
     }

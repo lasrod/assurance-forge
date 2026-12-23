@@ -161,6 +161,7 @@ impl Core {
                 .collect(),
             no_report: impact.no_report,
             elsewhere: impact.elsewhere,
+            unknown_repeats: impact.unknown_repeats,
             above_unknown: impact.above_unknown,
             unused: impact.unused,
         })

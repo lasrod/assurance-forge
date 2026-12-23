@@ -67,9 +67,19 @@ export function marksOfChange(impact: ChangeImpact): ChangeMarks {
   for (const report of notKnownOf(impact)) mark([...report.evidence, ...report.repeats], 'unknown');
   mark(impact.noReport, 'unknown');
   mark(impact.elsewhere, 'unknown');
+  mark(impact.unknownRepeats, 'unknown');
   for (const report of notKnownOf(impact)) mark(report.rests, 'aboveUnknown');
   mark(impact.aboveUnknown, 'aboveUnknown');
   return { nodes, lines };
+}
+
+/** Whether any of the nodes `ids` is itself affected or not known. Resting on what is not known does not count: nearly everything may. */
+export function toLookAt(marks: ChangeMarks, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const mark = marks.nodes.get(id);
+    if (mark && mark !== 'aboveUnknown') return true;
+  }
+  return false;
 }
 
 /** What the report is cited for: the other end of each line at its evidence. */

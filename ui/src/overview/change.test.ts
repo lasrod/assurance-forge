@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { edgeKey } from '../canvas/draw';
 import type { ChangeImpact, ChangeInput, ChangeReport } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { before, changeCounts, citedFor, marksOfChange, openOf, thingsOf, unknownOf } from './change';
+import { before, changeCounts, citedFor, marksOfChange, openOf, thingsOf, toLookAt, unknownOf } from './change';
 import { unknownWords } from './ChangeView';
 
 const input = (key: string | null, compared: ChangeInput['compared'], examined: string[], now: string | null, name: string | null = key): ChangeInput => ({
@@ -41,6 +41,7 @@ const impact = (reports: ChangeReport[], more: Partial<ChangeImpact> = {}): Chan
   reports,
   noReport: [],
   elsewhere: [],
+  unknownRepeats: [],
   aboveUnknown: [],
   unused: [],
   ...more,
@@ -77,10 +78,10 @@ describe('what a change affects, in the overview (#1489)', () => {
           report('B', 'lookAgain', ['s1'], { rests: ['g1'], lines: [line] }),
           report('C', 'notAffected', ['s3'], { rests: ['g3'] }),
         ],
-        { noReport: ['s4'], elsewhere: ['g1', 'g5'], aboveUnknown: ['g1', 'g6'] },
+        { noReport: ['s4'], elsewhere: ['g1', 'g5'], unknownRepeats: ['s5'], aboveUnknown: ['g1', 'g6'] },
       ),
     );
-    expect(Object.fromEntries(marks.nodes)).toEqual({ s1: 'again', g1: 'rests', s2: 'unknown', s4: 'unknown', g5: 'unknown', g2: 'aboveUnknown', g6: 'aboveUnknown' });
+    expect(Object.fromEntries(marks.nodes)).toEqual({ s1: 'again', g1: 'rests', s2: 'unknown', s4: 'unknown', s5: 'unknown', g5: 'unknown', g2: 'aboveUnknown', g6: 'aboveUnknown' });
     expect([...marks.lines]).toEqual([edgeKey(line)]);
     expect(changeCounts(marks, ['s1', 'g1', 's2', 's3', 'g3'])).toEqual({ again: 1, rests: 1, unknown: 1, aboveUnknown: 0 });
   });
@@ -91,6 +92,12 @@ describe('what a change affects, in the overview (#1489)', () => {
     expect(marks.nodes.get('away')).toBe('again');
     expect(marks.nodes.get('away2')).toBe('unknown');
     expect(citedFor(report('A', 'lookAgain', ['s1'], { repeats: ['away'], lines }))).toEqual(['g1']);
+  });
+
+  it('puts no module first for what only rests on what is not known', () => {
+    const marks = marksOfChange(impact([], { noReport: ['s1'], aboveUnknown: ['g1'] }));
+    expect(toLookAt(marks, ['g0', 'g1'])).toBe(false);
+    expect(toLookAt(marks, ['g1', 's1'])).toBe(true);
   });
 
   it('never says 0 reports while something else is not known', () => {

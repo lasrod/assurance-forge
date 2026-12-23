@@ -3397,14 +3397,22 @@
   }
 
   .af-overview-table[data-shows='change'] {
-    min-inline-size: 30rem;
+    min-inline-size: 32.5rem;
+  }
+
+  .af-overview-table[data-shows='change'] thead th {
+    vertical-align: bottom;
   }
 
   /* Its headings wrap, so that the names keep the room. */
   .af-overview-table[data-shows='change'] thead th:nth-child(n + 2) {
     inline-size: 6rem;
-    vertical-align: bottom;
     white-space: normal;
+  }
+
+  /* The longest, on one line in both languages. */
+  .af-overview-table[data-shows='change'] thead th:last-child {
+    inline-size: 8.5rem;
   }
 
   @media (forced-colors: active) {

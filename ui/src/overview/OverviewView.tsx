@@ -13,7 +13,7 @@ import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
-import { changeCounts, marksOfChange } from './change';
+import { changeCounts, marksOfChange, toLookAt } from './change';
 import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { usePictures } from './useOverview';
@@ -355,7 +355,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
     </Fragment>
   );
   // A module with something to look at comes first, as one with something to resolve does.
-  const first = (module: Overview['modules'][number]) => (affected ? read.nodesOf(module.id).some((id) => affected.nodes.has(id)) : needs(module.counts));
+  const first = (module: Overview['modules'][number]) => (affected ? toLookAt(affected, read.nodesOf(module.id)) : needs(module.counts));
   const inOrder = [...overview.modules].sort((a, b) => Number(first(b)) - Number(first(a)));
   const claimRows = (claim: Claim, depth: number, under: string): ReactNode =>
     rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);

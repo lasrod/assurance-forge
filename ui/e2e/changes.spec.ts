@@ -198,7 +198,7 @@ test('a large case has a column for each mark, all within a narrow window, and s
   await expect(group(page, 'Not known')).not.toContainText('0 reports');
   const table = overview(page).getByRole('table', { name: 'The modules' });
   await expect(table.getByRole('columnheader', { name: 'Not known', exact: true })).toBeVisible();
-  const heading = table.getByRole('columnheader', { name: 'Rests on not known' });
+  const heading = table.getByRole('columnheader', { name: 'Rests on unknowns' });
   await expect(heading).toBeVisible();
   const [box, view] = [await heading.boundingBox(), await overview(page).boundingBox()];
   expect(box!.x + box!.width).toBeLessThanOrEqual(view!.x + view!.width);
