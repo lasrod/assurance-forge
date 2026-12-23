@@ -30,7 +30,7 @@ export async function page(runtime: string, start: (fonts: FontBytes) => Promise
     // Where it has come, so that a call never answered is named.
     setInterval(() => void hand('/at', { calls: said.length, last: said.at(-1) }), 1000);
     const { core, part } = recorded(real, said);
-    const asks: Runtime = { placed: () => placed(real), sample: (name) => bytes(`/samples/${name}`) };
+    const asks: Runtime = { placed: () => placed(real), sample: (name) => bytes(`/samples/sacm/${name}`), changes: (name) => bytes(`/samples/changes/${name}`) };
     await run(core, part, asks);
     const transcript: Omit<Transcript, 'files'> = { runtime, members: membersOf(real), said };
     await hand('/transcript', transcript);

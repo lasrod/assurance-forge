@@ -55,8 +55,8 @@ function serve(saved) {
   let stuck;
   const file = (path) => {
     if (path === '/') return join(pages, 'index.html');
-    const sample = /^\/samples\/([\w.-]+)$/.exec(path);
-    if (sample) return join(testdata, 'sacm', sample[1]);
+    const sample = /^\/samples\/((?:sacm|changes)\/[\w.-]+)$/.exec(path);
+    if (sample) return join(testdata, sample[1]);
     const face = /^\/fonts\/([\w-]+\.ttf)$/.exec(path);
     if (face) return join(testdata, 'fonts', face[1]);
     const built = resolve(pages, `.${path}`);
