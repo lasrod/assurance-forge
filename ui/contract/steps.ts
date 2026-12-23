@@ -259,6 +259,8 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.markNothingFound('G5', 'wording', 'Ana', AT + 4);
   await core.removeMark('G5', 'wording');
   await core.markNothingFound('G5', 'reasoning', null, AT + 5);
+  // One guideline's result (#1397): none is recorded alone here, which each says alike.
+  await core.removeAssessment('G5', 'LF.1');
   await core.askReview('branch', ['G3'], 'Ana', AT + 6);
   await core.withdrawReviewRequest('R1', AT + 7);
   await core.askChallenge('element', ['G4'], null, AT + 8);
