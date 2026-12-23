@@ -440,7 +440,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_11" referencedArtifactElement="resource_5">
       <name />
-      <taggedValue xmi:id="tagged_value_32">
+      <taggedValue xmi:id="tagged_value_30">
         <content>
           <value content="Sn5" />
         </content>
@@ -459,7 +459,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_12">
       <name />
-      <taggedValue xmi:id="tagged_value_33">
+      <taggedValue xmi:id="tagged_value_31">
         <content>
           <value content="G1.1.3.3" />
         </content>
@@ -475,7 +475,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_12" referencedArtifactElement="resource_6">
       <name />
-      <taggedValue xmi:id="tagged_value_34">
+      <taggedValue xmi:id="tagged_value_32">
         <content>
           <value content="Sn6" />
         </content>
@@ -494,7 +494,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_13" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_35">
+      <taggedValue xmi:id="tagged_value_33">
         <content>
           <value content="G1.1.3.4" />
         </content>
@@ -510,7 +510,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_14">
       <name />
-      <taggedValue xmi:id="tagged_value_36">
+      <taggedValue xmi:id="tagged_value_34">
         <content>
           <value content="G1.1.4" />
         </content>
@@ -526,7 +526,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_13" referencedArtifactElement="resource_7">
       <name />
-      <taggedValue xmi:id="tagged_value_37">
+      <taggedValue xmi:id="tagged_value_35">
         <content>
           <value content="Sn7" />
         </content>
@@ -545,7 +545,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_14" referencedArtifactElement="resource_8">
       <name />
-      <taggedValue xmi:id="tagged_value_38">
+      <taggedValue xmi:id="tagged_value_36">
         <content>
           <value content="Sn8" />
         </content>
@@ -564,7 +564,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_15">
       <name />
-      <taggedValue xmi:id="tagged_value_39">
+      <taggedValue xmi:id="tagged_value_37">
         <content>
           <value content="Ch1" />
         </content>
@@ -583,7 +583,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_15" referencedArtifactElement="resource_9">
       <name />
-      <taggedValue xmi:id="tagged_value_40">
+      <taggedValue xmi:id="tagged_value_38">
         <content>
           <value content="Sn9" />
         </content>
@@ -602,7 +602,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_16">
       <name />
-      <taggedValue xmi:id="tagged_value_41">
+      <taggedValue xmi:id="tagged_value_39">
         <content>
           <value content="G1.2" />
         </content>
@@ -618,7 +618,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_4">
       <name />
-      <taggedValue xmi:id="tagged_value_42">
+      <taggedValue xmi:id="tagged_value_40">
         <content>
           <value content="S1.2" />
         </content>
@@ -634,7 +634,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_17">
       <name />
-      <taggedValue xmi:id="tagged_value_44">
+      <taggedValue xmi:id="tagged_value_42">
         <content>
           <value content="G1.2.1" />
         </content>
@@ -653,7 +653,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_16" referencedArtifactElement="resource_10">
       <name />
-      <taggedValue xmi:id="tagged_value_45">
+      <taggedValue xmi:id="tagged_value_43">
         <content>
           <value content="Sn10" />
         </content>
@@ -672,7 +672,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_17" referencedArtifactElement="resource_11">
       <name />
-      <taggedValue xmi:id="tagged_value_46">
+      <taggedValue xmi:id="tagged_value_44">
         <content>
           <value content="Sn11" />
         </content>
@@ -691,7 +691,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_18" referencedArtifactElement="resource_12">
       <name />
-      <taggedValue xmi:id="tagged_value_47">
+      <taggedValue xmi:id="tagged_value_45">
         <content>
           <value content="Sn12" />
         </content>
@@ -710,7 +710,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_19" referencedArtifactElement="resource_13">
       <name />
-      <taggedValue xmi:id="tagged_value_48">
+      <taggedValue xmi:id="tagged_value_46">
         <content>
           <value content="Sn13" />
         </content>
@@ -729,7 +729,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_20" referencedArtifactElement="resource_14">
       <name />
-      <taggedValue xmi:id="tagged_value_49">
+      <taggedValue xmi:id="tagged_value_47">
         <content>
           <value content="Sn14" />
         </content>
@@ -748,7 +748,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_21" referencedArtifactElement="resource_15">
       <name />
-      <taggedValue xmi:id="tagged_value_50">
+      <taggedValue xmi:id="tagged_value_48">
         <content>
           <value content="Sn15" />
         </content>
@@ -767,7 +767,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_22" referencedArtifactElement="resource_16">
       <name />
-      <taggedValue xmi:id="tagged_value_51">
+      <taggedValue xmi:id="tagged_value_49">
         <content>
           <value content="Sn16" />
         </content>
@@ -786,7 +786,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_18">
       <name />
-      <taggedValue xmi:id="tagged_value_52">
+      <taggedValue xmi:id="tagged_value_50">
         <content>
           <value content="G1.2.2" />
         </content>
@@ -800,9 +800,9 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_23" referencedArtifactElement="resource_17 artifact_4">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_23" referencedArtifactElement="resource_17 artifact_3">
       <name />
-      <taggedValue xmi:id="tagged_value_53">
+      <taggedValue xmi:id="tagged_value_51">
         <content>
           <value content="Sn17" />
         </content>
@@ -821,7 +821,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_24" referencedArtifactElement="resource_18">
       <name />
-      <taggedValue xmi:id="tagged_value_62">
+      <taggedValue xmi:id="tagged_value_66">
         <content>
           <value content="Sn18" />
         </content>
@@ -840,7 +840,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_25" referencedArtifactElement="resource_19">
       <name />
-      <taggedValue xmi:id="tagged_value_63">
+      <taggedValue xmi:id="tagged_value_67">
         <content>
           <value content="Sn19" />
         </content>
@@ -859,7 +859,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_19">
       <name />
-      <taggedValue xmi:id="tagged_value_64">
+      <taggedValue xmi:id="tagged_value_68">
         <content>
           <value content="G1.2.3" />
         </content>
@@ -875,7 +875,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_26" referencedArtifactElement="resource_20">
       <name />
-      <taggedValue xmi:id="tagged_value_65">
+      <taggedValue xmi:id="tagged_value_69">
         <content>
           <value content="Sn20" />
         </content>
@@ -894,7 +894,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_27" referencedArtifactElement="resource_21">
       <name />
-      <taggedValue xmi:id="tagged_value_66">
+      <taggedValue xmi:id="tagged_value_70">
         <content>
           <value content="Sn21" />
         </content>
@@ -913,7 +913,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_20">
       <name />
-      <taggedValue xmi:id="tagged_value_67">
+      <taggedValue xmi:id="tagged_value_71">
         <content>
           <value content="G1.2.4" />
         </content>
@@ -929,7 +929,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_28" referencedArtifactElement="resource_22">
       <name />
-      <taggedValue xmi:id="tagged_value_68">
+      <taggedValue xmi:id="tagged_value_72">
         <content>
           <value content="Sn22" />
         </content>
@@ -948,7 +948,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_29" referencedArtifactElement="resource_23">
       <name />
-      <taggedValue xmi:id="tagged_value_69">
+      <taggedValue xmi:id="tagged_value_73">
         <content>
           <value content="Sn23" />
         </content>
@@ -967,7 +967,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_30" referencedArtifactElement="resource_24">
       <name />
-      <taggedValue xmi:id="tagged_value_70">
+      <taggedValue xmi:id="tagged_value_74">
         <content>
           <value content="Sn24" />
         </content>
@@ -986,7 +986,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_21">
       <name />
-      <taggedValue xmi:id="tagged_value_71">
+      <taggedValue xmi:id="tagged_value_75">
         <content>
           <value content="G1.2.5" />
         </content>
@@ -1002,7 +1002,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_31">
       <name />
-      <taggedValue xmi:id="tagged_value_72">
+      <taggedValue xmi:id="tagged_value_76">
         <content>
           <value content="C7" />
         </content>
@@ -1021,7 +1021,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_32" referencedArtifactElement="resource_25">
       <name />
-      <taggedValue xmi:id="tagged_value_73">
+      <taggedValue xmi:id="tagged_value_77">
         <content>
           <value content="Sn25" />
         </content>
@@ -1040,7 +1040,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_22">
       <name />
-      <taggedValue xmi:id="tagged_value_74">
+      <taggedValue xmi:id="tagged_value_78">
         <content>
           <value content="G1.2.6" />
         </content>
@@ -1056,7 +1056,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_5">
       <name />
-      <taggedValue xmi:id="tagged_value_75">
+      <taggedValue xmi:id="tagged_value_79">
         <content>
           <value content="S1.2.6" />
         </content>
@@ -1072,7 +1072,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_23">
       <name />
-      <taggedValue xmi:id="tagged_value_77">
+      <taggedValue xmi:id="tagged_value_81">
         <content>
           <value content="G1.2.6.1" />
         </content>
@@ -1091,7 +1091,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_33" referencedArtifactElement="resource_26">
       <name />
-      <taggedValue xmi:id="tagged_value_78">
+      <taggedValue xmi:id="tagged_value_82">
         <content>
           <value content="Sn26" />
         </content>
@@ -1110,7 +1110,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_34" referencedArtifactElement="resource_27">
       <name />
-      <taggedValue xmi:id="tagged_value_79">
+      <taggedValue xmi:id="tagged_value_83">
         <content>
           <value content="Sn27" />
         </content>
@@ -1129,7 +1129,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_35" referencedArtifactElement="resource_28">
       <name />
-      <taggedValue xmi:id="tagged_value_80">
+      <taggedValue xmi:id="tagged_value_84">
         <content>
           <value content="Sn28" />
         </content>
@@ -1148,7 +1148,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_24">
       <name />
-      <taggedValue xmi:id="tagged_value_81">
+      <taggedValue xmi:id="tagged_value_85">
         <content>
           <value content="G1.2.6.2" />
         </content>
@@ -1164,7 +1164,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_36" referencedArtifactElement="resource_29">
       <name />
-      <taggedValue xmi:id="tagged_value_82">
+      <taggedValue xmi:id="tagged_value_86">
         <content>
           <value content="Sn29" />
         </content>
@@ -1183,7 +1183,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_25" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_83">
+      <taggedValue xmi:id="tagged_value_87">
         <content>
           <value content="G1.2.6.3" />
         </content>
@@ -1199,7 +1199,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_26" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_84">
+      <taggedValue xmi:id="tagged_value_88">
         <content>
           <value content="G1.2.7" />
         </content>
@@ -1215,7 +1215,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_37">
       <name />
-      <taggedValue xmi:id="tagged_value_85">
+      <taggedValue xmi:id="tagged_value_89">
         <content>
           <value content="C8" />
         </content>
@@ -1234,7 +1234,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_27">
       <name />
-      <taggedValue xmi:id="tagged_value_86">
+      <taggedValue xmi:id="tagged_value_90">
         <content>
           <value content="G1.2.8" />
         </content>
@@ -1250,7 +1250,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_38" referencedArtifactElement="resource_30">
       <name />
-      <taggedValue xmi:id="tagged_value_87">
+      <taggedValue xmi:id="tagged_value_91">
         <content>
           <value content="Sn30" />
         </content>
@@ -1269,7 +1269,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_39" referencedArtifactElement="resource_31">
       <name />
-      <taggedValue xmi:id="tagged_value_88">
+      <taggedValue xmi:id="tagged_value_92">
         <content>
           <value content="Sn31" />
         </content>
@@ -1288,7 +1288,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_28">
       <name />
-      <taggedValue xmi:id="tagged_value_89">
+      <taggedValue xmi:id="tagged_value_93">
         <content>
           <value content="G1.3" />
         </content>
@@ -1304,7 +1304,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_6">
       <name />
-      <taggedValue xmi:id="tagged_value_90">
+      <taggedValue xmi:id="tagged_value_94">
         <content>
           <value content="S1.3" />
         </content>
@@ -1320,7 +1320,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_29">
       <name />
-      <taggedValue xmi:id="tagged_value_92">
+      <taggedValue xmi:id="tagged_value_96">
         <content>
           <value content="G1.3.1" />
         </content>
@@ -1339,7 +1339,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_40" referencedArtifactElement="resource_32">
       <name />
-      <taggedValue xmi:id="tagged_value_93">
+      <taggedValue xmi:id="tagged_value_97">
         <content>
           <value content="Sn32" />
         </content>
@@ -1358,7 +1358,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_41" referencedArtifactElement="resource_33">
       <name />
-      <taggedValue xmi:id="tagged_value_94">
+      <taggedValue xmi:id="tagged_value_98">
         <content>
           <value content="Sn33" />
         </content>
@@ -1377,7 +1377,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_42" referencedArtifactElement="resource_34">
       <name />
-      <taggedValue xmi:id="tagged_value_95">
+      <taggedValue xmi:id="tagged_value_99">
         <content>
           <value content="Sn34" />
         </content>
@@ -1396,7 +1396,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_30">
       <name />
-      <taggedValue xmi:id="tagged_value_96">
+      <taggedValue xmi:id="tagged_value_100">
         <content>
           <value content="G1.3.2" />
         </content>
@@ -1412,7 +1412,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_43" referencedArtifactElement="resource_35">
       <name />
-      <taggedValue xmi:id="tagged_value_97">
+      <taggedValue xmi:id="tagged_value_101">
         <content>
           <value content="Sn35" />
         </content>
@@ -1431,7 +1431,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_31">
       <name />
-      <taggedValue xmi:id="tagged_value_98">
+      <taggedValue xmi:id="tagged_value_102">
         <content>
           <value content="G1.3.3" />
         </content>
@@ -1447,7 +1447,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_44" referencedArtifactElement="resource_36">
       <name />
-      <taggedValue xmi:id="tagged_value_99">
+      <taggedValue xmi:id="tagged_value_103">
         <content>
           <value content="Sn36" />
         </content>
@@ -1466,7 +1466,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_45" referencedArtifactElement="resource_37">
       <name />
-      <taggedValue xmi:id="tagged_value_100">
+      <taggedValue xmi:id="tagged_value_104">
         <content>
           <value content="Sn37" />
         </content>
@@ -1485,7 +1485,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_32">
       <name />
-      <taggedValue xmi:id="tagged_value_101">
+      <taggedValue xmi:id="tagged_value_105">
         <content>
           <value content="G1.3.4" />
         </content>
@@ -1501,7 +1501,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_46" referencedArtifactElement="resource_38">
       <name />
-      <taggedValue xmi:id="tagged_value_102">
+      <taggedValue xmi:id="tagged_value_106">
         <content>
           <value content="Sn38" />
         </content>
@@ -1520,7 +1520,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_47" referencedArtifactElement="resource_39">
       <name />
-      <taggedValue xmi:id="tagged_value_103">
+      <taggedValue xmi:id="tagged_value_107">
         <content>
           <value content="Sn39" />
         </content>
@@ -1539,7 +1539,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_33">
       <name />
-      <taggedValue xmi:id="tagged_value_104">
+      <taggedValue xmi:id="tagged_value_108">
         <content>
           <value content="Ch2" />
         </content>
@@ -1558,7 +1558,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_48" referencedArtifactElement="resource_40">
       <name />
-      <taggedValue xmi:id="tagged_value_105">
+      <taggedValue xmi:id="tagged_value_109">
         <content>
           <value content="Sn40" />
         </content>
@@ -1577,7 +1577,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_34">
       <name />
-      <taggedValue xmi:id="tagged_value_106">
+      <taggedValue xmi:id="tagged_value_110">
         <content>
           <value content="G1.3.5" />
         </content>
@@ -1593,7 +1593,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_49" referencedArtifactElement="resource_41">
       <name />
-      <taggedValue xmi:id="tagged_value_107">
+      <taggedValue xmi:id="tagged_value_111">
         <content>
           <value content="Sn41" />
         </content>
@@ -1612,7 +1612,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_50" referencedArtifactElement="resource_42">
       <name />
-      <taggedValue xmi:id="tagged_value_108">
+      <taggedValue xmi:id="tagged_value_112">
         <content>
           <value content="Sn42" />
         </content>
@@ -1631,7 +1631,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_51" referencedArtifactElement="resource_43">
       <name />
-      <taggedValue xmi:id="tagged_value_109">
+      <taggedValue xmi:id="tagged_value_113">
         <content>
           <value content="Sn43" />
         </content>
@@ -1650,7 +1650,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_52" referencedArtifactElement="resource_44">
       <name />
-      <taggedValue xmi:id="tagged_value_110">
+      <taggedValue xmi:id="tagged_value_114">
         <content>
           <value content="Sn44" />
         </content>
@@ -1669,7 +1669,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_53" referencedArtifactElement="resource_45">
       <name />
-      <taggedValue xmi:id="tagged_value_111">
+      <taggedValue xmi:id="tagged_value_115">
         <content>
           <value content="Sn45" />
         </content>
@@ -1688,7 +1688,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_35">
       <name />
-      <taggedValue xmi:id="tagged_value_112">
+      <taggedValue xmi:id="tagged_value_116">
         <content>
           <value content="Ch3" />
         </content>
@@ -1707,7 +1707,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_54" referencedArtifactElement="resource_46">
       <name />
-      <taggedValue xmi:id="tagged_value_113">
+      <taggedValue xmi:id="tagged_value_117">
         <content>
           <value content="Sn46" />
         </content>
@@ -1726,7 +1726,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_36">
       <name />
-      <taggedValue xmi:id="tagged_value_114">
+      <taggedValue xmi:id="tagged_value_118">
         <content>
           <value content="G1.3.6" />
         </content>
@@ -1740,9 +1740,9 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_55" referencedArtifactElement="resource_47 artifact_9">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_55" referencedArtifactElement="resource_47 artifact_11">
       <name />
-      <taggedValue xmi:id="tagged_value_115">
+      <taggedValue xmi:id="tagged_value_119">
         <content>
           <value content="Sn47" />
         </content>
@@ -1761,7 +1761,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_56" referencedArtifactElement="resource_48">
       <name />
-      <taggedValue xmi:id="tagged_value_122">
+      <taggedValue xmi:id="tagged_value_131">
         <content>
           <value content="Sn48" />
         </content>
@@ -1780,7 +1780,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_57" referencedArtifactElement="resource_49">
       <name />
-      <taggedValue xmi:id="tagged_value_123">
+      <taggedValue xmi:id="tagged_value_132">
         <content>
           <value content="Sn49" />
         </content>
@@ -1799,7 +1799,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_37">
       <name />
-      <taggedValue xmi:id="tagged_value_124">
+      <taggedValue xmi:id="tagged_value_133">
         <content>
           <value content="G1.3.7" />
         </content>
@@ -1815,7 +1815,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_58" referencedArtifactElement="resource_50">
       <name />
-      <taggedValue xmi:id="tagged_value_125">
+      <taggedValue xmi:id="tagged_value_134">
         <content>
           <value content="Sn50" />
         </content>
@@ -1834,7 +1834,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_59" referencedArtifactElement="resource_51">
       <name />
-      <taggedValue xmi:id="tagged_value_126">
+      <taggedValue xmi:id="tagged_value_135">
         <content>
           <value content="Sn51" />
         </content>
@@ -1853,7 +1853,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_60" referencedArtifactElement="resource_52">
       <name />
-      <taggedValue xmi:id="tagged_value_127">
+      <taggedValue xmi:id="tagged_value_136">
         <content>
           <value content="Sn52" />
         </content>
@@ -1872,7 +1872,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_38">
       <name />
-      <taggedValue xmi:id="tagged_value_128">
+      <taggedValue xmi:id="tagged_value_137">
         <content>
           <value content="G1.3.8" />
         </content>
@@ -1888,7 +1888,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_61">
       <name />
-      <taggedValue xmi:id="tagged_value_129">
+      <taggedValue xmi:id="tagged_value_138">
         <content>
           <value content="C9" />
         </content>
@@ -1907,7 +1907,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_62" referencedArtifactElement="resource_53">
       <name />
-      <taggedValue xmi:id="tagged_value_130">
+      <taggedValue xmi:id="tagged_value_139">
         <content>
           <value content="Sn53" />
         </content>
@@ -1926,7 +1926,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_63" referencedArtifactElement="resource_54">
       <name />
-      <taggedValue xmi:id="tagged_value_131">
+      <taggedValue xmi:id="tagged_value_140">
         <content>
           <value content="Sn54" />
         </content>
@@ -1945,7 +1945,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_64" referencedArtifactElement="resource_55">
       <name />
-      <taggedValue xmi:id="tagged_value_132">
+      <taggedValue xmi:id="tagged_value_141">
         <content>
           <value content="Sn55" />
         </content>
@@ -1964,7 +1964,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_65" referencedArtifactElement="resource_56">
       <name />
-      <taggedValue xmi:id="tagged_value_133">
+      <taggedValue xmi:id="tagged_value_142">
         <content>
           <value content="Sn56" />
         </content>
@@ -1983,7 +1983,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_66" referencedArtifactElement="resource_57">
       <name />
-      <taggedValue xmi:id="tagged_value_134">
+      <taggedValue xmi:id="tagged_value_143">
         <content>
           <value content="Sn57" />
         </content>
@@ -2002,7 +2002,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_67" referencedArtifactElement="resource_58">
       <name />
-      <taggedValue xmi:id="tagged_value_135">
+      <taggedValue xmi:id="tagged_value_144">
         <content>
           <value content="Sn58" />
         </content>
@@ -2021,7 +2021,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_68" referencedArtifactElement="resource_59">
       <name />
-      <taggedValue xmi:id="tagged_value_136">
+      <taggedValue xmi:id="tagged_value_145">
         <content>
           <value content="Sn59" />
         </content>
@@ -2040,7 +2040,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_39">
       <name />
-      <taggedValue xmi:id="tagged_value_137">
+      <taggedValue xmi:id="tagged_value_146">
         <content>
           <value content="Ch4" />
         </content>
@@ -2059,7 +2059,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_69" referencedArtifactElement="resource_60">
       <name />
-      <taggedValue xmi:id="tagged_value_138">
+      <taggedValue xmi:id="tagged_value_147">
         <content>
           <value content="Sn60" />
         </content>
@@ -2078,7 +2078,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_40">
       <name />
-      <taggedValue xmi:id="tagged_value_139">
+      <taggedValue xmi:id="tagged_value_148">
         <content>
           <value content="G1.4" />
         </content>
@@ -2094,7 +2094,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_7">
       <name />
-      <taggedValue xmi:id="tagged_value_140">
+      <taggedValue xmi:id="tagged_value_149">
         <content>
           <value content="S1.4" />
         </content>
@@ -2110,7 +2110,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_41">
       <name />
-      <taggedValue xmi:id="tagged_value_142">
+      <taggedValue xmi:id="tagged_value_151">
         <content>
           <value content="G1.4.1" />
         </content>
@@ -2129,7 +2129,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_70" referencedArtifactElement="resource_61">
       <name />
-      <taggedValue xmi:id="tagged_value_143">
+      <taggedValue xmi:id="tagged_value_152">
         <content>
           <value content="Sn61" />
         </content>
@@ -2148,7 +2148,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_71" referencedArtifactElement="resource_62">
       <name />
-      <taggedValue xmi:id="tagged_value_144">
+      <taggedValue xmi:id="tagged_value_153">
         <content>
           <value content="Sn62" />
         </content>
@@ -2167,7 +2167,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_42">
       <name />
-      <taggedValue xmi:id="tagged_value_145">
+      <taggedValue xmi:id="tagged_value_154">
         <content>
           <value content="G1.4.2" />
         </content>
@@ -2183,7 +2183,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_72" referencedArtifactElement="resource_63">
       <name />
-      <taggedValue xmi:id="tagged_value_146">
+      <taggedValue xmi:id="tagged_value_155">
         <content>
           <value content="Sn63" />
         </content>
@@ -2202,7 +2202,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_73" referencedArtifactElement="resource_64">
       <name />
-      <taggedValue xmi:id="tagged_value_147">
+      <taggedValue xmi:id="tagged_value_156">
         <content>
           <value content="Sn64" />
         </content>
@@ -2221,7 +2221,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_74" referencedArtifactElement="resource_65">
       <name />
-      <taggedValue xmi:id="tagged_value_148">
+      <taggedValue xmi:id="tagged_value_157">
         <content>
           <value content="Sn65" />
         </content>
@@ -2240,7 +2240,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_43">
       <name />
-      <taggedValue xmi:id="tagged_value_149">
+      <taggedValue xmi:id="tagged_value_158">
         <content>
           <value content="G1.4.3" />
         </content>
@@ -2256,7 +2256,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_75" referencedArtifactElement="resource_66">
       <name />
-      <taggedValue xmi:id="tagged_value_150">
+      <taggedValue xmi:id="tagged_value_159">
         <content>
           <value content="Sn66" />
         </content>
@@ -2275,7 +2275,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_76" referencedArtifactElement="resource_67">
       <name />
-      <taggedValue xmi:id="tagged_value_151">
+      <taggedValue xmi:id="tagged_value_160">
         <content>
           <value content="Sn67" />
         </content>
@@ -2294,7 +2294,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_44">
       <name />
-      <taggedValue xmi:id="tagged_value_152">
+      <taggedValue xmi:id="tagged_value_161">
         <content>
           <value content="G1.4.4" />
         </content>
@@ -2310,7 +2310,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_77" referencedArtifactElement="resource_68">
       <name />
-      <taggedValue xmi:id="tagged_value_153">
+      <taggedValue xmi:id="tagged_value_162">
         <content>
           <value content="Sn68" />
         </content>
@@ -2329,7 +2329,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_78" referencedArtifactElement="resource_69">
       <name />
-      <taggedValue xmi:id="tagged_value_154">
+      <taggedValue xmi:id="tagged_value_163">
         <content>
           <value content="Sn69" />
         </content>
@@ -2348,7 +2348,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_79" referencedArtifactElement="resource_70">
       <name />
-      <taggedValue xmi:id="tagged_value_155">
+      <taggedValue xmi:id="tagged_value_164">
         <content>
           <value content="Sn70" />
         </content>
@@ -2367,7 +2367,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_45">
       <name />
-      <taggedValue xmi:id="tagged_value_156">
+      <taggedValue xmi:id="tagged_value_165">
         <content>
           <value content="G1.4.5" />
         </content>
@@ -2383,7 +2383,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_80" referencedArtifactElement="resource_71">
       <name />
-      <taggedValue xmi:id="tagged_value_157">
+      <taggedValue xmi:id="tagged_value_166">
         <content>
           <value content="Sn71" />
         </content>
@@ -2402,7 +2402,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_46" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_158">
+      <taggedValue xmi:id="tagged_value_167">
         <content>
           <value content="G1.4.6" />
         </content>
@@ -2418,7 +2418,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_47">
       <name />
-      <taggedValue xmi:id="tagged_value_159">
+      <taggedValue xmi:id="tagged_value_168">
         <content>
           <value content="Ch5" />
         </content>
@@ -2437,7 +2437,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_81" referencedArtifactElement="resource_72">
       <name />
-      <taggedValue xmi:id="tagged_value_160">
+      <taggedValue xmi:id="tagged_value_169">
         <content>
           <value content="Sn72" />
         </content>
@@ -2456,7 +2456,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_48">
       <name />
-      <taggedValue xmi:id="tagged_value_161">
+      <taggedValue xmi:id="tagged_value_170">
         <content>
           <value content="G1.5" />
         </content>
@@ -2472,7 +2472,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_8">
       <name />
-      <taggedValue xmi:id="tagged_value_162">
+      <taggedValue xmi:id="tagged_value_171">
         <content>
           <value content="S1.5" />
         </content>
@@ -2488,7 +2488,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_49">
       <name />
-      <taggedValue xmi:id="tagged_value_165">
+      <taggedValue xmi:id="tagged_value_174">
         <content>
           <value content="G1.5.1" />
         </content>
@@ -2507,7 +2507,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_82">
       <name />
-      <taggedValue xmi:id="tagged_value_164">
+      <taggedValue xmi:id="tagged_value_173">
         <content>
           <value content="C10" />
         </content>
@@ -2526,7 +2526,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_83" referencedArtifactElement="resource_73">
       <name />
-      <taggedValue xmi:id="tagged_value_166">
+      <taggedValue xmi:id="tagged_value_175">
         <content>
           <value content="Sn73" />
         </content>
@@ -2545,7 +2545,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_84" referencedArtifactElement="resource_74">
       <name />
-      <taggedValue xmi:id="tagged_value_167">
+      <taggedValue xmi:id="tagged_value_176">
         <content>
           <value content="Sn74" />
         </content>
@@ -2564,7 +2564,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_50">
       <name />
-      <taggedValue xmi:id="tagged_value_168">
+      <taggedValue xmi:id="tagged_value_177">
         <content>
           <value content="G1.5.2" />
         </content>
@@ -2580,7 +2580,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_85" referencedArtifactElement="resource_75">
       <name />
-      <taggedValue xmi:id="tagged_value_169">
+      <taggedValue xmi:id="tagged_value_178">
         <content>
           <value content="Sn75" />
         </content>
@@ -2599,7 +2599,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_86" referencedArtifactElement="resource_76">
       <name />
-      <taggedValue xmi:id="tagged_value_170">
+      <taggedValue xmi:id="tagged_value_179">
         <content>
           <value content="Sn76" />
         </content>
@@ -2618,7 +2618,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_51">
       <name />
-      <taggedValue xmi:id="tagged_value_171">
+      <taggedValue xmi:id="tagged_value_180">
         <content>
           <value content="G1.5.3" />
         </content>
@@ -2634,7 +2634,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_87" referencedArtifactElement="resource_77">
       <name />
-      <taggedValue xmi:id="tagged_value_172">
+      <taggedValue xmi:id="tagged_value_181">
         <content>
           <value content="Sn77" />
         </content>
@@ -2653,7 +2653,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_88" referencedArtifactElement="resource_78">
       <name />
-      <taggedValue xmi:id="tagged_value_173">
+      <taggedValue xmi:id="tagged_value_182">
         <content>
           <value content="Sn78" />
         </content>
@@ -2672,7 +2672,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_52">
       <name />
-      <taggedValue xmi:id="tagged_value_174">
+      <taggedValue xmi:id="tagged_value_183">
         <content>
           <value content="G1.5.4" />
         </content>
@@ -2688,7 +2688,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_89">
       <name />
-      <taggedValue xmi:id="tagged_value_175">
+      <taggedValue xmi:id="tagged_value_184">
         <content>
           <value content="C11" />
         </content>
@@ -2707,7 +2707,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_90" referencedArtifactElement="resource_79">
       <name />
-      <taggedValue xmi:id="tagged_value_176">
+      <taggedValue xmi:id="tagged_value_185">
         <content>
           <value content="Sn79" />
         </content>
@@ -2726,7 +2726,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_53">
       <name />
-      <taggedValue xmi:id="tagged_value_177">
+      <taggedValue xmi:id="tagged_value_186">
         <content>
           <value content="G1.5.5" />
         </content>
@@ -2742,7 +2742,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_91">
       <name />
-      <taggedValue xmi:id="tagged_value_178">
+      <taggedValue xmi:id="tagged_value_187">
         <content>
           <value content="C12" />
         </content>
@@ -2761,7 +2761,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_92" referencedArtifactElement="resource_80">
       <name />
-      <taggedValue xmi:id="tagged_value_179">
+      <taggedValue xmi:id="tagged_value_188">
         <content>
           <value content="Sn80" />
         </content>
@@ -2780,7 +2780,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_93" referencedArtifactElement="resource_81">
       <name />
-      <taggedValue xmi:id="tagged_value_180">
+      <taggedValue xmi:id="tagged_value_189">
         <content>
           <value content="Sn81" />
         </content>
@@ -2799,7 +2799,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_94" referencedArtifactElement="resource_82">
       <name />
-      <taggedValue xmi:id="tagged_value_181">
+      <taggedValue xmi:id="tagged_value_190">
         <content>
           <value content="Sn82" />
         </content>
@@ -2818,7 +2818,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_54">
       <name />
-      <taggedValue xmi:id="tagged_value_182">
+      <taggedValue xmi:id="tagged_value_191">
         <content>
           <value content="Ch6" />
         </content>
@@ -2837,7 +2837,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_95" referencedArtifactElement="resource_83">
       <name />
-      <taggedValue xmi:id="tagged_value_183">
+      <taggedValue xmi:id="tagged_value_192">
         <content>
           <value content="Sn83" />
         </content>
@@ -2856,7 +2856,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_55">
       <name />
-      <taggedValue xmi:id="tagged_value_184">
+      <taggedValue xmi:id="tagged_value_193">
         <content>
           <value content="Ch7" />
         </content>
@@ -2875,7 +2875,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_96" referencedArtifactElement="resource_84">
       <name />
-      <taggedValue xmi:id="tagged_value_185">
+      <taggedValue xmi:id="tagged_value_194">
         <content>
           <value content="Sn84" />
         </content>
@@ -2894,7 +2894,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_56">
       <name />
-      <taggedValue xmi:id="tagged_value_186">
+      <taggedValue xmi:id="tagged_value_195">
         <content>
           <value content="G1.6" />
         </content>
@@ -2910,7 +2910,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_9">
       <name />
-      <taggedValue xmi:id="tagged_value_187">
+      <taggedValue xmi:id="tagged_value_196">
         <content>
           <value content="S1.6" />
         </content>
@@ -2926,7 +2926,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_57">
       <name />
-      <taggedValue xmi:id="tagged_value_189">
+      <taggedValue xmi:id="tagged_value_198">
         <content>
           <value content="G1.6.1" />
         </content>
@@ -2943,9 +2943,9 @@
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_16" reasoning="argument_reasoning_9" source="claim_57 claim_58 claim_59 claim_60 claim_61 claim_62 claim_63" target="claim_56">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_97" referencedArtifactElement="resource_85 artifact_13">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_97" referencedArtifactElement="resource_85 artifact_16">
       <name />
-      <taggedValue xmi:id="tagged_value_190">
+      <taggedValue xmi:id="tagged_value_199">
         <content>
           <value content="Sn85" />
         </content>
@@ -2964,7 +2964,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_98" referencedArtifactElement="resource_86">
       <name />
-      <taggedValue xmi:id="tagged_value_197">
+      <taggedValue xmi:id="tagged_value_210">
         <content>
           <value content="Sn86" />
         </content>
@@ -2983,7 +2983,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_99" referencedArtifactElement="resource_87">
       <name />
-      <taggedValue xmi:id="tagged_value_198">
+      <taggedValue xmi:id="tagged_value_211">
         <content>
           <value content="Sn87" />
         </content>
@@ -3002,7 +3002,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_58">
       <name />
-      <taggedValue xmi:id="tagged_value_199">
+      <taggedValue xmi:id="tagged_value_212">
         <content>
           <value content="G1.6.2" />
         </content>
@@ -3018,7 +3018,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_100" referencedArtifactElement="resource_88">
       <name />
-      <taggedValue xmi:id="tagged_value_200">
+      <taggedValue xmi:id="tagged_value_213">
         <content>
           <value content="Sn88" />
         </content>
@@ -3037,7 +3037,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_59">
       <name />
-      <taggedValue xmi:id="tagged_value_201">
+      <taggedValue xmi:id="tagged_value_214">
         <content>
           <value content="G1.6.3" />
         </content>
@@ -3053,7 +3053,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_101" referencedArtifactElement="resource_89">
       <name />
-      <taggedValue xmi:id="tagged_value_202">
+      <taggedValue xmi:id="tagged_value_215">
         <content>
           <value content="Sn89" />
         </content>
@@ -3072,7 +3072,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_102" referencedArtifactElement="resource_90">
       <name />
-      <taggedValue xmi:id="tagged_value_203">
+      <taggedValue xmi:id="tagged_value_216">
         <content>
           <value content="Sn90" />
         </content>
@@ -3091,7 +3091,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_60">
       <name />
-      <taggedValue xmi:id="tagged_value_204">
+      <taggedValue xmi:id="tagged_value_217">
         <content>
           <value content="G1.6.4" />
         </content>
@@ -3107,7 +3107,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_103" referencedArtifactElement="resource_91">
       <name />
-      <taggedValue xmi:id="tagged_value_205">
+      <taggedValue xmi:id="tagged_value_218">
         <content>
           <value content="Sn91" />
         </content>
@@ -3126,7 +3126,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_61">
       <name />
-      <taggedValue xmi:id="tagged_value_206">
+      <taggedValue xmi:id="tagged_value_219">
         <content>
           <value content="G1.6.5" />
         </content>
@@ -3142,7 +3142,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_104" referencedArtifactElement="resource_92">
       <name />
-      <taggedValue xmi:id="tagged_value_207">
+      <taggedValue xmi:id="tagged_value_220">
         <content>
           <value content="Sn92" />
         </content>
@@ -3161,7 +3161,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_105" referencedArtifactElement="resource_93">
       <name />
-      <taggedValue xmi:id="tagged_value_208">
+      <taggedValue xmi:id="tagged_value_221">
         <content>
           <value content="Sn93" />
         </content>
@@ -3180,7 +3180,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_62">
       <name />
-      <taggedValue xmi:id="tagged_value_209">
+      <taggedValue xmi:id="tagged_value_222">
         <content>
           <value content="G1.6.6" />
         </content>
@@ -3196,7 +3196,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_106" referencedArtifactElement="resource_94">
       <name />
-      <taggedValue xmi:id="tagged_value_210">
+      <taggedValue xmi:id="tagged_value_223">
         <content>
           <value content="Sn94" />
         </content>
@@ -3215,7 +3215,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_107" referencedArtifactElement="resource_95">
       <name />
-      <taggedValue xmi:id="tagged_value_211">
+      <taggedValue xmi:id="tagged_value_224">
         <content>
           <value content="Sn95" />
         </content>
@@ -3234,7 +3234,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_63" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_212">
+      <taggedValue xmi:id="tagged_value_225">
         <content>
           <value content="G1.6.7" />
         </content>
@@ -3250,7 +3250,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_64">
       <name />
-      <taggedValue xmi:id="tagged_value_213">
+      <taggedValue xmi:id="tagged_value_226">
         <content>
           <value content="Ch8" />
         </content>
@@ -3269,7 +3269,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_108" referencedArtifactElement="resource_96">
       <name />
-      <taggedValue xmi:id="tagged_value_214">
+      <taggedValue xmi:id="tagged_value_227">
         <content>
           <value content="Sn96" />
         </content>
@@ -3288,7 +3288,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_65">
       <name />
-      <taggedValue xmi:id="tagged_value_215">
+      <taggedValue xmi:id="tagged_value_228">
         <content>
           <value content="Ch9" />
         </content>
@@ -3307,7 +3307,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_109" referencedArtifactElement="resource_97">
       <name />
-      <taggedValue xmi:id="tagged_value_216">
+      <taggedValue xmi:id="tagged_value_229">
         <content>
           <value content="Sn97" />
         </content>
@@ -3326,7 +3326,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_66">
       <name />
-      <taggedValue xmi:id="tagged_value_217">
+      <taggedValue xmi:id="tagged_value_230">
         <content>
           <value content="Ch10" />
         </content>
@@ -3345,7 +3345,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_110" referencedArtifactElement="resource_98">
       <name />
-      <taggedValue xmi:id="tagged_value_218">
+      <taggedValue xmi:id="tagged_value_231">
         <content>
           <value content="Sn98" />
         </content>
@@ -3364,7 +3364,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_67">
       <name />
-      <taggedValue xmi:id="tagged_value_219">
+      <taggedValue xmi:id="tagged_value_232">
         <content>
           <value content="G1.7" />
         </content>
@@ -3380,7 +3380,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_10">
       <name />
-      <taggedValue xmi:id="tagged_value_220">
+      <taggedValue xmi:id="tagged_value_233">
         <content>
           <value content="S1.7" />
         </content>
@@ -3396,7 +3396,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_68">
       <name />
-      <taggedValue xmi:id="tagged_value_222">
+      <taggedValue xmi:id="tagged_value_235">
         <content>
           <value content="G1.7.1" />
         </content>
@@ -3415,7 +3415,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_111" referencedArtifactElement="resource_99">
       <name />
-      <taggedValue xmi:id="tagged_value_223">
+      <taggedValue xmi:id="tagged_value_236">
         <content>
           <value content="Sn99" />
         </content>
@@ -3434,7 +3434,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_69">
       <name />
-      <taggedValue xmi:id="tagged_value_224">
+      <taggedValue xmi:id="tagged_value_237">
         <content>
           <value content="G1.7.2" />
         </content>
@@ -3450,7 +3450,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_112" referencedArtifactElement="resource_100">
       <name />
-      <taggedValue xmi:id="tagged_value_225">
+      <taggedValue xmi:id="tagged_value_238">
         <content>
           <value content="Sn100" />
         </content>
@@ -3469,7 +3469,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_113" referencedArtifactElement="resource_101">
       <name />
-      <taggedValue xmi:id="tagged_value_226">
+      <taggedValue xmi:id="tagged_value_239">
         <content>
           <value content="Sn101" />
         </content>
@@ -3488,7 +3488,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_70">
       <name />
-      <taggedValue xmi:id="tagged_value_227">
+      <taggedValue xmi:id="tagged_value_240">
         <content>
           <value content="G1.7.3" />
         </content>
@@ -3504,7 +3504,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_114" referencedArtifactElement="resource_102">
       <name />
-      <taggedValue xmi:id="tagged_value_228">
+      <taggedValue xmi:id="tagged_value_241">
         <content>
           <value content="Sn102" />
         </content>
@@ -3523,7 +3523,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_71" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_229">
+      <taggedValue xmi:id="tagged_value_242">
         <content>
           <value content="G1.7.4" />
         </content>
@@ -3539,7 +3539,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_72">
       <name />
-      <taggedValue xmi:id="tagged_value_230">
+      <taggedValue xmi:id="tagged_value_243">
         <content>
           <value content="G1.8" />
         </content>
@@ -3555,7 +3555,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_11">
       <name />
-      <taggedValue xmi:id="tagged_value_231">
+      <taggedValue xmi:id="tagged_value_244">
         <content>
           <value content="S1.8" />
         </content>
@@ -3571,7 +3571,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_73">
       <name />
-      <taggedValue xmi:id="tagged_value_233">
+      <taggedValue xmi:id="tagged_value_246">
         <content>
           <value content="G1.8.1" />
         </content>
@@ -3590,7 +3590,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_115" referencedArtifactElement="resource_103">
       <name />
-      <taggedValue xmi:id="tagged_value_234">
+      <taggedValue xmi:id="tagged_value_247">
         <content>
           <value content="Sn103" />
         </content>
@@ -3609,7 +3609,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_74">
       <name />
-      <taggedValue xmi:id="tagged_value_235">
+      <taggedValue xmi:id="tagged_value_248">
         <content>
           <value content="G1.8.2" />
         </content>
@@ -3625,7 +3625,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_116" referencedArtifactElement="resource_104">
       <name />
-      <taggedValue xmi:id="tagged_value_236">
+      <taggedValue xmi:id="tagged_value_249">
         <content>
           <value content="Sn104" />
         </content>
@@ -3644,7 +3644,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_75">
       <name />
-      <taggedValue xmi:id="tagged_value_237">
+      <taggedValue xmi:id="tagged_value_250">
         <content>
           <value content="G1.8.3" />
         </content>
@@ -3660,7 +3660,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_117" referencedArtifactElement="resource_105">
       <name />
-      <taggedValue xmi:id="tagged_value_238">
+      <taggedValue xmi:id="tagged_value_251">
         <content>
           <value content="Sn105" />
         </content>
@@ -3679,7 +3679,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_76" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_239">
+      <taggedValue xmi:id="tagged_value_252">
         <content>
           <value content="G1.8.4" />
         </content>
@@ -3695,7 +3695,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_118">
       <name />
-      <taggedValue xmi:id="tagged_value_240">
+      <taggedValue xmi:id="tagged_value_253">
         <content>
           <value content="C13" />
         </content>
@@ -3714,7 +3714,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_77" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_241">
+      <taggedValue xmi:id="tagged_value_254">
         <content>
           <value content="G1.8.5" />
         </content>
@@ -3758,11 +3758,11 @@
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
       <name />
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="b2d9ea85a6ca0ccd56bec40cd996afcf6a94ca78">
-      <name lang="en" content="crates/xtask/tests/network.rs" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_2" version="f6fc4e381d2f88604852416a4fd8cbef4f2f1ead">
+      <name lang="en" content="crates" />
       <taggedValue xmi:id="tagged_value_28">
         <content>
-          <value content="crates/xtask/tests/network.rs" />
+          <value content="crates" />
         </content>
         <key>
           <value content="assuranceForge.input" />
@@ -3772,28 +3772,6 @@
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_1" source="artifact_1" target="artifact_2">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tagged_value_29">
-        <content>
-          <value content="true" />
-        </content>
-        <key>
-          <value content="assuranceForge.dependsOn" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="f6fc4e381d2f88604852416a4fd8cbef4f2f1ead">
-      <name lang="en" content="crates" />
-      <taggedValue xmi:id="tagged_value_30">
-        <content>
-          <value content="crates" />
-        </content>
-        <key>
-          <value content="assuranceForge.input" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_2" source="artifact_1" target="artifact_3">
-      <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_31">
         <content>
           <value content="true" />
         </content>
@@ -3880,21 +3858,43 @@
         <value lang="en" content="crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits" />
       </location>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
       <name />
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" version="7012f037298b790c2ff08dcd999faa2553d0b07e">
-      <name lang="en" content="crates/af-api/tests/save.rs" />
-      <taggedValue xmi:id="tagged_value_54">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_4" version="3cb20ffd0e4174ef2f52ffb9111e111493647359">
+      <name lang="en" content="crates/af-api" />
+      <taggedValue xmi:id="tagged_value_52">
         <content>
-          <value content="crates/af-api/tests/save.rs" />
+          <value content="crates/af-api" />
         </content>
         <key>
           <value content="assuranceForge.input" />
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_3" source="artifact_4" target="artifact_5">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_2" source="artifact_3" target="artifact_4">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_53">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_5" version="6de3549c7cc3947907f17fb1be4009e9b20887cd">
+      <name lang="en" content="crates/af-gsn" />
+      <taggedValue xmi:id="tagged_value_54">
+        <content>
+          <value content="crates/af-gsn" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_3" source="artifact_3" target="artifact_5">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tagged_value_55">
         <content>
@@ -3905,18 +3905,18 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="953a368c6e737200fe534acaf2f1c5564872d3cc">
-      <name lang="en" content="crates/af-api/src" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_6" version="a6bd327da3d322ce292b4191fe562d9abdccb7d8">
+      <name lang="en" content="crates/af-registers" />
       <taggedValue xmi:id="tagged_value_56">
         <content>
-          <value content="crates/af-api/src" />
+          <value content="crates/af-registers" />
         </content>
         <key>
           <value content="assuranceForge.input" />
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_4" source="artifact_4" target="artifact_6">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_4" source="artifact_3" target="artifact_6">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tagged_value_57">
         <content>
@@ -3927,18 +3927,18 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_7" version="8c6e62adcbdc789e6d31c8660f5cdebc2aa7007b">
-      <name lang="en" content="testdata/sacm" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_7" version="6d3d05ff597a719010d6362025e5bf6dbd99da9d">
+      <name lang="en" content="crates/af-session" />
       <taggedValue xmi:id="tagged_value_58">
         <content>
-          <value content="testdata/sacm" />
+          <value content="crates/af-session" />
         </content>
         <key>
           <value content="assuranceForge.input" />
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_5" source="artifact_4" target="artifact_7">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_5" source="artifact_3" target="artifact_7">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tagged_value_59">
         <content>
@@ -3949,9 +3949,53 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_8" version="0.7.3">
-      <name lang="en" content="crate sacm" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_8" version="b1469d8717282a7df50a6f144ab3b2fbe3f280be">
+      <name lang="en" content="crates/af-terms" />
       <taggedValue xmi:id="tagged_value_60">
+        <content>
+          <value content="crates/af-terms" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_6" source="artifact_3" target="artifact_8">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_61">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_9" version="8c6e62adcbdc789e6d31c8660f5cdebc2aa7007b">
+      <name lang="en" content="testdata/sacm" />
+      <taggedValue xmi:id="tagged_value_62">
+        <content>
+          <value content="testdata/sacm" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_7" source="artifact_3" target="artifact_9">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_63">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_10" version="0.7.3">
+      <name lang="en" content="crate sacm" />
+      <taggedValue xmi:id="tagged_value_64">
         <content>
           <value content="crate sacm" />
         </content>
@@ -3960,9 +4004,9 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_6" source="artifact_4" target="artifact_8">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_8" source="artifact_3" target="artifact_10">
       <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_61">
+      <taggedValue xmi:id="tagged_value_65">
         <content>
           <value content="true" />
         </content>
@@ -4151,67 +4195,122 @@
         <value lang="en" content="crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it" />
       </location>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_9" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_11" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
       <name />
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_10" version="f94ad15ef559a62b2ddd05b5ad0eebda31af5fc7">
-      <name lang="en" content="crates/af-desktop/tests/link.rs" />
-      <taggedValue xmi:id="tagged_value_116">
-        <content>
-          <value content="crates/af-desktop/tests/link.rs" />
-        </content>
-        <key>
-          <value content="assuranceForge.input" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_7" source="artifact_9" target="artifact_10">
-      <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_117">
-        <content>
-          <value content="true" />
-        </content>
-        <key>
-          <value content="assuranceForge.dependsOn" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_11" version="79ec0c6cf1fe4b6ee0cae79b60dacd28ea302916">
-      <name lang="en" content="crates/af-agent/src" />
-      <taggedValue xmi:id="tagged_value_118">
-        <content>
-          <value content="crates/af-agent/src" />
-        </content>
-        <key>
-          <value content="assuranceForge.input" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_8" source="artifact_9" target="artifact_11">
-      <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_119">
-        <content>
-          <value content="true" />
-        </content>
-        <key>
-          <value content="assuranceForge.dependsOn" />
-        </key>
-      </taggedValue>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_12" version="2b2d4bee3bec7cc0652d885388a3cd41f5c1f15e">
-      <name lang="en" content="crates/af-link/src" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_12" version="6d09e47d0184194ae184fa8adb52d7f9c369d325">
+      <name lang="en" content="crates/af-agent" />
       <taggedValue xmi:id="tagged_value_120">
         <content>
-          <value content="crates/af-link/src" />
+          <value content="crates/af-agent" />
         </content>
         <key>
           <value content="assuranceForge.input" />
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_9" source="artifact_9" target="artifact_12">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_9" source="artifact_11" target="artifact_12">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tagged_value_121">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_10" source="artifact_11" target="artifact_4">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_122">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_13" version="68bb282a2c3f14814a9a107259cc26b0f4cd9a80">
+      <name lang="en" content="crates/af-desktop" />
+      <taggedValue xmi:id="tagged_value_123">
+        <content>
+          <value content="crates/af-desktop" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_11" source="artifact_11" target="artifact_13">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_124">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_14" version="11f1d8606d363d324ca528fa8c48cf97a85203c2">
+      <name lang="en" content="crates/af-link" />
+      <taggedValue xmi:id="tagged_value_125">
+        <content>
+          <value content="crates/af-link" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_12" source="artifact_11" target="artifact_14">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_126">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_15" version="9afc76da666f10dedcde77c7710c0cfe2f093ac7">
+      <name lang="en" content="crates/af-review" />
+      <taggedValue xmi:id="tagged_value_127">
+        <content>
+          <value content="crates/af-review" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_13" source="artifact_11" target="artifact_15">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_128">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_14" source="artifact_11" target="artifact_7">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_129">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_15" source="artifact_11" target="artifact_9">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_130">
         <content>
           <value content="true" />
         </content>
@@ -4448,12 +4547,12 @@
         <value lang="en" content=".github/workflows/security.yml#cargo-deny" />
       </location>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_13" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_16" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
       <name />
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_14" version="134fce51c932be500abd778d4f8ebf9b10bb5a77">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_17" version="134fce51c932be500abd778d4f8ebf9b10bb5a77">
       <name lang="en" content=".github/workflows/security.yml" />
-      <taggedValue xmi:id="tagged_value_191">
+      <taggedValue xmi:id="tagged_value_200">
         <content>
           <value content=".github/workflows/security.yml" />
         </content>
@@ -4462,9 +4561,9 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_10" source="artifact_13" target="artifact_14">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_16" source="artifact_16" target="artifact_17">
       <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_192">
+      <taggedValue xmi:id="tagged_value_201">
         <content>
           <value content="true" />
         </content>
@@ -4473,9 +4572,9 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_15" version="c8275275cd281e41903f7e32034856cb8a471148">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_18" version="c8275275cd281e41903f7e32034856cb8a471148">
       <name lang="en" content="deny.toml" />
-      <taggedValue xmi:id="tagged_value_193">
+      <taggedValue xmi:id="tagged_value_202">
         <content>
           <value content="deny.toml" />
         </content>
@@ -4484,9 +4583,9 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_11" source="artifact_13" target="artifact_15">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_17" source="artifact_16" target="artifact_18">
       <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_194">
+      <taggedValue xmi:id="tagged_value_203">
         <content>
           <value content="true" />
         </content>
@@ -4495,9 +4594,9 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_16" version="947528ef7191652b5e04fad0daa8b9dcbef0553f">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_19" version="947528ef7191652b5e04fad0daa8b9dcbef0553f">
       <name lang="en" content="Cargo.lock" />
-      <taggedValue xmi:id="tagged_value_195">
+      <taggedValue xmi:id="tagged_value_204">
         <content>
           <value content="Cargo.lock" />
         </content>
@@ -4506,9 +4605,53 @@
         </key>
       </taggedValue>
     </artifactElement>
-    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_12" source="artifact_13" target="artifact_16">
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_18" source="artifact_16" target="artifact_19">
       <name lang="en" content="Covers" />
-      <taggedValue xmi:id="tagged_value_196">
+      <taggedValue xmi:id="tagged_value_205">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_20" version="395c300d84f4c6f600c6233866dd9c1a8948e241">
+      <name lang="en" content="Cargo.toml" />
+      <taggedValue xmi:id="tagged_value_206">
+        <content>
+          <value content="Cargo.toml" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_19" source="artifact_16" target="artifact_20">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_207">
+        <content>
+          <value content="true" />
+        </content>
+        <key>
+          <value content="assuranceForge.dependsOn" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_21" version="af419cd81f61c1377d932e51949335eb5dce20c0">
+      <name lang="en" content="crates/af-mcp/Cargo.toml" />
+      <taggedValue xmi:id="tagged_value_208">
+        <content>
+          <value content="crates/af-mcp/Cargo.toml" />
+        </content>
+        <key>
+          <value content="assuranceForge.input" />
+        </key>
+      </taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="artifact_asset_relationship_20" source="artifact_16" target="artifact_21">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tagged_value_209">
         <content>
           <value content="true" />
         </content>

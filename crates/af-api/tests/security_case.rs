@@ -82,16 +82,30 @@ fn the_security_case_opens_with_no_problem_but_those_it_reports_on_purpose() {
         .collect();
     assert!(others.is_empty(), "{others:#?}");
     // Pinned as at the release, every pre-check finds nothing.
-    let pinned = security_case::make(Some(PIN)).unwrap_or_else(|error| panic!("{error}"));
-    let problems = listed(&mut opened(&pinned));
+    let problems = listed(&mut opened(&pinned()));
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
-/// A release, as the release checkpoint pins the case to one.
-const PIN: security_case::Pin<'static> = security_case::Pin {
-    commit: "0123456789abcdef0123456789abcdef01234567",
-    date: "2027-02-09",
-};
+/// The case pinned to the baseline's release, as the release checkpoint pins
+/// it to one.
+fn pinned() -> String {
+    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
+    let pin = security_case::Pin {
+        commit: &baseline.commit,
+        date: &baseline.date,
+    };
+    security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"))
+}
+
+#[test]
+fn a_pin_to_a_release_the_baseline_is_not_of_is_refused() {
+    // The evidence it names is looked at again, by a person, first (#1503).
+    let made = security_case::make(Some(security_case::Pin {
+        commit: "0123456789abcdef0123456789abcdef01234567",
+        date: "2027-02-09",
+    }));
+    assert!(made.is_err_and(|error| error.contains("baseline.json")));
+}
 
 #[test]
 fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository() {
@@ -278,36 +292,31 @@ fn the_anchor_is_mkdocs() {
 
 #[test]
 fn pinned_each_solution_cites_the_release() {
-    // Those of the baseline keep its release: only a person moves it (#1503).
-    let pin = PIN;
     let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
-    let mut kept = 0;
-    let made = security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"));
-    let core = opened(&made);
+    let core = opened(&pinned());
     let evidence = core.evidence().expect("open");
     assert_eq!(evidence.rows.len(), security_case::counts().solutions);
+    let mut followed = 0;
     for row in &evidence.rows {
         let [artifact] = row.artifacts.as_slice() else {
             panic!("{:?}: {} artifacts", row.identifier, row.artifacts.len());
         };
-        let held = baseline
+        assert_eq!(artifact.version.as_ref(), Some(&baseline.commit));
+        assert_eq!(artifact.date.as_ref(), Some(&baseline.date));
+        // What it covers is said of the evidence the baseline names alone.
+        let named = baseline
             .evidence
             .iter()
             .find(|evidence| evidence.location == row.locations[0].text);
-        let (commit, date, covers) = match held {
-            Some(held) => (
-                baseline.commit.as_str(),
-                baseline.date.as_str(),
-                held.covers.len(),
-            ),
-            None => (pin.commit, pin.date, 0),
-        };
-        kept += usize::from(held.is_some());
-        assert_eq!(artifact.version.as_deref(), Some(commit));
-        assert_eq!(artifact.date.as_deref(), Some(date));
-        assert_eq!(artifact.covers.len(), covers, "{}", row.identifier);
+        followed += usize::from(named.is_some());
+        assert_eq!(
+            artifact.covers.len(),
+            named.map_or(0, |evidence| evidence.covers.len()),
+            "{}",
+            row.identifier
+        );
     }
-    assert_eq!(kept, baseline.evidence.len());
+    assert_eq!(followed, baseline.evidence.len());
 }
 
 #[test]

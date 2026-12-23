@@ -23,7 +23,8 @@
 //! The few Solutions `docs/assurance/baseline.json` names (#1503) have such
 //! an artifact already, of the release the file names, and say what each
 //! covers, so that `cargo xtask assurance` can tell which to look at again.
-//! Only a person moves that baseline: with a pin, they keep its commit.
+//! Only a person moves that baseline, so a pin to another release is refused
+//! until it is moved.
 //!
 //! Shared by the example (`examples/security_case.rs`) and its test
 //! (`tests/security_case.rs`).
@@ -1044,6 +1045,16 @@ fn this_case() -> Node {
 ///
 /// What the core refused, and where.
 pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
+    let baseline = baseline()?;
+    if let Some(pin) = pin
+        && (pin.commit, pin.date) != (baseline.commit.as_str(), baseline.date.as_str())
+    {
+        return Err(format!(
+            "docs/assurance/baseline.json is of {} ({}), not of the release pinned: look at \
+                 its evidence again and move it first (docs/security/releases/0.5.0.md)",
+            baseline.commit, baseline.date
+        ));
+    }
     let mut core = Core::without_fonts(Style::default(), "en");
     if let OpenResult::Refused(refusal) = core.new_case("Assurance Forge 1.0 security", "Security")
     {
@@ -1056,7 +1067,7 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
     let mut made = Made {
         core,
         pin,
-        baseline: baseline()?,
+        baseline,
         counts: Counts::default(),
         strategies: std::collections::HashSet::new(),
     };
@@ -1242,8 +1253,8 @@ impl Made<'_> {
     }
 
     /// Gives the Solution `id` the artifact its evidence is: at the baseline,
-    /// with what it covers, when the baseline names `location`, else at the
-    /// pin, if there is one.
+    /// with what it covers, when the baseline names `location`; else at the
+    /// pin, if there is one, which is the same release.
     fn artifact(&mut self, id: &str, identifier: &str, location: &str) -> Result<(), String> {
         let named = self
             .baseline

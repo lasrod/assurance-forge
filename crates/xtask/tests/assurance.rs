@@ -78,9 +78,27 @@ fn a_changed_input_asks_for_the_evidence_that_covers_it_alone() {
 }
 
 #[test]
+fn a_report_that_says_nothing_of_what_it_covers_is_not_followed() {
+    // As every piece of evidence has one once the case is pinned.
+    let mut baseline = baseline();
+    let changes = changes("a candidate", &accepted(&baseline), None).to_string();
+    let left = baseline.evidence.pop().expect("setup: evidence");
+    let report = report(
+        &baseline,
+        &text(CASE),
+        changes.as_bytes(),
+        &Checks::NotAsked,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(report.contains("of the 3 pieces of evidence followed"));
+    assert!(report.contains("the case's other 102 pieces"), "{report}");
+    assert!(!report.contains(&left.location), "{report}");
+}
+
+#[test]
 fn what_is_not_there_is_not_known() {
     let mut now = accepted(&baseline());
-    now.insert("crates/af-link/src".to_owned(), None);
+    now.insert("crates/af-link".to_owned(), None);
     let report = reported(&now, &Checks::NotAsked);
     assert!(
         report.contains("**0 to look at again**, 3 not affected, 1 not known"),
@@ -88,7 +106,7 @@ fn what_is_not_there_is_not_known() {
     );
     let row = row(&report, "an_agent_reads_and_files");
     assert!(
-        row.contains("`crates/af-link/src`: not there, or not named"),
+        row.contains("`crates/af-link`: not there, or not named"),
         "{row}"
     );
 }

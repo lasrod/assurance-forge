@@ -209,7 +209,7 @@ fn assurance_report(name: &str, since: Option<&str>, checks: bool) -> Result<Str
     let baseline = assurance::read(&read(assurance::BASELINE)?)?;
     let accepted = assurance::commit(&root, &baseline.commit).map_err(|error| {
         format!(
-            "{error}\nthe release's commit is not here: `git fetch --depth 1 origin {}`",
+            "{error}\nthe release's commit is not here: `git fetch origin {}`",
             baseline.commit
         )
     })?;

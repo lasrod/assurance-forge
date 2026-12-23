@@ -329,12 +329,10 @@ pub fn report(
     let impact = af_changes::impact(&document, &view, &file);
     let located = located(&document, &view);
     for evidence in &baseline.evidence {
-        if !impact.reports.iter().any(|report| {
-            report
-                .evidence
-                .iter()
-                .any(|id| located.get(id) == Some(&evidence.location))
-        }) {
+        let is = |report: &ReportImpact| {
+            named(baseline, report, &located).is_some_and(|it| it.location == evidence.location)
+        };
+        if !impact.reports.iter().any(is) {
             return Err(format!(
                 "{CASE}: no evidence at {}, which the baseline names",
                 evidence.location
@@ -360,9 +358,22 @@ fn markdown(
     located: &BTreeMap<String, String>,
     checks: &Checks,
 ) -> String {
-    let count = |state| {
-        impact
+    // A case pinned to a release has a report for every piece of evidence;
+    // those the baseline does not name say nothing of what they cover.
+    let followed: Vec<&ReportImpact> = impact
+        .reports
+        .iter()
+        .filter(|report| named(baseline, report, located).is_some())
+        .collect();
+    let others = impact.no_report.len()
+        + impact
             .reports
+            .iter()
+            .filter(|report| named(baseline, report, located).is_none())
+            .map(|report| report.evidence.len())
+            .sum::<usize>();
+    let count = |state| {
+        followed
             .iter()
             .filter(|report| report.state == state)
             .count()
@@ -376,7 +387,7 @@ fn markdown(
         file.name,
         baseline.release,
         short(&baseline.commit),
-        impact.reports.len(),
+        followed.len(),
         count(State::LookAgain),
         count(State::NotAffected),
         count(State::NotKnown),
@@ -384,7 +395,7 @@ fn markdown(
     out.push_str(
         "| Evidence | Answer | Why | Goals that rest on it | CI job |\n|---|---|---|---|---|\n",
     );
-    for report in &impact.reports {
+    for report in followed {
         let _ = writeln!(
             out,
             "| {} | {} | {} | {} | {} |",
@@ -403,7 +414,7 @@ fn markdown(
         out,
         "\nNothing says what the case's other {} pieces of evidence cover: whether \
          this affects them is not known.",
-        impact.no_report.len()
+        others
     );
     if !impact.elsewhere.is_empty() {
         let _ = writeln!(
@@ -490,18 +501,27 @@ fn goals(report: &ReportImpact, view: &View) -> String {
         .join(", ")
 }
 
+/// The baseline's evidence that `report` is.
+fn named<'a>(
+    baseline: &'a Baseline,
+    report: &ReportImpact,
+    located: &BTreeMap<String, String>,
+) -> Option<&'a Evidence> {
+    baseline.evidence.iter().find(|evidence| {
+        report
+            .evidence
+            .iter()
+            .any(|id| located.get(id) == Some(&evidence.location))
+    })
+}
+
 fn job(
     baseline: &Baseline,
     report: &ReportImpact,
     located: &BTreeMap<String, String>,
     checks: &Checks,
 ) -> String {
-    let Some(evidence) = baseline.evidence.iter().find(|evidence| {
-        report
-            .evidence
-            .iter()
-            .any(|id| located.get(id) == Some(&evidence.location))
-    }) else {
+    let Some(evidence) = named(baseline, report, located) else {
         return "Not known".to_owned();
     };
     let ended = match checks {

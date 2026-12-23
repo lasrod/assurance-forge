@@ -10,7 +10,8 @@
 //! run this again; `tests/security_case.rs` fails while the file and the
 //! generator differ. `--pin` is for the release checkpoint (SR15): each
 //! Solution then cites an artifact whose version is the release commit and
-//! whose date is the release's (SD17).
+//! whose date is the release's (SD17). It is refused until a person has moved
+//! `docs/assurance/baseline.json` to that release (#1503).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
