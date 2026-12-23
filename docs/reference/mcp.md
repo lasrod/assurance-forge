@@ -2037,7 +2037,7 @@ Make the node `element` public, or clear the mark (W67; modular plan MX16): a ci
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `module` (string, required): The SACM id of the module, the node's own or one around it (AF-EDIT-144 otherwise). True publishes the node there and in every module between, and with a goal promoted so its context. False stops that there and in every module around it. Without it, true is the node's own module, and false every module.
+- `module` (string, optional): The SACM id of the module, the node's own or one around it (AF-EDIT-144 otherwise). True publishes the node there and in every module between, and with a goal promoted so its context. False stops that there and in every module around it. Without it, true is the node's own module, and false every module.
 - `public` (boolean, required): True makes it public; false clears the mark.
 
 ### `setSupportedByContract`

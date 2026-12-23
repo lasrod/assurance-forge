@@ -472,6 +472,16 @@ test.describe('Public in: a checkbox per module around the node (W107, #1361)', 
     await expect(status(page)).toHaveText('G1 is no longer public in Vehicle, System.');
     await expect(at(page, 'System')).not.toBeChecked();
     await expect.poll(() => drawnPublic(page, 'G1')).toBe(false);
+    // Undone by the keyboard, from the popup: the focus stays in the group.
+    await page.keyboard.press('F6');
+    await page.keyboard.press('Enter');
+    await expect(at(page, 'System')).toBeChecked();
+    await expect(group(page).locator('input:focus')).toHaveCount(1);
+    // From the node's menu, every module is cleared, and named.
+    await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Clear the public mark' }).click();
+    await expect(status(page)).toHaveText('G1 is no longer public in Vehicle, System.');
+    await expect(consequence(page)).toContainText('G1 is no longer public in Vehicle, System.');
+    await expect(at(page, 'Vehicle')).not.toBeChecked();
   });
 
   test('a module an away element cites it through is unavailable, naming it', async ({ page }) => {

@@ -353,6 +353,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
+            // The node's own module when none is named (W107, #1361).
+            Some("setPublic") => &["module"],
             _ => &[],
         };
         for field in left_out {

@@ -89,8 +89,8 @@ describe('a node public in several modules (W107, #1361)', () => {
       'G1 made public in Sensors, Platform. Its context is public there too: C1, A1. Sensors now shares only its public elements. Platform now shares only its public elements. Away elements reported: SG1 (Vehicle).',
     );
     const cleared = promotionOf([at('Sensors', true), at('Platform', true, { widening: ['Platform'], with: ['C1'] })], 1, false, en);
-    expect(promotionText('G1', false, cleared, en)).toBe('G1 is no longer public in Platform. Nor is its context: C1. Platform shares all its elements again.');
-    expect(promotionText('G1', false, cleared, ja)).toBe('G1 を Platform で非公開にしました。そのコンテキストも非公開にしました: C1。Platform はすべての要素を再び共有します。');
+    expect(promotionText('G1', false, cleared, en)).toBe('G1 is no longer public in Platform. Its context is withdrawn from the outer modules: C1. Platform shares all its elements again.');
+    expect(promotionText('G1', false, cleared, ja)).toBe('G1 を Platform で非公開にしました。外側のモジュールでは、そのコンテキストの公開も取り消しました: C1。Platform はすべての要素を再び共有します。');
   });
 
   it('names what an accept narrows by the outermost module it is newly public in', () => {

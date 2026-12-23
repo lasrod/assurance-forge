@@ -591,6 +591,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("setCovers", "version"),
     ("connect", "asContext"),
     ("connectChild", "asContext"),
+    // The node's own module when none is named (W107, #1361).
+    ("setPublic", "module"),
 ];
 
 /// `propose`: a group of the editor's commands, filed as a proposal for the

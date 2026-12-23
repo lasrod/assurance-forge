@@ -23,6 +23,11 @@ export function promotionText(identifier: string, isPublic: boolean, promotion: 
   return [...said, ...promotion.sharing.map((sharing) => sharingText(sharing, t))].join(t('sentenceJoin'));
 }
 
+/** Whether it changed more than the mark in the module chosen: said in a popup too (UT3). */
+export function promotionSaid(promotion: Promotion): boolean {
+  return promotion.modules.length > 1 || promotion.context.length > 0 || promotion.sharing.length > 0;
+}
+
 /**
  * Whether each module of `modules`, a node's `publicIn`, publishes it once
  * the mark is set to `to` in the one at `at` (W107): set, it is published

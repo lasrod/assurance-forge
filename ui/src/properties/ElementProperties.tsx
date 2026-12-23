@@ -21,7 +21,7 @@ import { distinctAddresses } from '../shared/AddressText';
 import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
-import { promotionOf, promotionText, publicAfter } from '../modules/moduleSharing';
+import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
 import type { Promotion } from '../document/documentState';
 import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
@@ -1709,8 +1709,11 @@ function ElementSection({
     [],
   );
   const publicBox = useRef<HTMLInputElement>(null);
-  // Of the group's checkboxes, the one last used: its popup is placed there.
-  const publicInBox = useRef<HTMLElement | null>(null);
+  // The group's last checkbox: its popup is placed under it, over none of
+  // those it may have changed.
+  const publicInBox = useRef<HTMLInputElement>(null);
+  // What was asked of the group while an earlier mark was on its way.
+  const publicInNext = useRef<{ id: string; at: number; to: boolean } | null>(null);
   const publicInId = useId();
   // A choice that clears its row's reason to be (a stale mark cleared, or a
   // node no longer public where it no longer could be) takes the row away:
@@ -1878,15 +1881,27 @@ function ElementSection({
   /** Its mark set in the module at `at` of its `publicIn`, and so in those between or around (W107). */
   const setPublicIn = (at: number, to: boolean) => {
     const chosen = details.publicIn[at];
-    // One asked for and not yet in the details is answered first: what this
-    // one would change is not known before.
-    if (behind || !chosen || chosen.refusal !== null || publicInPending || to === chosen.public) return;
+    // One asked for and not yet in the details is answered first, as what
+    // this one would change is not known before: it is then made.
+    if (publicInPending) {
+      publicInNext.current = { id: details.id, at, to };
+      return;
+    }
+    if (behind || !chosen || chosen.refusal !== null || to === chosen.public) return;
     const { id, identifier, kind } = details;
     const promotion = promotionOf(details.publicIn, at, to, t);
-    const more = promotion.modules.length > 1 || promotion.context.length > 0 || promotion.sharing.length > 0;
+    const more = promotionSaid(promotion);
     const changed = more ? { at: 'public' as const, text: 'propertyPublicIn' as const, values: {}, promotion: { identifier, isPublic: to, promotion } } : null;
     mark(setPublicInMarking, publicAfter(details.publicIn, at, to), () => marks.onPublic(id, to, revision, identifier, kind, undefined, undefined, more, { module: chosen.module, promotion }), changed);
   };
+  const makePublicInNext = useRef(setPublicIn);
+  makePublicInNext.current = setPublicIn;
+  useEffect(() => {
+    const next = publicInNext.current;
+    if (publicInPending || !next) return;
+    publicInNext.current = null;
+    if (next.id === details.id) makePublicInNext.current(next.at, next.to);
+  }, [publicInPending, details]);
   const consequence = (at: Said['at'], anchor: RefObject<HTMLElement | null>) => (
     <Consequence
       open={saidShown && said?.at === at}
@@ -2267,10 +2282,8 @@ function ElementSection({
                     checked={publicIn[index] ?? false}
                     unavailable={module.refusal !== null}
                     reason={module.refusal === null ? undefined : reasonPhrase(module.refusal, details.kind, t, citerNames(module.citedBy, t))}
-                    onChange={(event) => {
-                      publicInBox.current = event.target;
-                      setPublicIn(index, event.target.checked);
-                    }}
+                    ref={index === details.publicIn.length - 1 ? publicInBox : undefined}
+                    onChange={(event) => setPublicIn(index, event.target.checked)}
                     data-testid={`element-public-in-${module.module}`}
                   />
                 ))}

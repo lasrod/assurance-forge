@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, HeldLine, LineHolding, NodeKind, PublicNarrowing, RemovalCiter } from '../core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, HeldLine, LineHolding, NodeKind, PublicModule, PublicNarrowing, RemovalCiter } from '../core/Core';
 import { isMessageKey, type MessageKey } from '../i18n/messages';
 import { KINDS } from '../shared/nodeNames';
 
@@ -148,6 +148,8 @@ export interface PublicOffer {
   narrowing: PublicNarrowing | null;
   /** Clearing it removes the interface the editor made: the module, which shares everything again (MX16). */
   widening: string | null;
+  /** The modules it may be public in, where its own is held in others (W107). */
+  publicIn?: PublicModule[];
 }
 
 /**
@@ -175,6 +177,7 @@ export function publicOffered(details: ElementDetails | null, modules: number): 
     citedBy: details.publicCitedBy,
     narrowing: details.publicNarrowing ?? null,
     widening: details.publicWidening ?? null,
+    publicIn: details.publicIn?.length > 1 ? details.publicIn : undefined,
   };
 }
 

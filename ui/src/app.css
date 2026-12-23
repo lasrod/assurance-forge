@@ -324,8 +324,16 @@
 
   .af-public-in {
     display: grid;
-    gap: var(--datum-space-8);
+    grid-template-columns: minmax(0, 1fr);
+    /* Each checkbox as wide as its words: a press beside it changes nothing. */
+    justify-items: start;
+    gap: var(--datum-space-4);
     min-width: 0;
+  }
+
+  .af-public-in .datum-checkbox > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   /* The Support choice (UT7): its legend and (?), DATUM's, over the choice,
