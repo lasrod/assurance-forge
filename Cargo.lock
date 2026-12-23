@@ -5245,8 +5245,12 @@ name = "xtask"
 version = "0.5.0"
 dependencies = [
  "af-agent",
+ "af-changes",
+ "af-gsn",
  "af-rebuild",
+ "af-registers",
  "proc-macro2",
+ "sacm",
  "serde",
  "serde_json",
  "sha2 0.11.0",

@@ -26,10 +26,11 @@ rust = [
 docs = ["docs/", "mkdocs.yml", "requirements-docs.txt", "overrides/", ".github/workflows/"]
 # The records kept from the code: the capability file and the pages it cites
 # (docs/), the tests it cites (Rust and the interface's), the MCP reference,
-# the crates' boundaries, and the tool that checks them.
+# the crates' boundaries, and the tool that checks them; and what the security
+# case's baseline follows (docs/assurance/baseline.json, #1503).
 capabilities = [
-  "docs/", "crates/", "ui/e2e/", "ui/src/", "ui/website/",
-  "Cargo.toml", "Cargo.lock", ".cargo/", ".github/workflows/ci.yml",
+  "docs/", "crates/", "ui/e2e/", "ui/src/", "ui/website/", "testdata/sacm/", "deny.toml",
+  ".github/workflows/security.yml", "Cargo.toml", "Cargo.lock", ".cargo/", ".github/workflows/ci.yml",
 ]
 # The interface, the core it runs on as WebAssembly, and the samples it
 # bundles and its browser tests open (testdata/). deploy/web/: its header

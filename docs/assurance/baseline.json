@@ -1,0 +1,121 @@
+{
+  "release": "0.5.0",
+  "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
+  "date": "2026-12-22",
+  "inputs": [
+    {
+      "key": "crates/af-api",
+      "version": "3cb20ffd0e4174ef2f52ffb9111e111493647359"
+    },
+    {
+      "key": "crates/af-gsn",
+      "version": "6de3549c7cc3947907f17fb1be4009e9b20887cd"
+    },
+    {
+      "key": "crates/af-registers",
+      "version": "a6bd327da3d322ce292b4191fe562d9abdccb7d8"
+    },
+    {
+      "key": "crates/af-session",
+      "version": "6d3d05ff597a719010d6362025e5bf6dbd99da9d"
+    },
+    {
+      "key": "crates/af-terms",
+      "version": "b1469d8717282a7df50a6f144ab3b2fbe3f280be"
+    },
+    {
+      "key": "testdata/sacm",
+      "version": "8c6e62adcbdc789e6d31c8660f5cdebc2aa7007b"
+    },
+    {
+      "key": "crate sacm",
+      "version": "0.7.3"
+    },
+    {
+      "key": "crates/af-agent",
+      "version": "6d09e47d0184194ae184fa8adb52d7f9c369d325"
+    },
+    {
+      "key": "crates/af-desktop",
+      "version": "68bb282a2c3f14814a9a107259cc26b0f4cd9a80"
+    },
+    {
+      "key": "crates/af-link",
+      "version": "11f1d8606d363d324ca528fa8c48cf97a85203c2"
+    },
+    {
+      "key": "crates/af-review",
+      "version": "9afc76da666f10dedcde77c7710c0cfe2f093ac7"
+    },
+    {
+      "key": ".github/workflows/security.yml",
+      "version": "134fce51c932be500abd778d4f8ebf9b10bb5a77"
+    },
+    {
+      "key": "deny.toml",
+      "version": "c8275275cd281e41903f7e32034856cb8a471148"
+    },
+    {
+      "key": "Cargo.lock",
+      "version": "947528ef7191652b5e04fad0daa8b9dcbef0553f"
+    },
+    {
+      "key": "Cargo.toml",
+      "version": "395c300d84f4c6f600c6233866dd9c1a8948e241"
+    },
+    {
+      "key": "crates/af-mcp/Cargo.toml",
+      "version": "af419cd81f61c1377d932e51949335eb5dce20c0"
+    },
+    {
+      "key": "crates",
+      "version": "f6fc4e381d2f88604852416a4fd8cbef4f2f1ead"
+    }
+  ],
+  "evidence": [
+    {
+      "location": "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits",
+      "check": "Rust (fmt, clippy, test, wasm)",
+      "covers": [
+        "crates/af-api",
+        "crates/af-gsn",
+        "crates/af-registers",
+        "crates/af-session",
+        "crates/af-terms",
+        "testdata/sacm",
+        "crate sacm"
+      ]
+    },
+    {
+      "location": "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it",
+      "check": "Desktop (Windows build and smoke test)",
+      "covers": [
+        "crates/af-agent",
+        "crates/af-api",
+        "crates/af-desktop",
+        "crates/af-link",
+        "crates/af-review",
+        "crates/af-session",
+        "testdata/sacm"
+      ]
+    },
+    {
+      "location": ".github/workflows/security.yml#cargo-deny",
+      "check": "Rust dependencies (cargo-deny)",
+      "covers": [
+        ".github/workflows/security.yml",
+        "deny.toml",
+        "Cargo.lock",
+        "Cargo.toml",
+        "crates/af-mcp/Cargo.toml"
+      ]
+    },
+    {
+      "location": "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection",
+      "check": "Rust (fmt, clippy, test, wasm)",
+      "covers": [
+        "crates"
+      ]
+    }
+  ]
+}

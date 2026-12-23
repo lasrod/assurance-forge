@@ -13,6 +13,11 @@ publish = false
 af-agent = { path = "../af-agent" }
 # The samples rebuilt by the interface's commands (`rebuild`).
 af-rebuild = { path = "../af-rebuild" }
+# What a commit affects in the security case (`assurance`).
+af-changes = { path = "../af-changes" }
+af-gsn = { path = "../af-gsn" }
+af-registers = { path = "../af-registers" }
+sacm = "0.7.3"
 # The crates' sources, read as tokens (`architecture`).
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -132,4 +132,4 @@ uses = ["af-gsn", "af-registers", "af-session", "af-terms"]
 
 [crate.xtask]
 layer = "tool"
-uses = ["af-agent", "af-rebuild"]
+uses = ["af-agent", "af-changes", "af-gsn", "af-rebuild", "af-registers"]
