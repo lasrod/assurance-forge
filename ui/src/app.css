@@ -360,6 +360,8 @@
   /* The repair of the problem chosen, above the list. */
   .af-problem-repair {
     display: flex;
+    /* In a narrow window the clause goes under the repair, never off the side. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--datum-space-12);
@@ -368,8 +370,27 @@
     line-height: var(--datum-type-control-line-height);
   }
 
+  .af-problem-repair > span {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .af-problem-repair .datum-button {
     flex: none;
+    max-inline-size: 100%;
+    block-size: auto;
+    white-space: normal;
+  }
+
+  /* At the line's end and as high as a repair, so it stays in place from
+     problem to problem. */
+  .af-problem-clause {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    min-block-size: var(--datum-space-24);
+    margin-inline-start: auto;
+    white-space: nowrap;
   }
 
   /* The Problems panel's own box, which lays out nothing: its parts stay
@@ -2184,10 +2205,10 @@
      for a single line, label over field for prose, which needs the width. */
   .af-text-properties {
     display: grid;
-    /* A label as wide as it is up to the property labels' width; a longer
-       one wraps between words, so a language's code never narrows the
-       fields (component contract, Geometry). */
-    grid-template-columns: fit-content(var(--datum-property-label-width, 7rem)) minmax(0, 1fr);
+    /* The label column is the property grids' own, whatever its labels, so
+       the values stay in place from one panel to the next (component
+       contract, Geometry; #1408). */
+    grid-template-columns: minmax(var(--datum-property-label-width, 7rem), min-content) minmax(0, 1fr);
     gap: var(--datum-space-4) var(--datum-space-8);
     align-items: center;
     margin-block-end: var(--datum-space-8);
@@ -2942,20 +2963,16 @@
     color: var(--datum-text-secondary);
   }
 
+  /* A row a key moves to stops under the filters and the chosen problem's lines (ProblemsPanel, measuredHead). */
+  .af-problems .datum-list-item {
+    scroll-margin-block-start: var(--af-problem-head, 0);
+  }
+
   /* The message wraps, as DATUM's names do; the code and its requirement
      keep to one line, or they break at every hyphen. */
   .af-problems .datum-list-item-meta {
     white-space: nowrap;
     font-family: var(--datum-font-family-mono);
-    /* Its (?), 24px high, centred in the row rather than on the text's
-       baseline, where it stood a pixel into the row below (#1307). */
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .af-problems .datum-list-item-meta > .af-help-tip {
-    display: inline-flex;
-    align-items: center;
   }
 
   /* A contract module's form, beside the zoom controls: its diagram or its

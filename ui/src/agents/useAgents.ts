@@ -11,13 +11,46 @@ import type { Language, MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
 import type { DocumentState } from '../document/documentState';
 import { itemKey } from '../review/ReviewPanel';
+import { nodeChecks, type NodeChecked } from '../review/reviewRequest';
 import { elementName } from '../i18n/problems';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/**
+ * An agent's round of checks on a node, from its first filing: the latest
+ * filing when it found nothing, else null; and when each pass was last filed
+ * before it, on a node that was checked already, which the round goes through
+ * again.
+ */
+interface CheckRound {
+  mark: AgentFiled | null;
+  before: ReadonlyMap<string | null, number> | null;
+}
+
+/** When each pass of a node's check was last filed: marked, a finding filed in it, or one cited or said no longer to apply. */
+function lastFiled(checked: NodeChecked): Map<string | null, number> {
+  const last = new Map<string | null, number>();
+  const filed = (pass: string | null, at: number) => last.set(pass, Math.max(last.get(pass) ?? at, at));
+  for (const mark of checked.marks) filed(mark.pass, mark.at);
+  for (const finding of checked.findings) {
+    filed(finding.pass, finding.filedAt);
+    for (const said of [finding.stillApplies, finding.noLongerApplies]) if (said) filed(finding.pass, said.at);
+  }
+  return last;
+}
+
+const checkedBefore = (checked: NodeChecked | undefined) => (checked?.check === 'checked' ? lastFiled(checked) : null);
+
+/** Whether every check of the round's node is in: all of them filed again, where it was checked before. */
+function roundDone(round: CheckRound, checked: NodeChecked | undefined): boolean {
+  if (checked?.check !== 'checked') return false;
+  const now = lastFiled(checked);
+  return [...(round.before ?? [])].every(([pass, at]) => (now.get(pass) ?? -Infinity) > at);
+}
+
 export function useAgents(
   core: Core | null,
-  { opened, state, review, outline, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
+  { opened, state, review, outline, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
 ) {
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
@@ -73,11 +106,42 @@ export function useAgents(
   agentSaved.current = (what) => {
     doc.agentSaved({ kind: 'agentSaved', client: clientName(what.client, t), case: what.case, review: what.review });
   };
+  const named = (id: string) => {
+    const row = outline.find((candidate) => candidate.id === id);
+    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+  };
+  const say = (what: AgentFiled, nodes: readonly string[] = what.node ? [what.node] : []) =>
+    doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node: nodes.map(named).join(t('listSeparator')) });
+  // A node has several checks, and each that finds nothing is a mark: the
+  // status line, a live region, says the node once, when the review read
+  // again has its last check (#1506). A finding is said as it is filed, and
+  // where it is the last check, stands for them all.
+  const rounds = useRef(new Map<string, CheckRound>());
+  useEffect(() => rounds.current.clear(), [opened]);
+  useEffect(() => {
+    if (rounds.current.size === 0) return;
+    const checks = nodeChecks(review, passesOf);
+    const done = new Map<string, { what: AgentFiled; nodes: string[] }>();
+    for (const [node, round] of [...rounds.current]) {
+      if (!roundDone(round, checks.get(node))) continue;
+      rounds.current.delete(node);
+      if (!round.mark) continue;
+      const same = done.get(round.mark.client);
+      if (same) same.nodes.push(node);
+      else done.set(round.mark.client, { what: round.mark, nodes: [node] });
+    }
+    for (const { what, nodes } of done.values()) say(what, nodes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- said when the review or the catalogue changes, never for a new `say`
+  }, [review, passesOf]);
   agentFiled.current = (what) => {
     doc.reviewChanged();
-    const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
-    const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
-    doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+    if (what.node && (what.kind === 'mark' || what.kind === 'finding' || what.kind === 'citation' || what.kind === 'noLongerApplies')) {
+      const mark = what.kind === 'mark' ? what : null;
+      const round = rounds.current.get(what.node);
+      if (round) round.mark = mark;
+      else rounds.current.set(what.node, { mark, before: checkedBefore(nodeChecks(review, passesOf).get(what.node)) });
+    }
+    if (what.kind !== 'mark') say(what);
     setNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
     if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
       const key = itemKey(what.kind, what.id);

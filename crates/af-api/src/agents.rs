@@ -388,7 +388,15 @@ impl AgentSide {
             Tool::Ask(request) => {
                 let filing = match &request {
                     Request::FileFinding(asked) => Some(("finding", packet_node(&asked.packet))),
-                    Request::MarkNothingFound(asked) => Some(("mark", packet_node(&asked.packet))),
+                    // A challenge that found nothing is a mark of its own (CR6).
+                    Request::MarkNothingFound(asked) => Some((
+                        if asked.challenge == Some(true) {
+                            "challenged"
+                        } else {
+                            "mark"
+                        },
+                        packet_node(&asked.packet),
+                    )),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
                     // Its counterpart (#832): a word on a finding, filed.

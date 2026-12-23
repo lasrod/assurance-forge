@@ -496,7 +496,9 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return {
         text:
           state.what === 'mark'
-            ? t('agentFiledMark', { client: state.client, node: state.node })
+            ? t('agentChecked', { client: state.client, node: state.node })
+            : state.what === 'challenged'
+            ? t('agentChallenged', { client: state.client, node: state.node })
             : state.what === 'proposal'
               ? t('agentFiledProposal', { client: state.client, id: state.id })
               : state.what === 'suggestion'

@@ -166,7 +166,8 @@ pub struct AgentFiled {
     /// The client as people are shown it: its title, else its name.
     pub client: String,
     /// `finding`, `citation` (MF18), `noLongerApplies` for a finding an
-    /// agent said no longer applies (#832), `mark`, `proposal`, or
+    /// agent said no longer applies (#832), `mark`, `challenged` for a node
+    /// challenged with nothing found (CR6), `proposal`, or
     /// `amended` or `withdrawn` for a finding its agent amended or withdrew
     /// (#997), or `suggestion` of a decision on a report a change affects
     /// (WC11).
