@@ -1473,12 +1473,12 @@ impl Core {
             let review_refusal =
                 |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
             let left = match asked.after.as_deref() {
-                Some(after) => match open.review.leaves(after, case, &writing) {
-                    Ok(mut left) => left.pop().map(|(_, document)| document),
-                    // Made since: `made_since` below says why not.
-                    Err(_) if then.is_some() => None,
-                    Err(refusal) => return Err(review_refusal(refusal)),
-                },
+                Some(after) => open
+                    .review
+                    .leaves(after, case, &writing)
+                    .map_err(review_refusal)?
+                    .pop()
+                    .map(|(_, document)| document),
                 None => None,
             };
             let written_on = left.as_ref().unwrap_or(case);
