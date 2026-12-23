@@ -87,13 +87,11 @@ and writes `budgets.md` beside `summary.md`. The row fails on a
   (each case is written as not measured before the timings start, and only
   its own finished test replaces that).
 
-The known overs are those of 4 December 2026's runs
+The known overs are in `ui/scripts/budgets-baseline.json`. None is left of the
+eighteen of 4 December 2026
 ([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2)),
-eighteen, named in `ui/scripts/budgets-baseline.json`: opening, the edits,
-zooming and the menus that ask the core at 2,000 and 5,000 nodes, panning
-at 5,000, and hover at every size but the samples, which the plan's later
-goals (P3 to P9) are to bring within. Each figure there is the highest
-median any of that day's runs had, all on this machine in use. The report
+so any budget missed is a regression. A figure recorded there is the highest
+median any of its day's runs had, all on this machine in use. The report
 still shows every over, each known one marked known with its baseline
 figure. The margin is 50% because re-runs of the same commit came 10 to
 45% apart, and up to 80% under heavier use: on a baseline already the

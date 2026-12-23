@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   AcpMark, DiagramAt, DiagramEdge, DiagramNode, OutlineRow, TextStyle } from '../core/Core';
 import type { ContextMenuSource } from '../design';
@@ -760,6 +761,15 @@ export function DiagramCanvas({
     dragPointer.current = null;
   };
 
+  /**
+   * What the pointer is over, drawn in the frame it moved in (#701): React
+   * leaves what a pointer move sets to a task after that frame.
+   */
+  const hover = (id: string | null) => {
+    if (id === hovered) setHovered(id);
+    else flushSync(() => setHovered(id));
+  };
+
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const point = local(event);
     const current = gesture.current;
@@ -772,7 +782,7 @@ export function DiagramCanvas({
         // A problem mark is over its node, and over a use of a term there.
         const mark = move ? null : hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
         pointProblem(mark);
-        setHovered(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
+        hover(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
         // An address is a link, and a term inside it is not marked (CS6).
         const link = onLinkOpen && !move && !mark ? hitLink(diagram.diagram, viewport, openAddresses, point.x, point.y) : null;
         pointLink(link);
