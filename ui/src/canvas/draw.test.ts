@@ -964,7 +964,9 @@ describe('a choice (E14)', () => {
       // diamond's on screen: 1px of ground at every zoom.
       const ring = selected.shapes.filter((points) => points.length === 4).at(-1)!;
       const [top, right, bottom, left] = ring;
-      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      // The diamond as drawn, on the device's pixels.
+      const inner = snapper({ ...view, dpr: 1 }).rect(rect, 1);
+      const centre = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 };
       expect(top.x).toBeCloseTo(centre.x);
       expect(right.y).toBeCloseTo(centre.y);
       expect(bottom.y - centre.y).toBeCloseTo(centre.y - top.y);
@@ -977,6 +979,20 @@ describe('a choice (E14)', () => {
       expect(across).toBeCloseTo(2);
       expect((((centre.y - top.y) * a) / side - b * (a / side)) * scale).toBeCloseTo(2);
     }
+    // Panned by a part of a pixel, and at a ratio of 1.5, the ground stays as
+    // wide as the lines on every side: the ring is about the drawn diamond.
+    for (const [dpr, offset] of [[1, 0.4], [1, 0.75], [1.5, 0.3], [2, 0.6]]) {
+      const view = { scale: 1, offsetX: offset, offsetY: offset };
+      const panned = recorder();
+      draw(panned.context, diagram, view, palette, families, { ...at, dpr }, { selected: 'ch', hovered: null });
+      const inner = snapper({ ...view, dpr }).rect(rect, 1);
+      const [top, right, bottom, left] = panned.shapes.filter((points) => points.length === 4).at(-1)!;
+      const slope = Math.min(inner.width, inner.height) / Math.hypot(inner.width, inner.height);
+      const steep = Math.max(inner.width, inner.height) / Math.hypot(inner.width, inner.height);
+      const rows = strokeRows(1, dpr);
+      for (const out of [(right.x - (inner.x + inner.width)) * slope, (inner.x - left.x) * slope, (inner.y - top.y) * steep, (bottom.y - (inner.y + inner.height)) * steep])
+        expect(out * dpr, `ratio ${dpr}, panned ${offset}`).toBeCloseTo(2 * rows);
+    }
     // Its label kept clear: the ring is cut 2px short of it, open there.
     const labelled = recorder();
     draw(labelled.context, diagram, unit, palette, families, at, { selected: 'ch', hovered: null });
@@ -987,7 +1003,7 @@ describe('a choice (E14)', () => {
     const marks = { selected: 'ch', hovered: null };
     expect(ringBeyond('ch', marks, false, choice)).toBe(2.5);
     expect(ringBeyond('ch', { selected: null, hovered: null }, false, choice)).toBe(0);
-    expect(ringBeyond('ch', marks, true, choice)).toBe(0);
+    expect(ringBeyond('ch', { ...marks, move: { source: 'ch', allowed: new Set<string>() } }, true, choice)).toBe(0);
     const proposedOn = { ...marks, proposed: { added: new Set(['ch']), changed: new Set<string>() } };
     const past = (2.5 * Math.hypot(36, 20)) / 20;
     expect(ringBeyond('ch', proposedOn, false, choice)).toBeCloseTo(5 + past + 1 + 1);
@@ -1039,6 +1055,9 @@ describe('a choice (E14)', () => {
     const forcedMove = recorder();
     draw(forcedMove.context, diagram, unit, { ...palette, forced: true }, families, at, { selected: 'ch', hovered: null, move: { source: 'ch', allowed: new Set<string>() } });
     expect(forcedMove.strokes.length).toBe(unmarked.strokes.length + 1);
+    // And the focus ring stays as clear of the outer one.
+    const moved = { selected: 'ch', hovered: null, move: { source: 'ch', allowed: new Set<string>() } };
+    expect(ringBeyond('ch', moved, true, choice, true)).toBe(2.5);
   });
 
   it('draws no arrowhead on the line into it', () => {

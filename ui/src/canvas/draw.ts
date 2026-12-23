@@ -923,7 +923,7 @@ export function draw(
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
   if (focusedNode && overlaps(focusedNode.bounds, visible))
-    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
+    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode, palette.forced, snap.dpr));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   // What rests on a change (#1489): in forced colours by weight alone, as the mark's colour need not show on the ground.
@@ -1074,7 +1074,7 @@ function drawProposedMarks(
   context.lineWidth = snap.width(2);
   // Placed from the node's snapped outline, as far from it on every side
   // (#1090), and outside a selected choice's ring (#1353).
-  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks).box, 2);
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
@@ -1133,7 +1133,7 @@ function drawRequestedMarks(
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
     // Placed from the node's snapped outline, as far from it on every side
     // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
-    const out = REQUESTED_GAP + ringRoom(node, marks).box;
+    const out = REQUESTED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box;
     const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), out, 2);
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -1146,7 +1146,7 @@ function drawRequestedMarks(
   const half = requestedMarkSize(scale) / 2;
   for (const node of shown) {
     const centre = requestedMarkCentre(node, viewport);
-    const further = ringRoom(node, marks).box;
+    const further = ringRoom(node, marks, palette.forced, snap.dpr).box;
     const [x, y] = [centre.x - further, centre.y - further];
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
@@ -1614,14 +1614,24 @@ function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, pal
  */
 export const CHOICE_RING = { gap: DOUBLED.gap, width: DOUBLED.line, label: 2 } as const;
 
-/** Whether `node` is a choice drawn ringed, selected and no move chosen. */
-function ringed(node: DiagramNode, marks: Marks): boolean {
-  return node.shape.type === 'diamond' && !marks.move && marks.selected === node.id;
+/**
+ * Whether `node` is a choice drawn ringed: selected, or in forced colours
+ * the node a move is chosen for, which stays doubled in them (`doubled`).
+ */
+function ringed(node: DiagramNode, marks: Marks, forced: boolean): boolean {
+  return node.shape.type === 'diamond' && (marks.move ? forced && marks.move.source === node.id : marks.selected === node.id);
 }
 
-/** How far out from a ringed choice's path its ring starts, in CSS px: past the diamond's outline, heavier where the choice rests on a change, and the gap. */
-function ringStart(node: DiagramNode, marks: Marks): number {
-  return (marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain) / 2 + CHOICE_RING.gap;
+/**
+ * Where a ringed choice's ring starts and ends, in CSS px out from the
+ * diamond's path: past the diamond's outline, heavier where the choice rests
+ * on a change, and the gap, each by the device rows it takes, so the ground
+ * between is as wide as the lines at every ratio, as inside other nodes.
+ */
+function ringSpan(node: DiagramNode, marks: Marks, dpr: number): { from: number; to: number } {
+  const outline = !marks.move && marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+  const from = (strokeRows(outline, dpr) / 2 + strokeRows(CHOICE_RING.gap, dpr)) / dpr;
+  return { from, to: from + strokeRows(CHOICE_RING.width, dpr) / dpr };
 }
 
 /**
@@ -1631,11 +1641,11 @@ function ringStart(node: DiagramNode, marks: Marks): number {
  * rectangle (`box`, as a proposal's or a review request's outline is
  * drawn, which the ring's points reach past); else 0.
  */
-export function ringRoom(node: DiagramNode, marks: Marks): { along: number; box: number } {
-  if (!ringed(node, marks)) return { along: 0, box: 0 };
+export function ringRoom(node: DiagramNode, marks: Marks, forced: boolean, dpr: number): { along: number; box: number } {
+  if (!ringed(node, marks, forced)) return { along: 0, box: 0 };
   const { width, height } = node.shape.rect;
   const side = Math.hypot(width, height);
-  const reach = ringStart(node, marks) + CHOICE_RING.width;
+  const reach = ringSpan(node, marks, dpr).to;
   // The ring's point furthest past the rectangle, at its sharper corners.
   const past = (reach * side) / Math.min(width, height);
   return { along: reach, box: past + CHOICE_RING.gap };
@@ -1739,10 +1749,11 @@ export function focusRings(): Array<[number, number]> {
  * or a review request's (2px about `REQUESTED_GAP`), where the node has the
  * one drawn, so the ring is clear of it as of the shape; else 0.
  */
-export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: DiagramNode): number {
-  if (moving) return 0;
+export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: DiagramNode, forced = false, dpr = 1): number {
   // A selected choice's ring (#1353): the focus ring outside it, as outside the shape.
-  const room = node ? ringRoom(node, marks) : { along: 0, box: 0 };
+  const room = node ? ringRoom(node, marks, forced, dpr) : { along: 0, box: 0 };
+  // No proposal's or request's outline is drawn while a move is chosen.
+  if (moving) return room.along;
   const proposed = marks.proposed;
   if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + room.box + 1 : room.along;
   return marks.requested?.nodes.has(id) ? REQUESTED_GAP + room.box + 1 : room.along;
@@ -2097,9 +2108,8 @@ function drawNode(
   // A selected choice's second line goes outside its solid diamond, where
   // one inside would not show: the cue that is not colour (WCAG 1.4.1,
   // #1353, #1425). Not GSN notation: drawn only while selected, never
-  // exported or saved. The node moved has it in forced colours alone, as
-  // it is doubled in them alone (`doubled`).
-  if (ringed(node, marks) || (solid && selected && palette.forced)) {
+  // exported or saved.
+  if (ringed(node, marks, palette.forced)) {
     context.save();
     // Its label beside it is kept clear: zoomed out, the ring's side point
     // would reach the label's first letter. The ring is open there, cut
@@ -2112,7 +2122,9 @@ function drawNode(
       context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.label / scale - (rect.x - room), rect.height + 2 * room);
       context.clip();
     }
-    choiceRing(context, node.shape.rect, scale, ringStart(node, marks) + CHOICE_RING.width / 2);
+    // About the diamond as it is drawn, on the device's pixels.
+    const { from, to } = ringSpan(node, marks, snap.dpr);
+    choiceRing(context, snap.rect(node.shape.rect, outline), scale, (from + to) / 2);
     context.strokeStyle = palette.selectedLine;
     context.lineWidth = snap.width(CHOICE_RING.width);
     context.stroke();
