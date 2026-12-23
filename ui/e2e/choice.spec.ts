@@ -316,7 +316,7 @@ async function paintedAt(page: Page, point: { x: number; y: number }) {
 const apart = (a: number[], b: number[]) => Math.max(...a.map((value, at) => Math.abs(value - b[at])));
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`a selected choice is ringed with the selected outline, the ground between, not marked by colour alone, ${theme} (WCAG 1.4.1, #1353)`, async ({ page, browserName }) => {
+  test(`a selected choice has a second line outside it, the ground between, not marked by colour alone, ${theme} (WCAG 1.4.1, #1353, #1425)`, async ({ page, browserName }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/?theme=${theme}&lang=en`);
     await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: readFileSync(`../testdata/sacm/${SAMPLE}`) });
@@ -326,7 +326,8 @@ for (const theme of ['light', 'dark'] as const) {
     await zoomInOn(page, rect, 48);
     const scale = (await hook(page)).viewport!.scale;
     // Off the diamond's top-right side, at its middle, along its outward
-    // normal: the ring 4 CSS px out (3 to 5), the ground 1.75 px out.
+    // normal: the 1px line's middle 2 CSS px out, the ground 1 px out,
+    // and nothing where the ring was before, 4 px out.
     const a = rect.width / 2;
     const b = rect.height / 2;
     const side = Math.hypot(a, b);
@@ -339,15 +340,26 @@ for (const theme of ['light', 'dark'] as const) {
     };
     await away();
     // Unselected: ground where the ring would be.
-    expect(apart(await paintedAt(page, out(4)), ground)).toBeLessThan(8);
+    expect(apart(await paintedAt(page, out(2)), ground)).toBeLessThan(8);
 
     const centre = await toPage(page, { x: rect.x + a, y: rect.y + b });
     await page.mouse.click(centre.x, centre.y);
     await expect.poll(async () => (await hook(page)).selected).toBe('Ch1');
     await away();
     // Selected: the ring, and the ground still between it and the diamond.
-    await expect.poll(async () => apart(await paintedAt(page, out(4)), ground)).toBeGreaterThan(60);
-    expect(apart(await paintedAt(page, out(1.75)), ground)).toBeLessThan(24);
+    // On a slope the line's strength varies along it and the ground is a
+    // pixel wide, so each is the most and the least over a few places.
+    const along = async (px: number) => {
+      const seen: number[] = [];
+      for (let step = -4; step <= 4; step += 1) {
+        const at = out(px);
+        seen.push(apart(await paintedAt(page, { x: at.x + ((a / side) * step) / scale, y: at.y + ((b / side) * step) / scale }), ground));
+      }
+      return seen;
+    };
+    await expect.poll(async () => Math.max(...(await along(2)))).toBeGreaterThan(60);
+    expect(Math.min(...(await along(1)))).toBeLessThan(Math.max(...(await along(2))) / 2);
+    expect(Math.max(...(await along(4)))).toBeLessThan(8);
 
     if (browserName === 'chromium') {
       const box = (await canvas(page).boundingBox())!;
