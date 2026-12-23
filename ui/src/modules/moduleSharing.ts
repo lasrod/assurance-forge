@@ -2,10 +2,10 @@
 // plan), said when the mark is made: from the menu, from Element Properties,
 // or by accepting a proposal that sets it (#753).
 
-import type { ElementDetails, RemovalCiter } from '../core/Core';
+import type { ElementDetails, PublicModule, RemovalCiter } from '../core/Core';
 import { citerNames } from '../diagram/addMenu';
 import type { MessageKey } from '../i18n/messages';
-import type { ModuleSharing } from '../document/documentState';
+import type { ModuleSharing, Promotion } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -13,6 +13,59 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function sharingText(sharing: ModuleSharing, t: T): string {
   if (!sharing.narrowed) return t('moduleSharedAgain', { module: sharing.module });
   return sharing.cited ? t('moduleNarrowedCited', { module: sharing.module, names: sharing.cited }) : t('moduleNarrowed', { module: sharing.module });
+}
+
+/** What the public mark set in one module of several changed, in sentences (W107): in which modules, the goal's context with it, and each module's sharing. */
+export function promotionText(identifier: string, isPublic: boolean, promotion: Promotion, t: T): string {
+  const listed = (names: readonly string[]) => names.join(t('listSeparator'));
+  const said = [t(isPublic ? 'madePublicIn' : 'clearedPublicIn', { identifier, modules: listed(promotion.modules) })];
+  if (promotion.context.length > 0) said.push(t(isPublic ? 'promotedContext' : 'unpromotedContext', { names: listed(promotion.context) }));
+  return [...said, ...promotion.sharing.map((sharing) => sharingText(sharing, t))].join(t('sentenceJoin'));
+}
+
+/**
+ * Whether each module of `modules`, a node's `publicIn`, publishes it once
+ * the mark is set to `to` in the one at `at` (W107): set, it is published
+ * from the outermost that does so already out to that one; cleared, no
+ * longer in that one nor in any around it.
+ */
+export function publicAfter(modules: readonly Pick<PublicModule, 'public'>[], at: number, to: boolean): boolean[] {
+  if (!to) return modules.map((module, index) => module.public && index < at);
+  const from = modules.slice(0, at + 1).map((module) => module.public).lastIndexOf(true);
+  return modules.map((module, index) => module.public || (index > from && index <= at));
+}
+
+/** What setting the mark to `to` in the module at `at` of a node's `publicIn` changes. */
+export function promotionOf(modules: readonly PublicModule[], at: number, to: boolean, t: T): Promotion {
+  const chosen = modules[at];
+  const after = publicAfter(modules, at, to);
+  return {
+    modules: modules.filter((module, index) => module.public !== after[index]).map((module) => module.identifier),
+    context: chosen.with,
+    sharing: to
+      ? chosen.narrowing.map(({ module, affected }) => ({ module, narrowed: true, cited: citerNames(affected, t) || undefined }))
+      : chosen.widening.map((module) => ({ module, narrowed: false })),
+  };
+}
+
+/**
+ * The modules that making the node of `before` public as `after` has it
+ * gave a first interface, with the away elements each narrowing names: by
+ * the outermost module it became public in, where it has several (W107).
+ */
+export function narrowedBy(before: ElementDetails, after: ElementDetails): ElementDetails['publicIn'][number]['narrowing'] {
+  if (before.publicIn.length > 0) return before.publicIn.filter((module, index) => !module.public && after.publicIn[index]?.public).at(-1)?.narrowing ?? [];
+  return !before.public && after.public && before.publicNarrowing ? [before.publicNarrowing] : [];
+}
+
+/** The modules that share everything again since the node of `before` is no longer public as `after` has it. */
+function widenedBy(before: ElementDetails, after: ElementDetails): string[] {
+  if (before.publicIn.length > 0) {
+    // Narrowed again by the next mark: it has no interface now.
+    const shared = new Set(after.publicIn.flatMap((module) => module.narrowing.map((narrowing) => narrowing.module)));
+    return (before.publicIn.find((module, index) => module.public && !after.publicIn[index]?.public)?.widening ?? []).filter((module) => shared.has(module));
+  }
+  return before.public && !after.public && before.publicWidening && after.publicNarrowing ? [before.publicWidening] : [];
 }
 
 /**
@@ -30,14 +83,12 @@ export function sharingChanged(
   const changed = new Map<string, { narrowed: boolean; citers: RemovalCiter[] }>();
   for (const { before, after } of marked) {
     if (!before || !after) continue;
-    if (!before.public && after.public && before.publicNarrowing) {
-      const module = before.publicNarrowing.module;
+    for (const { module, affected } of narrowedBy(before, after)) {
       const held = changed.get(module) ?? { narrowed: true, citers: [] };
-      for (const citer of before.publicNarrowing.affected) if (!held.citers.some((each) => each.id === citer.id)) held.citers.push(citer);
+      for (const citer of affected) if (!held.citers.some((each) => each.id === citer.id)) held.citers.push(citer);
       changed.set(module, held);
-    } else if (before.public && !after.public && before.publicWidening && after.publicNarrowing) {
-      if (!changed.has(before.publicWidening)) changed.set(before.publicWidening, { narrowed: false, citers: [] });
     }
+    for (const module of widenedBy(before, after)) if (!changed.has(module)) changed.set(module, { narrowed: false, citers: [] });
   }
   return [...changed].map(([module, { narrowed, citers }]) => {
     const cited = citerNames(citers.filter(reported), t);

@@ -37,7 +37,7 @@ import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
-import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, contractMenuReason } from './modules/ContractModuleDialog';
@@ -782,12 +782,12 @@ export function App({
    * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
         if (atControl) setPropertiesSaid({ made: at, id });
-      });
+      }, into);
       return { outcome, revision: made };
     },
     [setPublicWith, followEdit],

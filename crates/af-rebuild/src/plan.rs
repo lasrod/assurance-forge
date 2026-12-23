@@ -11,7 +11,7 @@ use af_gsn::commands::{AcpKind, TextField};
 use af_gsn::view::{self, Edge, EdgeKind, Node, NodeKind, View};
 use af_registers::edit::ArtifactField;
 use af_session::Command;
-use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
+use sacm::model::{Document, ElementId, ElementKind as SacmKind, SacmElement};
 
 use crate::texts::{self, ENGLISH};
 
@@ -1007,59 +1007,60 @@ impl Planner<'_> {
             })
             .cloned()
             .collect();
-        let interfaces: Vec<(String, String, String)> = self
+        for node in nodes {
+            let package = node.module.clone().unwrap_or_default();
+            self.made_public.insert(node.id.clone());
+            self.publish(format!("public {}", node.id), &node.id, &package, None);
+        }
+    }
+
+    /// The node `id` made public in the module `package`, `module` naming it
+    /// when it is not the node's own (W107).
+    fn publish(&mut self, construct: String, id: &str, package: &str, module: Option<String>) {
+        let interface = self
             .document
             .elements()
             .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
-            .filter_map(|element| {
-                let package = element.implements()?.as_str().to_owned();
-                let name = element
-                    .name()
-                    .and_then(|name| name.content())
-                    .unwrap_or_default()
-                    .to_owned();
-                Some((element.id().as_str().to_owned(), package, name))
+            .find(|element| {
+                element
+                    .implements()
+                    .is_some_and(|implemented| implemented.as_str() == package)
             })
-            .collect();
-        for node in nodes {
-            let package = node.module.clone().unwrap_or_default();
-            let interface = interfaces
-                .iter()
-                .find(|(_, implements, _)| *implements == package)
-                .map(|(id, _, _)| id.clone());
-            self.made_public.insert(node.id.clone());
-            let made = interface.filter(|interface| self.interfaces_made.insert(interface.clone()));
+            .map(|element| {
+                let name = element.name().and_then(|name| name.content());
+                (
+                    element.id().as_str().to_owned(),
+                    name.unwrap_or_default().to_owned(),
+                )
+            });
+        let made = interface.filter(|(id, _)| self.interfaces_made.insert(id.clone()));
+        self.step(
+            construct,
+            Command::SetPublic {
+                element: id.to_owned(),
+                public: true,
+                module,
+            },
+            made.clone()
+                .map_or(Made::Nothing, |(id, _)| Made::Interface(id)),
+        );
+        // An interface's name, given as a module's is (W58), once its
+        // first public mark has made it.
+        if let Some((id, name)) = made.filter(|(_, name)| !name.is_empty()) {
             self.step(
-                format!("public {}", node.id),
-                Command::SetPublic {
-                    element: node.id.clone(),
-                    public: true,
-                },
-                made.clone().map_or(Made::Nothing, Made::Interface),
+                format!("interface name {id}"),
+                Command::RenameModule { element: id, name },
+                Made::Nothing,
             );
-            // An interface's name, given as a module's is (W58), once its
-            // first public mark has made it.
-            if let Some((id, _, name)) = made
-                .and_then(|made| interfaces.iter().find(|(id, _, _)| *id == made))
-                .filter(|(_, _, name)| !name.is_empty())
-            {
-                self.step(
-                    format!("interface name {id}"),
-                    Command::RenameModule {
-                        element: id.clone(),
-                        name: name.clone(),
-                    },
-                    Made::Nothing,
-                );
-            }
         }
     }
 
     fn promotions(&mut self) {
         // A citation in an interface of what is not its own package's
         // element: a promotion through a module of modules (GSN v3 1:4.6.5),
-        // or a citation of a citation. Make Public cites the node in its own
-        // package's interface only (W67).
+        // made by publishing the node in that module (W107). It cites the
+        // citation of the next module in: any other form no command makes.
+        let mut promoted: Vec<(usize, String, String, String)> = Vec::new();
         for element in self.document.elements() {
             if element.kind() != SacmKind::ArgumentPackageInterface {
                 continue;
@@ -1077,11 +1078,26 @@ impl Planner<'_> {
                             == Some(package.as_str())
                 });
                 if !direct {
-                    let construct = format!(
-                        "interface {} publishes {}",
-                        package.as_str(),
-                        cited_through(self.document, cited.as_str())
-                    );
+                    let node = cited_through(self.document, cited.as_str());
+                    let construct = format!("interface {} publishes {node}", package.as_str());
+                    let modules = af_gsn::commands::public_modules(self.document, &node);
+                    let place = modules.iter().position(|module| module == package);
+                    let next_in = place
+                        .and_then(|place| modules.get(place.checked_sub(1)?))
+                        .map(ElementId::as_str);
+                    let cites_in = self
+                        .document
+                        .get(cited.as_str())
+                        .filter(|cited| af_gsn::interfaces::is_interface_citation(*cited))
+                        .and_then(|cited| cited.parent()?.implements().map(ElementId::as_str));
+                    if let Some(place) = place
+                        && next_in.is_some()
+                        && next_in == cites_in
+                        && self.made_public.contains(&node)
+                    {
+                        promoted.push((place, construct, node, package.as_str().to_owned()));
+                        continue;
+                    }
                     self.plan.unplanned.push(Unplanned {
                         construct,
                         why: Why::NoCommand,
@@ -1093,6 +1109,11 @@ impl Planner<'_> {
                     });
                 }
             }
+        }
+        // From the innermost module out, so that each makes one interface.
+        promoted.sort_by_key(|(place, ..)| *place);
+        for (_, construct, node, package) in promoted {
+            self.publish(construct, &node, &package, Some(package.clone()));
         }
     }
 

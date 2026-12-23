@@ -290,7 +290,7 @@ fn w103_a_one_file_case_made_public_still_offers_the_removal() {
     // other: every citation is seen here, so the problem and its repair
     // stay (#1407).
     let mut core = opened();
-    let made = core.set_public("G1", true, core.revision());
+    let made = core.set_public("G1", true, None, core.revision());
     assert!(matches!(made, EditResult::Applied { .. }), "{made:?}");
     assert!(
         written(&mut core).contains("ArgumentPackageInterface"),

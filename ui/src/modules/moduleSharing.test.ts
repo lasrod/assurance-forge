@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ElementDetails, RemovalCiter } from '../core/Core';
+import type { ElementDetails, PublicModule, RemovalCiter } from '../core/Core';
 import { translate } from '../i18n/messages';
-import { sharingChanged, sharingText } from './moduleSharing';
+import { promotionOf, promotionText, publicAfter, sharingChanged, sharingText } from './moduleSharing';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -9,7 +9,7 @@ const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string
 const steering: RemovalCiter = { id: 'away_steering', kind: 'goal', identifier: 'SG1', module: 'Vehicle' };
 const braking: RemovalCiter = { id: 'away_braking', kind: 'goal', identifier: 'BG2', module: 'Vehicle' };
 const node = (id: string, isPublic: boolean, more: Partial<ElementDetails> = {}) =>
-  ({ id, identifier: id, public: isPublic, publicNarrowing: null, publicWidening: null, ...more }) as unknown as ElementDetails;
+  ({ id, identifier: id, public: isPublic, publicNarrowing: null, publicWidening: null, publicIn: [], ...more }) as unknown as ElementDetails;
 const everyone = () => true;
 
 describe('what a public mark changes in a module’s sharing, said with an accept (MX16, #753)', () => {
@@ -54,5 +54,50 @@ describe('what a public mark changes in a module’s sharing, said with an accep
     const narrowing = { module: 'Steering', affected: [steering] };
     expect(sharingChanged([{ before: node('SSn1', false, { publicNarrowing: narrowing }), after: node('SSn1', false, { publicNarrowing: narrowing }) }], everyone, en)).toEqual([]);
     expect(sharingChanged([{ before: null, after: node('X', true) }], everyone, en)).toEqual([]);
+  });
+});
+
+describe('a node public in several modules (W107, #1361)', () => {
+  const at = (identifier: string, isPublic: boolean, more: Partial<PublicModule> = {}): PublicModule => ({
+    module: `pkg_${identifier.toLowerCase()}`,
+    identifier,
+    public: isPublic,
+    refusal: null,
+    citedBy: [],
+    narrowing: [],
+    widening: [],
+    with: [],
+    ...more,
+  });
+
+  it('is published from the outermost module that does so out to the one chosen, and cleared from it out', () => {
+    const none = [at('Sensors', false), at('Platform', false), at('Vehicle', false)];
+    expect(publicAfter(none, 1, true)).toEqual([true, true, false]);
+    expect(publicAfter([at('Sensors', true), at('Platform', false), at('Vehicle', false)], 2, true)).toEqual([true, true, true]);
+    // An outer interface that cites the element itself: the one in it stays without it.
+    expect(publicAfter([at('Sensors', false), at('Platform', true), at('Vehicle', false)], 2, true)).toEqual([false, true, true]);
+    expect(publicAfter([at('Sensors', true), at('Platform', true), at('Vehicle', true)], 1, false)).toEqual([true, false, false]);
+  });
+
+  it('says the modules, the context with it and what each module then shares', () => {
+    const narrowing = [
+      { module: 'Sensors', affected: [] },
+      { module: 'Platform', affected: [steering] },
+    ];
+    const set = promotionOf([at('Sensors', false), at('Platform', false, { narrowing, with: ['C1', 'A1'] })], 1, true, en);
+    expect(promotionText('G1', true, set, en)).toBe(
+      'G1 made public in Sensors, Platform. Its context is public there too: C1, A1. Sensors now shares only its public elements. Platform now shares only its public elements. Away elements reported: SG1 (Vehicle).',
+    );
+    const cleared = promotionOf([at('Sensors', true), at('Platform', true, { widening: ['Platform'], with: ['C1'] })], 1, false, en);
+    expect(promotionText('G1', false, cleared, en)).toBe('G1 is no longer public in Platform. Nor is its context: C1. Platform shares all its elements again.');
+    expect(promotionText('G1', false, cleared, ja)).toBe('G1 を Platform で非公開にしました。そのコンテキストも非公開にしました: C1。Platform はすべての要素を再び共有します。');
+  });
+
+  it('names what an accept narrows by the outermost module it is newly public in', () => {
+    const before = node('G1', true, { publicIn: [at('Sensors', true), at('Platform', false, { narrowing: [{ module: 'Platform', affected: [steering] }] })] });
+    const after = node('G1', true, { publicIn: [at('Sensors', true), at('Platform', true, { widening: ['Platform'] })] });
+    expect(sharingChanged([{ before, after }], everyone, en)).toEqual([{ module: 'Platform', narrowed: true, cited: 'SG1 (Vehicle)' }]);
+    expect(sharingChanged([{ before: after, after: before }], everyone, en)).toEqual([{ module: 'Platform', narrowed: false }]);
+    expect(sharingChanged([{ before, after: before }], everyone, en)).toEqual([]);
   });
 });

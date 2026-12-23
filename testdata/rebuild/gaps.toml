@@ -35,14 +35,6 @@ why = "Left out on purpose: commands/module_reference.rs leaves contract referen
 
 [[gap]]
 sample = "architecture.sacm.xmi"
-construct = "interface pkg_platform publishes SnG1"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1361
-why = "A module of modules promoting an inner module's public element through its own interface (GSN v3 1:4.6.5): Make Public (W67) cites only the node's own package"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
 construct = "interface name api_vehicle"
 code = "AF-EDIT-060"
 ruling = "deliberate"
@@ -64,6 +56,13 @@ code = "AF-EDIT-060"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 17 December 2026 (#1328), as proposed"
 why = "Rename refuses an interface (AF-EDIT-060): Make Public makes an interface with no name so that MX5 names the module by its package (W67); its name shows only where an away element cites through it, a form R20 reads as one meaning with the element cited itself"
+
+[[gap]]
+sample = "architecture.sacm.xmi"
+construct = "interface name api_platform"
+code = "AF-EDIT-060"
+ruling = "proposed-deliberate"
+why = "As api_vehicle, api_sensors and api_braking above, whose ruling (#1328) is for each by name: found once Public in (W107, #1361) makes this interface, which has no name so that MX5 names the module by its package"
 
 [[gap]]
 sample = "architecture.sacm.xmi"

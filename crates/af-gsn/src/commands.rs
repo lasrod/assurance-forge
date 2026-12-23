@@ -52,7 +52,8 @@
 //! (W60 to W63, W66), only what an interface publishes when the module has
 //! one. [`clear_away_text`] clears an away element's own identifier, name
 //! and statement, which a file may give it (W95, AF-GSN-015's repair).
-//! [`set_public`] sets or clears a node's public mark (W67).
+//! [`set_public`] sets or clears a node's public mark (W67), and
+//! [`set_public_in`] in a module of modules around it (W107).
 //! [`add_module_reference`] adds a module reference naming another module
 //! (W68); [`AwayChoices::reference`] says where one can go.
 //! [`set_supported_by_contract`] sets or clears a Goal's
@@ -183,7 +184,8 @@ pub use package_description::{describable, package_description_values, set_packa
 pub use parameters::{Declared, declaration_refusal, declare_parameter, pattern_repairs};
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
-    Narrowing, public_change, public_citers, public_narrowing, public_widening, set_public,
+    Narrowing, PublicPlan, is_public_in, public_change, public_citers, public_citers_in,
+    public_modules, public_narrowing, public_plan, public_widening, set_public, set_public_in,
 };
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
@@ -721,6 +723,10 @@ pub enum Refusal {
     /// interface): the reference would then stand for other goals, which
     /// the evidence trace and the review packets follow (V16; W105, #1359).
     ReferencedGoalsChange,
+    /// AF-EDIT-144: the module named is neither the element's own nor one
+    /// around it, so it is not made public or private there (W107; GSN v3
+    /// §1:4.6.5).
+    NotAround,
 }
 
 impl Refusal {
@@ -857,6 +863,7 @@ impl Refusal {
             Refusal::MovePublic => "AF-EDIT-141",
             Refusal::AwayOwnModule => "AF-EDIT-142",
             Refusal::ReferencedGoalsChange => "AF-EDIT-143",
+            Refusal::NotAround => "AF-EDIT-144",
         }
     }
 }

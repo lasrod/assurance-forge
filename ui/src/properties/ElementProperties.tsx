@@ -21,6 +21,8 @@ import { distinctAddresses } from '../shared/AddressText';
 import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
+import { promotionOf, promotionText, publicAfter } from '../modules/moduleSharing';
+import type { Promotion } from '../document/documentState';
 import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
 import { isMessageKey, type Language, type MessageKey } from '../i18n/messages';
@@ -90,7 +92,13 @@ export type OnContract = (id: string, contract: boolean, revision: number, ident
  * elements, or all of them again (MX16); `cited`, the away elements that
  * narrowing reports, named; `atControl`, as `OnUndeveloped`'s.
  */
-export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean) => Promise<MarkOutcome>;
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto) => Promise<MarkOutcome>;
+
+/** The module, of a node's `publicIn`, its mark is set in, and what that changes (W107). */
+export interface PublicInto {
+  module: string;
+  promotion: Promotion;
+}
 
 /** Takes back the edit that made `revision`, if it is still the last one once the edits on their way are answered. */
 export type OnUndo = (revision: number) => unknown;
@@ -115,6 +123,8 @@ export interface Said {
   made: number;
   text: MessageKey;
   values: Record<string, string>;
+  /** In place of `text`: its public mark set in one module of several (W107). */
+  promotion?: { identifier: string; isPublic: boolean; promotion: Promotion };
 }
 
 /**
@@ -1672,11 +1682,16 @@ function ElementSection({
   const [supportMarking, setSupportMarking] = useState<Marking<Support> | null>(null);
   const [publicMarking, setPublicMarking] = useState<Marking<boolean> | null>(null);
   const support = supportMarking && markingShown(supportMarking, details.id, revision) ? supportMarking.value : supportOf(details);
+  // The same of the modules it is public in, where it may be in several (W107).
+  const [publicInMarking, setPublicInMarking] = useState<Marking<boolean[]> | null>(null);
+  const publicInPending = publicInMarking !== null && markingShown(publicInMarking, details.id, revision);
+  const publicIn = publicInPending ? publicInMarking.value : details.publicIn.map((module) => module.public);
   const isPublic = publicMarking && markingShown(publicMarking, details.id, revision) ? publicMarking.value : details.public;
   useEffect(() => {
     const done = <V,>(now: Marking<V> | null) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now);
     setSupportMarking(done);
     setPublicMarking(done);
+    setPublicInMarking(done);
   }, [details, revision]);
   // What a mark changed besides what was clicked, said at its control (UT3)
   // until the next change, a press elsewhere or Escape.
@@ -1694,6 +1709,9 @@ function ElementSection({
     [],
   );
   const publicBox = useRef<HTMLInputElement>(null);
+  // Of the group's checkboxes, the one last used: its popup is placed there.
+  const publicInBox = useRef<HTMLElement | null>(null);
+  const publicInId = useId();
   // A choice that clears its row's reason to be (a stale mark cleared, or a
   // node no longer public where it no longer could be) takes the row away:
   // the focus it had stays in the panel rather than falling to the page.
@@ -1857,6 +1875,18 @@ function ElementSection({
           };
     mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null), changed);
   };
+  /** Its mark set in the module at `at` of its `publicIn`, and so in those between or around (W107). */
+  const setPublicIn = (at: number, to: boolean) => {
+    const chosen = details.publicIn[at];
+    // One asked for and not yet in the details is answered first: what this
+    // one would change is not known before.
+    if (behind || !chosen || chosen.refusal !== null || publicInPending || to === chosen.public) return;
+    const { id, identifier, kind } = details;
+    const promotion = promotionOf(details.publicIn, at, to, t);
+    const more = promotion.modules.length > 1 || promotion.context.length > 0 || promotion.sharing.length > 0;
+    const changed = more ? { at: 'public' as const, text: 'propertyPublicIn' as const, values: {}, promotion: { identifier, isPublic: to, promotion } } : null;
+    mark(setPublicInMarking, publicAfter(details.publicIn, at, to), () => marks.onPublic(id, to, revision, identifier, kind, undefined, undefined, more, { module: chosen.module, promotion }), changed);
+  };
   const consequence = (at: Said['at'], anchor: RefObject<HTMLElement | null>) => (
     <Consequence
       open={saidShown && said?.at === at}
@@ -1864,7 +1894,7 @@ function ElementSection({
       action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
       onDismiss={() => setSaid(null)}
     >
-      {said?.at === at && t(said.text, said.values)}
+      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : t(said.text, said.values))}
     </Consequence>
   );
 
@@ -2219,8 +2249,37 @@ function ElementSection({
               </div>
             </div>
           )}
+          {/* Public in: a checkbox for its own module and each around it, where
+              that is held in others (W107, #1361). */}
+          {publicOffer && details.publicIn.length > 1 && (
+            <div className="af-text-property" data-testid="element-public-in" {...markFocus}>
+              <div className="af-public-in" role="group" aria-labelledby={publicInId}>
+                <FieldLabelRow>
+                  <span className="af-text-label" id={publicInId}>
+                    {t('propertyPublicIn')}
+                  </span>
+                  <HelpTip label={t('publicInAbout')} text={t('publicInTip')} data-testid="element-public-in-tip" />
+                </FieldLabelRow>
+                {details.publicIn.map((module, index) => (
+                  <Checkbox
+                    key={module.module}
+                    label={module.identifier}
+                    checked={publicIn[index] ?? false}
+                    unavailable={module.refusal !== null}
+                    reason={module.refusal === null ? undefined : reasonPhrase(module.refusal, details.kind, t, citerNames(module.citedBy, t))}
+                    onChange={(event) => {
+                      publicInBox.current = event.target;
+                      setPublicIn(index, event.target.checked);
+                    }}
+                    data-testid={`element-public-in-${module.module}`}
+                  />
+                ))}
+                {consequence('public', publicInBox)}
+              </div>
+            </div>
+          )}
           {/* Public (UT8, R2): where the node's menu offers it. */}
-          {publicOffer && (
+          {publicOffer && details.publicIn.length < 2 && (
             <div className="af-text-property" data-testid="element-public" {...markFocus}>
               <div className="af-mark-row">
                 <Checkbox

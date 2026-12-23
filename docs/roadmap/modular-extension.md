@@ -700,7 +700,7 @@ As decided:
 |---|---|
 | Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), decided. Read and drawn since its K1 (R30, 6 December 2026); edited in its K2 |
 | The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own: the [contracts and architecture plan](modular-contracts.md), decided |
-| Editing interfaces beyond the public decorator: several interfaces, aliases (§2:9.6.4), promotion from contained modules (§1:4.6.5) | MX16 covers the one interface a package has |
+| Editing interfaces beyond the public decorator: several interfaces, aliases (§2:9.6.4) | MX16 covers the one interface a package has; promotion from contained modules (§1:4.6.5) was built on 23 December 2026 (W107, #1361) |
 | Cases split across files (§2:9.7.1) | MX10; planned in the [module files plan](modular-files.md), decided |
 | Moving a branch into another module | MX15 |
 | Reading GSN Metamodel files (`gsn_:AwayGoal`) | The Rust reader reads SACM 2.3; a GSN-namespace reader is its own step, which would map the away classes as MX2 and MX3 say: the [GSN Metamodel files plan](gsn-metamodel-files.md), decided |

@@ -257,6 +257,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
         18 => Command::SetPublic {
             element,
             public: flag,
+            module: None,
         },
         19 => Command::SetSupportedByContract {
             element,

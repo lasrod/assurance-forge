@@ -220,6 +220,7 @@ pub fn contract_module() -> Document {
         maker.run(Command::SetPublic {
             element: element.clone(),
             public: true,
+            module: None,
         });
     }
     let vehicle = view::argument_package_of(maker.session.document(), &g1).unwrap_or_default();

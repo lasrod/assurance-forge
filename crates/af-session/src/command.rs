@@ -348,11 +348,21 @@ pub enum Command {
         uninstantiated: bool,
     },
     /// Make the node `element` public, or clear the mark (W67; modular plan
-    /// MX16): a citation of it in its module's interface.
+    /// MX16): a citation of it in its module's interface. `module` names
+    /// the module to do so in: the node's own, or a module of modules
+    /// around it, whose interface then promotes it (GSN v3 1:4.6.5; W107).
     SetPublic {
         element: String,
         /// True makes it public; false clears the mark.
         public: bool,
+        /// The SACM id of the module, the node's own or one around it
+        /// (AF-EDIT-144 otherwise). True publishes the node there and in
+        /// every module between, and with a goal promoted so its context.
+        /// False stops that there and in every module around it. Without
+        /// it, true is the node's own module, and false every module.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        module: Option<String>,
     },
     /// Mark the Goal `element` to be supported by contract, or clear the
     /// mark (W70; modular plan MX18).
@@ -924,7 +934,6 @@ impl Command {
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
             | Command::SetUninstantiated { element, .. }
-            | Command::SetPublic { element, .. }
             | Command::SetSupportedByContract { element, .. }
             | Command::FoldStrategy { element }
             | Command::AddChoice { element }
@@ -974,6 +983,9 @@ impl Command {
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::AddModuleInside { inside, .. } => vec![inside],
             Command::AddContractModule { participants, .. } => participants.iter_mut().collect(),
+            Command::SetPublic {
+                element, module, ..
+            } => std::iter::once(element).chain(module).collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::MoveToModule { element, module } => vec![element, module],
             Command::Connect { element, to, .. } => vec![element, to],

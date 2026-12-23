@@ -475,6 +475,9 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     // A node moved into another module (W105, #1359): the module by its identifier.
     expect(changeWords(change('moveToModule', [node('G2'), pkg('pkg_b', 'Braking')]), en, noTerms)).toBe('Moves G2 to the module Braking');
     expect(changeWords(change('moveToModule', [node('G2'), pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('G2 をモジュール Braking へ移動');
+    // Made public in a module around its own (W107, #1361).
+    expect(changeWords(change('setPublic', [node('G2'), pkg('pkg_b', 'Braking')]), en, noTerms)).toBe('Changes whether G2 is public in Braking');
+    expect(changeWords(change('setPublic', [node('G2'), pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('Braking での G2 の公開の印を変更');
     // A contract module an earlier change of the proposal makes has no identifier yet: still a module, never the case.
     expect(changeWords(change('setPackageDescription', [pkg('c1', null)], { texts: ['How it binds.'] }), en, noTerms)).toBe('Sets the description of the module c1');
     // A pattern's copy (W82), by its pattern's name, quoted, and version as the core reads them.

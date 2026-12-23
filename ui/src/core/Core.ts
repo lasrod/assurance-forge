@@ -951,8 +951,13 @@ export interface Core {
    * pattern element abstract (AF-EDIT-052).
    */
   setUninstantiated(id: string, uninstantiated: boolean, revision: number): Promise<EditResult>;
-  /** Makes the node public, or clears the mark: a citation of it in its module's interface (W67; modular plan MX16). */
-  setPublic(id: string, isPublic: boolean, revision: number): Promise<EditResult>;
+  /**
+   * Makes the node public, or clears the mark: a citation of it in its
+   * module's interface (W67; modular plan MX16). `module`, one of its
+   * `publicIn`, says in which module (W107): published there and in every
+   * module between, or no longer there nor in any around it.
+   */
+  setPublic(id: string, isPublic: boolean, revision: number, module?: string): Promise<EditResult>;
   /** Clears the away element `id`'s own identifier, name and statement (W95, AF-GSN-015's repair; #742), as asked at `revision`. */
   clearAwayText(id: string, revision: number): Promise<EditResult>;
   /**

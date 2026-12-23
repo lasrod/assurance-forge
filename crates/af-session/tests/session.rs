@@ -1196,7 +1196,7 @@ fn the_public_mark_is_one_command_that_undo_restores_exactly() {
     let original = read_sample("modular-public.sacm.xmi", false);
     let mut session = Session::new(original.clone(), 1);
     let now = view(session.document(), "en");
-    let record = match session.set_public(&now, "SG1", true) {
+    let record = match session.set_public(&now, "SG1", true, None) {
         Ok(Some(record)) => record,
         other => panic!("{other:?}"),
     };
@@ -1207,6 +1207,7 @@ fn the_public_mark_is_one_command_that_undo_restores_exactly() {
         Command::SetPublic {
             element: "SG1".to_owned(),
             public: true,
+            module: None,
         }
     );
     let after = session.document().clone();
@@ -1219,12 +1220,15 @@ fn the_public_mark_is_one_command_that_undo_restores_exactly() {
     // Set to what it is, nothing is recorded; a refusal records nothing.
     let records = session.records().len();
     let now = view(session.document(), "en");
-    assert!(matches!(session.set_public(&now, "SG1", true), Ok(None)));
-    assert!(session.set_public(&now, "BA1", false).is_err());
+    assert!(matches!(
+        session.set_public(&now, "SG1", true, None),
+        Ok(None)
+    ));
+    assert!(session.set_public(&now, "BA1", false, None).is_err());
     assert_eq!(session.records().len(), records);
     // Cleared, one step that undo takes back.
     assert!(matches!(
-        session.set_public(&now, "SG1", false),
+        session.set_public(&now, "SG1", false, None),
         Ok(Some(_))
     ));
     assert!(session.undo().is_some());

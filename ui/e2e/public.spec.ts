@@ -412,3 +412,75 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
     await expect(consequence(page)).toContainText(said);
   });
 });
+
+test.describe('Public in: a checkbox per module around the node (W107, #1361)', () => {
+  const group = (page: Page) => page.getByRole('group', { name: 'Public in' });
+  const at = (page: Page, name: string) => group(page).getByRole('checkbox', { name });
+
+  async function chosen(page: Page, module: string, pkg: string, id: string) {
+    await page.goto('/?sample=nested-modules.sacm.xmi');
+    await wholeCase(page);
+    await showModule(page, module, pkg);
+    const area = (await canvas(page).boundingBox())!;
+    const state = await hook(page);
+    const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+    const view = state.viewport!;
+    await page.mouse.click(area.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, area.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY);
+    await expect.poll(async () => (await hook(page)).selected).toBe(id);
+    await expect(group(page)).toBeVisible();
+  }
+
+  test('checking the outer module publishes every module between, said at the checkbox; one Undo takes it back', async ({ page }) => {
+    await chosen(page, 'Braking', 'pkg_braking', 'BSn1');
+    // In place of the one checkbox, its own module first.
+    await expect(page.getByTestId('element-public')).toHaveCount(0);
+    await expect(group(page).getByRole('checkbox')).toHaveCount(2);
+    await expect(at(page, 'Braking')).not.toBeChecked();
+    await page.getByRole('button', { name: 'About Public in' }).click();
+    await expect(await toggletipSaid(page.getByTestId('element-public-in-tip'))).toHaveText('Modules outside a checked module can cite it.');
+    await page.keyboard.press('Escape');
+    // By the keyboard.
+    await at(page, 'System').focus();
+    await page.keyboard.press('Space');
+    await expect(at(page, 'System')).toBeChecked();
+    await expect(at(page, 'Braking')).toBeChecked();
+    await expect.poll(() => drawnPublic(page, 'BSn1')).toBe(true);
+    const said = 'BSn1 made public in Braking, System.';
+    await expect(consequence(page)).toContainText(said);
+    await expect(status(page)).toHaveText(said);
+    await consequence(page).getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => drawnPublic(page, 'BSn1')).toBe(false);
+    await expect(at(page, 'System')).not.toBeChecked();
+    await expect(at(page, 'Braking')).not.toBeChecked();
+    await expect.poll(() => revision(page)).toBe(3);
+  });
+
+  test('unchecking the outer module leaves the inner one; unchecking the inner one clears both', async ({ page }) => {
+    await chosen(page, 'Vehicle', 'pkg_vehicle', 'G1');
+    await expect(at(page, 'Vehicle')).toBeChecked();
+    await at(page, 'System').check();
+    await expect(status(page)).toHaveText('G1 made public in System.');
+    // Nothing else changed: said in the status line alone.
+    await expect(consequence(page)).toBeHidden();
+    await at(page, 'System').uncheck();
+    await expect(status(page)).toHaveText('G1 is no longer public in System.');
+    await expect(at(page, 'Vehicle')).toBeChecked();
+    await expect.poll(() => drawnPublic(page, 'G1')).toBe(true);
+    await at(page, 'System').check();
+    await expect(status(page)).toHaveText('G1 made public in System.');
+    await at(page, 'Vehicle').uncheck();
+    await expect(status(page)).toHaveText('G1 is no longer public in Vehicle, System.');
+    await expect(at(page, 'System')).not.toBeChecked();
+    await expect.poll(() => drawnPublic(page, 'G1')).toBe(false);
+  });
+
+  test('a module an away element cites it through is unavailable, naming it', async ({ page }) => {
+    await chosen(page, 'Braking', 'pkg_braking', 'BG1');
+    await expect(at(page, 'System')).toBeChecked();
+    await expect(at(page, 'System')).toHaveAttribute('aria-disabled', 'true');
+    await expect(group(page)).toContainText('Cited by BG1 (Operations)');
+    await at(page, 'System').click({ force: true });
+    await expect(at(page, 'System')).toBeChecked();
+    await expect.poll(() => revision(page)).toBe(1);
+  });
+});

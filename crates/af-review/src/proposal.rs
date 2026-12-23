@@ -907,15 +907,17 @@ impl Review {
                 if let af_session::Command::SetPublic {
                     element,
                     public: false,
+                    module,
                 } = &command
                     && refusal.arguments.get(1).map(String::as_str)
                         == Some(af_gsn::commands::Refusal::PublicCitedByAway.code())
                 {
                     let view = af_gsn::view::view(session.document(), language);
-                    refusal.arguments.extend(af_gsn::commands::public_citers(
+                    refusal.arguments.extend(af_gsn::commands::public_citers_in(
                         session.document(),
                         &view,
                         element,
+                        module.as_deref(),
                     ));
                 }
                 refusal

@@ -3459,7 +3459,7 @@ fn an_element_says_whether_it_is_public() {
     assert!(!public(&mut core, "BG2"));
     let revision = core.revision();
     assert!(matches!(
-        core.set_public("BG2", true, revision),
+        core.set_public("BG2", true, None, revision),
         EditResult::Applied { .. }
     ));
     assert!(public(&mut core, "BG2"));

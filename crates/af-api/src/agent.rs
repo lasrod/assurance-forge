@@ -2641,6 +2641,23 @@ impl Core {
             supported_by_contract: node.supported_by_contract,
             uninstantiated: node.uninstantiated,
             public: node.public,
+            public_in: self.open.as_ref().map_or_else(Vec::new, |open| {
+                let document = open.session.document();
+                let modules = af_gsn::commands::public_modules(document, id);
+                if modules.len() < 2 {
+                    return Vec::new();
+                }
+                modules
+                    .iter()
+                    .map(sacm::model::ElementId::as_str)
+                    .filter(|module| af_gsn::commands::is_public_in(document, id, module))
+                    .map(|module| af_agent::Names {
+                        id: module.to_owned(),
+                        name: af_gsn::view::module_identifier(document, module)
+                            .unwrap_or_else(|| module.to_owned()),
+                    })
+                    .collect()
+            }),
             above,
             below,
             acps,

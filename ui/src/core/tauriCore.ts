@@ -285,7 +285,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       invoke<EditResult>('move_to_line', { id, relationship: line.relationship, from: line.from, to: line.to, revision }),
     setUndeveloped: (id, undeveloped, revision) => invoke<EditResult>('set_undeveloped', { id, undeveloped, revision }),
     setUninstantiated: (id, uninstantiated, revision) => invoke<EditResult>('set_uninstantiated', { id, uninstantiated, revision }),
-    setPublic: (id, isPublic, revision) => invoke<EditResult>('set_public', { id, public: isPublic, revision }),
+    setPublic: (id, isPublic, revision, module) => invoke<EditResult>('set_public', { id, public: isPublic, module: module ?? null, revision }),
     clearAwayText: (id, revision) => invoke<EditResult>('clear_away_text', { id, revision }),
     setSupportedByContract: (id, supportedByContract, revision) =>
       invoke<EditResult>('set_supported_by_contract', { id, supportedByContract, revision }),

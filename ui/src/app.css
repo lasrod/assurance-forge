@@ -317,6 +317,17 @@
     gap: var(--datum-space-4);
   }
 
+  /* Public in (W107): its label and (?) over a checkbox per module. */
+  .af-text-property[data-testid='element-public-in'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-public-in {
+    display: grid;
+    gap: var(--datum-space-8);
+    min-width: 0;
+  }
+
   /* The Support choice (UT7): its legend and (?), DATUM's, over the choice,
      which takes the width. */
   .af-text-property[data-testid='element-support'] {
