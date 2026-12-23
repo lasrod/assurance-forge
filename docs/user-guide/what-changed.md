@@ -4,10 +4,8 @@ The safety case says baseline 4.2. The team wants to build 4.3. Which
 evidence still holds? This page shows how Assurance Forge helps to answer
 that, on an invented car's braking function. It takes about ten minutes.
 
-This is newer than release 0.5.0. Until the next release, use the
-[daily build](https://daily.assurance-forge.com) in your browser.
-The part with your agent waits for that release: it needs the af-mcp that
-comes with it.
+It needs release 0.6.0 or later, and your agent the af-mcp that comes with
+it.
 
 ## What you need
 
