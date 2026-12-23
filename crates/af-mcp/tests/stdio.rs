@@ -4711,7 +4711,7 @@ fn probe_a_change(seen: &mut Seen) {
         json!({
             "report": report["report"],
             "question": report["question"],
-            "verdict": "needs_new_evidence",
+            "verdict": "needs_update",
             "reason": format!("{MARKER} said so."),
         }),
     );

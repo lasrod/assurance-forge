@@ -116,7 +116,8 @@ pub struct ChangeDecision {
 pub enum ChangeVerdict {
     /// The change does not touch what the report shows, for a reason.
     StillValid,
-    NeedsNewEvidence,
+    /// The evidence, or a claim it supports, has to be brought up to date.
+    NeedsUpdate,
 }
 
 /// A line of the diagram, as its `DiagramEdge` names it.

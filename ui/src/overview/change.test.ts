@@ -117,10 +117,10 @@ describe('what a change affects, in the overview (#1489)', () => {
     expect(citedFor(report('A', 'lookAgain', ['s1', 's2'], { lines }))).toEqual(['g1', 'g2']);
   });
 
-  it('marks nothing for a report still valid, and all of one that needs new evidence (WC8)', () => {
-    const decided = (verdict: 'stillValid' | 'needsNewEvidence') => ({ decision: { verdict, reason: 'Why.', by: null, at: 1, suggestedBy: null } });
+  it('marks nothing for a report still valid, and all of one that needs an update (WC8)', () => {
+    const decided = (verdict: 'stillValid' | 'needsUpdate') => ({ decision: { verdict, reason: 'Why.', by: null, at: 1, suggestedBy: null } });
     const line = { relationship: 'r', from: 'g1', to: 's1' };
-    const held = impact([report('A', 'lookAgain', ['s1'], { rests: ['g1'], lines: [line], ...decided('stillValid') }), report('B', 'lookAgain', ['s2'], { rests: ['g1'], ...decided('needsNewEvidence') })]);
+    const held = impact([report('A', 'lookAgain', ['s1'], { rests: ['g1'], lines: [line], ...decided('stillValid') }), report('B', 'lookAgain', ['s2'], { rests: ['g1'], ...decided('needsUpdate') })]);
     const marks = marksOfChange(held);
     expect([...marks.nodes]).toEqual([
       ['s2', 'again'],

@@ -258,7 +258,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         SuggestDecision,
         SuggestionFiled,
-        "Suggests what to decide on a report that change_impact says to look at again: still_valid, the change does not touch what the report shows, or needs_new_evidence. Give reason: what the report examined, what changed, and why the one does or does not touch the other; the user judges the suggestion by it. Read the report first, with cited_file on a Solution that cites it. Where it could not be read, do not suggest still_valid. Nothing is decided: the user accepts it, dismisses it or decides otherwise, and change_impact then gives their decision. Another suggestion on the same report replaces the one waiting. Neither the case nor what is marked in it changes."
+        "Suggests what to decide on a report that change_impact says to look at again: still_valid, the change does not touch what the report shows and the goals it supports still claim enough, or needs_update, the evidence or a goal it supports has to be brought up to date. Give reason: what the report examined, what changed, and why the one does or does not touch the other; the user judges the suggestion by it. Read the report first, with cited_file on a Solution that cites it. Where it could not be read, do not suggest still_valid. Nothing is decided: the user accepts it, dismisses it or decides otherwise, and change_impact then gives their decision. Another suggestion on the same report replaces the one waiting. Neither the case nor what is marked in it changes."
     ),
     tool!(
         "save_review",

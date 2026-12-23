@@ -482,7 +482,7 @@ describe('reviewMarkdown', () => {
           about: [{ key: 'bcu', name: 'Brake unit', examined: ['4.2'], now: '4.3' }],
           decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5, suggestedBy: 'Claude Code' },
         },
-        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6, suggestedBy: null } },
+        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsUpdate', reason: null, by: null, at: 6, suggestedBy: null } },
       ],
       suggestions: [
         { report: 'ART3', name: 'DFA-03', change: 'Baseline 4.4', about: [{ key: 'bcu', name: null, examined: ['4.2'], now: '4.4' }], suggestion: { verdict: 'stillValid', reason: 'Supplies *kept*.', client: 'Other agent', at: 7 } },
@@ -507,7 +507,7 @@ describe('reviewMarkdown', () => {
         '  - changesReason: Logging \\*only\\*.',
         '  - changesSuggestedBy(client=Claude Code)',
         '  - changesAcceptedBy(name=Bo,when=T5)',
-        '- **ART2** (changesNeedsEvidence, Baseline 4.3): bcu changesFromTo(from=4.1, 4.2,to=4.3)',
+        '- **ART2** (changesNeedsUpdate, Baseline 4.3): bcu changesFromTo(from=4.1, 4.2,to=4.3)',
         '  - changesDecidedAt(name=,when=T6)',
       ].join('\n'),
     );

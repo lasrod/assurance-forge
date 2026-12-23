@@ -134,10 +134,10 @@ fn wc9_a_decision_answers_the_change_it_was_made_for_alone() {
     // are kept.
     let revision = review.revision();
     let mut again = valid("FIT", turned, None);
-    again.verdict = Verdict::NeedsNewEvidence;
+    again.verdict = Verdict::NeedsUpdate;
     decide(&mut review, again);
     assert_eq!(review.decisions().len(), 1);
-    assert_eq!(review.decisions()[0].verdict, Verdict::NeedsNewEvidence);
+    assert_eq!(review.decisions()[0].verdict, Verdict::NeedsUpdate);
     assert_eq!(review.revision(), revision + 1);
     let later = vec![input("unit", &["4.2"], "4.4")];
     decide(&mut review, valid("FIT", later.clone(), Some("As before.")));
@@ -279,7 +279,7 @@ fn wc11_a_suggestion_decides_nothing_and_is_the_agents_only_as_it_stood() {
     decide(&mut review, own);
     assert_eq!(by(&review), None);
     let mut other = valid("FIT", about(), Some("Logging only."));
-    other.verdict = Verdict::NeedsNewEvidence;
+    other.verdict = Verdict::NeedsUpdate;
     decide(&mut review, other);
     assert_eq!(by(&review), None);
     decide(&mut review, valid("FIT", about(), Some("Logging only.")));

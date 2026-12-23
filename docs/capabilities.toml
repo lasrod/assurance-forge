@@ -908,7 +908,7 @@ docs = ["docs/roadmap/change-impact.md"]
 [[capability]]
 id = "AF-ENG-117"
 title = "What a change affects"
-description = "Review ▸ Open Change File… reads a small JSON file of the versions a product's parts are now at, and the Overview shows each report that examined another version, the goals that rest on it, and what is not known, in the diagrams and in lists. Each such report is decided on, still valid with a reason or needing new evidence, which the review keeps. An agent may suggest a decision with its reason, which a person accepts or dismisses. Nothing is called wrong, and the case is not changed."
+description = "Review ▸ Open Change File… reads a small JSON file of the versions a product's parts are now at, and the Overview shows each report that examined another version, the goals that rest on it, and what is not known, in the diagrams and in lists. Each such report is decided on, still valid with a reason or needing an update, which the review keeps. An agent may suggest a decision with its reason, which a person accepts or dismisses. Nothing is called wrong, and the case is not changed."
 status = "available"
 milestone = 3
 tests = [

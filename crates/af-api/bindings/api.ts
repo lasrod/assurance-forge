@@ -3467,7 +3467,7 @@ change: string, about: Array<DecidedInput>, suggestion: ChangeSuggestion, };
 
 export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
 
-export type ChangeVerdict = "stillValid" | "needsNewEvidence";
+export type ChangeVerdict = "stillValid" | "needsUpdate";
 
 export type Unmarked = { 
 /**

@@ -1,7 +1,7 @@
 //! What a person decided of a report a change to the product affects (WC8 and
 //! WC9 of `docs/roadmap/change-impact.md`, #1489): that it is still valid,
-//! with why, or that new evidence is needed. Kept in the review, never in
-//! the case.
+//! with why, or that it, or a claim it supports, needs an update. Kept in
+//! the review, never in the case.
 //!
 //! A decision is about what had changed when it was made: another version of
 //! any of it is another question, which that decision does not answer.
@@ -38,7 +38,7 @@ pub const SUGGESTION_UNKNOWN: &str = "AF-REVIEW-067";
 #[serde(rename_all = "camelCase")]
 pub enum Verdict {
     StillValid,
-    NeedsNewEvidence,
+    NeedsUpdate,
 }
 
 /// Something a report covers that had changed when it was decided on.

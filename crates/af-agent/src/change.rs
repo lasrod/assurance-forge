@@ -26,7 +26,7 @@ pub struct SuggestDecision {
     /// The report's `question` as `change_impact` gave it, unchanged: when
     /// the case or the change file asks another by now, it is refused.
     pub question: String,
-    /// Still valid, or needs new evidence.
+    /// Still valid, or needs an update.
     pub verdict: Verdict,
     /// Why, from what the report says and what changed. The user judges the
     /// suggestion by it, and accepted, it is the reason recorded.
@@ -37,10 +37,12 @@ pub struct SuggestDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
-    /// The change does not touch what the report shows.
+    /// The change does not touch what the report shows, and the goals it
+    /// supports still claim enough.
     StillValid,
-    /// What it shows has to be shown again for the change.
-    NeedsNewEvidence,
+    /// What it shows has to be shown again for the change, or a goal it
+    /// supports has to say more than it does.
+    NeedsUpdate,
 }
 
 /// What a change is to a report.
@@ -160,7 +162,7 @@ pub struct NodeNamed {
 /// What the user decided of a report.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Decided {
-    /// Still valid, or needs new evidence.
+    /// Still valid, or needs an update.
     pub verdict: Verdict,
     /// Why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,7 +178,7 @@ pub struct Decided {
 /// What an agent suggested of a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Suggested {
-    /// Still valid, or needs new evidence.
+    /// Still valid, or needs an update.
     pub verdict: Verdict,
     /// Why.
     pub reason: String,

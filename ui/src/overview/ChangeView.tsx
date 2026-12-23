@@ -34,7 +34,7 @@ export interface Deciding {
   time: (at: number) => string;
 }
 
-export const VERDICTS = { stillValid: 'changesStillValid', needsNewEvidence: 'changesNeedsEvidence' } as const;
+export const VERDICTS = { stillValid: 'changesStillValid', needsUpdate: 'changesNeedsUpdate' } as const;
 
 /** Who decided, and when: that a person accepted it, where the words are an agent's. */
 export function decidedWords({ by, suggestedBy }: Pick<ChangeDecision, 'by' | 'suggestedBy'>): MessageKey {
@@ -462,8 +462,8 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
               <Button unavailable={blank || busy} reason={t(busy ? 'checking' : 'changesReasonNeeded')} onClick={() => void run(() => deciding.decide(report, 'stillValid', reason), 'recorded')}>
                 {t('changesStillValid')}
               </Button>
-              <Button {...waiting} onClick={() => void run(() => deciding.decide(report, 'needsNewEvidence', reason), 'recorded')}>
-                {t('changesNeedsEvidence')}
+              <Button {...waiting} onClick={() => void run(() => deciding.decide(report, 'needsUpdate', reason), 'recorded')}>
+                {t('changesNeedsUpdate')}
               </Button>
               {decision !== null && (
                 <Button variant="ghost" onClick={cancel}>
