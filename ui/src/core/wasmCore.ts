@@ -41,7 +41,6 @@ const MARKDOWN = 'text/markdown;charset=utf-8';
 
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
 export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
-  lastDownload = performance.now();
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
@@ -49,6 +48,7 @@ export function download(content: string | Uint8Array<ArrayBuffer>, name: string
   link.hidden = true;
   document.body.append(link);
   link.click();
+  lastDownload = performance.now();
   link.remove();
   // The browser has the file once the click is handled.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
