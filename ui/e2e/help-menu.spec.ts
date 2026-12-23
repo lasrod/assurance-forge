@@ -48,7 +48,14 @@ test('Keyboard Shortcuts fits a narrow window, its keys beside or under their wo
   await page.getByRole('menu').getByRole('menuitem', { name: 'キーボードショートカット…' }).click();
   const dialog = page.getByRole('dialog', { name: 'キーボードショートカット' });
   await expect(dialog).toBeVisible();
-  expect(await dialog.evaluate((element) => [...element.querySelectorAll('*')].every((each) => each.scrollWidth <= each.clientWidth + 1 || getComputedStyle(each).overflowX === 'visible'))).toBe(true);
+  // Every key is inside the dialog, and none of its text is cut or runs over.
+  const over = await dialog.evaluate((element) => {
+    const edge = element.getBoundingClientRect().right;
+    return [...element.querySelectorAll('.datum-property-row dt, .datum-property-row dd, .datum-property-row dd *')]
+      .filter((each) => each.getBoundingClientRect().right > edge || each.scrollWidth > each.clientWidth + 1)
+      .map((each) => each.textContent);
+  });
+  expect(over).toEqual([]);
   expect(await dialog.evaluate((element) => element.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
 });
 

@@ -153,9 +153,15 @@
     inline-size: min(34rem, calc(100vw - 2 * var(--datum-space-24)));
   }
   .af-shortcuts {
-    --datum-property-label-width: 18rem;
+    /* Less in a narrow window, where the key beside it stays in sight. */
+    --datum-property-label-width: min(18rem, 50%);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--datum-space-16);
+  }
+  /* A container, so DATUM's grid puts the key under its words where there is no room beside them. */
+  .af-shortcuts > section {
+    container-type: inline-size;
   }
   .af-shortcuts-heading {
     margin: 0 0 var(--datum-space-4);
