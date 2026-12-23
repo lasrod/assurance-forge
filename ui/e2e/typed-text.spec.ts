@@ -6,6 +6,7 @@
 // field. Never in another file.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 import { readFileSync } from 'node:fs';
 import { wait } from './waits';
 
@@ -89,7 +90,8 @@ for (const field of ['element-statement', 'element-name']) {
 
 test('a name drawn anew with its language keeps both, not applied', async ({ page }) => {
   await selected(page, ENGLISH_ONLY, 'G1', 'ja');
-  await page.getByRole('radiogroup', { name: '名前の言語' }).getByRole('radio', { name: '日本語' }).check();
+  await showLanguage(page, 'JA');
+  await page.getByTestId('element-name-replace').click();
   const name = page.getByTestId('element-name');
   await name.fill('制動');
   await page.setViewportSize({ width: 1000, height: 900 });
@@ -104,8 +106,8 @@ test('a name drawn anew with its language keeps both, not applied', async ({ pag
 
 test('a name with its language is applied with it, once', async ({ page }) => {
   await selected(page, ENGLISH_ONLY, 'G1', 'ja');
-  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await choice.getByRole('radio', { name: '日本語' }).check();
+  await showLanguage(page, 'JA');
+  await page.getByTestId('element-name-replace').click();
   const name = page.getByTestId('element-name');
   await name.fill('制動は十分に安全である');
   expect(await revision(page)).toBe(1);
@@ -261,6 +263,7 @@ test('a name refused while the one before it is on its way: it stays, marked, an
     });
   });
   await selected(page, 'prechecks.sacm.xmi', 'G3', 'ja');
+  await showLanguage(page, 'EN');
   const name = page.getByTestId('element-name');
   await expect(name).toHaveValue('G3');
   for (const text of ['G3 first', 'G3 second']) {

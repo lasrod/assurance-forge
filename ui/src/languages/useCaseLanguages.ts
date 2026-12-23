@@ -1,7 +1,8 @@
 // The case's languages as the user chooses them: its second language (#1322),
-// and the language of its texts that have none (#1195, #1307).
+// the one Element Properties shows its texts in (#1454), and the language of
+// its texts that have none (#1195, #1307).
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useViewport } from '../canvas/useViewport';
 import type { EditLanguages } from '../core/Core';
@@ -12,6 +13,7 @@ import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './sec
 import { secondField } from '../properties/fieldFocus';
 import type { MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
+import { startSide, type LanguageSide, type LanguageView } from './languageView';
 import { UNTAGGED_UNCHANGED } from './languages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -24,6 +26,8 @@ export function useCaseLanguages({
   proposalOpen,
   editLanguages,
   takeEditLanguages,
+  languagesOf,
+  isNew,
   followEdit,
   t,
   doc,
@@ -34,10 +38,35 @@ export function useCaseLanguages({
   proposalOpen: string | null;
   editLanguages: EditLanguages | null;
   takeEditLanguages: (next: EditLanguages) => void;
+  /** The file `editLanguages` was last answered for, as `opened` counts them. */
+  languagesOf: number | null;
+  /** Whether the file open is a case just made, with no text in it yet. */
+  isNew: () => boolean;
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   t: T;
   doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged'>;
 }) {
+  // The language switch (#1454): it starts once for each file, as the core
+  // says the languages it holds. After that a change of the interface's
+  // language, an edit, an undo or a proposal never moves it.
+  const [edited, setEdited] = useState<{ file: number; side: LanguageSide } | null>(null);
+  const newNow = useRef(isNew);
+  newNow.current = isNew;
+  useLayoutEffect(() => {
+    if (!editLanguages || languagesOf !== opened) return;
+    setEdited((now) => {
+      if (now?.file !== opened) return { file: opened, side: startSide(editLanguages, newNow.current()) };
+      // The second language is gone: English is what is left.
+      return now.side === 'second' && editLanguages.second === null ? { file: opened, side: 'english' } : now;
+    });
+  }, [editLanguages, languagesOf, opened]);
+  const languageOn: LanguageSide = edited?.file === opened ? edited.side : 'english';
+  const chooseLanguage = useCallback((side: LanguageSide) => setEdited({ file: opened, side }), [opened]);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const languageView = useMemo<LanguageView>(
+    () => ({ on: languageOn, choose: chooseLanguage, replacing, replace: setReplacing }),
+    [languageOn, chooseLanguage, replacing],
+  );
   // File ▸ Second language… (#1322): the case's languages it opened on, and
   // the choice last made, said at its field with Undo until dismissed.
   const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
@@ -71,7 +100,10 @@ export function useCaseLanguages({
     if (refused !== null || answer.result !== 'chosen') return refused;
     // The new language's field is drawn before the dialog closes, so the
     // focus goes straight to it rather than by what opened the dialog.
-    flushSync(() => takeEditLanguages(answer.languages));
+    flushSync(() => {
+      takeEditLanguages(answer.languages);
+      chooseLanguage(answer.languages.second === null ? 'english' : 'second');
+    });
     setSecondAsk(null);
     // A language new to the case is said by the popup at its field, and the
     // status bar shows it, silent. English alone, the one it had, or one with
@@ -132,6 +164,7 @@ export function useCaseLanguages({
     if (proposalOpen !== null) setUntaggedAsk(null);
   }, [proposalOpen]);
   return {
+    languageView,
     secondAsk,
     setSecondAsk,
     secondChosen,

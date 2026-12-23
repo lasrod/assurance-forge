@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { languageRadio, showLanguage } from './language-switch';
 import { consequence } from './patterns';
 import { wait } from './waits';
 import { wholeCase } from './wholeCase';
@@ -91,7 +92,7 @@ test('German chosen on a new case: its field takes the focus, a German descripti
   // The German field is there and has the focus.
   await expect(second(page)).toBeFocused();
   await expect(second(page)).toHaveAttribute('lang', 'de');
-  await expect(page.getByTestId('element-statement')).toHaveAccessibleName(/Description.*English/);
+  await expect(languageRadio(page, 'DE')).toBeChecked();
   await expect(second(page)).toHaveAccessibleName(/Description.*German/);
   await expect(consequence(page)).toContainText('Texts can now be written in German. The file keeps it once one is.');
   // Nothing changed in the file.
@@ -199,6 +200,7 @@ test('a choice keeps the last edit and its Undo in the status bar', async ({ pag
   await expect(page.getByTestId('status')).toContainText('written in German');
   await page.getByTestId('status-undo').click();
   await expect.poll(() => revision(page)).toBe(3);
+  await showLanguage(page, 'EN');
   await expect(page.getByTestId('element-statement')).toHaveValue('The braking system stops the vehicle within the stated distance.');
 });
 
@@ -257,13 +259,14 @@ test('a file that holds German refuses French, saying how many texts hold German
   await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(page)).toBeHidden();
+  await showLanguage(page, 'DE');
   await expect(second(page)).toHaveAttribute('lang', 'de');
   expect(await revision(page)).toBe(1);
 });
 
 test('in the Japanese interface German chosen wins over Japanese, and stays when the interface changes', async ({ page }) => {
   await newCase(page, 'ja');
-  // Japanese is the interface's: a field for it, and the menu's item is not Add.
+  // Japanese is the interface's, and a new case is written in it: its field, and the menu's item is not Add.
   await expect(second(page)).toHaveAttribute('lang', 'ja');
   await fileMenu(page, '第 2 言語…', 'ファイル');
   await expect(dialog(page)).toHaveAccessibleName('第 2 言語');
@@ -280,12 +283,12 @@ test('in the Japanese interface German chosen wins over Japanese, and stays when
   await page.getByRole('menuitem', { name: '外観' }).click();
   await page.getByRole('menuitem', { name: '言語' }).click();
   await page.getByRole('menuitemradio', { name: 'English' }).click();
-  await expect(page.getByTestId('element-statement')).toHaveAccessibleName(/Description/);
+  await expect(second(page)).toHaveAccessibleName(/Description/);
   await expect(second(page)).toHaveAttribute('lang', 'de');
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Appearance' }).click();
   await page.getByRole('menuitem', { name: 'Language' }).click();
   await page.getByRole('menuitemradio', { name: '日本語' }).click();
-  await expect(page.getByTestId('element-statement')).toHaveAccessibleName(/説明/);
+  await expect(second(page)).toHaveAccessibleName(/説明/);
   await expect(second(page)).toHaveAttribute('lang', 'de');
 });

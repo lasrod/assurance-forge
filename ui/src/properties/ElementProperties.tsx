@@ -11,7 +11,7 @@
 // A node of a pattern's copy in the case reads as the pattern has it, read
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject, type ReactNode } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from '../core/Core';
 import { passStanding, standingText, type PassStanding } from '../review/PacketDialog';
 import { citesCell } from '../panels/EvidencePanel';
@@ -33,6 +33,8 @@ import { TextProperty } from './TextProperty';
 import { CoversFields, type OnCovers } from './Covers';
 import { LabelledRow } from './LabelledRow';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import { LanguageSwitch } from '../languages/LanguageSwitch';
+import { LanguageViewContext, type LanguageView } from '../languages/languageView';
 import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDescriptions';
 import { PackageProperties, type PackageShown } from './PackageProperties';
 import type { LanguageAction, LanguageSource } from '../languages/languages';
@@ -816,11 +818,14 @@ export function EvidenceSection({
     if (here && (!at || at === document.body || here.contains(at))) {
       const resourceAt = after.next === null ? -1 : fields.findIndex((field) => field.resource === after.next);
       const artifactAt = after.next === null ? -1 : dated.findIndex((pair) => pair.artifact === after.next);
+      // In the language shown (#1454): a name in another has its Replace command instead of a field.
+      const fieldOf = (id: string) => `:is(input[data-testid="${id}"], input[data-testid="${id}-second"], button[data-testid="${id}-replace"])`;
+      const groups = (selector: string, id: string) => [...here.querySelectorAll<HTMLElement>(selector)].flatMap((group) => group.querySelector<HTMLElement>(fieldOf(id)) ?? []);
       const field =
         resourceAt >= 0
-          ? here.querySelectorAll<HTMLElement>('[data-testid="element-location"]')[resourceAt]
+          ? groups('.af-language-group', 'element-location')[resourceAt]
           : artifactAt >= 0
-            ? here.querySelectorAll<HTMLElement>('[data-testid="element-artifact-name"]')[artifactAt]
+            ? groups('[data-name-of="element-artifact-name"]', 'element-artifact-name')[artifactAt]
             : undefined;
       (field ?? here.querySelector<HTMLElement>('[data-testid="cite-existing"]'))?.focus();
     }
@@ -830,10 +835,10 @@ export function EvidenceSection({
       publishSoon(after.publish);
     }
   });
-  const stopCommand = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
+  const stopOf = (element: string, resource: boolean, still: readonly Citer[]) => {
     if (!onStopCiting) return undefined;
     const named = citedName(row, element, resource);
-    const stop = () => {
+    return () => {
       // A second press, or a held Enter, while this stop waits for its answer
       // sends nothing: the core would refuse it as no longer cited, and that
       // refusal would replace what the first said.
@@ -864,9 +869,13 @@ export function EvidenceSection({
         } else after.publish = answer.publish;
       });
     };
-    // DATUM's one command at the label row's end, described by the field's
-    // label: no menu of one to hide it in (lasrod/datum-ui#309).
-    return <FieldCommand label={t('stopCiting')} icon={<Unlink aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
+  };
+  // DATUM's one command at the label row's end, described by the field's
+  // label: no menu of one to hide it in (lasrod/datum-ui#309). A name with a
+  // menu of its own holds it there instead (#1454).
+  const stopCommand = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
+    const stop = stopOf(element, resource, still);
+    return stop && <FieldCommand label={t('stopCiting')} icon={<Unlink aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
   };
   return (
     <Section title={t('sectionEvidence')}>
@@ -908,12 +917,15 @@ export function EvidenceSection({
           </Fragment>
           );
         })}
-        {dated.map((pair, index) => (
+        {dated.map((pair, index) => {
+          const stopArtifact = pair.artifact ? stopOf(pair.artifact, false, pair.sharedWith) : undefined;
+          return (
           <Fragment key={`artifact-${artifactKey(pair)}`}>
             {/* The Artifact's own name (SACM 2.3 §8.6), the document cited,
                 never the Solution's: in a language as a node's name (W16, LG6). */}
             <NameInLanguages
               label={dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')}
+              holds={`${row.id} ${pair.artifact ?? ''}`}
               name={pair.name}
               nameLanguage={pair.nameLanguage}
               languages={languages}
@@ -925,6 +937,7 @@ export function EvidenceSection({
               hint={t('fieldHint')}
               help={index === 0 ? <HelpTip label={t('artifactNameAbout')} text={t('artifactNameIs')} data-testid="element-artifact-name-tip" /> : undefined}
               labelAction={pair.artifact ? stopCommand(pair.artifact, false, pair.sharedWith, dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')) : undefined}
+              menuCommand={stopArtifact && { label: t('stopCiting'), onChoose: stopArtifact }}
               data-testid="element-artifact-name"
             />
             <TextProperty
@@ -966,7 +979,8 @@ export function EvidenceSection({
               />
             )}
           </Fragment>
-        ))}
+          );
+        })}
         <LabelledRow label={t('evidenceCites')}>
           <p className="af-text-value" data-testid="element-cites">
             {citesCell(row, t)}
@@ -2071,6 +2085,7 @@ function ElementSection({
                 // Keyed by the element, so a draft or a popup never moves to another.
                 key={details.id}
                 label={t('propertyName')}
+                holds={details.id}
                 name={details.name}
                 nameLanguage={details.nameLanguage}
                 languages={languages}
@@ -2441,6 +2456,7 @@ export function ElementProperties({
   guidelines,
   language,
   languages,
+  languageView,
   onClearDeclaration,
   second,
   onStatementLanguage,
@@ -2469,6 +2485,8 @@ export function ElementProperties({
   language: Language;
   /** The case's two languages and the others it holds (LG2, LG4); English alone when not given. */
   languages?: EditLanguages | null;
+  /** The language its texts are shown in (#1454): a field for each language of each text when not given. */
+  languageView?: LanguageView;
   /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
   onClearDeclaration?: OnClearDeclaration;
   /** The case's second language: a choice said at its field (#1322). */
@@ -2485,11 +2503,18 @@ export function ElementProperties({
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
   const [openLine, setOpenLine] = useState<string | null>(null);
+  // The switch stays as the element shown changes, and while its details are read.
+  const inLanguage = (shown: ReactNode) => (
+    <LanguageViewContext.Provider value={languageView ?? null}>
+      {languageView && languages && <LanguageSwitch view={languageView} languages={languages} t={t} />}
+      {shown}
+    </LanguageViewContext.Provider>
+  );
   if (!details) {
-    if (selected === null && shownPackage) return <PackageProperties shown={shownPackage} languages={languages ?? LANGUAGES_UNKNOWN} t={t} />;
+    if (selected === null && shownPackage) return inLanguage(<PackageProperties shown={shownPackage} languages={languages ?? LANGUAGES_UNKNOWN} t={t} />);
     return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   }
-  return details.type === 'element' ? (
+  return details.type === 'element' ? inLanguage(
     <ElementSection
       details={details.element}
       revision={details.revision}
@@ -2509,7 +2534,7 @@ export function ElementProperties({
       onStatementLanguage={onStatementLanguage}
       furtherDescriptions={furtherDescriptions}
       moduleNames={moduleNames}
-    />
+    />,
   ) : (
     <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />
   );

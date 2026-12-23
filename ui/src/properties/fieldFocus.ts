@@ -1,15 +1,36 @@
 // The fields of Element Properties an action leaves the focus in, and the canvas it returns to.
 
+import { flushSync } from 'react-dom';
+import type { LanguageSide } from '../languages/languageView';
 import { SECOND_FIELD } from './ElementProperties';
 
 /** A field of Element Properties that an action leaves ready to type in. */
 export type TypedField = 'name' | 'statement' | 'location';
 
-/** Focuses Element Properties' first field `field` of the element shown, its text selected. */
-function typeInto(field: TypedField) {
-  const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${field}"]`);
-  input?.focus();
-  input?.select();
+/** The first field `field` of the element shown, in the language the panel shows (#1454). */
+export function typedField(field: TypedField, within: ParentNode = document) {
+  return within.querySelector<HTMLInputElement | HTMLTextAreaElement>(`:is(input, textarea):is([data-testid="element-${field}"], [data-testid="element-${field}-second"])`);
+}
+
+/** The name, where it is written in another language than the panel shows: a row, not a field. */
+const heldName = () => document.querySelector<HTMLElement>('[data-testid="element-name-held"]');
+
+/**
+ * Focuses it, its text selected. A name written in the other language is
+ * shown in that one first (`choose`); one in neither has no field, and its
+ * Replace command takes the focus.
+ */
+function typeInto(field: TypedField, choose: (side: LanguageSide) => void) {
+  const held = field === 'name' && !typedField(field) ? heldName() : null;
+  const side = held?.dataset.side as LanguageSide | undefined;
+  if (side) flushSync(() => choose(side));
+  const input = typedField(field);
+  if (!input) {
+    document.querySelector<HTMLElement>('[data-testid="element-name-replace"]')?.focus();
+    return;
+  }
+  input.focus();
+  input.select();
 }
 
 /**
@@ -17,9 +38,9 @@ function typeInto(field: TypedField) {
  * tried again at the next frames until the field is there, for a few frames
  * at most.
  */
-export function typeIntoSoon(field: TypedField, frames = 10) {
-  if (document.querySelector(`[data-testid="element-${field}"]`) || frames <= 0) typeInto(field);
-  else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
+export function typeIntoSoon(field: TypedField, choose: (side: LanguageSide) => void, frames = 10) {
+  if (typedField(field) || (field === 'name' && heldName()) || frames <= 0) typeInto(field, choose);
+  else requestAnimationFrame(() => typeIntoSoon(field, choose, frames - 1));
 }
 
 /** Focuses the diagram's canvas: its host, which takes its focus (#1293). */

@@ -6,6 +6,7 @@
 // typed for the node picked goes to the one left.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 import { wait } from './waits';
 
 // Each derived read holds the core this long.
@@ -190,15 +191,15 @@ test('until the details of the node picked are shown, the panel showing the node
   await expect(page.getByTestId('element-type')).toHaveText('Goal, undeveloped');
 });
 
-// A case with a second language has its names in DATUM's ChoiceField, not in
-// the product's field: the same holds in both (#1196).
+// The same holds in a case with a second language, whose names have one too (#1196).
 for (const { sample, left, picked, choice, says } of [
   { sample: SAMPLE, left: 'cl_sub_2', picked: 'cl_sub_1', choice: false, says: '' },
-  { sample: 'languages.sacm.xmi', left: 'G2', picked: 'G3', choice: true, says: ', in a case in two languages (#1196)' },
+  { sample: 'languages.sacm.xmi', left: 'G1', picked: 'G3', choice: true, says: ', in a case in two languages (#1196)' },
 ]) {
   test(`a name typed and not yet applied when another node is selected, before the field is left, is applied once to its own node${says}`, async ({ page }) => {
     await checking(page, sample, left);
-    await expect(page.getByTestId('element-name-row')).toHaveCount(choice ? 1 : 0);
+    // Both names are written in the language shown.
+    if (choice) await showLanguage(page, 'EN');
     const name = page.getByTestId('element-name');
     await name.fill('Draft');
     await page.evaluate(() => {

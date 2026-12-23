@@ -173,7 +173,6 @@ test('a label held only untagged is the English one (#1307), and emptied it goes
   // The untagged value is read as English: in the English field, not a row read only.
   const label = page.getByTestId('element-choice-label');
   await expect(label).toHaveValue('2 of 3');
-  await expect(page.getByTestId('element-choice-label-second')).toHaveValue('');
   await expect(page.getByTestId('element-choice-label-other')).toHaveCount(0);
   await expect(page.getByTestId('element-choice-label-remove')).toHaveCount(0);
   await expect(page.getByTestId('element-choice-bound')).toContainText('2');

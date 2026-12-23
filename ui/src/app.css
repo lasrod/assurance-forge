@@ -2214,6 +2214,31 @@
     margin-block-end: var(--datum-space-8);
   }
 
+  /* The language of the texts below (#1454): on the fields' columns, and
+     kept at the top of the panel as they scroll under it. */
+  .af-language-switch {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-8);
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-language-switch > .af-field-label-row {
+    min-inline-size: var(--datum-property-label-width, 7rem);
+    padding-block-start: 0;
+  }
+
+  /* What takes the focus is scrolled clear of the switch. */
+  .af-language-switch ~ * :is(a, button, input, textarea, select, summary, [tabindex]) {
+    scroll-margin-block-start: calc(var(--datum-control-height) + 2 * var(--datum-space-8) + var(--datum-space-4));
+  }
+
   /* One text's fields in its languages: closer to each other than to the
      next text's. */
   .af-language-group {
@@ -2247,28 +2272,6 @@
   .af-add-description {
     grid-column: 1 / -1;
     margin-block: var(--datum-space-12) var(--datum-space-16);
-  }
-
-  /* A location's links and what else cites it belong to its fields: 8px
-     under them, as one text's languages are; the next text is 16px under
-     them, as it is under a group (#1272). */
-  .af-language-group:not([data-single]) + :is(.af-location-links, .af-location-shared) {
-    margin-block-start: var(--datum-space-4);
-  }
-
-  /* After the links' own 4px below and the row gap. A next text drawn in
-     a wrapper of no box of its own (.af-contents), as an Artifact's name is
-     (#1362), takes the space on its first row. */
-  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared),
-  .af-language-group:not([data-single]) + .af-location-links + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-8);
-  }
-
-  .af-language-group:not([data-single]) + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-shared + .af-contents > :first-child,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-12);
   }
 
   /* A pattern's parameters (T3): each token, its definition under it, then
@@ -2394,6 +2397,13 @@
     grid-template-columns: subgrid;
     column-gap: inherit;
     align-items: first baseline;
+  }
+
+  /* Its command under the value it is about, not under the label (#1454). */
+  .af-text-property:not([data-multiline]) > .af-language-row > .datum-field-action {
+    grid-column: -2 / -1;
+    justify-self: start;
+    margin-inline-start: calc(var(--datum-space-8) + var(--datum-stroke-structural));
   }
 
   /* A text that is not edited, on the fields' columns: it starts where

@@ -42,12 +42,13 @@ import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './langua
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
+import type { LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
-import { focusCanvas, secondField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
+import { focusCanvas, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
 import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './panels/CsePanel';
@@ -303,7 +304,9 @@ export function App({
   const restingSelected = useKept(selected, keysMoving);
   const details = useDetails(core, restingSelected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
-  const [editLanguages, takeEditLanguages] = useEditLanguages(core, diagram);
+  const [editLanguages, takeEditLanguages, languagesOf] = useEditLanguages(core, diagram, opened);
+  // The case just made and not yet written in, by the count of files opened (#1449).
+  const madeNew = useRef<number | null>(null);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -1328,6 +1331,8 @@ export function App({
   // details are shown. Set only when the add is shown: a refused add leaves
   // nothing to type in.
   const typeAfter = useRef<{ id: string; field: TypedField } | null>(null);
+  // The language switch's choice, which is declared below with the case's languages.
+  const chooseLanguageRef = useRef<(side: LanguageSide) => void>(() => undefined);
   // `showPanel`, which is declared below with the workspace.
   const showPanelRef = useRef<(id: PanelId) => void>(() => undefined);
   // `showIn`, which is declared below with the package diagrams.
@@ -1360,7 +1365,7 @@ export function App({
     // Ready to type in Element Properties, which is turned on if it is off
     // and shown if its dock is closed.
     showPanelRef.current('elementProperties');
-    typeIntoSoon(wanted.field);
+    typeIntoSoon(wanted.field, chooseLanguageRef.current);
   }, [details]);
   // Enter on the canvas (#1293): the first field of the active node's
   // details takes the focus, once they are the node's. Element Properties is
@@ -1786,7 +1791,8 @@ export function App({
   }, [selected, argument]);
 
   // File ▸ Second language… (#1322), and the texts with no language (#1307).
-  const { secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, followEdit, t, doc });
+  const { languageView, secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, languagesOf, isNew: () => madeNew.current === opened, followEdit, t, doc });
+  chooseLanguageRef.current = languageView.choose;
   // The Case Explorer: its tree, menu and dialogs.
   const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuCopy, menuInside, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, t, doc });
   // Element Properties with nothing selected (#1358): the module, contract
@@ -1885,7 +1891,7 @@ export function App({
     }
     // Its details are shown already: no new ones will come.
     if (details?.type === 'element' && details.element.id === id) {
-      typeIntoSoon('location');
+      typeIntoSoon('location', languageView.choose);
       return;
     }
     typeAfter.current = { id, field: 'location' };
@@ -2375,6 +2381,7 @@ export function App({
     if (!diagram || fileName !== asked.name) return;
     const goals = diagram.diagram.nodes.filter((node) => node.kind === 'goal');
     if (diagram.diagram.nodes.length !== 1 || goals.length !== 1) return;
+    madeNew.current = opened;
     setSelected(goals[0].id);
     setStatementWanted(goals[0].id);
     showPanelRef.current('elementProperties');
@@ -2390,10 +2397,13 @@ export function App({
     }
     // Not before the details are the Goal's: a field of an element shown before would take it.
     if (details?.type !== 'element' || details.element.id !== statementWanted) return;
+    // Nor before the case's languages are known, which decide the one it is typed in (#1454).
+    if (languagesOf !== opened) return;
     let frames = 10;
     let frame = 0;
     const attempt = () => {
-      const field = document.querySelector<HTMLElement>('[data-testid="element-properties"]:not([inert]) [data-testid="element-statement"]');
+      const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"]:not([inert])');
+      const field = panel && typedField('statement', panel);
       if (field) {
         field.focus();
         setStatementWanted(null);
@@ -2404,7 +2414,7 @@ export function App({
     };
     frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
-  }, [statementWanted, selected, details]);
+  }, [statementWanted, selected, details, languagesOf, opened]);
   // File ▸ New pattern… and the welcome page's New pattern (W64): its name,
   // identifier and version asked for first, then made as a new case is.
   const [patternAsk, setPatternAsk] = useState<PatternAsked | null>(null);
@@ -3247,6 +3257,7 @@ export function App({
                       }}
                       language={language}
                       languages={editLanguages}
+                      languageView={languageView}
                       onStatementLanguage={readOnlyView ? undefined : statementLanguage}
                       furtherDescriptions={readOnlyView ? undefined : furtherDescriptions}
                       shownPackage={openShown}
