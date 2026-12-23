@@ -4,7 +4,7 @@
 //! - [`catalogue`]: SCCG 0.12.2, built in from the submodule's
 //!   `dist/sccg.full.json` (SG1, SG2), read once and checked as the contract
 //!   requires.
-//! - [`roles`]: the SCCG element role of a node of the GSN view, and the one
+//! - [`mod@roles`]: the SCCG element role of a node of the GSN view, and the one
 //!   review profile that role chooses (SG3).
 //! - [`prechecks`]: SCCG's deterministic pre-checks, as candidates (SG6,
 //!   SG7).

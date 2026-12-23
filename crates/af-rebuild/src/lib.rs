@@ -1,7 +1,7 @@
 //! The core rebuild (step 1 of `docs/roadmap/rebuild-testing.md`, RB1 to
 //! RB8): a sample is rebuilt from an empty case by `Session` commands, only
 //! those the interface issues (RB2), in the order derived from the file
-//! (RB3, [`plan`]); the case made is saved and read again, then compared
+//! (RB3, [`plan()`]); the case made is saved and read again, then compared
 //! with the sample by meaning (RB4, [`meaning`]). Each construct the editor
 //! cannot make, or makes otherwise, is answered with its code: a refusal's
 //! (`AF-EDIT-…`), or the harness's for a construct no command makes or a

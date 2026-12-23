@@ -1,7 +1,7 @@
 //! af-changes: what a change to the product affects in a case (#1489, steps
-//! 1 and 2 of `docs/roadmap/change-impact.md`). [`file`] reads the change
+//! 1 and 2 of `docs/roadmap/change-impact.md`). [`mod@file`] reads the change
 //! file a user opens, which says at which version each component,
-//! requirement or set of conditions now is; [`impact`] compares it with the
+//! requirement or set of conditions now is; [`impact()`] compares it with the
 //! versions the case says its reports examined.
 //!
 //! It never says that evidence is wrong, only that someone must look at it

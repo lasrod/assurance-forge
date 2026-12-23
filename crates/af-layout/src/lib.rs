@@ -20,7 +20,7 @@
 //! A Solution, Context, Assumption or Justification with nothing under it
 //! that several nodes use is drawn under each of them (`copies`, #996),
 //! unless the engine is asked to draw it once ([`SharedLeaves`]).
-//! [`check`] measures the result.
+//! [`check()`] measures the result.
 
 mod architecture;
 pub mod check;

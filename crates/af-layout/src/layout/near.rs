@@ -18,7 +18,7 @@ pub(crate) enum SquareLines {
 }
 
 /// What an ACP's square and label keep clear of: the nodes, the lines
-/// (`lines`, each edge's as [`crate::check`] measures it), the ACPs placed
+/// (`lines`, each edge's as [`crate::check()`] measures it), the ACPs placed
 /// before it and the balls placed after it.
 pub(crate) struct Taken<'a> {
     pub(crate) nodes: &'a [DiagramNode],
@@ -163,7 +163,7 @@ impl Near {
     }
 
     /// Whether `test` holds for an item, by its id, of those whose boxes
-    /// may meet `area`; in [`scan`], of every item.
+    /// may meet `area`; in `scan`, of every item.
     pub(crate) fn any(&self, area: &Rect, test: impl FnMut(usize) -> bool) -> bool {
         #[cfg(test)]
         if scan::on() {
@@ -219,7 +219,7 @@ impl NearLines {
     }
 
     /// Whether `test` holds for a line, by its index, of those with a run
-    /// whose box may meet `area`, each once; in [`scan`], of every line.
+    /// whose box may meet `area`, each once; in `scan`, of every line.
     pub(crate) fn any(&self, area: &Rect, mut test: impl FnMut(usize) -> bool) -> bool {
         #[cfg(test)]
         if scan::on() {
@@ -237,7 +237,7 @@ impl NearLines {
     }
 }
 
-/// Every line, as [`crate::check`] measures it, and the lines and the
+/// Every line, as [`crate::check()`] measures it, and the lines and the
 /// nodes by where each is: what the marks are placed clear of (#858).
 pub(crate) struct Around {
     pub(crate) lines: Vec<Vec<Point>>,

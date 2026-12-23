@@ -67,7 +67,7 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # fmt, clippy and the tests of every crate but af-desktop, which needs
+      # fmt, clippy, the documentation's links and the tests of every crate but af-desktop, which needs
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
       - run: cargo xtask check core

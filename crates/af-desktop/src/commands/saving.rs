@@ -116,7 +116,7 @@ pub(crate) async fn save(
 }
 
 /// The rest of a save of the case and its review (SG5 of the agent save
-/// plan): where the review goes asked, when [`Desktop::save_with_review`]
+/// plan): where the review goes asked, when [`Desktop::save_with_review`](crate::Desktop::save_with_review)
 /// left it to ask, as Save Review asks (RR7). Cancelled, the case stays
 /// saved and the review not.
 fn review_then(
