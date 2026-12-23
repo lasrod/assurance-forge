@@ -477,3 +477,19 @@ fn every_sequence_of_actions_keeps_the_case_and_the_review_apart() {
     }
     assert!(made < tried, "none refused");
 }
+
+/// Sequences that broke a property once, cut down, each with its issue.
+#[test]
+fn what_broke_once_holds() {
+    // #1536: P1 removes the solution P2 names, and its context was given
+    // the solution's id once the review was opened again.
+    let solution = || "artifact_reference_1".to_owned();
+    let id_given_again = [
+        Action::Add("G1".to_owned(), ElementKind::Solution),
+        Action::Start(None),
+        Action::AgentPropose(solution(), Some("P1".to_owned())),
+        Action::Remove(solution()),
+        Action::Add("G1".to_owned(), ElementKind::Context),
+    ];
+    assert_eq!(run(&sample(), &id_given_again), Ok(()));
+}

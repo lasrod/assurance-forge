@@ -10,8 +10,8 @@
 //! still read.
 
 use af_api::contract::{
-    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
-    PatternBall, PatternUseAsk, PatternValue, RecordResult, RequestKind, ReviewFinding,
+    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingState, FindingStatus,
+    OpenResult, PatternBall, PatternUseAsk, PatternValue, RecordResult, RequestKind, ReviewFinding,
     ReviewOpened, ReviewResult, ReviewScope, ReviewWrite, WriteResult,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
@@ -1089,6 +1089,45 @@ fn cr7_a_removed_counter_goals_id_is_given_to_no_node_once_the_report_is_opened(
         assert_eq!(finding(&again, &id).recorded_gone, Some(true));
         assert!(matches!(again.undo(), EditResult::Applied { .. }));
     }
+}
+
+#[test]
+fn a_finding_on_a_removed_node_is_on_no_node_added_later() {
+    // #1536: the node removed and the case saved, read again its id is
+    // free; the finding named the next Goal added.
+    let mut core = opened();
+    let goal = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let guideline = ["CL.1".to_owned()];
+    assert!(matches!(
+        core.file_finding(&goal, &guideline, "Vague.", None, Some("Ana"), 1.0),
+        ReviewResult::Done { .. }
+    ));
+    assert!(matches!(
+        core.remove(&goal, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    let mut again = saved_and_opened(&mut core);
+    let added = made(&again.add(Some("S1"), ElementKind::Goal, again.revision()));
+    assert_ne!(added, goal);
+    assert_eq!(finding(&again, "F1").state, FindingState::Orphaned);
+}
+
+#[test]
+fn what_a_rejected_proposal_made_is_no_node_added_later() {
+    // #1536: the next Goal added had the id of the one proposed.
+    let mut core = opened();
+    assert!(matches!(
+        core.start_proposal(None, Some("Ana"), 1.0),
+        EditResult::Shown { .. }
+    ));
+    let proposed = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let _ = core.close_proposal(2.0);
+    assert!(matches!(
+        core.reject_proposal("P1", Some("Bo"), None, 3.0),
+        ReviewResult::Done { .. }
+    ));
+    let added = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    assert_ne!(added, proposed);
 }
 
 #[test]

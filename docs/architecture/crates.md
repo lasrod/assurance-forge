@@ -270,7 +270,7 @@ Built:
 - a use of a pattern by its copy in the case, `usePattern`'s `copy` beside `pattern`, one of the two (AF-EDIT-109; T8)
 - an away element citing an element of a linked file by `href` (`add_away_linked`), and a save to another folder's rewrite of the `href`s, one step undo takes back and never run from a record (`Session::relink`, `Command::Relink`; module files plan SF4, SF8)
 - a counter goal made with its statement as one step, recorded as W31's `Challenge` (`challenge_stated`; CR7 of the challenge round)
-- ids no command generates, reserved in every state the history holds and in a document taken whole (`reserve_ids`, libSACM's `Document::reserve_ids`; #1094), which a pattern used keeps from its copy and its instances (libSACM 0.7.3's `CopyElements::avoiding_reserved`; #1136)
+- ids no command generates, reserved in every state the history holds and in a document taken whole (`reserve_ids`, libSACM's `Document::reserve_ids`; #1094): each the review names, but for what an undecided proposal makes, which made again is given the same ids (`Review::ids_named`, #1536); which a pattern used keeps from its copy and its instances (libSACM 0.7.3's `CopyElements::avoiding_reserved`; #1136)
 
 ## af-rebuild
 

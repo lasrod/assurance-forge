@@ -839,7 +839,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
             1.0,
         ));
     }
-    assert!(review.counter_goals_named().is_empty());
+    let nodes = review.ids_named();
     let (added, record) = session
         .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
         .unwrap_or_else(|error| panic!("{error}"));
@@ -866,8 +866,8 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         made.counter_goal.as_str(),
         made.countered_by.as_str(),
     ];
-    let named = review.counter_goals_named();
-    assert_eq!(named.len(), 3, "{named:?}");
+    let named = review.ids_named();
+    assert_eq!(named.len(), nodes.len() + 3, "{named:?}");
     assert!(all.iter().all(|id| named.contains(*id)), "{named:?}");
     // Taken by a node the change that recorded it did not make: open, and
     // its counter goal named still.
@@ -881,7 +881,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         review.finding("F2").map(|finding| &finding.status),
         Some(&Status::Open)
     );
-    assert_eq!(review.counter_goals_named(), named);
+    assert_eq!(review.ids_named(), named);
 }
 
 const PACKETS: &str = include_str!("../../../testdata/sacm/review-packets.sacm.xmi");
