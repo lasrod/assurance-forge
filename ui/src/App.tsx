@@ -4518,7 +4518,7 @@ export function App({
           reloadPage();
         }}
       />
-      <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} onClose={() => setShortcutsShown(false)} />
+      <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}

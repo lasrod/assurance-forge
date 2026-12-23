@@ -24,13 +24,16 @@ test('Help ▸ Keyboard Shortcuts lists the diagram’s keys, and the keys do wh
   await help(page);
   await page.getByRole('menu').getByRole('menuitem', { name: 'Keyboard Shortcuts…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-  await expect(dialog.getByRole('region', { name: 'In the diagram' })).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Move in the diagram' })).toBeVisible();
   const keysOf = (words: string) => dialog.locator('.datum-property-row').filter({ has: page.getByText(words, { exact: true }) }).locator('dd');
   await expect(keysOf('Next element')).toHaveText('↓');
   await expect(keysOf('Clear the selection')).toHaveText('Esc');
   await expect(keysOf('Go to the menu bar')).toHaveText('F10');
   // A browser keeps Ctrl+N for itself: New Case's key is the desktop's.
   await expect(dialog.getByText('New Case', { exact: true })).toHaveCount(0);
+  // The web application saves by a download, with no Save As in its File menu.
+  await expect(dialog.getByText('Save', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Save As', { exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   // What it says of two of them.

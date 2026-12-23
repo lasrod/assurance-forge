@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const shown = (language: 'en' | 'ja', desktop: boolean, mac: boolean) => {
-  act(() => root.render(<ShortcutsDialog open t={(key: MessageKey, values) => translate(language, key, values)} desktop={desktop} mac={mac} onClose={() => {}} />));
+  act(() => root.render(<ShortcutsDialog open t={(key: MessageKey, values) => translate(language, key, values)} desktop={desktop} savesAs={desktop} mac={mac} onClose={() => {}} />));
   return new Map([...document.querySelectorAll('[data-does]')].map((row) => [row.getAttribute('data-does')!, [row.querySelector('dt')!.textContent!, row.querySelector('dd')!.textContent!]]));
 };
 
@@ -33,7 +33,7 @@ describe('Help ▸ Keyboard Shortcuts… (#1453)', () => {
     }
   });
 
-  it('writes the keys as the platform does, and New Case’s in the desktop application alone', () => {
+  it('writes the keys as the platform does, and lists New Case’s and Save As’s only where the application has them', () => {
     const windows = shown('en', true, false);
     expect(windows.get('fit')).toEqual(['Fit to view', 'Shift+1']);
     expect(windows.get('remove')?.[1]).toBe('Delete or Backspace');
@@ -43,5 +43,6 @@ describe('Help ▸ Keyboard Shortcuts… (#1453)', () => {
     expect(mac.get('fit')?.[1]).toBe('⇧1');
     expect(mac.get('remove')?.[1]).toBe('Delete');
     expect(mac.has('new')).toBe(false);
+    expect(mac.has('saveAs')).toBe(false);
   });
 });
