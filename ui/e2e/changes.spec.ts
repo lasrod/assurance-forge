@@ -99,14 +99,14 @@ test('a report is decided on in the review: still valid with its reason takes it
   await again.getByRole('button', { name: 'Decide Again' }).click();
   await expect(decision.getByRole('textbox', { name: 'Reason' })).toBeFocused();
   await expect(decision.getByRole('textbox', { name: 'Reason' })).toHaveValue('The supplies are the same.');
-  await decision.getByRole('button', { name: 'Needs new evidence' }).click();
-  await expect(report).toContainText('Needs new evidence');
+  await decision.getByRole('button', { name: 'Needs an update' }).click();
+  await expect(report).toContainText('Needs an update');
   await expect(again).toContainText('14 goals rest on them');
   // Escape leaves the decision as it is; taking it back asks for one again.
   await again.getByRole('button', { name: 'Decide Again' }).click();
   await page.keyboard.press('Escape');
   await expect(report).toBeFocused();
-  await expect(report).toContainText('Needs new evidence');
+  await expect(report).toContainText('Needs an update');
   await decision.getByRole('button', { name: 'Take Back Decision' }).click();
   await expect(again).toContainText('0 of 5 decided');
   await expect(report).toContainText('for G5');
@@ -148,7 +148,7 @@ test('pressed twice, a decision keeps the reason it was given', async ({ page })
   const again = group(page, 'Evidence to look at again');
   await again.getByRole('button', { name: /FIT-07/ }).click();
   await again.getByRole('textbox', { name: 'Reason' }).fill('The relay is new.');
-  await again.getByRole('button', { name: 'Needs new evidence' }).dblclick();
+  await again.getByRole('button', { name: 'Needs an update' }).dblclick();
   await expect(again).toContainText('1 of 5 decided');
   await expect(again.getByRole('button', { name: 'Decide Again' })).toBeVisible();
   await expect(again.getByText('The relay is new.')).toBeVisible();
@@ -248,7 +248,7 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await change(page);
   const again = group(page, 'Evidence to look at again');
   await suggest(page, 'DFA-03', 'still_valid', 'Section 4 examines the supplies, which 4.3 keeps.');
-  await suggest(page, 'FIT-07', 'needs_new_evidence', 'The faults were injected into the processor that 4.3 replaces.');
+  await suggest(page, 'FIT-07', 'needs_update', 'The faults were injected into the processor that 4.3 replaces.');
   await expect(page.getByTestId('status')).toContainText('Claude Code suggested a decision on');
 
   // Nothing is decided, and its marks stay.
@@ -294,10 +294,10 @@ test('an agent suggests a decision, which decides nothing until the person accep
   // Another in its place under the focus is said each time, and a press meant for the first accepts nothing.
   await expect(accept).toHaveAccessibleDescription(/Section 4 examines the supplies/);
   await accept.focus();
-  await suggest(page, 'DFA-03', 'needs_new_evidence', 'Second.');
-  await expect(suggestion.getByRole('alert')).toContainText('The suggestion changed: Needs new evidence.');
+  await suggest(page, 'DFA-03', 'needs_update', 'Second.');
+  await expect(suggestion.getByRole('alert')).toContainText('The suggestion changed: Needs an update.');
   const said = await suggestion.getByRole('alert').elementHandle();
-  await suggest(page, 'DFA-03', 'needs_new_evidence', 'Third.');
+  await suggest(page, 'DFA-03', 'needs_update', 'Third.');
   await expect(suggestion).toContainText('Third.');
   expect(await said?.evaluate((each) => each.isConnected)).toBe(false);
   await expect(accept).toBeFocused();

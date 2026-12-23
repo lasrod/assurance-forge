@@ -335,7 +335,7 @@ async function changeDecided(core: Core, runtime: Runtime): Promise<void> {
   await core.openChangesBytes(await runtime.changes('braking-baseline-4.3.changes.json'));
   const reports = (await core.changeImpact())?.reports ?? [];
   for (const [index, report] of reports.entries()) {
-    await core.decideChange(report.artifact, report.question, index % 2 === 0 ? 'stillValid' : 'needsNewEvidence', index === 0 ? null : 'As tested.', 'Ana', AT + index);
+    await core.decideChange(report.artifact, report.question, index % 2 === 0 ? 'stillValid' : 'needsUpdate', index === 0 ? null : 'As tested.', 'Ana', AT + index);
   }
   await core.decideChange(reports[0]?.artifact ?? '', 'another question', 'stillValid', 'Why.', null, AT);
   // With no agent here to have suggested one, each is refused alike.

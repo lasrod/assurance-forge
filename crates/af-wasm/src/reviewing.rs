@@ -125,7 +125,7 @@ impl WasmCore {
     }
 
     /// Decides on the report `artifact` for the change file held (#1489):
-    /// `stillValid`, with its reason, or `needsNewEvidence`, on the
+    /// `stillValid`, with its reason, or `needsUpdate`, on the
     /// `question` its `ChangeReport` was shown with. `ReviewResult`
     /// as JSON.
     #[wasm_bindgen(js_name = decideChange)]

@@ -48,7 +48,12 @@ The Overview now shows:
 Open a report in the list. Choose one:
 
 - **Still valid**, with your reason. Its marks go away.
-- **Needs new evidence**. Its marks stay.
+- **Needs an update**. Its marks stay. Say in the reason what is to be updated:
+  the evidence, or the claim it supports.
+
+CL-4.2 shows why the claim matters. The log is as true as before, but the goal
+it supports, FG6, says that every design change *up to baseline 4.2* was
+assessed in the FMEA. Nothing says so of 4.3 yet, so it needs an update.
 
 There is one decision for each report, so say in the reason which part of it
 you mean. TT-12 is an example: the new control unit touches table 5, not

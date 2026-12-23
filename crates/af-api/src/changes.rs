@@ -122,7 +122,7 @@ impl Core {
                     version: report.version,
                     verdict: match verdict {
                         ChangeVerdict::StillValid => af_review::Verdict::StillValid,
-                        ChangeVerdict::NeedsNewEvidence => af_review::Verdict::NeedsNewEvidence,
+                        ChangeVerdict::NeedsUpdate => af_review::Verdict::NeedsUpdate,
                     },
                     reason: reason.map(str::to_owned),
                     // The review says so, from what was suggested.
@@ -262,7 +262,7 @@ impl Core {
                     version: report.version,
                     verdict: match asked.verdict {
                         agent::Verdict::StillValid => af_review::Verdict::StillValid,
-                        agent::Verdict::NeedsNewEvidence => af_review::Verdict::NeedsNewEvidence,
+                        agent::Verdict::NeedsUpdate => af_review::Verdict::NeedsUpdate,
                     },
                     reason: asked.reason,
                     client: context
@@ -382,7 +382,7 @@ fn question(report: &af_changes::ReportImpact) -> String {
 fn verdict(verdict: af_review::Verdict) -> ChangeVerdict {
     match verdict {
         af_review::Verdict::StillValid => ChangeVerdict::StillValid,
-        af_review::Verdict::NeedsNewEvidence => ChangeVerdict::NeedsNewEvidence,
+        af_review::Verdict::NeedsUpdate => ChangeVerdict::NeedsUpdate,
     }
 }
 
@@ -409,7 +409,7 @@ fn affected(
 ) -> agent::AffectedReport {
     let said = |verdict| match verdict {
         ChangeVerdict::StillValid => agent::Verdict::StillValid,
-        ChangeVerdict::NeedsNewEvidence => agent::Verdict::NeedsNewEvidence,
+        ChangeVerdict::NeedsUpdate => agent::Verdict::NeedsUpdate,
     };
     // What the evidence supports directly: the other end of each line at it.
     let evidence: HashSet<&String> = report.evidence.iter().chain(&report.repeats).collect();
