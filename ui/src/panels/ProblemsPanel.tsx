@@ -300,6 +300,19 @@ export function ProblemsPanel({
       },
     );
   }, [revealing, onRevealed]);
+  // The lines over the list change with the row chosen, and WebKit moves the
+  // list by one's height where another takes its place, after a key has
+  // brought its row into view: a row left behind them is brought out again.
+  useEffect(() => {
+    if (!chosen) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const row = document.activeElement;
+      const head = panel.current?.querySelector('.af-problem-head');
+      if (!row || !head || !panel.current?.contains(row) || row.getAttribute('role') !== 'option') return;
+      if (row.getBoundingClientRect().top < head.getBoundingClientRect().bottom) row.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [chosen]);
   // Not read yet: an open's list comes after its diagram (RS7), and says
   // nothing until it does, or that it could not be read.
   if (!problems) {
