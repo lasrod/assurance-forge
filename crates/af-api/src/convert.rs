@@ -745,10 +745,15 @@ pub(crate) fn problem(
             .elements
             .into_iter()
             .map(|id| {
-                let node = view.nodes.iter().find(|node| node.id == id);
+                let node = af_review::reviewed(view, &id);
                 ProblemElement {
                     identifier: node.map(af_gsn::view::Node::shown_identifier),
-                    kind: node.map(|node| node_kind(node.kind)),
+                    // An ACP's description is drawn as no node, so has no kind.
+                    kind: view
+                        .nodes
+                        .iter()
+                        .find(|node| node.id == id)
+                        .map(|node| node_kind(node.kind)),
                     id,
                 }
             })

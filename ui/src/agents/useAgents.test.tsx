@@ -33,7 +33,7 @@ const answers = async (name: string, change: () => void = () => undefined) => {
 
 const passesOf = () => ['wording', 'structure'];
 function Page({ opened, review = null }: { opened: number; review?: Review | null }) {
-  hook = useAgents(core, { opened, state: { kind: 'empty' }, review, outline: [], passesOf, language: 'en', t: (key, values) => translate('en', key, values), doc });
+  hook = useAgents(core, { opened, state: { kind: 'empty' }, review, outline: [], described: new Map(), passesOf, language: 'en', t: (key, values) => translate('en', key, values), doc });
   return null;
 }
 const show = (opened = 1, review: Review | null = null) => act(async () => root.render(<Page opened={opened} review={review} />));

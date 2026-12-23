@@ -138,7 +138,9 @@ test('a finding is filed on an ACP’s description, and its row in the Problems 
   const described = await onAcp(page, 'ACP1');
   await page.mouse.click(described.x, described.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
-  await page.getByTestId('element-review-file').click();
+  // From the Review menu, as from Element Properties: the description is what is selected.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New finding…' }).click();
   const filing = page.getByRole('dialog', { name: 'File a finding on ACP1' });
   await expect(filing).toBeVisible();
   // DATUM's label covers the whole row and takes the press.

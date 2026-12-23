@@ -164,10 +164,12 @@ impl<'a> Case<'a> {
 /// What a review may be of in `view`: the node `id`, or the ACP's
 /// description, a confidence argument written as text (V14).
 pub fn reviewed<'a>(view: &'a View, id: &str) -> Option<&'a Node> {
-    view.nodes
-        .iter()
-        .chain(&view.descriptions)
-        .find(|node| node.id == id)
+    all_reviewed(view).find(|node| node.id == id)
+}
+
+/// Each thing [`reviewed`] finds: the nodes, then the ACPs' descriptions.
+pub fn all_reviewed(view: &View) -> impl Iterator<Item = &Node> {
+    view.nodes.iter().chain(&view.descriptions)
 }
 
 /// Why `id` is not a node of `view`: an ACP's description, named with the
