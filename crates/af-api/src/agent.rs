@@ -1522,7 +1522,8 @@ impl Core {
                         ));
                     }
                     two.second = Some(tagged.clone());
-                    tagged_second = true;
+                    // A tag that finds nothing to tag gives the case no language.
+                    tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
                 }
                 // A name may keep the language it has (LG6).
                 match step.command.edit_language(written_on, &two) {

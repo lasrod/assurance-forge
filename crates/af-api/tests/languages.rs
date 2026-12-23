@@ -1586,6 +1586,16 @@ fn a_second_language_tagged_after_another_is_the_step_refused() {
         assert_eq!(refusal.code, "AF-REVIEW-028", "{written}");
         assert_eq!(refusal.arguments, ["2", "AF-EDIT-129"], "{written}");
     }
+    // Where nothing lacks a language, a tag gives the case none.
+    let tagged = UNTAGGED_CASE
+        .replace("<value content", r#"<value lang="en" content"#)
+        .replace("<name content", r#"<name lang="en" content"#);
+    let mut core = opened(tagged.as_bytes(), "en");
+    propose(
+        &mut core,
+        serde_json::json!([tag("fr"), tag("de"), write("de")]),
+    )
+    .expect("the case has no second language yet");
     // One tag, and a text in it, is a proposal.
     let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
     propose(&mut core, serde_json::json!([tag("fr"), write("fr")])).expect("it is taken");
