@@ -36,7 +36,7 @@ test('the evidence register and the glossary list their problems, a warning befo
   await expect(row(page, '2 terms have the text “ODD”').getByRole('img', { name: 'Warning' })).toBeVisible();
   // What is missing: information.
   await expect(row(page, 'Solution Sn2 has no location').getByRole('img', { name: 'Information' })).toBeVisible();
-  await expect(row(page, 'The resource “Old report” is cited by nothing.')).toHaveCount(1);
+  await expect(row(page, 'Nothing in this file cites the resource “Old report”.')).toHaveCount(1);
   await expect(row(page, 'The term “Hazard analysis” has no definition.')).toHaveCount(1);
   for (const word of ['ECU', 'ISO', 'SOTIF']) await expect(row(page, `Goal G2 uses “${word}”`)).toHaveCount(1);
   await expect(row(page, 'AF-REG-001')).toContainText('AF-REG-001');
@@ -51,13 +51,13 @@ test('a problem quotes a case’s text in its language: an acronym in the statem
   await expect(row(page, 'Goal G2 uses “SOTIF”').locator('span[lang="ja"]')).toHaveText('SOTIF');
   await expect(row(page, 'Goal G2 uses “ECU”').locator('span[lang="en"]')).toHaveText('ECU');
   await expect(row(page, '2 terms have the text “ODD”').locator('span[lang=""]')).toHaveText('ODD');
-  const resource = row(page, 'The resource “Old report” is cited by nothing.');
+  const resource = row(page, 'Nothing in this file cites the resource “Old report”.');
   await expect(resource.locator('span[lang="en"]')).toHaveText('Old report');
   // Its repair's status quotes it so too.
   await resource.click();
   await page.getByTestId('problem-repair').getByRole('button', { name: 'Remove the resource' }).click();
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(page.getByTestId('status')).toHaveText('Resource “Old report” removed.');
+  await expect(page.getByTestId('status')).toHaveText('Resource “Old report” removed. Another file that cites it by reference now names nothing.');
   await expect(page.getByTestId('status').locator('span[lang="en"]')).toHaveText('Old report');
 });
 
@@ -94,7 +94,7 @@ test('choosing a problem shows its node; one about a term offers to open it in t
   await expect(page.getByTestId('glossary-name')).toHaveValue('Hazard analysis');
   // A Resource is drawn nowhere: nothing is selected, and no term action.
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await row(page, 'The resource “Old report” is cited by nothing.').click();
+  await row(page, 'Nothing in this file cites the resource “Old report”.').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('Sn2');
   await expect(page.getByTestId('problem-term')).toHaveCount(0);
 });

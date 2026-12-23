@@ -595,8 +595,9 @@ step ends with `owasp.md` brought up to date.
       `--pin <commit> <date>`, which gives each Solution an artifact whose
       version is the release commit and whose date the release's (SD17),
       and a person's review and acceptance (G1.8.5).
-- [ ] **SR15. The release checkpoint** (items 10 and 11): a full nightly
-      run on the release candidate, the agent and ZAP steps passing; every
+- [ ] **SR15. The release checkpoint** (items 10 and 11): the
+      [nightly run](../testing/nightly.md) green on the release candidate,
+      ZAP among it, and `run.ps1 -BeforeRelease` with the agent passing; every
       exception and open finding read again (SD7), the HTTPS deployment's
       header check and ZAP baseline if the web application ships (SD16), none past SD22's time
       frame, and each still open
@@ -607,8 +608,8 @@ step ends with `owasp.md` brought up to date.
       `CHANGELOG.md`, dated, which names each vulnerability the release
       fixes with its advisory and says under Upgrading what the release
       does to existing files (#1028). *Checked:* the Security workflow green
-      on the tagged commit; the nightly summary in the release pull
-      request; the statement names every open finding and exception;
+      on the tagged commit; the nightly run's link and the `-BeforeRelease` summary in the
+      release pull request; the statement names every open finding and exception;
       `cargo test -p xtask --test changelog` green on the tagged commit,
       whose version has no `-dev`, so the section is there and dated.
 

@@ -282,9 +282,9 @@ fn with(extra: &str) -> Document {
 fn only_the_plain_one(mut document: Document, artifact: &str) {
     assert!(document.contains(artifact), "setup: {artifact}");
     assert!(document.referrers(artifact).is_empty(), "setup: {artifact}");
-    assert!(!af_registers::edit::hrefs(&document).any, "setup");
-    assert!(!af_registers::edit::plain_artifact(&document, artifact));
-    assert!(af_registers::edit::plain_artifact(&document, "A_lone"));
+    assert!(!af_registers::edit::names_by_href(&document), "setup");
+    assert!(!af_registers::edit::plain(&document, artifact));
+    assert!(af_registers::edit::plain(&document, "A_lone"));
     assert_eq!(uncited(&document), ["A_lone"], "{artifact}");
     let before = document.clone();
     assert_eq!(
@@ -354,8 +354,8 @@ fn af_evid_015_an_artifact_in_a_package_an_interface_or_binding_names_is_neither
         let document = read(text.as_bytes());
         if named.contains(r#"implements="a""#) {
             // That interface implements a, so A_lone is published too.
-            assert!(!af_registers::edit::plain_artifact(&document, "A_b"));
-            assert!(!af_registers::edit::plain_artifact(&document, "A_lone"));
+            assert!(!af_registers::edit::plain(&document, "A_b"));
+            assert!(!af_registers::edit::plain(&document, "A_lone"));
             assert!(uncited(&document).is_empty());
             continue;
         }
@@ -374,7 +374,7 @@ fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed()
     );
     let mut document = read(text.as_bytes());
     let before = document.clone();
-    assert!(af_registers::edit::hrefs(&document).any);
+    assert!(af_registers::edit::names_by_href(&document));
     assert_eq!(uncited(&document), Vec::<String>::new());
     assert_eq!(
         artifact_removal(&document, "A_lone"),
@@ -391,7 +391,7 @@ fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed()
         Some(Refusal::ArtifactCited)
     );
     // The file alone links nothing, and offers it.
-    assert!(!af_registers::edit::hrefs(&case()).any);
+    assert!(!af_registers::edit::names_by_href(&case()));
 }
 
 #[test]
@@ -409,7 +409,7 @@ fn w103_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifa
         Ok(output) => output.into_document(),
         Err(error) => panic!("setup: {error:?}"),
     };
-    assert!(!af_registers::edit::hrefs(&document).any);
+    assert!(!af_registers::edit::names_by_href(&document));
     assert_eq!(uncited(&document), ["A_lone"]);
     assert_eq!(artifact_removal(&document, "A_lone"), None);
     remove_artifact(&mut document, "A_lone").unwrap_or_else(|error| panic!("{error:?}"));
@@ -435,7 +435,7 @@ fn w103_modular_public_sample_links_no_other_file() {
             .any(|element| element.kind() == sacm::model::ElementKind::ArgumentPackageInterface),
         "setup: an interface"
     );
-    assert!(!af_registers::edit::hrefs(&document).any);
+    assert!(!af_registers::edit::names_by_href(&document));
 }
 
 /// `CASE` with Sn9, which cites `target` by an XPointer into this same
@@ -468,8 +468,7 @@ fn af_evid_015_an_artifact_an_xpointer_here_may_cite_is_neither_reported_nor_rem
     // The index does not see it: only the href says A_lone may be cited.
     assert!(document.referrers("A_lone").is_empty(), "setup");
     let before = document.clone();
-    let hrefs = af_registers::edit::hrefs(&document);
-    assert!(hrefs.any && hrefs.xpointer);
+    assert!(af_registers::edit::names_by_href(&document));
     assert_eq!(uncited(&document), Vec::<String>::new());
     assert_eq!(
         artifact_removal(&document, "A_lone"),

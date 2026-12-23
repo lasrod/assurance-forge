@@ -90,11 +90,13 @@ node ui/website/files.mjs        # writes docs/af/; --check compares; --fonts <d
 node --test ui/website/website.test.mjs
 ```
 
-## Each night
+## Each night, and before a release
 
-The checks, with a real agent over af-mcp and a ZAP scan, run each night
-on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
-without building): see [the nightly run](../testing/nightly.md).
+GitHub scans the web build with ZAP and makes `verify`'s captures and timings
+each night (`.github/workflows/nightly.yml`). Before a release, the
+maintainer's machine checks the timings against their budgets and has a real
+agent review a node (`scripts/nightly/run.ps1 -BeforeRelease`; `-DryRun`
+checks without building): see [the nightly run](../testing/nightly.md).
 
 ## The core's speed
 

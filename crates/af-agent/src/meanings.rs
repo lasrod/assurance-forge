@@ -771,7 +771,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-003",
-        "A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it.",
+        "Nothing in this file cites the resource; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeResource removes it, and such a file then names nothing. Reported only for a resource of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     (
         "AF-REG-005",
@@ -1316,7 +1316,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-016",
-        "The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed.",
+        "The resource may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     (
         "AF-EVID-017",

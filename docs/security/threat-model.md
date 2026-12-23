@@ -55,8 +55,8 @@ settings and the grants), and the integrity of what is shipped.
   vendors or the operating system.
 
 **Out of the model.** The C++ application on the `cpp` branch (nothing of it
-ships in 1.0); the maintainer's nightly run (`scripts/nightly/`), which runs
-on the maintainer's machine and ships nothing; the documentation site.
+ships in 1.0); the maintainer's own checks (`scripts/nightly/`), which run
+on the maintainer's machine and ship nothing; the documentation site.
 
 ## The components
 

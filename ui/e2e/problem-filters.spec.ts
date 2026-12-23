@@ -28,11 +28,11 @@ async function opened(page: Page, sample = 'problems-registers.sacm.xmi', query 
 test('each severity is a toggle with its count, all on at first; no source is offered (PF1)', async ({ page }) => {
   await opened(page);
   // Its texts have no language: information about the file (AF-LANG-001, #1307).
-  await expect(filters(page).getByRole('button')).toHaveText([/^Errors\s*0$/, /^Warnings\s*2$/, /^Information\s*18$/]);
+  await expect(filters(page).getByRole('button')).toHaveText([/^Errors\s*0$/, /^Warnings\s*2$/, /^Information\s*17$/]);
   for (const name of ['Errors', 'Warnings', 'Information']) {
     await expect(toggle(page, name)).toHaveAttribute('aria-pressed', 'true');
   }
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(19);
   await expect(line(page)).toHaveCount(0);
 });
 
@@ -41,7 +41,7 @@ test('turning a severity off hides its problems; the tab and the status bar stil
   await toggle(page, 'Information').click();
   await expect(toggle(page, 'Information')).toHaveAttribute('aria-pressed', 'false');
   await expect(rows(page)).toHaveCount(2);
-  await expect(line(page)).toContainText('Showing 2 of 20.');
+  await expect(line(page)).toContainText('Showing 2 of 19.');
   // A severity alone names no kind.
   await expect(hiddenKinds(page)).toHaveCount(0);
   // The tab counts errors and warnings alone, whatever the filters show.
@@ -51,7 +51,7 @@ test('turning a severity off hides its problems; the tab and the status bar stil
   await toggle(page, 'Warnings').click();
   await expect(page.getByText('No problems match the filters.')).toBeVisible();
   await line(page).getByRole('button', { name: 'Show all' }).click();
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(19);
   await expect(line(page)).toHaveCount(0);
 });
 
@@ -70,20 +70,20 @@ test('a row’s context menu hides every problem of its kind, without choosing t
   // What it hides, and how many, as data on the item.
   await expect(item).toContainText('AF-GLOS-003 · 3 problems');
   await item.click();
-  await expect(rows(page)).toHaveCount(17);
+  await expect(rows(page)).toHaveCount(16);
   await expect(row(page, 'which the glossary does not define')).toHaveCount(0);
   await expect(list(page).getByRole('option', { selected: true })).toContainText('Sn9');
   expect((await hook(page)).selected).toBe('Sn9');
-  await expect(line(page)).toContainText('Showing 17 of 20.');
+  await expect(line(page)).toContainText('Showing 16 of 19.');
   await expect(hiddenKinds(page)).toHaveText(/^Hidden kinds\s*1$/);
-  await expect(said(page)).toHaveText('“A word the glossary does not define” hidden (AF-GLOS-003). Showing 17 of 20.');
+  await expect(said(page)).toHaveText('“A word the glossary does not define” hidden (AF-GLOS-003). Showing 16 of 19.');
   // The counts are of the whole list.
-  await expect(toggle(page, 'Information')).toHaveText(/18$/);
+  await expect(toggle(page, 'Information')).toHaveText(/17$/);
   // Kept for the user, and for the next file, where the kind has none: the line is not there.
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
   await page.getByTestId('problem-counts').click();
-  await expect(rows(page)).toHaveCount(17);
+  await expect(rows(page)).toHaveCount(16);
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
   await expect.poll(() => revision(page)).toBe(1);
   await page.getByTestId('problem-counts').click();
@@ -96,7 +96,7 @@ test('the Hidden kinds menu lists each kind by its words and code, most problems
   for (const [text, code] of [
     ['The term “FMEA” has no definition', 'AF-GLOS-002'],
     ['Goal G2 uses “ECU”', 'AF-GLOS-003'],
-    ['Solution Sn3 cites a whole artifact', 'check-evidence-citation-precision'],
+    ['Solution Sn2 cites a whole artifact', 'check-evidence-citation-precision'],
   ] as const) {
     await row(page, text).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
@@ -109,8 +109,8 @@ test('the Hidden kinds menu lists each kind by its words and code, most problems
   await expect(menu.getByRole('group', { name: 'Show again' })).toBeVisible();
   await expect(menu.getByRole('menuitem')).toHaveText([
     /^A word the glossary does not define\s*AF-GLOS-003 · 3 problems$/,
-    /^Evidence reference too broad \(EV\.4 candidate\)\s*check-evidence-citation-precision · 3 problems$/,
     /^A term with no definition\s*AF-GLOS-002 · 2 problems$/,
+    /^Evidence reference too broad \(EV\.4 candidate\)\s*check-evidence-citation-precision · 2 problems$/,
     'Show all kinds',
   ]);
   // One shown again: its problems are back, the others still hidden, the focus on the button.
@@ -118,33 +118,33 @@ test('the Hidden kinds menu lists each kind by its words and code, most problems
   await expect(rows(page)).toHaveCount(14);
   await expect(hiddenKinds(page)).toHaveText(/^Hidden kinds\s*2$/);
   await expect(hiddenKinds(page)).toBeFocused();
-  await expect(said(page)).toHaveText('“A term with no definition” shown again (AF-GLOS-002). Showing 14 of 20.');
+  await expect(said(page)).toHaveText('“A term with no definition” shown again (AF-GLOS-002). Showing 14 of 19.');
   // Show all kinds brings back the kinds alone; Show all, the severities too (Q4).
   await toggle(page, 'Warnings').click();
   await hiddenKinds(page).click();
   await page.getByRole('menuitem', { name: 'Show all kinds' }).click();
-  await expect(rows(page)).toHaveCount(18);
+  await expect(rows(page)).toHaveCount(17);
   await expect(toggle(page, 'Warnings')).toHaveAttribute('aria-pressed', 'false');
   await expect(hiddenKinds(page)).toHaveCount(0);
   // The button gone, the focus goes to Show all, which a severity still needs.
   await expect(line(page).getByRole('button', { name: 'Show all' })).toBeFocused();
   // Show all, from the keyboard: everything back, said, and the focus on the list, never the page.
   await page.keyboard.press('Enter');
-  await expect(rows(page)).toHaveCount(20);
-  await expect(said(page)).toHaveText('All problems shown. Showing 20 of 20.');
+  await expect(rows(page)).toHaveCount(19);
+  await expect(said(page)).toHaveText('All problems shown. Showing 19 of 19.');
   await expect(list(page).getByRole('option').and(page.locator('[tabindex="0"]'))).toBeFocused();
 });
 
 test('from the keyboard: Shift+F10 opens the row’s menu, the focus goes on to the next row, and the kind comes back from the line (PF2)', async ({ page }) => {
   await opened(page);
-  await row(page, 'The resource “Old report” is cited by nothing').click();
+  await row(page, 'Nothing in this file cites the resource “Old report”').click();
   await expect(row(page, 'The resource “Old report”')).toBeFocused();
   await page.keyboard.press('Shift+F10');
   const item = page.getByRole('menuitem', { name: /Hide problems like this/ });
   await expect(item).toBeFocused();
   await expect(item).toContainText('AF-REG-003 · 2 problems');
   await page.keyboard.press('Enter');
-  await expect(rows(page)).toHaveCount(18);
+  await expect(rows(page)).toHaveCount(17);
   // The focus on the row that took the hidden row's place, not chosen: the node stays selected.
   await expect(row(page, 'The term “Hazard analysis” has no definition')).toBeFocused();
   await expect(list(page).getByRole('option', { selected: true })).toHaveCount(0);
@@ -154,16 +154,16 @@ test('from the keyboard: Shift+F10 opens the row’s menu, the focus goes on to 
   await expect(page.getByRole('menuitem', { name: /Hide problems like this/ })).toContainText('AF-GLOS-002 · 2 problems');
   await page.keyboard.press('Escape');
   await expect(row(page, 'The term “Hazard analysis” has no definition')).toBeFocused();
-  await expect(rows(page)).toHaveCount(18);
+  await expect(rows(page)).toHaveCount(17);
   // Back to the line: Shift+Tab from the list to Show all, then Hidden kinds.
   await page.keyboard.press('Shift+Tab');
   await expect(line(page).getByRole('button', { name: 'Show all' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(hiddenKinds(page)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: /^A resource nothing cites/ })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: /^A resource nothing in this file cites/ })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(rows(page)).toHaveCount(20);
+  await expect(rows(page)).toHaveCount(19);
   // Nothing hidden: the line goes, and the focus with it goes to the list.
   await expect(line(page)).toHaveCount(0);
   await expect(list(page).getByRole('option').and(page.locator('[tabindex="0"]'))).toBeFocused();
@@ -185,10 +185,10 @@ test('the chosen row’s ⋯ holds the same menu, after the list in the Tab orde
   await expect(item).toBeFocused();
   await expect(item).toContainText('AF-REG-002 · 2 problems');
   await page.keyboard.press('Enter');
-  await expect(rows(page)).toHaveCount(18);
+  await expect(rows(page)).toHaveCount(17);
   await expect(row(page, 'has no location')).toHaveCount(0);
   // The ⋯ went with its row: the focus is on the row that took its place, not chosen, never on the page.
-  await expect(row(page, 'The resource “Old report” is cited by nothing')).toBeFocused();
+  await expect(row(page, 'Nothing in this file cites the resource “Old report”')).toBeFocused();
   await expect(list(page).getByRole('option', { selected: true })).toHaveCount(0);
 });
 
@@ -213,18 +213,18 @@ test('with Claims and evidence on, no source of its own is offered: its register
   await page.getByRole('menuitemcheckbox', { name: 'Claims and evidence', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await expect(filters(page).getByRole('button')).toHaveText([/^Errors\s*0$/, /^Warnings\s*2$/, /^Information\s*18$/]);
-  await expect(rows(page)).toHaveCount(20);
+  await expect(filters(page).getByRole('button')).toHaveText([/^Errors\s*0$/, /^Warnings\s*2$/, /^Information\s*17$/]);
+  await expect(rows(page)).toHaveCount(19);
 });
 
 test('in Japanese', async ({ page }) => {
   await opened(page, 'problems-registers.sacm.xmi', '&lang=ja');
-  await expect(filters(page, '問題の絞り込み').getByRole('button')).toHaveText([/^エラー\s*0$/, /^警告\s*2$/, /^情報\s*18$/]);
+  await expect(filters(page, '問題の絞り込み').getByRole('button')).toHaveText([/^エラー\s*0$/, /^警告\s*2$/, /^情報\s*17$/]);
   await list(page, '問題').getByRole('option').filter({ hasText: 'AF-GLOS-003' }).first().click({ button: 'right' });
   const item = page.getByRole('menuitem', { name: /この種類の問題を非表示/ });
   await expect(item).toContainText('AF-GLOS-003 · 3 件');
   await item.click();
-  await expect(line(page)).toContainText('20 件中 17 件を表示しています。');
+  await expect(line(page)).toContainText('19 件中 16 件を表示しています。');
   await hiddenKinds(page, '非表示の種類').click();
   const menu = page.getByRole('menu', { name: '非表示の種類' });
   await expect(menu.getByRole('group', { name: '再表示' })).toBeVisible();
