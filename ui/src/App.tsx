@@ -23,7 +23,7 @@ import { useExports } from './export/useExports';
 import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcpKind, AcpMark, CseClaim, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, Problem, TextField, TextStyle } from './core/Core';
+import type { AcpKind, AcpMark, CseClaim, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Problem, TextField, TextStyle } from './core/Core';
 import { addItems, awayItems, moreAddItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
 import { ConnectDialog, type ConnectMode } from './diagram/ConnectDialog';
@@ -37,9 +37,9 @@ import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } fro
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
-import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './modules/ContractModuleDialog';
-import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
-import { ModuleDialog, freshModuleName, type ModuleAsk } from './modules/ModuleDialog';
+import { ContractModuleDialog, contractMenuReason } from './modules/ContractModuleDialog';
+import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './languages/languages';
+import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { useCaseLanguages } from './languages/useCaseLanguages';
@@ -56,6 +56,8 @@ import { LegendPanel, useLegend } from './diagram/LegendPanel';
 import { EvidencePanel } from './panels/EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
 import { useLinkedFiles } from './modules/useLinkedFiles';
+import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
+import { useSaveGuard } from './shell/useSaveGuard';
 import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
@@ -93,7 +95,6 @@ import {
   Popover,
   Tree,
   Workspace,
-  useContextMenu,
   type ContextMenuSource,
   type WorkspaceCopy,
   type TableSort,
@@ -134,12 +135,11 @@ import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, explorerTree, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
 import { usePatternLibrary } from './patterns/patternLibrary';
-import { packageKind } from './i18n/packages';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './shell/checking';
@@ -186,8 +186,6 @@ import { CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX
 // places: the open document's answers from the core (useDocument.ts), and the
 // view of the canvas and its selection (canvas/useViewport.ts).
 
-/** The Case Explorer's row for the file itself, above its packages. */
-const FILE_ROW = ':file';
 /** The architecture view's canvas opens no menu and removes nothing (CA13). */
 const noMenu = () => undefined;
 const noRemoval = () => undefined;
@@ -709,8 +707,7 @@ export function App({
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
-  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, setCaseName: setCaseNameWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
-  const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
+  const { contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
   // The last mark Element Properties says at its control as well as in the
@@ -1783,198 +1780,10 @@ export function App({
     setExpanded((open) => (closed.every((id) => open.has(id)) ? open : new Set([...open, ...closed])));
   }, [selected, argument]);
 
-  // The Case Explorer: the file, and its packages under it, the pattern
-  // packages under Patterns (TP14).
-  const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
-  const explorer = useMemo(() => {
-    const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules, item.confidence);
-    const built = explorerTree(packages, kind, explorerWords);
-    return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
-  }, [packages, fileName, t, explorerWords]);
-  const explorerOpen = useMemo(() => new Set([FILE_ROW, ...explorerTree(packages, () => '', explorerWords).branches]), [packages, explorerWords]);
-  const [explorerExpanded, setExplorerExpanded] = useState<Set<string>>(new Set());
-  useEffect(() => setExplorerExpanded(explorerOpen), [explorerOpen]);
-  const [explorerSelected, setExplorerSelected] = useState<string | null>(FILE_ROW);
-  // The case's row chosen last, which keeps the selection while the whole
-  // case's architecture view is shown; none after the file's row, or a file
-  // opened, which shows it too (#1304).
-  const chosenCase = useRef<string | null>(null);
-  // The argument interface whose row is chosen (#1309): its module is
-  // shown, its public elements in full and the rest faint, while that module
-  // is shown and nothing on the canvas is selected.
-  const [chosenInterface, setChosenInterface] = useState<string | null>(null);
-  useEffect(() => {
-    chosenCase.current = null;
-    setChosenInterface(null);
-    setExplorerSelected(FILE_ROW);
-  }, [fileName]);
-  const interfaceRow = packages.find((item) => item.id === chosenInterface && item.implements !== null) ?? null;
-  const interfaceShown = interfaceRow !== null && interfaceRow.implements === shownPackage && !shownArchitecture;
-  // Something selected on the canvas, or another diagram shown, ends it:
-  // the canvas shows what the selection names.
-  useEffect(() => {
-    if (selected !== null) setChosenInterface(null);
-  }, [selected]);
-  useEffect(() => {
-    setChosenInterface((chosen) => {
-      const row = packages.find((item) => item.id === chosen);
-      return row && row.implements === shownPackage && !shownArchitecture ? chosen : null;
-    });
-  }, [packages, shownPackage, shownArchitecture]);
-  // Only what the module's view draws: an element a module of modules
-  // promotes from one it holds is not drawn there, and with none drawn
-  // nothing is drawn faint.
-  const interfaceMarks = useMemo(() => {
-    if (!interfaceShown || !interfaceRow || selected !== null || !diagram) return null;
-    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
-    const marked = interfaceRow.publishes.filter((id) => drawn.has(id));
-    return marked.length > 0 ? new Set(marked) : null;
-  }, [interfaceShown, interfaceRow, selected, diagram]);
-  // The diagram is of the whole case, or of one argument package (A5 of the
-  // ACP plan): the Case Explorer's row for it is the selected one, whatever
-  // showed it; an interface's row while its module is shown with it marked.
-  // The whole case's architecture view is the file's row's, or the case's
-  // row's when that was chosen; of several, the one chosen keeps it.
-  const caseRow = packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ?? null;
-  // An interface's row chosen keeps the selection while its module is on
-  // its way, as when it is shown.
-  useEffect(
-    () => setExplorerSelected(chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
-    [shownPackage, shownArchitecture, caseRow, chosenInterface],
-  );
-  /**
-   * The file's row shows the modules, the whole case's architecture view, in
-   * a case of more than one module, and else the whole case (#1304); an
-   * argument package's or a contract module's row that diagram (R30); the
-   * case's row the whole case's architecture view, and a module of modules'
-   * with no argument its own (MX21 a, CA9); an argument interface's row its
-   * module, its public elements marked (#1309); another row is only
-   * selected.
-   */
-  const chooseExplorerRow = (row: string | null) => {
-    setExplorerSelected(row);
-    const item = packages.find((each) => each.id === row);
-    // Another row than an interface's ends that one's marks, even where it shows the module shown.
-    if (!item?.implements) setChosenInterface(null);
-    if (row === FILE_ROW) {
-      chosenCase.current = null;
-      void (opensOnModules(packages) ? showArchitecture(null) : showPackage(null));
-    } else if (item?.implements) {
-      setSelected(null);
-      setChosenInterface(item.id);
-      void showPackage(item.implements);
-    } else if (item?.opens) void showPackage(item.id);
-    else if (item?.architecture) {
-      if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
-      void showArchitecture(item.id);
-    }
-  };
-  // The Case Explorer's menu (W57 to W59, W93): a new module beside the row's
-  // argument package, or the one shown; an argument package's row renamed
-  // or removed, and the case's renamed. The row it opened on is not chosen: the diagram stays.
-  const [explorerMenuRow, setExplorerMenuRow] = useState<string>(FILE_ROW);
-  const explorerMenu = useContextMenu({
-    onOpen: (request) => {
-      const row = request.target.closest('[role="treeitem"]')?.getAttribute('data-value');
-      setExplorerMenuRow(row ?? FILE_ROW);
-      return true;
-    },
-  });
-  // A contract module the view draws is renamed and removed as a module is (W73).
-  // A pattern's copy and what it holds are read only (TP14): no module of the
-  // case, so their rows offer what the file's row offers.
-  const menuModule =
-    packages.find(
-      (item) => item.id === explorerMenuRow && !item.pattern && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens)),
-    ) ?? null;
-  const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
-  /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
-  const menuCase =
-    packages.find((item) => item.id === explorerMenuRow && item.theCase) ?? null;
-  /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
-  const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
-  /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
-  const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
-  const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
-  const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
-  // Asked of the file that was open: another's package may have the same id,
-  // and the revision is read as the answer is given.
-  useEffect(() => setModuleAsk(null), [opened]);
   // File ▸ Second language… (#1322), and the texts with no language (#1307).
   const { secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, followEdit, t, doc });
-  const chooseExplorerMenu = (id: string) => {
-    if (id === ARCHITECTURE_VIEW) {
-      if (menuRow?.architecture) void showArchitecture(menuRow.id);
-      return;
-    }
-    // The whole case drawn on one canvas, on request (#1304): the file's
-    // row shows the modules.
-    if (id === WHOLE_CASE || id === CASE_MODULES) {
-      chosenCase.current = null;
-      void (id === WHOLE_CASE ? showPackage(null) : showArchitecture(null));
-      return;
-    }
-    const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern)?.id ?? null;
-    const beside = menuContract ? null : (menuModule?.id ?? null);
-    const fresh = freshModuleName(t('newModuleName'), packages);
-    // MX21 (a): New Module… on a module of modules' row adds one inside it;
-    // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || null, language: into.nameLanguage }, name: fresh });
-    // A file open read-only (GF-1): no module is added, renamed or removed.
-    if (fileReadOnly !== null) return;
-    if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
-    else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
-    else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
-    else if (id === NEW_CONTRACT_MODULE && contractReason === null) {
-      // An answer that comes after another file was opened is of that one.
-      const request = contractRequest.current;
-      void contractParticipants().then((answer) => {
-        if (answer && request === contractRequest.current)
-          setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
-      });
-    }
-    else if (id === RENAME_MODULE && menuModule)
-      setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
-    else if (id === RENAME_CASE && menuCase) setModuleAsk({ mode: 'case', id: menuCase.id, name: menuCase.name ?? '', language: menuCase.nameLanguage });
-    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
-      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
-    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
-      const named = packageNamed(menuCopy);
-      void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
-    }
-  };
-  // A new contract module being named and given its modules (W71).
-  const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
-  const contractRequest = useRef(0);
-  useEffect(() => {
-    contractRequest.current += 1;
-    setContractAsk(null);
-  }, [opened]);
-  /** The contract module dialog's answer: the contract module made is shown; a refusal is said in the dialog. */
-  const contractDone = async (name: string, chosen: string[]): Promise<string | null> => {
-    const modules = chosenNames(contractAsk?.modules ?? [], chosen);
-    const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
-    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setContractAsk(null);
-    if (answer.element) void showPackage(answer.element);
-    return null;
-  };
-  /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
-  const moduleDone = async (ask: ModuleAsk, name: string, language: string): Promise<string | null> => {
-    const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
-    const answer =
-      ask.mode === 'rename'
-        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
-        : ask.mode === 'case'
-          ? await setCaseNameWith(ask.id, name, language, { written: nameWrittenIn(ask.language, language), retagged: name.trim() === ask.name }, shownAfter)
-          : ask.inside
-            ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
-            : await addModuleWith(ask.beside, name, shownAfter);
-    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setModuleAsk(null);
-    if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
-    return null;
-  };
+  // The Case Explorer: its tree, menu and dialogs.
+  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuCopy, menuInside, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, t, doc });
   // Element Properties with nothing selected (#1358): the module, contract
   // module or case whose diagram is open, the case in the whole case's
   // views; none in a pattern file, whose description is Pattern
@@ -2359,108 +2168,8 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
-  // Changes that are not saved are asked about before anything loses them
-  // (plan decision S8): `guard` runs `then` at once, or once the user has
-  // saved or chosen not to.
-  const modifiedNow = useRef(modified);
-  modifiedNow.current = modified;
-  const [unsaved, setUnsaved] = useState<(() => void) | null>(null);
-  useEffect(() => {
-    if (!modified) setUnsaved(null);
-  }, [modified]);
-  // Review findings and proposals are not saved with the case (FI11,
-  // PP11): closing the file, opening another or quitting with any asks
-  // first, before the question about changes not saved. A proposal started
-  // and unchanged is not counted: closed, it is dropped.
-  const findingsHeld = review?.findings.length ?? 0;
-  const marksHeld = review?.marks.length ?? 0;
-  const decisionsHeld = review?.decisions?.length ?? 0;
-  const proposalsHeld =
-    review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
-  // Asked only while the review has changes not saved to a report (RR8):
-  // one saved there, or holding nothing, loses nothing.
-  const reviewModified = diagram !== null && (history?.reviewModified ?? false);
-  // Whether File ▸ Save keeps the review here (the browser cannot for a new
-  // case, or while it keeps nothing): asked again as the history moves.
-  // Not known to keep it until the core says so: a private window may not.
-  const [saveKeepsReview, setSaveKeepsReview] = useState(false);
-  useEffect(() => {
-    if (!reviewModified || !core?.handedOver) {
-      setSaveKeepsReview(true);
-      return;
-    }
-    let current = true;
-    // Not said to keep it while the answer is pending, nor when none comes.
-    setSaveKeepsReview(false);
-    void core.handedOver
-      .keeps()
-      .then((keeps) => current && setSaveKeepsReview(keeps))
-      .catch(() => current && setSaveKeepsReview(false));
-    return () => {
-      current = false;
-    };
-  }, [reviewModified, history, core]);
-  const findingsNow = useRef(reviewModified);
-  findingsNow.current = reviewModified;
-  const [losing, setLosing] = useState<(() => void) | null>(null);
-  useEffect(() => {
-    if (!reviewModified) setLosing(null);
-  }, [reviewModified]);
-  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
-  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
-    const unsavedThen = () => {
-      if (modified) setUnsaved(() => then);
-      else then();
-    };
-    if (reviewModified) setLosing(() => unsavedThen);
-    else unsavedThen();
-  }, []);
-  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
-  // `guard`, once the edits on their way are answered: a text field left by
-  // the click that asked has sent its text, and is asked about.
-  const { settledHistory } = doc;
-  const guardSettled = useCallback(
-    (then: () => void) =>
-      void settledHistory().then(
-        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
-        () => guard(then),
-      ),
-    [ask, guard, settledHistory],
-  );
-  const { save: saveWith } = doc;
-  // SF8: the browser knows no folders, so a save rewrites no reference: once
-  // each opening, before the first save, it names the files the case cites
-  // by a path from its folder, which must stay where those name them, and
-  // the user confirms. The desktop rewrites them on a save elsewhere.
-  const [linkedSave, setLinkedSave] = useState<{ files: string[]; then: () => void } | null>(null);
-  const linkedSaveAsked = useRef<number | null>(null);
-  const linkedNow = useRef(linkedFiles.files);
-  linkedNow.current = linkedFiles.files;
-  const askingWeb = core !== null && core.saveAs === null;
-  const linkedGate = useCallback(
-    (then: () => void) => {
-      const files = linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document);
-      if (!askingWeb || files.length === 0 || linkedSaveAsked.current === opened) then();
-      else setLinkedSave({ files, then });
-    },
-    [askingWeb, opened],
-  );
-  // A file open read-only (GF-1) is refused at once: the files it cites are
-  // not named first, since nothing is saved (#1027). Before its history has
-  // loaded, the core's says.
-  const historyLoaded = history !== null;
-  const gatedSave = useCallback(
-    (as: boolean) => {
-      const asked = () => linkedGate(() => void saveWith(as));
-      if (fileReadOnly !== null) void saveWith(as);
-      else if (historyLoaded) asked();
-      else void settledHistory().then((past) => (past?.readOnly ? void saveWith(as) : asked()), asked);
-    },
-    [fileReadOnly, historyLoaded, linkedGate, saveWith, settledHistory],
-  );
-  const save = useCallback(() => gatedSave(false), [gatedSave]);
-  const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
-
+  // What asks before changes not saved are lost (S8), and File ▸ Save.
+  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
@@ -2534,7 +2243,7 @@ export function App({
     };
     if (findingsNow.current) setReplacing(() => go);
     else go();
-  }, [core, openReviewWith, followEdit]);
+  }, [core, openReviewWith, followEdit, findingsNow]);
   const reviewInput = useRef<HTMLInputElement>(null);
   // Review ▸ Open Change File… (#1489): held, never written to the file, and
   // shown by the overview. It replaces only another change file.
