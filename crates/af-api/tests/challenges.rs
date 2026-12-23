@@ -1113,6 +1113,24 @@ fn a_finding_on_a_removed_node_is_on_no_node_added_later() {
 }
 
 #[test]
+fn what_a_rejected_proposal_made_is_no_node_added_later() {
+    // #1536: the next Goal added had the id of the one proposed.
+    let mut core = opened();
+    assert!(matches!(
+        core.start_proposal(None, Some("Ana"), 1.0),
+        EditResult::Shown { .. }
+    ));
+    let proposed = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let _ = core.close_proposal(2.0);
+    assert!(matches!(
+        core.reject_proposal("P1", Some("Bo"), None, 3.0),
+        ReviewResult::Done { .. }
+    ));
+    let added = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    assert_ne!(added, proposed);
+}
+
+#[test]
 fn cr7_a_counter_goal_removed_after_a_restore_keeps_its_id_from_a_new_node() {
     // Read again with its counter goal; removed, and a new Goal added: the
     // Goal has another id, and the finding stays recorded. Both undone,

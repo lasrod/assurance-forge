@@ -599,6 +599,18 @@ impl Review {
         case: &Document,
         language: &str,
     ) -> Result<Vec<(String, Document)>, Refusal> {
+        self.leaves_given(id, case, language).map(|(left, _)| left)
+    }
+
+    /// [`Review::leaves`], with each id the chain created that is another
+    /// this time: one the case has reserved since (#1536). What is built on
+    /// the chain names it by the old one.
+    fn leaves_given(
+        &self,
+        id: &str,
+        case: &Document,
+        language: &str,
+    ) -> Result<ChainLeft, Refusal> {
         let mut chain = Vec::new();
         let mut at = Some(id.to_owned());
         while let Some(this) = at {
@@ -618,18 +630,16 @@ impl Review {
         chain.reverse();
         let mut document = case.clone();
         let mut left = Vec::with_capacity(chain.len());
+        let mut ids = HashMap::new();
         for this in chain {
-            let steps = &self
-                .proposal(&this)
-                .map(|p| p.steps.clone())
-                .unwrap_or_default();
-            document = Session::replayed(document, 0, steps, language)
-                .map_err(|replayed| not_made(&this, &replayed))?
-                .document()
-                .clone();
+            let steps = self.proposal(&this).map_or(&[][..], |p| &p.steps);
+            let (session, records) = Session::replayed_given(document, 0, steps, language, &ids)
+                .map_err(|replayed| not_made(&this, &replayed))?;
+            given_anew(steps, &records, &mut ids);
+            document = session.document().clone();
             left.push((this, document.clone()));
         }
-        Ok(left)
+        Ok((left, ids))
     }
 
     /// Starts a proposal against `case`, answering the finding `answers` if
@@ -1149,16 +1159,17 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
         }
         // Built on another, it is made on what that one leaves (AU4).
-        let base = match proposal.after.as_deref() {
-            Some(after) => self
-                .leaves(after, case, language)?
-                .pop()
-                .map_or_else(|| case.clone(), |(_, document)| document),
-            None => case.clone(),
+        let (mut left, ids) = match proposal.after.as_deref() {
+            Some(after) => self.leaves_given(after, case, language)?,
+            None => (Vec::new(), HashMap::new()),
         };
-        let proposal = &self.proposals[index];
-        let session = Session::replayed(base, revision, &proposal.steps, language)
+        let base = left
+            .pop()
+            .map_or_else(|| case.clone(), |(_, document)| document);
+        let steps = &self.proposals[index].steps;
+        let (session, _) = Session::replayed_given(base, revision, steps, language, &ids)
             .map_err(|replayed| not_made(id, &replayed))?;
+        let proposal = &self.proposals[index];
         self.open = Some(id.to_owned());
         self.started = false;
         self.opened_steps = proposal.steps.clone();
@@ -1295,7 +1306,7 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_UNKNOWN, Vec::new()));
         };
         let last = rest.last().unwrap_or(first);
-        let left = self.leaves(last, case.document(), language)?;
+        let (left, given) = self.leaves_given(last, case.document(), language)?;
         let Some((_, made)) = left.last() else {
             return Err(Refusal::new(PROPOSAL_UNKNOWN, vec![last.clone()]));
         };
@@ -1311,6 +1322,22 @@ impl Review {
         let record = case
             .accept(made.clone(), first)
             .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![first.clone()]))?;
+        // What the case now holds by another id than those accepted, and those
+        // built on them, say (#1536).
+        if !given.is_empty() {
+            let of_chain = |id: &str| left.iter().any(|(of, _)| of == id || self.descends(id, of));
+            let say: Vec<bool> = self.proposals.iter().map(|p| of_chain(&p.id)).collect();
+            for (proposal, _) in self.proposals.iter_mut().zip(say).filter(|(_, say)| *say) {
+                for step in &mut proposal.steps {
+                    step.command = step.command.with_ids(&given);
+                    for id in &mut step.created {
+                        if let Some(now) = given.get(id) {
+                            id.clone_from(now);
+                        }
+                    }
+                }
+            }
+        }
         // Each recorded first, so a proposal of the chain keeps what it was
         // built on; then those built on one of them and not in it.
         for (id, _) in &left {
@@ -2763,19 +2790,7 @@ impl Review {
             let steps = &self.proposal(this)?.steps;
             let (session, records) =
                 Session::replayed_given(document, 0, steps, language, &ids).ok()?;
-            for (step, record) in steps.iter().zip(&records) {
-                let made = match record {
-                    Some(record) => record.pairing(&step.created),
-                    None => step.created.is_empty().then_some(&[][..]),
-                };
-                if let Some(made) = made {
-                    for (now, there) in step.created.iter().zip(made) {
-                        if now != there {
-                            ids.insert(now.clone(), there.clone());
-                        }
-                    }
-                }
-            }
+            given_anew(steps, &records, &mut ids);
             document = session.document().clone();
         }
         Some((document, ids))
@@ -3238,6 +3253,25 @@ fn compose(renamed: &mut Vec<Renamed>, now: Vec<Renamed>) {
     }
     renamed.extend(new);
     renamed.retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
+}
+
+/// What each proposal of a chain leaves, in order, and the ids they created
+/// that are others this time ([`Review::leaves_given`]).
+type ChainLeft = (Vec<(String, Document)>, HashMap<String, String>);
+
+/// Adds to `ids` each id `steps` created that `records`, their run this
+/// time, gave as another.
+fn given_anew(steps: &[Step], records: &[Option<ChangeRecord>], ids: &mut HashMap<String, String>) {
+    for (step, record) in steps.iter().zip(records) {
+        let made = record
+            .as_ref()
+            .and_then(|record| record.pairing(&step.created));
+        for (was, is) in step.created.iter().zip(made.unwrap_or_default()) {
+            if was != is {
+                ids.insert(was.clone(), is.clone());
+            }
+        }
+    }
 }
 
 /// Each element `steps` created that `records`, their run this time, gave

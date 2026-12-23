@@ -549,26 +549,33 @@ impl Review {
 
     /// Every SACM id the review names, whether the case holds it now or not:
     /// the nodes of its findings, marks and requests, what its proposals'
-    /// commands name, and the counter goals recorded in the case (CR7, CR8),
+    /// commands name, what those decided made, and the counter goals recorded in the case (CR7, CR8),
     /// also of a finding [`Review::retake`] has taken while a node not its
     /// counter goal has the id. The core reserves them, so that libSACM
     /// gives none to a new element, which what the review says of the old
     /// one would then be said of (#1094, #1536).
     ///
-    /// But not what an undecided proposal makes: made again, it is to be
-    /// given the same id.
+    /// But not what an undecided proposal makes, as it and those built on
+    /// it name it: made again, it is to be given the same id.
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
-        let mut named: std::collections::BTreeSet<String> = self
-            .proposals
-            .iter()
-            .flat_map(|proposal| &proposal.steps)
-            .flat_map(|step| step.command.ids())
-            .collect();
+        let mut named = std::collections::BTreeSet::new();
         for proposal in &self.proposals {
-            if proposal.status == ProposalStatus::Open {
-                for made in proposal.steps.iter().flat_map(|step| &step.created) {
-                    named.remove(made);
-                }
+            // It and the undecided ones it is built on, the nearest first:
+            // no more of them than there are proposals.
+            let chain: Vec<_> = std::iter::successors(Some(proposal), |built| {
+                self.proposal(built.after.as_deref()?)
+            })
+            .take(self.proposals.len())
+            .take_while(|built| built.status == ProposalStatus::Open)
+            .collect();
+            let makes = |id: &String| {
+                let mut steps = chain.iter().flat_map(|built| &built.steps);
+                steps.any(|step| step.created.contains(id))
+            };
+            let names = proposal.steps.iter().flat_map(|step| step.command.ids());
+            named.extend(names.filter(|id| !makes(id)));
+            if chain.is_empty() {
+                named.extend(proposal.steps.iter().flat_map(|step| step.created.clone()));
             }
         }
         let nodes = self.findings.iter().map(|finding| &finding.node);

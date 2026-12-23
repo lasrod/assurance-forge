@@ -6,7 +6,7 @@ use crate::refusals::{
     NOT_MADE, NOTHING_OPEN, OUT_OF_DATE, REVIEW_NOT_REPLACED, REVIEW_NOT_WRITTEN,
     REVIEW_UNAVAILABLE, SAVE_NOTHING_OPEN, edit_code,
 };
-use crate::saving::retake;
+use crate::saving::{reserve_named, retake};
 use crate::{Core, agent, convert, count, millis};
 use af_gsn::commands::{self, Challenged};
 use af_gsn::view::View;
@@ -1148,6 +1148,9 @@ impl Core {
                     // A finding a person resolved, edited, confirmed or
                     // removed is an earlier review's at once (MF17).
                     open.sessions.as_filed(&open.review);
+                    // What a proposal rejected made, before the next edit
+                    // makes anything (#1536).
+                    reserve_named(open);
                 }
                 let unmarked = marked
                     .into_iter()
