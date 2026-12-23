@@ -9,11 +9,12 @@ import type { StartProgress } from './core/startProgress';
 import { AskReviewDialog, type AskReviewFor } from './review/AskReviewDialog';
 import { challengeable, findingOpen } from './review/challenges';
 import { AgentsDialog } from './agents/AgentsDialog';
+import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
-import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agents/agentNotice';
+import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
-import { agentsKeptChanged, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents/agents';
-import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import { connectedAgent, loadSaveOnAccept, saveSaveOnAccept } from './agents/agents';
+import type { ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme, kitUnopened } from './export/kitReadme';
@@ -153,7 +154,7 @@ import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from '
 import { PacketDialog, type PacketFor } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
-import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
+import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
@@ -452,250 +453,11 @@ export function App({
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
   const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
-  // Agents over MCP (milestone 5, step 2): the setting the page keeps,
-  // handed to the shell; the questions; what an agent filed (DL5 to DL10).
-  const [agents, setAgents] = useState<Agents | null>(null);
-  // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
-  const [agentsHandOverFailed, setAgentsHandOverFailed] = useState(false);
-  const [agentsShown, setAgentsShown] = useState(false);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
-  const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
-  const agentSaved = useRef<(what: AgentSaved) => void>(() => undefined);
-  // What an agent filed that the user has not been to see: the notice asks
-  // whether to show it (DL8). Another file, a report opened in place of the
-  // review or a recovery copy restored starts with none: their ids are
-  // another review's.
-  const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
-  // What an agent filed that the user has not chosen in the Review tab yet:
-  // its row is marked new there.
-  const [agentUnseen, setAgentUnseen] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    setAgentNews([]);
-    setAgentUnseen(new Set());
-  }, [opened]);
-  useEffect(() => {
-    // A recovery copy restored over the same diagram says findingsRestored.
-    if (state.kind !== 'reviewOpened' && state.kind !== 'restored' && state.kind !== 'findingsRestored') return;
-    setAgentNews([]);
-    setAgentUnseen(new Set());
-  }, [state]);
-  // What the user has dealt with otherwise goes for good: reopened later, it
-  // is not news from the agent again.
-  useEffect(() => {
-    setAgentNews((before) => {
-      const next = unsettledNews(before, review);
-      return next.length === before.length ? before : next;
-    });
-  }, [review]);
-  // The setting kept, handed to the shell as the page starts: what the user
-  // changes after waits for it, so the hand-over cannot undo the change.
-  const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
-  /**
-   * `step` asked of the agents' link once what was asked of it before has answered, and what is asked after held until
-   * it has: a withdrawal of Always and the setting handed over again are never crossed, so neither undoes the other
-   * (#1280).
-   */
-  const agentsInTurn = <T,>(step: () => Promise<T>): Promise<T> => {
-    const run = agentsHandedOver.current.then(step);
-    agentsHandedOver.current = run.catch(() => undefined);
-    return run;
-  };
-  // An agent's save (SG6 of the agent save plan): said in the status
-  // line, and the save state read again, as the user's own Save does.
-  agentSaved.current = (what) => {
-    doc.agentSaved({ kind: 'agentSaved', client: clientName(what.client, t), case: what.case, review: what.review });
-  };
-  agentFiled.current = (what) => {
-    doc.reviewChanged();
-    const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
-    const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
-    doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
-    setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
-    if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
-      const key = itemKey(what.kind, what.id);
-      setAgentUnseen((before) => new Set([...before, key]));
-    }
-  };
-  useEffect(() => {
-    const link = core?.agents;
-    if (!link) {
-      setAgents(null);
-      return;
-    }
-    let live = true;
-    let stop: (() => void) | null = null;
-    const kept = loadAgents();
-    // Listening first: a question an agent asks as the link starts is heard.
-    // When an agent may challenge goes first: no call is answered before
-    // the link is on (CR11 of the challenge round).
-    const handOver = () =>
-      link
-        .setChallenges(loadAgentChallenges())
-        .catch(() => undefined)
-        // The cap on an agent's findings too (#1151): no finding is counted
-        // against another before the link is on.
-        .then(() => link.setFindingsCap(loadFindingsCap()))
-        .catch(() => undefined)
-        .then(() => link.set(kept.on, kept.always))
-        .then(
-        (state) => {
-          if (live) setAgents(state);
-        },
-        // The agents button says so, rather than starting for ever (#1464).
-        () => {
-          if (live) setAgentsHandOverFailed(true);
-        },
-      );
-    agentsHandedOver.current = link
-      .listen(
-        () => {
-          link.state().then(
-            (state) => {
-              if (live) setAgents(state);
-            },
-            () => undefined,
-          );
-        },
-        (what) => agentFiled.current(what),
-        (what) => agentSaved.current(what),
-      )
-      .then(
-        (unlisten) => {
-          if (live) stop = unlisten;
-          else unlisten();
-        },
-        () => undefined,
-      )
-      .then(handOver);
-    // Always withdrawn in another tab of this origin is withdrawn here too, at
-    // once, filing on the case open with it; one given there is not taken up
-    // here, which would widen what this tab's user allowed (#1280).
-    const keptElsewhere = (event: StorageEvent) => {
-      if (!agentsKeptChanged(event)) return;
-      const kept = loadAgents().always;
-      agentsInTurn(async () => {
-        const now = await link.state();
-        for (const name of now.always) if (!kept.includes(name)) await link.withdrawAlways(name);
-        return link.state();
-      }).then(
-        (state) => {
-          if (live) setAgents(state);
-        },
-        () => undefined,
-      );
-    };
-    window.addEventListener('storage', keptElsewhere);
-    return () => {
-      live = false;
-      stop?.();
-      window.removeEventListener('storage', keptElsewhere);
-    };
-  }, [core]);
-  // Who called lately is said for two minutes: the clock moves it on.
-  useEffect(() => {
-    if (!agents?.on) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(tick);
-  }, [agents?.on]);
-  useEffect(() => {
-    setNow(Date.now());
-  }, [agents]);
-  const setAgentsOn = (on: boolean, then?: (state: Agents | null) => void) => {
-    const link = core?.agents;
-    if (!link) return;
-    // Kept only once the shell has it: the box and what is kept agree. With
-    // the clients always allowed as the shell holds them now, not as they
-    // were shown: one withdrawn just before is not given back (#1280).
-    agentsInTurn(() => link.state().then((now) => link.set(on, now.always)))
-      .then(
-      (state) => {
-        setAgents(state);
-        saveAgents({ on: state.on, always: state.always });
-        then?.(state);
-      },
-      () => then?.(null),
-    );
-  };
-  // When an agent may challenge (CR11 of the challenge round), the Agents
-  // dialog's choice: kept per user once the core has it, so what the dialog
-  // shows is what the core holds.
-  const [agentChallenges, setAgentChallengesShown] = useState<AgentChallenges>(loadAgentChallenges);
-  const setAgentChallenges = (setting: AgentChallenges) => {
-    const link = core?.agents;
-    if (!link) return;
-    agentsHandedOver.current
-      .then(() => link.setChallenges(setting))
-      .then(
-        () => {
-          setAgentChallengesShown(setting);
-          saveAgentChallenges(setting);
-        },
-        // Not taken: the choice stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentChallengesNotSet' }),
-      );
-  };
-  // How many findings an agent files before the user is asked
-  // whether it may file more (ASVS V2.4.1, #1151), the Agents dialog's
-  // number: kept per user once the link has it, as the challenge setting is.
-  const [findingsCap, setFindingsCapShown] = useState<number>(loadFindingsCap);
-  const setFindingsCap = (cap: number) => {
-    const link = core?.agents;
-    if (!link) return;
-    agentsHandedOver.current
-      .then(() => link.setFindingsCap(cap))
-      .then(
-        // A question it answered goes at once.
-        (state) => {
-          setAgents(state);
-          setFindingsCapShown(cap);
-          saveFindingsCap(cap);
-        },
-        // Not taken: the number stays as it was, and the status says so.
-        () => doc.say({ kind: 'agentFindingsCapNotSet' }),
-      );
-  };
-  // The review request's Turn on agents (R10 of the UI text plan): as the
-  // dialog's checkbox. In the browser an agent pairs with a code, which the
-  // dialog shows: it opens to show it. Not turned on, or on with its link
-  // not started, the dialog opens too: it says why.
-  const turnOnAgents = () =>
-    setAgentsOn(true, (state) => {
-      if (state?.on && !state.failed) doc.say({ kind: 'agentsTurnedOn' });
-      if (!state?.on || state.failed || state.pairing) setAgentsShown(true);
-    });
-  const answerAgent = (id: string, answer: AgentAnswer, library: boolean) => {
-    const link = core?.agents;
-    if (!link) return;
-    link.answer(id, answer, library).then(
-      (state) => {
-        setAgents(state);
-        // Always for this client is kept per user (DL7).
-        saveAgents({ on: state.on, always: state.always });
-      },
-      // The question is gone, as when the case changed: what waits now is read again.
-      () => {
-        link.state().then(setAgents, () => undefined);
-      },
-    );
-  };
-  // The dialog shows the agents as the shell has them now.
-  const showAgents = () => {
-    const link = core?.agents;
-    if (!link) return;
-    // af-mcp as the desktop has it, for the setup of each client (RA17);
-    // none in the browser, or where the shell could not say.
-    Promise.all([link.state(), link.server().catch(() => null)]).then(
-      ([state, server]) => {
-        setAgents(state);
-        setAgentServer(server);
-        setAgentsShown(true);
-      },
-      () => undefined,
-    );
-  };
+  // Agents over MCP (milestone 5): the setting, the questions, what an agent filed (DL5 to DL10).
+  const agentLink = useAgents(core, { opened, state, review, outline, language, t, doc });
+  const { agents, news: agentNews, now } = agentLink;
   const selectedElement = details?.type === 'element' ? details.element : null;
   // The details shown are of a node no longer selected, while the selected
   // one's are read (#737): nothing is filed on it, nor its packet opened.
@@ -1526,13 +1288,13 @@ export function App({
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
     const wasFinished = reviewFinished !== null;
-    setAgentNews([]);
+    agentLink.forgetNews();
     setReviewFinished(null);
     if (target) setReviewReveal(target);
     if (target || wasFinished) showPanel('review');
   };
   const dismissAgentNews = () => {
-    setAgentNews([]);
+    agentLink.forgetNews();
     setReviewFinished(null);
   };
   const newsNames = {
@@ -4666,7 +4428,7 @@ export function App({
   // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
@@ -5185,7 +4947,7 @@ export function App({
         onThemeChange={setTheme}
         language={language}
         onLanguageChange={setLanguage}
-        onAgents={core?.agents ? showAgents : null}
+        onAgents={core?.agents ? agentLink.show : null}
         // The web application is in beta: stamped so, with where to report a problem.
         beta={inDesktop() ? null : { report: productOpener.link(REPORT_PROBLEM) }}
         agentsButton={
@@ -5193,9 +4955,9 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentsHandOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
-                return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: showAgents };
+                return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
             : null
         }
@@ -5347,7 +5109,7 @@ export function App({
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
-            onAgents={core?.agents ? showAgents : null}
+            onAgents={core?.agents ? agentLink.show : null}
             recent={recent}
             recentRead={doc.recentRead}
             onRecent={doc.openRecent}
@@ -5850,14 +5612,8 @@ export function App({
                       onName={() => setNaming(true)}
                       actions={reviewActions}
                       words={reviewWords}
-                      unseen={agentUnseen}
-                      onSeen={(key) =>
-                        setAgentUnseen((before) => {
-                          const next = new Set(before);
-                          next.delete(key);
-                          return next;
-                        })
-                      }
+                      unseen={agentLink.unseen}
+                      onSeen={agentLink.seen}
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
@@ -5896,7 +5652,7 @@ export function App({
                               );
                             }}
                             // Not before the shell has said whether they are on.
-                            onTurnOn={core?.agents && agents ? turnOnAgents : null}
+                            onTurnOn={core?.agents && agents ? agentLink.turnOn : null}
                           />
                         ) : null
                       }
@@ -6010,7 +5766,7 @@ export function App({
                 onModule={showModuleFromOverview}
                 onProblems={() => showPanel('problems')}
                 // Not while a proposal is shown, when the core refuses a request.
-                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : showAgents()) : null}
+                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
                 unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
                 change={
                   changesHeld && impact
@@ -6747,16 +6503,16 @@ export function App({
         )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
-      {agentsShown && agents && (
+      {agentLink.shown && agents && (
         <AgentsDialog
           agents={agents}
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
-          onSet={setAgentsOn}
-          challenges={agentChallenges}
-          onChallenges={setAgentChallenges}
-          findingsCap={findingsCap}
-          onFindingsCap={setFindingsCap}
+          onSet={agentLink.setOn}
+          challenges={agentLink.challenges}
+          onChallenges={agentLink.setChallenges}
+          findingsCap={agentLink.findingsCap}
+          onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
@@ -6774,7 +6530,7 @@ export function App({
             });
             return copied;
           }}
-          server={agentServer}
+          server={agentLink.server}
           web={core?.agents?.web ?? true}
           onCopySetup={(text, client) => {
             // What the user pastes next is what was copied, or they are told it was not.
@@ -6808,38 +6564,9 @@ export function App({
           // The build's own release, but for the browser tests, whose build is stamped with none.
           release={import.meta.env.MODE === 'e2e' ? (new URLSearchParams(location.search).get('agentsRelease') ?? undefined) : undefined}
           releaseLink={(href) => productOpener.link(href)}
-          onWithdrawLibrary={(client) => {
-            const link = core?.agents;
-            if (!link) return;
-            link.withdrawLibrary(client).then(setAgents, () => {
-              link.state().then(setAgents, () => undefined);
-            });
-          }}
-          onWithdrawAlways={(client) => {
-            const link = core?.agents;
-            if (!link) return Promise.resolve(false);
-            const shown = clientName(agents.clients.find((each) => each.name === client)?.title ?? client, t);
-            // Kept per user as the shell has it once withdrawn, as Always was kept (DL7, #1280): the page's storage
-            // follows the shell, so a withdrawal is never undone by the setting handed over again.
-            const kept = (state: Agents) => {
-              setAgents(state);
-              const withdrawn = !state.always.includes(client);
-              if (withdrawn) saveAgents({ on: state.on, always: state.always });
-              doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: withdrawn });
-              return withdrawn;
-            };
-            // In turn with the setting handed over, which would give it back.
-            return agentsInTurn(() => link.withdrawAlways(client))
-              .then(kept, () =>
-                // Not answered: the shell is read again; a core started in place of one that stopped has it as the
-                // page last gave it, without the client (#1280).
-                link.state().then(kept, () => {
-                  doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: false });
-                  return false;
-                }),
-              );
-          }}
-          onClose={() => setAgentsShown(false)}
+          onWithdrawLibrary={agentLink.withdrawLibrary}
+          onWithdrawAlways={agentLink.withdrawAlways}
+          onClose={agentLink.close}
         />
       )}
       {/* Mounted from the start, so its live region is in the page before
@@ -6857,7 +6584,7 @@ export function App({
         {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(
