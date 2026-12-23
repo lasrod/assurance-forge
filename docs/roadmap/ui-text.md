@@ -137,7 +137,7 @@ toggletip beside a `Dialog`'s title, outside its name and its description
 
 | Component | What it is | Today |
 |---|---|---|
-| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; DATUM's answer (lasrod/datum-ui#97, closed) is a `Table` with a `Toggletip` on every row, which the panel does not use |
+| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since #1398 the chosen problem's clause is behind a (?) above the list, beside its repair, and no row holds one |
 
 DATUM 0.4.0 also has two parts the interface does not use yet: `CodeBlock`
 (lasrod/datum-ui#160), for the setup of each client in Agents (MCP), which the

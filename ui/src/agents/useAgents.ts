@@ -11,13 +11,14 @@ import type { Language, MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
 import type { DocumentState } from '../document/documentState';
 import { itemKey } from '../review/ReviewPanel';
+import { nodeChecks } from '../review/reviewRequest';
 import { elementName } from '../i18n/problems';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export function useAgents(
   core: Core | null,
-  { opened, state, review, outline, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
+  { opened, state, review, outline, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
 ) {
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
@@ -73,11 +74,34 @@ export function useAgents(
   agentSaved.current = (what) => {
     doc.agentSaved({ kind: 'agentSaved', client: clientName(what.client, t), case: what.case, review: what.review });
   };
-  agentFiled.current = (what) => {
-    doc.reviewChanged();
+  const say = (what: AgentFiled) => {
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
     doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+  };
+  // A node has several checks, and each that finds nothing is a mark: the
+  // status line, a live region, says the node once, when the review read
+  // again has its last check (#1506). A finding is said as it is filed, and
+  // stands for the checks before it.
+  const marked = useRef(new Map<string, AgentFiled>());
+  useEffect(() => marked.current.clear(), [opened]);
+  useEffect(() => {
+    if (marked.current.size === 0) return;
+    const checks = nodeChecks(review, passesOf);
+    for (const [node, what] of [...marked.current]) {
+      if (checks.get(node)?.check !== 'checked') continue;
+      marked.current.delete(node);
+      say(what);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- said when the review or the catalogue changes, never for a new `say`
+  }, [review, passesOf]);
+  agentFiled.current = (what) => {
+    doc.reviewChanged();
+    if (what.kind === 'mark' && what.node) marked.current.set(what.node, what);
+    else {
+      if (what.node) marked.current.delete(what.node);
+      say(what);
+    }
     setNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
     if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
       const key = itemKey(what.kind, what.id);

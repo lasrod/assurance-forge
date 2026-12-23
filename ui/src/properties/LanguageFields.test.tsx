@@ -606,7 +606,7 @@ describe('a statement’s language menu (#1307)', () => {
     // DATUM's field menus (decisions/0066), at the end of each label row: the
     // English field's and the French row's, none on the empty German field.
     const triggers = [...host.querySelectorAll<HTMLElement>('.datum-field-label-row > .datum-field-label-action')];
-    expect(triggers.map((trigger) => trigger.getAttribute('aria-label'))).toEqual(['Language of Description, English', 'Language of Description, French']);
+    expect(triggers.map((trigger) => trigger.getAttribute('aria-label'))).toEqual(['Actions for Description, English', 'Actions for Description, French']);
     expect(triggers[0].closest('.af-text-property')?.querySelector('[data-testid="statement"]')).not.toBeNull();
     expect(triggers[1].closest('[data-testid="statement-other"]')).not.toBeNull();
     // The row's (?) before its menu, the order seen; and the English field's menu before its control.

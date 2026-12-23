@@ -7,7 +7,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentFiled, Agents, Core } from '../core/Core';
+import type { AgentFiled, Agents, Core, Review } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { loadAgents, saveAgents } from './agents';
 import { useAgents } from './useAgents';
@@ -31,11 +31,12 @@ const answers = async (name: string, change: () => void = () => undefined) => {
   return now();
 };
 
-function Page({ opened }: { opened: number }) {
-  hook = useAgents(core, { opened, state: { kind: 'empty' }, review: null, outline: [], language: 'en', t: (key, values) => translate('en', key, values), doc });
+const passesOf = () => ['wording', 'structure'];
+function Page({ opened, review = null }: { opened: number; review?: Review | null }) {
+  hook = useAgents(core, { opened, state: { kind: 'empty' }, review, outline: [], passesOf, language: 'en', t: (key, values) => translate('en', key, values), doc });
   return null;
 }
-const show = (opened = 1) => act(async () => root.render(<Page opened={opened} />));
+const show = (opened = 1, review: Review | null = null) => act(async () => root.render(<Page opened={opened} review={review} />));
 
 beforeEach(() => {
   localStorage.clear();
@@ -109,5 +110,25 @@ describe("the agents' link", () => {
     await show(2);
     expect(hook.news).toEqual([]);
     expect(hook.unseen.size).toBe(0);
+  });
+
+  it('says a node once, when its last check is marked, not at each check (#1506)', async () => {
+    const reviewed = (...passes: string[]) =>
+      ({ marks: passes.map((pass) => ({ node: { id: 'G3' }, profile: 'claim', pass, state: { state: 'current' }, at: 1 })), findings: [], proposals: [], requests: [], requestNodes: [] }) as unknown as Review;
+    const mark = { client: 'helper', kind: 'mark', id: null, node: 'G3' } as AgentFiled;
+    await show(1, reviewed());
+    await act(async () => filed(mark));
+    await show(1, reviewed('wording'));
+    expect(doc.sayNews).not.toHaveBeenCalled();
+    await act(async () => filed(mark));
+    await show(1, reviewed('wording', 'structure'));
+    expect(doc.sayNews).toHaveBeenCalledTimes(1);
+    expect(doc.sayNews).toHaveBeenCalledWith(expect.objectContaining({ what: 'mark', node: 'G3' }));
+    // A finding is said at once, and stands for the checks before it.
+    await act(async () => filed(mark));
+    await act(async () => filed({ client: 'helper', kind: 'finding', id: 'F1', node: 'G3' }));
+    await show(1, reviewed('wording', 'structure'));
+    expect(doc.sayNews).toHaveBeenCalledTimes(2);
+    expect(doc.sayNews).toHaveBeenLastCalledWith(expect.objectContaining({ what: 'finding', id: 'F1' }));
   });
 });

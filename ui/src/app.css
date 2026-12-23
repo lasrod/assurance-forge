@@ -372,6 +372,12 @@
     flex: none;
   }
 
+  .af-problem-clause {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
   /* The Problems panel's own box, which lays out nothing: its parts stay
      the dock's, as they were. */
   .af-problems-panel {
@@ -2184,10 +2190,10 @@
      for a single line, label over field for prose, which needs the width. */
   .af-text-properties {
     display: grid;
-    /* A label as wide as it is up to the property labels' width; a longer
-       one wraps between words, so a language's code never narrows the
-       fields (component contract, Geometry). */
-    grid-template-columns: fit-content(var(--datum-property-label-width, 7rem)) minmax(0, 1fr);
+    /* The label column is the property grids' own, whatever its labels, so
+       the values stay in place from one panel to the next (component
+       contract, Geometry; #1408). */
+    grid-template-columns: minmax(var(--datum-property-label-width, 7rem), min-content) minmax(0, 1fr);
     gap: var(--datum-space-4) var(--datum-space-8);
     align-items: center;
     margin-block-end: var(--datum-space-8);

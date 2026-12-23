@@ -330,8 +330,17 @@ export function App({
   const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
+  // A profile's passes, as the catalogue gives them: the Review tab's Checked
+  // counts a node once each has filed, as the request strip does (RP2).
+  const profilePasses = useCallback(
+    (profile: string) => {
+      const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+      return catalogue?.profiles.find((each) => each.id === profile)?.passes.map((pass) => pass.id) ?? null;
+    },
+    [guidelines],
+  );
   // Agents over MCP (milestone 5): the setting, the questions, what an agent filed (DL5 to DL10).
-  const agentLink = useAgents(core, { opened, state, review, outline, language, t, doc });
+  const agentLink = useAgents(core, { opened, state, review, outline, passesOf: profilePasses, language, t, doc });
   const { agents, news: agentNews, now } = agentLink;
   const selectedElement = details?.type === 'element' ? details.element : null;
   // The details shown are of a node no longer selected, while the selected
@@ -351,15 +360,6 @@ export function App({
   };
   const named = reviewer.trim() === '' ? null : reviewer.trim();
   const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
-  // A profile's passes, as the catalogue gives them: the Review tab's Checked
-  // counts a node once each has filed, as the request strip does (RP2).
-  const profilePasses = useCallback(
-    (profile: string) => {
-      const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
-      return catalogue?.profiles.find((each) => each.id === profile)?.passes.map((pass) => pass.id) ?? null;
-    },
-    [guidelines],
-  );
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);

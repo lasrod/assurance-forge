@@ -74,7 +74,7 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   // A field with no text has no menu.
   await expect(fieldMenu(page, 'element-statement-second')).toHaveCount(0);
   const menu = fieldMenu(page, 'element-statement');
-  await expect(menu).toHaveAccessibleName('Language of Description, English');
+  await expect(menu).toHaveAccessibleName('Actions for Description, English');
   await menu.click();
   const items = page.getByRole('menu').getByRole('menuitem');
   await expect(items).toHaveText(['Move to German', 'Remove the English text']);
@@ -140,8 +140,8 @@ test('a French row made the English text, replacing it, and the text in no langu
   await expect(others(page)).toHaveCount(2);
   const rows = rowMenus(page);
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toHaveAccessibleName('Language of Description, French');
-  await expect(rows.nth(1)).toHaveAccessibleName('Language of Description, no language');
+  await expect(rows.nth(0)).toHaveAccessibleName('Actions for Description, French');
+  await expect(rows.nth(1)).toHaveAccessibleName('Actions for Description, no language');
   await rows.nth(0).click();
   // A row is made the field's text, never swapped with it.
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Make this the English text', 'Make this the German text', 'Remove the French text']);
@@ -182,7 +182,7 @@ test('in the Japanese interface the menu and what it says are in Japanese', asyn
   await opened(page, 'ja');
   await select(page, 'G1');
   const menu = fieldMenu(page, 'element-statement');
-  await expect(menu).toHaveAccessibleName('説明（英語）の言語');
+  await expect(menu).toHaveAccessibleName('説明（英語）の操作');
   await menu.click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['ドイツ語のテキストと入れ替え', 'ドイツ語に移動して既存のテキストを置き換え', '英語のテキストを削除']);
   await page.getByRole('menuitem', { name: 'ドイツ語に移動して既存のテキストを置き換え' }).click();
@@ -216,7 +216,7 @@ test('in a case in English alone, a row made the English text: one field is left
   await opened(page, 'en', UNTAGGED);
   await select(page, 'G2');
   const row = rowMenus(page);
-  await expect(row).toHaveAccessibleName('Language of Description, no language');
+  await expect(row).toHaveAccessibleName('Actions for Description, no language');
   await row.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Make this the English text', 'Remove the text in no language']);

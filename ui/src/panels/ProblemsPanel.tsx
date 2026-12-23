@@ -334,30 +334,24 @@ export function ProblemsPanel({
   // A row the filters hide is not chosen.
   const value = chosenRow !== null ? (rows.find((row) => rowPlace(row.value) === Number(chosenRow))?.value ?? null) : null;
   chosenShown.current = value;
-  // The row Tab reaches in the list: the chosen one, else the first.
-  const tabStop = value ?? rows[0]?.value ?? null;
-  // Its meta is its code and requirement, then, where its words leave the
-  // standard out, a toggletip with the clause (U8). Tab reaches only the
-  // tab stop row's, so the list stays one stop and one more; pressing it
-  // opens the tip and leaves the row as it is.
-  const items = rows.map(({ problem, value: row }) => {
-    const tip = problemTip(problem, language);
-    return {
-      value: row,
-      label: problemWords(problem, language),
-      icon: <Mark problem={problem} t={t} />,
-      meta: tip ? (
-        <>
-          {problemMeta(problem, language)}
-          <HelpTip label={t('problemTipAbout', { code: problem.code })} text={tip} tabbable={row === tabStop} data-testid="problem-tip" />
-        </>
-      ) : (
-        problemMeta(problem, language)
-      ),
-    };
-  });
+  const items = rows.map(({ problem, value: row }) => ({
+    value: row,
+    label: problemWords(problem, language),
+    icon: <Mark problem={problem} t={t} />,
+    meta: problemMeta(problem, language),
+  }));
   const picked = value === null ? undefined : problems.problems[rowPlace(value)];
   const repairs = picked?.repairs ?? [];
+  // Where the chosen problem's words leave the standard out, its clause
+  // (U8): above the list with what else is offered of it, as an option of a
+  // list box holds no control (#1398).
+  const clause = picked ? problemTip(picked, language) : null;
+  const about = picked && clause && (
+    <span className="af-problem-clause">
+      {t('problemTipAbout', { code: picked.code })}
+      <HelpTip label={t('problemTipAbout', { code: picked.code })} text={clause} data-testid="problem-tip" />
+    </span>
+  );
   const refusalOf = (repair: ProblemRepair) => repairRefusal(repair, proposalOpen);
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
   // None can be made here: why, from the first refused; a line removal
@@ -523,6 +517,8 @@ export function ProblemsPanel({
           </div>
         )}
       </div>
+      {/* On the repair's line where there is one, so the list keeps its height. */}
+      {about && offered.length === 0 && !refused && <div className="af-problem-repair">{about}</div>}
       {precheck && prechecks && (
         <div className="af-problem-repair" data-testid="problem-precheck">
           <span lang="en">{prechecks.interpretation(precheck.code)}</span>
@@ -547,6 +543,7 @@ export function ProblemsPanel({
           <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
             {repairShown(offered[0].repair, named, t)}
           </Button>
+          {about}
         </div>
       )}
       {picked && offered.length > 1 && (
@@ -573,6 +570,7 @@ export function ProblemsPanel({
               </MenuItem>
             ))}
           </Menu>
+          {about}
         </div>
       )}
       {picked && refused && (
@@ -582,6 +580,7 @@ export function ProblemsPanel({
           <Button unavailable reason={refusedText(refused)}>
             {t('repair')}
           </Button>
+          {about}
         </div>
       )}
       {items.length === 0 ? (
