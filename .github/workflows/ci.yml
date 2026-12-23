@@ -415,6 +415,8 @@ jobs:
       # scripted client runs on Windows on every pull request too.
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
+      # The links in what only Windows compiles, which the core's job on Linux never documents.
+      - run: cargo doc --no-deps --document-private-items -p af-mcp -p af-files -p af-link
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
       # The placeholder page is the CSP probe (SD15, #1167, #1180): a debug
       # build enforces no CSP and has devtools, so both are checked in this
