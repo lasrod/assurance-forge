@@ -13,8 +13,14 @@ function deferred<T = unknown>() {
   return { promise, resolve, reject };
 }
 
-/** Lets the lanes take their turn: a task, after the promises settled now. */
-const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+/**
+ * Lets the lanes take their turn: a task, after the promises settled now.
+ * They take it by a message, which Node gives before it runs an immediate;
+ * a timer may come first on a busy machine. Again, for what a turn settles.
+ */
+const turn = async () => {
+  for (let round = 0; round < 3; round += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+};
 
 /**
  * A core whose every call is held until the test answers it: `sent` lists
