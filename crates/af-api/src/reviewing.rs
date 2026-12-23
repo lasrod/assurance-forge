@@ -64,7 +64,7 @@ impl DescribedNames {
 
 /// What the document `shown`, as `shown_view` draws it, adds, changes and
 /// removes against `case`, as `case_view` draws it (PP4): the nodes (by
-/// SACM id) and lines (by relationship id) it adds and changes, and the
+/// SACM id; an ACP's description too) and lines (by relationship id) it adds and changes, and the
 /// nodes it removes. A proposal open, and one an agent previews (DL9).
 pub(crate) fn proposal_changes(
     case: &sacm::model::Document,
@@ -78,7 +78,7 @@ pub(crate) fn proposal_changes(
         let mut at = document.get(id);
         while let Some(element) = at {
             let id = element.id().as_str();
-            if view.nodes.iter().any(|node| node.id == id)
+            if af_review::reviewed(view, id).is_some()
                 || view.edges.iter().any(|edge| edge.relationship == id)
             {
                 return Some(id.to_owned());
@@ -126,11 +126,16 @@ pub(crate) fn proposal_changes(
                 }
             }
         }
-        match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
+        match af_review::reviewed(case_view, id.as_str()) {
             Some(node) => removed.push(contract::ProblemElement {
                 id: node.id.clone(),
                 identifier: Some(node.shown_identifier()),
-                kind: Some(convert::node_kind(node.kind)),
+                // An ACP's description is drawn as no node, so has no kind.
+                kind: case_view
+                    .nodes
+                    .iter()
+                    .any(|drawn| drawn.id == node.id)
+                    .then(|| convert::node_kind(node.kind)),
             }),
             // A part of a node or line the proposal keeps: it changed.
             None => {

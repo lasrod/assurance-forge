@@ -12,7 +12,6 @@ import { StartupSplash } from './shell/StartupSplash';
 import type { StartProgress } from './core/startProgress';
 import { AskReviewDialog } from './review/AskReviewDialog';
 import { challengeable, findingOpen } from './review/challenges';
-import { descriptionNames, describedFiled } from './review/descriptions';
 import { AgentsDialog } from './agents/AgentsDialog';
 import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
@@ -137,7 +136,7 @@ import {
   type PanelId,
   type ProblemFilters,
 } from './shell/layout';
-import { holdsNotices, requestWhat } from './review/reviewRequest';
+import { holdsNotices, requestWhat, withDescriptions } from './review/reviewRequest';
 import { ReviewStatus } from './review/ReviewStatus';
 import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
@@ -268,7 +267,7 @@ export function App({
   // and the words that name the file open say "the pattern" (#838).
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
-  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened } = doc;
+  const { core, state, diagram, outline, descriptions, packages, fileName, recent, reading, asked, history, opened } = doc;
   // A link of Element Properties asks that the canvas take the focus once the
   // package it shows is shown (`focusWhenShown`, #877). Any other diagram
   // asked for since, or another file, takes that back: the diagram arriving
@@ -359,7 +358,8 @@ export function App({
     [guidelines],
   );
   // Agents over MCP (milestone 5): the setting, the questions, what an agent filed (DL5 to DL10).
-  const described = useMemo(() => descriptionNames(outline ?? [], diagram?.diagram.edges ?? [], review), [outline, diagram, review]);
+  // What the ACPs' descriptions, which have no row, are called (R17).
+  const described = useMemo(() => new Map(descriptions.map((each) => [each.id, each.identifier])), [descriptions]);
   const agentLink = useAgents(core, { opened, state, review, outline, described, passesOf: profilePasses, language, t, doc });
   const { agents, news: agentNews, now } = agentLink;
   const selectedElement = details?.type === 'element' ? details.element : null;
@@ -411,7 +411,7 @@ export function App({
     outline,
     diagram,
     selected,
-    described,
+    descriptions,
     fileName,
     agents,
     now,
@@ -3143,7 +3143,7 @@ export function App({
                     proposing={proposingShown}
                     marked={
                       proposingShown
-                        ? [...proposingShown.added, ...proposingShown.changed].filter((id) => diagram?.diagram.nodes.some((node) => node.id === id))
+                        ? [...proposingShown.added, ...proposingShown.changed].filter((id) => diagram?.diagram.nodes.some((node) => node.id === id) || (described.has(id) && diagram?.diagram.edges.some((edge) => edge.acps.some((acp) => acp.claim === id))))
                         : []
                     }
                     language={language}
@@ -3589,9 +3589,8 @@ export function App({
                       review={review}
                       language={language}
                       t={t}
-                      nodeOrder={[...(outline?.filter((row) => !row.reference).map((row) => row.id) ?? []), ...described.keys()]}
-                      // An ACP's description counts once something is filed on it.
-                      reviewable={[...(outline?.filter((row) => !row.reference && row.reviewable).map((row) => row.id) ?? []), ...describedFiled(review, described)]}
+                      nodeOrder={withDescriptions(outline?.filter((row) => !row.reference).map((row) => row.id) ?? [], descriptions)}
+                      reviewable={[...(outline?.filter((row) => !row.reference && row.reviewable).map((row) => row.id) ?? []), ...described.keys()]}
                       passesOf={profilePasses}
                       passesLoading={guidelines === null}
                       selected={selected}

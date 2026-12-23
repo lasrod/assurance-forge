@@ -470,9 +470,10 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      Element Properties shows its Review section. AF-REVIEW-040 is left for
      one thing, an outline asked from a description. The skill reviews one
      by its own packet; AD8 stands: it is no premise of its line's ends.
-   - Left: a review request of the whole case, or of a branch, and the
-     Overview's count of what was never reviewed do not take descriptions
-     in; they list the outline's nodes.
+   - A review request of the whole case, or of a branch, takes the
+     descriptions on its lines, and the Review tab counts them (#1595).
+   - Left (#1595): the Overview's count of what was never reviewed, and a
+     mark on the diagram for an open finding on a description.
    - The three conformance gaps stay: that case's ACP is on an element,
      which SACM 2.3 has no carrier for (E11).
 5. **L9, the review-quality eval on main (L–XL)**, independent (D8): does

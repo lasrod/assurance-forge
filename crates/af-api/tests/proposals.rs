@@ -694,3 +694,45 @@ fn rr6_pp11_a_report_and_a_copy_tell_a_stale_proposal_from_a_current_one() {
     ));
     assert_eq!(states(&again), expected, "the copy");
 }
+
+/// #1595: an ACP's description, drawn as no node, is what a proposal that
+/// sets its text changes, and what one that removes its ACP removes; the
+/// outline lists it with the node its line leaves.
+#[test]
+fn a_proposal_changes_an_acps_description() {
+    let path = format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let outline = core.outline().unwrap_or_else(|| panic!("open"));
+    let described: Vec<(&str, &str, &str)> = outline
+        .descriptions
+        .iter()
+        .map(|each| {
+            (
+                each.id.as_str(),
+                each.identifier.as_str(),
+                each.from.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(described, [("ACP1", "ACP1", "G1")]);
+    assert!(outline.rows.iter().all(|row| row.id != "ACP1"));
+
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.set_text("ACP1", TextField::Statement, "HAZOP report 7, revision 2."));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert_eq!(proposing.changed, ["ACP1"]);
+    assert!(proposing.added.is_empty() && proposing.removed.is_empty());
+
+    applied(&core.remove_acp("I1", "ACP1", false, core.revision()));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    let removed: Vec<_> = proposing
+        .removed
+        .iter()
+        .map(|each| (each.id.as_str(), each.identifier.as_deref(), each.kind))
+        .collect();
+    assert_eq!(removed, [("ACP1", Some("ACP1"), None)]);
+}

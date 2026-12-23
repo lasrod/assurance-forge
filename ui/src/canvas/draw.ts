@@ -1098,6 +1098,17 @@ function drawProposedMarks(
     context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
     context.strokeRect(x, y, width, height);
   }
+  // An ACP's description has no node: its square is marked. One that names
+  // a goal has, wherever it is drawn.
+  const nodes = new Set(diagram.nodes.map((node) => node.id));
+  const squares = diagram.edges.flatMap((edge) => edge.acps).filter((acp) => acp.package === null && !nodes.has(acp.claim) && overlaps(acp.square, visible));
+  for (const acp of squares) {
+    const added = proposed.added.has(acp.claim);
+    if (!added && !proposed.changed.has(acp.claim)) continue;
+    const { x, y, width, height } = snap.around(acp.square, 0, PROPOSED_GAP, 2);
+    context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
+    context.strokeRect(x, y, width, height);
+  }
   // Those it is built on: their changes as theirs, dotted and fainter.
   if (proposed.theirs && proposed.theirs.size > 0) {
     context.globalAlpha = 0.6;
@@ -1106,6 +1117,11 @@ function drawProposedMarks(
       if (!proposed.theirs.has(node.id) || proposed.added.has(node.id) || proposed.changed.has(node.id)) continue;
       if (!overlaps(node.bounds, visible)) continue;
       const { x, y, width, height } = around(node);
+      context.strokeRect(x, y, width, height);
+    }
+    for (const acp of squares) {
+      if (!proposed.theirs.has(acp.claim) || proposed.added.has(acp.claim) || proposed.changed.has(acp.claim)) continue;
+      const { x, y, width, height } = snap.around(acp.square, 0, PROPOSED_GAP, 2);
       context.strokeRect(x, y, width, height);
     }
   }

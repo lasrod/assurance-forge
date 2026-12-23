@@ -6,7 +6,7 @@
 // user asks it to in its chat. Assurance Forge calls no AI itself (RA1).
 
 import { findingOpen, isChallenge } from './challenges';
-import type { OutlineRow, RequestKind, Review, ReviewAsk, ReviewAssessment, ReviewScope } from '../core/Core';
+import type { OutlineDescription, OutlineRow, RequestKind, Review, ReviewAsk, ReviewAssessment, ReviewScope } from '../core/Core';
 import type { MessageKey } from '../i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -56,15 +56,25 @@ export function wholeCase(rows: readonly Row[]): string[] {
 }
 
 /** The nodes a request of `scope` about `id` covers, in the argument's order: the element chosen first. */
-export function requestNodes(rows: readonly Row[], id: string, scope: ReviewScope): string[] {
+export function requestNodes(rows: readonly Row[], descriptions: readonly Described[], id: string, scope: ReviewScope): string[] {
   switch (scope) {
     case 'element':
       return [id];
     case 'branch':
-      return [id, ...nodesUnder(rows, id)];
+      return withDescriptions([id, ...nodesUnder(rows, id)], descriptions);
     case 'case':
-      return wholeCase(rows);
+      return withDescriptions(wholeCase(rows), descriptions);
   }
+}
+
+type Described = Pick<OutlineDescription, 'id' | 'from'>;
+
+/** `nodes`, each followed by the ACPs' descriptions on the lines that leave it: they have no row, and are reviewed with it (V14). */
+export function withDescriptions(nodes: readonly string[], descriptions: readonly Described[]): string[] {
+  if (descriptions.length === 0) return [...nodes];
+  const on = new Map<string, string[]>();
+  for (const { id, from } of descriptions) on.set(from, [...(on.get(from) ?? []), id]);
+  return nodes.flatMap((node) => [node, ...(on.get(node) ?? [])]);
 }
 
 /**

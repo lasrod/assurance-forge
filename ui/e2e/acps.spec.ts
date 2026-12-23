@@ -159,6 +159,24 @@ test('a finding is filed on an ACP’s description, and its row in the Problems 
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
 });
 
+test('a proposal that changes an ACP’s description is stepped to on the diagram (#1595)', async ({ page }) => {
+  await opened(page);
+  const described = await onAcp(page, 'ACP1');
+  await page.mouse.click(described.x, described.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  // The role is said to be one: the type is another.
+  await expect(page.getByTestId('element-review')).toContainText(/SCCG role:\s*Justification/);
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toBeVisible();
+  await page.getByTestId('element-statement').fill('HAZOP report 7, revision 2.');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByTestId('proposal-step-next')).toBeVisible();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G1/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBe('ACP1');
+  await page.getByTestId('proposal-step-next').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+});
+
 test('a click on the line beside an ACP selects the line', async ({ page }) => {
   await opened(page);
   const square = await onAcp(page, 'ACP2');

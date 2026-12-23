@@ -695,6 +695,21 @@ describe('a proposal open', () => {
     expect(changed.outlines[0]?.style).toBe('#08f');
     expect(changed.outlines[0]?.dash.length).toBe(2);
   });
+
+  it("outlines the square of an ACP whose description it changes, not of one that names a goal drawn (#1595)", () => {
+    const at = { scale: 1, offsetX: 0, offsetY: 0 };
+    const size = { width: 800, height: 600, dpr: 1 };
+    const acp = (claim: string, x: number) => ({ claim, package: null, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
+    const line = { ...edge('E1', [{ x: 104, y: 180 }], { x: 104, y: 260 }), acps: [acp('ACP1', 100), acp('G1', 140)] };
+    const drawing = recorder();
+    draw(drawing.context, { ...diagram, edges: [line] }, at, palette, families, size, {
+      selected: null,
+      hovered: null,
+      proposed: { added: new Set(), changed: new Set(['ACP1', 'G1']) },
+    });
+    // The square of ACP1, and the node G1 itself.
+    expect(drawing.outlines).toHaveLength(2);
+  });
 });
 
 describe('a review request', () => {
