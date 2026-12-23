@@ -206,7 +206,7 @@ test('a selected line shows its ball and label in Element Properties', async ({ 
   await page.mouse.click(at.x, at.y);
   const connection = page.getByTestId('connection');
   await expect(connection).toContainText('Many (solid ball)');
-  await expect(connection).toContainText('one per command (99)');
+  await expect(page.getByTestId('element-multiplicity-label-case')).toContainText('one per command (99)');
   // A line with no ball shows none.
   const plain = await onLine(page, 'I2', 'G3');
   await page.mouse.click(plain.x, plain.y);

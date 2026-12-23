@@ -206,6 +206,14 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId('element-multiplicity-label')).toHaveCount(0);
   const shown = page.getByTestId('element-multiplicity-label-case');
+  // On its line as on the element (#1579).
+  const onIt = await onLine(page, 'I1', 'G2');
+  await page.mouse.click(onIt.x, onIt.y);
+  await expect(page.getByTestId('connection')).toBeVisible();
+  await expect(shown).toContainText('one per command (99)');
+  await expect(page.getByTestId('element-multiplicity-label')).toHaveCount(0);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-type')).toBeVisible();
   await expect(shown).toContainText('one per command (99)');
   // In its language (#1190).
   await expect(shown.locator('[lang="en"]')).toHaveText('one per command (99)');

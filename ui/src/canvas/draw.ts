@@ -632,10 +632,23 @@ export function edgeDistance(edge: DiagramEdge, point: Point): number {
   return Math.min(nearest, segmentDistance(point, tip, left), segmentDistance(point, tip, right), segmentDistance(point, left, right));
 }
 
+/** Whether the diagram point is on the label of `edge`'s solid ball, where it is drawn at `scale`. */
+function onBallLabel(edge: DiagramEdge, point: Point, scale: number): boolean {
+  const label = edge.multiplicity?.label;
+  if (!label || label.size * scale < SMALLEST_TEXT_PX) return false;
+  return point.x >= label.x && point.x <= label.x + label.width && point.y >= label.baseline - label.size && point.y <= label.baseline + label.size * 0.3;
+}
+
+/** How far the pointer's diagram point is from what is drawn of the edge: its ball's label is the line's too (#1579). */
+function pointerDistance(edge: DiagramEdge, point: Point, scale: number): number {
+  return onBallLabel(edge, point, scale) ? 0 : edgeDistance(edge, point);
+}
+
 /**
- * The edge whose line is within `EDGE_REACH` CSS px of the canvas point
- * (`x`, `y`): the nearest, and of two as near, the one drawn last. The reach
- * is on screen, so a line is as easy to take at any zoom.
+ * The edge whose line, or its solid ball's label, is within `EDGE_REACH` CSS
+ * px of the canvas point (`x`, `y`): the nearest, and of two as near, the
+ * one drawn last. The reach is on screen, so a line is as easy to take at
+ * any zoom.
  */
 export function hitEdge(diagram: Diagram, viewport: Viewport, x: number, y: number): DiagramEdge | null {
   const point = toDiagram(viewport, x, y);
@@ -644,9 +657,11 @@ export function hitEdge(diagram: Diagram, viewport: Viewport, x: number, y: numb
   let nearest = reach;
   for (const edge of diagram.edges) {
     const { bounds } = edge;
-    if (point.x < bounds.x - reach || point.x > bounds.x + bounds.width + reach) continue;
-    if (point.y < bounds.y - reach || point.y > bounds.y + bounds.height + reach) continue;
-    const distance = edgeDistance(edge, point);
+    const near =
+      point.x >= bounds.x - reach && point.x <= bounds.x + bounds.width + reach && point.y >= bounds.y - reach && point.y <= bounds.y + bounds.height + reach;
+    // The label may reach past the line's own bounds.
+    if (!near && !onBallLabel(edge, point, viewport.scale)) continue;
+    const distance = pointerDistance(edge, point, viewport.scale);
     if (distance <= nearest) {
       nearest = distance;
       found = edge;
@@ -667,8 +682,8 @@ export function hitOneEdge(diagram: Diagram, viewport: Viewport, x: number, y: n
   if (!found) return { edge: null, ambiguous: false };
   const point = toDiagram(viewport, x, y);
   // As near within a pixel on screen.
-  const nearest = edgeDistance(found, point) + 1 / viewport.scale;
-  const ambiguous = diagram.edges.some((edge) => edge.relationship !== found.relationship && edgeDistance(edge, point) <= nearest);
+  const nearest = pointerDistance(found, point, viewport.scale) + 1 / viewport.scale;
+  const ambiguous = diagram.edges.some((edge) => edge.relationship !== found.relationship && pointerDistance(edge, point, viewport.scale) <= nearest);
   return ambiguous ? { edge: null, ambiguous } : { edge: found, ambiguous };
 }
 

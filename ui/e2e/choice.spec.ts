@@ -120,6 +120,34 @@ test('a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and e
   expect(await choices(page)).toEqual([{ id: 'Ch1', shape: 'diamond', above: 'G1', arrowhead: 'none', label: '1 of 3' }]);
 });
 
+test('Add choice is beside the elements a pattern’s Goal adds, and says it needs two Goals until they are there (#1576)', async ({ page }, info) => {
+  await opened(page);
+  // G5 has nothing under it: offered, unavailable, with what it needs.
+  let menu = await menuOf(page, 'G5');
+  const add = menu.getByRole('menuitem', { name: /^Add choice/ });
+  await expect(add).toHaveAttribute('aria-disabled', 'true');
+  await expect(add).toHaveAccessibleDescription('Needs two Goals or more below it');
+  // After the elements added, before Add ▸ and the marks.
+  const names = (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.split('\n')[0]!.trim());
+  // WebKit's text runs the hidden reason on after the name.
+  const at = names.findIndex((name) => name.startsWith('Add choice'));
+  expect(names.slice(0, at)).toEqual(['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context']);
+  expect(names[at + 1]).toBe('Add');
+  expect(names.filter((name) => name.startsWith('Add choice'))).toHaveLength(1);
+  await page.screenshot({ path: info.outputPath('add-choice-unavailable.png') });
+
+  for (const count of [1, 2]) {
+    if (count === 2) menu = await menuOf(page, 'G5');
+    await menu.getByRole('menuitem', { name: 'Add Goal', exact: true }).click();
+    await expect.poll(async () => (await hook(page)).diagram!.diagram.edges.filter((edge) => edge.from === 'G5').length).toBe(count);
+  }
+  menu = await menuOf(page, 'G5');
+  await expect(add).not.toHaveAttribute('aria-disabled', 'true');
+  await add.click();
+  await expect(status(page)).toHaveText('Choice added below G5: its support lines are its alternatives.');
+  expect((await choices(page)).some((choice) => choice.above === 'G5')).toBe(true);
+});
+
 test('a choice is removed from its menu or by Delete, its alternatives kept, and undo brings it back', async ({ page }) => {
   await opened(page);
   const menu = await menuOf(page, 'Ch1');

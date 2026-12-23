@@ -8,7 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { asPattern, openAsPattern } from './patternFile';
-import { middle, toPage } from './canvasPoint';
+import { middle, toPage, zoomInOn } from './canvasPoint';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -112,6 +112,54 @@ test('a solid ball is set from the line’s menu with the mark, labelled in Elem
   expect(await marked(page, 'cl_sub_2')).toBe(true);
 });
 
+test('a solid ball’s label is typed with its line selected, straight after Many is chosen, and a press on it selects the line (#1579)', async ({ page }, info) => {
+  await opened(page);
+  await chooseBall(page, 'inf_1', 'cl_sub_2', 'Many (solid ball)');
+  await expect.poll(() => revision(page)).toBe(2);
+  // The line is what is selected: its field is there, empty, with no press between.
+  const line = 'inf_1 ar_1 cl_sub_2';
+  expect((await hook(page)).selected).toBe(line);
+  await expect(page.getByTestId('connection')).toContainText('Many (solid ball)');
+  const label = page.getByRole('textbox', { name: 'Multiplicity label' });
+  await expect(label).toHaveValue('');
+  // The focus is not moved to it.
+  await expect(label).not.toBeFocused();
+  await page.getByRole('button', { name: 'About the label' }).click();
+  await expect(page.getByText('such as "n", "0..x" or "one per hazard"')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await label.fill('0..x');
+  await label.press('Enter');
+  await expect.poll(() => ball(page, 'cl_sub_2')).toEqual({ kind: 'many', label: '0..x' });
+  await expect(status(page)).toHaveText('Multiplicity label changed.');
+  expect((await hook(page)).selected).toBe(line);
+  await expect(label).toHaveValue('0..x');
+  await page.screenshot({ path: info.outputPath('line-label.png') });
+
+  // The same text on the element below.
+  const node = await nodeCentre(page, 'cl_sub_2');
+  await page.mouse.click(node.x, node.y);
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
+  await expect(label).toHaveValue('0..x');
+
+  // A press on the drawn label selects its line.
+  const box = (await hook(page)).diagram!.diagram.edges.find((edge) => edge.to === 'cl_sub_2')!.multiplicity!.label!;
+  const rect = { x: box.x, y: box.baseline - box.size, width: box.width, height: box.size };
+  await zoomInOn(page, rect, 9);
+  const at = await toPage(page, middle(rect));
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(line);
+  await expect(label).toHaveValue('0..x');
+
+  // One undo step, the line still selected; a hollow ball has no field.
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => ball(page, 'cl_sub_2')).toEqual({ kind: 'many', label: null });
+  await expect(label).toHaveValue('');
+  await chooseBall(page, 'inf_1', 'cl_sub_2', 'Optional (hollow ball)');
+  await expect(page.getByTestId('connection')).toContainText('Optional (hollow ball)');
+  await expect(label).toHaveCount(0);
+});
+
 test('a hollow ball takes no label, None removes the ball and leaves the mark, and a context line takes one too', async ({ page }) => {
   await opened(page);
   await chooseBall(page, 'inf_1', 'cl_sub_2', 'Many (solid ball)');
@@ -156,6 +204,9 @@ test('the menu, the field and the status are worded in Japanese', async ({ page 
   await page.getByRole('menuitemradio', { name: '複数（黒丸）' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('cl_sub_2 への線に黒丸（複数）を付けました。cl_sub_2 を未具体化にしました。');
+  // On the line too (#1579).
+  await expect(page.getByTestId('connection')).toContainText('複数（黒丸）');
+  await expect(page.getByRole('textbox', { name: '多重度のラベル' })).toHaveValue('');
   const point = await nodeCentre(page, 'cl_sub_2');
   await page.mouse.click(point.x, point.y);
   const label = page.getByTestId('element-multiplicity-label');
