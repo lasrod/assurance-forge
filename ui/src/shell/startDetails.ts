@@ -41,6 +41,9 @@ export function advice(cause: StartCause, siteUpdated: boolean): { seen: Message
 /** Whether what to do is, in the end, to report it: the page then links where. */
 export const toReport = (next: MessageKey): boolean => next === 'startupNextReload' || next === 'startupNextBrowser';
 
+/** The guide's page of the codes, in the details for whoever is given them. */
+export const DID_NOT_START_GUIDE = 'https://lasrod.github.io/assurance-forge/user-guide/did-not-start/';
+
 const build = ({ version, commit, date }: SiteBuild) => [version, date, commit.slice(0, 7)].filter((part) => part !== '').join(' · ');
 
 /** The details as text, in English for whoever helps, whatever the page's language. */
@@ -59,6 +62,7 @@ export function startDetails(cause: StartCause, snapshot: StartSnapshot, page: B
     ['The site now', site ? build(site) : 'not known'],
     ['Browser', where.browser.slice(0, 300)],
     ['Time', where.at.toISOString()],
+    ['About the codes', DID_NOT_START_GUIDE],
   ];
   return ['Assurance Forge did not start', ...lines.filter(([, value]) => value !== null).map(([name, value]) => `${name}: ${value}`)].join('\n');
 }

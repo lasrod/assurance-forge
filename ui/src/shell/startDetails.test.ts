@@ -84,8 +84,9 @@ describe('the details to copy', () => {
         'The site now: 0.6.1 · 2027-01-02 · bbbbbbb',
         'Browser: Browser/1',
         'Time: 2027-02-03T04:05:06.000Z',
+        'About the codes: https://lasrod.github.io/assurance-forge/user-guide/did-not-start/',
       ].join('\n'),
     );
-    expect(startDetails(cause, progress.snapshot(), page, null, { ...where, browser: 'x'.repeat(5000) }).length).toBeLessThan(700);
+    expect(startDetails(cause, progress.snapshot(), page, null, { ...where, browser: 'x'.repeat(5000) }).length).toBeLessThan(800);
   });
 });

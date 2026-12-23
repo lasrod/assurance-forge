@@ -17,8 +17,8 @@ stopped before it opened one.
 
 ## The codes
 
-A number after the code, as in `AF-START-001 · 404`, is the HTTP status the
-answer had.
+`AF-START-001` comes with the HTTP status the server or the network answered
+with, as in `AF-START-001 · HTTP 404`.
 
 | Code | What was seen | What to do |
 |---|---|---|
@@ -33,8 +33,9 @@ answer had.
 | `AF-START-007` | Everything arrived, but the application did not start | Reload, then report the problem |
 | `AF-START-008` | A font file arrived but could not be read | Reload, then report the problem |
 
-If the page says only that a part of the application could not be loaded, with
-no code, its first script did not arrive. Treat it as `AF-START-005`.
+If the very first script does not arrive, the page shows `AF-START-005` without
+**Copy details**: the script that makes them is the one missing. The code is
+enough.
 
 ## For IT support
 
@@ -56,5 +57,5 @@ carries all of its files and downloads nothing to start.
 in English, whatever language the page is in. It holds the code, the HTTP
 status, the name of the file and of the browser's error, how much was
 downloaded, the site's address, the version of the page and of the site, the
-browser's own description of itself, and the time. It holds nothing from a
+browser's own description of itself, the time, and a link to this page. It holds nothing from a
 case.

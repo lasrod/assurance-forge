@@ -11,7 +11,7 @@
 // ready it fades out (at once with reduced motion) and the page under it,
 // inert until then, takes over.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type TransitionEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type TransitionEvent } from 'react';
 import { BrandMark } from './BrandMark';
 import { Button, ExternalLink, ProgressBar } from '../design';
 import type { Language, MessageKey } from '../i18n/messages';
@@ -65,6 +65,9 @@ function failureDetail(failure: StartFailure | null, t: T): string {
 
 /** What was seen of a failure: the download's cause first, as the start after it fails for want of it. */
 export const causeOf = (snapshot: StartSnapshot, failure: StartFailure | null): StartCause | null => snapshot.cause ?? failure?.cause ?? null;
+
+/** The code, with the HTTP status where that is what failed: beside another failure, a 200 would say all was well. */
+const codeLine = ({ code, status }: StartCause): string => (code === 'AF-START-001' && status !== null ? `${code} · HTTP ${status}` : code);
 
 /** What the splash shows of `snapshot`, the page's `failure` and whether the start has `stalled`. */
 export function splashView(snapshot: StartSnapshot, failure: StartFailure | null, stalled: boolean, t: T, siteUpdated = false): SplashView {
@@ -135,6 +138,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
   const view = splashView(snapshot, shownFailure, stalled, t, updated(site, BUILD));
   // The details shown to copy by hand, where the browser copies nothing.
   const [copied, setCopied] = useState<'copied' | { text: string } | null>(null);
+  const detailsId = useId();
   const copy = () => {
     if (!cause) return;
     const text = startDetails(cause, snapshot, BUILD, site, { origin: location.origin, browser: navigator.userAgent, at: failedAt.current ?? new Date() });
@@ -178,7 +182,11 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
 
   if (gone) return null;
   // Said once per phase, never per percent; a failure is said at once.
-  const said = view.phase === 'failed' ? (copied === 'copied' ? t('startupCopied') : '') : view.detail ?? view.label;
+  // The site's answer comes after the alert, which would be read whole again:
+  // that it was updated is said alone, as a status.
+  const siteUpdated = cause !== null && advice(cause, updated(site, BUILD)).next === 'startupNextUpdated';
+  const said = view.phase === 'failed' ? (copied === 'copied' ? t('startupCopied') : siteUpdated ? t('startupNextUpdated') : '') : view.detail ?? view.label;
+  const nextAtFirst = cause && t(advice(cause, false).next);
   return (
     <div
       className="af-splash"
@@ -204,7 +212,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
             <p className="af-splash-failure-title">{view.label}</p>
             <p className="af-splash-failure-detail">{view.detail}</p>
             {view.next && <p>{view.next}</p>}
-            {cause && <p className="af-splash-failure-code">{[cause.code, cause.status].filter((part) => part !== null).join(' · ')}</p>}
+            {cause && <p className="af-splash-failure-code">{codeLine(cause)}</p>}
           </div>
         ) : (
           <ProgressBar
@@ -230,24 +238,28 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
             <Button variant="ghost" onClick={copy} data-testid="startup-copy">
               {t('startupCopy')}
             </Button>
-            {toReport(advice(cause, updated(site, BUILD)).next) && (
+            {copied === 'copied' && <span aria-hidden="true">{t('startupCopied')}</span>}
+            {/* By the cause alone: a link once shown stays, focus may be on it when the site answers. */}
+            {toReport(advice(cause, false).next) && (
               <ExternalLink href={REPORT_PROBLEM}>{t('betaReport')}</ExternalLink>
             )}
-            {copied === 'copied' && <span aria-hidden="true">{t('startupCopied')}</span>}
           </div>
         )}
         {copied !== null && copied !== 'copied' && (
-          <textarea className="af-splash-details" readOnly rows={10} aria-label={t('startupDetails')} value={copied.text} ref={selected} data-testid="startup-details" />
+          <div className="af-splash-by-hand">
+            <label htmlFor={detailsId}>{t('startupDetails')}</label>
+            <textarea id={detailsId} className="datum-input af-splash-details" lang="en" readOnly rows={10} value={copied.text} ref={selected} data-testid="startup-details" />
+          </div>
         )}
         <span className="af-visually-hidden" role="status" data-testid="startup-said">
           {said}
         </span>
-        {/* The failure said at once: its two lines, each a sentence of its own in either language. */}
+        {/* The failure said at once, and once: each line a sentence of its own in either language. */}
         <span className="af-visually-hidden" role="alert">
           {view.phase === 'failed' && (
             <>
               <span>{view.label}</span> <span>{view.detail}</span>
-              {view.next && <> <span>{view.next}</span></>}
+              {nextAtFirst && <> <span>{nextAtFirst}</span></>}
             </>
           )}
         </span>

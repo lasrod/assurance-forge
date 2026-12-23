@@ -91,10 +91,10 @@ describe('the words before the messages arrive', () => {
   it('are the messages’ own, in English and in Japanese', () => {
     const script = readFileSync(resolve(ui, 'public/splash.js'), 'utf8');
     for (const language of ['en', 'ja'] as const) {
-      const line = new RegExp(`${language}: \\{ loading: '([^']*)', stalled: '([^']*)', reload: '([^']*)', failed: '([^']*)', script: '([^']*)' \\}`).exec(script);
+      const line = new RegExp(`${language}: \\{ loading: '([^']*)', stalled: '([^']*)', reload: '([^']*)', failed: '([^']*)', script: '([^']*)', next: '([^']*)' \\}`).exec(script);
       expect(line, language).not.toBeNull();
       const say = tOf(language);
-      expect(line!.slice(1)).toEqual([say('startupLoading'), say('startupStalled'), say('startupReload'), say('startupFailed'), say('startupScript')]);
+      expect(line!.slice(1)).toEqual([say('startupLoading'), say('startupStalled'), say('startupReload'), say('startupFailed'), say('startupScript'), say('startupNextCode')]);
     }
   });
 });

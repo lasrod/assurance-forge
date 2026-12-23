@@ -114,12 +114,12 @@ const REPORT = 'Reload the page. If that does not help, copy the details and rep
 
 /** Each way the core's file fails to come, and what is said of it (#1382). */
 const FAILURES: Array<{ name: string; answer: Parameters<BrowserContext['route']>[1]; seen: string; next: string; code: string }> = [
-  { name: 'missing', answer: (route) => route.fulfill({ status: 404, body: 'gone' }), seen: 'The server does not have a file the application needs.', next: REPORT, code: 'AF-START-001 · 404' },
-  { name: 'refused', answer: (route) => route.fulfill({ status: 403, body: 'no' }), seen: 'The server or your network refused a file the application needs.', next: NETWORK, code: 'AF-START-001 · 403' },
-  { name: 'not to be had now', answer: (route) => route.fulfill({ status: 503, body: 'later' }), seen: 'The server could not send a file the application needs.', next: 'Wait a few minutes, then reload the page.', code: 'AF-START-001 · 503' },
+  { name: 'missing', answer: (route) => route.fulfill({ status: 404, body: 'gone' }), seen: 'The server does not have a file the application needs.', next: REPORT, code: 'AF-START-001 · HTTP 404' },
+  { name: 'refused', answer: (route) => route.fulfill({ status: 403, body: 'no' }), seen: 'The server or your network refused a file the application needs.', next: NETWORK, code: 'AF-START-001 · HTTP 403' },
+  { name: 'not to be had now', answer: (route) => route.fulfill({ status: 503, body: 'later' }), seen: 'The server could not send a file the application needs.', next: 'Wait a few minutes, then reload the page.', code: 'AF-START-001 · HTTP 503' },
   { name: 'not answered', answer: (route) => route.abort(), seen: 'A file the application needs could not be loaded.', next: NETWORK, code: 'AF-START-002' },
-  { name: 'a filter’s web page', answer: (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Blocked</h1>' }), seen: 'A web page came back in place of a file the application needs.', next: NETWORK, code: 'AF-START-004 · 200' },
-  { name: 'not a core', answer: (route) => route.fulfill({ status: 200, contentType: 'application/wasm', body: 'not a core' }), seen: 'This browser could not run the application.', next: 'Update the browser, or try another one. If that does not help, copy the details and report the problem.', code: 'AF-START-006 · 200' },
+  { name: 'a filter’s web page', answer: (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Blocked</h1>' }), seen: 'A web page came back in place of a file the application needs.', next: NETWORK, code: 'AF-START-004' },
+  { name: 'not a core', answer: (route) => route.fulfill({ status: 200, contentType: 'application/wasm', body: 'not a core' }), seen: 'This browser could not run the application.', next: 'Update the browser, or try another one. If that does not help, copy the details and report the problem.', code: 'AF-START-006' },
 ];
 
 for (const { name, answer, seen, next, code } of FAILURES) {
@@ -147,6 +147,26 @@ test('says the site was updated only where it was, and a reload then starts it (
   await expect(page.getByTestId('welcome')).toBeVisible();
 });
 
+test('the site’s answer coming late takes no focus and repeats no alert (#1382)', async ({ page, context }) => {
+  let answer = () => undefined as void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await context.route('**/*.wasm', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await context.route('**/version.json', async (route) => {
+    await answered;
+    await route.fulfill({ json: { version: '9.0.0', commit: 'f'.repeat(40), date: '2030-01-01' } });
+  });
+  await page.goto('/?lang=en');
+  const alert = splash(page).getByRole('alert');
+  await expect(alert).toContainText(REPORT);
+  const link = splash(page).getByRole('link', { name: /Report a problem/ });
+  await link.focus();
+  answer();
+  await expect(failure(page).nth(2)).toHaveText(/has been updated/);
+  await expect(link).toBeFocused();
+  await expect(alert).toContainText(REPORT);
+  await expect(splash(page).getByRole('status')).toHaveText(/^Assurance Forge has been updated/);
+});
+
 test('the worker’s script, and the application’s own, not loaded: each says a part is missing (#1382)', async ({ page, context }) => {
   await context.route('**/assets/wasm.worker*.js', (route) => route.abort());
   await page.goto('/?lang=en');
@@ -157,9 +177,38 @@ test('the worker’s script, and the application’s own, not loaded: each says 
   await page.goto('/?lang=ja');
   // index.html's own splash: nothing of the application is there to say it.
   await expect(page.locator('#af-splash')).toHaveAttribute('data-phase', 'failed');
-  await expect(page.locator('#af-splash-label')).toHaveText('Assurance Forge を起動できませんでした');
-  await expect(page.locator('#af-splash-detail')).toHaveText('アプリケーションの一部を読み込めませんでした。');
-  await expect(splash(page).getByRole('button', { name: 'ページを再読み込み' })).toBeVisible();
+  const lines = ['Assurance Forge を起動できませんでした', 'アプリケーションの一部を読み込めませんでした。', '接続を確認し、ページを再読み込みしてください。会社のネットワークでは、このコードを IT 担当者に伝えてください。'];
+  await expect(failure(page)).toHaveText([...lines, 'AF-START-005']);
+  await expect(splash(page).getByRole('alert')).toHaveText(lines.join(' '));
+  await expect(splash(page).getByRole('progressbar')).toHaveCount(0);
+  await expect(splash(page).getByRole('button', { name: 'ページを再読み込み' })).toBeFocused();
+});
+
+test('a worker’s script that stops as it runs is not one that did not come (#1382)', async ({ page, context }) => {
+  await context.route('**/assets/wasm.worker*.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'undefined.missing;' }));
+  await page.goto('/?lang=en');
+  await expect(failure(page).nth(1)).toHaveText('This browser could not run the application.');
+  await expect(failure(page).last()).toHaveText('AF-START-006');
+});
+
+test('a script that is not the application’s, not loaded, fails nothing (#1382)', async ({ page, context }) => {
+  // The application's own on its way, as another's fails beside it.
+  await noScript(context);
+  await context.route('**/injected.js', (route) => route.abort());
+  await page.goto('/?lang=en', PAINTED);
+  const bar = splash(page).getByRole('progressbar', { name: 'Loading', exact: true });
+  await expect(bar).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const script = document.createElement('script');
+        script.src = '/injected.js';
+        script.addEventListener('error', () => resolve());
+        document.head.append(script);
+      }),
+  );
+  await expect(page.locator('#af-splash')).not.toHaveAttribute('data-phase', 'failed');
+  await expect(bar).toBeVisible();
 });
 
 test('the details are copied, or shown to copy by hand, and hold no address but the site’s (#1382)', async ({ page, context }) => {
@@ -178,8 +227,8 @@ test('the details are copied, or shown to copy by hand, and hold no address but 
   expect(text).not.toMatch(/secret|token|mine/);
   await page.evaluate(() => Object.assign(window, { refuse: true }));
   await splash(page).getByRole('button', { name: 'Copy details' }).click();
-  await expect(page.getByRole('textbox', { name: 'Details to copy' })).toBeFocused();
-  await expect(page.getByRole('textbox', { name: 'Details to copy' })).toHaveValue(/^Assurance Forge did not start\nCode: AF-START-001/);
+  await expect(page.getByRole('textbox', { name: 'Not copied. Copy this text:' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Not copied. Copy this text:' })).toHaveValue(/^Assurance Forge did not start\nCode: AF-START-001/);
 });
 
 test('fits a window 320 px wide in either language (#1382)', async ({ page, context }) => {

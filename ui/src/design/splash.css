@@ -17,6 +17,7 @@
 @import "@assurance-forge/datum-css/base.css";
 @import "@assurance-forge/datum-css/components/progress-bar.css";
 @import "@assurance-forge/datum-css/components/button.css";
+@import "@assurance-forge/datum-css/components/field.css";
 
 @layer app {
   /* Over the whole window, on the frame: the page under it is inert until it
@@ -100,27 +101,20 @@
     margin: 0;
   }
 
+  /* What to do stands apart from what was seen, and the code from both. */
+  .af-splash-failure-detail + p {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-splash-failure > .af-splash-failure-code {
+    margin-block-start: var(--datum-space-4);
+  }
+
   .af-splash-failure-title {
     font-weight: var(--datum-font-weight-semibold);
   }
 
   .af-splash-failure-detail {
-    font-size: var(--datum-type-metadata-size);
-    line-height: var(--datum-type-metadata-line-height);
-    color: var(--datum-status-error);
-  }
-
-  /* index.html's own, failed: its words stay, the bar goes. */
-  .af-splash[data-phase='failed'] :is(.datum-progress-value, .datum-progress-track) {
-    display: none;
-  }
-
-  /* It reads as the application's failure does, which draws the two lines above. */
-  .af-splash[data-phase='failed'] .datum-progress-label {
-    font-weight: var(--datum-font-weight-semibold);
-  }
-
-  .af-splash[data-phase='failed'] .datum-progress-detail {
     color: var(--datum-status-error);
   }
 
@@ -139,18 +133,16 @@
   }
 
   /* The details, where the browser would not copy them. */
+  .af-splash-by-hand {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
   .af-splash-details {
-    box-sizing: border-box;
     inline-size: 100%;
-    padding: var(--datum-space-8);
-    border: 1px solid var(--datum-line-control);
-    border-radius: var(--datum-radius-control);
-    background: var(--datum-surface-panel);
-    color: var(--datum-text-primary);
     font-family: var(--datum-font-family-mono);
     font-size: var(--datum-type-metadata-size);
     line-height: var(--datum-type-metadata-line-height);
-    resize: vertical;
   }
 
   /* Before its words arrive, the label keeps its line. */

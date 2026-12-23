@@ -59,6 +59,13 @@ describe('the core’s download, failed', () => {
     expect(await told(async () => new Response('<h1>Blocked</h1>', { headers: { 'content-type': 'text/html; charset=utf-8' } }))).toEqual([{ code: 'AF-START-004', status: 200, file, error: null }]);
   });
 
+  it('where WebAssembly is turned off, says the browser cannot run it, and downloads nothing', async () => {
+    vi.stubGlobal('WebAssembly', undefined);
+    const fetched = vi.fn(async () => new Response(body('end'), { headers: wasm }));
+    expect(await told(fetched)).toEqual([{ code: 'AF-START-006', status: null, file, error: null }]);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
   it('that the browser cannot compile, says that', async () => {
     const compile = async () => {
       throw new WebAssembly.CompileError('expected magic word');

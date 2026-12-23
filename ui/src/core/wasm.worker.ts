@@ -174,6 +174,8 @@ async function download(): Promise<void> {
     throw error;
   };
   const file = fileOf(CORE_URL);
+  // WebAssembly turned off, by a setting or a policy: nothing to download it for.
+  if (typeof WebAssembly === 'undefined') failed(startCause('AF-START-006', { file }));
   const response = await fetch(CORE_URL).catch((error: unknown) => failed(startCause('AF-START-002', { file, error: errorOf(error) }), error));
   // Refused by the server (a 404 after a deploy), or something else in its place, is no core.
   const wrong = answerCause(CORE_URL, response);
