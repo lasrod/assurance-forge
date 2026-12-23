@@ -71,6 +71,7 @@ fn w40_a_term_is_added_to_the_package_chosen_as_a_term() {
         place(Some("tp_standards")),
         " Fault ",
         " fault ",
+        None,
     )
     .expect("added");
     let back = strict(&document);
@@ -87,7 +88,8 @@ fn w40_a_term_is_added_to_the_package_chosen_as_a_term() {
         Some(made.element.as_str())
     );
     // No name: none is written, and the term is shown by its text (L2).
-    let unnamed = add_term(&mut document, place(Some("tp_core")), "", "SOTIF").expect("added");
+    let unnamed =
+        add_term(&mut document, place(Some("tp_core")), "", "SOTIF", None).expect("added");
     assert_eq!(
         term(&glossary(&strict(&document), "en"), &unnamed.element).name,
         None
@@ -99,16 +101,28 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
     // Several packages and none chosen: asked for (L1).
     let mut document = sample("terms.sacm.xmi");
     assert_eq!(
-        refusal(add_term(&mut document, place(None), "", "fault")),
+        refusal(add_term(&mut document, place(None), "", "fault", None)),
         Refusal::ChoosePackage
     );
     // An interface, or anything else, is no place for one.
     assert_eq!(
-        refusal(add_term(&mut document, place(Some("G1")), "", "fault")),
+        refusal(add_term(
+            &mut document,
+            place(Some("G1")),
+            "",
+            "fault",
+            None
+        )),
         Refusal::NotAPackage
     );
     assert_eq!(
-        refusal(add_term(&mut document, place(Some("tp_core")), "", "  ")),
+        refusal(add_term(
+            &mut document,
+            place(Some("tp_core")),
+            "",
+            "  ",
+            None
+        )),
         Refusal::TextEmpty
     );
     // Written as another term is, an expression's text included: refused.
@@ -117,7 +131,8 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
             &mut document,
             place(Some("tp_core")),
             "",
-            "ISO 26262"
+            "ISO 26262",
+            None
         )),
         Refusal::TextTaken
     );
@@ -125,7 +140,7 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
 
     // One package: it.
     let mut one = sample("acps.sacm.xmi");
-    let first = add_term(&mut one, place(None), "", "fault").expect("added");
+    let first = add_term(&mut one, place(None), "", "fault", None).expect("added");
     let made = one
         .get(first.element.as_str())
         .and_then(|term| term.parent())
@@ -141,7 +156,7 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
         Some("Glossary")
     );
     // The next goes into the one made.
-    let second = add_term(&mut one, place(None), "", "hazard").expect("added");
+    let second = add_term(&mut one, place(None), "", "hazard", None).expect("added");
     let back = strict(&one);
     let found = glossary(&back, "en");
     assert_eq!(found.packages.len(), 1);

@@ -3,6 +3,7 @@
 // its menu, moves the node with what is under it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -151,7 +152,8 @@ test('with the keyboard alone, a node is moved from the Argument Navigator, as t
   await page.getByRole('menu').getByRole('menuitem', { name: 'Move…' }).press('Enter');
   await expect(banner(page)).toContainText('Moving Solution ev_2');
   await page.getByTestId('move-keys-tip').getByRole('button').press('Enter');
-  await expect(page.getByText('press Shift+F10 and choose Move ev_2 here')).toBeVisible();
+  const said = await toggletipSaid(page.getByTestId('move-keys-tip'));
+  await expect(said).toContainText('press Shift+F10 and choose Move ev_2 here');
   await page.keyboard.press('Escape');
   await expect(banner(page)).toBeVisible();
   await row('cl_sub_1').focus();
@@ -159,4 +161,24 @@ test('with the keyboard alone, a node is moved from the Argument Navigator, as t
   await page.getByRole('menuitem', { name: 'Move ev_2 here' }).press('Enter');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
+});
+
+test('a move given up from the Navigator or its banner leaves the focus somewhere (#1299)', async ({ page }) => {
+  await opened(page);
+  const row = page.getByRole('tree', { name: 'Argument Navigator' }).locator('[role="treeitem"][data-value="ev_2"]');
+  const start = async () => {
+    await row.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Move…' }).press('Enter');
+    await expect(banner(page)).toBeVisible();
+  };
+  await start();
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeHidden();
+  await expect(row).toBeFocused();
+  await start();
+  await banner(page).getByRole('button', { name: 'Cancel move' }).press('Enter');
+  await expect(banner(page)).toBeHidden();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 });

@@ -155,19 +155,26 @@ impl Core {
         })
     }
 
-    /// Adds a term written `text`, named `name`, to the terminology package
-    /// `package`, or to the file's one; with none, to a new one named
-    /// `new_package_name` (W40). The term is the element answered.
+    /// Adds a term written `text`, defined as `definition` (none when
+    /// empty) in `language`, one of the two ([`Core::edit_languages`]; else
+    /// `AF-EDIT-127`), to the terminology package `package`, or to the
+    /// file's one; with none, to a new one named `new_package_name` (W40).
+    /// One undo step. The term is the element answered.
     pub fn add_term(
         &mut self,
         package: Option<&str>,
         new_package_name: &str,
-        name: &str,
         text: &str,
+        definition: &str,
+        language: &str,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
+        let language = match self.written_in(language) {
+            Ok(language) => language,
+            Err(refusal) => return refusal,
+        };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -175,7 +182,11 @@ impl Core {
             package,
             new_package_name,
         };
-        match open.session.add_term(place, name, text) {
+        let definition = (!definition.trim().is_empty()).then_some(af_terms::edit::Definition {
+            text: definition,
+            language: &language,
+        });
+        match open.session.add_term(place, "", text, definition) {
             Ok((made, record)) => self.changed(&record, Some(made.element)),
             Err(error) => term_refused(&error),
         }

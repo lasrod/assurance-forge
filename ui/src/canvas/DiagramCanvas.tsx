@@ -887,8 +887,11 @@ export function DiagramCanvas({
       onAcp(acp);
       return;
     }
+    // A use of a term opens it (L5), on a module's symbol too (#1586); with
+    // Ctrl or ⌘ the click is the node's.
+    const term = onTermClick && !event.ctrlKey && !event.metaKey ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null;
     // A symbol of the architecture view opens its module (CA13).
-    const symbol = onOpenSymbol ? hitTest(diagram.diagram, viewport, point.x, point.y) : null;
+    const symbol = onOpenSymbol && !term ? hitTest(diagram.diagram, viewport, point.x, point.y) : null;
     if (symbol && onOpenSymbol && (symbol.kind === 'module' || symbol.kind === 'contract')) {
       onOpenSymbol(symbol);
       return;
@@ -920,10 +923,10 @@ export function DiagramCanvas({
       onLinkOpen(address.link.href);
       return;
     }
-    // A use of a term opens it (L5); with Ctrl or ⌘ the click is the node's.
-    const term = onTermClick && !event.ctrlKey && !event.metaKey ? hitTerm(diagram.diagram, viewport, point.x, point.y, event.pointerType === 'touch' ? TOUCH_REACH_PX : 0) : null;
-    if (term && onTermClick) {
-      onTermClick(pointedOf(term));
+    // A finger beside a term is the term's (#1587), once nothing else under it opens.
+    const beside = term ?? (onTermClick && event.pointerType === 'touch' ? hitTerm(diagram.diagram, viewport, point.x, point.y, TOUCH_REACH_PX) : null);
+    if (beside && onTermClick) {
+      onTermClick(pointedOf(beside));
       return;
     }
     const clicked = hitTest(diagram.diagram, viewport, point.x, point.y);

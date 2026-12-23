@@ -45,7 +45,7 @@ import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './langua
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import type { LanguageSide } from './languages/languageView';
+import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
@@ -110,7 +110,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
-import { IN_NO_LANGUAGE, quoting, slot } from './shared/caseText';
+import { quoting, slot } from './shared/caseText';
 import {
   choosePanels,
   isPanel,
@@ -168,7 +168,7 @@ import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
-import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './panels/GlossaryPanel';
+import { GlossaryPanel, termLabel, termLabelLanguage, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal, type TermMade } from './panels/GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
@@ -440,8 +440,8 @@ export function App({
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
-      // With its language (#1190): a term shown by its text is in none (LG7).
-      if (term) return term.name !== null ? { name: term.name, language: term.nameLanguage } : { name: term.value, language: IN_NO_LANGUAGE };
+      // As the Glossary lists it (#1586).
+      if (term) return { name: termLabel(term), language: termLabelLanguage(term) ?? null };
       const category = held.categories.find((each) => each.id === id);
       if (category) return category.name === null ? null : { name: category.name, language: category.nameLanguage };
     }
@@ -531,7 +531,7 @@ export function App({
   // take the dialog and what is typed in it along (#1243); and the term it
   // added, whose definition the tab leaves ready to type in.
   const [addingTerm, setAddingTerm] = useState(false);
-  const [termMade, setTermMade] = useState<string | null>(null);
+  const [termMade, setTermMade] = useState<TermMade | null>(null);
   const forgetTermMade = useCallback(() => setTermMade(null), []);
   // Counts each opening and each end: an add answered after its dialog was
   // cancelled, or opened again, or after another file was opened, shows
@@ -1444,22 +1444,23 @@ export function App({
   // read-only file asks an agent to review or challenge it, where one can
   // be reached, and offers Select Line, which changes nothing (#1291). It
   // opens on nothing else, and not at all with nothing to offer.
-  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null): boolean => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
     if (!parent || !node || !diagram || proposalOpen) {
       elementNothing(null);
-      return;
+      return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
     const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
-      return;
+      return false;
     }
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
     setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
+    return true;
   };
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -2549,7 +2550,7 @@ export function App({
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
-    addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
+    addTerm: (packageId, text, definition, language, newGlossary) => doc.addTerm(packageId, t('glossary'), text, definition, language, newGlossary, followEdit),
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
@@ -2560,16 +2561,16 @@ export function App({
     showNode,
   };
 
-  /** Add term's answer: the term made is shown in the Glossary tab, its definition ready to type in; why it was not, in words, or null. */
-  const addTerm = async (packageId: string | null, name: string, text: string): Promise<string | null> => {
+  /** Add term's answer: the term made is shown in the Glossary tab, focused, or its definition ready to type in when it was given none; why it was not, in words, or null. */
+  const addTerm = async (packageId: string | null, text: string, definition: string, definedIn: string): Promise<string | null> => {
     const opening = termOpenings.current;
     // With no glossary in the file, one is made: said after (DG3).
-    const answer = await glossaryActions.addTerm(packageId, name, text, !(glossary?.packages ?? []).some((held) => held.addable));
+    const answer = await glossaryActions.addTerm(packageId, text, definition, definedIn, !(glossary?.packages ?? []).some((held) => held.addable));
     if (answer.element) {
       if (opening !== termOpenings.current) return null;
       setAddingTerm(false);
       setGlossarySelected(answer.element);
-      setTermMade(answer.element);
+      setTermMade({ term: answer.element, define: definition.trim() ? null : sideOf(definedIn, editLanguages ?? ENGLISH_ONLY) });
       showPanelRef.current('glossary');
       return null;
     }
@@ -3134,7 +3135,7 @@ export function App({
                     </span>
                     {!moving.connect && <HelpTip label={t('moveKeysAbout')} text={t('moveKeysTip', { identifier: moving.identifier })} data-testid="move-keys-tip" />}
                     {moving.targets.canvas === null && (
-                      <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
+                      <Button onClick={() => { moveTo(null); canvasIfLost(); }}>{t('moveToTop', { identifier: moving.identifier })}</Button>
                     )}
                     {/* The keyboard's way to what the canvas marks (#1324). */}
                     {moving.connect && (
@@ -3142,7 +3143,7 @@ export function App({
                         {t('connectFromList')}
                       </Button>
                     )}
-                    <Button onClick={() => setMoving(null)}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
+                    <Button onClick={() => { setMoving(null); canvasIfLost(); }}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
                   </div>
                 )}
               </div>
@@ -3264,14 +3265,25 @@ export function App({
                         }}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
+                        onEscape={moving ? () => setMoving(null) : null}
                         hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
                         // As on the canvas (#1299): a row's node has the menu it has there.
                         onMenu={(node, row, at, source, tree) => {
-                          if (shownArchitecture || !diagram?.diagram.nodes.some((each) => each.id === node)) return false;
+                          // One the view does not draw, as in the module view: shown, as the row chosen shows it.
+                          if (shownArchitecture || !diagram?.diagram.nodes.some((each) => each.id === node)) {
+                            setNavigatorRow({ key: row });
+                            showNode(node);
+                            return true;
+                          }
                           menuTree.current = tree;
                           setNavigatorRow({ key: row });
                           const line = rowLine(canvasRows(outline, diagram.diagram), node, row);
-                          (fileReadOnly !== null || shownCopy !== null ? openReviewMenu : openAddMenu)(node, at, source, line);
+                          if (fileReadOnly === null && shownCopy === null) openAddMenu(node, at, source, line);
+                          else if (!openReviewMenu(node, at, source, line)) {
+                            // Nothing to offer: the status says why, where there is a why.
+                            menuTree.current = null;
+                            if (fileReadOnly !== null) moveRefused(fileReadOnly, null);
+                          }
                           return true;
                         }}
                       />
@@ -4074,6 +4086,8 @@ export function App({
             t={t}
             {...termPlace(glossary, glossarySelected)}
             checking={glossaryFreshness === 'checking'}
+            languages={editLanguages ?? ENGLISH_ONLY}
+            side={languageView.on}
             onCancel={endAddTerm}
             onAdd={addTerm}
           />
@@ -4362,6 +4376,8 @@ export function App({
         {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">
           {moving && !moving.dragged ? t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier }) : ''}
+          {/* The keyboard's way too, which the banner has behind its (?). */}
+          {moving && !moving.dragged && !moving.connect ? ` ${t('moveKeysTip', { identifier: moving.identifier })}` : ''}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}

@@ -132,22 +132,26 @@ impl WasmCore {
         json(&self.core.remove_artifact(artifact, revision))
     }
 
-    /// Adds a term written `text`, named `name`, to the package `package`
-    /// or the file's one; a package made for it is named `new_package_name`.
+    /// Adds a term written `text`, defined as `definition` (empty for none)
+    /// in `language`, one of `editLanguages`, to the package `package` or the
+    /// file's one; a package made for it is named `new_package_name`.
     /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = addTerm)]
     pub fn add_term(
         &mut self,
         package: Option<String>,
         new_package_name: &str,
-        name: &str,
         text: &str,
+        definition: &str,
+        language: &str,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .add_term(package.as_deref(), new_package_name, name, text),
-        )
+        json(&self.core.add_term(
+            package.as_deref(),
+            new_package_name,
+            text,
+            definition,
+            language,
+        ))
     }
 
     /// Sets the text `field` (a `TermField`, such as `definition`) of the

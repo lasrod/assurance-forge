@@ -28,6 +28,8 @@ export interface ArgumentNavigatorProps {
    * Answers whether one is opened. Null where the canvas has none.
    */
   onMenu?: ((node: string, row: string, at: { x: number; y: number }, source: ContextMenuSource, tree: Element) => boolean) | null;
+  /** Escape on a row, where it gives something up, such as a move being chosen. */
+  onEscape?: (() => void) | null;
 }
 
 /** Every row's value, under closed branches too. */
@@ -51,7 +53,7 @@ function valuesOf(nodes: ReadonlyArray<TreeNode<string>>): Set<string> {
  * this render, is brought in once it is drawn, and while a context menu is
  * open, once it has closed.
  */
-export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false, onMenu = null }: ArgumentNavigatorProps) {
+export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false, onMenu = null, onEscape = null }: ArgumentNavigatorProps) {
   // The node a row chosen here is to select, until it or another node is
   // selected, or the focus leaves the tree. A module shown for it clears the
   // selection first: the choice holds through that.
@@ -123,6 +125,10 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
       ref={box}
       className="af-navigator"
       {...triggerProps}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && onEscape) onEscape();
+        else triggerProps.onKeyDown(event);
+      }}
       onPointerDown={() => {
         menuKeyed.current = null;
       }}

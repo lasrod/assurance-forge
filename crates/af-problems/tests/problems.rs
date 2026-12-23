@@ -382,6 +382,7 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
         },
         "List",
         "{list}",
+        None,
     )
     .expect("added");
     let value = |token: &str, value: &str| (token.to_owned(), value.to_owned());

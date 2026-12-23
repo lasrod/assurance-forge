@@ -2427,7 +2427,7 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
         element: Some(added),
         revision,
         ..
-    } = core.add_term(Some("tp_core"), "Glossary", "Fault", "fault")
+    } = core.add_term(Some("tp_core"), "Glossary", "fault", "", "en")
     else {
         panic!("not added");
     };
@@ -2438,7 +2438,7 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
     );
     // Several packages and none chosen: asked for.
     assert_eq!(
-        core.add_term(None, "Glossary", "", "x"),
+        core.add_term(None, "Glossary", "x", "", "en"),
         EditResult::Refused {
             code: "AF-TERM-008".to_owned()
         }
@@ -2535,7 +2535,8 @@ fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
             core.set_text("G1", TextField::Identifier, text),
             core.set_text("G1", TextField::Name, text),
             core.set_text("G1", TextField::Statement, text),
-            core.add_term(Some("tp_core"), "Glossary", "", text),
+            core.add_term(Some("tp_core"), "Glossary", text, "", "en"),
+            core.add_term(Some("tp_core"), "Glossary", "fault", text, "en"),
             core.set_term_text("term_odd", TermField::Name, text),
             core.set_term_text("term_odd", TermField::Text, text),
             core.set_term_text("term_odd", TermField::Definition, text),
@@ -5035,4 +5036,80 @@ fn an_overview_picture_of_a_node_is_it_and_what_is_under_it() {
     // The challenge of G6 and its answer are under it.
     assert_eq!(nodes("G6"), ["CG1", "CG2", "G6", "Sn4", "Sn5", "Sn6"]);
     assert_eq!(nodes("Sn7"), ["Sn7"]);
+}
+
+#[test]
+fn issue_1586_a_module_s_symbol_marks_the_terms_its_description_uses() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/assurance-forge-braking-example.sacm.xmi"));
+    assert!(core.show_architecture(None));
+    let marked = |core: &mut Core| -> Vec<(String, usize)> {
+        let shown = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+        assert!(shown.architecture);
+        shown
+            .diagram
+            .nodes
+            .iter()
+            .flat_map(|node| {
+                // Each on a line of its symbol.
+                for mark in &node.terms {
+                    assert!(
+                        node.text.iter().any(|line| line.baseline == mark.baseline
+                            && mark.x >= line.x - 0.01
+                            && mark.x + mark.width <= line.x + line.width + 0.01),
+                        "{mark:?}"
+                    );
+                }
+                node.terms
+                    .iter()
+                    .map(|mark| (mark.term.clone(), node.text.len()))
+            })
+            .collect()
+    };
+    // "Why the FMEA can be relied on.", in either language.
+    let words = |marks: Vec<(String, usize)>| -> Vec<String> {
+        marks.into_iter().map(|(term, _)| term).collect()
+    };
+    assert_eq!(words(marked(&mut core)), ["term_fmea"]);
+    core.set_language("ja");
+    assert_eq!(words(marked(&mut core)), ["term_fmea"]);
+}
+
+#[test]
+fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let found = |core: &Core| {
+        core.glossary()
+            .into_iter()
+            .flat_map(|glossary| glossary.packages)
+            .flat_map(|package| package.terms)
+            .find(|term| term.value == "fault")
+    };
+    assert_eq!(
+        core.add_term(Some("tp_core"), "Glossary", "fault", "x", "fr"),
+        EditResult::Refused {
+            code: "AF-EDIT-127".to_owned()
+        }
+    );
+    assert!(matches!(
+        core.add_term(
+            Some("tp_core"),
+            "Glossary",
+            "fault",
+            "An abnormal condition.",
+            "en"
+        ),
+        EditResult::Applied { .. }
+    ));
+    let added = found(&core).unwrap_or_else(|| panic!("no term"));
+    assert_eq!(added.definition.as_deref(), Some("An abnormal condition."));
+    assert_eq!(added.name, None);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(found(&core).is_none());
+    assert!(matches!(core.redo(), EditResult::Applied { .. }));
+    assert_eq!(
+        found(&core).map(|term| term.definition),
+        Some(added.definition)
+    );
 }
