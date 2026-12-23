@@ -133,8 +133,8 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     `timed-out`, `over-budget` and `over-turns`.
 - **The exit code** is 0 only when the pins hold and every session
   completed; 1 otherwise or when a stage is refused, and 2 on a usage error.
-- **The night.** Do not run it between 01:30 and 03:00, when the
-  [nightly run](nightly.md) runs.
+- **The machine.** Do not run it beside the
+  [checks before a release](nightly.md#on-the-maintainers-machine).
 
 `<out>/builds/<sha>/src` is a git worktree of the repository. Remove it with
 `git worktree remove --force <out>/builds/<sha>/src` once the eval is done.
