@@ -106,8 +106,12 @@ package on the Goal as a use of a copy does, but in every language the
 branch holds, its texts being the case's own, as one batch and one undo step
 (`Command::Instantiate`, which `propose` takes). The dialog is Use
 pattern…'s, its form read from the branch (`branch_pattern`) so its answers
-name the case's own ids. A branch the rest of the case names, by a second
-parent or a reference, is refused (AF-EDIT-125), as is one with no notation
+name the case's own ids. The assurance claim points on the branch's lines go
+with it, each with its confidence argument, one in a package of its own as
+that package, and each instance of a line gets its own (W108, #962), as in any
+use of a pattern. A branch the rest of the case names, by a second
+parent, a reference, a context on one of its lines or a confidence argument
+they share, is refused (AF-EDIT-125), as is one with no notation
 (AF-EDIT-123) or no Goal to hang from (AF-EDIT-124); a refusal of the use
 takes the move back with it.
 

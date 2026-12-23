@@ -936,7 +936,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-125",
-        "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), an element outside it refers to one of its elements, a context or assurance claim point sits on one of its lines, or the Goal's own context is also a node of it. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
+        "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), an element outside it refers to one of its elements, a context sits on one of its lines (GSN draws none there), the confidence argument of an assurance claim point on one of its lines is named by another line too or shares its package with something else, or the Goal's own context is also a node of it. The assurance claim points of its lines otherwise move with it. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
     ),
     // A text written in a language that is neither of the case's two
     // (LG7 of the languages plan, #837).
@@ -1239,7 +1239,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
     ),
     (
         "AF-EDIT-101",

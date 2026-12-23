@@ -58,12 +58,25 @@
 //! through one inference, as an inference whose premise is below a solid
 //! ball takes every instance as a premise.
 //!
+//! An assurance claim point on a line of the pattern (E11, #962) belongs to
+//! the line's relationship: each relationship the use makes names, by its
+//! `metaClaim`, an instance of its own of the confidence `Claim`, with the
+//! confidence argument below it, built as the pattern's nodes are. A Claim
+//! numbered `ACPn` is numbered so again (W34). One in a package of its own
+//! is built in a new argument package beside the use's, as W34 makes one,
+//! named as the pattern's with the Claim's new identifier in the place of
+//! the pattern's. A line the answers leave out takes its points with it.
+//!
 //! What a use does not build is refused with a code: anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
-//! joined by support and context lines under one top Goal (AF-EDIT-100):
+//! joined by support and context lines under one top Goal, with the
+//! assurance claim points on those lines (AF-EDIT-100):
 //! a ball the view does not draw, a node that names anything by reference
 //! (an expression in its description among them), a line into a ball's or
-//! an alternative's branch from outside it besides its own, and a choice
+//! an alternative's branch from outside it besides its own (an assurance
+//! claim point's Claim shared with a line outside it among them), a
+//! confidence argument's package that holds anything but one argument, a
+//! relationship to a relationship, which GSN does not draw (E7), and a choice
 //! that is not between Goals, or whose label asks more alternatives than
 //! it has; and content the pattern
 //! keeps unread that holds an id, or names an element a copy gives another
@@ -72,15 +85,16 @@
 use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CopyElements, CreateAssertedContext, CreateAssertedEvidence,
-    CreateAssertedInference, CreateDescription, CreateTaggedValue, DeleteElement,
-    SetAssertionDeclaration, SetContent, SetFlag, SetGid, SetName, SetReferences,
+    self, BatchError, BatchMutation, CopyElements, CreateArgumentPackage, CreateAssertedContext,
+    CreateAssertedEvidence, CreateAssertedInference, CreateDescription, CreateTaggedValue,
+    DeleteElement, SetAssertionDeclaration, SetContent, SetFlag, SetGid, SetName, SetReferences,
 };
 use sacm::model::{
     AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, Flag, LangString,
     MultiLangString, ReferenceEnd, SacmElement,
 };
 
+use super::acp::ACP_PREFIX;
 use super::{AddError, Identifiers, Refusal, Target, plan};
 use crate::ElementKind;
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic, is_pattern, pattern_text};
@@ -316,6 +330,90 @@ struct Shape {
     /// Each token, in the order first used, with the solid ball it is a
     /// column of.
     tokens: Vec<(String, Option<usize>)>,
+    /// The assurance claim points on its lines (E11), in the view's order.
+    points: Vec<Point>,
+    /// The packages that hold a confidence argument of their own, each with
+    /// the Claim at its top: built once per instance of that Claim.
+    confidence: HashMap<String, String>,
+}
+
+/// An assurance claim point of the pattern (E11).
+struct Point {
+    relationship: String,
+    /// The upper end of its relationship ([`upper`]), one instance of which
+    /// the relationship is made for.
+    upper: String,
+    /// The confidence `Claim`.
+    claim: String,
+}
+
+/// The upper end of `relationship` in the view: its reasoning Strategy, else
+/// its target. A use makes the relationship once per instance of it. A
+/// choice is no node of a use (T9), so it is none.
+fn upper(relationship: SacmElement<'_>, is_choice: impl Fn(&str) -> bool) -> Option<String> {
+    relationship
+        .reasoning()
+        .filter(|reasoning| !is_choice(reasoning.as_str()))
+        .or(relationship.target())
+        .map(|id| id.as_str().to_owned())
+}
+
+/// The id of the argument package that holds the element `id`.
+fn held_in(document: &Document, id: &str) -> Option<String> {
+    crate::view::package_of(document.get(id)?).map(|package| package.id().as_str().to_owned())
+}
+
+/// The packages of `pattern` that hold a confidence argument a point of
+/// `points` names from a line in another package, each with its Claim (W34's
+/// "confidence argument"), or AF-EDIT-100 for one a use would not build
+/// whole: one that holds anything but the Claim, what is `below` it and
+/// their lines, one several Claims of which are named, or one with a line in
+/// from another package or out to one.
+fn confidence_packages(
+    pattern: &Document,
+    view: &View,
+    points: &[Point],
+    below: impl Fn(&str) -> HashSet<String>,
+) -> Result<HashMap<String, String>, Refusal> {
+    let mut packages: HashMap<String, String> = HashMap::new();
+    for point in points {
+        let (Some(line), Some(own)) = (
+            held_in(pattern, &point.relationship),
+            held_in(pattern, &point.claim),
+        ) else {
+            return Err(Refusal::PatternNotBuilt);
+        };
+        if line == own {
+            continue;
+        }
+        let claim = packages.entry(own).or_insert_with(|| point.claim.clone());
+        if *claim != point.claim {
+            return Err(Refusal::PatternNotBuilt);
+        }
+    }
+    let lines: HashSet<&str> = view
+        .edges
+        .iter()
+        .map(|edge| edge.relationship.as_str())
+        .collect();
+    for (package, claim) in &packages {
+        let held = below(claim);
+        let whole = pattern.get(package).is_some_and(|package| {
+            Flag::ALL.iter().all(|flag| !package.flag(*flag))
+                && package.children().all(|child| {
+                    held.contains(child.id().as_str()) || lines.contains(child.id().as_str())
+                })
+        });
+        let inside = |id: &str| held_in(pattern, id).as_deref() == Some(package.as_str());
+        let apart = view.edges.iter().all(|edge| {
+            let line = inside(&edge.relationship);
+            inside(&edge.from) == line && inside(&edge.to) == line
+        });
+        if !whole || !apart {
+            return Err(Refusal::PatternNotBuilt);
+        }
+    }
+    Ok(packages)
 }
 
 /// What decides whether a branch is built, and how often: a ball, or an
@@ -361,6 +459,34 @@ struct Answers<'b> {
 type Path = Vec<usize>;
 
 impl Shape {
+    /// The node `id`, or the Claim an assurance claim point shows as its
+    /// description (R17), which the view does not draw as one.
+    fn node(&self, id: &str) -> Option<&crate::view::Node> {
+        self.view
+            .nodes
+            .iter()
+            .chain(&self.view.descriptions)
+            .find(|node| node.id == id)
+    }
+
+    /// The identifier the next instance of `node` takes (W10): a confidence
+    /// Claim numbered `ACPn` in the pattern, as W34 numbers one, is numbered
+    /// so again; any other node by its kind.
+    fn numbered(&self, node: &crate::view::Node, numbers: &mut Identifiers) -> String {
+        let acp = self.points.iter().any(|point| point.claim == node.id)
+            && node
+                .identifier
+                .strip_prefix(ACP_PREFIX)
+                .is_some_and(|number| {
+                    !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+                });
+        if acp {
+            numbers.next_prefixed(ACP_PREFIX)
+        } else {
+            numbers.next(node.kind.element_kind().unwrap_or(ElementKind::Goal))
+        }
+    }
+
     /// The balls whose branch holds `node`, outermost first.
     fn chain(&self, node: &str) -> &[usize] {
         self.chains.get(node).map_or(&[], Vec::as_slice)
@@ -556,20 +682,24 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         _ => return Err(Refusal::PatternTopNotOneGoal),
     };
     // Only what T4 builds: the six core kinds, joined by support and
-    // context lines, no ACP, no interface (which the view leaves out
+    // context lines, the ACPs on those lines with every element they name
+    // drawn (#962), no interface (which the view leaves out
     // without a code since #1327, drawn as the public decorator), and
     // nothing the view leaves out: no ball it does not draw (AF-VIEW-016
-    // to AF-VIEW-018), which a use would drop.
+    // to AF-VIEW-018), no `metaClaim` it does not (AF-VIEW-012), which a
+    // use would drop, and no end it cannot place (AF-VIEW-009). A
+    // description an ACP shows is left out as a node, and built (R17).
     // A node, and what it holds, names nothing by reference: an expression
     // in a description names a term of the pattern by its pattern id, which
     // an instance in the case would name across TP5's scopes, or name
     // nothing.
-    let unbuilt = !view.unplaced.is_empty()
+    let unbuilt = view
+        .unplaced
+        .iter()
+        .any(|unplaced| unplaced.code != Code::AcpDescription)
         || pattern
             .elements()
             .any(|element| element.kind() == SacmKind::ArgumentPackageInterface)
-        || !view.acps.is_empty()
-        || !view.descriptions.is_empty()
         || view.findings.iter().any(|finding| {
             matches!(
                 finding.code,
@@ -578,9 +708,11 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                     | Code::MultiplicityLabelNotDrawn
                     | Code::ChoiceNotDrawn
                     | Code::ChoiceBoundsDiffer
+                    | Code::MetaClaimNotDrawn
+                    | Code::EndNotPlaced
             )
         })
-        || view.nodes.iter().any(|node| {
+        || view.nodes.iter().chain(&view.descriptions).any(|node| {
             (node.kind.element_kind().is_none() && node.kind != NodeKind::Choice)
                 || node.away.is_some()
                 || node.reference.is_some()
@@ -608,6 +740,40 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
     for (index, edge) in view.edges.iter().enumerate() {
         down.entry(edge.from.clone()).or_default().push(index);
     }
+    let is_choice = |id: &str| {
+        view.nodes
+            .iter()
+            .any(|node| node.id == id && node.kind == NodeKind::Choice)
+    };
+    let points: Vec<Point> = view
+        .acps
+        .iter()
+        .filter_map(|acp| {
+            Some(Point {
+                relationship: acp.relationship.clone(),
+                upper: upper(pattern.get(&acp.relationship)?, is_choice)?,
+                claim: acp.claim.clone(),
+            })
+        })
+        .collect();
+    if points.len() != view.acps.len() {
+        return Err(Refusal::PatternNotBuilt);
+    }
+    // What is below a node: its lines' lower ends, in the view's order, then
+    // the confidence arguments of the lines made for it, which are built
+    // where it is.
+    let steps = |node: &str| -> Vec<&str> {
+        let lines = down.get(node).into_iter().flatten();
+        lines
+            .map(|index| view.edges[*index].to.as_str())
+            .chain(
+                points
+                    .iter()
+                    .filter(|point| point.upper == node)
+                    .map(|point| point.claim.as_str()),
+            )
+            .collect()
+    };
     // Pre-order from the top; every node is reached from it.
     let mut order: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -616,12 +782,13 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         if !seen.insert(node.clone()) {
             continue;
         }
-        for index in down.get(&node).into_iter().flatten().rev() {
-            stack.push(view.edges[*index].to.clone());
+        for below in steps(&node).into_iter().rev() {
+            stack.push(below.to_owned());
         }
         order.push(node);
     }
-    if view.nodes.iter().any(|node| !seen.contains(&node.id)) {
+    let mut drawn = view.nodes.iter().chain(&view.descriptions);
+    if drawn.any(|node| !seen.contains(&node.id)) {
         return Err(Refusal::PatternTopNotOneGoal);
     }
     let choices = choices(pattern, &view, &order)?;
@@ -649,9 +816,7 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         let mut stack = vec![root.to_owned()];
         while let Some(node) = stack.pop() {
             if held.insert(node.clone()) {
-                for index in down.get(&node).into_iter().flatten() {
-                    stack.push(view.edges[*index].to.clone());
-                }
+                stack.extend(steps(&node).into_iter().map(str::to_owned));
             }
         }
         held
@@ -661,7 +826,8 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
     // A ball's branch, or an alternative's, is built per instance, or left
     // out, as a whole: no line comes into it from outside but its own. A node there with
     // a second parent outside it (§1:2.2.2) would be copied per instance
-    // under one parent, or dropped while the other still needs it.
+    // under one parent, or dropped while the other still needs it. So would
+    // a confidence argument that a line outside it names too.
     for ((element, ..), held) in balls.iter().zip(&branches) {
         for node in held {
             let outside = view
@@ -670,7 +836,10 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                 .filter(|edge| !edge.to_relationship && edge.to == *node)
                 .filter(|edge| node == element || !held.contains(&edge.from))
                 .count();
-            if outside > usize::from(node == element) {
+            let named = points.iter().any(|point| {
+                point.claim == *node && (node == element || !held.contains(&point.upper))
+            });
+            if named || outside > usize::from(node == element) {
                 return Err(Refusal::PatternNotBuilt);
             }
         }
@@ -693,6 +862,7 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         }
         chains.insert(node.clone(), chain);
     }
+    let confidence = confidence_packages(pattern, &view, &points, branch)?;
     // A choice is not built (T9), so its label's tokens are not asked.
     let mut users: Vec<(String, Vec<String>)> = Vec::new();
     for node in order
@@ -730,6 +900,8 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         choices,
         chains,
         tokens,
+        points,
+        confidence,
     })
 }
 
@@ -1380,6 +1552,15 @@ pub(super) fn use_in(
     else {
         return refused(Refusal::NoCaseForPattern);
     };
+    // A confidence argument in a package of its own goes beside the use's,
+    // as W34 makes one: refused where a module may not (MX21).
+    let holder = document
+        .get(package.as_str())
+        .and_then(|package| package.parent())
+        .map(|parent| parent.id().clone());
+    if !shape.confidence.is_empty() {
+        super::takes_modules(document, holder.as_ref()).map_err(AddError::Refused)?;
+    }
     let pattern = request.pattern;
     let language = request.language;
     let Some(root) = pattern.roots().next() else {
@@ -1432,6 +1613,22 @@ pub(super) fn use_in(
         .iter()
         .flat_map(|(node, paths)| paths.iter().map(|path| ((*node).to_owned(), path.clone())))
         .collect();
+    // Whether the relationship `id` is made for the instance `at` of its
+    // upper end, of the instances `alive`: its target is, and a source.
+    let made_at = |alive: &HashSet<(String, Path)>, id: &str, at: &[usize]| {
+        let built = |node: &ElementId| {
+            candidates
+                .get(node.as_str())
+                .into_iter()
+                .flatten()
+                .any(|path| {
+                    on_path(path, at) && alive.contains(&(node.as_str().to_owned(), path.clone()))
+                })
+        };
+        pattern.get(id).is_some_and(|relationship| {
+            relationship.target().is_some_and(built) && relationship.sources().iter().any(built)
+        })
+    };
     loop {
         let mut reached: HashSet<(String, Path)> = HashSet::new();
         let mut stack = vec![(shape.top.clone(), Path::new())];
@@ -1442,6 +1639,19 @@ pub(super) fn use_in(
                     for path in candidates.get(child.as_str()).into_iter().flatten() {
                         if on_path(path, &instance.1) {
                             stack.push((child.clone(), path.clone()));
+                        }
+                    }
+                }
+                // A confidence argument is built where its line is (#962).
+                for point in &shape.points {
+                    if point.upper != instance.0
+                        || !made_at(&alive, &point.relationship, &instance.1)
+                    {
+                        continue;
+                    }
+                    for path in candidates.get(point.claim.as_str()).into_iter().flatten() {
+                        if on_path(path, &instance.1) {
+                            stack.push((point.claim.clone(), path.clone()));
                         }
                     }
                 }
@@ -1488,16 +1698,20 @@ pub(super) fn use_in(
     };
     // A choice is no node of the instance (T9): its chosen alternatives are
     // the Goal's support, with no diamond (§1:3.1.3).
+    let copy_of = |node: &str, into: &ElementId| -> Result<CopyElements, AddError> {
+        Ok(
+            CopyElements::new(pattern, [ElementId::from(node)], into.clone())
+                .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?
+                .avoiding_reserved(),
+        )
+    };
     let mut node_copies: HashMap<String, CopyElements> = HashMap::new();
     for node in shape
         .order
         .iter()
         .filter(|node| alive_nodes.contains(node.as_str()) && shape.choice(node).is_none())
     {
-        let copy = CopyElements::new(pattern, [ElementId::from(node.as_str())], package.clone())
-            .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?
-            .avoiding_reserved();
-        node_copies.insert(node.clone(), copy);
+        node_copies.insert(node.clone(), copy_of(node, &package)?);
     }
     let once: HashMap<&str, &str> = request
         .values
@@ -1600,15 +1814,17 @@ pub(super) fn use_in(
         // The instances, in the pattern's order from its top, each node's
         // in the order of its rows.
         let mut instances: HashMap<String, Vec<(Path, ElementId)>> = HashMap::new();
+        // The packages made for the confidence arguments that have their own,
+        // by the pattern's, one per instance of its Claim (#962).
+        let mut homes: HashMap<&str, Vec<(Path, ElementId)>> = HashMap::new();
         for node in shape
             .order
             .iter()
             .filter(|node| alive_nodes.contains(node.as_str()))
         {
-            let Some(drawn) = shape.view.nodes.iter().find(|each| each.id == *node) else {
+            let Some(drawn) = shape.node(node) else {
                 continue;
             };
-            let kind = drawn.kind.element_kind().unwrap_or(ElementKind::Goal);
             let (Some(source), Some(copy)) = (pattern.get(node), node_copies.get(node)) else {
                 continue;
             };
@@ -1630,22 +1846,43 @@ pub(super) fn use_in(
                 instances.insert(node.clone(), vec![(Path::new(), goal)]);
                 continue;
             }
+            let own = held_in(pattern, node)
+                .and_then(|package| shape.confidence.get_key_value(package.as_str()));
             let mut made: Vec<(Path, ElementId)> = Vec::new();
             for path in candidates.get(node.as_str()).into_iter().flatten() {
                 if !alive.contains(&(node.clone(), path.clone())) {
                     continue;
                 }
                 let values = values_at(node, path);
-                let identifier = numbers.next(kind);
-                let id = instance(
-                    tx,
-                    copy.clone(),
-                    source,
-                    &map,
-                    &values,
-                    languages,
-                    identifier,
-                )?;
+                let identifier = shape.numbered(drawn, &mut numbers);
+                let copy = match own {
+                    None => copy.clone(),
+                    Some((own, claim)) => {
+                        if claim == node {
+                            let name = pattern.get(own).and_then(SacmElement::name);
+                            let name = package_name(
+                                tx.document(),
+                                name,
+                                (&drawn.identifier, &identifier),
+                                &values,
+                                languages,
+                            );
+                            let created = tx.apply(match holder.clone() {
+                                Some(holder) => CreateArgumentPackage::new(holder, name),
+                                None => CreateArgumentPackage::root(name),
+                            })?;
+                            homes
+                                .entry(own.as_str())
+                                .or_default()
+                                .push((path.clone(), created.created_ids()[0].clone()));
+                        }
+                        let Some(home) = home(&homes, own, path) else {
+                            return refused(Refusal::PatternNotBuilt);
+                        };
+                        copy_of(node, home)?
+                    }
+                };
+                let id = instance(tx, copy, source, &map, &values, languages, identifier)?;
                 made.push((path.clone(), id));
             }
             instances.insert(node.clone(), made);
@@ -1689,7 +1926,9 @@ pub(super) fn use_in(
                 .reasoning()
                 .map(|id| id.as_str().to_owned())
                 .filter(|reasoning| shape.choice(reasoning).is_none());
-            let upper = reasoning.clone().unwrap_or_else(|| target.clone());
+            let upper = upper(relationship, |id| shape.choice(id).is_some())
+                .unwrap_or_else(|| target.clone());
+            let own = held_in(pattern, &edge.relationship);
             let uppers: Vec<(Path, ElementId)> = instances.get(&upper).cloned().unwrap_or_default();
             for (at, upper_id) in uppers {
                 let Some(target_id) = pick(&target, &at).into_iter().next() else {
@@ -1704,6 +1943,11 @@ pub(super) fn use_in(
                     continue;
                 }
                 let reasoning_id = reasoning.as_ref().map(|_| upper_id.clone());
+                // In its package, or in its confidence argument's own.
+                let package = own
+                    .as_deref()
+                    .and_then(|own| home(&homes, own, &at))
+                    .unwrap_or(&package);
                 let made = match relationship.kind() {
                     SacmKind::AssertedInference => {
                         let mut create = CreateAssertedInference::new(
@@ -1739,6 +1983,25 @@ pub(super) fn use_in(
                     ))?,
                 };
                 let made = made.created_ids()[0].clone();
+                // Its assurance claim points (E11), in the pattern's order,
+                // each naming the Claim's instance made for this one (#962).
+                let mut claims: Vec<ElementId> = Vec::new();
+                for claim in relationship.meta_claims() {
+                    let named = pick(claim.as_str(), &at);
+                    let [named] = named.as_slice() else {
+                        return refused(Refusal::PatternNotBuilt);
+                    };
+                    if !claims.contains(named) {
+                        claims.push(named.clone());
+                    }
+                }
+                if !claims.is_empty() {
+                    tx.apply(SetReferences::new(
+                        made.clone(),
+                        ReferenceEnd::MetaClaim,
+                        claims,
+                    ))?;
+                }
                 if let Some(declaration) = relationship.assertion_declaration()
                     && declaration != AssertionDeclaration::Asserted
                 {
@@ -1762,6 +2025,86 @@ pub(super) fn use_in(
         }
     }
     Ok((top_made, copy_made, copied))
+}
+
+/// The package made for the pattern's package `own` on the instance `path`,
+/// or `None` where a use makes none: the pattern's argument is built in the
+/// use's own package.
+fn home<'h>(
+    homes: &'h HashMap<&str, Vec<(Path, ElementId)>>,
+    own: &str,
+    path: &[usize],
+) -> Option<&'h ElementId> {
+    homes
+        .get(own)?
+        .iter()
+        .find(|(at, _)| on_path(at, path))
+        .map(|(_, package)| package)
+}
+
+/// The name of the package a use makes for a confidence argument that has its
+/// own (#962): the pattern's, `name`, with the Claim's identifier in it, as
+/// W34 names one ("Confidence ACP1"), changed from the pattern's to the
+/// instance's (`identifiers`), its tokens replaced, and `-2`, `-3` … after
+/// it where a module of the case has that name (AF-EDIT-059).
+fn package_name(
+    document: &Document,
+    name: Option<&LangString>,
+    identifiers: (&str, &str),
+    values: &HashMap<&str, &str>,
+    languages: Option<&EditLanguages>,
+) -> LangString {
+    let Some(name) = name else {
+        return LangString::default();
+    };
+    let mut name = built_name(document, name, languages).unwrap_or_else(|| name.clone());
+    let renamed = replaced(
+        &reidentified(
+            name.content().unwrap_or_default(),
+            identifiers.0,
+            identifiers.1,
+        ),
+        values,
+    );
+    let free = |name: &str| {
+        !matches!(
+            super::module::checked_name(document, None, name),
+            Err(Refusal::ModuleNameTaken)
+        )
+    };
+    let unique = (1..)
+        .map(|n| {
+            if n == 1 {
+                renamed.clone()
+            } else {
+                format!("{renamed}-{n}")
+            }
+        })
+        .find(|name| free(name))
+        .unwrap_or(renamed);
+    name.set_content(Some(unique));
+    name
+}
+
+/// `text` with `from`, where it stands as a word of its own, changed to `to`.
+fn reidentified(text: &str, from: &str, to: &str) -> String {
+    if from.is_empty() {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (start, _) in text.match_indices(from) {
+        let end = start + from.len();
+        let word = |each: Option<char>| each.is_some_and(|each| each.is_ascii_alphanumeric());
+        if word(text[..start].chars().next_back()) || word(text[end..].chars().next()) {
+            continue;
+        }
+        out.push_str(&text[at..start]);
+        out.push_str(to);
+        at = end;
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 /// The text `text` of the pattern as a use builds it in the case
@@ -2010,6 +2353,14 @@ mod tests {
         );
         assert_eq!(replaced("no token", &values), "no token");
         assert_eq!(replaced("{a}", &values), "{b}");
+    }
+
+    #[test]
+    fn an_identifier_is_changed_only_where_it_is_a_word() {
+        let changed = |text| reidentified(text, "ACP1", "ACP7");
+        assert_eq!(changed("Confidence ACP1"), "Confidence ACP7");
+        assert_eq!(changed("ACP12 and ACP1の確信"), "ACP12 and ACP7の確信");
+        assert_eq!(changed("Confidence"), "Confidence");
     }
 
     #[test]

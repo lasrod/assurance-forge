@@ -11,7 +11,8 @@
 //! alternative only where that alternative is chosen.
 
 use af_gsn::commands::{
-    AddError, BallAnswer, ChoiceAnswer, PatternUse, Refusal, new_case, pattern_form, use_pattern,
+    AcpKind, AddError, BallAnswer, ChoiceAnswer, Line, PatternUse, Refusal, add_acp, new_case,
+    pattern_form, use_pattern,
 };
 use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind, View, view};
 use af_terms::scope::pattern_packages;
@@ -893,4 +894,160 @@ fn a_hollow_ball_before_a_choice_asks_the_choice_only_where_included() {
         below(&view(&built, "en"), &goal),
         ["overheating is mitigated by a safety function."]
     );
+}
+
+/// `pattern` with an ACP of `kind` on the first line of `relationship`, as
+/// the editor adds one (W34).
+fn with_acp(mut pattern: Document, relationship: &str, kind: AcpKind) -> Document {
+    let shown = view(&pattern, "en");
+    let line = shown
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == relationship)
+        .expect("the line")
+        .clone();
+    let line = Line {
+        relationship,
+        from: &line.from,
+        to: &line.to,
+    };
+    add_acp(&mut pattern, &shown, line, kind, "Confidence").expect("the ACP");
+    pattern
+}
+
+#[test]
+fn issue_962_a_points_argument_of_each_kind_is_built_with_the_choice_made() {
+    for (kind, label) in [
+        (AcpKind::Description, "ACP1"),
+        (AcpKind::LocalGoal, "ACP1"),
+        (AcpKind::Argument, "ACP1[Confidence]"),
+    ] {
+        // On the line into the choice: on the Goal's inference, whichever
+        // alternative it is from.
+        let pattern = with_acp(sample("pattern-choice.sacm.xmi"), "I1", kind);
+        assert!(
+            af_gsn::parameters::check(&pattern, &view(&pattern, "en"))
+                .iter()
+                .all(|finding| finding.rule != af_gsn::parameters::PatternRule::TopNotOneGoal),
+            "{kind:?}: a confidence argument is no top of the pattern's"
+        );
+        let (mut document, goal) = case();
+        used(
+            &mut document,
+            &pattern,
+            &goal,
+            &[],
+            &[],
+            &[choose("Ch1", &[], &["G3"])],
+        )
+        .expect("built");
+        let document = round_trip(&document);
+        let shown = view(&document, "en");
+        let [acp] = shown.acps.as_slice() else {
+            panic!("{kind:?}: {:?}", shown.acps);
+        };
+        assert_eq!(acp.label, label, "{kind:?}");
+        assert_eq!(acp.from, goal);
+        assert_eq!(
+            acp.to,
+            node(&shown, "Analysis shows the system is acceptably safe.").id
+        );
+        assert!(af_terms::scope::pattern_package_id(&document, &acp.claim).is_none());
+        assert_eq!(
+            shown.descriptions.len(),
+            usize::from(kind == AcpKind::Description)
+        );
+    }
+}
+
+#[test]
+fn issue_962_an_alternative_not_chosen_takes_its_points_with_it() {
+    let evidence = view(&sample("pattern-choice.sacm.xmi"), "en")
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G3")
+        .expect("G3's evidence")
+        .relationship
+        .clone();
+    let pattern = with_acp(
+        sample("pattern-choice.sacm.xmi"),
+        &evidence,
+        AcpKind::Argument,
+    );
+    for (chosen, points) in [("G3", 1), ("G4", 0)] {
+        let (mut document, goal) = case();
+        used(
+            &mut document,
+            &pattern,
+            &goal,
+            &[],
+            &[],
+            &[choose("Ch1", &[], &[chosen])],
+        )
+        .expect("built");
+        let document = round_trip(&document);
+        assert_eq!(view(&document, "en").acps.len(), points, "{chosen}");
+        let packages = document
+            .elements()
+            .filter(|element| {
+                element.kind() == SacmKind::ArgumentPackage
+                    && af_terms::scope::pattern_package_id(&document, element.id().as_str())
+                        .is_none()
+            })
+            .count();
+        assert_eq!(packages, 1 + points, "{chosen}: no empty package is left");
+    }
+}
+
+#[test]
+fn issue_962_a_second_uses_confidence_package_has_a_name_of_its_own() {
+    let pattern = with_acp(sample("pattern-choice.sacm.xmi"), "I1", AcpKind::Argument);
+    let (mut document, goal) = case();
+    let answer = [choose("Ch1", &[], &["G4"])];
+    used(&mut document, &pattern, &goal, &[], &[], &answer).expect("built");
+    let below = node(
+        &view(&document, "en"),
+        "Field experience shows the system is acceptably safe.",
+    )
+    .id
+    .clone();
+    let second = used(&mut document, &pattern, &below, &[], &[], &answer).expect("built again");
+    assert!(!second.copied, "the copy with its points is found again");
+    let shown = view(&round_trip(&document), "en");
+    let mut labels: Vec<&str> = shown.acps.iter().map(|acp| acp.label.as_str()).collect();
+    labels.sort_unstable();
+    assert_eq!(labels, ["ACP1[Confidence]", "ACP2[Confidence-2]"]);
+}
+
+#[test]
+fn issue_962_a_confidence_package_that_holds_more_is_not_built() {
+    let pattern = with_acp(sample("pattern-choice.sacm.xmi"), "I1", AcpKind::Argument);
+    let written = xmi::write(&pattern, &WriteOptions::default()).expect("written");
+    let name = r#"<name content="Confidence" />"#;
+    assert_eq!(written.matches(name).count(), 1, "setup");
+    for (what, more) in [
+        (
+            "a description a use would drop",
+            r#"<description xmi:id="d_more"><content><value lang="en" content="Kept." /></content></description>"#,
+        ),
+        (
+            "a second argument",
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="G9" /></argumentElement>"#,
+        ),
+    ] {
+        let pattern = strict(
+            written
+                .replacen(name, &format!("{name}{more}"), 1)
+                .as_bytes(),
+        );
+        assert_eq!(
+            pattern_form(&pattern, "en").err().map(Refusal::code),
+            Some(if what == "a second argument" {
+                "AF-EDIT-098"
+            } else {
+                "AF-EDIT-100"
+            }),
+            "{what}"
+        );
+    }
 }

@@ -639,3 +639,302 @@ fn issue_1222_a_branch_is_instantiated_in_every_language_it_holds() {
         );
     }
 }
+
+/// `pattern.sacm.xmi`'s pattern with assurance claim points (#962): on I1 a
+/// description (ACP1); on X2, in G2's branch, a goal of the module (ACP2)
+/// with evidence of its own; on E1, in G2's branch too, a confidence argument
+/// in a package of its own (ACP3), whose evidence line carries a description
+/// (ACP4).
+const POINTS: &str = "pattern-acps.sacm.xmi";
+
+/// The statement of the node, or the point's description, `id`.
+fn said(view: &View, id: &str) -> String {
+    view.nodes
+        .iter()
+        .chain(&view.descriptions)
+        .find(|node| node.id == id)
+        .and_then(|node| node.statement.clone())
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+}
+
+/// Each point of `view`: its label, and what its Claim says.
+fn points(view: &View) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = view
+        .acps
+        .iter()
+        .map(|acp| (acp.label.clone(), said(view, &acp.claim)))
+        .collect();
+    found.sort();
+    found
+}
+
+fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut expected: Vec<(String, String)> = expected
+        .iter()
+        .map(|(label, text)| ((*label).to_owned(), (*text).to_owned()))
+        .collect();
+    expected.sort();
+    expected
+}
+
+#[test]
+fn issue_962_the_points_on_the_branchs_lines_go_with_it_and_into_each_instance() {
+    let mut document = sample(POINTS);
+    let shown = view(&document, "en");
+    assert_eq!(shown.acps.len(), 4, "setup");
+    let balls = two_commands(2, 3);
+    let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let written = xmi::write(&document, &WriteOptions::default()).expect("written");
+    let document = round_trip(&document);
+    assert_eq!(
+        xmi::write(&document, &WriteOptions::default()).expect("written again"),
+        written
+    );
+
+    // Every element of the confidence arguments is the pattern's, with its id.
+    for id in [
+        "ACP1", "ACP2", "Sn5", "E5", "argpkg_c", "ACP3", "Sn6", "ACP4", "E6",
+    ] {
+        assert_eq!(
+            pattern_package_id(&document, id).as_deref(),
+            Some(used.copy.as_str()),
+            "{id}"
+        );
+    }
+    let kept = pattern_view(&document, &used.copy, "en").expect("the pattern");
+    assert_eq!(
+        points(&kept),
+        pairs(&[
+            ("ACP1", "The list was made from the code."),
+            ("ACP2", "The threat entry of {command} is current."),
+            ("ACP3[Confidence ACP3]", "The tests of {command} are sound."),
+            ("ACP4", "The auditor of {command} is independent."),
+        ])
+    );
+
+    // The inference has its one point; each command its own three, numbered
+    // as the instances are made, the package named by its Claim's number.
+    let after = view(&document, "en");
+    assert_eq!(
+        points(&after),
+        pairs(&[
+            ("ACP1[Confidence ACP1]", "The tests of open_case are sound."),
+            ("ACP2[Confidence ACP2]", "The tests of save_case are sound."),
+            ("ACP3", "The auditor of open_case is independent."),
+            ("ACP4", "The auditor of save_case is independent."),
+            ("ACP5", "The threat entry of open_case is current."),
+            ("ACP6", "The threat entry of save_case is current."),
+            ("ACP7", "The list was made from the code."),
+        ])
+    );
+    for acp in &after.acps {
+        // On the line of the command it speaks of, and nothing of the
+        // pattern's named from the case.
+        assert!(pattern_package_id(&document, &acp.claim).is_none());
+        let text = said(&after, &acp.claim);
+        let line = format!("{} {}", said(&after, &acp.from), said(&after, &acp.to));
+        for command in ["open_case", "save_case"] {
+            assert_eq!(text.contains(command), {
+                line.contains(command) && !text.starts_with("The list")
+            });
+        }
+    }
+    // The evidence below a confidence Claim, in its own package beside the
+    // case's argument; each instance of an uninstantiated element linked.
+    for (label, evidence, form) in [
+        (
+            "ACP1[Confidence ACP1]",
+            "Audit of the tests of open_case.",
+            "ACP3",
+        ),
+        ("ACP5", "Review of the entry of open_case.", "ACP2"),
+    ] {
+        let acp = after
+            .acps
+            .iter()
+            .find(|acp| acp.label == label)
+            .expect(label);
+        let below = below(&after, &acp.claim, EdgeKind::SupportedBy);
+        assert_eq!(below.len(), 1, "{label}");
+        assert_eq!(below[0].statement.as_deref(), Some(evidence));
+        let claim = document.get(&acp.claim).expect("the Claim");
+        assert!(!claim.is_abstract());
+        assert_eq!(
+            claim.references(ReferenceEnd::AbstractForm)[0].as_str(),
+            form
+        );
+        let home = claim.parent().expect("a package");
+        let solution = document.get(&below[0].id).expect("the Solution");
+        assert_eq!(solution.parent().map(|held| held.id()), Some(home.id()));
+        if let Some(package) = &acp.package {
+            assert_eq!(home.id().as_str(), package);
+            assert_eq!(
+                home.parent().map(|held| held.id().as_str()),
+                Some("case_pattern")
+            );
+        }
+    }
+    assert!(after.findings.is_empty(), "{:?}", after.findings);
+    assert!(after.unplaced.iter().all(|each| {
+        after
+            .descriptions
+            .iter()
+            .any(|described| described.id == each.id)
+    }));
+}
+
+#[test]
+fn issue_962_a_line_with_no_instance_takes_its_point_with_it() {
+    let mut document = sample(POINTS);
+    let shown = view(&document, "en");
+    // save_case has no test: its evidence line is not made.
+    let balls = two_commands(1, 0);
+    instantiate(&mut document, &shown, &asked("G1", &balls)).expect("instantiated");
+    let after = view(&round_trip(&document), "en");
+    let texts: Vec<String> = points(&after).into_iter().map(|(_, text)| text).collect();
+    assert!(texts.contains(&"The tests of open_case are sound.".to_owned()));
+    assert!(texts.contains(&"The threat entry of save_case is current.".to_owned()));
+    assert_eq!(texts.len(), 5, "{texts:?}");
+    // Nothing of the argument left out is there without its line.
+    assert!(!after.nodes.iter().any(|node| {
+        node.statement
+            .as_deref()
+            .is_some_and(|text| text.contains("tests of save_case"))
+    }));
+    let packages = document
+        .elements()
+        .filter(|element| {
+            element.kind() == sacm::model::ElementKind::ArgumentPackage
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .count();
+    assert_eq!(packages, 2);
+}
+
+#[test]
+fn issue_962_a_confidence_argument_shared_with_the_rest_is_not_moved() {
+    let line = |attributes: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="G9" /></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9"><name content="Sn9" /></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E9" source="Sn9" target="G9"{attributes}><name content="E9" /></argumentElement>"#
+        )
+    };
+    let base = text(POINTS);
+    let insert = |before: &str, more: &str| {
+        let at = base.find(before).expect(before);
+        let mut changed = base.clone();
+        changed.insert_str(at, more);
+        strict(changed.as_bytes())
+    };
+    let own = base.find(r#"xmi:id="argpkg_c""#).expect("the package");
+    let in_own = base[own..].find("<argumentElement").expect("an element") + own;
+    let mut other_argument = base.clone();
+    other_argument.insert_str(in_own, &line(""));
+    for (what, mut document) in [
+        // A line outside the branch has the same point.
+        (
+            "a point",
+            insert("<argumentElement", &line(r#" metaClaim="ACP3""#)),
+        ),
+        // Its package holds an argument of the case's too.
+        ("a package", strict(other_argument.as_bytes())),
+    ] {
+        let before = document.clone();
+        let shown = view(&document, "en");
+        let balls = two_commands(1, 1);
+        assert_eq!(
+            refusal(instantiate(&mut document, &shown, &asked("G1", &balls))),
+            "AF-EDIT-125",
+            "{what}"
+        );
+        assert_eq!(document, before, "{what}");
+    }
+}
+
+#[test]
+fn issue_962_a_point_two_lines_share_in_one_branch_is_built_once_and_across_a_ball_refused() {
+    let base = text(POINTS);
+    let share = |line: &str, has: &str, takes: &str| {
+        let at = base.find(line).expect(line);
+        let has = format!(r#"metaClaim="{has}""#);
+        let found = base[at..].find(&has).expect("its point") + at;
+        let mut changed = base.clone();
+        changed.replace_range(found..found + has.len(), &format!(r#"metaClaim="{takes}""#));
+        strict(changed.as_bytes())
+    };
+    let balls = two_commands(1, 1);
+    // X2 names ACP3 too, both in G2's branch; ACP2 is then a Goal no line or
+    // point reaches, outside the branch.
+    let mut document = share(r#"xmi:id="X2""#, "ACP2", "ACP2 ACP3");
+    let shown = view(&document, "en");
+    instantiate(&mut document, &shown, &asked("G1", &balls)).expect("instantiated");
+    let after = view(&round_trip(&document), "en");
+    let sound: Vec<&str> = after
+        .acps
+        .iter()
+        .filter(|acp| said(&after, &acp.claim) == "The tests of open_case are sound.")
+        .map(|acp| acp.claim.as_str())
+        .collect();
+    assert_eq!(sound.len(), 2);
+    assert_eq!(sound[0], sound[1]);
+
+    // I1, above the ball, names ACP3: which instance it means is not said.
+    let mut document = share(r#"xmi:id="I1""#, "ACP1", "ACP1 ACP3");
+    let before = document.clone();
+    let shown = view(&document, "en");
+    // Said before anything is asked, however many instances are then given.
+    let (_, pattern) = branch_pattern(&document, &shown, "G1").expect("a branch");
+    assert_eq!(
+        pattern_form(&pattern, "en").err().map(Refusal::code),
+        Some("AF-EDIT-100")
+    );
+    assert_eq!(
+        refusal(instantiate(&mut document, &shown, &asked("G1", &balls))),
+        "AF-EDIT-100"
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn issue_962_a_ball_inside_a_confidence_argument_is_asked_per_instance_of_its_line() {
+    let ball = r#"<taggedValue xmi:id="tv_Sn6_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue></argumentElement>"#;
+    let base = text(POINTS);
+    let at = base.find(r#"xmi:id="Sn6""#).expect("Sn6");
+    let end = base[at..].find("</argumentElement>").expect("its end") + at;
+    let mut changed = base.clone();
+    changed.replace_range(end..end + "</argumentElement>".len(), ball);
+    let mut document = strict(changed.as_bytes());
+    let shown = view(&document, "en");
+    let (_, pattern) = branch_pattern(&document, &shown, "G1").expect("a pattern");
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let asked_ball = form
+        .balls
+        .iter()
+        .find(|ball| ball.element == "Sn6")
+        .expect("asked");
+    assert_eq!(asked_ball.within.as_deref(), Some("G2"));
+
+    let mut balls = two_commands(1, 1);
+    for (command, audits) in [(0, 2), (1, 1)] {
+        balls.push(BallAnswer::Many {
+            element: "Sn6".to_owned(),
+            within: vec![command],
+            instances: vec![Vec::new(); audits],
+        });
+    }
+    instantiate(&mut document, &shown, &asked("G1", &balls)).expect("instantiated");
+    let after = view(&round_trip(&document), "en");
+    for (command, audits) in [("open_case", 2), ("save_case", 1)] {
+        let claim = after
+            .nodes
+            .iter()
+            .find(|node| {
+                node.statement.as_deref() == Some(&format!("The tests of {command} are sound."))
+            })
+            .expect(command);
+        let evidence = below(&after, &claim.id, EdgeKind::SupportedBy);
+        assert_eq!(evidence.len(), audits, "{command}");
+        assert!(evidence.iter().all(|node| {
+            node.statement.as_deref() == Some(&format!("Audit of the tests of {command}."))
+        }));
+    }
+}

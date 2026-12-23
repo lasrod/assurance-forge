@@ -1891,7 +1891,7 @@
     {
       "id": "AF-PAT-107",
       "title": "Instantiating a pattern drawn in a case",
-      "description": "Instantiate… on pattern notation drawn inside a case, or the Goal above it, moves the branch into a pattern package of the case and opens Use pattern…'s dialog on that Goal: the answers given, the instances are built where the branch was, the move and the use one undo step; an agent proposes it.",
+      "description": "Instantiate… on pattern notation drawn inside a case, or the Goal above it, moves the branch into a pattern package of the case and opens Use pattern…'s dialog on that Goal: the answers given, the instances are built where the branch was, the move and the use one undo step; an agent proposes it. The assurance claim points on its lines go with it, each instance of a line getting its own.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -1899,6 +1899,7 @@
         "crates/af-gsn/tests/instantiate.rs::the_branch_is_asked_as_the_99_command_pattern_is",
         "crates/af-gsn/tests/instantiate.rs::the_99_command_argument_drawn_in_a_case_is_instantiated_with_a_list_of_commands",
         "crates/af-gsn/tests/instantiate.rs::every_refusal_leaves_the_document_as_it_was",
+        "crates/af-gsn/tests/instantiate.rs::issue_962_the_points_on_the_branchs_lines_go_with_it_and_into_each_instance",
         "crates/af-session/tests/instantiate.rs::the_move_and_the_use_are_one_undo_step_and_made_again_from_the_record",
         "crates/af-api/tests/instantiate.rs::the_branch_is_asked_previewed_and_instantiated_as_one_undo_step",
         "crates/af-api/tests/instantiate.rs::an_agent_proposes_instantiate_which_is_accepted_as_any_proposal",

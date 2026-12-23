@@ -16,7 +16,10 @@
 //!   is below the Goal into it, each element with its SACM id, its GSN
 //!   identifier and its notation as it was (TP13: a pattern's identifiers
 //!   are its own); the lines from the Goal down name the copy. The Goal's
-//!   own context stays with it, unless it is pattern notation itself;
+//!   own context stays with it, unless it is pattern notation itself. The
+//!   assurance claim points on the lines moved go with them (#962), each
+//!   confidence `Claim` with what is below it; a confidence argument in a
+//!   package of its own goes as that package, beside the pattern's argument;
 //! - uses the package as Use pattern… uses a copy (T4 to T9; TP10 to TP14):
 //!   the Goal stands for the pattern's top, and the instances are built
 //!   below it, where the branch was, in every language the branch's texts
@@ -32,8 +35,9 @@
 //! what the view does not draw (AF-EDIT-011), with no
 //! pattern notation in the branch (AF-EDIT-123), with no Goal to hang it from
 //! or a fork below it (AF-EDIT-124), for a branch the rest of the case names,
-//! the Goal's own context reached from below or something on one of its
-//! lines among them (AF-EDIT-125), and
+//! the Goal's own context reached from below, a context on one of its lines,
+//! which GSN does not draw (E7), and a confidence argument it shares with the
+//! rest of the case among them (AF-EDIT-125), and
 //! for whatever Use pattern… refuses of the pattern the branch makes.
 
 use std::collections::HashSet;
@@ -42,7 +46,9 @@ use sacm::edit::{
     self, CopyElements, CreateArgumentPackage, CreateAssuranceCasePackage, CreateTaggedValue,
     MoveElement, SetFlag, SetGid, SetReferences,
 };
-use sacm::model::{Document, ElementId, ElementKind as SacmKind, Flag, LangString, ReferenceEnd};
+use sacm::model::{
+    AbstractClass, Document, ElementId, ElementKind as SacmKind, Flag, LangString, ReferenceEnd,
+};
 
 use super::use_pattern::{copy_in, use_in};
 use super::{AddError, BallAnswer, ChoiceAnswer, PatternUse, Refusal, Used};
@@ -76,6 +82,9 @@ struct Branch {
     moved: HashSet<String>,
     /// The relationships moved whose target is the Goal.
     retargeted: Vec<String>,
+    /// The packages moved whole, each a confidence argument's own (#962);
+    /// `moved` holds them and what they hold.
+    packages: Vec<ElementId>,
 }
 
 /// Whether `node` is pattern notation: uninstantiated, a choice, or on a
@@ -178,24 +187,17 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
     if packaged(&top) || nodes.iter().any(|each| packaged(each)) {
         return Err(Refusal::InPatternPackage);
     }
-    let below = |each: &str| nodes.contains(each);
-    let holds = nodes.iter().any(|each| notation(view, each));
-    if !holds {
+    if !nodes.iter().any(|each| notation(view, each)) {
         return Err(Refusal::InstantiateNothing);
     }
-    let relationships: HashSet<String> = view
-        .edges
-        .iter()
-        .filter(|edge| !edge.to_relationship && below(&edge.to))
-        // The Goal's own context stays with it, even where a node below
-        // also has it: then the line names what moves (AF-EDIT-125).
-        .filter(|edge| {
-            edge.from != top || edge.kind != EdgeKind::InContextOf || notation(view, &edge.to)
-        })
-        .map(|edge| edge.relationship.clone())
-        .collect();
+    let relationships = with_confidence(view, &top, &mut nodes);
+    if nodes.iter().any(|each| packaged(each)) {
+        return Err(Refusal::InPatternPackage);
+    }
     let mut moved = nodes.clone();
     moved.extend(relationships.iter().cloned());
+    let packages = confidence_packages(document, view, &relationships, &moved)?;
+    moved.extend(packages.iter().map(|package| package.as_str().to_owned()));
     let retargeted: Vec<String> = relationships
         .iter()
         .filter(|id| {
@@ -206,18 +208,19 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
         })
         .cloned()
         .collect();
-    // A moved relationship names only the branch and the Goal; nothing else
-    // in the case names what moves.
+    // A moved relationship names only the branch, and the Goal as its
+    // target, which the copy takes; nothing else in the case names what
+    // moves.
     let inside = |id: &ElementId| moved.contains(id.as_str());
     for id in &relationships {
         let Some(relationship) = document.get(id) else {
             continue;
         };
         let foreign = ReferenceEnd::ALL.iter().any(|end| {
-            relationship
-                .references(*end)
-                .iter()
-                .any(|named| !inside(named) && named.as_str() != top)
+            relationship.references(*end).iter().any(|named| {
+                let goal = named.as_str() == top && *end == ReferenceEnd::Target;
+                !inside(named) && !goal
+            })
         });
         if foreign {
             return Err(Refusal::InstantiateBranchShared);
@@ -243,7 +246,84 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
         top,
         moved,
         retargeted,
+        packages,
     })
+}
+
+/// The relationships of the lines that move with `nodes`, the nodes below the
+/// Goal `top`; and `nodes` with each confidence argument of those lines
+/// added: the Claim of each assurance claim point on one (E11) and what is
+/// below it, through any chain of points (#962).
+fn with_confidence(view: &View, top: &str, nodes: &mut HashSet<String>) -> HashSet<String> {
+    loop {
+        let relationships: HashSet<String> = view
+            .edges
+            .iter()
+            .filter(|edge| !edge.to_relationship && nodes.contains(&edge.to))
+            // The Goal's own context stays with it, even where a node below
+            // also has it: then the line names what moves (AF-EDIT-125).
+            .filter(|edge| {
+                edge.from != top || edge.kind != EdgeKind::InContextOf || notation(view, &edge.to)
+            })
+            .map(|edge| edge.relationship.clone())
+            .collect();
+        let mut stack: Vec<&str> = view
+            .acps
+            .iter()
+            .filter(|acp| relationships.contains(&acp.relationship))
+            .map(|acp| acp.claim.as_str())
+            .filter(|claim| !nodes.contains(*claim) && *claim != top)
+            .collect();
+        if stack.is_empty() {
+            return relationships;
+        }
+        while let Some(each) = stack.pop() {
+            if each == top || !nodes.insert(each.to_owned()) {
+                continue;
+            }
+            stack.extend(
+                view.edges
+                    .iter()
+                    .filter(|edge| !edge.to_relationship && edge.from == each)
+                    .map(|edge| edge.to.as_str()),
+            );
+        }
+    }
+}
+
+/// The packages the confidence arguments of `relationships` have of their own
+/// (W34): each moves whole, so AF-EDIT-125 for one that holds an argument
+/// element that is not `moved`, as it is not this argument's alone.
+fn confidence_packages(
+    document: &Document,
+    view: &View,
+    relationships: &HashSet<String>,
+    moved: &HashSet<String>,
+) -> Result<Vec<ElementId>, Refusal> {
+    let mut packages: Vec<ElementId> = Vec::new();
+    for acp in &view.acps {
+        let Some(package) = acp
+            .package
+            .as_deref()
+            .filter(|_| relationships.contains(&acp.relationship))
+            .and_then(|package| document.get(package))
+        else {
+            continue;
+        };
+        if packages.contains(package.id()) {
+            continue;
+        }
+        let whole = package.kind() == SacmKind::ArgumentPackage
+            && package.children().all(|child| {
+                child.kind().is_a(AbstractClass::UtilityElement)
+                    || moved.contains(child.id().as_str())
+            });
+        if !whole {
+            return Err(Refusal::InstantiateBranchShared);
+        }
+        packages.push(package.id().clone());
+    }
+    Ok(packages)
 }
 
 /// Moves `branch` into a new pattern package of the case in the batch `tx`
@@ -297,9 +377,15 @@ fn move_branch(
         .find(|each| !taken.contains(each))
         .unwrap_or(identifier);
     // The order the case holds them in, so the pattern draws as the case did.
+    // What a package moved whole holds goes with it.
+    let with_package = |id: &ElementId| branch.packages.contains(id);
     let order: Vec<ElementId> = document
         .elements()
-        .filter(|element| branch.moved.contains(element.id().as_str()))
+        .filter(|element| {
+            branch.moved.contains(element.id().as_str())
+                && !with_package(element.id())
+                && !element.ancestors().any(|holder| with_package(holder.id()))
+        })
         .map(|element| element.id().clone())
         .collect();
     let top = ElementId::from(branch.top.as_str());
@@ -356,6 +442,9 @@ fn move_branch(
     }
     for id in order {
         tx.apply(MoveElement::new(id, arguments.clone()))?;
+    }
+    for confidence in &branch.packages {
+        tx.apply(MoveElement::new(confidence.clone(), package.clone()))?;
     }
     for relationship in &branch.retargeted {
         tx.apply(SetReferences::new(
