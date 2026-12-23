@@ -1,0 +1,150 @@
+// What is asked before changes not saved are lost (S8), or a save in the browser
+// leaves the files a case cites behind (SF8); and File ▸ Save behind both.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MessageKey } from '../i18n/messages';
+import type { LinkedFile, Review } from '../core/Core';
+import type { CaseDocument } from '../useDocument';
+
+export function useSaveGuard({
+  core,
+  opened,
+  diagram,
+  history,
+  review,
+  modified,
+  linked,
+  fileReadOnly,
+  doc,
+}: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
+  core: CaseDocument['core'];
+  review: Review | null;
+  modified: boolean;
+  linked: readonly LinkedFile[];
+  fileReadOnly: MessageKey | null;
+  doc: Pick<CaseDocument, 'save' | 'settledHistory'>;
+}) {
+  // Changes that are not saved are asked about before anything loses them
+  // (plan decision S8): `guard` runs `then` at once, or once the user has
+  // saved or chosen not to.
+  const modifiedNow = useRef(modified);
+  modifiedNow.current = modified;
+  const [unsaved, setUnsaved] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (!modified) setUnsaved(null);
+  }, [modified]);
+  // Review findings and proposals are not saved with the case (FI11,
+  // PP11): closing the file, opening another or quitting with any asks
+  // first, before the question about changes not saved. A proposal started
+  // and unchanged is not counted: closed, it is dropped.
+  const findingsHeld = review?.findings.length ?? 0;
+  const marksHeld = review?.marks.length ?? 0;
+  const decisionsHeld = review?.decisions?.length ?? 0;
+  const proposalsHeld =
+    review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
+  // Asked only while the review has changes not saved to a report (RR8):
+  // one saved there, or holding nothing, loses nothing.
+  const reviewModified = diagram !== null && (history?.reviewModified ?? false);
+  // Whether File ▸ Save keeps the review here (the browser cannot for a new
+  // case, or while it keeps nothing): asked again as the history moves.
+  // Not known to keep it until the core says so: a private window may not.
+  const [saveKeepsReview, setSaveKeepsReview] = useState(false);
+  useEffect(() => {
+    if (!reviewModified || !core?.handedOver) {
+      setSaveKeepsReview(true);
+      return;
+    }
+    let current = true;
+    // Not said to keep it while the answer is pending, nor when none comes.
+    setSaveKeepsReview(false);
+    void core.handedOver
+      .keeps()
+      .then((keeps) => current && setSaveKeepsReview(keeps))
+      .catch(() => current && setSaveKeepsReview(false));
+    return () => {
+      current = false;
+    };
+  }, [reviewModified, history, core]);
+  const findingsNow = useRef(reviewModified);
+  findingsNow.current = reviewModified;
+  const [losing, setLosing] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (!reviewModified) setLosing(null);
+  }, [reviewModified]);
+  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
+  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
+    const unsavedThen = () => {
+      if (modified) setUnsaved(() => then);
+      else then();
+    };
+    if (reviewModified) setLosing(() => unsavedThen);
+    else unsavedThen();
+  }, []);
+  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
+  // `guard`, once the edits on their way are answered: a text field left by
+  // the click that asked has sent its text, and is asked about.
+  const { settledHistory } = doc;
+  const guardSettled = useCallback(
+    (then: () => void) =>
+      void settledHistory().then(
+        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
+        () => guard(then),
+      ),
+    [ask, guard, settledHistory],
+  );
+  const { save: saveWith } = doc;
+  // SF8: the browser knows no folders, so a save rewrites no reference: once
+  // each opening, before the first save, it names the files the case cites
+  // by a path from its folder, which must stay where those name them, and
+  // the user confirms. The desktop rewrites them on a save elsewhere.
+  const [linkedSave, setLinkedSave] = useState<{ files: string[]; then: () => void } | null>(null);
+  const linkedSaveAsked = useRef<number | null>(null);
+  const linkedNow = useRef(linked);
+  linkedNow.current = linked;
+  const askingWeb = core !== null && core.saveAs === null;
+  const linkedGate = useCallback(
+    (then: () => void) => {
+      const files = linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document);
+      if (!askingWeb || files.length === 0 || linkedSaveAsked.current === opened) then();
+      else setLinkedSave({ files, then });
+    },
+    [askingWeb, opened],
+  );
+  // A file open read-only (GF-1) is refused at once: the files it cites are
+  // not named first, since nothing is saved (#1027). Before its history has
+  // loaded, the core's says.
+  const historyLoaded = history !== null;
+  const gatedSave = useCallback(
+    (as: boolean) => {
+      const asked = () => linkedGate(() => void saveWith(as));
+      if (fileReadOnly !== null) void saveWith(as);
+      else if (historyLoaded) asked();
+      else void settledHistory().then((past) => (past?.readOnly ? void saveWith(as) : asked()), asked);
+    },
+    [fileReadOnly, historyLoaded, linkedGate, saveWith, settledHistory],
+  );
+  const save = useCallback(() => gatedSave(false), [gatedSave]);
+  const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
+  return {
+    guardSettled,
+    guard,
+    saveWith,
+    linkedGate,
+    save,
+    saveAs,
+    reviewModified,
+    findingsNow,
+    unsaved,
+    setUnsaved,
+    findingsHeld,
+    proposalsHeld,
+    marksHeld,
+    decisionsHeld,
+    losing,
+    setLosing,
+    linkedSave,
+    setLinkedSave,
+    linkedSaveAsked,
+    saveKeepsReview,
+  };
+}
