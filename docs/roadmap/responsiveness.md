@@ -1554,7 +1554,7 @@ changes (`ui/src/canvas/DiagramCanvas.tsx`). The median of three, on 23 December
 |---|---|---|
 | The large case | 2 frames, 30 ms | 1 frame, 14 ms |
 | 2,000 nodes | 2 frames, 26 ms | 1 frame, 11 ms |
-| 5,000 nodes | 2 frames, 29 ms | 1 frame, 17 ms |
+| 5,000 nodes | 2 frames, 29 ms | 1 frame, 16 ms |
 
 ## Out of scope
 
