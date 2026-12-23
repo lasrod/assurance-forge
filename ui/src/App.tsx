@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
 import { inDesktop } from './core/tauriCore';
@@ -14,37 +14,35 @@ import { clientName } from './agents/agentNames';
 import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
 import { connectedAgent, loadSaveOnAccept, saveSaveOnAccept } from './agents/agents';
-import type { ContractTable, Doubt, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk } from './core/Core';
+import type { ContractTable, Doubt, DefeatChoice } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
-import { exportWords as exportWordsOf } from './export/exportWords';
-import { kitReadme, kitUnopened } from './export/kitReadme';
-import { asked as readingAsked, loadReading, saveReading } from './export/exportReading';
+import { loadReading } from './export/exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './export/ExportSvgDialog';
-import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './export/exportSplit';
+import { NO_SPLIT, loadSplit, viewKey } from './export/exportSplit';
+import { useExports } from './export/useExports';
 import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
-import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, contractOffered, heldAddItems, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
-import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './diagram/ConnectDialog';
+import { ConnectDialog, type ConnectMode } from './diagram/ConnectDialog';
 import { AddCoveredDialog, type CoverAsk } from './panels/AddCoveredDialog';
 import { coveredRows } from './properties/Covers';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvidenceDialog';
-import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './modules/MoveToModuleDialog';
+import { moveMenuReason, MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
-import { behindSelection, citedName, ElementProperties, FIRST_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
+import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './modules/ContractModuleDialog';
 import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './modules/ModuleDialog';
-import { UntaggedDialog, type UntaggedAsk } from './languages/UntaggedDialog';
+import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './languages/secondLanguage';
+import { useCaseLanguages } from './languages/useCaseLanguages';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
@@ -58,7 +56,7 @@ import { LegendPanel, useLegend } from './diagram/LegendPanel';
 import { EvidencePanel } from './panels/EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
 import { useLinkedFiles } from './modules/useLinkedFiles';
-import { ImportDialog, importName, type ImportAsk } from './modules/ImportDialog';
+import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
@@ -138,16 +136,17 @@ import { useReviewRequest } from './review/useReviewRequest';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, explorerTree, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
-import { UsePatternDialog, type UsePatternAsk } from './patterns/UsePatternDialog';
+import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
-import { usePatternLibrary, type LibraryEntry } from './patterns/patternLibrary';
+import { usePatternLibrary } from './patterns/patternLibrary';
 import { packageKind } from './i18n/packages';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
-import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type Connecting, type DocumentState, type EditShown } from './useDocument';
+import { usePatternUse } from './patterns/usePatternUse';
+import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './shared/openAddress';
 import { openItems } from './shell/openItems';
 import { hrefOf } from './shared/addresses';
@@ -166,10 +165,12 @@ import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
+import { useImport } from './modules/useImport';
 import { OverviewView } from './overview/OverviewView';
 import { type ChangeShown } from './overview/ChangeView';
 import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
+import { useMoving } from './diagram/useMoving';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
 import type { FacesWait } from './core/facesOnDemand';
@@ -294,17 +295,6 @@ const ADD_MORE = 'add-more';
 const CHALLENGE_MENU = 'challenge-menu';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
-
-/**
- * A move being chosen: the node's places at a revision, its kind and
- * identifier for the status, and whether it is dragged (no prompt is shown,
- * and the choice ends with the drop). `connect`: the node is given another
- * parent there, and keeps the one it has (W47 to W50), or its first
- * (`first`); or, from the parent's side (`child`), the node is the parent
- * and what is chosen is connected under it (W96; #1324). `connecting`: the
- * same targets, with the lines each place takes.
- */
-type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: ConnectMode; connecting?: Connecting };
 
 /**
  * A line's Multiplicity (W55, pattern plan PT9): a submenu of None, Many and
@@ -1296,9 +1286,8 @@ export function App({
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
-  const { connectTargets, connect: connectWith, connectChildren, connectChild: connectChildWith } = doc;
   const {
     foldStrategy: foldStrategyWith,
     removeResource: removeResourceWith,
@@ -1311,7 +1300,7 @@ export function App({
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
   const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, setCaseName: setCaseNameWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
-  const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
+  const { challengeChoices, challenge: challengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
   // The last mark Element Properties says at its control as well as in the
   // status line (UT3): the revision it made, on the element `id`; set with
@@ -1565,339 +1554,15 @@ export function App({
   useEffect(() => {
     if (reading || noDiagram) setAddMenu(null);
   }, [reading, noDiagram]);
-  // A move being chosen: the node to move and where the core says it may
-  // go, at a revision. Another revision on screen, or another file, ends it:
-  // its targets are of the document before.
-  const [moving, setMoving] = useState<Moving | null>(null);
-  // The node being dragged: places that come after it was dropped are not shown.
-  const dragged = useRef<string | null>(null);
-  // Each move or connection begun: the core's answer to an earlier one is
-  // not shown over a later one.
-  const choosing = useRef(0);
-  // The move of the drag under way, as soon as the core has answered: a drop
-  // that comes before the answer is on screen still finds it.
-  const dragMove = useRef<Moving | null>(null);
-  // A drop that came before the core's answer, kept for it.
-  const earlyDrop = useRef<{ id: string; end: DragEnd } | null>(null);
-  // With no diagram there is no drag: one the canvas took away with it is over.
-  useEffect(() => {
-    if (diagram) return;
-    dragged.current = null;
-    dragMove.current = null;
-    earlyDrop.current = null;
-  }, [diagram]);
-  const shownRevision = diagram?.revision ?? null;
-  if (moving && moving.targets.revision !== shownRevision) setMoving(null);
-  // Nothing moves or connects in the architecture view (CA13): a Move or
-  // Connect chosen before it is shown ends, and a click opens a symbol.
-  if (moving && diagram?.architecture === true) setMoving(null);
-  /** Whether the node `id` is drawn under another node (a challenge is not). */
-  const drawnUnder = useCallback(
-    (id: string) => diagram?.diagram.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge') ?? false,
-    [diagram],
-  );
-  /**
-   * Whether the node `id` may be given a parent at all (W47), as the diagram
-   * draws it: a node of a known kind other than a Strategy that challenges
-   * nothing; `other` under at least one node, `first` under none (#1324).
-   * Where it goes is the core's.
-   */
-  const connectable = useCallback(
-    (id: string): 'other' | 'first' | null => {
-      const drawn = diagram?.diagram;
-      const node = drawn?.nodes.find((candidate) => candidate.id === id);
-      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral' || node.kind === 'module' || node.kind === 'contract') return null;
-      if (drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge')) return null;
-      return drawnUnder(id) ? 'other' : 'first';
-    },
-    [diagram, drawnUnder],
-  );
-  /**
-   * Whether an element may be connected under the node `id` (W96): a Goal
-   * or a Strategy of this case, not an away goal. What goes under it is the
-   * core's, which says why when nothing can.
-   */
-  const childConnectable = useCallback(
-    (id: string) => {
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      return !!node && (node.kind === 'goal' || node.kind === 'strategy') && node.away === null;
-    },
-    [diagram],
-  );
-  // Either line allowed where the element was chosen: which, asked at the
-  // element (#1324). The connection stays chosen until it is answered.
-  const [joinAsk, setJoinAsk] = useState<{ current: Moving; to: string; at: { x: number; y: number }; source: ContextMenuSource } | null>(null);
-  if (joinAsk && (!moving || joinAsk.current.targets.revision !== shownRevision)) setJoinAsk(null);
-  // The same chosen from a list (#1324): open while the connection is.
-  const [connectAsk, setConnectAsk] = useState<ConnectAsk | null>(null);
-  // Move to Module… (W105, #1359): the dialog's ask, while open; another edit closes it.
-  const [moveModuleAsk, setMoveModuleAsk] = useState<MoveToModuleAsk | null>(null);
-  if (moveModuleAsk && shownRevision !== null && moveModuleAsk.targets.revision !== shownRevision) setMoveModuleAsk(null);
-  // A move made from the dialog: the focus goes to the canvas that shows the node moved.
-  const moduleMade = useRef(false);
-  // A connection made from the list: the focus goes to the canvas that shows it, not the banner gone.
-  const connectMade = useRef(false);
-  /**
-   * The focus to the canvas once a menu has closed, where it had nowhere to
-   * go back to: the kind question opens after the menu it came from (#1324).
-   */
-  const canvasIfLost = useCallback(() => {
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
-    });
-  }, []);
-  if (connectAsk && (!moving?.connect || connectAsk.revision !== shownRevision)) setConnectAsk(null);
-  /**
-   * Makes the connection `current` is choosing to the node `to`, by the
-   * line `asContext` chose where both were allowed: the node under `to`, or
-   * from the parent's side, `to` under the node (W96), an element of
-   * another module through an away element.
-   */
-  const finishConnect = useCallback(
-    (current: Moving, to: string, asContext: boolean | null) => {
-      const connecting = current.connecting;
-      if (!connecting) return;
-      const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
-      setMoving(null);
-      setJoinAsk(null);
-      setConnectAsk(null);
-      const target = connecting.nodes.find((node) => node.id === to);
-      // Where only one line is allowed, that one: nothing was asked.
-      const said = asContext ?? oneLine(target);
-      if (current.connect === 'child') {
-        // A reused away element is what is connected, and what the status names.
-        const child = target?.reuses ?? to;
-        const kind = diagram?.diagram.nodes.find((node) => node.id === child)?.kind ?? 'goal';
-        connectChildWith(connecting, to, current, { kind, identifier: name(child), first: !drawnUnder(child) }, followEdit, said);
-        return;
-      }
-      connectWith(connecting, to, current, name(to), followEdit, said, current.connect === 'first');
-    },
-    [outline, diagram, drawnUnder, connectChildWith, connectWith, followEdit],
-  );
-  const moveMarks = useMemo(
-    () =>
-      moving
-        ? {
-            source: moving.targets.id,
-            allowed: new Set(moving.targets.nodes.filter((target) => target.refusal === null).map((target) => target.id)),
-            lines: moving.targets.lines.length
-              ? new Set(moving.targets.lines.filter((line) => line.refusal === null).map((line) => edgeKey(line)))
-              : undefined,
-          }
-        : null,
-    [moving],
-  );
-  /** Moves the node being moved under `to` (null: to the top level), or says why it cannot go there. */
-  const moveTo = useCallback(
-    (to: string | null, current: Moving | null = moving, source: ContextMenuSource = 'pointer') => {
-      if (!current) return;
-      const place = to === null ? null : current.targets.nodes.find((target) => target.id === to);
-      const refusal = to === null ? current.targets.canvas : place ? place.refusal : 'AF-EDIT-011';
-      if (refusal !== null) {
-        // The kind a leaf's refusal names is the place's, not the node's moved.
-        const kind = to ? (diagram?.diagram.nodes.find((node) => node.id === to)?.kind ?? null) : null;
-        // #940: refused for what a line holds, the line by name.
-        const line = to === null ? current.targets.canvasHeld : (place?.held ?? null);
-        const identifier = outline.find((row) => row.id === current.targets.id)?.identifier ?? current.targets.id;
-        moveRefused(refusal, kind, line ? { line, change: { kind: current.connect ? 'connect' : 'move', identifier } } : undefined);
-        return;
-      }
-      if (current.connect) {
-        if (!to) return;
-        // Either line allowed there: asked at the element, the choice kept until answered.
-        if (joinAsked(current.connecting?.nodes.find((target) => target.id === to))) {
-          const box = drawnAt(to);
-          const at = box ? { x: box.x, y: box.y + box.height + 4 } : (addMenu?.at ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
-          setJoinAsk({ current, to, at, source });
-          return;
-        }
-        finishConnect(current, to, null);
-        return;
-      }
-      const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
-      setMoving(null);
-      // A counter goal or counter evidence: its challenge is moved.
-      if (to && current.targets.lines.length) moveChallengeWith(current.targets, to, current, toIdentifier ?? to, followEdit);
-      else moveWith(current.targets, to, current, toIdentifier, followEdit);
-    },
-    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, finishConnect, drawnAt, addMenu, followEdit],
-  );
-  /** Moves the challenge being moved onto the line `edge`, or says why it cannot go there. */
-  const moveToLine = useCallback(
-    (edge: { relationship: string } & LineEnds, current: Moving | null = moving) => {
-      // Only a challenge goes onto a line: for another node, a drop on one
-      // is a drop on the canvas, and is given up.
-      if (!current || !current.targets.lines.length) return;
-      const line = current.targets.lines.find(
-        (candidate) => candidate.relationship === edge.relationship && candidate.from === edge.from && candidate.to === edge.to,
-      );
-      const refusal = line ? line.refusal : 'AF-EDIT-011';
-      if (refusal !== null) {
-        moveRefused(refusal, null);
-        return;
-      }
-      const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
-      // A challenge line ends at a relationship, which has no identifier: it
-      // is named by its challenger, and the view keeps in place the node
-      // that challenge is drawn to, not the challenger beside it.
-      const drawn = diagram?.diagram.edges;
-      const ofChallenge = drawn?.find((candidate) => edgeKey(candidate) === edgeKey(edge))?.toRelationship === true;
-      const challenged = ofChallenge ? drawn?.find((candidate) => candidate.relationship === edge.to) : undefined;
-      const anchor = challenged && !challenged.toRelationship ? challenged.to : edge.from;
-      setMoving(null);
-      moveChallengeWith(
-        current.targets,
-        { relationship: edge.relationship, from: edge.from, to: edge.to },
-        current,
-        ofChallenge ? t('challengeBy', { from: name(edge.from) }) : t('lineBetween', { from: name(edge.from), to: name(edge.to) }),
-        followEdit,
-        anchor,
-      );
-    },
-    [moving, diagram, outline, moveRefused, moveChallengeWith, followEdit, t],
-  );
-  /**
-   * Starts choosing where the node `id` goes, from the menu or by a drag;
-   * the status says why when it cannot be moved. Answers whether it can.
-   */
-  const startMove = useCallback(
-    async (id: string, byDrag: boolean): Promise<boolean> => {
-      // A menu still being asked for does not open into the move.
-      menuRequest.current += 1;
-      choosing.current += 1;
-      dragged.current = byDrag ? id : null;
-      dragMove.current = null;
-      earlyDrop.current = null;
-      const targets = await moveTargets(id);
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      if (!targets || !node) {
-        // Not movable: the drag is over, and a Goal's menu opens again.
-        if (dragged.current === id) dragged.current = null;
-        return false;
-      }
-      const row = outline.find((candidate) => candidate.id === id);
-      const move = { targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: byDrag };
-      // Dropped, or given up, before the core answered: a drop on a node is
-      // made now, as it would have been.
-      if (byDrag && dragged.current !== id) {
-        // Set by the drop while the core was answering, which narrowing does not see.
-        const early = earlyDrop.current as { id: string; end: DragEnd } | null;
-        earlyDrop.current = null;
-        if (early?.id === id && early.end.on === 'node') moveTo(early.end.id, move);
-        if (early?.id === id && early.end.on === 'line') moveToLine(early.end.edge, move);
-        return true;
-      }
-      setSelected(id);
-      if (byDrag) dragMove.current = move;
-      setMoving(move);
-      return true;
-    },
-    [moveTargets, diagram, outline, setSelected, moveTo, moveToLine],
-  );
-  /**
-   * Starts choosing another parent for the node `id`, or its first, or from
-   * the parent's side an element to connect under it (`child`), from the
-   * menu, as a move is chosen; the status says why when nothing can be.
-   */
-  const startConnect = useCallback(
-    async (id: string, mode: ConnectMode) => {
-      menuRequest.current += 1;
-      // A move, a drag or another connection begun after this one wins over
-      // its answer.
-      const request = ++choosing.current;
-      dragged.current = null;
-      dragMove.current = null;
-      earlyDrop.current = null;
-      const targets = await (mode === 'child' ? connectChildren(id) : connectTargets(id));
-      if (request !== choosing.current) return;
-      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-      if (!targets || !node) return;
-      const row = outline.find((candidate) => candidate.id === id);
-      setSelected(id);
-      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: mode, connecting: targets });
-    },
-    [connectTargets, connectChildren, diagram, outline, setSelected],
-  );
-  /**
-   * The rows of the list a connection is chosen from (#1324): each element
-   * the core allows, once, in the Navigator's order, with its module in the
-   * whole case.
-   */
-  const connectRows = useCallback(
-    (current: Moving): ConnectRow[] => {
-      const allowed = new Map((current.connecting?.nodes ?? []).filter((target) => target.refusal === null).map((target) => [target.id, target]));
-      const nodes = new Map((diagram?.diagram.nodes ?? []).map((node) => [node.id, node]));
-      const seen = new Set<string>();
-      return outline.flatMap((row) => {
-        const target = allowed.get(row.id);
-        if (row.reference || seen.has(row.id) || !target || row.id === current.targets.id) return [];
-        seen.add(row.id);
-        const node = nodes.get(row.id);
-        const kind = kindName(node?.kind ?? row.kind, t);
-        return [
-          {
-            id: row.id,
-            identifier: row.identifier,
-            module: target.module,
-            kind: node?.away ? t('connectAway', { kind }) : kind,
-            name: row.name,
-            nameLanguage: row.nameLanguage,
-            statement: row.statement,
-            statementLanguage: row.statementLanguage,
-            target,
-          },
-        ];
-      });
-    },
-    [diagram, outline, t],
-  );
-  /** Opens the list of what the connection being chosen may be made to (#1324). */
-  const chooseConnectFromList = useCallback(() => {
-    if (!moving?.connect) return;
-    connectMade.current = false;
-    setConnectAsk({
-      mode: moving.connect,
-      source: moving.targets.id,
-      sourceIdentifier: moving.identifier,
-      about: moving.kind,
-      revision: moving.targets.revision,
-      rows: connectRows(moving),
-    });
-  }, [moving, connectRows]);
-  /**
-   * A dragged node was dropped: on a place it may go, it moves there; on one
-   * it may not, the status says why. A drop on nothing gives the drag up: a
-   * Goal goes to the top level from the menu, not by a drop that missed.
-   * The choice ends with the drop either way.
-   */
-  const endDrag = useCallback(
-    (end: DragEnd) => {
-      const current = dragMove.current ?? moving;
-      const id = dragged.current;
-      dragged.current = null;
-      dragMove.current = null;
-      setMoving(null);
-      if (!current) {
-        // The core has not answered yet: the drop waits for it.
-        if (id !== null) earlyDrop.current = { id, end };
-        return;
-      }
-      if (end.on !== 'node' && end.on !== 'line') return;
-      // The argument changed under the drag: its places are of before.
-      if (current.targets.revision !== shownRevision) moveRefused('AF-EDIT-009', null);
-      else if (end.on === 'line') moveToLine(end.edge, current);
-      else moveTo(end.id, current);
-    },
-    [moving, moveTo, moveToLine, moveRefused, shownRevision],
-  );
+  // Each request for a menu: an answer to an earlier one is dropped.
+  const menuRequest = useRef(0);
+  // Moving a node, and connecting one: the places offered, and the change (W21, W47 to W50, W96).
+  const { moving, setMoving, dragged, shownRevision, joinAsk, setJoinAsk, connectAsk, setConnectAsk, moveModuleAsk, setMoveModuleAsk, moduleMade, connectMade, connectable, childConnectable, canvasIfLost, finishConnect, moveMarks, moveTo, moveToLine, startMove, startConnect, chooseConnectFromList, endDrag } = useMoving({ diagram, outline, menuAt: addMenu?.at ?? null, setSelected, followEdit, drawnAt, menuRequest, t, doc });
   /**
    * Opens the menu of a node, or of the empty canvas, at a client point: the
    * node is selected first. It lists what can be added there and, for a
    * node, Remove; with nothing to list, it does not open.
    */
-  // Each request for a menu: an answer to an earlier one is dropped.
-  const menuRequest = useRef(0);
   // A move begun or ended drops an answer asked for before: the menu it
   // would open is of the other state.
   useEffect(() => {
@@ -2129,7 +1794,7 @@ export function App({
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal, elementNothing],
+    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, dragged, moveRefused, core, argumentPackages, shownContract, shownPackage, t, canvasModuleOffered, hasTopGoal, elementNothing],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -2420,91 +2085,8 @@ export function App({
     frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
-  // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
-  // dialog or the browser's file input, read by the core, and its dialog
-  // opened for the Goal `goal`, or for a new top-level Goal.
-  const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
-  const patternInput = useRef<HTMLInputElement>(null);
-  const patternGoal = useRef<string | null>(null);
-  useEffect(() => setUseAsk(null), [opened]);
-  /** Why Use pattern… cannot be used on `goal` (null: the empty canvas), or null when it can. */
-  const patternRefusal = (goal: string | null): string | null => {
-    if (goal === null) return null;
-    const node = diagram?.diagram.nodes.find((each) => each.id === goal);
-    if (!node || node.kind !== 'goal') return t('usePatternOnlyGoal');
-    if (diagram?.diagram.edges.some((edge) => edge.from === goal && edge.kind === 'supportedBy')) return t('menuReasonSupportedBelow');
-    return null;
-  };
-  /** The Goal Use pattern… was asked on, as its dialog names it, or null for a new top-level Goal. */
-  const patternGoalAsked = (): UsePatternAsk['goal'] => {
-    const goal = patternGoal.current;
-    const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
-    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
-  };
-  const readPattern = async (file: string, text: string) => {
-    if (!core || !diagram) return;
-    const goal = patternGoalAsked();
-    const revision = diagram.revision;
-    let result;
-    try {
-      result = await core.patternForm(text);
-    } catch {
-      return;
-    }
-    setUseAsk({
-      file,
-      text,
-      result,
-      revision,
-      goal,
-    });
-  };
-  /** A file chosen that could not be read: refused as a file that is not a pattern is, and another can be chosen. */
-  const patternUnreadable = (file: string) => {
-    if (!diagram) return;
-    setUseAsk({ file, text: '', result: { kind: 'refused', code: PATTERN_UNREADABLE }, revision: diagram.revision, goal: patternGoalAsked() });
-  };
-  const startUsePattern = (goal: string | null) => {
-    if (!core) return;
-    patternGoal.current = goal;
-    if (core.pickPatternFile) {
-      void core.pickPatternFile().then(
-        (picked) => {
-          if (picked) void readPattern(picked.name, picked.text);
-        },
-        // The desktop names no file it could not read.
-        () => patternUnreadable(''),
-      );
-    } else patternInput.current?.click();
-  };
-  // Instantiate… (T10; TP17): the core reads the branch drawn with pattern
-  // notation as the pattern it would be once moved into a pattern package,
-  // and the dialog opens on the Goal it hangs from.
-  const startInstantiate = async (node: string) => {
-    if (!core || !diagram) return;
-    const revision = diagram.revision;
-    let read: Awaited<ReturnType<typeof core.instantiateForm>>;
-    try {
-      read = await core.instantiateForm(node);
-    } catch {
-      // Not silent: the dialog says the branch was not read.
-      read = { kind: 'refused', code: INSTANTIATE_UNREAD };
-    }
-    const goal = read.kind === 'form' ? read.goal : node;
-    const row = outline.find((each) => each.id === goal && !each.reference);
-    setUseAsk({
-      file: '',
-      text: '',
-      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
-      revision,
-      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
-      instantiate: true,
-    });
-  };
-  const previewPattern = useCallback(
-    (text: string, ask: PatternUseAsk) => (core ? core.patternPreview(text, ask) : Promise.reject(new Error('no core'))),
-    [core],
-  );
+  // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
+  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guard(then), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -2528,92 +2110,6 @@ export function App({
     setMenuSelected(parent);
     setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
   };
-  const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
-  // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
-  // canvas when nothing is: where the menus would offer it, a Goal added
-  // there (W81). The core's add choices say so, as for the menus.
-  const editPatternGoal = selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
-  const editPatternKey = `${diagram?.revision ?? ''}|${shownPackage ?? ''}|${selected ?? ''}`;
-  const [editPatternChecked, setEditPatternChecked] = useState<{ key: string; reason: string | null } | null>(null);
-  useEffect(() => {
-    if (!diagram || isPattern || readOnlyView) return;
-    const key = editPatternKey;
-    const goal = editPatternGoal;
-    // A line or an ACP selected: nothing is built on it.
-    if (selected !== null && goal === null) {
-      setEditPatternChecked({ key, reason: t('usePatternOnlyGoal') });
-      return;
-    }
-    let live = true;
-    void addChoices(goal).then(
-      (answer) => {
-        if (!live || !answer) return;
-        let reason: string | null;
-        if (goal !== null) {
-          const first = answer.choices.find((choice) => choice.refusal !== null)?.refusal ?? null;
-          reason = addItems(answer.choices, t).length > 0 ? null : first ? reasonPhrase(first, 'goal', t) : t('usePatternOnlyGoal');
-        } else {
-          const offered = answer.choices.find((choice) => choice.kind === 'goal');
-          reason = shownContract
-            ? reasonPhrase('AF-EDIT-080', null, t)
-            : !offered
-              ? t('usePatternOnlyGoal')
-              : offered.refusal !== null
-                ? reasonPhrase(offered.refusal, null, t)
-                : null;
-        }
-        setEditPatternChecked({ key, reason });
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-    // The key names the revision, the module shown and the selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editPatternKey, isPattern, readOnlyView, shownContract, addChoices, t]);
-  /** Why Edit ▸ Use pattern… is unavailable, or null when it is not; undefined while the core is asked. */
-  const editPatternReason = (): string | null | undefined => {
-    const refused = patternRefusal(editPatternGoal);
-    if (refused !== null) return refused;
-    return editPatternChecked?.key === editPatternKey ? editPatternChecked.reason : undefined;
-  };
-
-  /**
-   * Why the Patterns panel's Use pattern… cannot use `entry` now (TP9): as
-   * Edit ▸ Use pattern…, on the Goal selected or a new top-level Goal, and
-   * not with a pattern Use pattern… would refuse. Undefined while the core
-   * is asked.
-   */
-  const whyNotUse = (entry: LibraryEntry): string | null | undefined => {
-    if (!hasFile) return t('patternsNoCase');
-    if (isPattern) return t('patternsWithinPattern');
-    if (proposalOpen !== null) return t('patternsProposalOpen');
-    if (readOnlyView) return editReadOnly ?? t('patternsReadOnly');
-    if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
-    return editPatternReason();
-  };
-  const useFromLibrary = (entry: LibraryEntry) => {
-    if (whyNotUse(entry) !== null) return;
-    patternGoal.current = editPatternGoal;
-    // The file as it is now: a file of a folder may have changed since it was listed.
-    void library.text(entry).then((text) => {
-      if (text !== null) {
-        void readPattern(entry.file.name, text);
-        return;
-      }
-      patternUnreadable(entry.file.name);
-      void refreshLibrary();
-    });
-  };
-  const openFromLibrary = (entry: LibraryEntry) =>
-    guard(() => {
-      if (entry.kind !== 'shipped') return doc.openLibrary(entry.file.id, entry.file.name);
-      void library.text(entry).then((text) => {
-        if (text !== null) doc.openShipped(entry.file.name, text);
-      });
-    });
-
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
     const menu = addMenu;
@@ -3073,99 +2569,8 @@ export function App({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
-  // File ▸ Second language… (#1322): the case's languages it opened on, and
-  // the choice last made, said at its field with Undo until dismissed.
-  const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
-  const [secondChosen, setSecondChosen] = useState<{ language: string; at: number; before: EditLanguages } | null>(null);
-  useEffect(() => {
-    setSecondAsk(null);
-    setSecondChosen(null);
-  }, [opened]);
-  // Said at the field of the node it was chosen at, until the next edit: once
-  // a text is written in it, the file holds it and Undo could not take it back.
-  useEffect(() => setSecondChosen(null), [selected, shownRevision]);
-  // Chosen, the focus goes to the new language's field (#1322), after the
-  // dialog has given it back to what opened it, which a menu's item has
-  // handed on to the menu bar.
-  useEffect(() => {
-    if (!secondChosen) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => secondField()?.focus());
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [secondChosen]);
-  const startSecond = () => {
-    if (editLanguages) setSecondAsk(editLanguages);
-  };
-  const secondDone = async (asked: string | null): Promise<SecondRefusal | null> => {
-    // Not asked, nothing is chosen: the dialog stays, and may try again.
-    if (!core || !secondAsk) throw new Error('second language: no case open');
-    const before = secondAsk;
-    const answer = await core.chooseSecondLanguage(asked);
-    const refused = secondRefusal(answer);
-    if (refused !== null || answer.result !== 'chosen') return refused;
-    // The new language's field is drawn before the dialog closes, so the
-    // focus goes straight to it rather than by what opened the dialog.
-    flushSync(() => takeEditLanguages(answer.languages));
-    setSecondAsk(null);
-    // A language new to the case is said by the popup at its field, and the
-    // status bar shows it, silent. English alone, the one it had, or one with
-    // no field seen (nothing selected, the panel or its section closed, an
-    // element read only) the status bar says: the menu alone would seem to
-    // have done nothing (#1482).
-    const second = answer.languages.second;
-    const atField = second !== null && second !== before.second && secondField() !== null;
-    setSecondChosen(atField ? { language: second, at: Date.now(), before } : null);
-    doc.sayNews({ kind: 'secondLanguage', language: second, atField });
-    return null;
-  };
-  const secondUndo = async () => {
-    const chosen = secondChosen;
-    setSecondChosen(null);
-    if (!core || !chosen) return;
-    const undo = secondUndoOf(chosen.before);
-    const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
-    if (answer.result !== 'chosen') return;
-    flushSync(() => takeEditLanguages(answer.languages));
-    doc.sayNews({ kind: 'secondLanguage', language: answer.languages.second, atField: false });
-    // The field the popup gave the focus back to has gone with the choice:
-    // it goes to the second language there was before, or the first's field.
-    requestAnimationFrame(() => (secondField() ?? document.querySelector<HTMLElement>(`[data-testid="${FIRST_FIELD}"]`))?.focus());
-  };
-  // The repair of AF-LANG-001 (#1307): the case's texts with no language
-  // tagged with the language the person chooses (#1195, W92), in the dialog
-  // Edit ▸ Set language of untagged texts… had. Opened on the count asked as
-  // it opens, which it shows; nothing is tagged until a language is chosen.
-  const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
-  // Whether a proposal is shown now, read after the count is awaited.
-  const proposalShown = useRef(false);
-  proposalShown.current = proposalOpen !== null;
-  const startUntagged = async (): Promise<void> => {
-    // Not while a proposal is shown, whose repair says so (#1195).
-    if (!core || !editLanguages || proposalShown.current) return;
-    const languages = editLanguages;
-    const untagged = await core.untaggedTexts(null);
-    // Nor when one was opened while the texts were counted.
-    if (proposalShown.current) return;
-    // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
-    if (untagged) setUntaggedAsk({ languages, untagged });
-  };
-  const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
-  const untaggedDone = async (asked: string, revision: number, count: number): Promise<string | null> => {
-    const code = await doc.tagUntagged(asked, revision, count, (before, next) => followEdit(before, next, null, null));
-    if (code === null) {
-      setUntaggedAsk(null);
-      return null;
-    }
-    if (code === UNTAGGED_UNCHANGED) return t('untaggedUnchanged');
-    return code ? refusalText(code, null, t) : t('editRefused', { reason: '' });
-  };
-  // Asked of the file that was open: another's texts are counted again.
-  useEffect(() => setUntaggedAsk(null), [opened]);
-  // Nor while a proposal is shown: one opened closes the dialog.
-  useEffect(() => {
-    if (proposalOpen !== null) setUntaggedAsk(null);
-  }, [proposalOpen]);
+  // File ▸ Second language… (#1322), and the texts with no language (#1307).
+  const { secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, followEdit, t, doc });
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -3725,71 +3130,8 @@ export function App({
   const save = useCallback(() => gatedSave(false), [gatedSave]);
   const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
 
-  // File ▸ Import GSN Metamodel File… (GF-2, GM5): the review held on the
-  // file read-only is asked about first, as an open asks, since the case
-  // opens in its place. Nothing is decided: the dialog lists what refuses
-  // the file, or its choices and away contexts as each is carried, and is
-  // skipped when it has nothing to list. In the browser, the files the
-  // file cites are named before the download, as before a first save (SF8).
-  const [importAsk, setImportAsk] = useState<ImportAsk | null>(null);
-  const importing = useRef(false);
-  // The focus goes to the diagram, where the case imported or the element
-  // shown now is (WCAG 2.4.3); closed otherwise, the dialog gives it back as
-  // every one does (design/returnFocus.ts).
-  const importFocusDiagram = useCallback(() => {
-    // Moved here once the dialog, if one was needed, has closed and the case
-    // is drawn, unless another dialog has it by then.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
-      }, 0),
-    );
-  }, []);
-  const { importGsnMetamodel: importWith } = doc;
-  const runImport = useCallback(
-    (source: string, listed: ImportAsk['listed']) =>
-      linkedGate(() => {
-        if (importing.current) return;
-        importing.current = true;
-        setImportAsk((ask) => (ask ? { ...ask, busy: true } : ask));
-        importWith(source, importName(source))
-          .then(
-            (outcome) => {
-              if (outcome === 'imported') {
-                importFocusDiagram();
-                setImportAsk(null);
-              }
-              else if (outcome === 'cancelled') setImportAsk((ask) => (ask ? { ...ask, busy: false } : ask));
-              // What the file itself refuses (AF-IMPORT-001 to 008) refuses it
-              // again at every press: Close alone is offered. What the place
-              // chosen refuses (AF-IMPORT-009, 010, a save's code) can be
-              // chosen otherwise: Import stays.
-              else if (outcome.every((refusal) => /^AF-IMPORT-00[1-8]$/.test(refusal.code))) setImportAsk({ source, listed, refused: outcome, after: null, busy: false });
-              else setImportAsk({ source, listed, refused: [], after: outcome, busy: false });
-            },
-            // The shell failed: the case written, if it was, did not open.
-            () => setImportAsk({ source, listed, refused: [], after: [{ code: 'AF-SAVE-007', element: '', detail: null }], busy: false }),
-          )
-          .finally(() => {
-            importing.current = false;
-          });
-      }),
-    [importFocusDiagram, importWith, linkedGate],
-  );
-  const startImport = useCallback(() => {
-    if (!core || fileName === null) return;
-    const source = fileName;
-    guard(() => {
-      core.importQuestions().then(
-        (asked) => {
-          if (asked.result === 'refused') setImportAsk({ source, listed: [], refused: [{ code: asked.code, element: '', detail: null }], after: null, busy: false });
-          else if (asked.refused.length === 0 && asked.listed.length === 0) runImport(source, []);
-          else setImportAsk({ source, listed: asked.listed, refused: asked.refused, after: null, busy: false });
-        },
-        () => setImportAsk({ source, listed: [], refused: [{ code: 'AF-SAVE-007', element: '', detail: null }], after: null, busy: false }),
-      );
-    });
-  }, [core, fileName, guard, runImport]);
+  // File ▸ Import GSN Metamodel File… (GF-2, GM5).
+  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
@@ -3952,55 +3294,8 @@ export function App({
           void saveFindings(format === 'md' ? findingsMarkdown(input) : findingsCsv(input), format);
         };
 
-  // File ▸ Export ▸ Diagram as SVG… (X1): the dialog, then the core's file
-  // with the words it holds in the interface's language. The dialog opens
-  // with what the core offers to split the diagram shown at (X2), so the
-  // cuts kept are checked against it.
-  const [exportingSvg, setExportingSvg] = useState<ExportSplitOffer | null>(null);
-  const openExportSvg = () => {
-    if (!core || fileName === null) return;
-    const none: ExportSplitOffer = { stem: '', cuts: [] };
-    void core.exportSplitOffer(fileName).then(
-      (offer) => setExportingSvg(offer ?? none),
-      () => setExportingSvg(none),
-    );
-  };
-  const { exportSvg: exportSvgWith } = doc;
-  // The split of the diagram shown (X2) is kept per user and case, in this
-  // browser's storage, never in the file (DX8): the case by its file's name
-  // and its assurance case package, the diagram by the package shown.
-  const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
-  const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
-  // The words an exported file holds, in the interface's language: the core sends none.
-  const exportWords = () => exportWordsOf(t);
-  const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
-    setExportingSvg(null);
-    // An architecture view is not split (CA9): the argument view's split is kept.
-    if (splitKey !== null && !shownArchitecture) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
-    void exportSvgWith({
-      scope,
-      theme: look,
-      words: exportWords(),
-      split: scope === 'shown' ? splitRequest(split, (n) => t('exportSplitFragment', { n })) : null,
-    });
-  };
-
-  // File ▸ Export ▸ Interactive Diagram… (X3): what readers can see, then
-  // the page the core makes with the viewer, which is built apart and loaded
-  // only now (vite.config.ts, `viewer()`). File ▸ Export ▸ Diagram for a
-  // Website… (X5) asks the same, and makes the website kit with the viewer
-  // as a module and the README in the interface's words.
-  const [exportingPage, setExportingPage] = useState<'page' | 'kit' | null>(null);
-  const { exportPage: exportPageWith } = doc;
-  const exportPage = (reading: PageReading, kit: boolean) => {
-    setExportingPage(null);
-    // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
-    saveReading(reading);
-    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentPackages), kit: kit ? { readme: kitReadme(language), unopened: kitUnopened(t) } : null }, async () => {
-      const { script, style } = kit ? await import('virtual:af-viewer-kit') : await import('virtual:af-viewer');
-      return { script, style };
-    });
-  };
+  // File ▸ Export: the diagram as SVG, as a page and for a website (X1 to X5).
+  const { exportingSvg, setExportingSvg, openExportSvg, splitKey, exportSvg, exportingPage, setExportingPage, exportPage } = useExports({ core, fileName, packages, diagram, argumentPackages, shownArchitecture, language, t, doc });
 
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.

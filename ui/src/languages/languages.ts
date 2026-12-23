@@ -279,3 +279,6 @@ export function shownChange(texts: LangText | null | undefined, languages: EditL
   const acted = after.value === moved || after.value === held || after.value === before?.value;
   return acted ? undefined : after.language;
 }
+
+/** What `tagUntagged` answers when there was nothing left to tag: not a code, which starts with AF-. */
+export const UNTAGGED_UNCHANGED = 'unchanged';

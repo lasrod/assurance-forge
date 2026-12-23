@@ -8,6 +8,7 @@
 // found when a file opens before anything else (plan decisions R2 and R5).
 
 import type { CoversAnswer, CoversSaid } from './properties/Covers';
+import { UNTAGGED_UNCHANGED } from './languages/languages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
 import { opensOnModules } from './diagram/outline';
@@ -3892,9 +3893,6 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
   }, [core, diagram]);
   return [languages, take];
 }
-
-/** What `tagUntagged` answers when there was nothing left to tag: not a code, which starts with AF-. */
-export const UNTAGGED_UNCHANGED = 'unchanged';
 
 /**
  * How many of the open case's texts have no language (#1195), with the
