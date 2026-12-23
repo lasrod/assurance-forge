@@ -25,16 +25,14 @@ pub enum Rule {
     /// AF-REG-002: a piece of evidence has no location: it cites no
     /// `Resource` with one, and no other document.
     NoLocation,
-    /// AF-REG-003: a `Resource` nothing in the file refers to, in a file
-    /// that names nothing by an `XPointer` into itself, which libSACM never
-    /// evaluates (`edit::Hrefs::xpointer`, #1407). What another file may
-    /// cite is #1409.
+    /// AF-REG-003: a `Resource` nothing in the file refers to, under the
+    /// same conditions as AF-REG-005 (#1409).
     ResourceUncited,
     /// AF-REG-005: an `Artifact` nothing in the file refers to: no
     /// evidence cites it, and no relationship or other element names it
     /// (#1380); and that takes no part in how modules link and no other
-    /// file may cite unseen: only an `edit::plain_artifact`, and none in a
-    /// file that names anything by an `href` (`edit::Hrefs::any`):
+    /// file may cite unseen: only one that is `edit::plain`, and none in a
+    /// file that names anything by an `href` (`edit::names_by_href`):
     /// another file (SF5), or an `XPointer` into this one, which libSACM
     /// never evaluates. Removing a Solution never removes what it cited, so this is
     /// what it leaves. AF-REG-004, retired (#1329), is not reused.
@@ -123,34 +121,20 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
                     .all(|referrer| own.contains(referrer.holder().id()))
             }
         })
-        // W103: only an Artifact that takes no part in how modules link,
-        // the same predicate its removal asks.
-        .filter(|(element, rule)| {
-            *rule != Rule::ArtifactUncited
-                || crate::edit::plain_artifact(document, element.id().as_str())
-        })
+        // W103, W52: only one that takes no part in how modules link, the
+        // same predicate its removal asks.
+        .filter(|(element, _)| crate::edit::plain(document, element.id().as_str()))
         .collect();
-    // W103: nor one in a file that names something by an href, which this
-    // file cannot show cites nothing: into another file (SF5) or an
-    // XPointer into this one. W52: nor a Resource in a file with such an
-    // XPointer. That reads every element, so it is asked once, and only
-    // when something here is cited by nothing.
-    let hrefs = if uncited.is_empty() {
-        crate::edit::Hrefs::default()
-    } else {
-        crate::edit::hrefs(document)
-    };
-    found.extend(
-        uncited
-            .into_iter()
-            .filter(|(_, rule)| match rule {
-                Rule::ArtifactUncited => !hrefs.any,
-                _ => !hrefs.xpointer,
-            })
-            .map(|(element, rule)| Finding {
-                rule,
-                element: element.id().as_str().to_owned(),
-            }),
-    );
+    // Nor one in a file that names something by an href, which this file
+    // cannot show cites nothing: into another file (SF5, #1409) or an
+    // XPointer into this one (#1407). That reads every element, so it is
+    // asked once, and only when something here is cited by nothing.
+    if uncited.is_empty() || crate::edit::names_by_href(document) {
+        return found;
+    }
+    found.extend(uncited.into_iter().map(|(element, rule)| Finding {
+        rule,
+        element: element.id().as_str().to_owned(),
+    }));
     found
 }

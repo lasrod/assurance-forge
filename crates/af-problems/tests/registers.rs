@@ -69,14 +69,42 @@ fn the_evidence_register_reports_evidence_for_nothing_no_location_and_a_resource
     assert_eq!(
         of(&found, Source::Evidence),
         [
-            // The warning first (P6). Sn1 and CE1 have locations; Sn3's
-            // href is one.
+            // The warning first (P6). Sn1, Sn3 and CE1 have locations.
             row("AF-REG-001", &["Sn9"], None),
             row("AF-REG-002", &["Sn2"], None),
             row("AF-REG-002", &["Sn9"], None),
             // A Resource is named by its name, when it has one.
             row("AF-REG-003", &["RES_old"], Some("Old report")),
             row("AF-REG-003", &["RES_unnamed"], None),
+        ]
+    );
+}
+
+/// An href into another document is a location; and a file with one is one
+/// of several of a case, so what it holds may be cited unseen, and its
+/// Resources are not said to be cited by nothing (#1409).
+#[test]
+fn evidence_in_another_document_has_a_location_and_the_file_reports_no_uncited_resource() {
+    let text = String::from_utf8(
+        std::fs::read(format!(
+            "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap_or_else(|error| panic!("setup: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let here = r#"xmi:id="Sn3" referencedArtifactElement="RES_tests">"#;
+    assert!(text.contains(here), "setup");
+    let linked = text.replace(
+        here,
+        r#"xmi:id="Sn3"><referencedArtifactElement href="supplier.sacm.xmi#report"/>"#,
+    );
+    assert_eq!(
+        of(&listed(&parse(&linked), "en"), Source::Evidence),
+        [
+            row("AF-REG-001", &["Sn9"], None),
+            row("AF-REG-002", &["Sn2"], None),
+            row("AF-REG-002", &["Sn9"], None),
         ]
     );
 }

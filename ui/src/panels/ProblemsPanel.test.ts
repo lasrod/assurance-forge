@@ -186,7 +186,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(problemName(uncited('Old report'))).toBe('Old report');
     expect(problemName(uncited(null))).toBeNull();
     expect(problemName(uncited(''))).toBeNull();
-    expect(en('resourceRemoved', { name: 'Old report' })).toBe('Resource “Old report” removed.');
+    expect(en('resourceRemoved', { name: 'Old report' })).toBe('Resource “Old report” removed. Another file that cites it by reference now names nothing.');
   });
 });
 
