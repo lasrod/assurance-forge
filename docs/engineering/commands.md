@@ -57,6 +57,9 @@ pnpm --dir ui e2e        # browser tests against the production build
 pnpm --dir ui verify     # types, lint, unit and browser tests against the real application, with screenshots and the layout gallery
 ```
 
+The same steps asked of the desktop's core and the browser's, and their answers
+compared: [The desktop and the browser answer alike](../testing/contract.md).
+
 `verify` writes a report to `ui/verification/<commit>/` (`report.md`, and
 `index.html` with the images): the commit and DATUM it ran on, each check's
 result, the layout gallery's geometry (`af_layout::check`), screenshots of the
