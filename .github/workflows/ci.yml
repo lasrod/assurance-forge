@@ -205,8 +205,8 @@ jobs:
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull
-  # request, and Firefox and WebKit too on main, as the other operating systems
-  # are tested (a failure there is a failure of main and must be fixed). DATUM
+  # request, and Firefox and WebKit too on main (a failure there is a failure
+  # of main and must be fixed). DATUM
   # comes from npm at the version ui/package.json pins. On Windows, where the
   # screenshot baselines were made (e2e/drawing.spec.ts-snapshots). Two workers: with
   # three browsers on one runner, or four workers, timing-bound tests timed
@@ -587,11 +587,12 @@ jobs:
           test -n "$image"
           ./crates/af-desktop/packaging/linux-package-cycle.sh appimage "$image"
 
-  # The other operating systems run on main only, so a pull request is not
-  # held up by them. A failure here is a failure of main and must be fixed.
+  # The other operating systems, on a pull request too: what only they compile
+  # broke main unseen (#1504), and they are done before the browser tests are.
   rust-platforms:
     name: Rust tests (${{ matrix.os }})
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
