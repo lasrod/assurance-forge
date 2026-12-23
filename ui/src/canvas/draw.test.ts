@@ -946,7 +946,7 @@ describe('a choice (E14)', () => {
     expect(far.texts).toEqual([]);
   });
 
-  it('rings it with the selected outline, 2px, the ground between, as it does not show on the solid diamond (WCAG 1.4.1, #1353)', () => {
+  it('draws its second selected line 1px outside it, as one inside would not show on the solid diamond (WCAG 1.4.1, #1353, #1425)', () => {
     const diagram = { nodes: [choice], edges: [], bounds: choice.bounds };
     for (const scale of [1, 2]) {
       const view = { ...unit, scale };
@@ -955,16 +955,18 @@ describe('a choice (E14)', () => {
       const selected = recorder();
       draw(selected.context, diagram, view, palette, families, at, { selected: 'ch', hovered: null });
       // One stroke more: the ring, after the diamond, in the selection's
-      // colour and 2px on screen; the diamond keeps its 1px.
+      // colour and 1px on screen, as the diamond's own.
       expect(selected.strokes.length).toBe(plain.strokes.length + 1);
       expect(selected.strokes.slice(-1)).toEqual([palette.selectedLine]);
-      expect(selected.widths.slice(-2).map((width) => width * scale)).toEqual([1, 2]);
-      // A diamond about the same centre, each side 1px + 2px + 1px (half
-      // the diamond's outline at its heaviest, the gap, half the ring) out
-      // from the diamond's on screen: 2px of ground or more at every zoom.
+      expect(selected.widths.slice(-2).map((width) => width * scale)).toEqual([1, 1]);
+      // A diamond about the same centre, each side 0.5px + 1px + 0.5px (half
+      // the diamond's outline, the gap, half the ring) out from the
+      // diamond's on screen: 1px of ground at every zoom.
       const ring = selected.shapes.filter((points) => points.length === 4).at(-1)!;
       const [top, right, bottom, left] = ring;
-      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      // The diamond as drawn, on the device's pixels.
+      const inner = snapper({ ...view, dpr: 1 }).rect(rect, 1);
+      const centre = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 };
       expect(top.x).toBeCloseTo(centre.x);
       expect(right.y).toBeCloseTo(centre.y);
       expect(bottom.y - centre.y).toBeCloseTo(centre.y - top.y);
@@ -974,8 +976,22 @@ describe('a choice (E14)', () => {
       const b = rect.height / 2;
       const side = Math.hypot(a, b);
       const across = (((right.x - centre.x) * b) / side - a * (b / side)) * scale;
-      expect(across).toBeCloseTo(4);
-      expect((((centre.y - top.y) * a) / side - b * (a / side)) * scale).toBeCloseTo(4);
+      expect(across).toBeCloseTo(2);
+      expect((((centre.y - top.y) * a) / side - b * (a / side)) * scale).toBeCloseTo(2);
+    }
+    // Panned by a part of a pixel, and at a ratio of 1.5, the ground stays as
+    // wide as the lines on every side: the ring is about the drawn diamond.
+    for (const [dpr, offset] of [[1, 0.4], [1, 0.75], [1.5, 0.3], [2, 0.6]]) {
+      const view = { scale: 1, offsetX: offset, offsetY: offset };
+      const panned = recorder();
+      draw(panned.context, diagram, view, palette, families, { ...at, dpr }, { selected: 'ch', hovered: null });
+      const inner = snapper({ ...view, dpr }).rect(rect, 1);
+      const [top, right, bottom, left] = panned.shapes.filter((points) => points.length === 4).at(-1)!;
+      const slope = Math.min(inner.width, inner.height) / Math.hypot(inner.width, inner.height);
+      const steep = Math.max(inner.width, inner.height) / Math.hypot(inner.width, inner.height);
+      const rows = strokeRows(1, dpr);
+      for (const out of [(right.x - (inner.x + inner.width)) * slope, (inner.x - left.x) * slope, (inner.y - top.y) * steep, (bottom.y - (inner.y + inner.height)) * steep])
+        expect(out * dpr, `ratio ${dpr}, panned ${offset}`).toBeCloseTo(2 * rows);
     }
     // Its label kept clear: the ring is cut 2px short of it, open there.
     const labelled = recorder();
@@ -983,14 +999,14 @@ describe('a choice (E14)', () => {
     const room = rect.width + rect.height;
     expect(labelled.paths).toContainEqual({ x: rect.x - room, y: rect.y - room, width: 124 - 2 - (rect.x - room), height: rect.height + 2 * room });
     // The focus ring goes outside the ring, 3px of ground after it, as
-    // after a shape; a proposal's outline 2px outside its furthest point.
+    // after a shape; a proposal's outline outside its furthest point.
     const marks = { selected: 'ch', hovered: null };
-    expect(ringBeyond('ch', marks, false, choice)).toBe(5);
+    expect(ringBeyond('ch', marks, false, choice)).toBe(2.5);
     expect(ringBeyond('ch', { selected: null, hovered: null }, false, choice)).toBe(0);
-    expect(ringBeyond('ch', marks, true, choice)).toBe(0);
+    expect(ringBeyond('ch', { ...marks, move: { source: 'ch', allowed: new Set<string>() } }, true, choice)).toBe(0);
     const proposedOn = { ...marks, proposed: { added: new Set(['ch']), changed: new Set<string>() } };
-    const past = (5 * Math.hypot(36, 20)) / 20;
-    expect(ringBeyond('ch', proposedOn, false, choice)).toBeCloseTo(5 + past + 2 + 1);
+    const past = (2.5 * Math.hypot(36, 20)) / 20;
+    expect(ringBeyond('ch', proposedOn, false, choice)).toBeCloseTo(5 + past + 1 + 1);
     const outlined = recorder();
     draw(outlined.context, diagram, unit, palette, families, at, proposedOn);
     const plainProposal = recorder();
@@ -1006,17 +1022,27 @@ describe('a choice (E14)', () => {
     };
     expect(plainProposal.framed).toEqual([snap.around(rect, 1, 5, 2)]);
     near(plainProposal.framed[0], { x: rect.x - 5, y: rect.y - 5, width: rect.width + 10, height: rect.height + 10 });
-    const pushed = 5 + past + 2;
+    const pushed = 5 + past + 1;
     expect(outlined.framed).toEqual([snap.around(rect, 1, pushed, 2)]);
     near(outlined.framed[0], { x: rect.x - pushed, y: rect.y - pushed, width: rect.width + 2 * pushed, height: rect.height + 2 * pushed });
     // Hovered alone, no ring: the heavier outline still says hovered.
     const hovered = recorder();
     draw(hovered.context, diagram, unit, palette, families, at, { selected: null, hovered: 'ch' });
     expect(hovered.strokes).not.toContain(palette.selectedLine);
-    // In forced colours too, where the system's colours are as close.
+    // Selected as well, it keeps the plain one, as any selected node does.
+    const both = recorder();
+    draw(both.context, diagram, unit, palette, families, at, { selected: 'ch', hovered: 'ch' });
+    expect(both.widths.slice(-2)).toEqual([1, 1]);
+    // Resting on a change its outline is 2px: the ring is as far from it.
+    const resting = recorder();
+    const change = { nodes: new Map([['ch', 'rests' as const]]), lines: new Set<string>() };
+    draw(resting.context, diagram, unit, palette, families, at, { ...marks, change });
+    expect(resting.widths.slice(-2)).toEqual([2, 1]);
+    expect(ringBeyond('ch', { ...marks, change }, false, choice)).toBe(3);
+    // In forced colours too: the same two 1px lines, no heavier outline.
     const forced = recorder();
     draw(forced.context, diagram, unit, { ...palette, forced: true }, families, at, { selected: 'ch', hovered: null });
-    expect(forced.widths.at(-1)).toBe(2);
+    expect(forced.widths.slice(-2)).toEqual([1, 1]);
     expect(forced.strokes.at(-1)).toBe(palette.selectedLine);
     // While it is the node a move is chosen for, the places it may go are
     // the marked ones: no ring.
@@ -1025,6 +1051,13 @@ describe('a choice (E14)', () => {
     const unmarked = recorder();
     draw(unmarked.context, diagram, unit, palette, families, at, { selected: null, hovered: null });
     expect(moving.strokes.length).toBe(unmarked.strokes.length);
+    // In forced colours it keeps both lines, as any node moved does.
+    const forcedMove = recorder();
+    draw(forcedMove.context, diagram, unit, { ...palette, forced: true }, families, at, { selected: 'ch', hovered: null, move: { source: 'ch', allowed: new Set<string>() } });
+    expect(forcedMove.strokes.length).toBe(unmarked.strokes.length + 1);
+    // And the focus ring stays as clear of the outer one.
+    const moved = { selected: 'ch', hovered: null, move: { source: 'ch', allowed: new Set<string>() } };
+    expect(ringBeyond('ch', moved, true, choice, true)).toBe(2.5);
   });
 
   it('draws no arrowhead on the line into it', () => {
@@ -1908,6 +1941,26 @@ describe('problem marks (PL4, PL5)', () => {
     const cross = drawn.strokes.lastIndexOf(forced.onError);
     expect(outline).toBeGreaterThan(-1);
     expect(cross).toBeGreaterThan(outline);
+  });
+
+  it('have 1px of ground round them on a selected or focused node, whose lines they sit over, and none on another (#1425)', () => {
+    const size = { width: 800, height: 600, dpr: 1 };
+    const view = { scale: 1, offsetX: 0, offsetY: 100 };
+    for (const severity of ['error', 'warning'] as const) {
+      const problems = new Map([['G1', severity]]);
+      const halos = (marks: Partial<Marks>, colours = { ...palette, ground: 'halo' }) => {
+        const drawn = recorder();
+        draw(drawn.context, diagram, view, colours, families, size, { selected: null, hovered: null, problems, ...marks });
+        return drawn.strokes.flatMap((style, at) => (style === colours.ground ? [drawn.widths[at]] : []));
+      };
+      expect(halos({})).toEqual([]);
+      expect(halos({ selected: 'G2' })).toEqual([]);
+      // Half of it is under the badge: 1px shows.
+      expect(halos({ selected: 'G1' })).toEqual([2]);
+      expect(halos({ focus: drawnKey(diagram.nodes.find((each) => each.id === 'G1')!) })).toEqual([2]);
+      // In forced colours past the badge's own 1px outline.
+      expect(halos({ selected: 'G1' }, { ...palette, ground: 'halo', forced: true })).toEqual([3]);
+    }
   });
 
   it('are drawn in the status colours, a warning too, and not while a move is chosen', () => {

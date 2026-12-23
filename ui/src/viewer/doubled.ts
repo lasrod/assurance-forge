@@ -3,8 +3,8 @@
 // doubled, a second 1px line 1px inside it, so the selection differs by
 // pattern and not by colour alone, every line stays 1px and the node's
 // footprint does not change (DATUM decisions/0023 point 3, its issue 256).
-// A choice's solid diamond would show no line inside it: it is ringed
-// instead, 2px of ground out, as the canvas rings it (#1353).
+// A choice's solid diamond would show no line inside it: its second line is
+// 1px outside it instead, as on the canvas (point 2, its issue 290; #1425).
 // Pure geometry from the drawing's own shape element: the viewer places it,
 // and places it again as the zoom changes, since its lines are 1px on the
 // screen. The drawing's own outline is 1 unit wide, so wider than 1px above
@@ -14,8 +14,8 @@ import { clearOfText, insideClearance, LAYOUT, outsetPolygon, type Inside } from
 
 /**
  * An SVG element to draw: its tag and attributes; whether it is a choice's
- * ring or the outline of a shape too small for a line inside, each 2px, or
- * a 1px line; and dashed.
+ * ring, the second line outside its diamond; whether it is 2px, the outline
+ * of a shape too small for a line inside, or a 1px line; and dashed.
  */
 export interface Mark {
   tag: 'rect' | 'ellipse' | 'polygon' | 'path';
@@ -34,8 +34,8 @@ export function inset(scale: number): number {
   return (Math.max(1, scale) / 2 + 1 + 0.5) / scale;
 }
 
-/** A choice's ring's width and the ground between it and the diamond's drawn edge, in CSS px, as the canvas's `CHOICE_RING`. */
-export const RING = { width: 2, gap: 2 };
+/** A choice's ring's width, the ground between it and the diamond's drawn edge, and between it and the choice's label, in CSS px, as the canvas's `CHOICE_RING`. */
+export const RING = { width: 1, gap: 1, label: 2 };
 /** The least a shape is on screen, each way, to be drawn doubled: as the canvas. */
 const LEAST = 8;
 
@@ -122,11 +122,11 @@ export function focusBox(box: readonly [number, number, number, number], marks: 
  * The marks of a selected node whose shape is the element `tag` with the
  * attributes `attribute` reads, its classes `classes`, at `scale` CSS px to
  * a unit of the drawing: the outline again, which forced colours draw in
- * the selection's colour, and the line inside it; a choice's ring alone;
+ * the selection's colour, and the line inside it; a choice's outline and its ring;
  * the outline alone, 2px, where the shape is too small on screen to hold a
  * line inside, or is not one af-layout draws. A choice's label beside it
  * starting at `label` (its x) is kept clear: the ring is open there, cut
- * `RING.gap` short of it, as the canvas cuts it (#1353). `holds` says what
+ * `RING.label` short of it, as the canvas cuts it (#1353). `holds` says what
  * the node holds inside its outline besides its text (`insideClearance`).
  */
 export function selectionMarks(tag: string, attribute: (name: string) => string | null, classes: string, scale: number, label: number | null = null, holds: Holds = NOTHING): Mark[] {
@@ -152,9 +152,9 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
       const away = (Math.max(1, scale) / 2 + RING.gap + RING.width / 2) / scale;
       const ring = outsetPolygon(points, away);
       // The ring's middle stops half its width further back, so no part of its stroke passes the cut.
-      const open = label === null ? null : cutBefore(ring, label - (RING.gap + RING.width / 2) / scale);
-      if (open === null) return [{ tag: 'polygon', attributes: { points: written(ring) }, ring: true }];
-      return open.length < 2 ? [] : [{ tag: 'path', attributes: { d: `M${written(open).replaceAll(' ', 'L')}` }, ring: true }];
+      const open = label === null ? null : cutBefore(ring, label - (RING.label + RING.width / 2) / scale);
+      if (open === null) return [outline, { tag: 'polygon', attributes: { points: written(ring) }, ring: true }];
+      return open.length < 2 ? [outline] : [outline, { tag: 'path', attributes: { d: `M${written(open).replaceAll(' ', 'L')}` }, ring: true }];
     }
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);

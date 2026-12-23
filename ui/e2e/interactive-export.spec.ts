@@ -610,7 +610,7 @@ test('a Japanese name is drawn in one face whatever its language, not one the br
   for (const name of names) await expect.poll(() => drawn(name), name).toEqual([`IBM Plex Sans JP: ${name.length}`]);
 });
 
-test("a selected choice is ringed, the ring open short of its label at every zoom, as the canvas draws it (#1391, #1353)", async ({ page, context }, info) => {
+test("a selected choice has a second line outside it, open short of its label at every zoom, as the canvas draws it (#1391, #1425)", async ({ page, context }, info) => {
   // The pattern with a choice, opened as a case.
   const text = readFileSync('../testdata/sacm/pattern-choice.sacm.xmi', 'utf8').replace(' isAbstract="true"', '');
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -623,8 +623,11 @@ test("a selected choice is ringed, the ring open short of its label at every zoo
   await openedFromDisk(reader, file.path);
   const choice = reader.locator('#case [data-node]').filter({ has: reader.locator('.af-choice') }).first();
   await choice.locator('.af-choice').click();
-  const ring = reader.locator('#case .afv-selection');
-  await expect(ring).toHaveCount(1);
+  // Its outline, then the second line outside it.
+  const lines = reader.locator('#case .afv-selection');
+  await expect(lines).toHaveCount(2);
+  const ring = lines.last();
+  await expect(reader.locator('#case .afv-selection-heavy')).toHaveCount(0);
   const label = Number(await choice.locator('text.af-meta').getAttribute('x'));
   expect(Number.isFinite(label)).toBe(true);
   /** The furthest right the ring's middle goes, and how many CSS px one unit of the drawing is. */
@@ -634,12 +637,12 @@ test("a selected choice is ringed, the ring open short of its label at every zoo
       const box = (element as SVGGraphicsElement).getBBox();
       return { right: box.x + box.width, scale: svg.getScreenCTM()!.a };
     });
-  // Zoomed out until the ring would reach the label, it stops 2px of ground and half its 2px short of it.
+  // Zoomed out until the ring would reach the label, it stops 2px of ground and half its 1px short of it.
   const tools = reader.getByRole('group', { name: 'Diagram controls' });
   for (let step = 0; step < 8; step += 1) {
     await tools.getByRole('button', { name: 'Zoom out' }).click();
     const { right, scale } = await reach();
-    expect(right, `step ${step}, zoom ${scale}`).toBeLessThanOrEqual(label - 3 / scale + 0.01);
+    expect(right, `step ${step}, zoom ${scale}`).toBeLessThanOrEqual(label - 2.5 / scale + 0.01);
   }
   expect(await ring.evaluate((element) => element.tagName)).toBe('path');
 
@@ -652,12 +655,12 @@ test("a selected choice is ringed, the ring open short of its label at every zoo
   expect(own).toBeGreaterThan(0);
   const row = (at: number) => reader.locator(`#case [role=treeitem][data-row="${at}"]`);
   await row(own - 1).click();
-  await expect(ring).toHaveCount(2);
+  await expect(lines).toHaveCount(2);
   await reader.keyboard.press('ArrowDown');
   await expect(row(own)).toBeFocused();
   await reader.keyboard.press('Enter');
   await expect(row(own)).toHaveAttribute('aria-selected', 'true');
-  await expect(ring).toHaveCount(1);
+  await expect(lines).toHaveCount(2);
   /** The clear CSS px between the focus ring's inner side and what is drawn round the node, on each side. */
   const clear = () =>
     reader.evaluate(() => {
@@ -665,13 +668,14 @@ test("a selected choice is ringed, the ring open short of its label at every zoo
       const scale = svg.getScreenCTM()!.a;
       const box = (selector: string) => (svg.querySelector(selector) as SVGGraphicsElement).getBBox();
       const focus = box('.afv-ring');
-      const marked = svg.querySelector('.afv-selection') ? box('.afv-selection') : null;
+      const last = [...svg.querySelectorAll('.afv-selection')].at(-1) as SVGGraphicsElement | undefined;
+      const marked = last ? last.getBBox() : null;
       return { focus: { x: focus.x, y: focus.y, width: focus.width, height: focus.height }, marked: marked && { x: marked.x, y: marked.y, width: marked.width, height: marked.height }, scale };
     });
   const selected = await clear();
-  // The ring's inner side (1px in from its middle) at least 3px plus half the choice's 2px ring from the ring's middle.
-  expect((selected.marked!.y - selected.focus.y) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
-  expect((selected.marked!.x - selected.focus.x) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
+  // The ring's inner side (1px in from its middle) at least 3px plus half the choice's 1px line from the line's middle.
+  expect((selected.marked!.y - selected.focus.y) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 0.5 - 0.01);
+  expect((selected.marked!.x - selected.focus.x) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 0.5 - 0.01);
   // Another row selected by keys: the choice's ring gone, and the focus ring round its node at the plain distance.
   await reader.keyboard.press('ArrowUp');
   await reader.keyboard.press('Enter');
