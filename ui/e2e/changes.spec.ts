@@ -391,23 +391,30 @@ test('what is typed in stays where it is when a suggestion arrives above it (#15
   }
   await expect(reason).toBeFocused();
   await expect(reason).toHaveValue('My own');
+});
 
-  // In a list shown whole, which scrolls by itself: as it does of seven reports or more.
-  await again.locator('.af-overview-items').evaluate((list) => list.setAttribute('data-all', 'true'));
-  await reason.evaluate((field) => field.scrollIntoView({ block: 'center' }));
-  for (const [name, says] of [['DFA-03', 'Short.'], ['DFA-03', long], ['FIT-07', long]] as const) {
-    const was = await top();
-    await suggest(page, name, 'needs_update', says);
-    await expect(again.getByRole('group', { name: new RegExp(`^Suggested by Claude Code .*${name}`) })).toContainText(says.trim());
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    // It is the list that scrolled: the field is not cut off by it.
-    expect(
-      await reason.evaluate((field) => {
-        const [at, list] = [field.getBoundingClientRect(), field.closest('.af-overview-items')!.getBoundingClientRect()];
-        return at.top >= list.top && at.bottom <= list.bottom;
-      }),
-      `${name} ${says.length} seen`,
-    ).toBe(true);
-    if (says === long) expect(Math.abs((await top()) - was), `${name} ${says.length} in the list`).toBeLessThanOrEqual(1);
-  }
+test('nor in a list shown whole, which scrolls by itself (#1552)', async ({ page }) => {
+  await withAgent(page);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  // As it is of seven reports or more.
+  const list = again.locator('.af-overview-items');
+  await list.evaluate((each) => each.setAttribute('data-all', 'true'));
+  await again.getByRole('button', { name: /DFA-03/ }).click();
+  const reason = again.getByRole('group', { name: /^Decision .*DFA-03/ }).getByRole('textbox', { name: 'Reason' });
+  await reason.fill('My own');
+  // At its top, where the browser holds nothing by itself.
+  await list.evaluate((each) => each.scrollTo(0, 0));
+  const places = () =>
+    reason.evaluate((field) => {
+      const [at, box] = [field.getBoundingClientRect(), field.closest('.af-overview-items')!.getBoundingClientRect()];
+      return { top: Math.round(at.top), list: Math.round(box.top), seen: at.top >= box.top && at.bottom <= box.bottom };
+    });
+  const was = await places();
+  expect(was.seen).toBe(true);
+  await suggest(page, 'DFA-03', 'needs_update', 'Section 4 examines the supplies, which 4.3 keeps. '.repeat(12));
+  await expect(again.getByRole('group', { name: /^Suggested by Claude Code .*DFA-03/ })).toBeAttached();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await places()).toEqual(was);
+  await expect(reason).toBeFocused();
 });
