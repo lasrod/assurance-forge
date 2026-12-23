@@ -10,28 +10,43 @@ interface Props {
   shown: readonly unknown[];
 }
 
-interface Held {
-  control: Element;
-  view: Element;
-  top: number;
-}
+/** The focused control, then all it scrolls in, from the inside out to the overview: each with its top. */
+type Held = readonly { box: Element; top: number }[];
 
-const topOf = (control: Element) => control.getBoundingClientRect().top;
+const topOf = (box: Element) => box.getBoundingClientRect().top;
+
+/** A list shown whole scrolls by itself, within the overview. */
+function scrollersOf(control: Element): Element[] {
+  const view = control.closest('.af-overview');
+  const found: Element[] = [];
+  for (let box = control.parentElement; view && box && box !== view; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) found.push(box);
+  }
+  return view ? [...found, view] : [];
+}
 
 /** A class, as only one is asked before the page changes. */
 export class SteadyFocus extends Component<Props> {
   override getSnapshotBeforeUpdate({ shown }: Props): Held | null {
-    if (shown.every((each, index) => each === this.props.shown[index])) return null;
     const control = document.activeElement;
-    const view = control?.closest('.af-overview');
-    if (!control || !view) return null;
-    const [at, seen] = [control.getBoundingClientRect(), view.getBoundingClientRect()];
+    if (!control || shown.every((each, index) => each === this.props.shown[index])) return null;
+    const scrollers = scrollersOf(control);
+    const at = control.getBoundingClientRect();
     // Out of sight, it is not what the person looks at.
-    return at.bottom > seen.top && at.top < seen.bottom ? { control, view, top: at.top } : null;
+    const seen = scrollers.every((box) => {
+      const view = box.getBoundingClientRect();
+      return at.bottom > view.top && at.top < view.bottom;
+    });
+    return seen && scrollers.length > 0 ? [control, ...scrollers].map((box) => ({ box, top: topOf(box) })) : null;
   }
 
   override componentDidUpdate(_props: Props, _state: unknown, held: Held | null) {
-    if (held && document.activeElement === held.control) held.view.scrollTop += topOf(held.control) - held.top;
+    if (!held || document.activeElement !== held[0]?.box) return;
+    // Each scrolls by what moved within it, so that a list that moved itself is held by what it is in.
+    held.slice(1).forEach(({ box, top }, index) => {
+      const inner = held[index]!;
+      box.scrollTop += topOf(inner.box) - topOf(box) - (inner.top - top);
+    });
   }
 
   override render() {

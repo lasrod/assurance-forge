@@ -3349,6 +3349,8 @@
     justify-items: start;
     gap: var(--datum-space-4);
     max-inline-size: 40rem;
+    /* The legend is of the pictures, not of these. */
+    margin-block-end: var(--datum-space-8);
   }
 
   .af-change-verdict[data-suggested] {

@@ -327,14 +327,15 @@ test('a suggestion for another change is listed apart, read and dismissed, with 
   await change(page);
   await suggest(page, 'DFA-03', 'still_valid', 'Section 4 examines the supplies.');
   await suggest(page, 'FIT-07', 'needs_update', 'The processor is replaced.');
-  const others = group(page, 'Suggested for another change');
-  await expect(group(page, 'Evidence to look at again')).toContainText('2 suggested by an agent');
+  await suggest(page, 'CL-4.2', 'needs_update', 'FG6 stops at 4.2.');
+  const others = group(page, 'Other suggested decisions');
+  await expect(group(page, 'Evidence to look at again')).toContainText('3 suggested by an agent');
   await expect(others).toHaveCount(0);
 
   const file = readFileSync(BASELINE, 'utf8').replaceAll('"4.3"', '"4.4"').replace('Design baseline 4.3', 'Design baseline 4.4');
   await change(page, { name: 'baseline-4.4.changes.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await expect(group(page, 'What changed: Design baseline 4.4')).toBeVisible();
-  await expect(others).toContainText('2 suggested by an agent');
+  await expect(others).toContainText('3 suggested by an agent');
   await expect(group(page, 'Evidence to look at again')).not.toContainText('suggested by an agent');
   const report = others.getByRole('button', { name: /DFA-03/ });
   await expect(report).toContainText('Design baseline 4.3');
@@ -351,8 +352,13 @@ test('a suggestion for another change is listed apart, read and dismissed, with 
     }),
   ).toEqual([]);
   await said.getByRole('button', { name: 'Dismiss Suggestion' }).press('Enter');
-  await expect(others).toContainText('1 suggested by an agent');
+  // To the row in its place, none passed over; the last gone, to the one before.
+  await expect(others).toContainText('2 suggested by an agent');
   await expect(others).not.toContainText('DFA-03');
+  await expect(others.getByRole('button', { name: /FIT-07/ })).toBeFocused();
+  await others.getByRole('button', { name: /CL-4\.2/ }).click();
+  await others.getByRole('button', { name: 'Dismiss Suggestion' }).press('Enter');
+  await expect(others).toContainText('1 suggested by an agent');
   await expect(others.getByRole('button', { name: /FIT-07/ })).toBeFocused();
 
   // With no change file they wait there still.
@@ -385,4 +391,23 @@ test('what is typed in stays where it is when a suggestion arrives above it (#15
   }
   await expect(reason).toBeFocused();
   await expect(reason).toHaveValue('My own');
+
+  // In a list shown whole, which scrolls by itself: as it does of seven reports or more.
+  await again.locator('.af-overview-items').evaluate((list) => list.setAttribute('data-all', 'true'));
+  await reason.evaluate((field) => field.scrollIntoView({ block: 'center' }));
+  for (const [name, says] of [['DFA-03', 'Short.'], ['DFA-03', long], ['FIT-07', long]] as const) {
+    const was = await top();
+    await suggest(page, name, 'needs_update', says);
+    await expect(again.getByRole('group', { name: new RegExp(`^Suggested by Claude Code .*${name}`) })).toContainText(says.trim());
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // It is the list that scrolled: the field is not cut off by it.
+    expect(
+      await reason.evaluate((field) => {
+        const [at, list] = [field.getBoundingClientRect(), field.closest('.af-overview-items')!.getBoundingClientRect()];
+        return at.top >= list.top && at.bottom <= list.bottom;
+      }),
+      `${name} ${says.length} seen`,
+    ).toBe(true);
+    if (says === long) expect(Math.abs((await top()) - was), `${name} ${says.length} in the list`).toBeLessThanOrEqual(1);
+  }
 });

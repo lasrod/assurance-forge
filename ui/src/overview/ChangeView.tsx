@@ -260,7 +260,7 @@ export function ChangeGroups({
   );
 }
 
-/** What agents suggested for a change that is not the one open (#1551): to be read, and dismissed. */
+/** What agents suggested that no report shown asks for (#1551), for another change or an earlier version: to be read, and dismissed. */
 export function OtherSuggestions({ suggestions, client, dismiss, t }: { suggestions: readonly KeptSuggestion[]; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null>; t: T }) {
   if (suggestions.length === 0) return null;
   return (
@@ -273,6 +273,9 @@ export function OtherSuggestions({ suggestions, client, dismiss, t }: { suggesti
     </section>
   );
 }
+
+/** Why a press did nothing is seen, however low its button is. */
+const seen = (said: HTMLElement | null) => said?.scrollIntoView({ block: 'nearest' });
 
 function OtherSuggestion({ kept, client, dismiss, t }: { kept: KeptSuggestion; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null>; t: T }) {
   const [open, setOpen] = useState(false);
@@ -293,7 +296,6 @@ function OtherSuggestion({ kept, client, dismiss, t }: { kept: KeptSuggestion; c
   return (
     <li>
       <button type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span />
         <span className="af-change-said">
           <span id={name}>{kept.name ?? t('changesNoName')}</span>
           <span className="af-change-for">{kept.change}</span>
@@ -318,7 +320,11 @@ function OtherSuggestion({ kept, client, dismiss, t }: { kept: KeptSuggestion; c
                 {t('changesDismiss')}
               </Button>
             </div>
-            {refused !== null && <p role="alert">{refused}</p>}
+            {refused !== null && (
+              <p ref={seen} role="alert">
+                {refused}
+              </p>
+            )}
           </div>
         </div>
       )}

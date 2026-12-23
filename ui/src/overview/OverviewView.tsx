@@ -86,28 +86,44 @@ function RowName({ row }: { row: OutlineRow }) {
 /** What Tab reaches of a part of the overview, in order. */
 const controlsOf = (part: Element) => [...part.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
 
+/** The row of a part's list that holds `control`: the outermost, as a report's row holds rows of its own. */
+function rowOf(control: Element, part: Element): Element | null {
+  let row: Element | null = null;
+  for (let at = control.closest('li'); at && part.contains(at); at = at.parentElement?.closest('li') ?? null) row = at;
+  return row;
+}
+
 /**
  * Keeps the focus in its part of the overview (WCAG 2.4.3) when a review
  * filed meanwhile takes the control that has it away, or moves its row: to
  * the one now in its place, else to the part's heading.
  */
 function useFocusKept() {
-  const held = useRef<{ control: HTMLElement; part: HTMLElement; at: number } | null>(null);
+  const held = useRef<{ control: HTMLElement; part: HTMLElement; at: number; row: Element | null; rowAt: number } | null>(null);
   useLayoutEffect(() => {
     if (!held.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
-    const { control, part, at } = held.current;
+    const { control, part, at, row, rowAt } = held.current;
     // A part that is itself gone, its last item taken: the first heading of what is shown.
     if (!part.isConnected) {
       (document.getElementById('overview-change') ?? document.getElementById('overview-resolve'))?.focus();
       return;
     }
     const now = controlsOf(part);
-    (control.isConnected ? control : (now[Math.min(at, now.length - 1)] ?? part.querySelector<HTMLElement>('[tabindex="-1"]')))?.focus();
+    const next = now[Math.min(row?.isConnected === false ? rowAt : at, now.length - 1)];
+    // The last row gone, the one before it, not what is under the list.
+    const before = row && next && !rowOf(next, part) ? now.slice(0, now.indexOf(next)).reverse().map((each) => rowOf(each, part)).find((each) => each !== null) : null;
+    (control.isConnected ? control : ((before && controlsOf(before)[0]) ?? next ?? part.querySelector<HTMLElement>('[tabindex="-1"]')))?.focus();
   });
   return {
     onFocus: ({ target }: FocusEvent<HTMLElement>) => {
       const part = target.closest<HTMLElement>('[data-part]');
-      held.current = part ? { control: target, part, at: controlsOf(part).indexOf(target) } : null;
+      if (!part) {
+        held.current = null;
+        return;
+      }
+      const controls = controlsOf(part);
+      const row = rowOf(target, part);
+      held.current = { control: target, part, at: controls.indexOf(target), row, rowAt: controls.findIndex((each) => row?.contains(each)) };
     },
     // Not told of a control taken away: React says no event of what it removes.
     onBlur: () => {
@@ -169,7 +185,7 @@ export interface OverviewViewProps {
   unopened: { name: string; onOpen: () => void } | null;
   /** What the change file held affects (#1489), and whether that is shown or the review; null with none held. */
   change: { impact: ChangeImpact; shown: ChangeShown; onShown: (shown: ChangeShown) => void; onClose: () => void; deciding: Deciding; opened: ReadonlySet<string>; onOpen: (id: string) => void } | null;
-  /** What agents suggested for another change than the one held, if one is (#1551). */
+  /** What agents suggested that the change held, if one is, does not ask (#1551). */
   others: { suggestions: readonly KeptSuggestion[]; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null> };
 }
 
