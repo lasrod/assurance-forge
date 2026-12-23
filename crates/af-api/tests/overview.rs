@@ -217,6 +217,49 @@ fn an_element_assessed_guideline_by_guideline_is_reviewed_unless_one_was_not_jud
 }
 
 #[test]
+fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assessed() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let ids: Vec<String> = catalogue
+        .review_profiles
+        .iter()
+        .filter(|each| each.id == "claim_review")
+        .flat_map(|each| &each.review_passes)
+        .flat_map(|pass| pass.guideline_ids.clone())
+        .collect();
+    let doubted = ids
+        .iter()
+        .find(|id| id.as_str() == "SU.1")
+        .unwrap_or_else(|| panic!("SU.1 in {ids:?}"));
+    done(core.file_challenge(
+        &node,
+        &["SU.1".to_owned()],
+        "It may fail in rain.",
+        None,
+        af_api::contract::Doubt::Rebutting,
+        None,
+        AT,
+    ));
+    let rest: Vec<_> = ids
+        .iter()
+        .filter(|id| *id != doubted)
+        .map(|id| AssessGuideline {
+            guideline: id.clone(),
+            code: "no_finding".to_owned(),
+            package: None,
+            package_state: None,
+            reason: None,
+        })
+        .collect();
+    done(core.assess(&node, &rest, None, AT));
+    assert_eq!(
+        element(&mut core, &node).review,
+        Some(OverviewReview::Reviewed)
+    );
+}
+
+#[test]
 fn a_challenge_is_no_sccg_review() {
     let mut core = opened(EXAMPLE);
     let node = id(&core, "G3");

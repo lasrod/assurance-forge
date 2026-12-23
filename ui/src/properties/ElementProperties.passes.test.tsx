@@ -108,6 +108,15 @@ describe('a pass in Element Properties (#1305)', () => {
     expect(asked).toEqual([true]);
   });
 
+  it('assessed one guideline at a time, is set back from its row as a marked one is', async () => {
+    show({ kind: 'assessed', notJudged: 0, allNotJudged: false, partly: null, clients: ['Claude Code'] });
+    const buttons = commands();
+    expect(buttons.map((button) => button.textContent)).toEqual(['Remove result']);
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Remove result: Wording');
+    await press(buttons[0]!);
+    expect(asked).toEqual([false]);
+  });
+
   it('with an open finding, says so and offers no mark: the finding is its answer', () => {
     show({ kind: 'findings', count: 2 });
     expect(host.querySelector('[data-testid="element-review-pass-standing"]')?.textContent).toBe('2 open findings');

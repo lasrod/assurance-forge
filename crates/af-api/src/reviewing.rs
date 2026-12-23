@@ -355,6 +355,20 @@ impl Core {
                 af_review::State::Current => {}
             }
         }
+        // A pass assessed one guideline at a time is one check, as a pass
+        // marked is.
+        let assessed = review.assessed_passes();
+        for pass in &assessed {
+            let states = review.assessment_states(case, pass.iter().copied());
+            if states.contains(&af_review::State::Orphaned) {
+                orphaned += 1;
+            } else if states
+                .iter()
+                .any(|state| matches!(state, af_review::State::Stale(_)))
+            {
+                stale += 1;
+            }
+        }
         // Each distinct case a proposal was made against compared once.
         let now = review.case_now(&document);
         stale += review
@@ -369,7 +383,7 @@ impl Core {
             revision: self.revision,
             review_revision: review.revision(),
             findings: count(review.findings().len()),
-            marks: count(review.marks().len()),
+            marks: count(review.marks().len() + assessed.len()),
             proposals: count(review.proposals().len()),
             stale: count(stale),
             orphaned: count(orphaned),
@@ -628,19 +642,8 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
             .filter(|waiting| !waiting.is_empty()),
-            assessments: (!open.review.assessments().is_empty()).then(|| {
-                open.review
-                    .assessments()
-                    .iter()
-                    .map(|assessment| {
-                        convert::assessment(
-                            assessment,
-                            open.review.assessment_state(case, assessment),
-                            &open.view,
-                        )
-                    })
-                    .collect()
-            }),
+            assessments: (!open.review.assessments().is_empty())
+                .then(|| convert::assessments(&open.review, case)),
             coverage: convert::coverage(&open.review, case),
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review

@@ -11,7 +11,7 @@ import { proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
-import { stoppedText } from './assessments';
+import { markReplaced, stoppedText } from './assessments';
 import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
 const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
@@ -223,7 +223,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const shown = new Set<string>();
   for (const id of input.order) {
     const findings = review.findings.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
-    const marks = review.marks.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
+    const marks = review.marks.filter((each) => each.node.id === id && each.state.state !== 'orphaned' && !markReplaced(each, assessments));
     const proposals = kept.filter((each) => each.changes.some((change) => change.elements.some((element) => element.id === id)));
     for (const each of findings) shown.add(each.id);
     for (const each of marks) shown.add(`${each.node.id}/${each.pass ?? ''}`);

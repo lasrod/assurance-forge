@@ -91,7 +91,7 @@ writeFileSync(
 
 const prompt = `Use only the assurance-forge MCP tools. One safety case file is in the folder this server was allowed.
 1. Call cases, then open_case with the case it lists.
-2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, either call file_finding for each problem you find in that pass, or, if you find none, call mark_nothing_found for that pass. Every pass must end with at least one finding or a nothing-found mark, unless a guideline of it cannot be judged on the data supplied: then leave that pass unmarked and, in your summary, give each such guideline on a line of its own as its id followed by cannot_judge and the package that stopped it with its state (for example "CL.5: cannot_judge, DIRECT_CONTEXT partial").
+2. Review node ${node} against the Safety Case Core Guidelines: call review_packet for ${node} and work through each of its passes. For each pass, call file_finding for each problem you find in it. Then record every guideline of the pass that has no open finding: call mark_nothing_found for the pass if you filed nothing in it and each guideline is no_finding, and otherwise call assess once with each of them and its code (no_finding, not_applicable, or cannot_judge with the package that stopped it and that package's state). Every guideline of every pass must end with a finding or an assessment.
 3. Call save_review.
 4. End with a short summary: what you filed in each pass, and each refusal you met.`;
 writeFileSync(join(out, 'prompt.txt'), `${prompt}\n`);

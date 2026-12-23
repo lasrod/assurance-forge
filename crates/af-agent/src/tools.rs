@@ -223,7 +223,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         AssessRequest,
         Filed,
-        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of the data package of the packet that stopped it, and state, that package's state there (a partial package, or a required one not implemented, can stop a guideline; an optional package not implemented, or a cited file that could not be read, stops nothing). A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
+        "Records how guidelines of the packet's node were assessed, each once, with the codes of the packet's review_result: no_finding, not_applicable, or cannot_judge with package, the id of the data package of the packet that stopped it, and state, that package's state there (a partial package, or a required one not implemented, can stop a guideline; an optional package not implemented, or a cited file that could not be read, stops nothing). A guideline with a problem is assessed finding by filing the finding with file_finding, and is not assessed here while the finding is open, a prior one said no longer to apply included: leave such a guideline out. A pass is completed when each of its guidelines is assessed: after filing in a pass, assess the rest of it here in one call; mark_nothing_found records no_finding on every guideline of a pass not assessed otherwise. Guidelines of several passes may be given together. All are recorded, or none is; a guideline assessed again takes the new code."
     ),
     tool!(
         "cite_finding",
@@ -237,7 +237,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         NoLongerAppliesRequest,
         Filed,
-        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. A pass that says this of a prior finding, and found nothing else, is done: mark_nothing_found is refused while the finding is open."
+        "Says that an open prior finding of the packet's node, in this pass, no longer applies, with reason saying why from the node as the packet shows it (what changed, or why its problem is not there). The finding stays open: the user sees your word and reason on it and decides whether to resolve it; you never resolve it. Neither the finding's text nor the case is changed. A finding this session filed in the review under way is withdrawn with withdraw_finding instead. The finding, still open, stays its guideline's assessment: mark_nothing_found is refused while it is open, so record the pass's other guidelines with assess."
     ),
     tool!(
         "amend_finding",

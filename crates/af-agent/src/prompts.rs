@@ -27,9 +27,9 @@ pub const PROMPTS: &[Prompt] = &[
 Call review_packet for it. For each pass in the packet, in order, follow its review_pass_instruction \
 with the packet's data and guidelines, and assess each guideline of the pass as the packet's \
 review_result says: file a finding with file_finding for each problem, citing one guideline of that pass \
-and giving the packet reference; record the pass's other guidelines with assess, in one call, each with its code \
+and giving the packet reference; record the pass's other guidelines with assess, those with no open finding (a prior one you say no longer applies is still open), in one call, each with its code \
 (no_finding, not_applicable, or cannot_judge with the package of the packet that stopped it and its state there); \
-or, when every guideline of the pass is no_finding, call mark_nothing_found for the pass. The pass is completed when \
+or, when the node has no open finding in the pass and every guideline of it is no_finding, call mark_nothing_found for the pass. The pass is completed when \
 each of its guidelines is assessed. Where a guideline asks what a Solution's or Context's file shows, read it with cited_file, and say \
 plainly when it could not be read; the user not allowing it (AF-MCP-045) stops nothing. A problem an open prior finding of the node in that pass already states is cited with \
 cite_finding instead of filed again; an open prior finding of the node in that pass whose problem is no \

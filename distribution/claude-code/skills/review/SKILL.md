@@ -99,9 +99,11 @@ pass's guidelines. Assess each guideline of the pass once, with a code
 of the packet's `review_result`, as its `instruction` says. File each
 problem with its one guideline as `guideline`, written as
 `file_finding`'s description says: two problems under one guideline are
-two findings. A finding is its guideline's assessment; record every
-other guideline of the pass: with `mark_nothing_found` when each is
-`no_finding`, otherwise with one `assess` call naming each with its code.
+two findings. An open finding is its guideline's assessment, a prior one
+said no longer to apply too; record every other guideline of the pass:
+with `mark_nothing_found` when the node has no open finding in the pass
+and each guideline is `no_finding`, otherwise with one `assess` call
+naming each with its code.
 A `cannot_judge` names the package of the packet that stopped it and
 that package's state (a partial package of the packet, or a required one
 not implemented, can stop a guideline; an optional package not

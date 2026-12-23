@@ -317,17 +317,30 @@ export function PacketDialog({
                             </Button>
                           </>
                         ) : (
-                          (standing.kind === 'notReviewed' || standing.kind === 'assessedBefore' || (standing.kind === 'assessed' && standing.partly !== null)) && (
-                            <Button
-                              variant="ghost"
-                              unavailable={!canMark}
-                              reason={t('previewingReason')}
-                              onClick={() => canMark && act(onMark(pass.id))}
-                              data-testid="packet-mark"
-                            >
-                              {t(standing.kind === 'assessed' ? 'passMarkRest' : 'packetMark')}
-                            </Button>
-                          )
+                          <>
+                            {(standing.kind === 'notReviewed' || standing.kind === 'assessedBefore' || (standing.kind === 'assessed' && standing.partly !== null)) && (
+                              <Button
+                                variant="ghost"
+                                unavailable={!canMark}
+                                reason={t('previewingReason')}
+                                onClick={() => canMark && act(onMark(pass.id))}
+                                data-testid="packet-mark"
+                              >
+                                {t(standing.kind === 'assessed' ? 'passMarkRest' : 'packetMark')}
+                              </Button>
+                            )}
+                            {standing.kind === 'assessed' && (
+                              <Button
+                                variant="ghost"
+                                unavailable={!canMark}
+                                reason={t('previewingReason')}
+                                onClick={() => canMark && act(onUnmark(pass.id))}
+                                data-testid="packet-clear"
+                              >
+                                {t('passClear')}
+                              </Button>
+                            )}
+                          </>
                         )}
                       </div>
                       {pass.question && (

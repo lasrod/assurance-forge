@@ -77,6 +77,30 @@ describe('a node assessed one guideline at a time', () => {
     expect(whole).toMatchObject({ done: true, notJudged: 1 });
   });
 
+  it('is checked with an open challenge on the one guideline left, which it keeps from being assessed', () => {
+    const doubt = { ...finding('CL.3'), doubt: 'rebutting', filedAt: -5 } as unknown as ReviewFinding;
+    const these = [assessed('CL.1', 'no_finding'), assessed('CL.2', 'no_finding')];
+    expect(nodeChecks(review(these, { findings: [doubt] }), () => ['wording']).get('n1')?.check).toBe('checked');
+    expect(nodeChecks(review(these, { findings: [{ ...doubt, status: { status: 'resolved', at: 1 } }], requests: [{ id: 'R1', nodes: ['n1'], at: 0, status: { status: 'active' } }] }), () => ['wording']).get('n1')?.check).toBe('being');
+  });
+
+  it('is exported by what is assessed of it now, not by the mark of it as it was', () => {
+    const text = reviewMarkdown({
+      caseName: 'Case',
+      review: review(ids.map((id) => assessed(id, 'no_finding')), { marks: [mark(stale)] }),
+      order: ['n1'],
+      nodeText: () => null,
+      guidelineTitle: () => 'Title',
+      passName: (_: string | null, pass: string | null) => pass ?? 'all',
+      packages,
+      termName: () => null,
+      time: String,
+      t,
+    } as unknown as Parameters<typeof reviewMarkdown>[0]);
+    expect(text).toContain('Assessed 3 of 3: wording');
+    expect(text).not.toContain('Nothing found');
+  });
+
   it('is exported with what could not be judged, and no pass of it as nothing found', () => {
     const text = reviewMarkdown({
       caseName: 'Case',

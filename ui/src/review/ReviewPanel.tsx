@@ -49,7 +49,7 @@ import {
   type ReviewOrder,
 } from './reviewQueue';
 import { notJudgedNow } from './reviewRequest';
-import { stoppedText } from './assessments';
+import { markReplaced, stoppedText } from './assessments';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -2110,16 +2110,18 @@ function CheckedDetail({
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
+  const marked = marks.filter((mark) => !markReplaced(mark, assessments));
   const first = marks[0] ?? findings[0] ?? assessments[0];
   const who = (each: { by: string | null; client: string | null }) => (each.client ? t('reviewAgentTag', { client: agentName(each.client, t) }) : (each.by ?? t('reviewReviewerNone')));
   const notJudged = (pass: string | null) => assessments.some((each) => each.pass === pass && notJudgedNow(each));
   // The passes assessed one guideline at a time, each by the last of its assessments; a pass marked is said by its mark.
   const assessed = [...new Set(assessments.map((each) => each.pass))].flatMap((pass) => {
-    if (marks.some((mark) => mark.pass === pass)) return [];
+    if (marked.some((mark) => mark.pass === pass)) return [];
     const these = assessments.filter((each) => each.pass === pass);
     const last = these.reduce((latest, each) => (each.at > latest.at ? each : latest));
-    const total = passes.find((each) => each.pass === pass)?.guidelines.length ?? these.length;
-    return [{ pass, last, assessed: these.length, total, stale: these.some((each) => each.state.state === 'stale') }];
+    // An open finding is its guideline's assessment too, as the core counts it.
+    const guidelines = passes.find((each) => each.pass === pass)?.guidelines;
+    return [{ pass, last, assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
   });
   return (
     <article className="af-finding" data-testid="review-checked">
@@ -2127,7 +2129,7 @@ function CheckedDetail({
         <ReferenceLink onClick={() => onShow(first.node.id)}>{elementName(first.node, language)}</ReferenceLink>
       </h3>
       <ul>
-        {marks.map((mark) => (
+        {marked.map((mark) => (
           <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>
             {t(notJudged(mark.pass) ? 'reviewCheckedElseLine' : 'reviewCheckedLine', {
               check: words.passName(mark.profile, mark.pass),

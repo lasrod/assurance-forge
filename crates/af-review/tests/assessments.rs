@@ -465,3 +465,101 @@ fn d3_an_assessment_goes_stale_with_its_node_and_assesses_nothing_then() {
         (State::Current, Some(Assessed::CannotJudge))
     );
 }
+
+/// The brake case after G1's statement is changed.
+fn changed(session: &mut Session) -> Held {
+    let at = view(session.document(), "en");
+    session
+        .set_text(
+            &at,
+            "G1",
+            TextField::Statement,
+            "The brake is safe enough.",
+            "en",
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    Held::new(session.document().clone())
+}
+
+#[test]
+fn d3_a_pass_marked_again_drops_what_was_assessed_of_the_node_before() {
+    let mut session = Session::new(parse(CASE), 1);
+    let mut review = Review::new();
+    let (pass, ids) = pass_of("claim_review", 0);
+    let (_, others) = pass_of("claim_review", 1);
+    let before = Held::new(session.document().clone());
+    let asked = [
+        no_finding(&ids[0]),
+        cannot_judge(&ids[1]),
+        no_finding(&others[0]),
+    ];
+    review
+        .assess(before.case(), "G1", &asked, None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let now = changed(&mut session);
+    review
+        .mark_nothing_found(now.case(), "G1", Some(&pass), None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // The other pass is not reviewed again: what was assessed of it stays.
+    let left: Vec<&str> = review
+        .assessments()
+        .iter()
+        .map(|each| each.guideline.as_str())
+        .collect();
+    assert_eq!(left, vec![others[0].as_str()]);
+    assert!(pass_coverage(&review, &now, "G1", &pass).clean());
+}
+
+#[test]
+fn d3_a_pass_assessed_again_drops_the_mark_of_the_node_before() {
+    let mut session = Session::new(parse(CASE), 1);
+    let mut review = Review::new();
+    let (pass, ids) = pass_of("claim_review", 0);
+    let before = Held::new(session.document().clone());
+    review
+        .mark_nothing_found(before.case(), "G1", Some(&pass), None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let now = changed(&mut session);
+    let asked: Vec<Assess> = ids.iter().map(|id| no_finding(id)).collect();
+    review
+        .assess(now.case(), "G1", &asked[1..], None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.marks().len(), 1, "not the whole pass yet");
+    review
+        .assess(now.case(), "G1", &asked[..1], None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(review.marks().is_empty());
+    assert_eq!(review.assessments().len(), ids.len());
+}
+
+#[test]
+fn d3_a_pass_assessed_with_no_mark_is_set_back_whole() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let (pass, ids) = pass_of("claim_review", 0);
+    let (_, others) = pass_of("claim_review", 1);
+    let asked = [
+        no_finding(&ids[0]),
+        cannot_judge(&ids[1]),
+        no_finding(&others[0]),
+    ];
+    review
+        .assess(held.case(), "G1", &asked, None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.assessed_passes().len(), 2);
+    review
+        .mark_nothing_found(held.case(), "G1", Some(&pass), None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.assessed_passes().len(),
+        1,
+        "a marked pass is its mark"
+    );
+    // The mark first, then what was assessed of the pass, then nothing.
+    assert_eq!(review.remove_mark("G1", Some(&pass)), Ok(()));
+    assert_eq!(review.assessments().len(), 3);
+    assert_eq!(review.remove_mark("G1", Some(&pass)), Ok(()));
+    assert_eq!(review.assessments().len(), 1);
+    assert!(review.remove_mark("G1", Some(&pass)).is_err());
+    assert_eq!(review.assessments().len(), 1);
+}

@@ -20,12 +20,12 @@
 use std::collections::{HashMap, HashSet};
 
 use af_gsn::view::Node;
-use af_sccg::{profile_of, role};
+use af_sccg::{role, roles};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Case, FiledAgainst, Finding, Mark, Refusal, Review, State, checked, client_of, pass_state_at,
-    text,
+    Case, FiledAgainst, Finding, Mark, NodeNow, Refusal, Review, State, checked, client_of,
+    pass_state_now, text,
 };
 
 /// A code an assessment does not record: one SCCG does not publish, or
@@ -247,8 +247,71 @@ impl Review {
                 None => self.assessments.push(assessment),
             }
         }
+        self.drop_superseded(case, node);
         self.revision += 1;
         Ok(())
+    }
+
+    /// Drops what was filed of `node` as it was, in each pass reviewed
+    /// again: once each guideline of a pass is assessed of the node as it
+    /// is, an earlier mark or assessment of the pass says nothing more, and
+    /// would keep the node changed since its review. With every pass
+    /// reviewed again, what names a pass the node no longer has goes too.
+    pub(crate) fn drop_superseded(&mut self, case: Case<'_>, node: &str) {
+        let Some(at_node) = case.node(node) else {
+            return;
+        };
+        let now = NodeNow::of(case, at_node, role(case.view, at_node));
+        let Some(passes) = coverage_now(case, &now, &Filed::of(self, |id| id == node)) else {
+            return;
+        };
+        let whole = passes.iter().all(PassCoverage::completed);
+        let again = |pass: Option<&str>| {
+            whole
+                || passes
+                    .iter()
+                    .any(|each| each.pass.as_deref() == pass && each.completed())
+        };
+        self.marks.retain(|mark| {
+            mark.node != node
+                || !again(mark.pass.as_deref())
+                || pass_state_now(
+                    case,
+                    &now,
+                    mark.pass.as_deref(),
+                    &mark.sccg_version,
+                    &mark.filed_against,
+                ) == State::Current
+        });
+        self.assessments.retain(|each| {
+            each.node != node
+                || !again(each.pass.as_deref())
+                || assessment_state_now(case, &now, each) == State::Current
+        });
+    }
+
+    /// The passes assessed one guideline at a time that no mark is on, each
+    /// with its assessments: with the marks, the checks the review holds.
+    pub fn assessed_passes(&self) -> Vec<Vec<&Assessment>> {
+        let marked: HashSet<(&str, Option<&str>)> = self
+            .marks
+            .iter()
+            .map(|mark| (mark.node.as_str(), mark.pass.as_deref()))
+            .collect();
+        let mut at: HashMap<(&str, Option<&str>), usize> = HashMap::new();
+        let mut passes: Vec<Vec<&Assessment>> = Vec::new();
+        for each in &self.assessments {
+            let key = (each.node.as_str(), each.pass.as_deref());
+            if marked.contains(&key) {
+                continue;
+            }
+            let index = *at.entry(key).or_insert_with(|| {
+                passes.push(Vec::new());
+                passes.len() - 1
+            });
+            passes[index].push(each);
+        }
+        passes
     }
 
     /// The assessments `asked` would make, checked, or the first refusal.
@@ -366,7 +429,44 @@ impl Review {
     /// as a mark is ([`Review::mark_state`]), or its guideline is no longer
     /// in its pass.
     pub fn assessment_state(&self, case: Case<'_>, assessment: &Assessment) -> State {
-        assessment_state_at(case, case.node(&assessment.node), assessment)
+        match case.node(&assessment.node) {
+            None => State::Orphaned,
+            Some(node) => assessment_state_now(
+                case,
+                &NodeNow::of(case, node, role(case.view, node)),
+                assessment,
+            ),
+        }
+    }
+
+    /// [`Review::assessment_state`] of each of `assessments`, in order: each
+    /// node and the case's lines read once, as a review of a large case
+    /// holds tens of thousands.
+    pub fn assessment_states<'a>(
+        &self,
+        case: Case<'_>,
+        assessments: impl IntoIterator<Item = &'a Assessment>,
+    ) -> Vec<State> {
+        let nodes: HashMap<&str, &Node> = case
+            .view
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect();
+        let roles = roles(case.view);
+        let mut read: HashMap<&str, NodeNow<'_>> = HashMap::new();
+        assessments
+            .into_iter()
+            .map(|each| {
+                let Some(node) = nodes.get(each.node.as_str()) else {
+                    return State::Orphaned;
+                };
+                let now = read.entry(node.id.as_str()).or_insert_with(|| {
+                    NodeNow::of(case, node, roles.get(node.id.as_str()).copied())
+                });
+                assessment_state_now(case, now, each)
+            })
+            .collect()
     }
 
     /// Each pass of `node`'s profile, in its order, with how each guideline
@@ -376,7 +476,8 @@ impl Review {
     /// assessed. `None` for a node with no profile, or none in the case.
     pub fn coverage(&self, case: Case<'_>, node: &str) -> Option<Vec<PassCoverage>> {
         let at_node = case.node(node)?;
-        self.coverage_at(case, at_node, &Filed::of(self, |id| id == node))
+        let now = NodeNow::of(case, at_node, role(case.view, at_node));
+        coverage_now(case, &now, &Filed::of(self, |id| id == node))
     }
 
     /// [`Review::coverage`] of each node of the case that has a finding, a
@@ -423,75 +524,18 @@ impl Review {
                 .push(each);
         }
         let none = Filed::default();
+        let roles = roles(case.view);
         case.view
             .nodes
             .iter()
             .filter(|node| named.contains(node.id.as_str()))
             .filter_map(|node| {
                 let filed = by_node.get(node.id.as_str()).unwrap_or(&none);
-                let profile =
-                    role(case.view, node).and_then(|found| profile_of(case.catalogue, found))?;
-                self.coverage_at(case, node, filed)
-                    .map(|passes| (node.id.clone(), profile.id.clone(), passes))
+                let now = NodeNow::of(case, node, roles.get(node.id.as_str()).copied());
+                let passes = coverage_now(case, &now, filed)?;
+                Some((node.id.clone(), now.profile?.id.clone(), passes))
             })
             .collect()
-    }
-
-    fn coverage_at(
-        &self,
-        case: Case<'_>,
-        node: &Node,
-        filed: &Filed<'_>,
-    ) -> Option<Vec<PassCoverage>> {
-        let profile = role(case.view, node).and_then(|found| profile_of(case.catalogue, found))?;
-        let passes: Vec<(Option<&str>, &[String])> = if profile.review_passes.is_empty() {
-            vec![(None, profile.guideline_ids.as_slice())]
-        } else {
-            profile
-                .review_passes
-                .iter()
-                .map(|pass| (Some(pass.id.as_str()), pass.guideline_ids.as_slice()))
-                .collect()
-        };
-        let open: Vec<&Finding> = filed
-            .findings
-            .iter()
-            .copied()
-            .filter(|finding| finding.is_open_in(case.view))
-            .collect();
-        let current: Vec<&Assessment> = filed
-            .assessments
-            .iter()
-            .copied()
-            .filter(|each| assessment_state_at(case, Some(node), each) == State::Current)
-            .collect();
-        Some(
-            passes
-                .into_iter()
-                .map(|(pass, ids)| {
-                    let marked = filed.marks.iter().any(|mark| {
-                        mark.pass.as_deref() == pass
-                            && pass_state_at(
-                                case,
-                                Some(node),
-                                pass,
-                                &mark.sccg_version,
-                                &mark.filed_against,
-                            ) == State::Current
-                    });
-                    PassCoverage {
-                        pass: pass.map(str::to_owned),
-                        guidelines: ids
-                            .iter()
-                            .map(|id| Covered {
-                                guideline: id.clone(),
-                                assessed: stands(&open, &current, id, marked),
-                            })
-                            .collect(),
-                    }
-                })
-                .collect(),
-        )
     }
 }
 
@@ -521,6 +565,54 @@ impl<'a> Filed<'a> {
     }
 }
 
+/// [`Review::coverage`] of a node read already.
+fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<Vec<PassCoverage>> {
+    let profile = now.profile?;
+    let passes: Vec<(Option<&str>, &[String])> = if profile.review_passes.is_empty() {
+        vec![(None, profile.guideline_ids.as_slice())]
+    } else {
+        profile
+            .review_passes
+            .iter()
+            .map(|pass| (Some(pass.id.as_str()), pass.guideline_ids.as_slice()))
+            .collect()
+    };
+    let open: Vec<&Finding> = filed
+        .findings
+        .iter()
+        .copied()
+        .filter(|finding| finding.is_open_in(case.view))
+        .collect();
+    let current: Vec<&Assessment> = filed
+        .assessments
+        .iter()
+        .copied()
+        .filter(|each| assessment_state_now(case, now, each) == State::Current)
+        .collect();
+    Some(
+        passes
+            .into_iter()
+            .map(|(pass, ids)| {
+                let marked = filed.marks.iter().any(|mark| {
+                    mark.pass.as_deref() == pass
+                        && pass_state_now(case, now, pass, &mark.sccg_version, &mark.filed_against)
+                            == State::Current
+                });
+                PassCoverage {
+                    pass: pass.map(str::to_owned),
+                    guidelines: ids
+                        .iter()
+                        .map(|id| Covered {
+                            guideline: id.clone(),
+                            assessed: stands(&open, &current, id, marked),
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+    )
+}
+
 /// How guideline `id` stands among the node's `open` findings and its
 /// `current` assessments, its pass `marked` or not.
 fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) -> Option<Assessed> {
@@ -536,25 +628,23 @@ fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) ->
     marked.then_some(Assessed::NoFinding)
 }
 
-/// [`Review::assessment_state`] of `node` found already.
-fn assessment_state_at(case: Case<'_>, node: Option<&Node>, assessment: &Assessment) -> State {
-    let state = pass_state_at(
+/// [`Review::assessment_state`] of a node read already.
+fn assessment_state_now(case: Case<'_>, now: &NodeNow<'_>, assessment: &Assessment) -> State {
+    let pass = assessment.pass.as_deref();
+    let state = pass_state_now(
         case,
-        node,
-        assessment.pass.as_deref(),
+        now,
+        pass,
         &assessment.sccg_version,
         &assessment.filed_against,
     );
     if state != State::Current {
         return state;
     }
-    let in_pass = node
-        .and_then(|node| role(case.view, node))
-        .and_then(|found| profile_of(case.catalogue, found))
-        .is_some_and(|profile| {
-            guidelines_of(profile, assessment.pass.as_deref())
-                .is_some_and(|ids| ids.contains(&assessment.guideline))
-        });
+    let in_pass = now
+        .profile
+        .and_then(|profile| guidelines_of(profile, pass))
+        .is_some_and(|ids| ids.contains(&assessment.guideline));
     if in_pass {
         State::Current
     } else {

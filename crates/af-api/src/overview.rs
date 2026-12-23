@@ -360,6 +360,8 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
         open: u32,
         changed: bool,
         assessed: HashMap<Option<&'a str>, HashSet<&'a str>>,
+        /// The guidelines an open finding cites, which it assesses.
+        cited: HashSet<&'a str>,
         not_judged: bool,
     }
     let stale = |state: &af_review::State| matches!(state, af_review::State::Stale(_));
@@ -383,6 +385,12 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
         let open = finding.is_open_in(case.view);
         let these = filed.entry(finding.node.as_str()).or_default();
         these.open += u32::from(open);
+        // A challenge's too: its guideline is not assessed while it is open.
+        if open {
+            these
+                .cited
+                .extend(finding.guidelines.iter().map(String::as_str));
+        }
         // A challenge asks what could make the claim fail; it is no review
         // against the profile (CR3).
         if finding.doubt.is_some() {
@@ -394,8 +402,8 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
             these.passes.insert(finding.pass.as_deref());
         }
     }
-    for assessment in review.assessments() {
-        let state = review.assessment_state(case, assessment);
+    let states = review.assessment_states(case, review.assessments());
+    for (assessment, state) in review.assessments().iter().zip(states) {
         let these = filed.entry(assessment.node.as_str()).or_default();
         these.any = true;
         these.changed |= stale(&state);
@@ -428,7 +436,9 @@ fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: 
             let done = |pass: Option<&str>, guidelines: &[String]| {
                 these.passes.contains(&pass)
                     || these.assessed.get(&pass).is_some_and(|assessed| {
-                        guidelines.iter().all(|id| assessed.contains(id.as_str()))
+                        guidelines.iter().all(|id| {
+                            assessed.contains(id.as_str()) || these.cited.contains(id.as_str())
+                        })
                     })
             };
             if profile.review_passes.is_empty() {

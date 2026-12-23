@@ -91,14 +91,16 @@ look for them: judge the node as its review packet gives it.
    has): call `amend_finding` with its id and the corrected `problem` or
    `repair`. One you filed by mistake: `withdraw_finding`. Neither is taken
    once the user has acted on the finding.
-5. Record every guideline of the pass not assessed `finding`. When each
-   is `no_finding`, call `mark_nothing_found` with the `packet_ref` as
-   `packet`, and the pass id. Otherwise call `assess` once with the
-   `packet_ref` as `packet` and, in `assessments`, each of them with its
-   `guideline` and `code`; for `cannot_judge`, also `package`, the id of
+5. Record every other guideline of the pass. When the node has no open
+   finding in the pass and every guideline is `no_finding`, call
+   `mark_nothing_found` with the `packet_ref` as `packet`, and the pass
+   id. Otherwise call `assess` once with the
+   `packet_ref` as `packet` and, in `assessments`, each guideline with its
+   `guideline` and `code`, but those with an open finding: one you filed,
+   one you cited with `cite_finding`, or a prior one you said no longer
+   applies, which stays open and is its guideline's assessment; for `cannot_judge`, also `package`, the id of
    the package of the packet that stopped it, `state`, that package's
-   state there, and, in a sentence, `reason`. A guideline cited with
-   `cite_finding` is `finding`: leave it out. The pass is complete when
+   state there, and, in a sentence, `reason`. The pass is complete when
    each of its guidelines is assessed; a `cannot_judge` stays one, so it
    never reads as clean.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`

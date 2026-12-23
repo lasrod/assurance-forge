@@ -138,6 +138,11 @@ fn d3_the_recovery_copy_keeps_assessments() {
     );
     let kept = copy(&mut core);
     let mut again = opened();
+    // Said to be held, a pass assessed so being one check as a mark is.
+    assert!(matches!(
+        again.read_recovery(kept.as_bytes()),
+        af_api::FoundRecovery::Found { marks: 1, .. }
+    ));
     assert!(!matches!(
         again.restore(kept.as_bytes()),
         af_api::contract::EditResult::Refused { .. }

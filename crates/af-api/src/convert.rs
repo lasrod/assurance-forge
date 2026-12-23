@@ -485,12 +485,40 @@ pub(crate) fn mark(
     }
 }
 
-pub(crate) fn assessment(
+/// The guidelines `review` holds assessed one by one, in order: each node
+/// and the case's lines read once, as there may be one for each guideline
+/// of each node.
+pub(crate) fn assessments(
+    review: &af_review::Review,
+    case: af_review::Case<'_>,
+) -> Vec<crate::contract::ReviewAssessment> {
+    let nodes: std::collections::HashMap<&str, &af_gsn::view::Node> = case
+        .view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node))
+        .collect();
+    let roles = af_sccg::roles(case.view);
+    review
+        .assessments()
+        .iter()
+        .zip(review.assessment_states(case, review.assessments()))
+        .map(|(each, state)| {
+            let id = each.node.as_str();
+            let profile = roles
+                .get(id)
+                .and_then(|role| af_sccg::profile_of(case.catalogue, *role));
+            assessment(each, state, nodes.get(id).copied(), profile)
+        })
+        .collect()
+}
+
+fn assessment(
     assessment: &af_review::Assessment,
     state: af_review::State,
-    view: &af_gsn::view::View,
+    node: Option<&af_gsn::view::Node>,
+    profile: Option<&af_sccg::catalogue::Profile>,
 ) -> crate::contract::ReviewAssessment {
-    let node = view.nodes.iter().find(|node| node.id == assessment.node);
     let stopped = assessment.cannot_judge.as_ref();
     crate::contract::ReviewAssessment {
         node: crate::contract::ProblemElement {
@@ -509,14 +537,7 @@ pub(crate) fn assessment(
         at: assessment.at,
         sccg_version: assessment.sccg_version.clone(),
         state: finding_state(state),
-        profile: node
-            .and_then(|node| af_sccg::role(view, node))
-            .and_then(|role| {
-                af_sccg::built_in()
-                    .ok()
-                    .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
-            })
-            .map(|profile| profile.id.clone()),
+        profile: profile.map(|profile| profile.id.clone()),
     }
 }
 

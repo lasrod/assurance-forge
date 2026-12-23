@@ -91,6 +91,11 @@ export function notJudgedIn(pass: string | null, openFindings: readonly ReviewFi
   return own(pass, openFindings, assessments).these.filter((each) => each.code === 'cannot_judge' && each.state.state !== 'orphaned');
 }
 
+/** Whether what is assessed of its pass now stands in place of `mark`, one of the element as it was. */
+export function markReplaced(mark: ReviewMark, assessments: readonly ReviewAssessment[]): boolean {
+  return mark.state.state !== 'current' && assessments.some((each) => each.node.id === mark.node.id && each.pass === mark.pass && each.state.state === 'current');
+}
+
 /** A data package's state in words. */
 export function stateText(state: string, t: T): string {
   switch (state) {

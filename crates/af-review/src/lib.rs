@@ -77,7 +77,7 @@ pub use request::{
 
 use af_gsn::view::{Node, View};
 use af_sccg::catalogue::Profile;
-use af_sccg::{Catalogue, profile_of, role};
+use af_sccg::{Catalogue, Role, profile_of, role};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
@@ -601,7 +601,7 @@ impl Review {
         pass: Option<&str>,
         by: Option<&str>,
         at: f64,
-    ) -> Result<&Mark, Refusal> {
+    ) -> Result<Mark, Refusal> {
         self.not_proposing(PROPOSING)?;
         self.mark_nothing_found_by(case, node, pass, by, None, at)
     }
@@ -617,7 +617,7 @@ impl Review {
         by: Option<&str>,
         client: Option<&str>,
         at: f64,
-    ) -> Result<&Mark, Refusal> {
+    ) -> Result<Mark, Refusal> {
         let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
@@ -663,25 +663,32 @@ impl Review {
                 self.marks.len() - 1
             }
         };
+        let mark = self.marks[index].clone();
+        self.drop_superseded(case, node);
         self.revision += 1;
-        Ok(&self.marks[index])
+        Ok(mark)
     }
 
-    /// Removes the mark of `pass` of `node`.
-    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> Result<Mark, Refusal> {
+    /// Removes the mark of `pass` of `node`; where it has none, what was
+    /// assessed of the pass one guideline at a time (D3), so that a pass an
+    /// agent found nothing in either way can be set back.
+    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
-        let index = self
-            .marks
-            .iter()
-            .position(|each| each.node == node && each.pass.as_deref() == pass)
-            .ok_or_else(|| {
-                Refusal::new(
+        let (marks, assessments) = (self.marks.len(), self.assessments.len());
+        self.marks
+            .retain(|each| !(each.node == node && each.pass.as_deref() == pass));
+        if self.marks.len() == marks {
+            self.assessments
+                .retain(|each| !(each.node == node && each.pass.as_deref() == pass));
+            if self.assessments.len() == assessments {
+                return Err(Refusal::new(
                     MARK_UNKNOWN,
                     vec![node.to_owned(), pass.unwrap_or_default().to_owned()],
-                )
-            })?;
+                ));
+            }
+        }
         self.revision += 1;
-        Ok(self.marks.remove(index))
+        Ok(())
     }
 
     /// `mark` against the case as it is: as a finding's state (FI4), its
@@ -1339,22 +1346,58 @@ pub(crate) fn pass_state_at(
     sccg_version: &str,
     then: &FiledAgainst,
 ) -> State {
-    let Some(node) = node else {
-        return State::Orphaned;
-    };
+    match node {
+        None => State::Orphaned,
+        Some(node) => pass_state_now(
+            case,
+            &NodeNow::of(case, node, role(case.view, node)),
+            pass,
+            sccg_version,
+            then,
+        ),
+    }
+}
+
+/// A node as it is, read once for everything filed on it: a review may
+/// hold an assessment of each of its guidelines.
+pub(crate) struct NodeNow<'a> {
+    role: Option<Role>,
+    identifier: &'a str,
+    statement: Vec<Text>,
+    pub(crate) profile: Option<&'a Profile>,
+}
+
+impl<'a> NodeNow<'a> {
+    pub(crate) fn of(case: Case<'a>, node: &'a Node, role: Option<Role>) -> Self {
+        Self {
+            role,
+            identifier: &node.identifier,
+            statement: statement(case.document, &node.id),
+            profile: role.and_then(|found| profile_of(case.catalogue, found)),
+        }
+    }
+}
+
+/// [`pass_state_at`] of a node read already.
+pub(crate) fn pass_state_now(
+    case: Case<'_>,
+    now: &NodeNow<'_>,
+    pass: Option<&str>,
+    sccg_version: &str,
+    then: &FiledAgainst,
+) -> State {
     let mut changes = Vec::new();
-    let now = FiledAgainst::read(case, node);
-    if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
+    if now.role.map(Role::as_str) != Some(then.role.as_str()) {
         changes.push(Change::Role);
     }
-    if node.identifier != then.identifier {
+    if now.identifier != then.identifier {
         changes.push(Change::Identifier);
     }
-    if statement(case.document, &node.id) != then.statement {
+    if now.statement != then.statement {
         changes.push(Change::Statement);
     }
     if !changes.contains(&Change::Role) {
-        let profile = role(case.view, node).and_then(|found| profile_of(case.catalogue, found));
+        let profile = now.profile;
         let passes: Vec<Option<&str>> = profile
             .as_ref()
             .map(|profile| {

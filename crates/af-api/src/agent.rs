@@ -2162,8 +2162,13 @@ impl Core {
             problems: by_severity,
             findings_open: crate::count(open_findings),
             findings_resolved: crate::count(findings.len() - open_findings),
-            // A node challenged with nothing found (CR6) is a mark too.
-            marks: crate::count(open.review.marks().len() + open.review.challenge_marks().len()),
+            // A node challenged with nothing found (CR6) is a mark too, and
+            // a pass assessed one guideline at a time.
+            marks: crate::count(
+                open.review.marks().len()
+                    + open.review.challenge_marks().len()
+                    + open.review.assessed_passes().len(),
+            ),
             proposals: crate::count(open.review.proposals().len()),
             language: af_terms::text::read_language(&languages, &own, &self.language)
                 .map(str::to_owned),
@@ -2281,9 +2286,13 @@ impl Core {
         open.review
             .assessments()
             .iter()
-            .filter(|each| node.is_none_or(|node| each.node == node))
-            .filter(|each| !current.has_assessment(each))
-            .map(|each| Assessment {
+            .zip(
+                open.review
+                    .assessment_states(case, open.review.assessments()),
+            )
+            .filter(|(each, _)| node.is_none_or(|node| each.node == node))
+            .filter(|(each, _)| !current.has_assessment(each))
+            .map(|(each, state)| Assessment {
                 node: self.node_ref(&each.node),
                 pass: each.pass.clone(),
                 guideline: each.guideline.clone(),
@@ -2296,7 +2305,7 @@ impl Core {
                         state: stopped.state.clone(),
                         reason: stopped.reason.clone(),
                     }),
-                state: match open.review.assessment_state(case, each) {
+                state: match state {
                     af_review::State::Current => "current",
                     af_review::State::Stale(_) => "stale",
                     af_review::State::Orphaned => "orphaned",

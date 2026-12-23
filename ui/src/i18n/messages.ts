@@ -1287,6 +1287,8 @@ const en = {
   /** A pass's commands' names, the visible words first, so four rows' are told apart (#1305). */
   passMarkNamed: 'Mark nothing found: {pass}',
   passUnmarkNamed: 'Remove mark: {pass}',
+  passClear: 'Remove result',
+  passClearNamed: 'Remove result: {pass}',
   passRemarkNamed: 'Mark again: {pass}',
   reviewFileOn: 'New finding on {node}',
   reviewFileTitle: 'File a finding on {node}',
@@ -4144,6 +4146,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   passAbout: '{pass} について',
   passMarkNamed: '指摘なしとする：{pass}',
   passUnmarkNamed: '印を外す：{pass}',
+  passClear: '結果を取り消す',
+  passClearNamed: '結果を取り消す：{pass}',
   passRemarkNamed: 'もう一度印を付ける：{pass}',
   reviewFileOn: '{node} に新しい指摘',
   reviewFileTitle: '{node} に指摘を記録',

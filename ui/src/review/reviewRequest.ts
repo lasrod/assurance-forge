@@ -205,9 +205,11 @@ export function nodeChecks(
   for (const { node, passes } of review?.coverage ?? []) {
     const these = filedOn.get(node);
     if (!these || these.assessments.length === 0) continue;
+    // A guideline with an open challenge is not assessed while it is open.
+    const doubted = new Set((review?.findings ?? []).filter((each) => each.node.id === node && each.doubt && findingOpen(each)).flatMap((each) => each.guidelines));
     for (const { pass, guidelines } of passes) {
       const assessed = new Set(these.assessments.filter((each) => each.pass === pass).map((each) => each.guideline));
-      if (guidelines.every((each) => assessed.has(each.guideline))) these.passes.add(pass);
+      if (guidelines.every((each) => assessed.has(each.guideline) || doubted.has(each.guideline))) these.passes.add(pass);
     }
   }
   for (const finding of review?.findings ?? []) {

@@ -1382,6 +1382,7 @@ export function ElementPass({
       {standing.kind !== 'findings' && (
         <span className="af-element-pass-commands">
           {standing.kind === 'assessed' && standing.partly && command(true, 'passMarkRest', 'passMarkRestNamed', 'element-review-pass-mark')}
+          {standing.kind === 'assessed' && command(false, 'passClear', 'passClearNamed', 'element-review-pass-clear')}
           {(standing.kind === 'notReviewed' || standing.kind === 'assessedBefore') && command(true, 'packetMark', 'passMarkNamed', 'element-review-pass-mark')}
           {standing.kind === 'nothingFound' && standing.mark.state.state !== 'current' && command(true, 'packetRemark', 'passRemarkNamed', 'element-review-pass-remark')}
           {standing.kind === 'nothingFound' && command(false, 'packetUnmark', 'passUnmarkNamed', 'element-review-pass-unmark')}

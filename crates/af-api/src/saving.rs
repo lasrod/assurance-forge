@@ -422,9 +422,13 @@ impl Core {
                     .as_ref()
                     .map_or(0, |review| count(review.proposals().len())),
                 // The nodes challenged with nothing found are marks too
-                // (CR6).
+                // (CR6), and the passes assessed one guideline at a time.
                 marks: envelope.review.as_ref().map_or(0, |review| {
-                    count(review.marks().len() + review.challenge_marks().len())
+                    count(
+                        review.marks().len()
+                            + review.challenge_marks().len()
+                            + review.assessed_passes().len(),
+                    )
                 }),
                 requests: envelope
                     .review
