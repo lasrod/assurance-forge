@@ -18,12 +18,13 @@ interface PanelSizesDialogProps {
  */
 export function PanelSizesDialog({ open, t, measure, layout, onLayoutChange, onClose }: PanelSizesDialogProps) {
   // Each named with the way it is sized: Case Explorer and Argument Navigator
-  // share a width, and Case Explorer has a height of its own.
+  // share a width, and Case Explorer has a height of its own. In a narrow window
+  // every dock is below, whatever its id.
   const named = measure && {
     ...measure,
     docks: measure.docks.map((dock) => ({
       ...dock,
-      name: t(dock.id === 'bottom' ? 'panelHeight' : 'panelWidth', { name: dock.name }),
+      name: t(dock.id === 'bottom' || measure.tier === 'narrow' ? 'panelHeight' : 'panelWidth', { name: dock.name }),
       resizable: dock.resizable?.map((view) => ({ ...view, name: t('panelHeight', { name: view.name }) })),
     })),
   };

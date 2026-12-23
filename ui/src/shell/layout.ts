@@ -48,6 +48,15 @@ export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): Worksp
 }
 
 /**
+ * Whether an open panel can be sized now (#1295): a splitter shows. In a
+ * narrow and short window the dock is as tall as what it holds, and DATUM
+ * hides its splitter; a size set there would only show later, elsewhere.
+ */
+export function panelsSizable(root: ParentNode = document): boolean {
+  return [...root.querySelectorAll('.datum-workspace > .datum-splitter')].some((splitter) => splitter.getClientRects().length > 0);
+}
+
+/**
  * Whether the view `id` shows now, as the Workspace last measured it: its
  * dock open, and it the selected tab, a stacked view not hidden, or the
  * only view. Before the first measure, none does.

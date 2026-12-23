@@ -120,6 +120,7 @@ import {
   loadDevelopment,
   loadSharedOnce,
   loadLayout,
+  panelsSizable,
   loadPanels,
   loadProblemFilters,
   panelOn,
@@ -345,6 +346,7 @@ export function App({
   useEffect(() => (started ? changelogWhenIdle() : undefined), [started]);
   const [shortcutsShown, setShortcutsShown] = useState(false);
   const [panelSizesShown, setPanelSizesShown] = useState(false);
+  const [sizable, setSizable] = useState(false);
   // A profile's passes, as the catalogue gives them: the Review tab's Checked
   // counts a node once each has filed, as the request strip does (RP2).
   const profilePasses = useCallback(
@@ -1714,6 +1716,11 @@ export function App({
     if (file) guard(() => doc.openFile(file));
   };
 
+  const onMeasure = useCallback((next: WorkspaceMeasure) => {
+    setMeasure(next);
+    setSizable(panelsSizable());
+  }, []);
+  const panelSizesReason = !measure?.docks.some((dock) => dock.open) ? t('panelSizesNone') : sizable ? null : t('panelSizesFixed');
   const changeLayout = (next: WorkspaceLayout) => setLayout((kept) => keptLayout(next, kept));
   const copy: WorkspaceCopy = useMemo(
     () => ({
@@ -2871,7 +2878,7 @@ export function App({
         onWhatsNew={() => setWhatsNewShown(true)}
         onAbout={() => setAboutShown(true)}
         secondLanguage={hasFile && editLanguages ? { has: editLanguages.second !== null, reason: editReadOnly ?? null, onAction: startSecond } : null}
-        panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels, sizesReason: measure?.docks.some((dock) => dock.open) ? null : t('panelSizesNone'), onSizes: () => setPanelSizesShown(true) } : null}
+        panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels, sizesReason: panelSizesReason, onSizes: () => setPanelSizesShown(true) } : null}
         theme={theme}
         onThemeChange={setTheme}
         language={language}
@@ -3051,7 +3058,7 @@ export function App({
             ref={workspace}
             centreLabel={t('diagram')}
             onCentreSize={onCentreSize}
-            onMeasure={setMeasure}
+            onMeasure={onMeasure}
             layout={shownLayout(layout, measure?.tier ?? null)}
             onLayoutChange={changeLayout}
             copy={copy}
@@ -4539,7 +4546,7 @@ export function App({
         }}
       />
       <PanelSizesDialog
-        open={panelSizesShown && hasFile}
+        open={panelSizesShown && hasFile && panelSizesReason === null}
         t={t}
         measure={measure}
         layout={shownLayout(layout, measure?.tier ?? null)}

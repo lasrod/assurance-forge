@@ -1770,6 +1770,7 @@ const en = {
   panelSizesMenu: 'Panel Sizes…',
   panelSizesTitle: 'Panel Sizes',
   panelSizesNone: 'No panel is open',
+  panelSizesFixed: 'The window is too small to size panels',
   // Which way a size goes: a dock at the side has a width, the others a height.
   panelWidth: '{name} width',
   panelHeight: '{name} height',
@@ -4624,6 +4625,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   panelSizesMenu: 'パネルのサイズ…',
   panelSizesTitle: 'パネルのサイズ',
   panelSizesNone: '開いているパネルがありません',
+  panelSizesFixed: 'ウィンドウが小さいため、パネルのサイズを変更できません',
   panelWidth: '{name}の幅',
   panelHeight: '{name}の高さ',
   panelSmaller: '{name}を小さくする',

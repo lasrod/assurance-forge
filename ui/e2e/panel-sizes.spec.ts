@@ -70,3 +70,25 @@ test('with every panel closed, Panel Sizes… says there is none to size', async
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toContainText('No panel is open');
 });
+
+test('in a narrow window the dock is sized by its height; too short as well, there is nothing to size', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 900 });
+  await opened(page);
+  await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
+  const dialog = await sizes(page);
+  const larger = dialog.getByRole('button', { name: /^Make .* height larger$/ });
+  await expect(larger).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: /width/ })).toHaveCount(0);
+  const height = async () => (await page.locator('.af-canvas-host').boundingBox())!.height;
+  const before = await height();
+  await larger.click();
+  await expect.poll(height).toBeLessThan(before - 8);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.setViewportSize({ width: 560, height: 500 });
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  const item = page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Panel Sizes…' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toContainText('The window is too small to size panels');
+});
