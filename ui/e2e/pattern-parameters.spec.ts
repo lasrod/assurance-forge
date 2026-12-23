@@ -7,6 +7,7 @@
 // English and Japanese, go to each test's folder under ui/test-results/.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 
 const PATTERN_FILE = 'pattern-file.sacm.xmi';
 
@@ -41,6 +42,8 @@ async function select(page: Page, id: string) {
 async function statement(page: Page, text: string, tab = 'Element') {
   await select(page, 'G1');
   await page.getByRole('tab', { name: tab, exact: true }).click();
+  // The Japanese interface shows the Japanese texts first (#1454).
+  if (tab !== 'Element') await showLanguage(page, 'EN');
   const before = (await revision(page))!;
   const field = page.getByTestId('element-statement');
   await field.fill(text);

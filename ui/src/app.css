@@ -2274,28 +2274,6 @@
     margin-block: var(--datum-space-12) var(--datum-space-16);
   }
 
-  /* A location's links and what else cites it belong to its fields: 8px
-     under them, as one text's languages are; the next text is 16px under
-     them, as it is under a group (#1272). */
-  .af-language-group:not([data-single]) + :is(.af-location-links, .af-location-shared) {
-    margin-block-start: var(--datum-space-4);
-  }
-
-  /* After the links' own 4px below and the row gap. A next text drawn in
-     a wrapper of no box of its own (.af-contents), as an Artifact's name is
-     (#1362), takes the space on its first row. */
-  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared),
-  .af-language-group:not([data-single]) + .af-location-links + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-8);
-  }
-
-  .af-language-group:not([data-single]) + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-shared + .af-contents > :first-child,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-12);
-  }
-
   /* A pattern's parameters (T3): each token, its definition under it, then
      where it is used, or what it lacks and the button that repairs it. */
   .af-pattern-parameters {

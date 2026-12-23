@@ -6,6 +6,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { wait } from './waits';
+import { languageRadio } from './language-switch';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
@@ -21,6 +22,9 @@ async function opened(page: Page, width: number, language = 'en', { theme = 'lig
 
 /** Renames G3, which makes every list again: revision 2. */
 async function edit(page: Page, text = 'Renamed', revision = 2) {
+  // The Japanese interface shows the Japanese texts first (#1454).
+  const english = languageRadio(page, 'EN');
+  if ((await english.count()) > 0) await english.check();
   const name = page.getByTestId('element-name');
   await name.fill(text);
   await name.press('Enter');
