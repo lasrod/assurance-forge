@@ -1,4 +1,4 @@
-// The canvas's keys, in one table (#1453, MB7 of docs/roadmap/menu-bar.md):
+// The canvas's keys, in one table (#1453, MB7 of docs/architecture/menu-bar.md):
 // what the canvas answers, what `aria-keyshortcuts` names and what
 // Help ▸ Keyboard Shortcuts… lists are all read from it, so none of them can
 // say another thing than the canvas does.
@@ -69,10 +69,16 @@ const answers = (stroke: Stroke, event: Pressed) =>
   event.altKey === (stroke.alt === true) &&
   (stroke.shift === 'either' || event.shiftKey === (stroke.shift === true));
 
-/** What `event` does on the canvas, or null for a key it does not answer. */
+/**
+ * What `event` does on the canvas, or null for a key it does not answer. A
+ * key known by its place is asked first: Shift+0 types `=` on a Swedish or a
+ * German keyboard, and Shift+1 `+` on a Swiss one, and neither zooms in.
+ */
 export function commandOf(event: Pressed): CanvasCommand | null {
   if (event.ctrlKey || event.metaKey) return null;
-  return CANVAS_KEYS.find(({ strokes }) => strokes.some((stroke) => answers(stroke, event)))?.does ?? null;
+  const command = (placed: boolean) =>
+    CANVAS_KEYS.find(({ strokes }) => strokes.some((stroke) => (stroke.code !== undefined) === placed && answers(stroke, event)))?.does;
+  return command(true) ?? command(false) ?? null;
 }
 
 /** The canvas's keys beyond a tree's own (the arrows, Home, End and typing), as `aria-keyshortcuts` says them. */

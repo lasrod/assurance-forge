@@ -10,6 +10,9 @@ describe('the canvas keys', () => {
     // A Japanese or French layout gives other characters on the same keys.
     expect(key('"', 'Digit2', { shiftKey: true })).toBe('fitSelection');
     expect(key('0', 'Digit0', { shiftKey: true })).toBe('actualSize');
+    // By place on every layout: Shift+0 types `=` in Sweden, Shift+1 `+` in Switzerland.
+    expect(key('=', 'Digit0', { shiftKey: true })).toBe('actualSize');
+    expect(key('+', 'Digit1', { shiftKey: true })).toBe('fit');
     expect(key('1', 'Digit1')).toBeNull();
   });
 
