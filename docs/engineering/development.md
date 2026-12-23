@@ -74,10 +74,10 @@ cargo xtask check core ui             # these parts, whole
 
 | Part | Checks | Needs |
 |---|---|---|
-| `core` | Every crate but the desktop's: format, clippy, tests, the build for the browser | Rust |
+| `core` | Every crate but the desktop's: format, clippy, documentation links, tests, the build for the browser | Rust |
 | `records` | The capability file, the crates' boundaries, the MCP reference page | Rust |
 | `assurance` | The security case and the pages whose evidence is in the repository | Rust |
-| `desktop` | The desktop application: clippy, tests | Rust, and on Linux WebKitGTK |
+| `desktop` | The desktop application: clippy, documentation links, tests | Rust, and on Linux WebKitGTK |
 | `ui` | The interface: types, lint, unit tests | Node.js, pnpm, wasm-pack |
 | `website` | The files the website shows, against what the code makes | Node.js, pnpm |
 | `scripts` | The nightly's and the evaluation's scripts | Node.js |

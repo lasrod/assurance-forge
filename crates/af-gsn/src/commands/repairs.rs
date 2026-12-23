@@ -88,7 +88,7 @@ pub enum Repair {
     /// Remove the label of the hollow ball on the line from `from` to `to`
     /// of `relationship`: the ball set to a hollow one again, which takes no
     /// label (W55), or why it cannot be. `marks`: setting it marks `to`
-    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`]). The
+    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`](super::Balls::marks)). The
     /// pattern editor's repair of AF-GSN-013.
     RemoveLabel {
         relationship: String,
@@ -102,7 +102,7 @@ pub enum Repair {
     /// cannot be: AF-GSN-012's repair in a case, which adds no notation
     /// (W65, TP20). `labelled`: a label goes with it. `unmarks`: on a
     /// choice, its mark goes too, as nothing else needs it (W91,
-    /// [`Balls::unmarks`]).
+    /// [`Balls::unmarks`](super::Balls::unmarks)).
     RemoveBall {
         relationship: String,
         from: String,

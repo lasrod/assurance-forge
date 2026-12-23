@@ -11,13 +11,13 @@
 //!
 //! [`set_text`] changes a node's identifier, name or statement: the inverse of
 //! the reading rules T1 to T3, as W15 to W17 record. [`removal`] and
-//! [`remove`] answer what removing a node deletes and remove it (W18 to W20);
-//! [`acp_removal`] and [`remove_acp`] do the same for an ACP (W35), and
-//! [`line_removal`] and [`remove_line`] for one line (W37).
+//! [`remove()`] answer what removing a node deletes and remove it (W18 to W20);
+//! [`acp_removal`] and [`remove_acp()`] do the same for an ACP (W35), and
+//! [`line_removal`] and [`remove_line()`] for one line (W37).
 //! [`connect_targets`] and [`connect_node`] give a node another parent, or
 //! its first (W47 to W50); [`connect_children`] and [`connect_child`] do it
 //! from the parent, citing an element of another module by an away element
-//! (W96). [`new_case`] makes the document of a new case (W51).
+//! (W96). [`new_case()`] makes the document of a new case (W51).
 //! [`new_pattern`] makes the document of a new pattern (W64).
 //! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
 //! [`choice_addable`] and [`add_choice`] add a choice below a Goal over its
@@ -41,7 +41,7 @@
 //! add, edit and remove a node's further descriptions, those after the
 //! first, which the diagram does not draw (W97 to W99, #1364);
 //! [`further_descriptions`] reads them.
-//! [`module_targets`] and [`move_to_module`] move a node, with what is
+//! [`module_targets`] and [`move_to_module()`] move a node, with what is
 //! under it only through it, into another module (W105, #1359): the one
 //! gesture by which the editor makes a line between two modules (MX12 a,
 //! amended).
@@ -71,7 +71,7 @@
 //! parameter, an abstract term (W79), only in a pattern file
 //! ([`declaration_refusal`], AF-EDIT-091 to 093); [`pattern_repairs`] gives
 //! the pattern checks' repairs (`crate::parameters`).
-//! [`pattern_form`] says what a use of a pattern asks, and [`use_pattern`]
+//! [`pattern_form`] says what a use of a pattern asks, and [`use_pattern()`]
 //! builds it in a case: the pattern copied in as a pattern package, and its
 //! instances under a Goal, a ball under a ball asked per instance of the
 //! outer one (W80, W81; pattern templates plan, T4, T7).

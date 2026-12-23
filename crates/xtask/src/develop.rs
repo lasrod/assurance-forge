@@ -558,9 +558,13 @@ fn commands(part: &str, scope: &Scope) -> Vec<Vec<String>> {
                 let mut clippy = words("cargo clippy");
                 clippy.extend(only.iter().cloned());
                 clippy.extend(words("--all-targets -- -D warnings"));
+                // Each link in the documentation leads somewhere: the lints
+                // are the workspace's (Cargo.toml).
+                let mut doc = words("cargo doc --no-deps --document-private-items");
+                doc.extend(only.iter().cloned());
                 let mut test = words("cargo test");
                 test.extend(only);
-                all.extend([clippy, test]);
+                all.extend([clippy, doc, test]);
             }
             // What the browser runs, and with it every pure crate.
             if BROWSER.iter().any(|name| scope.holds(name)) {
@@ -583,6 +587,7 @@ fn commands(part: &str, scope: &Scope) -> Vec<Vec<String>> {
         "desktop" if !scope.holds("af-desktop") => Vec::new(),
         "desktop" => vec![
             words("cargo clippy -p af-desktop --all-targets -- -D warnings"),
+            words("cargo doc --no-deps --document-private-items -p af-desktop"),
             words("cargo test -p af-desktop"),
         ],
         "ui" => vec![words("pnpm --dir ui wasm"), words("pnpm --dir ui check")],

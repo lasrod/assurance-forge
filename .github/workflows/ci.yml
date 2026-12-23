@@ -67,7 +67,7 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # fmt, clippy and the tests of every crate but af-desktop, which needs
+      # fmt, clippy, the documentation's links and the tests of every crate but af-desktop, which needs
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
       - run: cargo xtask check core
@@ -415,6 +415,8 @@ jobs:
       # scripted client runs on Windows on every pull request too.
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
+      # The links in what only Windows compiles, which the core's job on Linux never documents.
+      - run: cargo doc --no-deps --document-private-items -p af-mcp -p af-files -p af-link
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
       # The placeholder page is the CSP probe (SD15, #1167, #1180): a debug
       # build enforces no CSP and has devtools, so both are checked in this

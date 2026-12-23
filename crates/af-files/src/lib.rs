@@ -268,7 +268,7 @@ enum Opened {
 /// What a file of `attributes`, whose reparse tag is a name surrogate or
 /// not, is to [`read_here`]. On Windows `name_surrogate` is std's
 /// `FileType::is_symlink`, which is that bit of the tag
-/// ([`name_surrogate`]).
+/// (`name_surrogate`).
 #[cfg(any(windows, test))]
 fn opened_as(attributes: u32, name_surrogate: bool) -> Opened {
     if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {

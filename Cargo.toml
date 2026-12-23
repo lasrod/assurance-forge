@@ -14,6 +14,13 @@ repository = "https://github.com/lasrod/assurance-forge"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# A link in the code's documentation that leads nowhere is an error; one to a
+# private item is not: `cargo xtask check` documents those too.
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+redundant_explicit_links = "deny"
+private_intra_doc_links = "allow"
+
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 

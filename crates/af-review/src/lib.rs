@@ -18,7 +18,7 @@
 //! a copy of it, accepted as one undo step or rejected (milestone 4, step
 //! 2; [`proposal`]); and marks that a pass of a node found nothing, which
 //! are meaningful against the node's review packet (milestone 4, step 3;
-//! [`packet`], [`Mark`]).
+//! [`mod@packet`], [`Mark`]).
 //!
 //! A finding may say which kind of doubt it is (CR4 of
 //! `docs/roadmap/challenge-round.md`): it is then a challenge, resolved as
@@ -278,7 +278,7 @@ pub struct Finding {
     #[serde(flatten)]
     pub status: Status,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// it names itself, [`UNNAMED_CLIENT`] for one
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -314,7 +314,7 @@ pub struct StillApplies {
     /// The reviewer's name, if the agent's user gave one.
     pub by: Option<String>,
     /// The MCP client that said it (MF8), as it names itself,
-    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
+    /// [`UNNAMED_CLIENT`] for one with no name.
     pub client: Option<String>,
 }
 
@@ -328,7 +328,7 @@ pub struct NoLongerApplies {
     /// The reviewer's name, if the agent's user gave one.
     pub by: Option<String>,
     /// The MCP client that said it (MF8), as it names itself,
-    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
+    /// [`UNNAMED_CLIENT`] for one with no name.
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it: never blank.
     pub reason: String,
@@ -446,7 +446,7 @@ pub struct Mark {
     pub sccg_version: String,
     pub filed_against: FiledAgainst,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// it names itself, [`UNNAMED_CLIENT`] for one
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
