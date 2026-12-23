@@ -25,7 +25,6 @@ what is being worked on.
 - [Milestone 2, step 6: challenges](milestone-2-challenges.md)
 - [Milestone 2, step 7: assurance claim points](milestone-2-acps.md)
 - [Milestone 2, step 8: defect repair](milestone-2-repair.md)
-- [A menu bar that lists every command](menu-bar.md)
 - [Less text in the interface](ui-text.md)
 - [Clickable solutions: opening a web address from the case](clickable-solutions.md)
 - [Diagram export: SVG, and an interactive diagram for the web](diagram-export.md)

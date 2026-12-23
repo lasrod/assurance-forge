@@ -148,6 +148,34 @@
     display: none;
   }
 
+  /* Help ▸ Keyboard Shortcuts… (#1453): what a key does, then the key; the
+     diagram's beside the others where the window has room for two columns. */
+  .datum-dialog.af-shortcuts-dialog {
+    inline-size: min(52rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-shortcuts {
+    /* Less in a narrow window, where the key beside it stays in sight. */
+    --datum-property-label-width: min(15rem, 60%);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--datum-space-24);
+  }
+  /* A container, so DATUM's grid puts the key under its words where there is no room beside them. */
+  .af-shortcuts-column > section {
+    container-type: inline-size;
+  }
+  @media (max-width: 52rem) {
+    .af-shortcuts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* One column: the second follows the first as a group follows a group. */
+    .af-shortcuts-column + .af-shortcuts-column {
+      margin-block-start: var(--datum-space-16);
+      padding-block-start: var(--datum-space-12);
+      border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    }
+  }
+
   .af-about-components {
     margin: 0;
     padding: 0;

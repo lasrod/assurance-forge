@@ -167,36 +167,10 @@ export function lineRow(rows: readonly CanvasRow[], selected: string | null): nu
 /** What a key moves to among the rows. */
 export type RowMove = 'next' | 'previous' | 'child' | 'parent' | 'first' | 'last';
 
-/**
- * Alt+↑ and Alt+↓ (#1291): from a row's node to the line that places it, and
- * back; ⌥ with the arrow on macOS. Null for any other key.
- */
-export function lineMove(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): 'line' | 'node' | null {
-  if (!event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return null;
-  return event.key === 'ArrowUp' ? 'line' : event.key === 'ArrowDown' ? 'node' : null;
-}
+const ROW_MOVES: readonly string[] = ['next', 'previous', 'child', 'parent', 'first', 'last'] satisfies RowMove[];
 
-/** The Tree's key for each move, as DATUM's Tree and the contract's "Diagram canvas" row give them; null for any other key. */
-export function rowMove(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): RowMove | null {
-  if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return null;
-  switch (event.key) {
-    case 'ArrowDown':
-      return 'next';
-    case 'ArrowUp':
-      return 'previous';
-    // Not mirrored for a right-to-left language: the canvas draws GSN top down.
-    case 'ArrowRight':
-      return 'child';
-    case 'ArrowLeft':
-      return 'parent';
-    case 'Home':
-      return 'first';
-    case 'End':
-      return 'last';
-    default:
-      return null;
-  }
-}
+/** Whether what a key does (`keys.ts`) is a move among the rows. */
+export const isRowMove = (command: string | null): command is RowMove => command !== null && ROW_MOVES.includes(command);
 
 /**
  * The row a move goes to from `from`, or null where it goes nowhere: past

@@ -9,14 +9,14 @@ import { bareIdentifier, drawnName, drawnText, saidBeside } from '../shared/node
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
+import { ariaKeys, commandOf } from './keys';
 import {
   activeRow,
   canvasRows,
-  lineMove,
+  isRowMove,
   keyKept,
   lineRow,
   moveRow,
-  rowMove,
   rowLine,
   rowShape,
   rowsInView,
@@ -173,12 +173,8 @@ if (typeof window !== 'undefined') {
 /** The text a row shows, which the typeahead matches, with its identifier. */
 const rowText = (row: OutlineRow) => (row.kind === 'choice' ? (row.statement ?? '') : saidBeside(bareIdentifier(row), row.name, row.statement));
 
-/**
- * The keys the canvas answers beyond a tree's own (the arrows, Home, End and
- * typing), for `aria-keyshortcuts`: the plus key is `Plus`, since `+` joins
- * a key to its modifiers; Backspace is macOS's Delete.
- */
-const KEYS = 'Alt+ArrowUp Alt+ArrowDown Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace';
+/** The canvas's keys, for `aria-keyshortcuts`. */
+const KEYS = ariaKeys();
 
 /**
  * One row's item (#1293): a treeitem over its node, or the copy under the
@@ -218,26 +214,6 @@ const Item = memo(function Item({
     />
   );
 });
-
-/** Whether `event` opens the context menu from the keyboard: the context-menu key, or Shift+F10. */
-export function isMenuKey(event: Pick<globalThis.KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
-  if (event.ctrlKey || event.metaKey || event.altKey) return false;
-  return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
-}
-
-/** The view's keys while the canvas has focus (DATUM decision 0023), or null for any other key. */
-export function viewKey(event: Pick<globalThis.KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>) {
-  // Ctrl or ⌘ with + − 0 stays the browser's zoom.
-  if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  // Shift with 1, 2 or 0, by key position, so it is the same on every layout.
-  if (event.shiftKey && event.code === 'Digit1') return 'fit';
-  if (event.shiftKey && event.code === 'Digit2') return 'fitSelection';
-  if (event.shiftKey && event.code === 'Digit0') return 'actualSize';
-  if (event.key === '+' || event.key === '=') return 'zoomIn';
-  if (event.key === '-') return 'zoomOut';
-  if (event.key === 'Escape') return 'clear';
-  return null;
-}
 
 type Gesture = {
   start: { x: number; y: number };
@@ -1102,7 +1078,9 @@ export function DiagramCanvas({
       onDragEnd?.({ on: 'cancel' });
       return;
     }
-    if (isMenuKey(event) && diagram && viewport && !event.nativeEvent.isComposing) {
+    // What the key does, by the table Keyboard Shortcuts lists (`keys.ts`).
+    const command = commandOf(event);
+    if (command === 'menu' && diagram && viewport && !event.nativeEvent.isComposing) {
       event.preventDefault();
       menuKeyed.current = event.timeStamp;
       // The selected node's menu at its centre, or the selected line's at
@@ -1135,10 +1113,9 @@ export function DiagramCanvas({
       onContextMenu(node?.id ?? null, { x: rect.left + centre.x, y: rect.top + centre.y }, 'keyboard', node ? rowLine(rows, node.id, activeKey) : null);
       return;
     }
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
     // Enter: the active node's details take the focus; with nothing
     // selected, those of the module, contract module or case open (#1358).
-    if (event.key === 'Enter' && plain && !event.nativeEvent.isComposing) {
+    if (command === 'details' && !event.nativeEvent.isComposing) {
       if (!move && onDetails) {
         event.preventDefault();
         rested();
@@ -1146,7 +1123,7 @@ export function DiagramCanvas({
       }
       return;
     }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && plain && !event.nativeEvent.isComposing) {
+    if (command === 'remove' && !event.nativeEvent.isComposing) {
       // A node is removed, the ACP whose description is selected, or a
       // support or context line. Not while a move is chosen, and once a
       // press: a held key removes nothing more.
@@ -1171,7 +1148,7 @@ export function DiagramCanvas({
     if (event.nativeEvent.isComposing) return;
     // Alt+↑ from the active node to the line that places its row, Alt+↓
     // back (#1291). A root has no line.
-    const toLine = move ? null : lineMove(event);
+    const toLine = !move && (command === 'line' || command === 'node') ? command : null;
     if (toLine && diagram && viewport) {
       event.preventDefault();
       const row = active !== null ? rows[active]! : null;
@@ -1190,7 +1167,7 @@ export function DiagramCanvas({
     }
     // The Tree's keys over the rows (DATUM decision 0023, point 7). Not
     // while a move is being chosen, which a click or Escape ends.
-    const step = move ? null : rowMove(event);
+    const step = !move && isRowMove(command) ? command : null;
     if (step && diagram && viewport) {
       event.preventDefault();
       const to = moveRow(rows, active ?? lineFrom(), step);
@@ -1200,8 +1177,7 @@ export function DiagramCanvas({
       }
       return;
     }
-    const action = viewKey(event);
-    if (!action) {
+    if (!command) {
       // Typeahead: the next row whose text or identifier begins with what was typed.
       const letter = move ? null : typedCharacter(event);
       if (letter === null || !diagram || !viewport) return;
@@ -1224,7 +1200,7 @@ export function DiagramCanvas({
     if (!viewport) return;
     event.preventDefault();
     const centre = { x: size.width / 2, y: size.height / 2 };
-    switch (action) {
+    switch (command) {
       case 'fit':
         fitTo(null);
         break;

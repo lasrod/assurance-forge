@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
+import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { inDesktop } from './core/tauriCore';
 import { ArgumentNavigator } from './diagram/ArgumentNavigator';
 import { StartupSplash } from './shell/StartupSplash';
@@ -335,6 +336,7 @@ export function App({
   const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
+  const [shortcutsShown, setShortcutsShown] = useState(false);
   // A profile's passes, as the catalogue gives them: the Review tab's Checked
   // counts a node once each has filed, as the request strip does (RP2).
   const profilePasses = useCallback(
@@ -2854,6 +2856,7 @@ export function App({
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
+        onShortcuts={() => setShortcutsShown(true)}
         onAbout={() => setAboutShown(true)}
         secondLanguage={hasFile && editLanguages ? { has: editLanguages.second !== null, reason: editReadOnly ?? null, onAction: startSecond } : null}
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
@@ -4515,6 +4518,7 @@ export function App({
           reloadPage();
         }}
       />
+      <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
