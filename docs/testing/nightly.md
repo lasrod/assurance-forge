@@ -1,24 +1,58 @@
 # The nightly run
 
-CI checks the interface and runs its browser tests, but it does not run
-`verify`'s captures and timings, a real agent (it holds no API key) or a ZAP
-scan of the web build. The nightly run does those, on the maintainer's own Windows machine, every night
-at about 02:00, and opens an issue when something fails.
+CI checks each push to `main`, with the browser tests in three browsers. The
+nightly run adds what CI leaves out, on GitHub's own runners, and opens an
+issue when something fails. Two checks need the maintainer's machine, and
+are run there by hand before a release.
 
-Decided by the user on 3 December 2026:
+| Check | Where | When |
+|---|---|---|
+| [ZAP's baseline](#the-zap-baseline) of the web build | GitHub, [`nightly.yml`](https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/nightly.yml) | each night at about 03:17 in Japan |
+| `verify`'s captures, timings and layout gallery, with the generated cases | GitHub, the same workflow | each night |
+| The timings checked against [the budgets](#the-budget-row) | the maintainer's machine, `run.ps1 -BeforeRelease` | before a release |
+| [A real agent's review](#the-real-agent-run) | the maintainer's machine, the same run | before a release |
 
-- It runs on the maintainer's machine from a Windows scheduled task. Never on
-  a self-hosted GitHub runner: the repository is public, and any pull request
-  could run its code there.
-- It includes a real agent: Claude Code, headless, driving af-mcp over a
-  sample case. It uses the maintainer's own Claude usage, which the user
-  accepted. No API key is anywhere in the repository or CI.
-- Reports stay on the machine. On a failure, a GitHub issue gets a text-only
-  summary: no screenshots.
+Decided by the user:
 
-## What runs
+- On 23 December 2026, the nightly run moved from a scheduled task on the
+  maintainer's machine to GitHub, as each night there used the maintainer's
+  Claude usage and repeated what CI had run. The task stays off.
+- On 3 December 2026: never a self-hosted GitHub runner, as the repository is
+  public and any pull request could run its code there; and no API key
+  anywhere in the repository or CI, so the real agent stays on the
+  maintainer's machine, on the maintainer's own Claude usage.
 
-`scripts/nightly/run.ps1`, in this order. Each step has a time limit; a step
+## On GitHub
+
+The workflow has two jobs, and a third that reports. On a failure it opens an
+issue labelled `nightly`, or comments on the one open; the first green run
+after a failure says so there. It never closes an issue: close it once the
+cause is understood.
+
+The run's page shows ZAP's report and the timings beside their budgets, and
+keeps two artifacts for 14 days: `zap` (`zap.html`) and `verify`
+(`index.html` with the screenshots, `report.md`, the gallery, and traces of
+what failed). The timings are **for information**: a shared runner is another
+machine each night, so a figure over its budget does not fail the run. One
+not measured does.
+
+Start it by hand with `gh workflow run nightly.yml`. A pull request that
+changes the workflow or ZAP's rules runs it too, and opens no issue.
+
+## On the maintainer's machine
+
+Before a release, in about half an hour and about 0.35 USD of Claude usage:
+
+```powershell
+powershell -File scripts\nightly\run.ps1 -BeforeRelease -NoIssue
+```
+
+Without `-BeforeRelease` the script runs everything, CI's checks and the
+browser tests among them, in three to four hours. The rest of this page
+describes that full run; `-BeforeRelease` leaves out fmt, clippy, test,
+wasm32, deny, the browser tests, web-build and zap.
+
+`scripts/nightly/run.ps1` runs these, in this order. Each step has a time limit; a step
 that fails does not stop the steps that do not need it.
 
 | Step | What | Limit |
@@ -27,7 +61,7 @@ that fails does not stop the steps that do not need it.
 | ui-install | `pnpm --dir ui install --frozen-lockfile`, DATUM from npm among the rest, and Playwright's three browsers | 30 min |
 | fmt, clippy | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | 10, 60 min |
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
-| wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
+| wasm32 | The pure crates built for `wasm32-unknown-unknown`, as `cargo xtask check core` builds them | 30 min |
 | deny | `cargo deny check`, when cargo-deny is installed | 15 min |
 | verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the generated cases of 2,000 and 5,000 nodes, the captures with the browser's timings, and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
 | budgets | The browser's timings beside the responsiveness budgets (below), from verify's report | 2 min |
@@ -36,7 +70,7 @@ that fails does not stop the steps that do not need it.
 
 The whole run stops starting steps after 220 minutes, and no step runs past
 that; a step not run for want of time fails, as the night did not check it.
-The scheduled task stops the run at 4 hours.
+A scheduled task stops the run at 4 hours.
 
 So that the machine stays usable if the maintainer is up, the run is at
 **BelowNormal** priority (its children inherit it), with
@@ -87,13 +121,11 @@ and writes `budgets.md` beside `summary.md`. The row fails on a
   (each case is written as not measured before the timings start, and only
   its own finished test replaces that).
 
-The known overs are those of 4 December 2026's runs
+The known overs are in `ui/scripts/budgets-baseline.json`. None is left of the
+eighteen of 4 December 2026
 ([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2)),
-eighteen, named in `ui/scripts/budgets-baseline.json`: opening, the edits,
-zooming and the menus that ask the core at 2,000 and 5,000 nodes, panning
-at 5,000, and hover at every size but the samples, which the plan's later
-goals (P3 to P9) are to bring within. Each figure there is the highest
-median any of that day's runs had, all on this machine in use. The report
+so any budget missed is a regression. A figure recorded there is the highest
+median any of its day's runs had, all on this machine in use. The report
 still shows every over, each known one marked known with its baseline
 figure. The margin is 50% because re-runs of the same commit came 10 to
 45% apart, and up to 80% under heavier use: on a baseline already the
@@ -171,22 +203,26 @@ model is `sonnet` (`-AgentModel` changes it).
 
 ### The ZAP baseline
 
-The production build is served by `vite preview` on `127.0.0.1:4196` with
+On GitHub and in the full run here alike, the production build is served by `vite preview` on `127.0.0.1:4196` with
 the headers the hosting sends (`AF_PREVIEW_HEADERS=1`, from
 `deploy/web/_headers`: SD16, [web hosting](../security/web-hosting.md)),
 and ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`)
-runs in Docker against it, reaching the host as `af-nightly.localhost`, a
+runs in Docker against it, reaching it as `af-nightly.localhost`, a
 name Vite's preview lets in. Its passive scan reports headers and content
 findings. Over plain HTTP the browser ignores HSTS, which only the
 deployment's own scan can show (SR15). The header rules those headers
 answer (a missing CSP, anti-clickjacking header, `nosniff`, permissions
 policy, or COOP, COEP or CORP, #1203) are FAIL rules
 (`scripts/nightly/zap-rules.tsv`, passed as `-c`), so a header the file
-loses fails the run. ZAP's other warnings are reported as
+loses fails the run. ZAP is told to make no
+requests of its own (`-silent`), as its add-on update at the start has no
+time limit and hung two nights (#1473): its rules are the image's, which is
+pulled each night. The scan takes under a minute and is stopped after 10.
+ZAP's other warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 
-If Docker Desktop is not running, the run starts it (`docker desktop start`)
+On the maintainer's machine, if Docker Desktop is not running, the run starts it (`docker desktop start`)
 and stops it after; if its engine does not start, the step fails. The scan's
 container is named `af-nightly-zap` and removed after, even when it is
 stopped at its time limit. Without Docker the step says "not run: no
@@ -236,7 +272,7 @@ powershell -File scripts\nightly\run.ps1 -DryRun
 # -Skip leaves steps out; -NoIssue keeps it off GitHub.
 powershell -File scripts\nightly\run.ps1 -Ref main -Skip zap -NoIssue
 
-# The scheduled task: daily at 02:00.
+# A scheduled task, daily at 02:00. Off since the run moved to GitHub.
 powershell -File scripts\nightly\register.ps1
 powershell -File scripts\nightly\register.ps1 -At 03:30
 powershell -File scripts\nightly\register.ps1 -Unregister
@@ -250,7 +286,7 @@ Get-ScheduledTask -TaskName 'Assurance Forge nightly'
 Get-ScheduledTaskInfo -TaskName 'Assurance Forge nightly'
 ```
 
-**Nothing runs each night until the maintainer registers the task**, once,
+**Nothing runs here each night unless the maintainer registers the task**,
 from their own session: no script and no agent registers it for them. The
 runs of 4, 8 and 11 December 2026 were all started by hand, as the task had
 never been registered (#1183). `-DryRun` says whether it is in its plan's

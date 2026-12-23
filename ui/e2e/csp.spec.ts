@@ -86,8 +86,8 @@ test('opening a case, exporting and dialling the web link break no rule of the C
   expect((await download).suggestedFilename()).toMatch(/\.svg$/);
 
   // View ▸ Agents (MCP)…, turned on: the page dials af-mcp's port on the loopback address (WL4).
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
   await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
@@ -131,8 +131,9 @@ test('the welcome page with its mark, and the favicon, break no rule of the CSP 
 test('the startup splash, its stylesheet and its script, break no rule of the CSP (#1110)', async ({ page, context }) => {
   const seen = violations(page);
   // The splash as the first paint has it, before the application's script: its words are its script's.
-  await context.route('**/assets/*.js', (route) => route.abort());
-  await page.goto('/?lang=en');
+  // Held on its way, not refused: refused, the splash says it failed (#1382).
+  await context.route('**/assets/*.js', () => undefined);
+  await page.goto('/?lang=en', { waitUntil: 'commit' });
   await expect(page.getByTestId('startup-splash').getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
   await context.unroute('**/assets/*.js');
   // Then the application's, which takes its place and goes once the welcome page is ready.

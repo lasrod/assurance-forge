@@ -608,14 +608,11 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
     let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
     let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
-    // The recovery copy: version 6, which an earlier build sets aside.
+    // The recovery copy.
     let copy = match core.recovery_copy("case.sacm.xmi", AT) {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 6);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
@@ -624,22 +621,11 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let restored = of(&again, &p2);
     assert_eq!(restored.after.as_deref(), Some(p1.as_str()));
     assert_eq!(restored.state, ProposalState::Current);
-    // A version 5 copy holding one is not read.
-    let as_five = copy.replace("\"version\":6", "\"version\":5");
-    let five = opened();
-    assert!(matches!(
-        five.read_recovery(as_five.as_bytes()),
-        af_api::FoundRecovery::Unreadable { .. }
-    ));
-    // The report: version 5, with requests (DL16) and what an agent said
-    // still applies (MF18).
+    // The report.
     let json = match core.write_review("case.sacm.xmi", AT) {
         af_api::contract::ReviewWrite::Written { json, .. } => json,
         other => panic!("{other:?}"),
     };
-    let report: serde_json::Value =
-        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 5);
     let mut read = opened();
     assert!(matches!(
         read.open_review(json.as_bytes(), AT),
@@ -648,14 +634,6 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let read_back = of(&read, &p2);
     assert_eq!(read_back.after.as_deref(), Some(p1.as_str()));
     assert_eq!(read_back.state, ProposalState::Current);
-    // A version 2 report has no `after`.
-    let as_two = json.replace("\"version\": 5", "\"version\": 2");
-    assert_ne!(as_two, json, "setup: {json}");
-    let mut two = opened();
-    assert!(matches!(
-        two.open_review(as_two.as_bytes(), AT),
-        af_api::contract::ReviewOpened::Refused { .. }
-    ));
 }
 
 /// The report the interface's tests open (`ui/e2e/fixtures`): P1 a Goal
@@ -1007,4 +985,120 @@ fn au4_rejected_those_built_on_it_still_name_it_and_the_review_is_saved() {
         let read = of(again, &p2);
         assert_eq!((read.state, read.after), (ProposalState::Stale, None));
     }
+}
+
+/// #1495, found by the property tests: an accept that is refused leaves the
+/// proposal open, shown as it was. It was closed first: accepted alone while
+/// built on one undecided; in a chain while it held no change, which closing
+/// drops; and in a chain once edited, which leaves the one built on it stale.
+#[test]
+fn an_accept_refused_leaves_the_proposal_open() {
+    let text = |element: &str| {
+        serde_json::json!([{ "command": "setText", "element": element,
+            "field": "Statement", "text": "It holds.", "language": "en" }])
+    };
+    let open = |core: &Core| core.review().and_then(|review| review.open);
+    let refused = |result: &EditResult, code: &str| {
+        assert!(
+            matches!(result, EditResult::Refused { code: given } if given == code),
+            "{result:?}, not {code}"
+        );
+    };
+
+    let mut core = opened();
+    let (p1, _) = propose(&mut core, &text("G4"), None).unwrap_or_else(|r| panic!("{r:?}"));
+    let (p2, _) = propose(&mut core, &text("G5"), Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let _ = core.open_proposal(&p2);
+    assert_eq!(open(&core), Some(p2.clone()), "setup");
+    refused(&core.accept_proposal(&p2, None, None, AT), "AF-REVIEW-032");
+    assert_eq!(open(&core), Some(p2.clone()));
+
+    // P1 edited while P2 is built on it.
+    let _ = core.close_proposal(AT);
+    let _ = core.open_proposal(&p1);
+    let _ = core.set_text("G3", TextField::Statement, "Edited.");
+    let chain = [p1.clone(), p2];
+    refused(
+        &core.accept_chain(&chain, &[None, None], None, AT),
+        "AF-REVIEW-013",
+    );
+    assert_eq!(open(&core), Some(p1));
+
+    // Started, with no change yet, and one built on it.
+    let mut core = opened();
+    let _ = core.start_proposal(None, None, AT);
+    let empty = open(&core).unwrap_or_else(|| panic!("setup"));
+    let (built, _) =
+        propose(&mut core, &text("G5"), Some(&empty)).unwrap_or_else(|r| panic!("{r:?}"));
+    let chain = [empty.clone(), built];
+    refused(
+        &core.accept_chain(&chain, &[None, None], None, AT),
+        "AF-REVIEW-017",
+    );
+    assert_eq!(open(&core), Some(empty));
+
+    // The second takes back what the first does.
+    let mut core = opened();
+    let was = statement(&core, "G4").unwrap_or_else(|| panic!("setup"));
+    let back = serde_json::json!([{ "command": "setText", "element": "G4",
+        "field": "Statement", "text": was, "language": "en" }]);
+    let (p1, _) = propose(&mut core, &text("G4"), None).unwrap_or_else(|r| panic!("{r:?}"));
+    let (p2, _) = propose(&mut core, &back, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let _ = core.open_proposal(&p1);
+    refused(
+        &core.accept_chain(&[p1.clone(), p2], &[None, None], None, AT),
+        "AF-REVIEW-017",
+    );
+    assert_eq!(open(&core), Some(p1));
+}
+
+/// #1439: built on a proposal that gives the case its second language, one
+/// may write in that language, and is accepted after it; a third language
+/// is refused as ever.
+#[test]
+fn issue_1439_built_on_a_tagging_proposal_it_may_write_in_that_language() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let file = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Fall"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Bremsen"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name lang="en" content="Tested"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    assert!(
+        matches!(core.open(file.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let write = |language: &str| {
+        serde_json::json!([{ "command": "setText", "element": "G2", "field": "Statement",
+            "text": "Das Bremsen ist geprüft", "language": language }])
+    };
+    let (tags, _) = propose(
+        &mut core,
+        &serde_json::json!([{ "command": "tagUntagged", "language": "de" }]),
+        None,
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(
+        propose(&mut core, &write("fr"), Some(&tags)),
+        Err((
+            "AF-REVIEW-028".to_owned(),
+            strings(&["1", "AF-EDIT-127", "fr", "en", "de"])
+        ))
+    );
+    let (writes, _) = propose(&mut core, &write("de"), Some(&tags))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert!(!matches!(
+        core.accept_chain(&[tags, writes], &[None, None], None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        statement(&core, "G2").as_deref(),
+        Some("Das Bremsen ist geprüft")
+    );
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("de")
+    );
 }

@@ -47,6 +47,8 @@
     { "name": "no_longer_applies" },
     { "name": "amend_finding" },
     { "name": "withdraw_finding" },
+    { "name": "change_impact" },
+    { "name": "suggest_decision" },
     { "name": "save_review" },
     { "name": "save" },
     { "name": "pair" },

@@ -24,6 +24,8 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  * needs one unless it reads the same for one or is never said of one.
  */
 const NO_SINGULAR: Readonly<Record<string, string>> = {
+  changesDecided: '"1 of 1 decided": nothing agrees with the count.',
+  changesSuggestedCount: '"1 suggested by an agent": nothing agrees with the count.',
   glossaryInUseMore: '"and 1 more" reads as "and 2 more".',
   sharedWithMore: '"and 1 more" reads as "and 2 more".',
   askReviewBranch: '"(1 more)" reads as "(2 more)".',
@@ -35,6 +37,11 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
   recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
   agentsAllowMore: 'No noun follows the count: "Allow {count} more" is right for any count.',
+  overviewIncompleteCount: 'No noun follows the count: "1 incomplete", as the rest of the overview\'s.',
+  overviewReviewed: '"0 of 1 reviewed": nothing agrees with the count.',
+  overviewPartlyCount: 'No noun follows the count.',
+  overviewNeverCount: 'No noun follows the count.',
+  overviewChangedCount: 'No noun follows the count.',
 };
 
 /**

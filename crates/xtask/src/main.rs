@@ -1,3 +1,22 @@
+//! `cargo xtask architecture` checks the crates against
+//! `docs/architecture/boundaries.toml`: what each uses, and that the pure
+//! ones name nothing that reaches the outside world (#1493).
+//!
+//! `cargo xtask doctor [<part>…]` says what this machine lacks to build and
+//! check each part, and what to do about it. `cargo xtask check [<part>…]
+//! [--changed] [--list]` runs the checks CI runs: of the parts named or of
+//! all, or with `--changed` those the change since `origin/main` needs;
+//! `--list` only names them (#1501).
+//!
+//! `cargo xtask assurance [<commit>] [--since <commit>] [--checks]` prints, as
+//! Markdown, which of the pilot's evidence the commit, HEAD unless named,
+//! asks to be looked at again since the release `docs/assurance/baseline.json`
+//! names, and writes the change file for the application to
+//! `target/assurance/changes.json` (#1503). `--since` says which inputs the
+//! change since that commit changed, and `--checks` asks GitHub how the CI
+//! jobs ended. It fails when the baseline is wrong, never for evidence to
+//! look at again.
+//!
 //! `cargo xtask capabilities` makes `docs/capabilities.json` from
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
@@ -12,8 +31,9 @@
 //! bundle and the Claude Code plugin for this system around an af-mcp built
 //! before, after checking them (milestone 5, step 4): in `<out-dir>`,
 //! `target/distribution` unless given, the `.mcpb` and `claude-code/`, a
-//! marketplace holding the plugin. With `--plugin-zip`, the plugin as a
-//! `.zip` too, for a release (#1321). Nothing is published.
+//! marketplace holding the plugin. With `--release`, the plugin as a
+//! `.zip` too (#1321), and af-mcp's licence texts as a file (#1510). Nothing is
+//! published.
 //!
 //! `cargo xtask mcp-reference` writes `docs/reference/mcp.md`, what af-mcp
 //! lets an agent do, from `af-agent`; with `--check` it writes nothing and
@@ -36,17 +56,24 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use xtask::architecture;
+use xtask::assurance;
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::changelog;
+use xtask::develop;
 use xtask::distribution;
 use xtask::mcp_reference;
 use xtask::rebuild;
 use xtask::sccg_verify;
 
-const USAGE: &str = "usage: cargo xtask capabilities [--check]
+const USAGE: &str = "usage: cargo xtask doctor [<part>...]
+       cargo xtask check [<part>...] [--changed] [--list]
+       cargo xtask architecture
+       cargo xtask assurance [<commit>] [--since <commit>] [--checks]
+       cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
-       cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
+       cargo xtask distribution <af-mcp> [<out-dir>] [--release]
        cargo xtask mcp-reference [--check]
        cargo xtask rebuild [<sample>...]
        cargo xtask sccg-verify [--record]";
@@ -55,6 +82,26 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["doctor", parts @ ..] => develop::doctor(&root(), parts),
+        ["check", rest @ ..] => {
+            let (flags, parts): (Vec<&str>, Vec<&str>) =
+                rest.iter().partition(|word| word.starts_with("--"));
+            if flags
+                .iter()
+                .any(|flag| !["--changed", "--list"].contains(flag))
+            {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            develop::check(
+                &root(),
+                &parts,
+                flags.contains(&"--changed"),
+                flags.contains(&"--list"),
+            )
+        }
+        ["architecture"] => architecture_check(),
+        ["assurance", rest @ ..] => assured(rest),
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),
         ["changelog"] => changelog_check(true),
@@ -65,11 +112,11 @@ fn main() -> ExitCode {
             &root().join("target/distribution"),
             false,
         ),
-        ["distribution", binary, "--plugin-zip"] => {
+        ["distribution", binary, "--release"] => {
             distribution(Path::new(binary), &root().join("target/distribution"), true)
         }
         ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out), false),
-        ["distribution", binary, out, "--plugin-zip"] => {
+        ["distribution", binary, out, "--release"] => {
             distribution(Path::new(binary), Path::new(out), true)
         }
         ["mcp-reference"] => mcp_reference(false),
@@ -101,6 +148,114 @@ fn rebuild_samples(samples: &[&str]) -> ExitCode {
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn architecture_check() -> ExitCode {
+    match architecture::check(&root()) {
+        Ok(crates) => {
+            eprintln!("{}: {crates} crates checked", architecture::RULES);
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            eprintln!("{}: {} problem(s)", architecture::RULES, problems.len());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn assured(rest: &[&str]) -> ExitCode {
+    let mut commit = None;
+    let mut since = None;
+    let mut checks = false;
+    let mut words = rest.iter();
+    while let Some(&word) = words.next() {
+        match word {
+            "--checks" => checks = true,
+            "--since" if since.is_none() => match words.next() {
+                Some(&name) => since = Some(name),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            name if !name.starts_with('-') && commit.is_none() => commit = Some(name),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    match assurance_report(commit.unwrap_or("HEAD"), since, checks) {
+        Ok(report) => {
+            print!("{report}");
+            eprintln!("{} written", assurance::CHANGES);
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn assurance_report(name: &str, since: Option<&str>, checks: bool) -> Result<String, String> {
+    let root = root();
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).map_err(|error| format!("{path}: {error}"))
+    };
+    let baseline = assurance::read(&read(assurance::BASELINE)?)?;
+    let accepted = assurance::commit(&root, &baseline.commit).map_err(|error| {
+        format!(
+            "{error}\nthe release's commit is not here: `git fetch origin {}`",
+            baseline.commit
+        )
+    })?;
+    let unlike = assurance::unlike(
+        &baseline,
+        &assurance::versions(&root, &baseline, &accepted)?,
+    );
+    if !unlike.is_empty() {
+        return Err(unlike.join("\n"));
+    }
+    let commit = assurance::commit(&root, name)?;
+    let now = assurance::versions(&root, &baseline, &commit)?;
+    let before = match since {
+        Some(name) => Some(assurance::versions(
+            &root,
+            &baseline,
+            &assurance::commit(&root, name)?,
+        )?),
+        None => None,
+    };
+    let changes = assurance::changes(
+        &format!("Assurance Forge at {}", &commit[..12]),
+        &now,
+        before.as_ref(),
+    );
+    let changes = format!("{changes:#}\n");
+    let out = root.join(assurance::CHANGES);
+    if let Some(folder) = out.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    std::fs::write(&out, &changes).map_err(|error| format!("{}: {error}", out.display()))?;
+    let checks = if checks {
+        match assurance::checks(&root, &commit) {
+            Ok(found) => assurance::Checks::Known(found),
+            Err(error) => assurance::Checks::NotKnown(error),
+        }
+    } else {
+        assurance::Checks::NotAsked
+    };
+    assurance::report(
+        &baseline,
+        &read(assurance::CASE)?,
+        changes.as_bytes(),
+        &checks,
+    )
 }
 
 fn capabilities(only_check: bool) -> ExitCode {
@@ -263,8 +418,8 @@ fn mcp_reference(only_check: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn distribution(binary: &Path, out: &Path, plugin_zip: bool) -> ExitCode {
-    match make_distribution(binary, out, plugin_zip) {
+fn distribution(binary: &Path, out: &Path, release: bool) -> ExitCode {
+    match make_distribution(binary, out, release) {
         Ok(made) => {
             for path in made {
                 eprintln!("{} written", path.display());
@@ -281,12 +436,12 @@ fn distribution(binary: &Path, out: &Path, plugin_zip: bool) -> ExitCode {
 }
 
 /// The bundle and the plugin's marketplace, in `out`, once both are checked;
-/// with `plugin_zip`, the plugin as a `.zip` beside them, for a release
+/// with `release`, the plugin as a `.zip` and af-mcp's licence texts beside them
 /// (#1321), which the desktop packages leave out: they carry the marketplace.
 fn make_distribution(
     binary: &Path,
     out: &Path,
-    plugin_zip: bool,
+    release: bool,
 ) -> Result<Vec<PathBuf>, Vec<String>> {
     let one = |e: String| vec![e];
     fn io(path: &Path) -> impl Fn(std::io::Error) -> Vec<String> + '_ {
@@ -304,7 +459,14 @@ fn make_distribution(
     };
     let bytes = std::fs::read(binary).map_err(io(binary))?;
 
-    let bundle = distribution::bundle(&root, os, &version, &bytes).map_err(one)?;
+    let licences = xtask::licences::packages(&root)
+        .and_then(|packages| xtask::licences::file(&packages))
+        .map_err(one)?;
+    let server = distribution::Server {
+        binary: &bytes,
+        licences: &licences,
+    };
+    let bundle = distribution::bundle(&root, os, &version, &server).map_err(one)?;
     let schema: serde_json::Value = std::fs::read(root.join(distribution::BUNDLE_SCHEMA))
         .map_err(|e| e.to_string())
         .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
@@ -317,7 +479,7 @@ fn make_distribution(
             .map(|p| format!("{}: {p}", distribution::BUNDLE_MANIFEST))
             .collect());
     }
-    let plugin = distribution::plugin(&root, os, &version, &bytes).map_err(one)?;
+    let plugin = distribution::plugin(&root, os, &version, &server).map_err(one)?;
     let problems = distribution::plugin_problems(&plugin);
     if !problems.is_empty() {
         return Err(problems
@@ -334,7 +496,7 @@ fn make_distribution(
     ));
     std::fs::write(&mcpb, distribution::zip(&bundle).map_err(one)?).map_err(io(&mcpb))?;
     let mut made = vec![mcpb];
-    if plugin_zip {
+    if release {
         let archive = out.join(distribution::plugin_zip_name(
             os,
             std::env::consts::ARCH,
@@ -342,6 +504,13 @@ fn make_distribution(
         ));
         std::fs::write(&archive, distribution::zip(&plugin).map_err(one)?).map_err(io(&archive))?;
         made.push(archive);
+        let beside = out.join(distribution::licences_name(
+            os,
+            std::env::consts::ARCH,
+            &version,
+        ));
+        std::fs::write(&beside, &licences).map_err(io(&beside))?;
+        made.push(beside);
     }
     let market = out.join("claude-code");
     if market.exists() {

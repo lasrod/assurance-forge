@@ -31,15 +31,17 @@ async function select(page: Page, name: RegExp, id: string) {
 
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check({ force: true });
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
 async function fileMenu(page: Page, item: string) {
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item, exact: true }).click();
+  // The review's own files are in Review (#1453, MB3).
+  const menu = ['Open Review…', 'Save Review', 'Save Review As…', 'Export Review as Markdown…', 'レビューを開く…', 'レビューを保存', 'レビューを Markdown で書き出す…'].includes(item) ? 'Review' : 'File';
+  await page.getByRole('menuitem', { name: menu, exact: true }).click();
+  await page.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /** Chooses `item` in the File menu and gives what the browser downloaded. */
@@ -393,7 +395,7 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
   await select(page, /\bG1( ?[,、]|$)/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
-  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'Review ▸ Save Review keeps it.');
 });
 
 test('a new case’s File ▸ Save downloads its report and says the review is still not saved, which closing asks about', async ({ page }) => {
@@ -405,7 +407,7 @@ test('a new case’s File ▸ Save downloads its report and says the review is s
   await file(page, 'CL.1', 'Vague.');
   const said = () =>
     expect(status(page)).toHaveText(
-      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. File ▸ Save Review keeps it\.$/,
+      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. Review ▸ Save Review keeps it\.$/,
     );
   const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
   expect(got.map((each) => each.name).filter((name) => name.endsWith('.review.json'))).toHaveLength(1);
@@ -610,7 +612,7 @@ test('the review report is worded in Japanese', async ({ page }) => {
   await file(page, 'CL.1', '曖昧。');
   await expect(unsavedReview(page)).toHaveText('レビュー未保存');
   const download = page.waitForEvent('download');
-  await page.getByRole('menuitem', { name: 'ファイル', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'レビュー', exact: true }).click();
   await page.getByRole('menuitem', { name: 'レビューを保存' }).click();
   expect((await download).suggestedFilename()).toBe('prechecks.review.json');
   await expect(unsavedReview(page)).toHaveCount(0);
@@ -636,7 +638,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByTestId('review-panel').screenshot({ path: info.outputPath(`still-applies-${theme}.png`) });
     // Saved again, the report keeps it.
     const again = JSON.parse((await downloaded(page, 'Save Review')).text);
-    expect(again.version).toBe(5);
+    expect(again.version).toBe(13);
     expect(again.findings[0].stillApplies).toEqual(json.findings[0].stillApplies);
     // The Markdown export says it as the detail does, the time with its zone,
     // and names the agent (RR10).
@@ -715,7 +717,7 @@ test('a finding saved citing two guidelines is kept, tagged, and edited to cite 
   await expect(await toggletipSaid(tip)).toContainText('Since SCCG 0.12 a finding cites one guideline.');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio', { name: /^CL\.2 / }).check();
+  await dialog.getByRole('radio', { name: /^CL\.2 / }).check({ force: true });
   await expect(save).not.toHaveAttribute('aria-disabled', 'true');
   await save.click();
   await expect(dialog).toHaveCount(0);

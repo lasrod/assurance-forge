@@ -306,45 +306,6 @@ impl Proposal {
     pub fn is_pattern(&self) -> bool {
         self.pattern.is_some()
     }
-
-    /// Whether it holds what a build before T8 cannot read (TP15, TP18 b):
-    /// a new pattern, or a use of a pattern by its copy. A report holding
-    /// one is written as version 6, a recovery copy as version 9.
-    pub fn needs_patterns_version(&self) -> bool {
-        self.is_pattern()
-            || self.steps.iter().any(|step| {
-                matches!(
-                    step.command,
-                    af_session::Command::UsePattern { copy: Some(_), .. }
-                )
-            })
-    }
-
-    /// Whether it holds what a build before AU8 cannot read: why it is
-    /// proposed. A report holding one is written as version 8, a recovery
-    /// copy as version 11.
-    pub fn needs_why_version(&self) -> bool {
-        self.why.is_some()
-    }
-
-    /// Whether it holds what a build before SF6 cannot read: the linked
-    /// files it was made with. A report holding one is written as version
-    /// 9, a recovery copy as version 12.
-    pub fn needs_linked_version(&self) -> bool {
-        !self.linked.is_empty()
-    }
-
-    /// Whether it holds what a build before T9 cannot read: a use of a
-    /// pattern that answers a choice (usePattern's `choices`). A report
-    /// holding one is written as version 7, a recovery copy as version 10.
-    pub fn needs_choices_version(&self) -> bool {
-        self.steps.iter().any(|step| {
-            matches!(
-                &step.command,
-                af_session::Command::UsePattern { choices, .. } if !choices.is_empty()
-            )
-        })
-    }
 }
 
 /// The case as it is, compared once with each case the review's proposals
@@ -1297,58 +1258,8 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<ChangeRecord, Refusal> {
-        self.not_proposing(PROPOSAL_OPEN)?;
-        self.proposal_index(id)?;
-        // Accept carries no revision: the proposal is made again on the case
-        // first, if it waits to be, and refused as stale if that run holds
-        // it so (RS6).
-        self.settle(id, case.document(), language);
-        let index = self.proposal_index(id)?;
-        let proposal = &self.proposals[index];
-        undecided(proposal)?;
-        if proposal.is_pattern() {
-            return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.to_owned()]));
-        }
-        if let Some(after) = &proposal.after {
-            return Err(Refusal::new(
-                PROPOSAL_AFTER,
-                vec![id.to_owned(), after.clone()],
-            ));
-        }
-        if self.proposal_state(proposal, case.document()) == ProposalState::Stale {
-            return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
-        }
-        let made = Session::replayed(
-            case.document().clone(),
-            case.revision(),
-            &proposal.steps,
-            language,
-        )
-        .map_err(|replayed| not_made(id, &replayed))?;
-        let answers = proposal.answers.clone();
-        let before = case.document().clone();
-        let waits = answers
-            .as_deref()
-            .is_some_and(|answers| self.answered_waits(answers, &before, language));
-        let record = case
-            .accept(made.document().clone(), id)
-            .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]))?;
-        self.proposals[index].status = ProposalStatus::Accepted {
-            at,
-            by: text(by),
-            revision: Some(record.revision),
-        };
-        self.handed_over(id, &before, case.document());
-        self.revision += 1;
-        if let (Some(note), Some(answers)) = (resolve, answers) {
-            // A finding removed since is not there to resolve, and one
-            // resolved already keeps who resolved it and why; a challenge
-            // open again, its counter goal gone, waits as an open one does.
-            if waits {
-                self.resolve_answered(&answers, by, Some(note), at)?;
-            }
-        }
-        Ok(record)
+        let resolve = [resolve.map(str::to_owned)];
+        self.accept_chain(&[id.to_owned()], case, language, &resolve, by, at)
     }
 
     /// Accepts the chain `ids` (AU4): the first, built on none, then each
@@ -3156,6 +3067,15 @@ fn reach(
     made: &Document,
     made_view: &af_gsn::view::View,
 ) -> Vec<String> {
+    // What a report covers is said of that report alone (W106): the input it
+    // now names, made or found, and one it left, are no part of what the
+    // command does to the case.
+    if let af_session::Command::SetCovers { artifact, .. } = &record.command {
+        return vec![artifact.clone()]
+            .into_iter()
+            .filter(|id| case.get(id.as_str()).is_some())
+            .collect();
+    }
     let mut reached: Vec<String> = Vec::new();
     for id in record.changed.iter().chain(&record.deleted) {
         if case.get(id.as_str()).is_some() {
@@ -3226,6 +3146,14 @@ fn touches(
         let id = element.id().as_str();
         if view.nodes.iter().any(|node| node.id == id) {
             return vec![id.to_owned()];
+        }
+        // What a report covers is the report's (V37).
+        if af_session::is_dependency(element) {
+            return element
+                .references(sacm::model::ReferenceEnd::ArtifactSource)
+                .iter()
+                .map(|source| source.as_str().to_owned())
+                .collect();
         }
         let lines = |view: &af_gsn::view::View| -> Vec<String> {
             view.edges

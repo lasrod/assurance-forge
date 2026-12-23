@@ -660,7 +660,7 @@ function mountView(
   const boxOf = (index: number): Box => nodes[index].bounds;
   /** The node selected, whose other copies shown are marked as it is (#996); null for none. */
   let marked: number | null = null;
-  /** The selection's marks on the node at `index` at the zoom now: its outline doubled, or a choice ringed (#1391). */
+  /** The selection's marks on the node at `index` at the zoom now: its outline doubled, a choice's second line outside it (#1391, #1425). */
   const marksOf = (index: number): Mark[] => {
     const shape = elements[index]?.querySelector('.af-shape');
     if (!shape) return [];
@@ -676,7 +676,7 @@ function mountView(
     for (const mark of marksOf(index)) {
       const element = document.createElementNS(SVG, mark.tag);
       for (const [name, value] of Object.entries(mark.attributes)) element.setAttribute(name, value);
-      const kinds = [mark.ring || mark.heavy ? 'afv-selection-heavy' : null, mark.dashed ? 'afv-selection-dashed' : null].filter(Boolean);
+      const kinds = [mark.heavy ? 'afv-selection-heavy' : null, mark.dashed ? 'afv-selection-dashed' : null].filter(Boolean);
       element.setAttribute('class', ['afv-selection', ...kinds].join(' '));
       into.append(element);
     }

@@ -60,9 +60,9 @@ async function addStrategy(page: Page, goal: string) {
 test('New case on the welcome page opens a case of one goal, G1, which the user builds under and saves', async ({ page }) => {
   await page.goto('/');
   await expect(welcome(page)).toBeVisible();
-  // Beside opening a file and the example, with what it makes in words.
-  await expect(welcome(page).getByRole('button')).toContainText(['Open a file…', 'New case', 'Open the example']);
-  // No sentence under the buttons (W2 of the UI text plan).
+  // Among the user's own work, after the example and the agent (#1486).
+  await expect(welcome(page).getByRole('button')).toContainText(['Explore an example', 'Connect an AI agent…', 'New case', 'Open a file…', 'New pattern…']);
+  // No sentence under it (W2 of the UI text plan).
   await expect(welcome(page)).not.toContainText('It has no file until you save it.');
   // The browser keeps Ctrl+N for a window of its own: none is offered.
   await expect(welcome(page).getByRole('button', { name: 'New case' })).not.toHaveAttribute('aria-keyshortcuts');
@@ -70,6 +70,10 @@ test('New case on the welcome page opens a case of one goal, G1, which the user 
   await welcome(page).getByRole('button', { name: 'New case' }).click();
   const goal = await oneGoal(page);
   await expect(welcome(page)).toBeHidden();
+  // Its problems are information only, so the Problems tab shows no count.
+  await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 0 warnings');
+  // Its dock is closed: its rail's button carries the tab's name.
+  await expect(page.getByRole('button', { name: 'Problems', exact: true })).toBeVisible();
   // Named until it is saved; nothing to lose yet.
   await expect(page).toHaveTitle(`${NAME} – Assurance Forge`);
   await expect(page.getByTestId('modified')).toHaveCount(0);
@@ -78,15 +82,19 @@ test('New case on the welcome page opens a case of one goal, G1, which the user 
   await expect(explorer).toContainText('New assurance case');
   await expect(explorer).toContainText('Main argument');
 
-  // G1 says nothing yet: its text is the author's.
-  const point = await nodeCentre(page, goal);
-  await page.mouse.click(point.x, point.y);
+  // Ready to type (#1449): G1 is selected and its statement has the focus, empty: its text is the author's.
+  await expect.poll(async () => (await hook(page))?.selected).toBe(goal);
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1');
   await expect(page.getByTestId('element-name')).toHaveValue('');
   await expect(page.getByTestId('element-statement')).toHaveValue('');
+  await expect(page.getByTestId('element-statement')).toBeFocused();
+  const point = await nodeCentre(page, goal);
+  await page.mouse.click(point.x, point.y);
 
   await addStrategy(page, goal);
   await expect(page).toHaveTitle(`● ${NAME} – Assurance Forge`);
+  // The node added is selected, its details shown (#1449).
+  await expect(page.getByTestId('element-identifier')).toHaveValue('S1');
 
   // Save downloads it under its name, and what it downloads opens again.
   const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);

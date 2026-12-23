@@ -106,8 +106,8 @@ function Bn(e, t) {
     }
     const u = St(i, l);
     if (u >= 0) return i[u].id;
-    const S = St(n, l);
-    return S >= 0 ? n[S].id : i.find((A) => A.id === l)?.id ?? { missing: l };
+    const w = St(n, l);
+    return w >= 0 ? n[w].id : i.find((A) => A.id === l)?.id ?? { missing: l };
   };
   return { read: a, write: (s) => {
     const h = i.find((f) => f.id === s);
@@ -168,10 +168,10 @@ function Un(e, t, n, i) {
     f.has(l.relationship) || f.set(l.relationship, u);
   });
   for (let l = !0; l; )
-    l = !1, e.forEach((u, S) => {
-      if (h[S] || !u.toRelationship) return;
+    l = !1, e.forEach((u, w) => {
+      if (h[w] || !u.toRelationship) return;
       const A = f.get(u.to);
-      a.get(u.from) === !0 && A !== void 0 && h[A] && (h[S] = !0, l = !0);
+      a.get(u.from) === !0 && A !== void 0 && h[A] && (h[w] = !0, l = !0);
     });
   return h;
 }
@@ -292,9 +292,9 @@ const di = {
   "AF-GSN-033-many": "{a} still holds {tokens}, parameters of its pattern left unfilled.",
   "AF-REG-001": "{a} is evidence for nothing: it supports and challenges nothing.",
   "AF-REG-002": "{a} has no location: it cites no resource with a location, and no other document.",
-  "AF-REG-003": "The resource “{name}” is cited by nothing.",
+  "AF-REG-003": "Nothing in this file cites the resource “{name}”.",
   "AF-LANG-001": "The case has texts with no language, so they are treated as English.",
-  "AF-REG-003-id": "A resource ({a}) is cited by nothing.",
+  "AF-REG-003-id": "Nothing in this file cites an unnamed resource ({a}).",
   "AF-REG-005": "Nothing in this file cites the artifact “{name}”.",
   "AF-REG-005-id": "Nothing in this file cites an unnamed artifact ({a}).",
   "AF-GLOS-001": "{count} terms have the text “{text}”, so where it is used it could mean any of them.",
@@ -402,9 +402,9 @@ const di = {
   "AF-GSN-015": "{a} は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（{differs}）。図には引用先の要素の文を描いています。",
   "AF-REG-001": "{a} は何も支持せず、何にも異議を唱えていない証拠です。",
   "AF-REG-002": "{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。",
-  "AF-REG-003": "リソース「{name}」はどこからも引用されていません。",
+  "AF-REG-003": "このファイルにはリソース「{name}」を引用しているものがありません。",
   "AF-LANG-001": "ケースに言語のないテキストがあるため、英語として扱っています。",
-  "AF-REG-003-id": "リソース（{a}）はどこからも引用されていません。",
+  "AF-REG-003-id": "このファイルには名前のないリソース（{a}）を引用しているものがありません。",
   "AF-REG-005": "このファイルには成果物「{name}」を引用しているものがありません。",
   "AF-REG-005-id": "このファイルには名前のない成果物（{a}）を引用しているものがありません。",
   "AF-GLOS-001": "{count} 個の用語が「{text}」という語を持つため、使われた箇所でどれを指すか決まりません。",
@@ -517,8 +517,8 @@ function wi(e, t) {
   const n = t === "ja" ? ui : di, [i, a, r] = e.elements, s = [], h = (A) => e.arguments.find((v) => v.name === A)?.value.value, f = (A) => {
     const v = e.arguments.find((m) => m.name === A), y = String(v?.value.value ?? "");
     return v?.language === void 0 || y === "" ? y : (s.push({ text: y, language: v.language }), gn(s.length - 1));
-  }, l = h("end"), u = Si(e, l !== void 0), S = n[u];
-  if (S !== void 0) {
+  }, l = h("end"), u = Si(e, l !== void 0), w = n[u];
+  if (w !== void 0) {
     const A = {
       a: i ? ze(i, t) : "",
       b: a ? ze(a, t) : "",
@@ -554,7 +554,7 @@ function wi(e, t) {
       tokens: String(h("tokens") ?? "").split(" {").map((y, m) => m === 0 ? y : `{${y}`).join(vt[t]),
       // What the pattern lacks (AF-GSN-031, AF-GSN-032).
       topic: pi[t][String(h("topic") ?? "")] ?? String(h("topic") ?? "")
-    }, v = S.replace(/\{(\w+)\}/g, (y, m) => A[m] ?? `{${m}}`);
+    }, v = w.replace(/\{(\w+)\}/g, (y, m) => A[m] ?? `{${m}}`);
     return e.code.startsWith("SACM-") && e.code !== "SACM-SEC-004" ? { text: nn(pn(v, s), e), quoted: [] } : { text: v, quoted: s };
   }
   return { text: nn(fi[t], e), quoted: [] };
@@ -630,9 +630,9 @@ function Ci(e) {
   const { PUBLIC_INSET: t, SYMBOL_WIDTH: n, SYMBOL_HEIGHT: i, TAB_WIDTH: a, TAB_HEIGHT: r } = Et, s = e > 0 ? Math.max(t, e * (1 - Math.SQRT1_2) + 1) : t, h = { left: s + n, right: s, top: s + r, bottom: s + r + i }, f = { left: s + n, right: s + n - a, top: s, bottom: s + r };
   let l = 1 / 0;
   for (const u of [h, f])
-    for (const S of [u.left, u.right])
+    for (const w of [u.left, u.right])
       for (const A of [u.top, u.bottom])
-        l = Math.min(l, S < e && A < e ? e - Math.hypot(e - S, e - A) : Math.min(S, A));
+        l = Math.min(l, w < e && A < e ? e - Math.hypot(e - w, e - A) : Math.min(w, A));
   return l;
 }
 function Ii(e) {
@@ -656,16 +656,16 @@ function an(e, t) {
     return { a: { x: s.x + u.x * t, y: s.y + u.y * t }, b: { x: f.x + u.x * t, y: f.y + u.y * t } };
   });
   return r.map((s, h) => {
-    const f = r[(h + n - 1) % n], l = { x: f.b.x - f.a.x, y: f.b.y - f.a.y }, u = { x: s.b.x - s.a.x, y: s.b.y - s.a.y }, S = l.x * u.y - l.y * u.x;
-    if (Math.abs(S) < 1e-9) return s.a;
-    const A = ((s.a.x - f.a.x) * u.y - (s.a.y - f.a.y) * u.x) / S;
+    const f = r[(h + n - 1) % n], l = { x: f.b.x - f.a.x, y: f.b.y - f.a.y }, u = { x: s.b.x - s.a.x, y: s.b.y - s.a.y }, w = l.x * u.y - l.y * u.x;
+    if (Math.abs(w) < 1e-9) return s.a;
+    const A = ((s.a.x - f.a.x) * u.y - (s.a.y - f.a.y) * u.x) / w;
     return { x: f.a.x + l.x * A, y: f.a.y + l.y * A };
   });
 }
 function Li(e) {
   return (Math.max(1, e) / 2 + 1 + 0.5) / e;
 }
-const We = { width: 2, gap: 2 }, on = 8, x = (e) => String(Math.round(e * 1e3) / 1e3), mn = (e) => e.trim().split(/\s+/).map((t) => t.split(",").map(Number)).map(([t, n]) => ({ x: t, y: n })), gt = (e) => e.map((t) => `${x(t.x)},${x(t.y)}`).join(" ");
+const We = { width: 1, gap: 1, label: 2 }, on = 8, x = (e) => String(Math.round(e * 1e3) / 1e3), mn = (e) => e.trim().split(/\s+/).map((t) => t.split(",").map(Number)).map(([t, n]) => ({ x: t, y: n })), gt = (e) => e.map((t) => `${x(t.x)},${x(t.y)}`).join(" ");
 function Ri(e) {
   const t = (e.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) ?? []).map(Number), n = [];
   for (let i = 0; i + 1 < t.length; i += 2) n.push({ x: t[i], y: t[i + 1] });
@@ -701,53 +701,53 @@ function Di(e, t, n) {
 }
 function Oi(e, t, n, i, a = null, r = Vi) {
   if (e !== "rect" && e !== "ellipse" && e !== "polygon" && e !== "path") return [];
-  const s = e === "rect" && t("rx") !== null && Number(t("rx")) > 0 || e === "path" && ((t("d") ?? "").match(/A/gi) ?? []).length === 2, h = r.public && (e === "rect" || s), f = e === "polygon" && n.split(/\s+/).includes("af-choice") ? Et.PADDING : Ii({ ...r, public: h, rounded: s }), l = (m) => Number(t(m) ?? "NaN"), u = e === "rect" ? ["x", "y", "width", "height", "rx", "ry"] : e === "ellipse" ? ["cx", "cy", "rx", "ry"] : e === "polygon" ? ["points"] : ["d"], S = { tag: e, attributes: {} };
+  const s = e === "rect" && t("rx") !== null && Number(t("rx")) > 0 || e === "path" && ((t("d") ?? "").match(/A/gi) ?? []).length === 2, h = r.public && (e === "rect" || s), f = e === "polygon" && n.split(/\s+/).includes("af-choice") ? Et.PADDING : Ii({ ...r, public: h, rounded: s }), l = (m) => Number(t(m) ?? "NaN"), u = e === "rect" ? ["x", "y", "width", "height", "rx", "ry"] : e === "ellipse" ? ["cx", "cy", "rx", "ry"] : e === "polygon" ? ["points"] : ["d"], w = { tag: e, attributes: {} };
   for (const m of u) {
     const M = t(m);
-    M !== null && (S.attributes[m] = M);
+    M !== null && (w.attributes[m] = M);
   }
   const A = n.split(/\s+/), v = Li(i);
   if (e === "polygon") {
     const m = mn(t("points") ?? "");
-    if (m.length < 3 || m.some((I) => !Number.isFinite(I.x) || !Number.isFinite(I.y))) return [S];
+    if (m.length < 3 || m.some((I) => !Number.isFinite(I.x) || !Number.isFinite(I.y))) return [w];
     if (A.includes("af-choice")) {
-      const I = (Math.max(1, i) / 2 + We.gap + We.width / 2) / i, R = an(m, I), j = a === null ? null : Wi(R, a - (We.gap + We.width / 2) / i);
-      return j === null ? [{ tag: "polygon", attributes: { points: gt(R) }, ring: !0 }] : j.length < 2 ? [] : [{ tag: "path", attributes: { d: `M${gt(j).replaceAll(" ", "L")}` }, ring: !0 }];
+      const I = (Math.max(1, i) / 2 + We.gap + We.width / 2) / i, R = an(m, I), j = a === null ? null : Wi(R, a - (We.label + We.width / 2) / i);
+      return j === null ? [w, { tag: "polygon", attributes: { points: gt(R) }, ring: !0 }] : j.length < 2 ? [w] : [w, { tag: "path", attributes: { d: `M${gt(j).replaceAll(" ", "L")}` }, ring: !0 }];
     }
     const M = m.map((I) => I.x), F = m.map((I) => I.y);
-    return Ve(Math.max(...M) - Math.min(...M), Math.max(...F) - Math.min(...F), i, f) ? [S, { tag: "polygon", attributes: { points: gt(an(m, -v)) } }] : [{ ...S, heavy: !0 }];
+    return Ve(Math.max(...M) - Math.min(...M), Math.max(...F) - Math.min(...F), i, f) ? [w, { tag: "polygon", attributes: { points: gt(an(m, -v)) } }] : [{ ...w, heavy: !0 }];
   }
   if (e === "rect") {
     const [m, M, F, I] = ["x", "y", "width", "height"].map(l), R = A.includes("af-neutral");
     if (![m, M, F, I].every(Number.isFinite)) return [];
-    if (!Ve(F, I, i, f)) return [{ ...S, heavy: !0, ...R ? { dashed: !0 } : {} }];
+    if (!Ve(F, I, i, f)) return [{ ...w, heavy: !0, ...R ? { dashed: !0 } : {} }];
     const j = { tag: "rect", attributes: { x: x(m + v), y: x(M + v), width: x(F - 2 * v), height: x(I - 2 * v) } }, ce = l("rx");
     if (Number.isFinite(ce)) {
       const xe = l("ry");
       j.attributes.rx = x(Math.max(0, ce - v)), j.attributes.ry = x(Math.max(0, (Number.isFinite(xe) ? xe : ce) - v));
     }
-    return R ? [{ ...j, dashed: !0 }] : [S, j];
+    return R ? [{ ...j, dashed: !0 }] : [w, j];
   }
   if (e === "ellipse") {
     const [m, M, F, I] = ["cx", "cy", "rx", "ry"].map(l);
-    return [m, M, F, I].every(Number.isFinite) ? Ve(2 * F, 2 * I, i, f) ? [S, { tag: "ellipse", attributes: { cx: x(m), cy: x(M), rx: x(F - v), ry: x(I - v) } }] : [{ ...S, heavy: !0 }] : [];
+    return [m, M, F, I].every(Number.isFinite) ? Ve(2 * F, 2 * I, i, f) ? [w, { tag: "ellipse", attributes: { cx: x(m), cy: x(M), rx: x(F - v), ry: x(I - v) } }] : [{ ...w, heavy: !0 }] : [];
   }
   const y = Pi(t("d") ?? "", v, i, f);
-  return y ? [S, { tag: "path", attributes: { d: y } }] : [{ ...S, heavy: !0 }];
+  return y ? [w, { tag: "path", attributes: { d: y } }] : [{ ...w, heavy: !0 }];
 }
 function Pi(e, t, n, i) {
   const a = (e.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) ?? []).map(Number), r = (e.match(/A/gi) ?? []).length;
   if (r === 2 && a.length === 22) {
     const [s, h, f, l, u] = [a[0], a[2], a[8], a[16], a[19]];
     if (!Ve(l - s, u - f, n, i)) return null;
-    const [S, A, v, y] = [s + t, f + t, l - t, u - t], m = Math.max(0, h - t);
-    return `M${x(S)},${x(A + m)}A${x(m)},${x(m)} 0 0 1 ${x(S + m)},${x(A)}L${x(v - m)},${x(A)}A${x(m)},${x(m)} 0 0 1 ${x(v)},${x(A + m)}L${x(v)},${x(y)}L${x(S)},${x(y)}Z`;
+    const [w, A, v, y] = [s + t, f + t, l - t, u - t], m = Math.max(0, h - t);
+    return `M${x(w)},${x(A + m)}A${x(m)},${x(m)} 0 0 1 ${x(w + m)},${x(A)}L${x(v - m)},${x(A)}A${x(m)},${x(m)} 0 0 1 ${x(v)},${x(A + m)}L${x(v)},${x(y)}L${x(w)},${x(y)}Z`;
   }
   if (r === 1 && a.length === 13) {
     const [s, h, f, l, u] = [a[0], a[1], a[3], a[7], a[10]];
     if (!Ve(l - s, u - (h - f), n, i)) return null;
-    const [S, A, v] = [s + t, l - t, u - t], y = Math.max(0, f - t);
-    return `M${x(S)},${x(h)}A${x((A - S) / 2)},${x(y)} 0 0 1 ${x(A)},${x(h)}L${x(A)},${x(v)}L${x(S)},${x(v)}Z`;
+    const [w, A, v] = [s + t, l - t, u - t], y = Math.max(0, f - t);
+    return `M${x(w)},${x(h)}A${x((A - w) / 2)},${x(y)} 0 0 1 ${x(A)},${x(h)}L${x(A)},${x(v)}L${x(w)},${x(v)}Z`;
   }
   return null;
 }
@@ -830,8 +830,8 @@ function Xe(e, t, n) {
   return { ...e, x: e.x - t / e.scale, y: e.y - n / e.scale };
 }
 function rn(e, t, n, i = 24) {
-  const [a, r, s, h] = t, f = i / e.scale, l = n.width / e.scale, u = n.height / e.scale, S = (A, v, y, m) => v + 2 * f > m ? A + v / 2 - m / 2 : A - f < y ? A - f : A + v + f > y + m ? A + v + f - m : y;
-  return { ...e, x: S(a, s, e.x, l), y: S(r, h, e.y, u) };
+  const [a, r, s, h] = t, f = i / e.scale, l = n.width / e.scale, u = n.height / e.scale, w = (A, v, y, m) => v + 2 * f > m ? A + v / 2 - m / 2 : A - f < y ? A - f : A + v + f > y + m ? A + v + f - m : y;
+  return { ...e, x: w(a, s, e.x, l), y: w(r, h, e.y, u) };
 }
 const Ji = (e) => Math.round(e * 100) / 100;
 function Ki(e, t) {
@@ -1180,10 +1180,10 @@ function la(e, t, n = aa(window, document), i = {}) {
   let f = { teardown: () => {
   }, select: () => {
   }, clear: () => {
-  } }, l = 0, u = !1, S = null;
+  } }, l = 0, u = !1, w = null;
   const A = (m, M) => {
     if (u) {
-      S = [m, M];
+      w = [m, M];
       return;
     }
     f.teardown(), m !== l && (h.view = null, h.selected = null), l = m, u = !0;
@@ -1192,8 +1192,8 @@ function la(e, t, n = aa(window, document), i = {}) {
     } finally {
       u = !1;
     }
-    const F = S;
-    S = null, F && A(...F);
+    const F = w;
+    w = null, F && A(...F);
   }, v = ln(a, s.view);
   A(v >= 0 ? v : 0, { select: null, focus: null, follow: !0 });
   const y = (m, M) => Array.isArray(m) && Array.isArray(M) ? m.join(" ") === M.join(" ") : m === M;
@@ -1219,12 +1219,12 @@ function la(e, t, n = aa(window, document), i = {}) {
   };
 }
 function ca(e, t, n, i, a, r, s, h, f) {
-  const { document: l } = s, u = wn(f.language ?? t.language), { elementId: S, prefix: A } = f, v = n[i], y = v.nodes, m = Hn(y, f.show), M = _n(v.outline, m, y), F = In(t), I = Cn(t).flatMap((o) => {
+  const { document: l } = s, u = wn(f.language ?? t.language), { elementId: w, prefix: A } = f, v = n[i], y = v.nodes, m = Hn(y, f.show), M = _n(v.outline, m, y), F = In(t), I = Cn(t).flatMap((o) => {
     const c = Qi(u, o.symbol, o.group);
     return c ? [{ ...o, said: c }] : [];
   }), R = Rn(t), j = Wn(t), ce = y.map((o) => Vn(o, R, j)), xe = Gt(f.language ?? t.language);
   e.lang = xe;
-  const Q = S === null ? null : Bn(S, n), Sn = (o) => Q?.write(y[o].id) ?? null, kt = (o, c, d) => p(l, f.headings ? o === 1 ? "h1" : "h2" : "p", c, d), tt = (o, c = !1) => oa(n, o, c), Me = [], N = (o, c, d, g) => {
+  const Q = w === null ? null : Bn(w, n), Sn = (o) => Q?.write(y[o].id) ?? null, kt = (o, c, d) => p(l, f.headings ? o === 1 ? "h1" : "h2" : "p", c, d), tt = (o, c = !1) => oa(n, o, c), Me = [], N = (o, c, d, g) => {
     o.addEventListener(c, d, g), Me.push(() => o.removeEventListener(c, d, g));
   }, Oe = p(l, "header", "afv-bar");
   Oe.setAttribute("part", "toolbar");
@@ -1237,14 +1237,14 @@ function ca(e, t, n, i, a, r, s, h, f) {
     [u.panUp, "↑", "afv-pan-up", 0, 1],
     [u.panDown, "↓", "afv-pan-down", 0, -1],
     [u.panRight, "→", "afv-pan-right", -1, 0]
-  ].map(([o, c, d, g, w]) => ({ made: Z(l, o, c, d), dx: g, dy: w })), nt = Z(l, u.dark, u.dark, "afv-dark"), de = F.length > 0 ? Z(l, u.glossary, u.glossary, "afv-glossary-toggle") : null, ue = I.length > 0 ? Z(l, u.legend, u.legend, "afv-legend-toggle") : null;
+  ].map(([o, c, d, g, S]) => ({ made: Z(l, o, c, d), dx: g, dy: S })), nt = Z(l, u.dark, u.dark, "afv-dark"), de = F.length > 0 ? Z(l, u.glossary, u.glossary, "afv-glossary-toggle") : null, ue = I.length > 0 ? Z(l, u.legend, u.legend, "afv-legend-toggle") : null;
   Ee.append(he, ...de ? [de] : [], ...ue ? [ue] : [], Ct, It, $t, Tt, ...Lt.map((o) => o.made), nt);
   let ne = null;
   if (n.length > 1) {
     const o = p(l, "label", "afv-view");
     ne = p(l, "select", "afv-view-picker"), ne.id = `${A}view`, o.htmlFor = ne.id, o.append(p(l, "span", "afv-view-label", u.view), ne), n.forEach((c, d) => {
-      const g = p(l, "option", "", c.title), [w, ...b] = Yt(c);
-      b.length === 0 && K(g, w.language), g.value = String(d), g.selected = d === i, ne.append(g);
+      const g = p(l, "option", "", c.title), [S, ...b] = Yt(c);
+      b.length === 0 && K(g, S.language), g.value = String(d), g.selected = d === i, ne.append(g);
     }), Oe.append(Ne, o, Ee);
   } else Oe.append(Ne, Ee);
   const ge = p(l, "div", "afv-body"), W = p(l, "nav", "afv-navigator");
@@ -1288,8 +1288,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
   for (const o of bn) {
     const c = l.createElementNS(X, "rect");
     c.setAttribute("class", "afv-highlight");
-    const [d, g, w, b] = y[o].bounds;
-    c.setAttribute("x", String(d - 6)), c.setAttribute("y", String(g - 6)), c.setAttribute("width", String(w + 12)), c.setAttribute("height", String(b + 12)), me.append(c);
+    const [d, g, S, b] = y[o].bounds;
+    c.setAttribute("x", String(d - 6)), c.setAttribute("y", String(g - 6)), c.setAttribute("width", String(S + 12)), c.setAttribute("height", String(b + 12)), me.append(c);
   }
   const je = l.createElementNS(X, "g");
   je.setAttribute("class", "afv-problem-marks"), je.setAttribute("aria-hidden", "true"), y.forEach((o, c) => {
@@ -1305,8 +1305,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
   const Rt = (o, c, d) => {
     const g = l.createElementNS(X, "rect");
     g.setAttribute("class", `afv-hit ${c}`);
-    const [w, b, E, L] = o;
-    g.setAttribute("x", String(w)), g.setAttribute("y", String(b)), g.setAttribute("width", String(Math.max(0, E))), g.setAttribute("height", String(Math.max(0, L))), Object.assign(g.dataset, d), Ae.append(g);
+    const [S, b, E, L] = o;
+    g.setAttribute("x", String(S)), g.setAttribute("y", String(b)), g.setAttribute("width", String(Math.max(0, E))), g.setAttribute("height", String(Math.max(0, L))), Object.assign(g.dataset, d), Ae.append(g);
   };
   y.forEach((o, c) => {
     if (m[c]) {
@@ -1333,8 +1333,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
   const ae = M.map((o, c) => {
     const d = y[o.node], g = p(l, "li", o.reference ? "afv-row afv-reference" : "afv-row");
     g.setAttribute("role", "treeitem"), g.tabIndex = -1, g.dataset.row = String(c), g.dataset.node = String(o.node);
-    const w = Bi(M, c);
-    g.setAttribute("aria-level", String(o.level)), g.setAttribute("aria-posinset", String(w.position)), g.setAttribute("aria-setsize", String(w.size)), g.setAttribute("aria-selected", "false"), g.style.setProperty("--afv-level", String(o.level));
+    const S = Bi(M, c);
+    g.setAttribute("aria-level", String(o.level)), g.setAttribute("aria-posinset", String(S.position)), g.setAttribute("aria-setsize", String(S.size)), g.setAttribute("aria-selected", "false"), g.style.setProperty("--afv-level", String(o.level));
     const b = p(l, "span", "afv-row-toggle");
     b.setAttribute("aria-hidden", "true");
     const E = Zi(d), L = K(p(l, "span", "", E), d.labelLanguage), H = p(l, "span", "afv-row-label afv-case-text");
@@ -1350,8 +1350,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
       o.classList.add("afv-hide");
       return;
     }
-    const [g, w, b, E] = c;
-    o.setAttribute("x", String(g - d)), o.setAttribute("y", String(w - d)), o.setAttribute("width", String(b + 2 * d)), o.setAttribute("height", String(E + 2 * d)), o.classList.remove("afv-hide");
+    const [g, S, b, E] = c;
+    o.setAttribute("x", String(g - d)), o.setAttribute("y", String(S - d)), o.setAttribute("width", String(b + 2 * d)), o.setAttribute("height", String(E + 2 * d)), o.classList.remove("afv-hide");
   }, _e = () => {
     q.setAttribute("viewBox", Ki(k, $)), dt(), Tt.textContent = le(u.zoomLevel, { percent: Math.round(k.scale * 100) });
   }, J = (o, c = !1) => {
@@ -1361,14 +1361,14 @@ function ca(e, t, n, i, a, r, s, h, f) {
   const Wt = (o) => {
     const c = Ue[o]?.querySelector(".af-shape");
     if (!c) return [];
-    const d = c.classList.contains("af-choice") ? Number(Ue[o]?.querySelector("text.af-meta")?.getAttribute("x") ?? "NaN") : NaN, g = Ue[o], w = { away: y[o].away !== void 0, public: g?.querySelector(".af-public") != null, connector: g?.querySelector(".af-connector") != null };
-    return Oi(c.tagName.toLowerCase(), (b) => c.getAttribute(b), c.getAttribute("class") ?? "", k.scale, Number.isFinite(d) ? d : null, w);
+    const d = c.classList.contains("af-choice") ? Number(Ue[o]?.querySelector("text.af-meta")?.getAttribute("x") ?? "NaN") : NaN, g = Ue[o], S = { away: y[o].away !== void 0, public: g?.querySelector(".af-public") != null, connector: g?.querySelector(".af-connector") != null };
+    return Oi(c.tagName.toLowerCase(), (b) => c.getAttribute(b), c.getAttribute("class") ?? "", k.scale, Number.isFinite(d) ? d : null, S);
   }, Vt = (o, c) => {
     for (const d of Wt(c)) {
       const g = l.createElementNS(X, d.tag);
       for (const [b, E] of Object.entries(d.attributes)) g.setAttribute(b, E);
-      const w = [d.ring || d.heavy ? "afv-selection-heavy" : null, d.dashed ? "afv-selection-dashed" : null].filter(Boolean);
-      g.setAttribute("class", ["afv-selection", ...w].join(" ")), o.append(g);
+      const S = [d.heavy ? "afv-selection-heavy" : null, d.dashed ? "afv-selection-dashed" : null].filter(Boolean);
+      g.setAttribute("class", ["afv-selection", ...S].join(" ")), o.append(g);
     }
   }, dt = () => {
     if (ot.replaceChildren(), He.replaceChildren(), we !== null) {
@@ -1397,11 +1397,11 @@ function ca(e, t, n, i, a, r, s, h, f) {
     if (!c || W.hidden) return;
     const d = W.getBoundingClientRect(), g = c.getBoundingClientRect();
     g.top < d.top ? W.scrollTop -= d.top - g.top + 4 : g.bottom > d.bottom && (W.scrollTop += g.bottom - d.bottom + 4);
-  }, oe = (o, c, d, g = "", w) => {
-    o.append(p(l, "dt", "", c), K(p(l, "dd", g, d), w));
+  }, oe = (o, c, d, g = "", S) => {
+    o.append(p(l, "dt", "", c), K(p(l, "dd", g, d), S));
   }, vn = (o) => {
-    const c = y[o], d = p(l, "div", "afv-details-head"), g = p(l, "h2", "afv-details-title", [Mt(u, c), yt(c)].filter(Boolean).join(" ")), w = Z(l, u.close, "×", "afv-close");
-    w.addEventListener("click", () => Ce(!0)), d.append(g, w);
+    const c = y[o], d = p(l, "div", "afv-details-head"), g = p(l, "h2", "afv-details-title", [Mt(u, c), yt(c)].filter(Boolean).join(" ")), S = Z(l, u.close, "×", "afv-close");
+    S.addEventListener("click", () => Ce(!0)), d.append(g, S);
     const b = p(l, "dl", "afv-details-list");
     if (oe(b, u.kind, Mt(u, c)), c.identifier && oe(b, u.identifier, c.identifier, "afv-case-text af-mono"), c.name && oe(b, u.name, c.name, "afv-case-text", c.nameLanguage), c.statement) {
       const P = K(p(l, "dd", "afv-case-text afv-description"), c.statementLanguage);
@@ -1453,8 +1453,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
   Me.push(re);
   const ut = (o, c, d, g = !1) => {
     re(), C && C !== d && C instanceof HTMLElement && C.setAttribute("aria-expanded", "false"), C = d, Ie = g;
-    const w = Kt(o), E = [K(p(l, "p", "afv-tip-term afv-reader-text", w), Xt(o))];
-    w !== o.value && E.push(K(p(l, "p", "afv-tip-value afv-reader-text", o.value), wt)), E.push(sn(l, "p", o, "afv-tip-definition ", u)), D.replaceChildren(...E), D.hidden = !1, d instanceof HTMLElement && d.setAttribute("aria-expanded", "true");
+    const S = Kt(o), E = [K(p(l, "p", "afv-tip-term afv-reader-text", S), Xt(o))];
+    S !== o.value && E.push(K(p(l, "p", "afv-tip-value afv-reader-text", o.value), wt)), E.push(sn(l, "p", o, "afv-tip-definition ", u)), D.replaceChildren(...E), D.hidden = !1, d instanceof HTMLElement && d.setAttribute("aria-expanded", "true");
     const L = c.getBoundingClientRect(), H = D.offsetWidth, te = D.offsetHeight, Se = s.window.innerWidth, be = Math.max(8, Math.min(L.left, Se - H - 8)), P = sa(L, te, s.window.innerHeight);
     D.style.left = `${Math.round(be)}px`, D.style.top = `${Math.round(P)}px`;
   }, se = (o) => {
@@ -1497,8 +1497,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
   const fe = (o, c = !1, d = !1, g = !1) => {
     if (!m[o]) return;
     r.selected = y[o].id;
-    const w = Ui(M, ie, Re(y, o, m));
-    if (w && (ie = w.folded, c || (O = w.row)), ae.forEach((b, E) => b.setAttribute("aria-selected", String(E === w?.row))), ke(), w && Ot(w.row), we = o, dt(), vn(o), pe.textContent = "", Q && !g) {
+    const S = Ui(M, ie, Re(y, o, m));
+    if (S && (ie = S.folded, c || (O = S.row)), ae.forEach((b, E) => b.setAttribute("aria-selected", String(E === S?.row))), ke(), S && Ot(S.row), we = o, dt(), vn(o), pe.textContent = "", Q && !g) {
       const b = s.window.location, E = Sn(o) ?? "";
       b.hash !== E && s.window.history.replaceState(null, "", E || `${b.pathname}${b.search}`);
     }
@@ -1558,9 +1558,9 @@ function ca(e, t, n, i, a, r, s, h, f) {
         return;
       }
     }
-    const w = d.closest?.(".afv-hit-term"), b = w ? Pt(w) : null;
-    if (w && b) {
-      fe(b.node, !1, !0), ut(b.term, w, w);
+    const S = d.closest?.(".afv-hit-term"), b = S ? Pt(S) : null;
+    if (S && b) {
+      fe(b.node, !1, !0), ut(b.term, S, S);
       return;
     }
     const E = d.closest?.("[data-node]");
@@ -1572,9 +1572,9 @@ function ca(e, t, n, i, a, r, s, h, f) {
     (o) => {
       if (!(o.ctrlKey || o.metaKey) && (!f.wheelMoves || ge.scrollHeight > ge.clientHeight)) return;
       o.preventDefault();
-      const d = G.getBoundingClientRect(), g = o.deltaMode === 1 ? 16 : o.deltaMode === 2 ? $.height : 1, w = Jn(o, r.wheel, o.timeStamp);
-      r.wheel = Kn(o, w, o.timeStamp, r.wheel);
-      const b = Xn(o, w, g);
+      const d = G.getBoundingClientRect(), g = o.deltaMode === 1 ? 16 : o.deltaMode === 2 ? $.height : 1, S = Jn(o, r.wheel, o.timeStamp);
+      r.wheel = Kn(o, S, o.timeStamp, r.wheel);
+      const b = Xn(o, S, g);
       J(
         b.kind === "zoom" ? Le(k, b.factor, { x: o.clientX - d.left, y: o.clientY - d.top }) : Xe(k, b.dx, b.dy)
       );
@@ -1606,8 +1606,8 @@ function ca(e, t, n, i, a, r, s, h, f) {
     o.id = `${A}glossary-title`, V.setAttribute("aria-labelledby", o.id);
     const c = p(l, "dl", "afv-glossary-list");
     for (const d of F) {
-      const g = Kt(d), w = p(l, "dt", "afv-glossary-term afv-reader-text");
-      w.append(K(p(l, "span", "", g), Xt(d))), g !== d.value && w.append(" ", K(p(l, "span", "afv-glossary-value", `(${d.value})`), wt)), c.append(w, sn(l, "dd", d, "", u));
+      const g = Kt(d), S = p(l, "dt", "afv-glossary-term afv-reader-text");
+      S.append(K(p(l, "span", "", g), Xt(d))), g !== d.value && S.append(" ", K(p(l, "span", "afv-glossary-value", `(${d.value})`), wt)), c.append(S, sn(l, "dd", d, "", u));
     }
     V.append(o, c);
   }
@@ -1617,12 +1617,12 @@ function ca(e, t, n, i, a, r, s, h, f) {
     let c = null, d = "";
     for (const g of I) {
       (!c || g.group !== d) && (d = g.group, c = p(l, "ul", "afv-legend-list"), T.append(p(l, "h3", "afv-legend-group", g.said.group), c));
-      const w = p(l, "li", "afv-legend-entry");
-      w.dataset.symbol = g.symbol;
+      const S = p(l, "li", "afv-legend-entry");
+      S.dataset.symbol = g.symbol;
       const b = p(l, "div", "afv-legend-picture"), E = xt(l, g.drawing, `${A}legend-`);
       E && b.append(E);
       const L = p(l, "div", "afv-legend-words");
-      L.append(p(l, "span", "afv-legend-name", g.said.name), p(l, "span", "afv-hidden-text", ": "), p(l, "span", "afv-legend-meaning", g.said.meaning)), w.append(b, L), c.append(w);
+      L.append(p(l, "span", "afv-legend-name", g.said.name), p(l, "span", "afv-hidden-text", ": "), p(l, "span", "afv-legend-meaning", g.said.meaning)), S.append(b, L), c.append(S);
     }
   }
   const Ut = () => {
@@ -1672,7 +1672,7 @@ function ca(e, t, n, i, a, r, s, h, f) {
   else if (!a.follow) {
     pe.textContent = "";
     const o = s.window.location;
-    Q && o.hash.startsWith(`#${S}.`) && s.window.history.replaceState(null, "", `${o.pathname}${o.search}`);
+    Q && o.hash.startsWith(`#${w}.`) && s.window.history.replaceState(null, "", `${o.pathname}${o.search}`);
   }
   return a.focus === "picker" ? ne?.focus() : a.focus === "tree" && O >= 0 && ae[O].focus({ preventScroll: !0 }), {
     teardown: () => {
@@ -1690,7 +1690,7 @@ function da(e, t, n) {
   r.setAttribute("class", `afv-problem-mark afv-${n}`);
   const s = (h, f) => {
     const l = e.createElementNS(X, h);
-    for (const [u, S] of Object.entries(f)) l.setAttribute(u, String(S));
+    for (const [u, w] of Object.entries(f)) l.setAttribute(u, String(w));
     r.append(l);
   };
   return n === "error" ? (s("circle", { class: "afv-mark-ground", cx: i, cy: a, r: 8 }), s("path", { class: "afv-mark-glyph", d: `M${i - 3.2} ${a - 3.2}L${i + 3.2} ${a + 3.2}M${i + 3.2} ${a - 3.2}L${i - 3.2} ${a + 3.2}` })) : (s("path", { class: "afv-mark-ground", d: `M${i} ${a - 8}L${i + 8.5} ${a + 7}L${i - 8.5} ${a + 7}Z` }), s("path", { class: "afv-mark-glyph", d: `M${i} ${a - 3}L${i} ${a + 1.5}M${i} ${a + 4.2}L${i} ${a + 4.3}` })), r;

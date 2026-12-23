@@ -15,9 +15,8 @@
 //
 // Passed when: claude exits 0 within the time and its turns; the review
 // report beside the scratch case exists and reads; each pass of the node's
-// packet has a finding or a nothing-found mark, or the agent's answer names
-// a guideline of the pass with cannot_judge (SCCG 0.12: Assurance Forge
-// does not yet record that assessment, #1397); the case file is unchanged;
+// packet has each of its guidelines assessed, by a finding, an assessment or
+// the pass's nothing-found mark (#1397, L6c); the case file is unchanged;
 // and no refusal came back but those tolerated (AF-MCP-006 by default) and
 // the review's own (AF-REVIEW-*), which tell the agent what to correct: those
 // are listed, not failed.

@@ -471,7 +471,7 @@ for (const entry of CASE_LIST) {
       await page.locator('.af-canvas-host').focus();
       edits.remove.push(await timed(page, { on: ['keydown'], key: 'Delete', until: edit }, () => page.keyboard.press('Delete')));
       edits.undo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z')));
-      // Ctrl+Shift+Z, or Shift+Cmd+Z on macOS: redo on every platform (ui/src/shortcuts.ts).
+      // Ctrl+Shift+Z, or Shift+Cmd+Z on macOS: redo on every platform (ui/src/shell/shortcuts.ts).
       edits.redo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+Shift+z')));
 
       // A text set: the Goal's name, from Element Properties.

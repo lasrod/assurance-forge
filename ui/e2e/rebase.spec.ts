@@ -191,8 +191,8 @@ test('Save Review while the proposals are made again saves them made again on th
   await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(2);
   await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: wait(SAID) });
   const download = page.waitForEvent('download', { timeout: wait(20 * SLOW) });
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Save Review' }).click();
   const saved = await download;
   const report = JSON.parse(readFileSync(await saved.path(), 'utf-8')) as { case: { digest: string }; proposals: { id: string; against: string | null }[] };
   // Each made again on the case as it is now: P1, on a G3 since edited, is

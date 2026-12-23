@@ -6,17 +6,24 @@
 import { createHash } from 'node:crypto';
 import { billingFailure } from '../lib/claude-session.mjs';
 
-export const STAGES = ['build', 'run', 'report', 'all'];
+export const STAGES = ['build', 'run', 'stage2', 'report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
 // SCCG of the parent of #1411's merge, and of 0.12 itself: any 0.12.x
 // release, since a patch release (0.12.1, 0.12.2) changes no guideline.
 export const DEFAULT_SCCG = { baseline: '0.11.0', candidate: '0.12.x' };
 
-export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|report|all> <out>
+export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
   --baseline <sha> --candidate <sha>
   [--cases <path[#ID+ID],...>] [--runs n] [--model <full model id>]
   [--concurrency 2] [--budget-usd 1] [--timeout-minutes 15] [--seed n]
-  [--expect-sccg <baseline>,<candidate>] [--claude claude] [--dry-run]`;
+  [--expect-sccg <baseline>,<candidate>] [--claude claude] [--dry-run]
+  [--keyed-only] [--stage2 n] [--reuse-baseline <earlier out>] [--deciding]`;
+
+// The deciding run (decided by the maintainer on 19 December 2026, "a
+// cheaper deciding eval"): only the keyed nodes, 3 runs, and 2 more where
+// stage 1 leaves a measure undecided. --runs and --stage2 given beside it
+// win; the baseline is reused only with --reuse-baseline.
+export const DECIDING = { keyedOnly: true, runs: 3, stage2Runs: 2 };
 
 export class UsageError extends Error {}
 
@@ -91,14 +98,33 @@ export function parseArguments(argv) {
     expectSccg: null,
     claude: 'claude',
     dryRun: false,
+    // Only the nodes the verdict uses: each defect's countOn and each clean
+    // node of the keyed cases.
+    keyedOnly: false,
+    // More runs, for stage 2, on the items stage 1 leaves undecided; 0 for
+    // one stage (stages.mjs).
+    stage2Runs: 0,
+    // An earlier output folder whose baseline reviews this run takes.
+    reuseBaseline: null,
   };
-  const valued = new Set(['--baseline', '--candidate', '--cases', '--runs', '--model', '--concurrency', '--budget-usd', '--timeout-minutes', '--seed', '--expect-sccg', '--claude']);
+  const given = new Set();
+  let deciding = false;
+  const valued = new Set(['--baseline', '--candidate', '--cases', '--runs', '--model', '--concurrency', '--budget-usd', '--timeout-minutes', '--seed', '--expect-sccg', '--claude', '--stage2', '--reuse-baseline']);
   for (let at = 0; at < rest.length; at += 1) {
     const name = rest[at];
     if (name === '--dry-run') {
       options.dryRun = true;
       continue;
     }
+    if (name === '--keyed-only') {
+      options.keyedOnly = true;
+      continue;
+    }
+    if (name === '--deciding') {
+      deciding = true;
+      continue;
+    }
+    given.add(name);
     if (!valued.has(name)) throw new UsageError(`unknown option ${JSON.stringify(name)}`);
     const value = rest[at + 1];
     if (value === undefined || value.startsWith('--')) throw new UsageError(`${name} needs a value`);
@@ -142,10 +168,26 @@ export function parseArguments(argv) {
       case '--claude':
         options.claude = value;
         break;
+      case '--stage2':
+        if (!/^\d+$/.test(value)) throw new UsageError(`--stage2 must be a whole number, not ${JSON.stringify(value)}`);
+        options.stage2Runs = Number(value);
+        break;
+      case '--reuse-baseline':
+        options.reuseBaseline = value;
+        break;
     }
+  }
+  if (deciding) {
+    options.keyedOnly = DECIDING.keyedOnly;
+    if (!given.has('--runs')) options.runs = DECIDING.runs;
+    if (!given.has('--stage2')) options.stage2Runs = DECIDING.stage2Runs;
   }
   if (!options.baseline) throw new UsageError('--baseline <sha> is missing');
   if (!options.candidate) throw new UsageError('--candidate <sha> is missing');
+  // The self-comparison checks the noise between runs: it is never staged,
+  // and has no other side to reuse.
+  if (options.baseline === options.candidate && options.stage2Runs > 0) throw new UsageError('--stage2 compares two commits; the baseline against itself is run in one stage');
+  if (options.baseline === options.candidate && options.reuseBaseline) throw new UsageError('--reuse-baseline compares two commits, not the baseline against itself');
   // Every stage pins the model in the manifest or checks it against the
   // pinned one, so every stage of a real run names it.
   if (!options.dryRun && !isFullModelId(options.model)) {
@@ -175,7 +217,12 @@ export function sccgMatches(reported, expected) {
 // `builds` is { baseline, candidate }, each with the `sccgVersion` its
 // af-mcp reported; `sessions` the model and Claude Code version each
 // session's transcript gave.
-export function pinFailures({ expected, builds, model, claudeVersions, sessions = [] }) {
+//
+// `reused` ({ side, claudeCodeVersion }) when that side's reviews are
+// reused from an earlier run: its sessions must all be on the Claude Code
+// version that run pinned, and the others on this run's; the two may
+// differ, and the report says so.
+export function pinFailures({ expected, builds, model, claudeVersions, sessions = [], reused = null }) {
   const failures = [];
   for (const side of ['baseline', 'candidate']) {
     const reported = builds[side].sccgVersion;
@@ -185,12 +232,22 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
   if (versions.length !== 1 || !versions[0]) failures.push(`claude --version differs or is unknown over the run: ${JSON.stringify(versions)}`);
   const models = new Set();
   const codeVersions = new Set();
+  const reusedVersions = new Set();
   for (const session of sessions) {
     // A dry run's scripted sessions, and a session stopped before its init
     // event, say no model or version: they pin nothing.
     if (session.dryRun || (session.model == null && session.claudeCodeVersion == null)) continue;
     models.add(session.model);
-    codeVersions.add(session.claudeCodeVersion);
+    if (reused && session.side === reused.side) reusedVersions.add(session.claudeCodeVersion);
+    else codeVersions.add(session.claudeCodeVersion);
+  }
+  if (reused) {
+    // The version itself, as `claude --version` and a session's init event
+    // both give it first ("2.1.322 (Claude Code)", "2.1.322"): never a
+    // prefix, which would take 2.1.32 for 2.1.322.
+    const version = (value) => String(value ?? '').trim().split(/\s+/)[0];
+    const pinned = String(reused.claudeCodeVersion ?? '');
+    for (const seen of reusedVersions) if (!seen || version(seen) !== version(pinned)) failures.push(`a reused ${reused.side} session ran on Claude Code ${seen}, and the run it is reused from pins ${pinned || 'none'}`);
   }
   for (const seen of models) {
     if (seen !== model) failures.push(`a session ran on model ${JSON.stringify(seen)}, not ${JSON.stringify(model)}`);
@@ -340,8 +397,18 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   return cannotJudge ? 'cannot-judge' : 'incomplete';
 }
 
+// Whether a dry run's scripted reviewer files a finding in a pass: about
+// half the passes, the same each time for one seed, side, case, node, pass
+// and run, and differing between runs, so that a dry run carries findings
+// to judge and runs that do not all agree (stage 2). It checks the harness,
+// never a review.
+export function dryFiles({ seed, side, casePath, node, pass, run }) {
+  const digest = createHash('sha256').update([seed, side, casePath, node, pass ?? '', run].join('\n')).digest();
+  return digest[0] % 2 === 0;
+}
+
 // cannotJudgeStated, shared with the nightly's agent check.
-export { cannotJudgeStated, stoppingPackages } from '../lib/assessments.mjs';
+export { cannotJudgeStated, recordsAssessments, stoppingPackages } from '../lib/assessments.mjs';
 
 // The outcomes of a session that gave no result to compare: it did not
 // start, claude ended in an error of its own (the plan's limit, the
@@ -528,8 +595,15 @@ export function argumentPins(options, shas, promptTemplateSha256) {
     timeoutMinutesPerSession: options.timeoutMinutes,
     seed: options.seed,
     promptTemplateSha256,
+    keyedOnly: options.keyedOnly,
+    stage2Runs: options.stage2Runs,
+    reuseBaseline: options.reuseBaseline,
   };
 }
+
+// Pins added since the first manifests, with the value a manifest written
+// before them had: an older output folder still reads with its own.
+export const LATER_PINS = { keyedOnly: false, stage2Runs: 0, reuseBaseline: null };
 
 // The names of the pins that differ. A seed not asked for (null) takes the
 // pinned one.
@@ -537,7 +611,8 @@ export function pinDifferences(pinned, asked) {
   const differ = [];
   for (const name of Object.keys(asked)) {
     if (name === 'seed' && asked.seed === null) continue;
-    if (JSON.stringify(pinned?.[name]) !== JSON.stringify(asked[name])) differ.push(name);
+    const held = pinned && !(name in pinned) && name in LATER_PINS ? LATER_PINS[name] : pinned?.[name];
+    if (JSON.stringify(held) !== JSON.stringify(asked[name])) differ.push(name);
   }
   return differ;
 }
@@ -707,4 +782,101 @@ export function failedPasses(plannedPasses, recorded) {
         marks: [],
       },
   );
+}
+
+// ===== only the keyed nodes =====
+
+// The nodes of a keyed case the verdict uses, by SACM id: every node a
+// planted defect may be counted on (countOn) and every clean node. A
+// finding anywhere else counts for no deciding measure.
+export function keyedNodes(key) {
+  return new Set([...(key.clean ?? []), ...(key.defects ?? []).flatMap((defect) => defect.countOn ?? [])]);
+}
+
+// The nodes stage 2 runs again for its picks on one case: a clean node
+// itself; a defect, each planned node that can credit it, its countOn and
+// the nodes above them (`above(countOn)`, the case's tree) other than a
+// clean node, since M1 counts a finding above a defect. Given only its
+// countOn, a defect found above it in stage 1 could not be found there in
+// stage 2, which would pull its rate down on the side that ran stage 2.
+// Ids are the plan's identifiers, each once, in the order met.
+export function stageTwoNodes({ picks, key, plan, above }) {
+  const clean = new Set(key.clean ?? []);
+  const nodes = [];
+  for (const id of picks) {
+    let identifiers;
+    if (id.includes('#')) {
+      const defect = (key.defects ?? []).find((one) => one.id === id.slice(id.indexOf('#') + 1));
+      if (!defect) throw new Error(`stage 2 picks ${id}, which the key has no defect of`);
+      const credit = new Set([...defect.countOn, ...above(defect.countOn).filter((node) => !clean.has(node))]);
+      identifiers = plan.nodes.filter((node) => credit.has(node.sacmId)).map((node) => node.identifier);
+    } else identifiers = [id.slice(id.indexOf('@') + 1)];
+    for (const identifier of identifiers) if (!nodes.includes(identifier)) nodes.push(identifier);
+  }
+  return nodes;
+}
+
+// A case's plan cut to its keyed nodes, failing closed: each keyed node
+// must be planned (each has a packet), and is kept in the plan's order.
+export function keyedPlan(plan, key) {
+  const keyed = keyedNodes(key);
+  const missing = [...keyed].filter((id) => !plan.nodes.some((node) => node.sacmId === id));
+  if (missing.length) throw new Error(`${plan.casePath ?? key.case}: the keyed node(s) ${missing.join(', ')} are not planned`);
+  return { ...plan, nodes: plan.nodes.filter((node) => keyed.has(node.sacmId)) };
+}
+
+// ===== reusing the baseline =====
+
+// Why an earlier output folder's baseline may not be reused here; none
+// when it may. `reused` is its manifest; `asked` this run's argument pins;
+// `cases` and `keys` this run's manifest entries. Every pin that bears on
+// the baseline's reviews must be the same: its commit, the model, the
+// expected SCCG, a dry run or not, the limits per session, the prompt, the
+// concurrency and the seed, and each case by its file's and its folder's
+// hash. Only Claude Code's version may differ (the report names both). The
+// answer keys are not among them: no reviewer ever reads a key (a case
+// folder holding one is refused), and this run scores both sides with the
+// keys it pins itself, frozen and checked as any run's (keysChanged lists
+// the cases whose key changed since, for the report). The earlier run must
+// have finished with no pin failed and its billing checked; that it holds
+// every node this run plans is reusedUnits'.
+export function reuseProblems({ reused, asked, cases, sccgBaseline }) {
+  const why = [];
+  if (reused === null || typeof reused !== 'object' || !reused.pins || !Array.isArray(reused.units) || !Array.isArray(reused.plan) || !reused.sides?.baseline) return ['it is not a run whose stage has run: its manifest plans no units'];
+  if (!reused.finished) why.push('its run stage did not finish');
+  if ((reused.pinFailures ?? []).length) why.push(`its pins failed: ${reused.pinFailures.join('; ')}`);
+  if (!reused.dryRun && !reused.pins.dryRun && !reused.billing) why.push('its billing was never checked');
+  for (const name of ['baseline', 'model', 'dryRun', 'budgetUsdPerSession', 'timeoutMinutesPerSession', 'promptTemplateSha256', 'concurrency']) {
+    if (JSON.stringify(reused.pins[name]) !== JSON.stringify(asked[name])) why.push(`its ${name} is ${JSON.stringify(reused.pins[name])}, and this run's ${JSON.stringify(asked[name])}`);
+  }
+  if (asked.seed !== null && asked.seed !== reused.pins.seed) why.push(`its seed is ${reused.pins.seed}, and this run's ${asked.seed}`);
+  if (reused.pins.expectedSccg?.baseline !== asked.expectedSccg?.baseline) why.push(`it expected the baseline on SCCG ${reused.pins.expectedSccg?.baseline}, and this run ${asked.expectedSccg?.baseline}`);
+  if (sccgBaseline && reused.sides.baseline.sccgVersion !== undefined && !sccgBaseline(reused.sides.baseline.sccgVersion)) why.push(`its baseline reported SCCG ${reused.sides.baseline.sccgVersion}`);
+  for (const entry of cases) {
+    const theirs = reused.cases.find((one) => one.path === entry.path);
+    if (!theirs) why.push(`it did not run ${entry.path}`);
+    else if (theirs.sha256 !== entry.sha256 || theirs.folderSha256 !== entry.folderSha256) why.push(`its ${entry.path} is not this run's: another case file or folder`);
+  }
+  return why;
+}
+
+// The cases whose answer key the earlier run pinned with another hash than
+// this run's: said in the report, never a reason to refuse (reuseProblems).
+export function keysChanged(reused, keys) {
+  return keys.filter((key) => (reused.keys ?? []).find((one) => one.case === key.case)?.sha256 !== key.sha256).map((key) => key.case);
+}
+
+// The baseline's units to take from a reused run: each of its baseline
+// units on a node this run plans, every run it has, with that node's plan
+// entry. Throws when a planned node has no unit there.
+export function reusedUnits(reused, plans) {
+  const units = [];
+  for (const { case: path, nodes } of plans) {
+    for (const node of nodes) {
+      const own = reused.units.filter((unit) => unit.side === 'baseline' && unit.case === path && unit.node === node.identifier);
+      if (!own.length) throw new Error(`the reused run has no baseline review of ${path} ${node.identifier}`);
+      units.push(...own);
+    }
+  }
+  return units;
 }

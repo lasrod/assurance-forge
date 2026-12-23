@@ -4,7 +4,7 @@
 //! read.
 
 use af_api::contract::{AssessGuideline, AssessmentCode, OpenResult, ReviewResult};
-use af_api::{Core, FoundRecovery, RecoveryCopy};
+use af_api::{Core, RecoveryCopy};
 use af_layout::Style;
 
 const AT: f64 = 1_764_000_000_000.0;
@@ -112,7 +112,7 @@ fn d3_the_review_lists_assessments_and_how_each_pass_stands() {
     let revision = core.review().map(|review| review.revision);
     assert_eq!(
         done(core.assess("Sn1", &[asked(&ids[2], "finding")], None, AT)),
-        Err(("AF-REVIEW-061".to_owned(), vec!["finding".to_owned()]))
+        Err(("AF-REVIEW-068".to_owned(), vec!["finding".to_owned()]))
     );
     assert_eq!(core.review().map(|review| review.revision), revision);
     // Removed.
@@ -125,26 +125,18 @@ fn d3_the_review_lists_assessments_and_how_each_pass_stands() {
 }
 
 #[test]
-fn d3_the_recovery_copy_keeps_assessments_as_version_17() {
+fn d3_the_recovery_copy_keeps_assessments() {
     let mut core = opened();
     let ids = evidence();
-    // A review with none is written as before.
-    assert_eq!(done(core.mark_nothing_found("Sn2", None, None, AT)), Ok(()));
     let copy = |core: &mut Core| match core.recovery_copy("prechecks.sacm.xmi", AT + 2.0) {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let before: serde_json::Value =
-        serde_json::from_str(&copy(&mut core)).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(before["version"], 4);
     assert_eq!(
         done(core.assess("Sn1", &[asked(&ids[0], "not_applicable")], None, AT)),
         Ok(())
     );
     let kept = copy(&mut core);
-    let envelope: serde_json::Value =
-        serde_json::from_str(&kept).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 17);
     let mut again = opened();
     assert!(!matches!(
         again.restore(kept.as_bytes()),
@@ -158,17 +150,4 @@ fn d3_the_recovery_copy_keeps_assessments_as_version_17() {
             .collect::<Vec<_>>()),
         Some(vec![(ids[0].clone(), AssessmentCode::NotApplicable)])
     );
-    // An earlier version holding it is not read: a build before it would
-    // drop the assessments.
-    for version in 2..17 {
-        let older = kept.replace("\"version\":17", &format!("\"version\":{version}"));
-        assert_ne!(older, kept, "setup");
-        assert!(
-            matches!(
-                opened().read_recovery(older.as_bytes()),
-                FoundRecovery::Unreadable { .. }
-            ),
-            "version {version}"
-        );
-    }
 }

@@ -8,7 +8,7 @@
 // away solution's line, marked as away (MX20).
 
 import { expect, test, type Page } from '@playwright/test';
-import { toggletipSaid } from './patterns';
+import { listLines, toggletipSaid } from './patterns';
 
 const CHECKS = 'modular-checks.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
@@ -89,85 +89,60 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, r
   await expect(problems(page, '問題').filter({ hasText: 'AF-GSN-014' }).first()).toContainText('ゴール BG1 は外部要素ですが、ゴール G2 への線が出ています。');
 });
 
-test('the standard’s clause is a toggletip on the problem row, which Tab reaches on the chosen row, in either language', async ({ page }) => {
-  // U8 of docs/roadmap/ui-text.md: the words say what is wrong and where;
-  // the clause, and the rule they leave out, are behind the row's (?).
+test('the standard’s clause is behind a (?) above the list, for the chosen problem, in either language', async ({ page }) => {
+  // U8 of docs/roadmap/ui-text.md: the words say what is wrong and where; the
+  // clause, and the rule they leave out, are behind the (?). It is beside the
+  // list, as an option of a list box holds no control (#1398).
   await opened(page, CHECKS, '&lang=en');
   await problemsPanel(page);
+  const tip = page.getByTestId('problem-tip');
   const developed = problems(page).filter({ hasText: 'AF-GSN-014' }).first();
   await expect(developed).not.toContainText('GSN 1:4.3.2');
-  const tip = developed.getByTestId('problem-tip');
-  const button = tip.getByRole('button', { name: 'About AF-GSN-014' });
-  await expect(button).toBeVisible();
-  // A row with nothing left out of its words has none.
-  await expect(problems(page).filter({ hasText: 'AF-REG-002' }).getByTestId('problem-tip')).toHaveCount(0);
-  // Pressing it opens it, and leaves the row as it is: nothing is chosen.
-  await button.click();
-  const said = await toggletipSaid(tip);
-  await expect(said).toHaveText('GSN 1:4.3.2: an away element is developed in the module that holds what it cites.');
-  await expect(developed).toHaveAttribute('aria-selected', 'false');
-  expect(await selected(page)).toBeNull();
-  await page.keyboard.press('Escape');
-  await expect(said).toHaveText('');
-  // Tab reaches only the tip of the row that is the list's stop: the first
-  // while none is chosen, then the chosen one. The list stays one stop and one more.
-  const other = problems(page).filter({ hasText: 'AF-GSN-014' }).nth(1);
-  const otherButton = other.getByTestId('problem-tip').getByRole('button');
-  await expect(button).toHaveAttribute('tabindex', '0');
-  await expect(otherButton).toHaveAttribute('tabindex', '-1');
-  await other.click();
-  await expect(other).toHaveAttribute('aria-selected', 'true');
-  await expect(otherButton).toHaveAttribute('tabindex', '0');
-  await expect(button).toHaveAttribute('tabindex', '-1');
-  // From the chosen row, Tab reaches its (?), Enter opens it, and the row stays chosen.
-  await other.focus();
-  await page.keyboard.press('Tab');
-  await expect(otherButton).toBeFocused();
+  await expect(problems(page).getByRole('button', { name: /^About/ })).toHaveCount(0);
+  await expect(tip).toHaveCount(0);
+  // From the keyboard: the row chosen, and the (?) is the stop before the list or its other commands.
+  await developed.focus();
   await page.keyboard.press('Enter');
-  await expect(await toggletipSaid(other.getByTestId('problem-tip'))).toHaveText(/^GSN 1:4\.3\.2: /);
-  await expect(other).toHaveAttribute('aria-selected', 'true');
+  await expect(developed).toHaveAttribute('aria-selected', 'true');
+  const button = tip.getByRole('button', { name: 'About AF-GSN-014' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(await toggletipSaid(tip)).toHaveText('GSN 1:4.3.2: an away element is developed in the module that holds what it cites.');
+  await expect(developed).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  // A problem with nothing left out of its words has none.
+  await problems(page).filter({ hasText: 'AF-REG-002' }).first().click();
+  await expect(tip).toHaveCount(0);
 
   await opened(page, CHECKS, '&lang=ja');
   await problemsPanel(page);
-  const japanese = problems(page, '問題').filter({ hasText: 'AF-GSN-015' });
-  const jaTip = japanese.getByTestId('problem-tip');
-  await jaTip.getByRole('button', { name: 'AF-GSN-015 について' }).click();
-  await expect(await toggletipSaid(jaTip)).toHaveText('GSN 表 1:4-1：外部要素は引用先の要素をそのまま繰り返します。');
+  await problems(page, '問題').filter({ hasText: 'AF-GSN-015' }).click();
+  await tip.getByRole('button', { name: 'AF-GSN-015 について' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText('GSN 表 1:4-1：外部要素は引用先の要素をそのまま繰り返します。');
 });
 
-// DATUM 0.4.0-rc.10's list takes Enter, Space and a typed name (lasrod/datum-ui#129, #148): not from the
-// (?) inside a row, which opens with Enter or Space and leaves the row, and the list, as they are. DATUM
-// leaves a control's keys to it since 0.4.0-rc.12 (lasrod/datum-ui#177).
-test('the (?) on a problem row opens by Enter and Space, chooses no row, and a letter typed there goes nowhere', async ({ page }) => {
+test('in a window 320 px wide, the (?) with a problem’s clause is inside it (WCAG 1.4.10, #1398)', async ({ page }) => {
+  await opened(page, CHECKS, '&lang=en');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await problemsPanel(page);
+  await problems(page).filter({ hasText: 'AF-GSN-015' }).click();
+  const tip = (await page.getByTestId('problem-tip').getByRole('button').boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(0);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(320);
+});
+
+test('a row the arrow keys move to is not behind the filters and the chosen problem’s repair (WCAG 2.4.11, #1398)', async ({ page }) => {
   await opened(page, CHECKS, '&lang=en');
   await problemsPanel(page);
-  const first = problems(page).first();
-  const tip = first.getByTestId('problem-tip');
-  const button = tip.getByRole('button');
-  await expect(first).toHaveAttribute('aria-selected', 'false');
-  for (const key of ['Space', 'Enter']) {
-    await button.focus();
+  await problems(page).filter({ hasText: 'AF-GSN-015' }).click();
+  const rows = await problems(page).count();
+  const hidden = () =>
+    page.evaluate(() => document.querySelector('.af-problem-head')!.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().top);
+  for (const key of ['End', ...Array<string>(rows - 1).fill('ArrowUp')]) {
     await page.keyboard.press(key);
-    await expect(button).toHaveAttribute('aria-expanded', 'true');
-    await expect(first).toHaveAttribute('aria-selected', 'false');
-    expect(await selected(page)).toBeNull();
-    await page.keyboard.press('Escape');
-    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(hidden).toBeLessThanOrEqual(1);
   }
-  await button.focus();
-  await page.keyboard.press('s');
-  await expect(button).toBeFocused();
-  await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
-  expect(await selected(page)).toBeNull();
-  // Nor do the list's own keys, from the (?) or its open tip: no other problem is chosen, and the focus stays.
-  await page.keyboard.press('Enter');
-  await expect(button).toHaveAttribute('aria-expanded', 'true');
-  for (const key of ['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp']) {
-    await page.keyboard.press(key);
-    await expect(button).toBeFocused();
-    await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
-    expect(await selected(page)).toBeNull();
-  }
+  await expect(problems(page).first()).toBeFocused();
 });
 
 /** View ▸ Claims and evidence, from the menu as the user does it. */
@@ -190,17 +165,19 @@ test('the Claims and evidence tab lists the cited evidence in the local claim\'s
   await claimsAndEvidence(page);
   await expect.poll(() => cseIds(page)).toEqual(['G1', 'BG1']);
   // The evidence is the cited test report; the claim is the vehicle module's.
-  await expect(cseRow(page, 'BG1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport']);
-  await expect(cseRow(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  await expect.poll(() => listLines(cseRow(page, 'BG1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport']);
+  await expect.poll(() => listLines(cseRow(page, 'G1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
   // Its button selects the away solution's line, in the vehicle module.
   await cseRow(page, 'G1').getByRole('button', { name: 'BSn1' }).nth(1).click();
   await expect.poll(() => selected(page)).toBe('ev_vehicle G1 away_solution_interface');
+  // The piece cited twice in the row: only the line chosen is current, not both of BSn1's (#1444).
+  await expect(cseRow(page, 'G1').locator('[aria-current="true"]')).toHaveCount(1);
 
   // Kept on for the user: its tab, in Japanese.
   await opened(page, MODULAR, '&lang=ja');
   await page.getByRole('tab', { name: '主張と証拠' }).click();
   await expect(page.getByTestId('cse-panel')).toBeVisible();
-  await expect(cseRow(page, 'G1', '主張と証拠').getByTestId('cse-piece').first()).toHaveText('BSn1 BrakeTestReport 外部（Braking から）');
+  await expect.poll(async () => (await listLines(cseRow(page, 'G1', '主張と証拠').getByTestId('cse-piece')))[0]).toBe('BSn1 BrakeTestReport 外部（Braking から）');
 });
 
 test('the Evidence tab lists what the cited evidence supports through away solutions, marked as away, in either language', async ({ page }) => {

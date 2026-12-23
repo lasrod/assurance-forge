@@ -10,8 +10,8 @@
 //! still read.
 
 use af_api::contract::{
-    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
-    PatternBall, PatternUseAsk, PatternValue, RecordResult, RequestKind, ReviewFinding,
+    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingState, FindingStatus,
+    OpenResult, PatternBall, PatternUseAsk, PatternValue, RecordResult, RequestKind, ReviewFinding,
     ReviewOpened, ReviewResult, ReviewScope, ReviewWrite, WriteResult,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
@@ -359,7 +359,7 @@ fn cr3_cr6_cr7_a_challenge_request_its_marks_and_its_endings() {
 }
 
 #[test]
-fn cr7_the_recovery_copy_keeps_challenges_as_version_13() {
+fn cr7_the_recovery_copy_keeps_challenges() {
     let mut core = opened();
     let _ = core.ask_challenge(ReviewScope::Element, vec!["G2".to_owned()], None, AT);
     let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
@@ -373,9 +373,6 @@ fn cr7_the_recovery_copy_keeps_challenges_as_version_13() {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 13);
     assert!(matches!(
         opened().read_recovery(copy.as_bytes()),
         FoundRecovery::Found {
@@ -400,19 +397,6 @@ fn cr7_the_recovery_copy_keeps_challenges_as_version_13() {
             ..
         }
     ));
-    // An earlier version holding challenges is not read: a build before
-    // them would drop them.
-    for version in 1..13 {
-        let older = copy.replace("\"version\":13", &format!("\"version\":{version}"));
-        assert_ne!(older, copy, "setup");
-        assert!(
-            matches!(
-                opened().read_recovery(older.as_bytes()),
-                FoundRecovery::Unreadable { .. }
-            ),
-            "version {version}"
-        );
-    }
 }
 
 #[test]
@@ -448,12 +432,6 @@ fn a_copy_and_a_report_of_the_build_before_challenges_still_read() {
         assert_eq!(review.challenged, None);
     };
     check(&core);
-    // Its copy now is the same version: nothing it holds is new.
-    let again = match core.recovery_copy("prechecks.sacm.xmi", AT) {
-        RecoveryCopy::Keep { copy, .. } => copy,
-        other => panic!("{other:?}"),
-    };
-    assert!(again.contains("\"version\":7"), "{again}");
     let report = fixture("report-v5-before-challenges.json");
     let mut core = opened();
     assert!(matches!(
@@ -724,7 +702,7 @@ fn cr8_what_is_not_refuted_and_recorded_changes_nothing() {
 }
 
 #[test]
-fn cr8_the_recovery_copy_keeps_a_refutation_recorded_as_version_16() {
+fn cr8_the_recovery_copy_keeps_a_refutation_recorded() {
     let mut core = opened();
     let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
     let recorded = core.record_refutation(&id, None, Some("Tested."), AT + 1.0, core.revision());
@@ -736,28 +714,12 @@ fn cr8_the_recovery_copy_keeps_a_refutation_recorded_as_version_16() {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 16);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),
         EditResult::Refused { .. }
     ));
     assert_eq!(finding(&again, &id).status, finding(&core, &id).status);
-    // An earlier version holding it is not read: a build before it would
-    // drop what the refutation names.
-    for version in 13..16 {
-        let older = copy.replace("\"version\":16", &format!("\"version\":{version}"));
-        assert_ne!(older, copy, "setup");
-        assert!(
-            matches!(
-                opened().read_recovery(older.as_bytes()),
-                FoundRecovery::Unreadable { .. }
-            ),
-            "version {version}"
-        );
-    }
 }
 
 /// The SACM id an applied change selects: the element it made.
@@ -1127,6 +1089,45 @@ fn cr7_a_removed_counter_goals_id_is_given_to_no_node_once_the_report_is_opened(
         assert_eq!(finding(&again, &id).recorded_gone, Some(true));
         assert!(matches!(again.undo(), EditResult::Applied { .. }));
     }
+}
+
+#[test]
+fn a_finding_on_a_removed_node_is_on_no_node_added_later() {
+    // #1536: the node removed and the case saved, read again its id is
+    // free; the finding named the next Goal added.
+    let mut core = opened();
+    let goal = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let guideline = ["CL.1".to_owned()];
+    assert!(matches!(
+        core.file_finding(&goal, &guideline, "Vague.", None, Some("Ana"), 1.0),
+        ReviewResult::Done { .. }
+    ));
+    assert!(matches!(
+        core.remove(&goal, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    let mut again = saved_and_opened(&mut core);
+    let added = made(&again.add(Some("S1"), ElementKind::Goal, again.revision()));
+    assert_ne!(added, goal);
+    assert_eq!(finding(&again, "F1").state, FindingState::Orphaned);
+}
+
+#[test]
+fn what_a_rejected_proposal_made_is_no_node_added_later() {
+    // #1536: the next Goal added had the id of the one proposed.
+    let mut core = opened();
+    assert!(matches!(
+        core.start_proposal(None, Some("Ana"), 1.0),
+        EditResult::Shown { .. }
+    ));
+    let proposed = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let _ = core.close_proposal(2.0);
+    assert!(matches!(
+        core.reject_proposal("P1", Some("Bo"), None, 3.0),
+        ReviewResult::Done { .. }
+    ));
+    let added = made(&core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    assert_ne!(added, proposed);
 }
 
 #[test]

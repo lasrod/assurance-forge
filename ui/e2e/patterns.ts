@@ -29,3 +29,33 @@ export async function menuReason(item: Locator): Promise<{ shown: Locator; said:
   const said = item.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " datum-menu ")][1]/following-sibling::*[@role="status"][1]');
   return { shown, said };
 }
+
+/**
+ * The lines of DATUM's list in a table cell (TableList), as a reader sees
+ * them: each item's reference and its text, without its marks, whose
+ * meanings are hidden text read with the reference (#1444). The marks are
+ * checked through the reference's description.
+ */
+export function listLines(items: Locator): Promise<string[]> {
+  return items.evaluateAll((all) =>
+    all.map((item) =>
+      [...item.children]
+        .filter((part) => !part.classList.contains('datum-table-list-mark'))
+        .map((part) => (part.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' '),
+    ),
+  );
+}
+
+/**
+ * An item of a node menu's submenu (#1450): the rarer additions are under
+ * Add ▸ and the challenges under Challenge ▸ (in Japanese 追加 and 異議).
+ * The submenu is opened from `menu` first.
+ */
+export async function subItem(menu: Locator, submenu: string, name: string | RegExp): Promise<Locator> {
+  await menu.first().getByRole('menuitem', { name: submenu, exact: true }).click();
+  const sub = menu.page().getByRole('menu', { name: submenu, exact: true });
+  await sub.waitFor();
+  return sub.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name });
+}

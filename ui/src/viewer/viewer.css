@@ -485,7 +485,7 @@ a.afv-location {
   vector-effect: non-scaling-stroke;
 }
 /* The node selected: its outline doubled, a second 1px line 1px inside it, as the application draws it (#1391);
-   a choice's solid diamond ringed 2px out instead (#1353). 1px on the screen at every zoom. */
+   a choice's solid diamond 1px outside it (#1425). 1px on the screen at every zoom. */
 .afv-selection {
   fill: none;
   stroke: var(--af-line);

@@ -165,6 +165,13 @@ fn af_mcp() -> Vec<u8> {
     std::fs::read(env!("CARGO_BIN_EXE_af-mcp")).unwrap_or_else(|e| panic!("af-mcp: {e}"))
 }
 
+fn server(binary: &[u8]) -> distribution::Server<'_> {
+    distribution::Server {
+        binary,
+        licences: "The licences",
+    }
+}
+
 fn version() -> String {
     distribution::version(&root()).unwrap_or_else(|e| panic!("{e}"))
 }
@@ -210,7 +217,7 @@ fn plugin_launch(folder: &Path, chosen: Option<&str>) -> (String, Vec<String>) {
 
 #[test]
 fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list() {
-    let files = distribution::plugin(&root(), host(), &version(), &af_mcp())
+    let files = distribution::plugin(&root(), host(), &version(), &server(&af_mcp()))
         .unwrap_or_else(|e| panic!("{e}"));
     let folder = lay_out("plugin", &files);
     let (command, args) = plugin_launch(&folder, Some(&samples()));
@@ -255,7 +262,7 @@ fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list(
 
 #[test]
 fn the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list() {
-    let files = distribution::bundle(&root(), host(), &version(), &af_mcp())
+    let files = distribution::bundle(&root(), host(), &version(), &server(&af_mcp()))
         .unwrap_or_else(|e| panic!("{e}"));
     let folder = lay_out("bundle", &files);
     let manifest: Value = serde_json::from_slice(

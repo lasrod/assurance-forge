@@ -77,16 +77,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.",
     ),
     (
-        "AF-MCP-015",
-        "No longer sent: an earlier build refused propose with after naming the proposal the user had open in Assurance Forge (the argument). Now such a proposal is taken, built on that one as it is when filed; if the user edits it after, the proposal is held stale with AF-REVIEW-034 until they make it again. Propose it again with after.",
-    ),
-    (
         "AF-MCP-016",
         "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
     ),
     (
         "AF-MCP-017",
-        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
+        "Only the Assurance Forge application has a selection, the user's review requests and a change file they opened; on a case file there are none. Ask the user which nodes to review or what changed, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
     ),
     (
         "AF-MCP-018",
@@ -216,6 +212,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-049",
         "The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on.",
     ),
+    (
+        "AF-MCP-050",
+        "The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
@@ -252,30 +252,30 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "More than one guideline was given: a finding cites one, and two problems under one guideline are two findings. A finding saved citing several, from before SCCG 0.12, is kept as it is until it is changed, and a change cites one of them. The guidelines given follow.",
     ),
     (
-        "AF-REVIEW-061",
+        "AF-REVIEW-068",
         "This code is not one an assessment records: give no_finding, not_applicable or cannot_judge. A guideline with a problem is assessed finding by filing the finding with file_finding. The code given follows.",
     ),
     (
-        "AF-REVIEW-062",
+        "AF-REVIEW-069",
         "cannot_judge names the data package that stopped the assessment, as package, and that package's availability state in the packet, as state; no other code takes either. The guideline follows.",
     ),
     (
-        "AF-REVIEW-063",
+        "AF-REVIEW-070",
         "The package is not a data package the SCCG catalogue publishes, or the state is not an availability state it names: give them as the packet does. The package and the state follow.",
     ),
     (
-        "AF-REVIEW-064",
+        "AF-REVIEW-071",
         "The guideline has an open finding on the node, which is its assessment, finding: it is not assessed otherwise while the finding is open. The guideline and the finding's id follow.",
     ),
     (
-        "AF-REVIEW-065",
+        "AF-REVIEW-072",
         "The node has no assessment of this guideline. The node and the guideline follow.",
     ),
     (
-        "AF-REVIEW-066",
+        "AF-REVIEW-073",
         "The same guideline was given twice: assess each guideline once. The guideline follows.",
     ),
-    ("AF-REVIEW-067", "No guideline was given to assess."),
+    ("AF-REVIEW-074", "No guideline was given to assess."),
     (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
@@ -432,6 +432,34 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-059",
         "A finding (the argument) said no longer to apply needs a reason: say in reason why its problem is no longer there, from the node as the packet shows it. The user reads it to decide whether to resolve the finding.",
+    ),
+    (
+        "AF-REVIEW-061",
+        "The change held affects no such report (the argument), so there is nothing to decide of it. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-062",
+        "A report (the argument) held still valid needs a reason. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-063",
+        "There is no decision on this report (the argument) for the change held. Only the user decides on a report a change affects, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-064",
+        "What the change affects of this report (the argument) is not what the question given asks, as the case or the change file moved meanwhile, so nothing was decided or suggested. Call change_impact again and judge it anew.",
+    ),
+    (
+        "AF-REVIEW-065",
+        "The user has decided on this report (the argument) for the change held: their decision stands, and change_impact gives it. Say what you found to the user instead.",
+    ),
+    (
+        "AF-REVIEW-066",
+        "A suggestion on a report (the argument) needs a reason: what the report examined, what changed, and why the one does or does not touch the other. The user judges the suggestion by it.",
+    ),
+    (
+        "AF-REVIEW-067",
+        "The suggestion on this report (the argument) that was read is not held any more: it was dismissed, or another took its place.",
     ),
     (
         "AF-REVIEW-035",
@@ -768,7 +796,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-003",
-        "A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it.",
+        "Nothing in this file cites the resource; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeResource removes it, and such a file then names nothing. Reported only for a resource of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     (
         "AF-REG-005",
@@ -1313,7 +1341,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-016",
-        "The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed.",
+        "The resource may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     (
         "AF-EVID-017",
@@ -1322,6 +1350,26 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-018",
         "stopCiting names what the Solution cites but is no Artifact or Resource of the open file, such as an Activity, Event, Participant or Technique, or an id that names nothing: only a citation of an Artifact or a Resource is stopped.",
+    ),
+    (
+        "AF-EVID-019",
+        "setCovers names what is no Artifact of the case, or the input itself: name the report, an Artifact a Solution cites, by the id element gives.",
+    ),
+    (
+        "AF-EVID-020",
+        "setCovers has no key: give the one a file of changes names the input by, such as brake-control-unit.",
+    ),
+    (
+        "AF-EVID-021",
+        "The case has no input with that key: give name, and the language it is written in, to add it; or use the key it has, as element gives it for a report that covers it.",
+    ),
+    (
+        "AF-EVID-022",
+        "The case has an input with that key already, under another name, which it keeps: leave name and language out to cover it, or use another key for another thing.",
+    ),
+    (
+        "AF-EVID-023",
+        "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
     ),
     // The glossary.
     (

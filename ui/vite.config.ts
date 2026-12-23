@@ -11,6 +11,7 @@ import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
 import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
 import { keptOnce, woff2Of } from './scripts/woff2.mjs';
+import { licences } from './scripts/licences.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -40,12 +41,13 @@ function samples(): Plugin {
   };
 }
 
-/** What a build says it is (src/build.ts): `__AF_BUILD__`, and `/version.json` beside the page. */
+/** What a build says it is (src/shell/build.ts): `__AF_BUILD__`, and `/version.json` beside the page. */
 interface BuildInfo {
   version: string;
   channel: '' | 'daily' | 'release';
   commit: string;
   date: string;
+  agents: string;
 }
 
 /** `git` with `args` in the repository, its output trimmed, or null where there is no git or no repository. */
@@ -66,7 +68,8 @@ function git(...args: string[]): string | null {
  * commit is the one checked out as the build, or the development server,
  * starts: changes not committed are not marked. The commit and the date can
  * be given as AF_BUILD_COMMIT and AF_BUILD_DATE where there is no
- * git.
+ * git. The release af-mcp is downloaded from (#1465) is a release's own,
+ * and AF_AGENTS_RELEASE for any other build: none where that is not set.
  */
 function buildInfo(): BuildInfo {
   const cargo = readFileSync(resolve(__dirname, '../Cargo.toml'), 'utf8');
@@ -85,7 +88,9 @@ function buildInfo(): BuildInfo {
   const seconds = Number(git('show', '-s', '--format=%ct', commit || 'HEAD'));
   const date = process.env.AF_BUILD_DATE ?? (seconds > 0 ? new Date(seconds * 1000).toISOString().slice(0, 10) : '');
   if (date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`vite.config.ts: the date is YYYY-MM-DD, not ${date}`);
-  return { version, channel, commit, date };
+  const agents = channel === 'release' ? version : (process.env.AF_AGENTS_RELEASE ?? '');
+  if (agents !== '' && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(agents)) throw new Error(`vite.config.ts: AF_AGENTS_RELEASE is a release's version, not ${agents}`);
+  return { version, channel, commit, date, agents };
 }
 
 const BUILD = buildInfo();
@@ -129,6 +134,36 @@ function version(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ product: 'Assurance Forge', ...BUILD }, null, 2)}\n` });
+    },
+  };
+}
+
+/**
+ * `/licences.json`: what Assurance Forge is made of and under which licences
+ * (#1453, MB7), read by Help ▸ About when it opens: made by a build from the
+ * packages it is built of (scripts/licences.mjs), and by the development
+ * server when asked.
+ */
+function licencesListed(): Plugin {
+  const json = () => `${JSON.stringify(licences())}\n`;
+  return {
+    name: 'assurance-forge-licences',
+    generateBundle() {
+      if (process.env.VITEST) return;
+      this.emitFile({ type: 'asset', fileName: 'licences.json', source: json() });
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== '/licences.json') return next();
+        try {
+          const body = json();
+          response.setHeader('Content-Type', 'application/json');
+          response.end(body);
+        } catch (error) {
+          response.statusCode = 500;
+          response.end(String(error));
+        }
+      });
     },
   };
 }
@@ -317,7 +352,7 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), startSizesKnown()],
+  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

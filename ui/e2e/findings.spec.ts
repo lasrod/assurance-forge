@@ -24,7 +24,7 @@ async function select(page: Page, name: RegExp, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-/** The guideline radio whose label starts with `id`. */
+/** The guideline radio whose label starts with `id`. DATUM's label covers the whole row, so it takes the press: `force`, or Playwright waits for it to go. */
 const guideline = (page: Page, id: string) => dialog(page).getByRole('radio', { name: new RegExp(`^${id.replace('.', '\\.')} `) });
 
 test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
@@ -33,29 +33,34 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await expect(dialog(page)).toContainText('File a finding on Goal G3');
   // The claim profile's four passes; File waits for a guideline and a problem.
-  await expect(page.getByTestId('finding-pass')).toHaveCount(4);
+  const passes = page.getByTestId('finding-picker').getByRole('group');
+  await expect(passes).toHaveCount(4);
   // The picker is named by its profile, a label seen, not a sentence (DF1).
-  await expect(page.getByTestId('finding-picker')).toHaveAccessibleName('Guidelines of Claim review');
-  await expect(page.getByTestId('finding-picker-legend')).toBeVisible();
+  await expect(page.getByTestId('finding-picker').getByRole('radiogroup')).toHaveAccessibleName('Guidelines of Claim review');
+  await expect(page.getByTestId('finding-picker').getByText('Guidelines of Claim review')).toBeVisible();
   const file = page.getByTestId('finding-file');
   await expect(file).toHaveAttribute('aria-disabled', 'true');
   await expect(file).toHaveAccessibleDescription('Choose a guideline.');
-  // Typing finds a guideline.
+  // Typing finds a guideline; when nothing is found, it says so, and what follows the list stays where it is.
+  const problemAt = await page.getByTestId('finding-problem').boundingBox();
+  await page.getByTestId('finding-search').fill('zzz');
+  await expect(page.getByTestId('finding-picker').getByText('No guideline matches “zzz”.')).toBeVisible();
+  expect(await page.getByTestId('finding-problem').boundingBox()).toEqual(problemAt);
   await page.getByTestId('finding-search').fill('CL.1');
   await expect(guideline(page, 'CL.1')).toBeVisible();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-search').fill('');
   // One guideline (D1): another, in any pass, takes its place; each pass
   // stays open, named by the pass alone.
-  await expect(page.getByTestId('finding-pass').nth(1)).toHaveAccessibleName('Structure');
-  await guideline(page, 'AR.1').check();
+  await expect(passes.nth(1)).toHaveAccessibleName('Structure');
+  await guideline(page, 'AR.1').check({ force: true });
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(guideline(page, 'CL.1')).not.toBeChecked();
   // The arrow keys move the one choice, as in any radio group.
   await guideline(page, 'AR.1').focus();
   await page.keyboard.press('ArrowUp');
   await expect(guideline(page, 'RD.5')).toBeChecked();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(file).toHaveAccessibleDescription('Say what is wrong.');
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
@@ -75,6 +80,29 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(row).toContainText('“Mitigated” says nothing of how far.');
   // Filing is not an edit of the document.
   expect((await hook(page))?.revision).toBe(1);
+});
+
+test('the guideline chosen is in sight in the list: chosen by a kind of doubt, and once a search is cleared (#1460)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
+  await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
+  await expect(guideline(page, 'CL.1')).toBeInViewport();
+  await expect(guideline(page, 'SU.1')).not.toBeInViewport();
+  // A challenge cites SU.1, far down the list.
+  await page.getByTestId('finding-doubt').getByRole('button').first().click();
+  await page.getByRole('option', { name: /^Rebutting/ }).click();
+  await expect(guideline(page, 'SU.1')).toBeChecked();
+  await expect(guideline(page, 'SU.1')).toBeInViewport({ ratio: 1 });
+  // A search shows what it finds; one that finds nothing says so, also beside the one chosen.
+  const search = page.getByTestId('finding-search');
+  await search.fill('CL.1');
+  await expect(guideline(page, 'CL.1')).toBeInViewport();
+  await search.fill('zzz');
+  await expect(page.getByTestId('finding-picker').getByRole('radio')).toHaveCount(1);
+  await expect(page.getByTestId('finding-picker').getByRole('radiogroup')).toContainText('No guideline matches “zzz”.');
+  await expect(page.getByTestId('finding-search-status')).toHaveText('No guideline matches “zzz”.');
+  await search.fill('');
+  await expect(guideline(page, 'SU.1')).toBeInViewport({ ratio: 1 });
 });
 
 test('a candidate is filed as a finding with its guideline and words', async ({ page }) => {
@@ -142,7 +170,7 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await section(page).getByRole('group', { name: '手動' }).getByRole('button', { name: '新しい指摘…' }).click();
   await expect(dialog(page)).toContainText('ゴール G3 に指摘を記録');
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-problem').fill('範囲が曖昧です。');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('element-review-findings')).toContainText('指摘（1 件）');
@@ -152,7 +180,7 @@ test('a finding alone is kept by the recovery copy, and restored with it (FI12)'
   await opened(page);
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   // No change of the document: the copy is for the finding.

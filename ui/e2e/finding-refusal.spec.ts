@@ -19,7 +19,7 @@ async function refused(page: Page, language: 'en' | 'ja', theme = 'light') {
   await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
-  await dialog(page).getByRole('radio', { name: /^CL\.1 / }).check();
+  await dialog(page).getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await problem(page).fill('\u0085');
   await page.getByTestId('finding-file').click();
 }

@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
@@ -67,7 +68,7 @@ async function nodeMenu(page: Page, id: string) {
 async function usePattern(page: Page, id: string, file = PATTERN) {
   const menu = await nodeMenu(page, id);
   const chooser = page.waitForEvent('filechooser');
-  await menu.getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await subItem(menu, 'Add', 'Use pattern…')).click();
   await (await chooser).setFiles(file);
   await expect(dialog(page)).toBeVisible();
 }
@@ -138,7 +139,7 @@ test('A Goal with support below it cannot take a pattern, and says why', async (
   await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
   const again = await nodeMenu(page, goal);
-  const item = again.getByRole('menuitem', { name: 'Use pattern…' });
+  const item = await subItem(again, 'Add', 'Use pattern…');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('It has support below it');
 });
@@ -212,7 +213,7 @@ async function chooseAnother(page: Page, file: string, by: 'mouse' | 'keyboard')
 test('Use pattern… whose dialog opens before the menu gave the focus back gives it back to the canvas', async ({ page }) => {
   const goal = await newCase(page);
   const menu = await nodeMenu(page, goal);
-  await withLateFrames(page, () => menu.getByRole('menuitem', { name: 'Use pattern…' }).click(), PATTERN);
+  await withLateFrames(page, async () => (await subItem(menu, 'Add', 'Use pattern…')).click(), PATTERN);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator('.af-canvas-host')).toBeFocused();
@@ -258,26 +259,29 @@ test('A file that cannot be read is refused, and another can be chosen for the s
   await expect(dialog(page)).toContainText('G1');
 });
 
-test('Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node', async ({ page }) => {
+test('Element ▸ Use pattern… is offered on a Goal or the canvas, and not on another node (#1453)', async ({ page }) => {
   const goal = await newCase(page);
   const menu = await nodeMenu(page, goal);
   await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
   const strategy = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id !== goal)!.id;
-  const editItem = async () => {
-    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-    return page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
+  const elementMenu = async () => {
+    await page.getByRole('menuitem', { name: 'Element', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Element' });
+    await expect(menu.getByRole('menuitem', { name: 'Checking…' })).toHaveCount(0);
+    return menu;
   };
   await expect.poll(async () => (await hook(page)).selected).toBe(strategy);
-  let item = await editItem();
-  await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await expect(item).toHaveAccessibleDescription('Only on a Goal');
+  // A Strategy's menu offers none, as its context menu: Use pattern… is a Goal's.
+  const ofStrategy = await elementMenu();
+  await expect(ofStrategy.getByRole('menuitem', { name: 'Remove' })).toBeVisible();
+  await expect(ofStrategy.getByRole('menuitem', { name: 'Use pattern…' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   // Nothing selected: a new top-level Goal, which the canvas takes.
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + box.height - 20);
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
-  item = await editItem();
+  const item = (await elementMenu()).getByRole('menuitem', { name: 'Use pattern…' });
   await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   const chooser = page.waitForEvent('filechooser');
   await item.click();

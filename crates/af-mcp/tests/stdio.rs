@@ -337,6 +337,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "no_longer_applies",
                 "amend_finding",
                 "withdraw_finding",
+                "change_impact",
+                "suggest_decision",
                 "save_review",
                 "save",
                 "pair",
@@ -359,6 +361,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "no_longer_applies",
                 "amend_finding",
                 "withdraw_finding",
+                "suggest_decision",
                 "save_review",
                 "save",
                 "pair",
@@ -1243,7 +1246,7 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_default();
-    assert_eq!(saved["version"], 11, "{saved}");
+    assert_eq!(saved["version"], 13, "{saved}");
     assert_eq!(
         saved["findings"][0]["amended"][0]["problem"],
         "Cites crates/sacm/clippy.toml for Sn15."
@@ -1364,7 +1367,7 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 5, "{report}");
+    assert_eq!(report["version"], 13, "{report}");
     let f1 = &report["findings"][0];
     assert_eq!(f1["problem"], "Found first.", "{f1}");
     assert_eq!(f1["status"]["state"], "open", "{f1}");
@@ -1420,7 +1423,7 @@ fn a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_repor
         &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 12, "{report}");
+    assert_eq!(report["version"], 13, "{report}");
     let f1 = &report["findings"][0];
     assert_eq!(f1["problem"], "Found first.", "{f1}");
     assert_eq!(f1["status"]["state"], "open", "{f1}");
@@ -3812,7 +3815,7 @@ const BAD_REPORTS: [&str; 4] = [
     r#"{"INJECTED-malformed"#,
     r#"{"format":"INJECTED-format"}"#,
     r#"{"format":"assurance-forge-review","version":"INJECTED-version"}"#,
-    r#"{"format":"assurance-forge-review","version":3,"INJECTED-field":"INJECTED-field-value"}"#,
+    r#"{"format":"assurance-forge-review","version":13,"INJECTED-field":"INJECTED-field-value"}"#,
 ];
 
 fn bad_report_case(n: usize) -> String {
@@ -4192,6 +4195,31 @@ const ENTRIES: &[Entry] = &[
         tool: "withdraw_finding",
         calls: |_| vec![json!({ "finding": "F999" })],
         case_text: NONE,
+    },
+    // Refused in the common probe, which has no change file open:
+    // `probe_a_change` opens one (WC11, #1489).
+    Entry {
+        tool: "change_impact",
+        calls: |_| vec![json!({}), json!({ "limit": 1 })],
+        case_text: &[
+            "reports.*.name",
+            "reports.*.version",
+            "reports.*.covers.*.name",
+            "reports.*.covers.*.examined.*",
+            // The versions again, to be given back as they are.
+            "reports.*.question",
+            "reports.*.cited_by.*.identifier",
+            "reports.*.suggestion.reason",
+        ],
+    },
+    Entry {
+        tool: "suggest_decision",
+        calls: |_| {
+            vec![
+                json!({ "report": "NOPE", "question": "", "verdict": "still_valid", "reason": "Why." }),
+            ]
+        },
+        case_text: &["name"],
     },
     Entry {
         tool: "save_review",
@@ -4631,6 +4659,88 @@ fn probe_identifiers_in_contract_tables(seen: &mut Seen) {
     seen.check("case_overview", &what, &overview, allowed);
     seen.check_rest(&mut client, &what);
     drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// What a change affects, and a decision suggested, in a marked case that
+/// says what its reports cover (WC11, #1489): the texts of the case come
+/// back in the fields their entries name, and nowhere else.
+fn probe_a_change(seen: &mut Seen) {
+    const SAMPLE: &str = "assurance-forge-braking-example.sacm.xmi";
+    let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    let read = |path: &str| {
+        std::fs::read(testdata.join(path)).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+    };
+    let mut case = marked(&String::from_utf8_lossy(&read(&format!("sacm/{SAMPLE}"))));
+    // One identifier of a Solution that cites a report to look at again.
+    let solution = case
+        .find("xmi:id=\"Sn1\"")
+        .unwrap_or_else(|| panic!("setup: Sn1"));
+    let described = solution
+        + case[solution..]
+            .find("<description")
+            .unwrap_or_else(|| panic!("setup: Sn1's description"));
+    case.insert_str(
+        described,
+        &format!(
+            "<taggedValue xmi:id=\"tv_probe\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"{MARKER}-Sn1\"/></content></taggedValue>"
+        ),
+    );
+    let dir = instances("mf10-change");
+    let app = application_with(
+        &dir,
+        Held {
+            case: SAMPLE.to_owned(),
+            bytes: case.into_bytes(),
+            review: None,
+            nodes: Vec::new(),
+        },
+        Fail::Never,
+    );
+    let opened = app
+        .core
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .open_changes(&read("changes/braking-baseline-4.3.changes.json"));
+    assert_eq!(opened, af_api::contract::ChangesOpened::Opened);
+    let folder = scratch("text-as-data-change", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let entry = |tool: &str| {
+        ENTRIES
+            .iter()
+            .find(|entry| entry.tool == tool)
+            .map_or(NONE, |entry| entry.case_text)
+    };
+    let impact = client.answered("change_impact", json!({}));
+    let report = impact["reports"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|each| each["state"] == "look_again")
+        .cloned()
+        .unwrap_or_else(|| panic!("none to look at again: {impact}"));
+    seen.check("change_impact", SAMPLE, &impact, entry("change_impact"));
+    let filed = client.answered(
+        "suggest_decision",
+        json!({
+            "report": report["report"],
+            "question": report["question"],
+            "verdict": "needs_update",
+            "reason": format!("{MARKER} said so."),
+        }),
+    );
+    seen.check(
+        "suggest_decision",
+        SAMPLE,
+        &filed,
+        entry("suggest_decision"),
+    );
+    let impact = client.answered("change_impact", json!({}));
+    seen.check("change_impact", SAMPLE, &impact, entry("change_impact"));
+    seen.check_rest(&mut client, "a change");
+    drop(client);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -5210,6 +5320,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         let _ = std::fs::remove_dir_all(&folder);
     }
     probe_identifiers_in_contract_tables(&mut seen);
+    probe_a_change(&mut seen);
     // An ACP's description was among the claims read and refused (#847).
     assert!(
         seen.claims

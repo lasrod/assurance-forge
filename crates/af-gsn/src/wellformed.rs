@@ -1003,6 +1003,27 @@ fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'
     tops
 }
 
+/// The SACM ids of the goals a contract module supports (GSN v3 §1:4.3.2,
+/// §2:9.4.3; CA12): those the top away goals of `view`'s contract modules
+/// cite, where a `SupportedBy` line that is not defeated leaves the top away
+/// goal. Such a goal is supported though no line leaves it in its own
+/// module, which must not decompose it.
+pub fn supported_by_contracts<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
+    let tops = contract_tops(document, view);
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| tops.contains_key(node.id.as_str()) && supported.contains(node.id.as_str()))
+        .filter_map(|node| node.away.as_ref())
+        .map(|away| away.cites.as_str())
+        .collect()
+}
+
 /// AF-GSN-026: a goal cited by a top away goal of a contract module (`tops`,
 /// [`contract_tops`]) that a `SupportedBy` line leaves for anything but a
 /// contract reference naming that contract module: such a reference stands

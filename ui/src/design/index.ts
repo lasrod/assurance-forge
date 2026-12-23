@@ -12,6 +12,7 @@ import './styles.css';
 export {
   Button,
   Checkbox,
+  CodeBlock,
   ChoiceField,
   ContextMenu,
   DatumRoot,
@@ -37,6 +38,8 @@ export {
   ReadOnlyField,
   ReferenceLink,
   Section,
+  RadioGroup,
+  RadioList,
   SegmentedControl,
   Select,
   Submenu,
@@ -45,6 +48,8 @@ export {
   StatusBarButton,
   StatusBarMessage,
   Table,
+  TableList,
+  TableListItem,
   Toolbar,
   ToolbarGroup,
   ToolbarSpacer,
@@ -69,6 +74,7 @@ export type {
   SelectOption,
   TableColumn,
   TableHandle,
+  TableListMark,
   TableSort,
   TableSortDirection,
   Theme,
@@ -94,13 +100,11 @@ export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.
 export { FieldLabelRow } from './FieldLabelRow';
-// Until DATUM has a radio group with a (?) for each choice: its stand-in.
-export { ChoiceGroup, type Choice } from './ChoiceGroup';
-// Until DATUM has a radio: its stand-in, one radio of a group named by `name`.
-export { Radio } from './Radio';
 export {
+  BookOpen,
   Check,
   CircleHelp,
+  ClipboardCheck,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
@@ -111,6 +115,7 @@ export {
   FolderOpen,
   Info,
   Maximize,
+  MessageCircleQuestion,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -122,6 +127,7 @@ export {
   TriangleAlert,
   // Stop citing (W104, #1380): a link ended, never a deletion.
   Unlink,
+  Workflow,
   X,
 } from 'lucide-react';
 // The one mark on every command that hands work to the user's own agent

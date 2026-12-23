@@ -6,11 +6,12 @@
 
 import { fakeAgents } from './fakeAgents';
 import { createWebAgents, settingWithout, type AgentReplied, type WebAgents } from './webAgents';
-import { claimsEvidenceName, findingsName, reviewName } from '../reviewFile';
+import { claimsEvidenceName, findingsName, reviewName } from './reviewFile';
 import { OPEN_CANCELLED, type AgentsLink, type Core, type ImportOpened, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
+import { errorOf, startCause, type StartCause } from './startCause';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type CoreDownload, type Port } from './workerLink';
 import { facesOnDemand, type createFacesWait } from './facesOnDemand';
@@ -41,7 +42,6 @@ const MARKDOWN = 'text/markdown;charset=utf-8';
 
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
 export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
-  lastDownload = performance.now();
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
@@ -49,6 +49,7 @@ export function download(content: string | Uint8Array<ArrayBuffer>, name: string
   link.hidden = true;
   document.body.append(link);
   link.click();
+  lastDownload = performance.now();
   link.remove();
   // The browser has the file once the click is handled.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -64,6 +65,8 @@ const FORWARDED: Record<Forwarded, true> = {
   element: true,
   relationship: true,
   outline: true,
+  overview: true,
+  overviewPictures: true,
   legend: true,
   packages: true,
   exportSplitOffer: true,
@@ -158,6 +161,8 @@ const FORWARDED: Record<Forwarded, true> = {
   citableEvidence: true,
   citeEvidence: true,
   stopCiting: true,
+  caseInputs: true,
+  setCovers: true,
   moveTargets: true,
   moveNode: true,
   moduleTargets: true,
@@ -199,6 +204,13 @@ const FORWARDED: Record<Forwarded, true> = {
   redo: true,
   history: true,
   openReviewBytes: true,
+  openChangesBytes: true,
+  closeChanges: true,
+  changeImpact: true,
+  decideChange: true,
+  undecideChange: true,
+  dismissSuggestion: true,
+  acceptSuggestion: true,
   setLanguage: true,
   setSharedLeaves: true,
   setStyle: true,
@@ -229,9 +241,23 @@ const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, templat
 /** The core's worker: a new one each time Cancel stops one. */
 const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
 
-/** The first workers `loadingWorker` made, and those of them that failed before a link took them. */
+/** The first workers `loadingWorker` made, and why those of them failed that failed before a link took them. */
 const firstWorkers = new WeakSet<Port>();
-const failedEarly = new WeakSet<Port>();
+const failedEarly = new WeakMap<Port, StartCause>();
+/** Those of them heard to say anything: their script had loaded, and run. */
+const spoke = new WeakSet<Port>();
+
+/**
+ * Why a worker failed that never said anything (#1382): its script did not
+ * come, of which the browser tells nothing but that (nor of one it cannot
+ * parse: the page's own script, built alike, has run by then); or it came
+ * and stopped as it ran, told with the line, as of any script's error.
+ */
+function silentCause(event?: Event): StartCause {
+  const { lineno, message } = (event ?? {}) as Partial<ErrorEvent>;
+  if (!lineno) return startCause('AF-START-005');
+  return startCause('AF-START-006', { error: /\b[A-Z][A-Za-z]{0,30}Error\b/.exec(message ?? '')?.[0] ?? null });
+}
 
 /**
  * The first worker, made as the page starts and asked at once to download
@@ -246,22 +272,24 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
   // deploy having swapped the files under the page) fails now, as a
   // download that failed, and its start when it is asked for: the link,
   // made after, would never hear it.
-  const fail = () => {
+  const fail = (event?: Event) => {
     if (failedEarly.has(port)) return;
-    failedEarly.add(port);
-    heard({ loaded: 0, total: null, done: false, failed: true });
+    const cause = spoke.has(port) ? startCause('AF-START-007') : silentCause(event);
+    failedEarly.set(port, cause);
+    heard({ loaded: 0, total: null, done: false, failed: true, cause });
   };
   // Until the link takes the port over: the download, and how it fails, is heard.
   port.onmessage = (event) => {
     const told = event.data;
+    spoke.add(port);
     if ('loading' in told) heard(told.loading);
     else if ('lost' in told || 'poisoned' in told) fail();
   };
   port.onerror = (event) => {
     event.preventDefault();
-    fail();
+    fail(event);
   };
-  port.onmessageerror = fail;
+  port.onmessageerror = () => fail();
   // Its own id, 0, which no call of the link's takes: the answer is no one's.
   port.postMessage({ id: 0, method: 'load', args: [] });
   return port;
@@ -292,9 +320,10 @@ export async function createWasmCore(
   const slowOpen = slowed('slowOpen');
   // loadingWorker's port is the first worker, and any after are new ones; another port given is every worker.
   let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
-  if (first && failedEarly.has(first)) {
+  const early = first ? failedEarly.get(first) : undefined;
+  if (first && early) {
     first.terminate();
-    throw new StartError('core');
+    throw new StartError('core', '', early);
   }
   const given = typeof port === 'object' && first === null ? port : null;
   const ports =
@@ -313,14 +342,25 @@ export async function createWasmCore(
   // a phase is heard only of the last, not of one the page has since
   // given up for another (RS9).
   let opens = 0;
+  const starting = ports();
   const link = createLink(
-    ports(),
+    starting,
     (phase, open) => {
       if (open !== opens) return;
       for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
     },
-    heard,
+    (download) => {
+      spoke.add(starting);
+      heard?.(download);
+    },
   );
+  // The link hears that its worker failed; how, where the worker never spoke, is kept here.
+  let silent: StartCause | null = null;
+  const linked = starting.onerror;
+  starting.onerror = (event) => {
+    if (!spoke.has(starting)) silent = silentCause(event);
+    linked?.(event);
+  };
   // The fonts are copied to the worker: the page draws with the same bytes.
   const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
   try {
@@ -328,7 +368,8 @@ export async function createWasmCore(
   } catch (error) {
     link.dispose();
     const match = /font-unreadable:(\w+)/.exec(String(error));
-    throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
+    if (match) throw new StartError('font-unreadable', match[1], startCause('AF-START-008'));
+    throw new StartError('core', '', silent ?? startCause('AF-START-007', { error: errorOf(error) }));
   }
   // The settings the page gave the core last, given again to a core started
   // in place of one stopped (RS8), before anything else reaches it.
@@ -488,6 +529,7 @@ export async function createWasmCore(
       downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
     saveReviewAs: null,
     openReviewDialog: null,
+    openChangesDialog: null,
     // The browser has no file beside a case. The browser tests stand in a
     // report beside the case opened (`?besideReport=fake`), to try the
     // desktop's question about it (RR9), in a build made for them; one

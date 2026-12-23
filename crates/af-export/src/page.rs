@@ -67,7 +67,7 @@ pub struct Page {
     /// dark, as `--af-*` custom properties (DX20), the drawing's class
     /// rules, then the viewer's.
     pub style: String,
-    /// What each face draws, in the order of [`FaceName::ALL`].
+    /// What each face draws, in the order of [`FaceName::ALL`](af_layout::FaceName::ALL).
     pub faces: [Option<Used>; 5],
 }
 

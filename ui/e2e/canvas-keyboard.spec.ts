@@ -215,6 +215,22 @@ test('Enter takes the focus to the first field of the active node’s Element Pr
   await expect(first).toBeFocused();
 });
 
+test('a double-click on a node does what Enter does; on the empty canvas, nothing (#1449)', async ({ page }) => {
+  await opened(page);
+  const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === 'cl_top')!;
+  const point = await middleOf(page, node.shape.rect, 'cl_top');
+  await page.mouse.dblclick(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_top');
+  const first = page.getByTestId('element-properties').locator('input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])').first();
+  await expect(first).toBeFocused();
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+  // The empty canvas: nothing selected, the focus not taken from the canvas.
+  const box = (await host(page).boundingBox())!;
+  await page.mouse.dblclick(box.x + 8, box.y + box.height - 8);
+  await expect.poll(async () => (await hook(page)).selected).toBeNull();
+  await expect(page.getByTestId('element-properties')).toHaveCount(0);
+});
+
 test('holding ↓ moves the selection at each step; Element Properties reads the node once the key has rested', async ({ page }) => {
   await opened(page);
   await clickNode(page, 'cl_top');

@@ -4,7 +4,7 @@
 // serialization of it (crates/af-desktop/src/address.rs), and the page's
 // `href` is DATUM's `externalHref`, the webview's parser: Chromium's in
 // WebView2 on Windows, WebKit's on macOS and Linux. Node holds the corpus
-// to Rust (ui/src/addresses.test.ts, crates/af-weblink/tests/corpus.rs);
+// to Rust (ui/src/shared/addresses.test.ts, crates/af-weblink/tests/corpus.rs);
 // this spec holds Chromium, Firefox and WebKit to it, so a link the page
 // shows as one opens in every desktop. Chromium writes the `|` of a path
 // as `%7C` where Rust keeps it: an escape of a character RFC 3986 allows

@@ -68,7 +68,7 @@ two rows and makes the others precise.
 |---|---|
 | "Desktop application and native C++ components"; sanitizers; "fuzz testing of relevant C++ parsers" | `main` is Rust, and the C++ application is on the `cpp` branch only: nothing of it ships in 1.0. Memory safety on `main` has three parts, assessed apart. **First-party code**: `unsafe_code = "forbid"` in every crate of the workspace (`Cargo.toml`, workspace lints), held by the compiler. **Dependencies**: the lint does not reach them, and several use `unsafe` (libSACM's XML reader, the shaper, Tauri); they are checked by cargo-deny and osv-scanner, and their code runs under AddressSanitizer when the readers of untrusted input are fuzzed ([SD12](#decisions)), so sanitizers are not a C++ concern only. **The native boundary**: Tauri reaches native code through FFI, the system WebView (WebView2 on Windows, WebKitGTK through GTK 3 and `glib` on Linux, as #690 shows); it is a trust boundary of the threat model (SR3), covered by the dependency checks and the platform's updates, not by the lint |
 | "AI provider connections", "API keys, tokens and credential management", "protect credentials using operating-system security mechanisms"; #562 says "later a provider key may be" kept in IndexedDB | The application calls no provider and stores no key ([RA1](review-and-agents.md)). The one secret is af-link's 256-bit token, in the instance record in a folder of the user's own. Threats 2 and 6 of #712's list are read for that: what the user's agent sends to its model is the user's agent's (RA11), and the credential is the token |
-| The security gates are "required on `main`" | True for the Security workflow's gates. The repository ruleset `main-protection` (active, no bypass actors; read with `gh api repos/lasrod/assurance-forge/rulesets`) requires a pull request with its review threads resolved and 13 checks: Changed areas; Rust (fmt, clippy, test, wasm); Desktop (Windows build and smoke test); Docs (strict build); Capabilities (cited tests, JSON current); Interface (every shard of the browser tests, added on 8 December 2026 with #895); cargo-deny; osv-scanner; gitleaks; CodeQL for JavaScript/TypeScript and for Rust; Desktop configuration; SBOM. Not required: OpenSSF Scorecard, which runs only on `main` and reports, and the Rust tests on Linux and macOS (`rust-platforms`), which do not run on pull requests. No approving review is required (0), and a branch need not be up to date before merging. The branch protection API answers "Branch not protected": the ruleset is what applies. #694's item "make the Security workflow's gates required checks on `main`" is therefore done |
+| The security gates are "required on `main`" | True for the Security workflow's gates. The repository ruleset `main-protection` (active, no bypass actors; read with `gh api repos/lasrod/assurance-forge/rulesets`) requires a pull request with its review threads resolved and 13 checks: Changed areas; Rust (fmt, clippy, test, wasm); Desktop (Windows build and smoke test); Docs (strict build); Capabilities (cited tests, JSON current); Interface (every shard of the browser tests, added on 8 December 2026 with #895); cargo-deny; osv-scanner; gitleaks; CodeQL for JavaScript/TypeScript and for Rust; Desktop configuration; SBOM. Not required: OpenSSF Scorecard, which runs only on `main` and reports, and the Rust tests on Linux and macOS (`rust-platforms`), which ran on `main` only until 23 December 2026. No approving review is required (0), and a branch need not be up to date before merging. The branch protection API answers "Branch not protected": the ruleset is what applies. #694's item "make the Security workflow's gates required checks on `main`" is therefore done |
 | "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), with version updates only: Dependabot alerts are off, and the interface's npm packages are updated by hand. osv-scanner covers both lockfiles |
 | The real-agent and ZAP steps of the nightly run "are built but have not run yet" | They first ran on 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`): the agent's review passed and ZAP's baseline warned, with no failure; the night failed on ten browser tests, all passing on `main` (#1183). The first night on its own, on `main`, was 15 December 2026: the agent passed and ZAP warned (2 informational) ([SR1](#steps)) |
 
@@ -588,12 +588,16 @@ step ends with `owasp.md` brought up to date.
       generator changed and the file not made again. Undeveloped claims
       and challenges are no problem in the list: GSN v3 has them for what
       is not yet shown.
-      **Left, at the release checkpoint (SR15):** the case made again with
+      **Left, at the release checkpoint (SR15):** the evidence of
+      `docs/assurance/baseline.json` looked at again and the baseline moved to
+      the release (#1503, [the pilot](../security/releases/0.5.0.md)), without
+      which the pin is refused; the case made again with
       `--pin <commit> <date>`, which gives each Solution an artifact whose
       version is the release commit and whose date the release's (SD17),
       and a person's review and acceptance (G1.8.5).
-- [ ] **SR15. The release checkpoint** (items 10 and 11): a full nightly
-      run on the release candidate, the agent and ZAP steps passing; every
+- [ ] **SR15. The release checkpoint** (items 10 and 11): the
+      [nightly run](../testing/nightly.md) green on the release candidate,
+      ZAP among it, and `run.ps1 -BeforeRelease` with the agent passing; every
       exception and open finding read again (SD7), the HTTPS deployment's
       header check and ZAP baseline if the web application ships (SD16), none past SD22's time
       frame, and each still open
@@ -604,8 +608,8 @@ step ends with `owasp.md` brought up to date.
       `CHANGELOG.md`, dated, which names each vulnerability the release
       fixes with its advisory and says under Upgrading what the release
       does to existing files (#1028). *Checked:* the Security workflow green
-      on the tagged commit; the nightly summary in the release pull
-      request; the statement names every open finding and exception;
+      on the tagged commit; the nightly run's link and the `-BeforeRelease` summary in the
+      release pull request; the statement names every open finding and exception;
       `cargo test -p xtask --test changelog` green on the tagged commit,
       whose version has no `-dev`, so the section is there and dated.
 
@@ -687,7 +691,7 @@ gains its boundary.
 
 The web link was built on 6 December 2026 (milestone 5, step 3), with its
 open details proposed for the user to decide (WL3, WL4, WL5, WL7 and WL10 in
-[ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#the-web-link)).
+[ARCHITECTURE.md](../architecture/web-link.md)).
 Its threats, controls and tests are [the OWASP plan's](../security/owasp.md#the-web-link):
 V4.4.2 and V4.4.3 are held by tests; V4.4.1 is a recorded gap (`ws://` on
 the loopback address); V16.3.1 is met only as far as af-mcp's log on stderr

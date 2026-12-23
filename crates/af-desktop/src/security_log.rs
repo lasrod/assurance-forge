@@ -297,7 +297,7 @@ pub fn saves(call: &af_link::Call) -> bool {
 pub fn files(call: &af_link::Call) -> bool {
     match call.tool.as_str() {
         "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies"
-        | "amend_finding" | "withdraw_finding" => true,
+        | "amend_finding" | "withdraw_finding" | "suggest_decision" => true,
         "propose" => !call
             .arguments
             .as_ref()

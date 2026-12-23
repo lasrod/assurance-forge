@@ -47,7 +47,7 @@ is, as a tab's icon is small.
 Each file names its clip path and gradients (`af-shield`, `af-left`,
 `af-right`, `af-band`). When a page shows the drawing inline more than once,
 every copy needs ids of its own, or each copy draws with the first copy's.
-The interface's `BrandMark` (`ui/src/BrandMark.tsx`) makes them with React's
+The interface's `BrandMark` (`ui/src/shell/BrandMark.tsx`) makes them with React's
 `useId`, as the website's component does; `BrandMark.test.tsx` holds its
 drawing to `shield.svg`. An `<img>` of the file needs nothing: each image is
 a document of its own.

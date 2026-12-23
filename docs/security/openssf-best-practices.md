@@ -105,7 +105,7 @@ four were answered by the maintainer on 10 December 2026:
 | `repo_interim` | MUST | Met | Each change is merged to main through a pull request as it is made, between releases: https://github.com/lasrod/assurance-forge/commits/main |
 | `repo_distributed` | SUGGESTED | Met | Git: https://github.com/lasrod/assurance-forge |
 | `version_unique` | MUST | Met | Each release has its own version and tag: https://github.com/lasrod/assurance-forge/releases |
-| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.4.0-alpha.2: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
+| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.6.0: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `version_tags` | SUGGESTED | Met | Each release is a git tag of its version: https://github.com/lasrod/assurance-forge/tags |
 | `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. From 0.4.0, the release checkpoint puts the section on its GitHub release as its notes (SR15 of docs/roadmap/security-1-0.md), and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. A release that does names each in its section of CHANGELOG.md, with its advisory: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
@@ -133,7 +133,7 @@ four were answered by the maintainer on 10 December 2026:
 | `test` | MUST | Met | The tests are in the repository under the MIT licence; `cargo test --workspace` runs them, and `pnpm --dir ui check` and `pnpm --dir ui e2e` the interface's: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
 | `test_invocation` | SHOULD | Met | `cargo test`, the standard for Rust, and pnpm scripts for the interface: https://github.com/lasrod/assurance-forge/blob/main/ui/package.json |
 | `test_most` | SUGGESTED | Met | The Rust tests cover 90.3% of the workspace's lines; the interface has unit tests and browser tests in three browsers: https://github.com/lasrod/assurance-forge/blob/main/docs/testing/coverage.md |
-| `test_continuous_integration` | SUGGESTED | Met | GitHub Actions runs the tests on every pull request and every push to main, on Linux and Windows, and on macOS too on main: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
+| `test_continuous_integration` | SUGGESTED | Met | GitHub Actions runs the tests on every pull request and every push to main, on Linux, Windows and macOS: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
 | `test_policy` | MUST | Met | A capability is described as supported only when a test shows it, and changes to reading, writing, mapping or editing need tests: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#principles |
 | `tests_are_added` | MUST | Met | Each capability cites the tests that show it, and CI fails when a cited test does not exist: https://github.com/lasrod/assurance-forge/blob/main/docs/capabilities.toml |
 | `tests_documented_added` | SUGGESTED | Met | The pull request template asks that new or changed behaviour has a test: https://github.com/lasrod/assurance-forge/blob/main/.github/pull_request_template.md |
@@ -183,7 +183,7 @@ takes. **Open**: left open, with why.
 
 Two MUSTs stay open, so silver is not within reach for 1.0:
 `access_continuity` needs a second person who can carry on the project,
-and `build_repeatable` needs two builds compared.
+and `build_repeatable` needs the desktop packages' two builds to be the same.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
@@ -213,10 +213,10 @@ and `build_repeatable` needs two builds compared.
 | `build_standard_variables` | MUST | Met | Cargo honours `RUSTFLAGS`, C code a dependency builds through the `cc` crate honours `CC` and `CFLAGS`, and the workspace sets no flags of its own: https://github.com/lasrod/assurance-forge/blob/main/.cargo/config.toml |
 | `build_preserve_debug` | SHOULD | Met | Cargo keeps debug information when it is asked for (`CARGO_PROFILE_DEV_DEBUG=true`, `CARGO_PROFILE_RELEASE_DEBUG=true`). By default the development profile keeps line tables only, to save disk, as its comment says: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `build_non_recursive` | MUST | Met | One Cargo workspace with one dependency graph: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
-| `build_repeatable` | MUST | Open | Nothing shows that two builds of a tag are the same bit for bit. Once SR12 builds the release in CI, a second build compared with the first would show it, and the packages' time stamps would need fixing first |
+| `build_repeatable` | MUST | Open | Two builds of af-mcp on Linux and of the web application are the same bit for bit, compared each week by the **Reproducible build** workflow (docs/engineering/reproducing.md). The desktop packages are not compared, and their time stamps would need fixing first |
 | `installation_common` | MUST | Met | Each release publishes an NSIS installer for Windows, a `.dmg` for macOS and a `.deb` for Linux, each installed and removed as its system does it (the uninstaller in Installed apps, the Trash, `apt purge`); CI installs and removes the Windows and Linux ones. The guide says how, and how to remove what the application keeps: https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#installing |
 | `installation_standard_variables` | MUST | Met | Each package installs where its system's installer is told to: the NSIS installer's folder, chosen in its window or with `/D=`; dpkg's standard paths and its own options (`--instdir`, `--root`); a macOS application wherever it is dragged. Nothing is built at installation: https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#installing |
-| `installation_development_quick` | MUST | Met | A clone with its submodules, then `cargo test --workspace`, and `pnpm --dir ui install` for the interface: https://github.com/lasrod/assurance-forge/blob/main/README.md#building-and-starting-it |
+| `installation_development_quick` | MUST | Met | A clone with its submodule, then `cargo xtask doctor` for what is missing and `cargo xtask check`, and `pnpm --dir ui install` for the interface: https://github.com/lasrod/assurance-forge/blob/main/README.md#building-and-starting-it |
 | `external_dependencies` | MUST | Met | `Cargo.toml` and `Cargo.lock`, `ui/package.json` and `ui/pnpm-lock.yaml`: https://github.com/lasrod/assurance-forge/blob/main/Cargo.lock |
 | `dependency_monitoring` | MUST | Met | cargo-deny and osv-scanner on every change and weekly, and Dependabot for the crates, the submodules and the actions: https://github.com/lasrod/assurance-forge/blob/main/.github/dependabot.yml |
 | `updateable_reused_components` | MUST | Met | Every dependency comes through Cargo or pnpm; nothing is vendored: https://github.com/lasrod/assurance-forge/blob/main/deny.toml |

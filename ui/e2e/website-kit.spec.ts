@@ -452,7 +452,6 @@ for (const language of ['en', 'ja'] as const) {
       expect(await reader.evaluate(() => customElements.get('af-diagram') === undefined)).toBe(true);
       // The README gives the same command.
       expect(kit.files.get('README.txt')!.toString('utf-8')).toContain(COMMAND);
-      await reader.screenshot({ path: info.outputPath('from-disk.png') });
     } finally {
       await browser.close();
     }

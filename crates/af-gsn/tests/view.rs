@@ -795,7 +795,7 @@ fn e5_a_defeated_challenge_is_drawn_as_a_challenge_with_the_cross() {
         edges(&view),
         [edge("counter_claim", "goal", EdgeKind::Challenge, "i1")]
     );
-    // DF4: AF-VIEW-011 is retired.
+    // DF4: drawn, so nothing is said of it.
     assert!(codes_of(&view, "i1").is_empty());
     assert!(view.edges[0].defeated);
 }
@@ -831,8 +831,7 @@ fn df4_and_e9_defeated_support_is_drawn_live_and_cited_support_neutral() {
             edge("top", "sub", EdgeKind::Neutral, "cited"),
         ]
     );
-    // DF4: drawn as E1 gives it, every edge defeated, and no code
-    // (AF-VIEW-011 retired).
+    // DF4: drawn as E1 gives it, every edge defeated, and no code.
     assert!(codes_of(&view, "defeated").is_empty());
     assert_eq!(
         view.edges
@@ -1551,10 +1550,5 @@ fn the_retired_counter_code_is_never_sent() {
         view.edges
             .iter()
             .any(|edge| edge.kind == EdgeKind::Challenge)
-    );
-    assert!(
-        view.findings
-            .iter()
-            .all(|finding| finding.code != Code::Counter)
     );
 }

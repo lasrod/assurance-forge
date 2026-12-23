@@ -4,7 +4,8 @@
 //! current or stale against the case as it is, undo included (PP2), also
 //! after a recovery copy (PP11).
 
-use af_gsn::commands::TextField;
+use af_gsn::ElementKind;
+use af_gsn::commands::{Target, TextField};
 use af_gsn::view::view;
 use af_review::{
     Case, Content, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
@@ -959,6 +960,52 @@ fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
         state(&review, "P3"),
         (Some("P2".to_owned()), ProposalState::Current, None)
     );
+}
+
+/// P1 adds a Goal under G2, and P2, built on it, words that Goal: the case,
+/// the review and the Goal's id.
+fn chain() -> (Session, Review, String) {
+    let case = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let mut made = Session::unbounded(case.document().clone(), 0);
+    let goal = added(&mut made, "G2");
+    let mut after = Session::unbounded(made.document().clone(), 0);
+    set_statement(&mut after, &goal, "Loss of pressure is detected.");
+    for (made, on) in [(&made, None), (&after, Some("P1"))] {
+        review
+            .propose(case.document(), made, None, None, None, on, None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    (case, review, goal)
+}
+
+fn added(session: &mut Session, parent: &str) -> String {
+    let now = view(session.document(), "en");
+    session
+        .add(&now, Target::Node(parent), ElementKind::Goal)
+        .map(|(added, _)| added.element)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// #1536: what an undecided proposal makes is not named, so that made again
+/// it gets the same ids, also when another that made the same is rejected;
+/// what one decided made is.
+#[test]
+fn what_a_proposal_makes_is_named_once_no_undecided_one_makes_it() {
+    let (case, mut review, goal) = chain();
+    assert_eq!(review.ids_named(), ["G2".to_owned()].into());
+    let mut made = Session::unbounded(case.document().clone(), 0);
+    assert_eq!(added(&mut made, "G1"), goal, "setup: the same id");
+    let other = review
+        .propose(case.document(), &made, None, None, None, None, None, 1.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    for (id, named) in [(other.as_str(), false), ("P1", true)] {
+        review
+            .reject(id, None, None, 2.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        assert_eq!(review.ids_named().contains(&goal), named, "{id} rejected");
+    }
 }
 
 /// #988: a proposal removed while the rebase is half done (RS6). One built

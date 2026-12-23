@@ -7,6 +7,16 @@ without reading the diff first.
 
 <!-- What this changes, and the problem it solves. Link the issue. -->
 
+## Risk
+
+<!--
+The class (docs/engineering/review.md) and why, and what is left uncertain.
+Class 3 also quotes or links the maintainer's approval.
+-->
+
+- **Class:**
+- **Left uncertain:**
+
 ## Verification
 
 <!--
@@ -14,8 +24,8 @@ What you ran, and what it said. Name the tests. For an interface change, say
 what you checked in the running application.
 -->
 
-- [ ] `cargo fmt`, `cargo clippy` and `cargo test --workspace` pass
+- [ ] `cargo xtask check --changed` passes, or what it could not run here is named
 - [ ] New or changed behaviour has a test
 - [ ] A change a user would notice has its changelog fragment in `changes/` (`changes/README.md`)
-- [ ] `ARCHITECTURE.md` is updated if the shape of the code changed
+- [ ] `ARCHITECTURE.md`, or the page of the part in `docs/architecture/`, is updated if what it describes changed
 - [ ] For a change to the interface or the layout: `pnpm --dir ui verify` passed, and its summary and before and after images are here

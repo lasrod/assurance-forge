@@ -31,23 +31,23 @@ use crate::{
 /// A code an assessment does not record: one SCCG does not publish, or
 /// `finding`, which is recorded by filing the finding. The code is the
 /// argument.
-pub const ASSESSMENT_CODE_UNKNOWN: &str = "AF-REVIEW-061";
+pub const ASSESSMENT_CODE_UNKNOWN: &str = "AF-REVIEW-068";
 /// `cannot_judge` without the package that stopped it and its state, or a
 /// package or state given with another code. The guideline is the argument.
-pub const CANNOT_JUDGE_PACKAGE: &str = "AF-REVIEW-062";
+pub const CANNOT_JUDGE_PACKAGE: &str = "AF-REVIEW-069";
 /// A package the catalogue does not publish, or a state it does not name:
 /// the package and the state are the arguments.
-pub const PACKAGE_UNKNOWN: &str = "AF-REVIEW-063";
+pub const PACKAGE_UNKNOWN: &str = "AF-REVIEW-070";
 /// The guideline has an open finding on the node, which is its assessment:
 /// the guideline and the finding's id are the arguments.
-pub const GUIDELINE_HAS_FINDING: &str = "AF-REVIEW-064";
+pub const GUIDELINE_HAS_FINDING: &str = "AF-REVIEW-071";
 /// No assessment of the guideline on the node: the node and the guideline
 /// are the arguments.
-pub const ASSESSMENT_UNKNOWN: &str = "AF-REVIEW-065";
+pub const ASSESSMENT_UNKNOWN: &str = "AF-REVIEW-072";
 /// A guideline assessed twice in one call: the guideline is the argument.
-pub const GUIDELINE_TWICE: &str = "AF-REVIEW-066";
+pub const GUIDELINE_TWICE: &str = "AF-REVIEW-073";
 /// Nothing to assess was given.
-pub const NOTHING_ASSESSED: &str = "AF-REVIEW-067";
+pub const NOTHING_ASSESSED: &str = "AF-REVIEW-074";
 
 /// The codes an assessment records; `finding` is a finding filed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,12 +199,6 @@ impl Review {
         &self.assessments
     }
 
-    /// Whether it holds an assessment: what the report's version 14 and
-    /// the recovery copy's version 17 hold, and earlier ones do not.
-    pub fn holds_assessments(&self) -> bool {
-        !self.assessments.is_empty()
-    }
-
     /// Assesses guidelines of `node` (D3), by `by`, each one in its pass: an
     /// assessment of a guideline assessed before takes its place. Refused,
     /// with nothing assessed, while a proposal is open, or if any one is
@@ -227,13 +221,13 @@ impl Review {
     ///
     /// # Errors
     ///
-    /// `AF-REVIEW-067` for none; for each: what a finding's guideline is
+    /// `AF-REVIEW-074` for none; for each: what a finding's guideline is
     /// refused with (unknown, retired, not in the node's profile),
-    /// `AF-REVIEW-066` for one given twice, `AF-REVIEW-061` for a code an
-    /// assessment does not record, `AF-REVIEW-062` for a `cannot_judge`
+    /// `AF-REVIEW-073` for one given twice, `AF-REVIEW-068` for a code an
+    /// assessment does not record, `AF-REVIEW-069` for a `cannot_judge`
     /// without its package and state or another code with them,
-    /// `AF-REVIEW-063` for a package or state the catalogue does not name,
-    /// and `AF-REVIEW-064` for a guideline an open finding of the node
+    /// `AF-REVIEW-070` for a package or state the catalogue does not name,
+    /// and `AF-REVIEW-071` for a guideline an open finding of the node
     /// cites.
     pub fn assess_by(
         &mut self,

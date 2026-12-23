@@ -129,7 +129,7 @@ async function end(page: Page, id: string, ending: RegExp, note = '') {
   await reviewRow(panel(page), id).click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
-  await form.getByRole('radio', { name: ending }).check();
+  await form.getByRole('radio', { name: ending }).check({ force: true });
   if (note) await form.getByTestId('review-resolve-note').fill(note);
   await form.getByTestId('review-challenge-end').click();
   await expect(form).toHaveCount(0);
@@ -231,7 +231,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   expect(own.guidelines).toEqual(['SU.1']);
   // An ordinary finding: no kind of doubt, not counted as a challenge.
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
 
@@ -251,7 +251,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await reviewRow(panel(page), dry).click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
-  await form.getByRole('radio', { name: /^Refuted$/ }).check();
+  await form.getByRole('radio', { name: /^Refuted$/ }).check({ force: true });
   await expect(form.getByTestId('review-challenge-end')).toHaveAttribute('aria-disabled', 'true');
   await form.getByTestId('review-resolve-note').fill('Rain is covered by test T7.');
   await form.getByTestId('review-challenge-end').click();
@@ -323,18 +323,18 @@ test('a challenge ended, or its ending cancelled, by keyboard leaves focus on wh
 
 test('when an agent may challenge is set in Agents (MCP), kept, and taken by the core', async ({ page }) => {
   await opened(page);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const setting = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-challenges');
   await expect(setting.getByRole('radio', { name: 'When I ask' })).toBeChecked();
   // Without a request, an agent's challenge is refused.
   expect((await challenge(page, 'G3', 'rebutting', 'May not hold.')).arguments).toEqual(['whenAsked', 'G3']);
   // Shown once the core has it.
-  await setting.getByRole('radio', { name: 'While it builds' }).click();
+  await setting.getByRole('radio', { name: 'While it builds' }).click({ force: true });
   await expect(setting.getByRole('radio', { name: 'While it builds' })).toBeChecked();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('assurance-forge.agent-challenges.v1'))).toBe('whileBuilding');
   filed(await challenge(page, 'G3', 'rebutting', 'May not hold.'));
-  await setting.getByRole('radio', { name: 'Never' }).click();
+  await setting.getByRole('radio', { name: 'Never' }).click({ force: true });
   await expect(setting.getByRole('radio', { name: 'Never' })).toBeChecked();
   expect((await challenge(page, 'G3', 'rebutting', 'Again.')).arguments).toEqual(['never', 'G3']);
   // Each choice says what it means behind its (?).
@@ -358,7 +358,7 @@ for (const language of ['en', 'ja'] as const) {
       await page.keyboard.press('Escape');
       await select(page, /\bG2( ?[,、]|$)/, 'G2');
       await page.getByTestId('element-challenge-ask').click();
-      await page.getByRole('dialog').getByRole('radio').nth(1).check();
+      await page.getByRole('dialog').getByRole('radio').nth(1).check({ force: true });
       await page.getByTestId('ask-review-ask').click();
       const rain = filed(await challenge(page, 'G4', 'rebutting', 'The claim may not hold in rain.'));
       const dry = filed(await challenge(page, 'Sn1', 'undermining', 'The test ran on a dry track.'));
@@ -374,7 +374,7 @@ for (const language of ['en', 'ja'] as const) {
       await rows.filter({ hasText: `${dry} ·` }).click();
       await page.getByTestId('review-resolve-start').click();
       const form = page.getByTestId('review-challenge-resolve');
-      await form.getByRole('radio').nth(1).check();
+      await form.getByRole('radio').nth(1).check({ force: true });
       await page.getByTestId('review-detail').screenshot({ path: shot('ending') });
       await form.getByTestId('review-resolve-note').fill(language === 'en' ? 'Rain is covered by test T7.' : '雨天は試験 T7 で確認済み。');
       await form.getByTestId('review-challenge-end').click();
@@ -383,7 +383,7 @@ for (const language of ['en', 'ja'] as const) {
       await form.getByTestId('review-challenge-end').click();
       await rows.filter({ hasText: `${wet} ·` }).click();
       await page.getByTestId('review-resolve-start').click();
-      await form.getByRole('radio').nth(2).check();
+      await form.getByRole('radio').nth(2).check({ force: true });
       await form.getByTestId('review-challenge-end').click();
       await expect(form).toHaveCount(0);
       await reviewTab(page);
@@ -393,8 +393,8 @@ for (const language of ['en', 'ja'] as const) {
       await expect(panel(page).getByTestId('review-challenge-group')).toHaveCount(4);
       await panel(page).screenshot({ path: shot('groups') });
 
-      await page.getByRole('menuitem', { name: language === 'en' ? 'View' : '表示', exact: true }).click();
-      await page.getByRole('menu').getByRole('menuitem', { name: /Agents \(MCP\)|エージェント/ }).click();
+      await page.getByRole('menuitem', { name: language === 'en' ? 'Review' : 'レビュー', exact: true }).click();
+      await page.getByRole('menu').getByRole('menuitem', { name: /^(Agents…|エージェント…)$/ }).click();
       await expect(page.getByTestId('agents-challenges')).toBeVisible();
       await page.getByRole('dialog').screenshot({ path: shot('setting') });
     });

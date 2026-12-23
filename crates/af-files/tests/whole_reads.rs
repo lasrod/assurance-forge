@@ -15,12 +15,16 @@ const UNCAPPED: [&str; 5] = [
 /// The shells that read files whole.
 const SHELLS: [&str; 3] = ["af-desktop", "af-mcp", "af-link"];
 
-/// Each `.rs` file under `folder`.
+/// Each `.rs` file under `folder`, but for a crate's test module in files of
+/// its own (`tests.rs` and `tests/`).
 fn sources(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
     for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+        if path.file_stem().is_some_and(|stem| stem == "tests") {
+            continue;
+        }
         if path.is_dir() {
             sources(&path, found);
         } else if path.extension().is_some_and(|extension| extension == "rs") {
@@ -42,9 +46,10 @@ fn the_shells_read_no_file_whole_but_through_a_cap() {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             read += 1;
             // A crate's tests are its own: they read what they wrote. A
-            // file's test module is its last item.
+            // test module written in the file is its last item; one in a
+            // file of its own ends nothing here.
             let code = text
-                .split("#[cfg(test)]\nmod tests")
+                .split("#[cfg(test)]\nmod tests {")
                 .next()
                 .unwrap_or_default();
             for (number, line) in code.lines().enumerate() {

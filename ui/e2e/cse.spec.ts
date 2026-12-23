@@ -9,6 +9,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { listLines } from './patterns';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
@@ -98,23 +99,6 @@ test('View turns it on and shows its tab; the choice is kept for the user, and t
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
 });
 
-test('turned on before every panel could be turned off, it is on still', async ({ page }) => {
-  await opened(page);
-  await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
-  // As the View menu's Optional panels kept it until 4 December 2026.
-  await page.evaluate(() => localStorage.setItem('assurance-forge.optional.v1', '{"cse":true}'));
-  await page.reload();
-  await expect.poll(() => revision(page)).toBe(1);
-  await expect(page.getByRole('button', { name: 'Claims and evidence', exact: true })).toHaveCount(1);
-  await viewMenu(page).click();
-  await expect(choice(page)).toHaveAttribute('aria-checked', 'true');
-  // A change is kept the new way, and the earlier choice goes.
-  await choice(page, 'Glossary').click();
-  await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBe('{"cse":true,"glossary":false}');
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
-});
-
 test('turning it on writes nothing to the file', async ({ page }) => {
   await turnedOn(page);
   // No edit was made: the case is as it was opened.
@@ -129,24 +113,29 @@ test('a row is a claim: its evidence, one line per piece, its argument, and the 
   await expect(page.getByTestId('cse-count')).toHaveText('3 claims, 6 pieces of evidence');
   // G2: both pieces of one relationship, then the counter evidence of G2 and of the line to Sn1.
   await expect(cells(page, 'G2').first()).toHaveText('G2 Loss of steering assist is mitigated.');
-  await expect(row(page, 'G2').getByTestId('cse-piece')).toHaveText([
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-piece'))).toEqual([
     'Sn1 Fault injection results',
     'Sn2 Vehicle test results',
     'CE1 Field report of assist loss against G2',
     'CE2 Rig not representative against the support by Sn1, Sn2',
   ]);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence' })).toHaveCount(2);
-  await expect(row(page, 'G2').getByTestId('cse-justification')).toHaveText(['J1 on G2']);
-  await expect(row(page, 'G2').getByTestId('cse-acp')).toHaveText(['ACP1 on Sn1, Sn2']);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark')).toHaveCount(2);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark').first()).toHaveAttribute('title', 'Counter evidence');
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-justification'))).toEqual(['J1 on G2']);
+  await expect.poll(() => listLines(row(page, 'G2').getByTestId('cse-acp'))).toEqual(['ACP1 on Sn1, Sn2']);
   await expect(cells(page, 'G2').nth(3)).toHaveText('2');
   await expect(cells(page, 'G2').nth(4)).toHaveText('2');
   // Through the Strategy: the Goal is the claim, and the Strategy's Justification is its argument.
-  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log through S1']);
-  await expect(row(page, 'G1').getByTestId('cse-justification')).toHaveText(['J2 on S1']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-piece'))).toEqual(['Sn4 Hazard log through S1']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-justification'))).toEqual(['J2 on S1']);
   // No argument beyond the link itself.
   await expect(cells(page, 'G4').nth(2)).toHaveText('None');
-  // Each piece is a button that names it, described by its whole line (WCAG 1.3.1).
-  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription(/^Counter evidence\s+CE2\sRig not representative against the support by\sSn1,\sSn2$/);
+  // Each piece is a button that names it, described by its marks and its text (WCAG 1.3.1, lasrod/datum-ui#322).
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription('Counter evidence Rig not representative against the support by Sn1, Sn2');
+  await expect(row(page, 'G2').getByRole('button', { name: 'Sn1', exact: true })).toHaveAccessibleDescription('Fault injection results');
+  await expect(row(page, 'G2').getByRole('button', { name: 'J1', exact: true })).toHaveAccessibleDescription('on G2');
+  // A list a screen reader counts: the pieces of G2.
+  await expect(row(page, 'G2').getByRole('list').first().getByRole('listitem')).toHaveCount(4);
 });
 
 test('a heading sorts the rows, and again the other way', async ({ page }) => {
@@ -179,16 +168,23 @@ test('choosing a row selects its claim; a piece selects its line and the row sta
   await row(page, 'G2').getByRole('button', { name: 'Sn1', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('AE1 G2 Sn1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  // The piece is the row's current item (#1444): its reference says so, and no other does.
+  const current = row(page, 'G2').locator('[aria-current="true"]');
+  await expect(current).toHaveText(['Sn1']);
   await row(page, 'G2').getByRole('button', { name: 'CE2', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('K2 CE2 AE1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await expect(current).toHaveText(['CE2']);
   // A Justification: selected, Element Properties shows it, the row stays chosen.
   await row(page, 'G2').getByRole('button', { name: 'J1', exact: true }).click();
   await expect.poll(() => selected(page)).toBe('J1');
   await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await expect(current).toHaveText(['J1']);
   // A line clicked on the diagram chooses the row of the claim it supports.
   await choose(page, 'G1');
   await expect.poll(() => selected(page)).toBe('G1');
+  // The claim is selected, not an item: none is current.
+  await expect(table(page).locator('[aria-current="true"]')).toHaveCount(0);
   const at = await onLine(page, 'K1', 'CE1', 'G2');
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => selected(page)).toBe('K1 CE1 G2');
@@ -198,6 +194,11 @@ test('choosing a row selects its claim; a piece selects its line and the row sta
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bC1( ?[,、]|$)/ }).click();
   await expect.poll(() => selected(page)).toBe('C1');
   await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
+  // A Solution alone chooses no row (it can support several claims), so no item of a row is current.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ }).click();
+  await expect.poll(() => selected(page)).toBe('Sn1');
+  await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
+  await expect(table(page).locator('[aria-current="true"]')).toHaveCount(0);
 });
 
 test('a challenge of a challenge counters it: neither for nor against the claim (GSN v3 §1:6.3.14)', async ({ page }) => {
@@ -205,10 +206,11 @@ test('a challenge of a challenge counters it: neither for nor against the claim 
   // CE3 challenges K2, CE2's challenge of the support by Sn2.
   const pieces = row(page, 'G2').getByTestId('cse-piece');
   const piece = (name: string) => pieces.filter({ has: page.getByRole('button', { name, exact: true }) });
-  await expect(piece('CE2')).toHaveText(/CE2 RigCalibrationExpired against the support by\sSn2$/);
-  await expect(piece('CE3')).toHaveText(/CE3 CalibrationRenewed against the challenge by\sCE2$/);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence countering a challenge' })).toHaveCount(1);
-  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence', exact: true })).toHaveCount(1);
+  await expect.poll(async () => (await listLines(piece('CE2')))[0]).toMatch(/^CE2 RigCalibrationExpired against the support by\sSn2$/);
+  await expect.poll(async () => (await listLines(piece('CE3')))[0]).toMatch(/^CE3 CalibrationRenewed against the challenge by\sCE2$/);
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE3', exact: true })).toHaveAccessibleDescription(/^Counter evidence countering a challenge /);
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription(/^Counter evidence RigCalibrationExpired /);
+  await expect(row(page, 'G2').getByTestId('cse-counter-mark')).toHaveCount(2);
   // Five pieces for G2, CE2 against it; CE3 in neither count.
   await expect(cells(page, 'G2').nth(3)).toHaveText('5');
   await expect(cells(page, 'G2').nth(4)).toHaveText('1');
@@ -251,7 +253,7 @@ test('in a case with modules, a row shows its module, and choosing it shows its 
   await expect.poll(() => ids(page)).toEqual(['G1', 'BG1']);
   await expect(cells(page, 'G1').nth(1)).toHaveText('Vehicle');
   // One piece cited through two away solutions: two lines, each marked as away.
-  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  await expect.poll(() => listLines(row(page, 'G1').getByTestId('cse-piece'))).toEqual(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
   await expect(cells(page, 'G1').nth(4)).toHaveText('2');
   await choose(page, 'BG1');
   await expect.poll(() => shownPackage(page)).toBe('pkg_braking');
@@ -303,8 +305,8 @@ test('in Japanese: the menu, the tab, the headings and the words', async ({ page
   const name = '主張と証拠';
   await expect(table(page, name).getByRole('columnheader')).toHaveText(['主張', '証拠', '論証', '支持', '異議']);
   await expect(page.getByTestId('cse-count')).toHaveText('主張 3 件、証拠 6 件');
-  await expect(row(page, 'G1', name).getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log S1 を通じて']);
-  await expect(row(page, 'G2', name).getByTestId('cse-piece').nth(3)).toHaveText('CE2 Rig not representative Sn1、Sn2 による支持への異議');
+  await expect.poll(() => listLines(row(page, 'G1', name).getByTestId('cse-piece'))).toEqual(['Sn4 Hazard log S1 を通じて']);
+  await expect.poll(async () => (await listLines(row(page, 'G2', name).getByTestId('cse-piece')))[3]).toBe('CE2 Rig not representative Sn1、Sn2 による支持への異議');
   await expect(cells(page, 'G4', name).nth(2)).toHaveText('なし');
   await expect(page.getByTestId('cse-export')).toHaveText('CSV として書き出し…');
 });
@@ -315,4 +317,19 @@ test('a case with no evidence says so, and has nothing to export', async ({ page
   await expect(table(page)).toContainText('No claim has evidence.');
   await expect(page.getByTestId('cse-count')).toHaveText('0 claims, 0 pieces of evidence');
   await expect(page.getByTestId('cse-export')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('a long ACP label wraps beside its note, which keeps its width (#1447)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await turnedOn(page, 'assurance-forge-example.sacm.xmi', '&lang=en');
+  const acp = row(page, 'G2').getByTestId('cse-acp');
+  await expect.poll(() => listLines(acp)).toEqual(['ACP2[FmeaConfidence] on Sn1']);
+  // The note is one line at least 10ch wide, not a letter a line; the label wraps before its bracket instead.
+  const box = await acp.evaluate((item) => {
+    const text = item.querySelector('.datum-table-list-text')!;
+    const style = getComputedStyle(text);
+    return { width: text.getBoundingClientRect().width, height: text.getBoundingClientRect().height, line: parseFloat(style.lineHeight), ch: parseFloat(style.fontSize) * 0.5 };
+  });
+  expect(box.width).toBeGreaterThanOrEqual(box.ch * 10);
+  expect(box.height).toBeLessThanOrEqual(box.line * 1.5);
 });

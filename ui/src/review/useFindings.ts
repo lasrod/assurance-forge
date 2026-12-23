@@ -1,0 +1,234 @@
+// Filing and answering a review's findings (FI8, FI9), marking a pass as having
+// found nothing (PK7), and deciding what a change affects (WC8).
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ElementDetails, Guidelines, Review, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import { useViewport } from '../canvas/useViewport';
+import type { Language, MessageKey } from '../i18n/messages';
+import { reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
+import type { PacketFor } from './PacketDialog';
+import type { ReviewActions } from './ReviewPanel';
+import { elementName } from '../i18n/problems';
+import type { CaseDocument } from '../document/useDocument';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+export function useFindings({
+  core,
+  opened,
+  diagram,
+  review,
+  selectedElement,
+  detailsBehind,
+  named,
+  passName,
+  nodeName,
+  guidelines,
+  openGuideline,
+  followEdit,
+  language,
+  t,
+  doc,
+}: Pick<CaseDocument, 'opened' | 'diagram'> & {
+  core: CaseDocument['core'];
+  review: Review | null;
+  selectedElement: ElementDetails | null;
+  detailsBehind: boolean;
+  named: string | null;
+  passName: (profile: string | null | undefined, pass: string | null) => string;
+  nodeName: (id: string) => string;
+  guidelines: Guidelines | 'unavailable' | null;
+  openGuideline: (id: string, role: string) => void;
+  followEdit: ReturnType<typeof useViewport>['followEdit'];
+  language: Language;
+  t: T;
+  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge'>;
+}) {
+  // The node a finding is being filed on (FI8), with what is chosen already.
+  const [filing, setFiling] = useState<Filing | null>(null);
+  // Who started the filing open, told once whether it filed a finding (#1150).
+  const filingEnded = useRef<((filed: boolean) => void) | null>(null);
+  const endFiling = (filed: boolean) => {
+    const ended = filingEnded.current;
+    filingEnded.current = null;
+    ended?.(filed);
+    setFiling(null);
+  };
+  useEffect(() => {
+    endFiling(false);
+  }, [opened]);
+  const startFiling = (ids: string[], problem: string, ended?: (filed: boolean) => void) => {
+    const profile = selectedElement?.sccg?.profile;
+    if (!selectedElement || !profile || detailsBehind) {
+      ended?.(false);
+      return;
+    }
+    filingEnded.current?.(false);
+    filingEnded.current = ended ?? null;
+    setFiling({
+      node: selectedElement.id,
+      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+      profile,
+      guidelines: ids,
+      problem,
+    });
+  };
+  // A finding open in a pass marked as having found nothing takes the mark
+  // away (PK7), however it came to be open there: said in the status, from
+  // what the core says it took away.
+  const sayUnmarked = (result: ReviewResult, profile: string | null = null) => {
+    if (result.result !== 'done') return;
+    const [taken] = result.unmarked;
+    if (!taken) return;
+    const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
+    const name = mark ? elementName(mark.node, language) : taken.node;
+    const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
+    doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
+  };
+  const fileFinding = async (ids: string[], problem: string, repair: string, doubt: Doubt | null): Promise<FindingRefusal | null> => {
+    if (!filing) return null;
+    const fix = repair.trim() === '' ? null : repair;
+    const editing = filing.edit;
+    // With a kind of doubt, a challenge (CR4 of the challenge round).
+    const result = await doc.changeReview((on) =>
+      editing
+        ? on.editFinding(editing, ids, problem, fix, Date.now())
+        : doubt
+          ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
+          : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
+    );
+    if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
+    sayUnmarked(result, filing.profile);
+    endFiling(true);
+    return null;
+  };
+  // A node's review packet (PK6), and its passes marked as having found
+  // nothing (PK7).
+  const [packetFor, setPacketFor] = useState<PacketFor | null>(null);
+  useEffect(() => {
+    setPacketFor(null);
+  }, [opened]);
+  const openPacket = () => {
+    if (!selectedElement || detailsBehind) return;
+    setPacketFor({ node: selectedElement.id, name: selectedName() });
+  };
+  const fetchPacket = useCallback(
+    (node: string, intent: string | null) =>
+      core ? core.packet(node, intent) : Promise.resolve<PacketResult>({ result: 'refused', code: 'AF-REVIEW-010', arguments: [] }),
+    [core],
+  );
+  // The selected node's name, as the review packet and a mark's status line say it.
+  const selectedName = () =>
+    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language) : '';
+  const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
+    // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
+    const profile = selectedElement?.sccg?.profile;
+    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
+    return null;
+  };
+  // What a person decides of a report a change affects (WC8), kept in the review.
+  const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    return null;
+  };
+  const undecideOn = async (report: ChangeReport): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.undecideChange(report.artifact, report.question));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
+    return null;
+  };
+  // Each of the suggestion read: another in its place is refused.
+  const acceptOn = async (report: ChangeReport, { at, verdict }: ChangeSuggestion): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.acceptSuggestion(report.artifact, report.question, at, named, Date.now()));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    return null;
+  };
+  const dismissOn = async (report: Pick<ChangeReport, 'artifact' | 'question' | 'name'>, { at }: ChangeSuggestion): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.dismissSuggestion(report.artifact, report.question, at));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'suggestionDismissed', name: report.name });
+    return null;
+  };
+  // What the Review tab does to a finding (FI9); each answers why not, in words.
+  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
+    const result = await doc.changeReview(run);
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    sayUnmarked(result);
+    return null;
+  };
+  const findingActions: Omit<ReviewActions, 'propose' | 'proposals' | 'exportFindings'> = {
+    edit: (finding) => {
+      // The node's profile now: what the core checks new guidelines against.
+      const profile = finding.profile;
+      if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
+      filingEnded.current?.(false);
+      filingEnded.current = null;
+      setFiling({
+        node: finding.node.id,
+        name: elementName(finding.node, language),
+        profile,
+        guidelines: finding.guidelines,
+        problem: finding.problem,
+        repair: finding.repair ?? '',
+        edit: finding.id,
+      });
+      return null;
+    },
+    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    // A challenge's three endings (CR7 of the challenge round): fixed or
+    // refuted in the review, recorded as a counter goal in the case, one
+    // undo step, which the diagram then shows selected.
+    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
+    // Refuted and also recorded in the case (CR8): the same, refuted with its note.
+    recordChallenge: async (id, note, refuted) => {
+      if (!diagram) return t('reviewRefusedUnavailable');
+      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
+      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
+      if (!refused) return null;
+      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
+      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
+      return reviewRefusal(refused.code, said, t);
+    },
+    reopen: (id) => answered((on) => on.reopenFinding(id)),
+    // Said once done (RV5 of the UI text plan).
+    confirm: async (id) => {
+      const result = await doc.changeReview((on) => on.confirmFinding(id));
+      if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+      // A mark it took is the more urgent news.
+      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
+      else doc.say({ kind: 'findingConfirmed', id });
+      return null;
+    },
+    // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
+    remove: async (id) => {
+      const result = await doc.changeReview((on) => on.removeFinding(id));
+      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
+      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
+      else doc.say({ kind: 'findingRemoved', id });
+      return { removed: true, refusal: null };
+    },
+    openGuideline: (id, role) => openGuideline(id, role),
+  };
+  return {
+    filing,
+    startFiling,
+    endFiling,
+    fileFinding,
+    packetFor,
+    closePacket: () => setPacketFor(null),
+    openPacket,
+    fetchPacket,
+    selectedName,
+    marking,
+    decideOn,
+    undecideOn,
+    acceptOn,
+    dismissOn,
+    findingActions,
+  };
+}

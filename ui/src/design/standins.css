@@ -1,64 +1,8 @@
 /* What the interface adds to DATUM's parts, on DATUM's tokens and in its
-   layer, until DATUM has it: a dialog's empty body, and the radio group of
-   ChoiceGroup.tsx. */
+   layer, until DATUM has it: a dialog's empty body. */
 @layer datum.components {
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
     display: none;
-  }
-}
-
-/* --- A radio group whose choices each have a (?) (ChoiceGroup.tsx) ---
-   DATUM's checkbox row with a round box and a dot for its mark; the
-   fieldset stacks the choices under its legend. */
-@layer datum.components {
-  .af-choice-group {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-  }
-
-  .af-choice-group > legend {
-    padding: 0;
-    margin-block-end: var(--datum-space-4);
-  }
-
-  .af-radio.datum-checkbox > input {
-    border-radius: 50%;
-  }
-
-  .af-radio.datum-checkbox > input::before {
-    inline-size: 6px;
-    block-size: 6px;
-    clip-path: circle(50%);
-  }
-
-  /* A radio of a group with none chosen matches :indeterminate, which
-     DATUM's checkbox draws as a mixed state: a radio has none, so it is
-     drawn unchosen, with the hover of one; a disabled one keeps DATUM's
-     disabled look (lasrod/datum-ui#325). */
-  .af-radio.datum-checkbox > input:indeterminate:not(:checked, :disabled, [aria-disabled="true"]) {
-    border-color: var(--datum-line-control);
-    background: var(--datum-surface-canvas);
-  }
-
-  .af-radio.datum-checkbox > input:indeterminate:not(:checked)::before {
-    scale: 0;
-  }
-
-  .af-radio.datum-checkbox:hover > input:indeterminate:not(:checked, :disabled, [aria-disabled="true"]) {
-    border-color: var(--datum-text-primary);
-  }
-
-  /* A choice's (?) is centred on its row, not on its text's middle, which
-     sits lower: its target, a list row tall (24px, WCAG 2.5.8, #1292), is
-     the row's height and ends where the next choice starts. */
-  .af-choice > .af-help-tip {
-    display: flex;
-    align-items: center;
   }
 }

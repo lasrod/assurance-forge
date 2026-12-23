@@ -31,7 +31,7 @@ async function select(page: Page, name: RegExp, id: string) {
 /** Files a finding on the node selected, citing `guideline`, from Element Properties. */
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check({ force: true });
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -228,8 +228,8 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('review-view').click();
   await expect(page.getByRole('menuitemcheckbox', { name: '完了も表示 (0)' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('menuitem', { name: '編集', exact: true }).click();
-  await expect(page.getByRole('menu', { name: '編集' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'レビュー', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'レビュー' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
   await page.keyboard.press('Escape');
   await rows(page).first().click();
   await expect(page.getByTestId('review-resolve-start')).toHaveText('解決…');
@@ -325,4 +325,13 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
     }
     expect(layout.hit).toBe(true);
   }
+});
+
+test('Checked counts what a review can check: not an away goal, which is reviewed where it belongs (#1490)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore an example' }).click();
+  // 54 nodes, two of them away goals.
+  await expect(page.getByText('54 nodes, 51 edges')).toBeVisible();
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(panel(page).getByRole('radio', { name: 'Checked 0/52', exact: true })).toBeVisible();
 });

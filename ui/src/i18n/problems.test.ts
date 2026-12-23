@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../core/Core';
 import { problemMeta, problemTip, wordProblem, wordProblemQuoting } from './problems';
-import { slot } from '../slots';
+import { slot } from '../shared/slots';
 
 const element = (id: string, identifier: string | null, kind: Problem['elements'][number]['kind']) => ({ id, identifier, kind });
 
@@ -246,9 +246,9 @@ describe('the problems of the registers and the glossary (step 4)', () => {
       elements: [element('RES_old', null, null)],
       arguments: [{ name: 'name', value: { type: 'text', value: 'Old report' } }],
     });
-    expect(wordProblem(named, 'en')).toBe('The resource “Old report” is cited by nothing.');
+    expect(wordProblem(named, 'en')).toBe('Nothing in this file cites the resource “Old report”.');
     const unnamed = problem({ source: 'evidence', code: 'AF-REG-003', elements: [element('RES_x', null, null)] });
-    expect(wordProblem(unnamed, 'en')).toBe('A resource (RES_x) is cited by nothing.');
+    expect(wordProblem(unnamed, 'en')).toBe('Nothing in this file cites an unnamed resource (RES_x).');
   });
 
   it('words an Artifact nothing cites by its name, or else its id, as the dialog names one (#1380)', () => {

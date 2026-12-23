@@ -233,16 +233,16 @@ test('a repair that takes an ACP with its line is made at once, said, and Undo o
 
 test('a resource nothing cites is removed from its problem, and undo brings it back (W52)', async ({ page }) => {
   await opened(page, 'problems-registers.sacm.xmi');
-  const old = rows(page).filter({ hasText: 'The resource “Old report” is cited by nothing.' });
+  const old = rows(page).filter({ hasText: 'Nothing in this file cites the resource “Old report”.' });
   await old.click();
   await expect(offered(page).getByRole('button')).toHaveText('Remove the resource');
   await offered(page).getByRole('button').click();
 
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
-  await expect(status(page)).toHaveText('Resource “Old report” removed.');
+  await expect(status(page)).toHaveText('Resource “Old report” removed. Another file that cites it by reference now names nothing.');
   await expect(old).toHaveCount(0);
   // The other one nothing cites stays, and still offers its removal.
-  const unnamed = rows(page).filter({ hasText: 'A resource (RES_unnamed) is cited by nothing.' });
+  const unnamed = rows(page).filter({ hasText: 'Nothing in this file cites an unnamed resource (RES_unnamed).' });
   await expect(unnamed).toHaveCount(1);
 
   await page.keyboard.press('ControlOrMeta+z');
@@ -251,12 +251,12 @@ test('a resource nothing cites is removed from its problem, and undo brings it b
 
 test('a resource nothing cites is removed in Japanese too', async ({ page }) => {
   await opened(page, 'problems-registers.sacm.xmi', '&lang=ja');
-  const unnamed = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'リソース（RES_unnamed）はどこからも引用されていません。' });
+  const unnamed = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'このファイルには名前のないリソース（RES_unnamed）を引用しているものがありません。' });
   await unnamed.click();
   await expect(offered(page).getByRole('button')).toHaveText('リソースを削除');
   await offered(page).getByRole('button').click();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
-  await expect(status(page)).toHaveText('リソースを削除しました。');
+  await expect(status(page)).toHaveText('リソースを削除しました。参照でこれを引用している他のファイルは、何も指さなくなります。');
   await expect(unnamed).toHaveCount(0);
 });
 

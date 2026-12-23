@@ -1,7 +1,9 @@
 <#
 .SYNOPSIS
-The nightly test run of Assurance Forge, on the maintainer's own Windows
-machine (docs/testing/nightly.md).
+The full test run of Assurance Forge, by hand on the maintainer's own Windows
+machine (docs/testing/nightly.md). What runs each night is GitHub's
+.github/workflows/nightly.yml; before a release, -BeforeRelease runs what
+GitHub cannot.
 
 .DESCRIPTION
 Resets a checkout of its own to origin/<Ref>, then runs: rustfmt, clippy, the
@@ -24,6 +26,10 @@ ASCII, and every file it writes is UTF-8 without a BOM.
 
 .PARAMETER DryRun
 Print the plan and check what the run needs. Builds and runs nothing.
+
+.PARAMETER BeforeRelease
+Only what GitHub does not run: the browser's timings against their budgets,
+and a real agent's review. The browser tests, which CI runs, are left out.
 
 .PARAMETER TaskName
 The scheduled task the dry run reports, named as register.ps1 -TaskName
@@ -48,6 +54,7 @@ param(
     [string]$AgentBudgetUsd = '2',
     # Steps not to run, by name, e.g. -Skip zap,agent.
     [string[]]$Skip = @(),
+    [switch]$BeforeRelease,
     # Write the report, but open and comment on no issue.
     [switch]$NoIssue,
     # The scheduled task -DryRun reports, as register.ps1 -TaskName names it.
@@ -61,6 +68,8 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2
 $Skip = @($Skip | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
+if ($BeforeRelease) { $Skip += @('fmt', 'clippy', 'test', 'wasm32', 'deny', 'web-build', 'zap') }
+$VerifyOptions = if ($BeforeRelease) { ' --quick' } else { '' }
 
 $E2ePort = 4194
 $CapturePort = 4195
@@ -188,18 +197,17 @@ function New-Step($Name, $Title, $Minutes, $Needs, $Command, $Summarize, $Script
 }
 
 function Get-Steps {
-    $wasmCrates = '-p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm'
     return @(
         (New-Step 'ui-install' 'Interface dependencies and browsers' 30 @() `
             "pnpm --dir ui install --frozen-lockfile && pnpm --dir ui exec playwright install chromium firefox webkit" $null $null $null),
         (New-Step 'fmt' 'cargo fmt --check' 10 @() 'cargo fmt --all -- --check' $null $null $null),
         (New-Step 'clippy' 'cargo clippy -D warnings' 60 @() 'cargo clippy --workspace --all-targets -- -D warnings' { param($log) Get-ClippySummary $log } $null $null),
         (New-Step 'test' 'cargo test --workspace (af-mcp stdio included)' 90 @() "cargo test --workspace -- --test-threads=$Jobs" { param($log) Get-TestSummary $log } $null $null),
-        (New-Step 'wasm32' 'Pure crates for wasm32-unknown-unknown' 30 @() "cargo build $wasmCrates --target wasm32-unknown-unknown" $null $null $null),
+        (New-Step 'wasm32' 'Pure crates for wasm32-unknown-unknown' 30 @() "cargo build -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown" $null $null $null),
         (New-Step 'deny' 'cargo deny check' 15 @() 'cargo deny check' { param($log) Get-DenySummary $log } $null `
             { if (-not (Test-Tool 'cargo-deny')) { 'not run: cargo-deny is not installed (cargo install --locked cargo-deny)' } }),
         (New-Step 'verify' 'pnpm --dir ui verify (wasm, check, e2e x3, generated cases, captures and timings, gallery)' 150 @('ui-install') `
-            ('pnpm --dir ui verify --out "' + (Join-Path $RunDir 'verify') + '"') $null $null $null),
+            ('pnpm --dir ui verify' + $VerifyOptions + ' --out "' + (Join-Path $RunDir 'verify') + '"') $null $null $null),
         (New-Step 'budgets' 'Responsiveness budgets: verify''s timings, each a median of 3' 2 @() `
             ('node ui/scripts/budgets.mjs "' + (Join-Path $RunDir 'verify') + '" --out "' + (Join-Path $RunDir 'budgets.md') + '"') `
             { param($log) Get-BudgetSummary $log } $null `
@@ -300,9 +308,11 @@ function Invoke-Zap {
         # The header rules the preview's headers answer FAIL, not WARN
         # (zap-rules.tsv, SD16): ZAP reads its rules from its work folder.
         Copy-Item (Join-Path $Checkout 'scripts\nightly\zap-rules.tsv') (Join-Path $zapDir 'zap-rules.tsv')
+        # -silent: no requests of ZAP's own. Its add-on update at the start
+        # has no time limit, and on a slow connection it never ended (#1473).
         $command = 'docker run --rm --name ' + $ZapContainer + ' --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
-            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html'
-        $minutes = [math]::Max(1, [math]::Min(30, (& $left)))
+            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html -z -silent'
+        $minutes = [math]::Max(1, [math]::Min(10, (& $left)))
         $code = Invoke-Logged $command $log $minutes $Checkout
         $alerts = @()
         $jsonPath = Join-Path $zapDir 'zap.json'

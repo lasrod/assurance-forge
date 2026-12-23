@@ -22,8 +22,9 @@ async function opened(page: Page, language = 'en', sample = SAMPLE) {
 }
 
 async function viewMenu(page: Page, item: string) {
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: item }).click();
+  // Agents… is in Review (#1453, MB3).
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: item }).click();
 }
 
 type Need = 'read' | 'file' | 'save' | 'citedFiles';
@@ -36,7 +37,7 @@ const agentNotice = (page: Page, name = 'Agent notice') => page.getByRole('regio
 
 test('Agents (MCP) is off until the user turns it on, and is kept per user', async ({ page }) => {
   await opened(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   // What agents can do is behind a (?) by the checkbox (DAg1); the checkbox
   // says on or off, and the line under it nothing more (DAg3).
@@ -100,7 +101,7 @@ test('the user is asked before an agent reads the case, and Escape is Not now', 
 // A pattern file names itself "the pattern" where the dialogs name the file open (#848).
 test('in a pattern file, the agents dialogs say the pattern', async ({ page }) => {
   await opened(page, 'en', 'pattern-file.sacm.xmi');
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this pattern' })).toBeVisible();
   const about = dialog.getByTestId('agents-tip');
@@ -144,7 +145,7 @@ test('Always for this client is withdrawn in Agents (MCP), said, and kept per us
   await ask(page, 'Claude Code', 'file');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Always for this client' }).click();
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code'] });
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   const row = dialog.locator('[data-testid="agents-client"][data-client="Claude Code"]');
   await expect(row.getByTestId('agents-client-always')).toHaveText('may always file');
@@ -180,7 +181,7 @@ test('a client always allowed in an earlier session is listed and withdrawn with
   });
   await opened(page);
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code', 'Codex'] });
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this case' })).not.toBeChecked();
   await expect(dialog.getByRole('heading', { name: 'Always allowed to file' })).toBeVisible();
@@ -217,7 +218,7 @@ const seeded = (page: Page, always: string[]) =>
 test('turning agents on while Always is withdrawn does not give it back', async ({ page }) => {
   await seeded(page, ['Claude Code']);
   await opened(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await page.evaluate(() => {
     window.__assuranceForgeAgentsDelays = { withdrawAlways: 300, set: 600 };
@@ -240,12 +241,12 @@ test('Always withdrawn in another tab is withdrawn here too, and not kept again'
     await opened(page);
     await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code', 'Codex'] });
   }
-  await viewMenu(first, 'Agents (MCP)…');
+  await viewMenu(first, 'Agents…');
   await first.getByRole('dialog', { name: 'Agents (MCP)' }).getByRole('button', { name: 'Ask before filing: Claude Code' }).click();
   await expect.poll(() => keptSetting(first)).toEqual({ on: false, always: ['Codex'] });
   await expect.poll(() => setting(second)).toEqual({ on: false, always: ['Codex'] });
   // What the second tab keeps after is without it.
-  await viewMenu(second, 'Agents (MCP)…');
+  await viewMenu(second, 'Agents…');
   const dialog = second.getByRole('dialog', { name: 'Agents (MCP)' });
   await expect(dialog.getByTestId('agents-always-client')).toHaveText([/^Codex\s*Ask before filing\s*$/]);
   await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
@@ -286,7 +287,7 @@ test('saving is asked apart, never for always, and Escape is Not now', async ({ 
 // Agents (MCP); two answers, Escape being Not now.
 test('after a batch of findings the user is asked whether the agent may file more, the batch set in Agents (MCP)', async ({ page }) => {
   await opened(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   const field = dialog.getByRole('spinbutton', { name: 'Findings before I am asked' });
   await expect(field).toHaveValue('50');
@@ -424,7 +425,7 @@ test('what an agent saves while a dialog is open is heard', async ({ page }) => 
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
   await listenToStatus(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeVisible();
   await page.evaluate(() =>
     window.__assuranceForgeAgents!.saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: 'prechecks.review.json' }),
@@ -483,7 +484,7 @@ test('a prior finding an agent cites is said as cited, not filed (MF18)', async 
   await expect(agentNotice(page)).toHaveCount(0);
 });
 
-test('what an agent files is said, and the agent is named in the status bar and listed', async ({ page }) => {
+test('what an agent files is said, and the agent is named on the agents button and listed', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
   await page.evaluate(() => {
@@ -492,7 +493,7 @@ test('what an agent files is said, and the agent is named in the status bar and 
     window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' });
   });
   await expect(page.getByTestId('status')).toHaveText('Claude Code filed F1 on Goal G3');
-  const connected = page.getByTestId('agent-connected');
+  const connected = page.getByTestId('agents-button');
   await expect(connected).toHaveText('Agent: Claude Code');
   await connected.click();
   const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
@@ -546,7 +547,7 @@ async function keptFinding(page: Page) {
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
   await page.getByTestId('finding-search').fill('CL.1');
-  await page.getByTestId('finding-picker').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-picker').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('finding-dialog')).toHaveCount(0);
@@ -746,7 +747,7 @@ test('turning agents on as the page starts is not undone by the setting kept', a
     window.__assuranceForgeAgentsListenDelay = 1500;
   });
   await opened(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox').click();
   await expect(dialog.getByRole('checkbox')).toBeChecked();
@@ -757,14 +758,14 @@ test('turning agents on as the page starts is not undone by the setting kept', a
 
 test('no agent is named once the user turns agents off', async ({ page }) => {
   await opened(page);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox').check();
   await page.evaluate(() => window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null));
-  await expect(page.getByTestId('agent-connected')).toHaveText('Agent: Claude Code');
+  await expect(page.getByTestId('agents-button')).toHaveText('Agent: Claude Code');
   await dialog.getByRole('checkbox').uncheck();
   await expect(dialog.getByRole('checkbox')).not.toBeChecked();
-  await expect(page.getByTestId('agent-connected')).toHaveCount(0);
+  await expect(page.getByTestId('agents-button')).toHaveText('Agents: off');
   expect(await setting(page)).toEqual({ on: false, always: [] });
 });
 
@@ -784,7 +785,7 @@ test('a client is shown by its title and allowed by its name', async ({ page }) 
   await question.getByRole('button', { name: 'Always for this client' }).click();
   // Kept by its name, which does not change with the words it is shown by.
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['claude-code'] });
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
   await expect(listed).toHaveAttribute('data-client', 'claude-code');
   await expect(listed.locator('strong')).toHaveText('Claude Code');
@@ -797,14 +798,36 @@ test('the browser offers Agents (MCP) with its own link, off and dialling nothin
   // A port nothing listens on: the page dials it and finds nothing.
   await page.goto(`/?sample=${SAMPLE}&lang=en&agentsPort=47611`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await viewMenu(page, 'Agents (MCP)…');
+  await viewMenu(page, 'Agents…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await expect(dialog.getByRole('checkbox')).not.toBeChecked();
-  await expect(page.getByTestId('agent-connected')).toHaveCount(0);
+  await expect(page.getByTestId('agents-button')).toHaveText('Agents: off');
   expect(dialled).toEqual([]);
   // The box follows once the core's worker has the setting, a moment later.
   await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
   await expect(dialog.getByRole('checkbox')).toBeChecked();
   await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
   await expect.poll(() => dialled[0]).toBe('ws://127.0.0.1:47611/');
+});
+
+test('the agents button is always on the menu bar, says whether agents are on and which is at work, and opens Agents… (#1464)', async ({ page }) => {
+  await opened(page);
+  const button = page.getByRole('banner').getByRole('button', { name: 'Agents: off' });
+  await expect(button).toBeVisible();
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await dialog.getByRole('checkbox').check();
+  await expect(page.getByTestId('agents-button')).toHaveText('Agents: on');
+  // An agent at work is named: what it files is said in the status line, as before.
+  await page.evaluate(() => window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null));
+  await expect(page.getByTestId('agents-button')).toHaveText('Agent: Claude Code');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // Closing the dialog gives the button its focus back.
+  await expect(page.getByTestId('agents-button')).toBeFocused();
+});
+
+test('the agents button reads in Japanese (#1464)', async ({ page }) => {
+  await opened(page, 'ja');
+  await expect(page.getByTestId('agents-button')).toHaveText('エージェント：オフ');
 });

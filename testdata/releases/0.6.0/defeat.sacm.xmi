@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_defeat">
+  <name content="DefeatedBrakingCase" />
+  <description xmi:id="d_case">
+    <content>
+      <value lang="en" content="A braking argument after its challenges: defeated goals, an assumption, a justification and lines, each drawn with GSN's cross, and away goals of defeated goals in a second module." />
+      <value lang="ja" content="反論を経た制動の論証: 反駁済みのゴール、前提、正当化、線をそれぞれ GSN の × 印で描き、反駁済みのゴールの外部ゴールを第 2 のモジュールに置く。" />
+    </content>
+  </description>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1">
+        <content>
+          <value lang="en" content="The braking system is acceptably safe." />
+          <value lang="ja" content="制動システムは許容できる程度に安全である。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="WinterConditions" />
+      <description xmi:id="d_C1">
+        <content>
+          <value lang="en" content="Operation on roads above -10 °C." />
+          <value lang="ja" content="-10 °C を上回る路面での運用。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="defeated">
+      <name content="DriversAttentive" />
+      <taggedValue xmi:id="tv_A1">
+        <content>
+          <value content="assumed" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_A1">
+        <content>
+          <value lang="en" content="Drivers keep their attention on the road." />
+          <value lang="ja" content="運転者は道路に注意を払い続ける。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="OverFunctions" />
+      <description xmi:id="d_S1">
+        <content>
+          <value lang="en" content="Argument over each braking function." />
+          <value lang="ja" content="各制動機能についての論証。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="defeated">
+      <name content="FunctionsComplete" />
+      <taggedValue xmi:id="tv_J1">
+        <content>
+          <value content="axiomatic" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_J1">
+        <content>
+          <value lang="en" content="The functions listed are all the braking system has." />
+          <value lang="ja" content="挙げた機能は制動システムの機能のすべてである。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="defeated">
+      <name content="ServiceBrakeSafe" />
+      <taggedValue xmi:id="tv_G2">
+        <content>
+          <value content="asserted" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G2">
+        <content>
+          <value lang="en" content="The service brake stops the vehicle within the required distance." />
+          <value lang="ja" content="常用ブレーキは要求距離内で車両を停止させる。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" assertionDeclaration="defeated">
+      <name content="ParkingBrakeSafe" />
+      <taggedValue xmi:id="tv_G3">
+        <content>
+          <value content="needsSupport" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G3">
+        <content>
+          <value lang="en" content="The parking brake holds the vehicle on a 20 % slope." />
+          <value lang="ja" content="駐車ブレーキは 20 % の勾配で車両を保持する。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name content="AbsSafe" />
+      <description xmi:id="d_G6">
+        <content>
+          <value lang="en" content="The anti-lock function keeps the wheels from locking." />
+          <value lang="ja" content="アンチロック機能は車輪のロックを防ぐ。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="AbsTrials" />
+      <taggedValue xmi:id="tv_Sn1">
+        <content>
+          <value content="many" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.multiplicity" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_Sn1">
+        <content>
+          <value lang="en" content="Trials on each road surface." />
+          <value lang="ja" content="路面ごとの試験。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="defeated">
+      <name content="EmergencyBrakeSafe" />
+      <taggedValue xmi:id="tv_G4">
+        <content>
+          <value content="{http://acwg.org/3.0/gsn}Goal" />
+        </content>
+        <key>
+          <value content="sacm.import.extensionType" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_G4">
+        <content>
+          <value lang="en" content="Emergency braking engages within 150 ms." />
+          <value lang="ja" content="緊急ブレーキは 150 ms 以内に作動する。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5" assertionDeclaration="defeated">
+      <name content="HillHoldSafe" />
+      <description xmi:id="d_G5">
+        <content>
+          <value lang="en" content="Hill hold releases only when the driver pulls away." />
+          <value lang="ja" content="坂道発進補助は運転者が発進するときにだけ解除される。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG1">
+      <name content="WetStopsLonger" />
+      <description xmi:id="d_CG1">
+        <content>
+          <value lang="en" content="On wet roads the stopping distance exceeds the requirement." />
+          <value lang="ja" content="濡れた路面では停止距離が要求を超える。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG2">
+      <name content="TrialsOnDryOnly" />
+      <description xmi:id="d_CG2">
+        <content>
+          <value lang="en" content="The trials covered dry roads only." />
+          <value lang="ja" content="試験は乾いた路面だけを扱った。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG3">
+      <name content="AbsLocksOnIce" />
+      <description xmi:id="d_CG3">
+        <content>
+          <value lang="en" content="The wheels lock on ice." />
+          <value lang="ja" content="氷上では車輪がロックする。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1">
+      <name content="LatencyReport" />
+      <description xmi:id="d_CSn1">
+        <content>
+          <value lang="en" content="Bench report: engagement took 210 ms." />
+          <value lang="ja" content="台上試験報告: 作動に 210 ms かかった。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="RequirementTraced" />
+      <taggedValue xmi:id="tv_ACP1">
+        <content>
+          <value content="description" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.acp" />
+        </key>
+      </taggedValue>
+      <description xmi:id="d_ACP1">
+        <content>
+          <value lang="en" content="The emergency braking requirement is traced to the hazard log." />
+          <value lang="ja" content="緊急ブレーキの要求はハザードログまで追跡されている。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" assertionDeclaration="defeated" source="C1" target="G1">
+      <name content="X1" />
+      <taggedValue xmi:id="tv_X1">
+        <content>
+          <value content="asserted" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="A1" target="G1">
+      <name content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="J1" target="S1">
+      <name content="X3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" reasoning="S1" source="G2 G3 G6" target="G1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" assertionDeclaration="defeated" metaClaim="ACP1" source="G4" target="G1">
+      <name content="I2" />
+      <taggedValue xmi:id="tv_I2">
+        <content>
+          <value content="asserted" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5" target="G1">
+      <name content="I3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" assertionDeclaration="defeated" source="Sn1" target="G6">
+      <name content="E1" />
+      <taggedValue xmi:id="tv_E1">
+        <content>
+          <value content="asserted" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH1" isCounter="true" source="CG1" target="G2">
+      <name content="CH1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="CH2" isCounter="true" source="CSn1" target="I2">
+      <name content="CH2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH3" isCounter="true" source="CG2" target="E1">
+      <name content="CH3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH4" assertionDeclaration="defeated" isCounter="true" source="CG3" target="G6">
+      <name content="CH4" />
+      <taggedValue xmi:id="tv_CH4">
+        <content>
+          <value content="asserted" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.declaration" />
+        </key>
+      </taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_1">
+      <name lang="en" content="互換性 &amp; &lt;kept&gt;" />
+      <taggedValue xmi:id="tagged_value_1">
+        <content>
+          <value content="G7" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_1">
+        <content>
+          <value lang="en" content="Written by a release, &quot;read&quot; by the next." />
+        </content>
+      </description>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="V1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_V1">
+        <content>
+          <value lang="en" content="The vehicle is acceptably safe." />
+          <value lang="ja" content="車両は許容できる程度に安全である。" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG2" isCitation="true" citedElement="G2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG3" isCitation="true" citedElement="G3" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="VI1" source="AG2 AG3" target="V1">
+      <name content="VI1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AA1" isCitation="true" citedElement="A1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="VX1" source="AA1" target="V1">
+      <name content="VX1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

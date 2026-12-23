@@ -1,6 +1,6 @@
 # Implementing GSN in Assurance Forge
 
-Assurance Forge is being rebuilt in Rust. `ARCHITECTURE.md` at the repository
+`ARCHITECTURE.md` at the repository
 root is the description of the code; this page says where GSN work goes in it.
 
 ## Where GSN lives
@@ -12,8 +12,7 @@ root is the description of the code; this page says where GSN work goes in it.
 | The problem list that reports well-formedness and quality findings | `af-problems` |
 | SCCG guideline catalogue and checks | `af-sccg` |
 
-Most crates are planned and not yet built. Check the "Built" column in
-`ARCHITECTURE.md` before assuming one exists.
+What each crate does today is in `docs/architecture/crates.md`.
 
 ## Rules for GSN code
 

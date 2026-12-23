@@ -6,6 +6,7 @@
 // (SF-2), the away elements citing it are drawn from it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { toPage, zoomInOn } from './canvasPoint';
 
 const SAMPLE = 'linked-case.sacm.xmi';
@@ -194,19 +195,23 @@ async function citeLinked(page: Page, language: 'en' | 'ja') {
   {
     const words =
       language === 'en'
-        ? { add: 'Add Away Goal…', group: 'In linked-steering.sacm.xmi', all: 'All modules', module: 'Steering, in linked-steering.sacm.xmi' }
-        : { add: '外部ゴールを追加…', group: 'linked-steering.sacm.xmi 内', all: 'すべてのモジュール', module: 'linked-steering.sacm.xmi の Steering' };
+        ? { more: 'Add', add: 'Away Goal…', group: 'In linked-steering.sacm.xmi', all: 'All modules', module: 'Steering, in linked-steering.sacm.xmi' }
+        : { more: '追加', add: '外部ゴール…', group: 'linked-steering.sacm.xmi 内', all: 'すべてのモジュール', module: 'linked-steering.sacm.xmi の Steering' };
     await opened(page, language);
     await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
     // Not offered before the file is read: this case has no other module of its own.
+    // Away kinds are under Add ▸ (#1450), which G1 has for its rarer kinds.
     const before = await menuOf(page, 'G1');
-    await expect(before.getByRole('menuitem', { name: words.add })).toHaveCount(0);
+    await before.getByRole('menuitem', { name: words.more, exact: true }).click();
+    await expect(page.getByRole('menu', { name: words.more, exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: words.add, exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(before).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
     const dialog = page.getByTestId('away-dialog');
 
     await readSteering(page);
-    await (await menuOf(page, 'G1')).getByRole('menuitem', { name: words.add }).click();
+    await (await subItem(await menuOf(page, 'G1'), words.more, words.add)).click();
     await expect(dialog).toBeVisible();
     // Its one published goal, SG2, the first chosen.
     const rows = dialog.locator('tbody [role="row"]');

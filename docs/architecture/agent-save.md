@@ -1,0 +1,136 @@
+# Saving what an agent's work changed
+
+Issue #1045: an agent proposes over MCP and the user accepts in the
+application, but an accept changes the case the application holds, not the
+file on disk, which the agent needs to commit, test and pin its links. In
+one session on libSACM's security case (10 and 11 December 2026) the
+maintainer was asked to save about ten times: an accept left the file
+unchanged, saving the case did not save the review (RR7), `save_review`
+was refused over the link (AF-MCP-013), and the agent could not see what
+was saved. The review gate stays: the agent proposes and a person decides;
+saving after that decision adds no control. The user decided on 11 December
+2026 to build all four options of the issue, each its own pull request,
+and each was built: (4) the save state told to the agent (#1056, MF24); (3)
+one Save for the case and its review (RR11); (2) an agent's save over MCP
+(DL21); (1) a setting that saves on accept (RR12). The decisions keep the
+numbers they had in the agent save plan, which the code cites as "SG*n* of
+the agent save plan" (the catalogue plan's SG1 to SG9,
+[milestone-3-sccg.md](../roadmap/milestone-3-sccg.md), are another set,
+cited as "of the catalogue plan").
+
+**The review on disk** is its **report**, `<case>.review.json` (RR1): what
+Open Review… reads, what the desktop offers beside a case (RR9) and what
+af-mcp opens with a case on a file (MF4). The recovery copy is not: it is
+the application's own envelope, kept only while something is unsaved and
+read by nothing else (af-mcp never reads it), so a review whose findings
+are only in the recovery copy is an unsaved review.
+
+| | Decision | Why |
+|---|---|---|
+| SG1 | **The order and the pieces**: option 4, then 3, then 2, then 1, each its own pull request, each working in the desktop and in the web application, or, where it cannot work the same there, saying what it does there, decided by the user first (decided by the user on 11 December 2026) | Option 4 alone removes most of the confusion; options 1 and 2 remove the chore |
+| SG2 | **"Saved" means the file on disk holds what the application holds**: the case when its document is the one last saved (S3), the review when it is at the revision last saved to or opened from a report (RR8). In the browser it means handed over as a download (S7, RR7), which the agent is told (SG4) | One meaning for the flags, the status bar and the agent |
+| SG3 | **The consent rule holds unchanged**: no option sends anything off the machine. A save writes the user's own file on the user's own computer, in the desktop; in the browser it is a download to it. The agent reads nothing more than the read grant gives it (DL6); what it does with the file afterwards with its own tools is outside Assurance Forge. An agent's save is still asked for, as it writes the user's files at the agent's word (SG7) | Writing a file is a change on the user's disk, not data leaving it; it is asked for because it is the agent acting, not the user (RA10) |
+| SG4 | **Option 4: the save state, told to the agent** (decided by the user on 11 December 2026, question 1; built in #1056): `save_state` in `status` and `review_changes`, as MF24 has it. The core keeps the times, which the shells hand in with each save (the desktop's `recent::now`, the worker's `Date.now()`), as they hand in `savedAt` (RR1): the core has no clock. `saved_by` is `download` where `af-wasm` makes the core, so the agent knows a save lands in the browser's downloads, not in a file it may have open. On a file `case_unsaved` is always false (the case is never changed there). The server's instructions, the descriptions of `status` and `review_changes` and the review skill say to ask the user to save only when a flag says unsaved, to say which, and then to wait with `review_changes` until it says saved. No new code | The agent asks for a save only when something is unsaved, and knows a save landed. A time the application did not see (another tool wrote the file) is not guessed |
+| SG5 | **Option 3: one Save for the case and its review** (decided by the user on 11 December 2026, question 2): File ▸ Save writes the case and then, when it has changes not saved, the review's report, as RR11 has it; Save Review stays, for the review alone. The status bar names each that is unsaved, "Case not saved" and "Review not saved", as two items. In the browser Save hands over two downloads, and the report handed over is kept in the browser until the review is saved beyond doubt, with its own question on opening the case again, **Open it** and **Discard** (decided by the user on 11 December 2026, twice: a safety copy, then the review alone in a question of its own); Discard asks no confirmation, as a review is relatively easy to reproduce (decided by the user on 11 December 2026, answering the accessibility audit's WCAG 3.3.4 point). A first version kept the recovery copy of the case and the review instead: after a later Save of the case alone it offered back an older case, whose restore would have undone saved edits, so the recovery copy keeps R3 | The user's "save" means everything they see. Save cannot write a review it has nowhere to put, so the option's other half, saying clearly which is unsaved, comes with it |
+| SG6 | **Option 2: an agent save, allowed by the user** (decided by the user on 11 December 2026, question 7): a tool `save` writes, as File ▸ Save does, the case and its review, each only when it has changes not saved, and answers what it wrote with `save_state`, as DL21 has it. It saves the case's session, never a proposal open (PP3): what the user accepted or edited themselves. It opens no dialog: where Save would ask, the agent is refused (AF-MCP-033, AF-MCP-034), and a file changed on disk is not written over (AF-SAVE-004). The browser refuses it with a code of its own, AF-MCP-035, before asking anything (question 4): each save there would be another download, `safety (1).sacm`, not the file the agent has | RA10: no client accepts or applies anything; saving what the user accepted is neither. No dialog can be answered for the user |
+| SG7 | **Option 2's grant** (decided by the user on 11 December 2026, question 3): saving is asked apart from reading, as filing is (DL7), and in the way reading is (DL6), at the agent's first `save`, with **For this session**, **While this case is open** and **Not now** (the answer the user made one word, Once, on 12 December 2026, DL14); refused with AF-MCP-032 until answered and with AF-MCP-005 after Not now, until the case is opened again. A grant of its own (`Need::Save` in `af_agent::grants`), never **Always**, and not a box in the read question | The user asked for it "allowed once per session, with the same prompt as reading the case". A grant that outlived the session would let a later conversation write the user's files unasked |
+| SG8 | **AF-MCP-013 is narrowed, not dropped** (decided by the user on 11 December 2026): over the link `cases` and `open_case` stay refused with it (DL11); `save_review` is `save` of the review alone, under SG7's grant. On a file `save_review` stays as MF7 has it, asked of no one (the allowed folders are the consent, RA8), and `save` is `save_review`: the case file is never written there | One way to save for an agent in every mode; the refusal stays for what it was for, the choice of the case |
+| SG9 | **Option 1: save on accept** (decided by the user on 11 December 2026, questions 5 and 6): **Save when I accept a proposal**, off until the user turns it on, kept per user in the page's storage, never in a file, as RR12 has it: the user's Accept (one proposal or a chain, with Resolve or not) followed by Save as SG5 has it, with no dialog; an accept is never undone by a save that fails. In the MCP dialog beside the challenge setting, where the interaction designer placed it (question 5). The browser does not offer it until it has a save that writes a file in place (question 6) | Off by default, as the user decided. A save is the user's own act, made at once after their own accept |
+| SG10 | **Saved before the last accept landed**: a save is of the document at the revision on screen when it was asked for (S10). An accept the core takes after the save leaves the case unsaved again, and the review too, as the proposal's status changed. A save asked while an accept is on its way reaches the core after it (both are the user's commands, sent in the order made, `ui/src/core/lanes.ts`), names the revision before it, and is refused (AF-SAVE-006) rather than saving a case the user did not see. With option 4 the agent then sees the flags unsaved and asks once more, or with option 2 saves; with option 1 the accept saves itself | What happened twice in the session the issue reports |
+
+**Invariants of every save path**, in both shells (checked path by path in
+#1058):
+
+- **I1.** A review is marked saved only once a durable place holds it: its
+  report written (desktop), or in the browser the download handed over and
+  the kept report committed. What Save writes is the review as the core
+  holds it when Save is asked, as it writes the case: an agent's finding
+  that reached the core before the panel showed it is saved with it; one
+  that arrives during the save is refused as changed meanwhile
+  (AF-REPORT-009).
+- **I2.** A report written is the report of the case open now (beside it,
+  opened with it, or chosen for it), never another case's: after Save As…
+  leaves the review in the old case's report, Save writes it beside the new
+  file, or asks.
+- **I3.** A recovery copy never holds a case older than the file on disk,
+  nor a review the user chose to discard (the closing question's Save of
+  the case alone removes it; a copy that cannot be written after a save
+  takes the one from before it away); no copy of unsaved work is removed
+  before another durable place holds that work, and a copy that is another
+  file's own (a file saved over by Save As…) is never removed by this
+  case's saves or close (#1062 is about the page's keep writing over it).
+- **I4.** A save never reports the review not saved, in error tone, for a
+  review that is saved, nor saved for a review that is not: the review
+  saved is the core's when Save is asked, which the page's list may not
+  have caught up with.
+- **I5.** A copy set aside is told and offered, never left unfound (#1088,
+  decided by the user on 12 December 2026: both). The keep that sets
+  another session's copy aside (I3, #1062) answers `KeepResult::SetAside`,
+  and the status line says "An unsaved copy from an earlier session was
+  set aside beside the file."; a keep that sets one aside and then cannot
+  write its own answers AF-RECOVER-004 as R8 says, and the next keep that
+  writes beside that file answers `SetAside` (a save's own keep passes it
+  on to the page's; a save to another file drops it, and the copy is
+  offered when its file is opened); the page says it even when another
+  request has come since, as the shell says it once. Opening the file in the desktop asks the
+  recovery question (R5) of the file's own `recovery.json` first, then of
+  each `recovery.earlier-<time>.json` beside it, newest first by the time
+  in its name, one at a time (`Desktop::recovery_next`, the page's
+  `Recovery.next`, `ui/src/shell/recoveryOffers.ts`), the same question with its
+  intro saying "Unsaved changes from an earlier session, kept at
+  <time> and set aside." (the time the copy was written, from the copy).
+  Restore brings back the case and its review (FI12) as the file's own
+  copy's Restore does, and puts the copy back as `recovery.json`, the
+  session's from then on, written over by the next keep; Discard deletes
+  that copy alone, with no confirmation, as the file's own Discard does.
+  While one is offered nothing is kept over it and a close leaves it, as
+  R5 says, and asked for again (a page loaded again) the same one is
+  answered; one the core cannot read is set aside as unreadable, under the
+  first free time from now, and said (R7), and the next is offered, as is
+  one no later read will read either, which only a folder under its name
+  or data that is not what it says proves (AF-RECOVER-008); one there but
+  not read now for any other reason (held by another program, an antivirus
+  scan, a sync client: Windows' sharing or lock violation, a busy file; or
+  its access denied, which a file being deleted or locked down for a moment
+  gives too) is said, AF-RECOVER-007, and left where it is, offered again
+  when the file is next opened, as nothing proves it lasting; only one gone
+  since the file opened is passed unsaid; and when several cannot be read the
+  status line says those set aside, how many with the first one's reason,
+  then those not read just now, how many, not the last one's reason alone
+  (#1106). The file's own `recovery.json` is read by the same rule (#1116):
+  one not read now is said, AF-RECOVER-007, and held as found, so that no
+  keep, save, discard or close of that session writes over it or removes
+  it, and nothing of it is restored. Each keep while it is held reads it
+  again: still held, the keep is not made, and the status line says so
+  once, "Changes cannot be kept against a crash. An earlier copy of changes
+  to this file is held open by another program." (AF-RECOVER-009, as R8's
+  AF-RECOVER-004 is said); read, it is set aside whole as
+  `recovery.earlier-<time>.json`, as I3 sets another session's copy aside,
+  said as `SetAside` and offered at the next open, and the session's copy
+  is kept from then on, so the session is never left unprotected for good.
+  A Save As… to another file lets go of it: it stays beside its own file
+  for that file's next open, and the new file's copy is kept as any is. The
+  copies belong to the file they are beside: after a Save As… to another
+  file none more is offered, and one restored then stays where it is,
+  offered when its file is opened again. Settled in building it, each the choice
+  that loses no work: **once one copy is restored, no other is offered in
+  that session**: restoring a second would replace the first, which would
+  then be in Undo alone, so the others stay beside the file and are
+  offered when it is opened again; a copy restored that holds what the
+  file holds is discarded, as R5's is, and the next is offered; a copy
+  restored that cannot be put back as `recovery.json` (one is there) stays
+  where it is, offered again at the next open. The browser keeps copies by
+  the file's name and saves only under the name the file opened as, so it
+  never meets another file's copy, sets none aside, and has no `next`
+
+**The questions the user answered** on 11 December 2026, each with the
+option proposed: (1) the save state's names, kept as built in #1056 (SG4);
+(2) one Save in the browser is two downloads, the case and the report
+(SG5); (3) saving is asked in a question of its own at the agent's first
+`save`, not a box in the read question (SG7); (4) an agent's save in the
+browser is refused with AF-MCP-035 (SG6); (5) the save-on-accept setting is
+in the MCP dialog beside the challenge setting, its exact place proposed by
+the interaction designer first (SG9); (6) save on accept is not offered in
+the browser until it has a save that writes a file in place (SG9); (7) a
+save the agent asks for while a proposal is open saves the case as the user
+left it, without the open proposal, as Save does (PP3, SG6).

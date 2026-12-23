@@ -26,7 +26,8 @@ test('the status bar counts the problems and opens the panel, which lists them e
   await expect(list(page)).toBeHidden();
   await counts(page).click();
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Problems (9)', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // The tab counts the error and the warning, as the status bar does; the list holds all nine.
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
   await expect(rows).toHaveCount(9);
   await expect(rows.nth(0)).toContainText('is supported by Assumption cl_assumption_1');
@@ -90,4 +91,34 @@ test('the problems are in Japanese', async ({ page }) => {
   const rows = list(page, '問題').getByRole('option');
   await expect(rows.nth(0)).toContainText('前提 cl_assumption_1 に支持されています');
   await expect(rows.nth(1).getByRole('img', { name: '警告' })).toBeVisible();
+});
+
+test('in a narrow window a problem’s code goes under its words, which take the row’s width; in a wide one it stays beside them (#1561)', async ({ page }) => {
+  await opened(page, 'modular-checks.sacm.xmi', '&lang=en');
+  await counts(page).click();
+  const row = list(page).getByRole('option').first();
+  /** Where the words' and the code's text is, and the row's room. */
+  const placed = () =>
+    row.evaluate((element) => {
+      const text = (part: string) => {
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelector(part)!);
+        const box = range.getBoundingClientRect();
+        return { left: box.left, top: box.top, bottom: box.bottom, width: box.width };
+      };
+      return { words: text('.datum-list-item-label'), code: text('.datum-list-item-meta'), row: element.clientWidth, over: element.scrollWidth - element.clientWidth };
+    });
+  const wide = await placed();
+  expect(wide.code.top).toBeLessThan(wide.words.bottom);
+  expect(wide.code.left).toBeGreaterThan(wide.words.left + wide.words.width - 1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  // The narrow window's panels are drawn anew, with the canvas first.
+  await counts(page).click();
+  await expect(row).toBeVisible();
+  await expect.poll(async () => (await placed()).row).toBeLessThan(320);
+  const narrow = await placed();
+  expect(narrow.code.top).toBeGreaterThanOrEqual(narrow.words.bottom - 1);
+  expect(Math.abs(narrow.code.left - narrow.words.left)).toBeLessThan(1);
+  expect(narrow.words.width).toBeGreaterThan(narrow.row / 2);
+  expect(narrow.over).toBe(0);
 });

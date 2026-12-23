@@ -134,12 +134,96 @@
     align-items: center;
   }
 
+  /* Help ▸ About (#1453, MB7): the licences, each text as written. */
+  .datum-dialog.af-about-dialog {
+    inline-size: min(48rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-about {
+    display: grid;
+    gap: var(--datum-space-12);
+    min-inline-size: 0;
+  }
+  /* Nothing to say: no row, and no gap. */
+  .af-about > [role='status']:empty {
+    display: none;
+  }
+
+  /* Help ▸ Keyboard Shortcuts… (#1453): what a key does, then the key; the
+     diagram's beside the others where the window has room for two columns. */
+  .datum-dialog.af-shortcuts-dialog {
+    inline-size: min(52rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-shortcuts {
+    /* Less in a narrow window, where the key beside it stays in sight. */
+    --datum-property-label-width: min(15rem, 60%);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--datum-space-24);
+  }
+  /* A container, so DATUM's grid puts the key under its words where there is no room beside them. */
+  .af-shortcuts-column > section {
+    container-type: inline-size;
+  }
+  @media (max-width: 52rem) {
+    .af-shortcuts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* One column: the second follows the first as a group follows a group. */
+    .af-shortcuts-column + .af-shortcuts-column {
+      margin-block-start: var(--datum-space-16);
+      padding-block-start: var(--datum-space-12);
+      border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    }
+  }
+
+  .af-about-components {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .af-about-component {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+  .af-about-source {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The bar's end (#1464): the agents button, then the build. They wrap as
+     one under the menus, at the end, and the build under the button where
+     both do not fit a line (lasrod/datum-ui#337 asks DATUM for the region). */
+  .af-menubar-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--datum-space-16);
+    margin-inline-start: auto;
+    padding-inline-start: var(--datum-space-12);
+  }
+
+  .af-agents-button-icon {
+    inline-size: 1em;
+    block-size: 1em;
+    margin-inline-end: var(--datum-space-4);
+    vertical-align: -0.125em;
+  }
+
   .af-build {
     margin: 0;
-    margin-inline-start: auto;
     padding: var(--datum-space-4) var(--datum-space-12);
     overflow-wrap: anywhere;
     text-align: end;
+  }
+
+  /* The beta stamp: a short, bold word in capitals, as a stamp reads. */
+  .af-beta {
+    font-weight: var(--datum-font-weight-semibold);
+    letter-spacing: 0.06em;
+  }
+
+  .af-beta-report {
+    margin: 0;
   }
 
   /* A version or a commit is broken only where it is wider than the window. */
@@ -250,9 +334,40 @@
 
   /* Cite existing evidence… ends the Evidence section (#1380), across the
      grid as the action that ends a list of descriptions is. */
-  .af-cite-existing {
+  .af-cite-existing,
+  .af-covers-add {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  /* What a report covers (#1489): the heading across the grid, and what it
+     covers set in under it, their versions in the fields' own column. */
+  .af-covers-label {
+    gap: 0;
+    grid-column: 1 / -1;
+    margin-block-start: var(--datum-space-4);
+  }
+
+  .af-covered .af-text-property > .af-text-label,
+  .af-covered .af-text-property > .af-field-label-row {
+    padding-inline-start: var(--datum-space-12);
+  }
+
+  /* Its label is the case's text: a long name with nowhere to break, as a
+     Japanese one, breaks anywhere rather than push the fields out of the
+     panel. The name's first line, its command and the field are on one line. */
+  .af-covered .af-text-property {
+    align-items: start;
+  }
+
+  .af-covered .af-text-property > .af-field-label-row,
+  .af-covered .af-text-property > .af-text-label {
+    padding-block-start: calc((var(--datum-control-height) - 1lh) / 2);
+  }
+
+  .af-covered :is(.af-text-label, .datum-field-label, .datum-field-label *) {
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
 
   /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */
@@ -278,6 +393,8 @@
   /* The repair of the problem chosen, above the list. */
   .af-problem-repair {
     display: flex;
+    /* In a narrow window the clause goes under the repair, never off the side. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--datum-space-12);
@@ -286,8 +403,27 @@
     line-height: var(--datum-type-control-line-height);
   }
 
+  .af-problem-repair > span {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .af-problem-repair .datum-button {
     flex: none;
+    max-inline-size: 100%;
+    block-size: auto;
+    white-space: normal;
+  }
+
+  /* At the line's end and as high as a repair, so it stays in place from
+     problem to problem. */
+  .af-problem-clause {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    min-block-size: var(--datum-space-24);
+    margin-inline-start: auto;
+    white-space: nowrap;
   }
 
   /* The Problems panel's own box, which lays out nothing: its parts stay
@@ -893,11 +1029,45 @@
      own two headings only, not a DATUM heading put in the dialog; a class
      for it is DATUM's to give (lasrod/datum-ui#162). */
   .af-agents-dialog .datum-dialog-body > h3,
+  .af-agents-steps > li > h3,
   .af-agents-dialog .af-heading-tip > h3 {
     font-size: var(--datum-type-control-size);
     line-height: var(--datum-type-control-line-height);
     font-weight: var(--datum-font-weight-semibold);
     margin-block: var(--datum-space-16);
+  }
+
+  /* The browser's three steps (#1465): the list's own numbers, in the
+     margin beside each step's heading and as large as it. */
+  .af-agents-steps {
+    margin-block: 0 var(--datum-space-16);
+    margin-inline: 0;
+    padding-inline-start: var(--datum-space-24);
+  }
+
+  .af-agents-steps > li::marker {
+    font-size: var(--datum-type-control-size);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  /* A paragraph in a step has no margin of its own, as one directly in the
+     dialog has none; and the state keeps its line, as tall as its (?), while
+     it says nothing, so turning agents on moves nothing (#1465). */
+  .af-agents-steps .af-agents-pairing,
+  .af-agents-steps .af-agents-pair-state > p {
+    margin-block: 0;
+  }
+
+  .af-agents-pair-state {
+    min-block-size: var(--datum-space-24);
+  }
+
+  /* In a narrow window the code takes the steps' margin too, so its first
+     half still fits on a line (#920). */
+  @media (max-width: 30rem) {
+    .af-agents-steps .af-agents-pairing {
+      margin-inline-start: calc(-1 * var(--datum-space-24));
+    }
   }
 
   /* The web page's pairing code (WL11): large enough to read out, in the
@@ -957,6 +1127,15 @@
     align-items: center;
     gap: var(--datum-space-4);
     margin-block: var(--datum-space-8);
+  }
+
+  /* A long label wraps where the dialog is narrow rather than leave its button. */
+  .af-agents-file > .datum-button {
+    block-size: auto;
+    min-block-size: var(--datum-control-height);
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
 
   .af-agents-setup-text {
@@ -1151,28 +1330,11 @@
     gap: var(--datum-space-12);
   }
 
-  /* Inset so a radio's focus ring, outside its box, is not cut by the
-     scroll area's edge. */
+  /* As tall whatever the search finds, so what follows it does not move;
+     the guidelines scroll inside (DATUM's RadioList). Less in a low window,
+     so that File stays near. */
   .af-finding-picker {
-    max-block-size: 16rem;
-    overflow-y: auto;
-    padding: var(--datum-space-4);
-    display: grid;
-    gap: var(--datum-space-8);
-  }
-
-  .af-finding-pass {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    display: grid;
-    gap: var(--datum-space-4);
-  }
-
-  .af-finding-pass legend {
-    padding: 0;
-    font-size: var(--datum-type-control-size);
-    color: var(--datum-text-secondary);
+    block-size: clamp(10rem, 40vh, 17.5rem);
   }
 
   /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
@@ -1183,10 +1345,6 @@
     align-items: center;
     gap: var(--datum-space-4);
     color: var(--datum-text-primary);
-  }
-
-  .af-finding-guideline > .datum-meta {
-    padding-inline-start: var(--datum-space-24);
   }
 
   .af-finding-repairs ul {
@@ -1913,11 +2071,6 @@
     gap: var(--datum-space-4) var(--datum-space-12);
   }
 
-  /* The finding picker's legend, which names the guidelines' group (DF1). */
-  .af-finding-legend {
-    margin-block-end: var(--datum-space-4);
-  }
-
   /* The table's region: it scrolls under its heading row. As high as a
      dozen rows, less in a short window. */
   .af-away-table {
@@ -2059,13 +2212,38 @@
      for a single line, label over field for prose, which needs the width. */
   .af-text-properties {
     display: grid;
-    /* A label as wide as it is up to the property labels' width; a longer
-       one wraps between words, so a language's code never narrows the
-       fields (component contract, Geometry). */
-    grid-template-columns: fit-content(var(--datum-property-label-width, 7rem)) minmax(0, 1fr);
+    /* The label column is the property grids' own, whatever its labels, so
+       the values stay in place from one panel to the next (component
+       contract, Geometry; #1408). */
+    grid-template-columns: minmax(var(--datum-property-label-width, 7rem), min-content) minmax(0, 1fr);
     gap: var(--datum-space-4) var(--datum-space-8);
     align-items: center;
     margin-block-end: var(--datum-space-8);
+  }
+
+  /* The language of the texts below (#1454): on the fields' columns, and
+     kept at the top of the panel as they scroll under it. */
+  .af-language-switch {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-8);
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-language-switch > .af-field-label-row {
+    min-inline-size: var(--datum-property-label-width, 7rem);
+    padding-block-start: 0;
+  }
+
+  /* What takes the focus is scrolled clear of the switch. */
+  .af-language-switch ~ * :is(a, button, input, textarea, select, summary, [tabindex]) {
+    scroll-margin-block-start: calc(var(--datum-control-height) + 2 * var(--datum-space-8) + var(--datum-space-4));
   }
 
   /* One text's fields in its languages: closer to each other than to the
@@ -2085,8 +2263,7 @@
   /* A node's further descriptions (#1364), under its statement in the
      same grid: each text's fields as the statement's, the row gap and 12px
      apart, with no rule or heading between them (.af-language-group); Add
-     a description as far from the last, since it adds a text to the list,
-     not a field to the text above as Add a language does. */
+     a description as far from the last, since it adds a text to the list. */
   .af-further-descriptions,
   .af-further-description {
     display: contents;
@@ -2102,28 +2279,6 @@
   .af-add-description {
     grid-column: 1 / -1;
     margin-block: var(--datum-space-12) var(--datum-space-16);
-  }
-
-  /* A location's links and what else cites it belong to its fields: 8px
-     under them, as one text's languages are; the next text is 16px under
-     them, as it is under a group (#1272). */
-  .af-language-group:not([data-single]) + :is(.af-location-links, .af-location-shared) {
-    margin-block-start: var(--datum-space-4);
-  }
-
-  /* After the links' own 4px below and the row gap. A next text drawn in
-     a wrapper of no box of its own (.af-contents), as an Artifact's name is
-     (#1362), takes the space on its first row. */
-  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared),
-  .af-language-group:not([data-single]) + .af-location-links + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-8);
-  }
-
-  .af-language-group:not([data-single]) + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-shared + .af-contents > :first-child,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + .af-contents > :first-child {
-    margin-block-start: var(--datum-space-12);
   }
 
   /* A pattern's parameters (T3): each token, its definition under it, then
@@ -2251,6 +2406,13 @@
     align-items: first baseline;
   }
 
+  /* Its command under the value it is about, not under the label (#1454). */
+  .af-text-property:not([data-multiline]) > .af-language-row > .datum-field-action {
+    grid-column: -2 / -1;
+    justify-self: start;
+    margin-inline-start: calc(var(--datum-space-8) + var(--datum-stroke-structural));
+  }
+
   /* A text that is not edited, on the fields' columns: it starts where
      their text does. */
   .af-text-value {
@@ -2371,14 +2533,23 @@
   }
 
   .af-welcome-block {
-    display: grid;
-    gap: var(--datum-space-32);
-    inline-size: min(100%, 56rem);
-    padding: var(--datum-space-32);
+    inline-size: min(100%, 76rem);
+    padding: var(--datum-space-32) var(--datum-space-32) var(--datum-space-24);
     background: var(--datum-surface-panel);
     border-radius: var(--datum-radius-structural);
     /* The columns below ask how wide this block is. */
     container-type: inline-size;
+  }
+
+  /* A short window gives the page its height, not the frame. */
+  @media (height < 48rem) {
+    .af-welcome {
+      padding-block: var(--datum-space-16);
+    }
+
+    .af-welcome-block {
+      padding-block: var(--datum-space-24) var(--datum-space-16);
+    }
   }
 
   /* A file dragged over the window: the block takes it (R11 of the UI text
@@ -2388,109 +2559,200 @@
     outline-offset: var(--datum-space-4);
   }
 
-  /* The product's name, with its mark, over a line that closes the header. */
-  .af-welcome-header {
+  /* What the application is, and what it does, on one side; the work on the
+     other, from the top, whichever of them is taller; the standards and the
+     build at the foot. The block is the container, so its grid is on a
+     wrapper of its own. */
+  .af-welcome-body {
+    display: grid;
+    grid-template:
+      'intro work' auto
+      'capabilities work' 1fr
+      'footer footer' auto / minmax(0, 10fr) minmax(0, 11fr);
+    row-gap: var(--datum-space-32);
+  }
+
+  .af-welcome-intro {
+    grid-area: intro;
+    display: grid;
+    gap: var(--datum-space-12);
+    align-content: start;
+    padding-inline-end: var(--datum-space-32);
+  }
+
+  .af-welcome-lockup {
     display: flex;
     align-items: center;
-    gap: var(--datum-space-16);
-    padding-block-end: var(--datum-space-24);
-    border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    gap: var(--datum-space-8);
+    margin-block-end: var(--datum-space-12);
   }
 
-  /*
-   * The shield, on its 100 by 100 square (BrandMark.tsx), locked up with the
-   * name: from the title's cap line to the tagline's foot, not centred on the
-   * three lines. Optical corrections: the square's 8 units beside the shield
-   * are taken back, so its ink starts on the rule's start below it; and it
-   * starts a step down, where the title's capitals do.
-   */
+  /* The shield, on its 100 by 100 square (BrandMark.tsx). Optical
+     correction: the square's 8 units beside the shield are taken back, so
+     its ink starts where the text under it does. */
   .af-welcome-mark {
     flex: none;
-    align-self: start;
-    inline-size: 3.5rem;
-    block-size: 3.5rem;
-    margin-block-start: var(--datum-space-8);
-    margin-inline-start: calc(3.5rem * -0.08);
-  }
-
-  .af-welcome-name {
-    display: grid;
-    gap: var(--datum-space-4);
-    min-inline-size: 0;
+    inline-size: 2rem;
+    block-size: 2rem;
+    margin-inline-start: calc(2rem * -0.08);
   }
 
   .af-welcome-title {
     margin: 0;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-welcome-statement {
+    margin: 0;
     font-size: var(--datum-type-hero-size);
     line-height: var(--datum-type-hero-line-height);
     font-weight: var(--datum-font-weight-semibold);
+    text-wrap: balance;
+    /* Japanese breaks where its text says, not inside a word. */
+    word-break: keep-all;
     overflow-wrap: anywhere;
   }
 
-  .af-welcome-tagline {
+  .af-welcome-lead {
     margin: 0;
     font-size: var(--datum-type-prose-size);
     line-height: var(--datum-type-prose-line-height);
+    text-wrap: pretty;
     color: var(--datum-text-secondary);
   }
 
-  /* Which build this is (#562): DATUM's meta line, under the tagline. */
-  .af-welcome-build {
-    margin: 0;
-    overflow-wrap: anywhere;
+  /* Plain text with an icon: nothing here can be pressed, and nothing looks it. */
+  .af-welcome-capabilities {
+    grid-area: capabilities;
+    padding-inline-end: var(--datum-space-32);
   }
 
-  /* Start, and beside it the recent files, which get the wider column: a
-     path is longer than a button. */
-  .af-welcome-columns {
+  .af-welcome-capabilities > ul {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--datum-space-16);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  /* Each as tall as the taller, so the line between them runs their height. */
-  .af-welcome-columns > section {
+  .af-welcome-capabilities li {
+    display: flex;
+    gap: var(--datum-space-12);
+  }
+
+  .af-welcome-capabilities svg {
+    flex: none;
+    inline-size: var(--datum-icon-size-medium);
+    block-size: var(--datum-icon-size-medium);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-capabilities :is(h3, p) {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .af-welcome-capabilities h3 {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-welcome-capabilities p,
+  .af-welcome-lead-action > p {
+    text-wrap: pretty;
+  }
+
+  .af-welcome-capabilities p {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-work {
+    grid-area: work;
+    display: grid;
+    align-content: start;
+    gap: var(--datum-space-24);
+    min-inline-size: 0;
+    padding-inline-start: var(--datum-space-32);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  /* The core has started and its list of files is on its way. */
+  .af-welcome-work[data-waiting] {
+    visibility: hidden;
+  }
+
+  .af-welcome-work > section {
     display: grid;
     align-content: start;
     gap: var(--datum-space-16);
     min-inline-size: 0;
   }
 
-  .af-welcome-start {
-    padding-inline-end: var(--datum-space-32);
+  .af-welcome-work > section + section {
+    padding-block-start: var(--datum-space-24);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
   .af-welcome-files {
     /* The counts below ask how wide the list is. */
     container: af-recent-files / inline-size;
-    padding-inline-start: var(--datum-space-32);
-    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-welcome-footer {
+    grid-area: footer;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-24);
+    padding-block-start: var(--datum-space-16);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-welcome-footer > p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   /* One column where two would be narrow: in a small window, and in a wider
-     one when the text is large (the width is in rem). */
-  @container (width < 44rem) {
-    .af-welcome-columns {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--datum-space-24);
+     one when the text is large (the width is in rem). The work comes before
+     what the application does. */
+  @container (width < 48rem) {
+    .af-welcome-body {
+      grid-template: 'intro' 'work' 'capabilities' 'footer' / minmax(0, 1fr);
+      row-gap: var(--datum-space-24);
     }
 
-    .af-welcome-start {
+    .af-welcome-intro,
+    .af-welcome-capabilities {
       padding-inline-end: 0;
     }
 
-    .af-welcome-files {
+    .af-welcome-work {
       padding-inline-start: 0;
-      padding-block-start: var(--datum-space-24);
+      padding-block: var(--datum-space-24);
       border-inline-start: 0;
-      border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+      border-block: var(--datum-stroke-structural) solid var(--datum-line-divider);
     }
   }
 
   /* A heading with its (?) beside it, not in it. */
-  .af-welcome-heading-row {
+  .af-welcome-heading-row,
+  .af-welcome-heading-name {
     display: flex;
     align-items: center;
     gap: var(--datum-space-4);
+  }
+
+  /* Where they do not fit on one line, Open a file… goes under the heading,
+     which keeps its (?) and stays whole. */
+  .af-welcome-heading-row {
+    flex-wrap: wrap;
+  }
+
+  .af-welcome-heading-name > .af-welcome-heading {
+    white-space: nowrap;
   }
 
   .af-welcome-heading {
@@ -2498,24 +2760,29 @@
     font-size: var(--datum-type-control-size);
     line-height: var(--datum-type-control-line-height);
     font-weight: var(--datum-font-weight-semibold);
-    color: var(--datum-text-secondary);
+    color: var(--datum-text-primary);
   }
 
+  /* The first heading of the work stands level with the product's name. */
+  .af-welcome-work > section:first-child > .af-welcome-heading {
+    line-height: 2rem;
+  }
+
+  /* Open a file… at the end of the recent files' heading: a long list never
+     pushes it down. */
+  .af-welcome-heading-action {
+    margin-inline-start: auto;
+  }
+
+  /* A column holds a button (13rem) with its shortcut or its (?) beside it. */
   .af-welcome-actions {
     display: grid;
-    gap: var(--datum-space-24);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .af-welcome-actions > li {
-    display: grid;
-    gap: var(--datum-space-8);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.25rem), 1fr));
+    gap: var(--datum-space-12);
     justify-items: start;
+    align-items: start;
   }
 
-  /* The two actions are one width, so they read as a pair. */
   .af-welcome-action {
     display: flex;
     flex-wrap: wrap;
@@ -2523,19 +2790,49 @@
     gap: var(--datum-space-8) var(--datum-space-12);
   }
 
-  .af-welcome-action > .datum-button {
-    min-inline-size: 12rem;
+  /* As wide as its column, which the button's own width is taken from. */
+  .af-welcome-actions > .af-welcome-action {
+    justify-self: stretch;
+  }
+
+  /* One width, so they read as a set. */
+  .af-welcome-start .datum-button:not(.af-help-tip *) {
+    min-inline-size: min(13rem, 100% - 3rem);
     justify-content: start;
+  }
+
+  /* As near its button as the one beside Recent files is to its heading. */
+  .af-welcome-action > .af-help-tip {
+    margin-inline-start: calc(-1 * var(--datum-space-8));
+  }
+
+  /* An action a new user is led to, and what it does under it. */
+  .af-welcome-lead-action {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-8);
+  }
+
+  .af-welcome-lead-action > p {
+    margin: 0;
+    color: var(--datum-text-secondary);
+  }
+
+  .af-welcome-lead-action + .af-welcome-lead-action {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  /* The user's own work, apart from the two that show what this is. */
+  .af-welcome-own {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-start: var(--datum-space-24);
+    margin-block-start: var(--datum-space-8);
+    border-block-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
   .af-welcome-shortcut {
     font: inherit;
     font-size: var(--datum-type-metadata-size);
-    color: var(--datum-text-secondary);
-  }
-
-  .af-welcome-empty {
-    margin: 0;
     color: var(--datum-text-secondary);
   }
 
@@ -2683,20 +2980,43 @@
     color: var(--datum-text-secondary);
   }
 
+  /* A row a key moves to stops under the filters and the chosen problem's lines (ProblemsPanel, measuredHead). */
+  .af-problems .datum-list-item {
+    scroll-margin-block-start: var(--af-problem-head, 0);
+  }
+
   /* The message wraps, as DATUM's names do; the code and its requirement
      keep to one line, or they break at every hyphen. */
   .af-problems .datum-list-item-meta {
     white-space: nowrap;
     font-family: var(--datum-font-family-mono);
-    /* Its (?), 24px high, centred in the row rather than on the text's
-       baseline, where it stood a pixel into the row below (#1307). */
-    display: inline-flex;
-    align-items: center;
   }
 
-  .af-problems .datum-list-item-meta > .af-help-tip {
-    display: inline-flex;
-    align-items: center;
+  /* In a narrow panel the code goes under the words, which then have the
+     row's whole width (#1561, WCAG 1.4.10). */
+  .af-problems {
+    container: af-problems / inline-size;
+  }
+
+  /* The mark is as wide as the row's text is high. */
+  @container af-problems (max-width: 28rem) {
+    .af-problems .datum-list-item {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+
+    .af-problems .datum-list-item-label {
+      flex: 1 1 0;
+      min-inline-size: calc(100% - var(--datum-type-control-size) - 2 * var(--datum-space-8));
+      min-block-size: 0;
+    }
+
+    .af-problems .datum-list-item-meta {
+      flex: 0 0 100%;
+      padding-inline-start: calc(var(--datum-type-control-size) + var(--datum-space-8));
+      text-align: start;
+      white-space: normal;
+    }
   }
 
   /* A contract module's form, beside the zoom controls: its diagram or its
@@ -2705,6 +3025,620 @@
     display: inline-flex;
     align-items: center;
     gap: var(--datum-space-4);
+  }
+
+  /* The Assurance Overview (#1488) covers the canvas as the contract table does. */
+  .af-overview {
+    container: af-overview / inline-size;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: auto;
+    padding: var(--datum-space-16) var(--datum-space-24);
+    background: var(--datum-surface-canvas, var(--datum-surface-base));
+    color: var(--datum-text-primary);
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-16);
+  }
+
+  .af-overview :is(h2, h3, h4, p, ul, figure) {
+    margin: 0;
+    padding: 0;
+  }
+
+  .af-overview ul {
+    list-style: none;
+  }
+
+  .af-overview-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-16);
+  }
+
+  .af-overview h2 {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+  }
+
+  .af-overview h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    min-block-size: 1.5rem;
+    font-size: var(--datum-type-control-size);
+    font-weight: 600;
+  }
+
+  .af-overview h4 {
+    padding-block-start: var(--datum-space-8);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+    font-weight: 400;
+  }
+
+  .af-overview :is(h4, .af-overview-head p, .af-overview-rest, .af-overview-legend, figcaption > span) {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-overview-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--datum-space-16) var(--datum-space-32);
+    padding-block: var(--datum-space-12);
+    border-block: 1px solid var(--datum-line-divider);
+  }
+
+  .af-overview-groups > section {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--datum-space-4);
+    min-inline-size: 0;
+  }
+
+  .af-overview-groups > section > * {
+    max-inline-size: 100%;
+  }
+
+  .af-overview .af-overview-figure {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .af-overview-items {
+    inline-size: 100%;
+  }
+
+  .af-overview-items[data-all] {
+    max-block-size: 20rem;
+    overflow: auto;
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module) {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+    box-sizing: border-box;
+    min-block-size: var(--datum-control-height);
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0 var(--datum-space-4);
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* Its mark in line with the heading over it. */
+  .af-overview .af-overview-item {
+    inline-size: calc(100% + var(--datum-space-4));
+    max-inline-size: none;
+    margin-inline-start: calc(-1 * var(--datum-space-4));
+  }
+
+  .af-overview .af-overview-module {
+    font-weight: 600;
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module):hover {
+    background: var(--datum-surface-hover);
+  }
+
+  .af-overview :is(.af-overview-item, .af-overview-toggle, .af-overview-module):focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .af-overview-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .af-overview-mark {
+    flex: none;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    vertical-align: -0.125rem;
+    fill: var(--af-diagram-warning);
+  }
+
+  .af-overview-mark[data-shape='error'] {
+    fill: var(--af-diagram-error);
+  }
+
+  .af-overview-cross {
+    fill: none;
+    stroke: var(--af-diagram-on-error);
+    stroke-width: 1.5;
+  }
+
+  .af-overview-mark[data-shape='incomplete'] {
+    fill: none;
+    stroke: var(--af-diagram-warning);
+    stroke-width: 2;
+  }
+
+  /* As the canvas draws them there. */
+  @media (forced-colors: active) {
+    .af-overview-mark {
+      fill: Mark;
+      stroke: CanvasText;
+      stroke-width: 1;
+    }
+
+    .af-overview-cross {
+      stroke: MarkText;
+    }
+
+    .af-overview-mark[data-shape='incomplete'] {
+      stroke: CanvasText;
+    }
+  }
+
+  .af-overview-bar {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 0.5rem;
+    border: 1px solid var(--datum-line-control);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .af-overview-bar > i {
+    display: block;
+    block-size: 100%;
+    background: var(--af-diagram-secondary);
+  }
+
+  .af-overview .af-overview-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-4) var(--datum-space-24);
+  }
+
+  .af-overview-legend > li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  .af-overview-legend i {
+    box-sizing: border-box;
+    inline-size: 1rem;
+    block-size: 0.625rem;
+    border: 1px solid var(--af-diagram-line);
+    background: var(--af-diagram-fill);
+  }
+
+  .af-overview-legend i[data-review='reviewed'] {
+    background: var(--af-diagram-secondary);
+  }
+
+  .af-overview-legend i[data-review='never'] {
+    border-style: dashed;
+  }
+
+  .af-overview-legend i[data-review='away'] {
+    background: var(--af-diagram-ground);
+  }
+
+  @media (forced-colors: active) {
+    .af-overview-bar,
+    .af-overview-legend i {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .af-overview-bar > i,
+    .af-overview-legend i[data-review='reviewed'] {
+      background: CanvasText;
+    }
+  }
+
+  /* What a change file affects (#1489), over the groups it is told in. */
+  .af-change-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8) var(--datum-space-16);
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 6px;
+    background: var(--datum-surface-raised, var(--datum-surface-panel));
+  }
+
+  .af-change-head > div:first-child {
+    flex: 1 1 16rem;
+  }
+
+  .af-change-head p,
+  .af-overview .af-change-label,
+  .af-change-for,
+  .af-change-thing > :last-child {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-change-head h3 {
+    inline-size: fit-content;
+    /* Its focus ring stays clear of the line below. */
+    margin-block-end: var(--datum-space-4);
+  }
+
+  .af-overview h3[tabindex='-1']:focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* What is to be done has the most room; the head says there is a change, so no second line over it. */
+  .af-overview-groups.af-change-groups {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  @container af-overview (min-width: 44rem) {
+    .af-overview-groups.af-change-groups {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr);
+      /* What a long middle column adds goes below what is not affected, not above it. */
+      grid-template-rows: auto 1fr;
+      gap: var(--datum-space-24);
+    }
+
+    /* Beside the other two, however long: what is not affected goes under what changed, not under all of them. */
+    .af-change-groups > [aria-labelledby='overview-again'] {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+
+    .af-change-groups > [aria-labelledby='overview-unknown'] {
+      grid-row: 1 / span 2;
+      grid-column: 3;
+    }
+  }
+
+  .af-change-thing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--datum-space-12);
+    padding-block: var(--datum-space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .af-change-thing[data-compared='changed'] > * {
+    color: var(--datum-text-primary);
+    font-weight: 600;
+  }
+
+  .af-overview .af-change-report {
+    padding-block: var(--datum-space-4);
+  }
+
+  .af-change-said {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--datum-space-12);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-change-report > svg {
+    flex: none;
+  }
+
+  .af-change-report[aria-expanded='false'] > svg {
+    rotate: -90deg;
+  }
+
+  .af-change-opened {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--datum-space-4);
+    padding: 0 0 var(--datum-space-16) var(--datum-space-24);
+  }
+
+  /* Of several open, the row that starts each stands out from its parts. */
+  .af-change-report[aria-expanded='true'] .af-change-said > :first-child {
+    font-weight: 600;
+  }
+
+  .af-change-decision {
+    display: grid;
+    gap: var(--datum-space-8);
+    justify-items: start;
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-change-decision > * {
+    inline-size: 100%;
+  }
+
+  .af-change-suggestion {
+    display: grid;
+    gap: var(--datum-space-8);
+    margin-block-start: var(--datum-space-8);
+    box-sizing: border-box;
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  /* With the grid's gap, 16px: the person's own decision is another thing. */
+  .af-change-suggestion + .af-change-decision {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  .af-change-others {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-4);
+    max-inline-size: 40rem;
+    /* The legend is of the pictures, not of these. */
+    margin-block-end: var(--datum-space-8);
+  }
+
+  .af-change-verdict[data-suggested] {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-change-verdicts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
+  }
+
+  .af-change-opened .af-overview-name {
+    white-space: normal;
+  }
+
+  .af-change-opened p > span {
+    font-weight: 600;
+  }
+
+  .af-change-opened .af-change-note {
+    display: block;
+    color: var(--datum-text-secondary);
+    font-weight: 400;
+  }
+
+  .af-overview i.af-change-key {
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    inline-size: 1rem;
+    block-size: 0.625rem;
+    border: 1px solid var(--af-diagram-line);
+    background: var(--af-diagram-fill);
+    font-style: normal;
+  }
+
+  .af-overview i.af-change-key[data-mark='again'] {
+    border-color: var(--af-diagram-warning);
+    background: var(--af-diagram-warning);
+  }
+
+  .af-overview i.af-change-key[data-mark='rests'] {
+    border: 2px solid var(--af-diagram-warning);
+  }
+
+  .af-overview i.af-change-key[data-mark='unknown'] {
+    block-size: 1rem;
+    border-style: dashed;
+    color: var(--datum-text-primary);
+    font-size: 0.75rem;
+    line-height: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .af-overview i.af-change-key[data-mark='aboveUnknown'] {
+    border-style: dotted;
+  }
+
+  .af-overview i.af-change-key[data-mark='none'] {
+    visibility: hidden;
+  }
+
+  .af-overview i.af-change-key[data-mark='rest'] {
+    opacity: 0.35;
+  }
+
+  @media (forced-colors: active) {
+    .af-overview i.af-change-key[data-mark='rest'] {
+      opacity: 1;
+    }
+  }
+
+  .af-overview-table[data-shows='change'] {
+    min-inline-size: 32.5rem;
+  }
+
+  .af-overview-table[data-shows='change'] thead th {
+    vertical-align: bottom;
+  }
+
+  /* Its headings wrap, so that the names keep the room. */
+  .af-overview-table[data-shows='change'] thead th:nth-child(n + 2) {
+    inline-size: 6rem;
+    white-space: normal;
+  }
+
+  /* The longest, on one line in both languages. */
+  .af-overview-table[data-shows='change'] thead th:last-child {
+    inline-size: 8.5rem;
+  }
+
+  @media (forced-colors: active) {
+    .af-overview i.af-change-key {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .af-overview i.af-change-key[data-mark='again'] {
+      border-color: CanvasText;
+      background: Mark;
+    }
+
+    .af-overview i.af-change-key[data-mark='rests'] {
+      border-color: CanvasText;
+    }
+
+    .af-overview i.af-change-key[data-mark='unknown'] {
+      color: CanvasText;
+    }
+  }
+
+  /* Each as wide as its picture needs, a row filled by those in it. */
+  .af-overview-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-16);
+  }
+
+  .af-overview-pictures > figure {
+    flex: 1 1 22rem;
+    box-sizing: border-box;
+    min-inline-size: min(100%, 18rem);
+    max-inline-size: 100%;
+    padding: var(--datum-space-12);
+    border: 1px solid var(--datum-line-divider);
+    border-radius: 6px;
+    background: var(--af-diagram-ground);
+  }
+
+  .af-overview figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+    margin-block-end: var(--datum-space-8);
+  }
+
+  .af-overview-picture {
+    min-block-size: 4rem;
+    overflow: auto hidden;
+  }
+
+  .af-overview-picture:focus-visible {
+    outline: 2px solid var(--datum-focus-ring);
+  }
+
+  .af-overview-picture > canvas {
+    display: block;
+  }
+
+  /* Two-way scrolling where the window is narrow: names keep their room. */
+  .af-overview-scroll {
+    overflow-x: auto;
+  }
+
+  .af-overview-title {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-overview-table {
+    inline-size: 100%;
+    min-inline-size: 48rem;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .af-overview-table thead th:nth-child(2) {
+    inline-size: 5.5rem;
+  }
+
+  .af-overview-table thead th:is(:nth-child(3), :nth-child(4)) {
+    inline-size: 6.5rem;
+  }
+
+  .af-overview-table thead th:last-child {
+    inline-size: 17rem;
+  }
+
+  .af-overview-table :is(th, td) {
+    padding: var(--datum-space-4) var(--datum-space-12) var(--datum-space-4) 0;
+    border-block-end: 1px solid var(--datum-line-divider);
+    font-weight: 400;
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .af-overview-table thead th {
+    font-weight: 600;
+  }
+
+  .af-overview-table .af-overview-count {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-overview-table :is(th, td):last-child {
+    padding-inline: var(--datum-space-12) 0;
+  }
+
+  .af-overview-opened .af-overview-picture {
+    border-radius: 6px;
+    background: var(--af-diagram-ground);
+  }
+
+  .af-overview-toggle > svg {
+    flex: none;
+  }
+
+  .af-overview-toggle[aria-expanded='false'] > svg {
+    rotate: -90deg;
+  }
+
+  .af-overview-share {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    align-items: center;
+    gap: var(--datum-space-12);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-overview-share > :last-child {
+    text-align: end;
   }
 
   /* The contract table covers the canvas, which stays as it was beneath it:
@@ -2783,7 +3717,7 @@
 
   /* The challenge round (CR7, CR10, CR11 of docs/roadmap/challenge-round.md). */
   /* How a challenge ends: the three choices on a row of their own, the note and the buttons under them. */
-  .af-challenge-resolve > .af-choice-group {
+  .af-challenge-resolve > .af-challenge-ending {
     flex-basis: 100%;
   }
 
@@ -2895,19 +3829,5 @@
     display: flex;
     flex-direction: column;
     overflow-wrap: anywhere;
-  }
-
-  /* The read-only status's popup: what it means, and the import. */
-  .af-read-only-popup {
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    gap: var(--datum-space-8);
-    max-inline-size: 22rem;
-  }
-
-  .af-read-only-popup > p {
-    margin: 0;
-    word-break: auto-phrase;
   }
 }

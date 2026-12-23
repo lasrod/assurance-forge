@@ -164,6 +164,27 @@ test('closing with changes not saved asks first: Cancel keeps the case, Don’t 
   await expect(page.getByTestId('welcome')).toBeVisible();
 });
 
+test('Help ▸ Explore an example asks first about changes not saved, then opens it', async ({ page }) => {
+  await opened(page);
+  await change(page);
+  const example = async () => {
+    await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+    await page.getByRole('menu', { name: 'Help' }).getByRole('menuitem', { name: 'Explore an example' }).click();
+  };
+  const dialog = page.getByRole('alertdialog');
+
+  await example();
+  await expect(dialog).toHaveAccessibleName(`Save the changes to ${SAMPLE}?`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
+
+  await example();
+  await dialog.getByRole('button', { name: 'Don’t save' }).click();
+  await expect(modified(page)).toBeHidden();
+  await expect(page).toHaveTitle('assurance-forge-braking-example.sacm.xmi – Assurance Forge');
+});
+
 test('a case with no changes closes without asking', async ({ page }) => {
   await opened(page);
   await (await fileMenu(page)).getByRole('menuitem', { name: 'Close' }).click();

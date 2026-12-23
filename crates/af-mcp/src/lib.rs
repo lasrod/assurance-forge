@@ -554,6 +554,10 @@ impl Server {
             // A selection and the user's review requests are the
             // application's: a file has none (DL16).
             Call::ReviewRequest(_) => Err(Refusal::new(codes::ONLY_IN_APPLICATION, Vec::new())),
+            // So is the change file the user holds beside the case (WC11).
+            Call::Ask(Request::ChangeImpact(_) | Request::SuggestDecision(_)) => {
+                Err(Refusal::new(codes::ONLY_IN_APPLICATION, Vec::new()))
+            }
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),

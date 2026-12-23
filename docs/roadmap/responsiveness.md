@@ -14,11 +14,10 @@ beside the budgets, are built; their first tables are
 H6, is built ([measured below](#the-fixes-measured-p3)). libSACM 0.5.2
 took H9, the undo history's memory, away
 ([measured below](#libsacm-052-measured)), and 0.5.3 made a removal cost
-about what it removes ([measured below](#libsacm-053-measured)). Nothing
-else is built yet.
-What is decided is folded into
-[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
-when the goals are done.
+about what it removes ([measured below](#libsacm-053-measured)). P4 to P8
+are built too, and [hover](#hover-measured) is drawn in the frame the pointer
+moved in. P9 is not needed: every budget is met to 5,000 nodes. What is built is described in
+[how state is kept](../architecture/state.md) (P10).
 
 Tracked in issue #701. Written on 4 December 2026 against `main` at
 `524d9b3b`, from the code, the local verification reports and the plans and
@@ -845,7 +844,7 @@ agent's call and the page's wait for each other
 |---|---|---|
 | **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`). Since P7 the open is in three phases, the read, the view and the layout, and the problem list is read after the first paint (RS7 (b)) |
 | **An edit** (any command, undo and redo included) | Each command | The command clones the document for its undo step (`af-session`, `step`), a clone that since libSACM 0.5.1 shares what the command does not change (LIB-EDIT-027); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
-| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); the CSE register waits for its tab (CS11), the evidence register for its view or a Solution selected (P3). The core keeps the diagram, the problem list, the registers, the glossary and the term uses for their revision (`Core::diagram_ref`, `Core::problems`, `Kept`), but the edit has just dropped them, so each is made again once; the proposal open and the review are kept by nothing and derived again at every read |
+| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `document/reads.ts`); the CSE register waits for its tab (CS11), the evidence register for its view or a Solution selected (P3). The core keeps the diagram, the problem list, the registers, the glossary and the term uses for their revision (`Core::diagram_ref`, `Core::problems`, `Kept`), but the edit has just dropped them, so each is made again once; the proposal open and the review are kept by nothing and derived again at every read |
 | **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node, each step reading the lines drawn and the nodes' columns near it from an index (`af-layout/src/route.rs`; H6); each place tried for an assurance claim point or a ball's label reads only the nodes, lines and marks near it from an index of the same kind (`af-layout/src/layout.rs`; #858) |
 | **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs, from what they read of the case made once for the list (P3). When only the review changed, the document's problems are kept and only the review's made again (P3) |
 | **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries, at each character, the terms that start with it (P3); the marks' widths are kept between diagrams |
@@ -971,7 +970,7 @@ waited for). The stress variants are timed natively only: in the browser
 their edits run for seconds to minutes each (P1), which would make
 `verify` hours long.
 
-**Every night.** The nightly run (`scripts/nightly/run.ps1`, merged in #699)
+**Every night.** (Since 23 December 2026 before each release instead: [the nightly run](../testing/nightly.md) moved to GitHub, where the timings are not checked.) The nightly run (`scripts/nightly/run.ps1`, merged in #699)
 runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
@@ -993,7 +992,7 @@ change with the fix that brought it within removes it, by hand (the
 baseline does not ratchet itself), so it only shrinks
 ([the nightly run](../testing/nightly.md#the-budget-row) says why 50%).
 The native bench's table
-is not in the nightly run yet: the bench is run by hand (`CLAUDE.md`), and
+is not in the nightly run yet: the bench is run by hand ([commands](../engineering/commands.md#the-cores-speed)), and
 timing it each night would add about ten minutes; it is for the user to
 decide.
 
@@ -1049,8 +1048,8 @@ answer carries a revision, but not always the same one: `Outline`,
 `Proposing` carry the case's; `Review` carries the review's own, which goes
 up only when its findings or proposals change; `Problems` carries both.
 Before P6 the page checked only some of them: the diagram by
-`ui/src/freshness.ts`, the outline and the problem list in
-`ui/src/useDocument.ts`, against the revision on screen; the registers and
+`ui/src/review/freshness.ts`, the outline and the problem list in
+`ui/src/document/useDocument.ts`, against the revision on screen; the registers and
 the review were shown as the latest answer asked for (`useRead`). Built
 (P6): each derived read is asked with the case's revision on screen, and
 dropped before it is sent if another revision is on screen by its turn, or
@@ -1142,7 +1141,7 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 | The generated cases and the native bench | `crates/af-api/examples/bench.rs` |
 | The browser's timings and budgets | `ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`, `ui/scripts/verify.mjs`; the reads' revisions in the test hook (`ui/src/testHook.ts`) |
 | The nightly budget check | `scripts/nightly/run.ps1`, its `budgets` row ([the nightly run](../testing/nightly.md#the-budget-row)) |
-| The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/useDocument.ts` |
+| The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/document/useDocument.ts` |
 | The worker and the lanes | `ui/src/core/` (a worker core beside `wasmCore.ts`), `crates/af-wasm` |
 | The desktop's threads | `crates/af-desktop` |
 | The rebase in slices | `af-review` (`proposal`), `af-api` |
@@ -1384,7 +1383,7 @@ In order; each is small and checked on its own.
       tells each phase with its open's number; the desktop sends the
       ticket). Only the desktop's open dialog's open is first heard of by
       its phases. The
-      page (`ui/src/OpeningProgress.tsx`) shows nothing for 300 ms; then
+      page (`ui/src/shell/OpeningProgress.tsx`) shows nothing for 300 ms; then
       "Opening safety-case.sacm…" with DATUM's progress bar, its value the
       phase's step, in the status bar and, while no case is shown, in the
       middle of the canvas with the phase under it ("Step 2 of 3"); from
@@ -1535,11 +1534,27 @@ In order; each is small and checked on its own.
       names what that one made while both wait; each was seen to fail with
       the case it was judged on not recorded, and with what the one built
       on leaves read on the case as it is.
-- [ ] **P9.** Slices for any other background call P1 or P2 finds over
+- [x] **P9.** Not needed (23 December 2026): every budget is met to 5,000
+      nodes, and the nightly run fails on one missed. The goal was: slices for any other background call P1 or P2 finds over
       50 ms at 10,000 nodes, and incremental work (RS12) where a budget is
       still missed. Only if needed; planned then.
-- [ ] **P10.** What is built folded into `ARCHITECTURE.md`: the state
-      table's lanes and the worker, the rules unchanged.
+- [x] **P10.** What is built folded into the architecture: the state
+      table's lanes and the worker, the rules unchanged. It is in
+      [how state is kept](../architecture/state.md), beside `ARCHITECTURE.md`.
+
+### Hover, measured
+
+Hover was drawn two frames after the pointer moved, at every size, on every
+night to 22 December 2026: React leaves what a pointer's move sets to a task
+after the frame. The canvas now draws it at once when what is under the pointer
+changes (`ui/src/canvas/DiagramCanvas.tsx`). The median of three, on 23 December
+2026 in Chromium, against the night of the 22nd:
+
+| | Before | After |
+|---|---|---|
+| The large case | 2 frames, 30 ms | 1 frame, 14 ms |
+| 2,000 nodes | 2 frames, 26 ms | 1 frame, 11 ms |
+| 5,000 nodes | 2 frames, 29 ms | 1 frame, 16 ms |
 
 ## Out of scope
 

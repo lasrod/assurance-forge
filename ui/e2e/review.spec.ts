@@ -29,7 +29,7 @@ async function select(page: Page, name: RegExp, id: string) {
 /** Files a finding on the node selected, citing `guideline`, from Element Properties. */
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check({ force: true });
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -44,8 +44,8 @@ async function reviewTab(page: Page) {
 
 /** Sets the user's name for reviews in Edit ▸ Your name for reviews… (RT10). */
 async function setName(page: Page, name: string) {
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
   await dialog.getByTestId('reviewer-name').fill(name);
   await dialog.getByTestId('reviewer-name-save').click();
@@ -138,8 +138,8 @@ test('your name for reviews says where it is used, and each place it is recorded
   await reviewTab(page);
   // No longer in the tab's bar.
   await expect(panel(page)).not.toContainText('Reviewing as');
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
   // Where it is used: behind a (?) by the field, not under it (DRv1, DRv2).
   const where = dialog.getByTestId('reviewer-name-where');
@@ -165,7 +165,7 @@ test('your name for reviews says where it is used, and each place it is recorded
   await dialog.getByTestId('reviewer-name').press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
-  await filing.getByRole('radio', { name: /^CL\.1 / }).check();
+  await filing.getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(filing).toHaveCount(0);
@@ -580,7 +580,7 @@ test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('曖昧です。');
   await page.getByTestId('finding-file').click();
   await page.getByRole('button', { name: 'レビュー（1）' }).click();

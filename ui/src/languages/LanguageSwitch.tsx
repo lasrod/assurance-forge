@@ -1,0 +1,82 @@
+// The switch of the language Element Properties shows its texts in (#1454),
+// at the top of the panel, where it stays as the panel scrolls.
+
+import { useEffect, useId, useRef } from 'react';
+import type { EditLanguages } from '../core/Core';
+import { FieldLabelRow, HelpTip, SegmentedControl } from '../design';
+import type { MessageKey } from '../i18n/messages';
+import { nameOptions } from '../properties/LanguageFields';
+import { switched, tagOf, type LanguageSide, type LanguageView } from './languageView';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the panel scrolls in: its own body, or the workspace round it where the window is low and narrow. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return null;
+}
+
+export function LanguageSwitch({ view, languages, t }: { view: LanguageView; languages: EditLanguages; t: T }) {
+  const name = useId();
+  const bar = useRef<HTMLDivElement>(null);
+  const drawn = switched(languages);
+  // What takes the focus is never left under the switch (WCAG 2.4.11). The
+  // fields' scroll margin does it, except in WebKit, which takes a field
+  // covered by the switch as in view and does not scroll to it. Not for a
+  // press of the pointer, which would move what is pressed away from under it.
+  useEffect(() => {
+    const panel = bar.current?.closest<HTMLElement>('.datum-panel-body');
+    if (!drawn || !panel) return;
+    let pressed = false;
+    const press = () => {
+      pressed = true;
+    };
+    const release = () => {
+      pressed = false;
+    };
+    const clear = (event: FocusEvent) => {
+      const at = event.target;
+      if (pressed || !bar.current || !(at instanceof HTMLElement) || bar.current.contains(at)) return;
+      const under = bar.current.getBoundingClientRect().bottom - at.getBoundingClientRect().top;
+      const scroller = under > 0 ? scrollerOf(bar.current) : null;
+      if (scroller) scroller.scrollTop -= under + 4;
+    };
+    panel.addEventListener('focusin', clear);
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      panel.removeEventListener('focusin', clear);
+      window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, [drawn]);
+  if (!drawn) return null;
+  const sides: LanguageSide[] = ['english', 'second'];
+  const named = nameOptions(
+    sides.map((side) => tagOf(side, languages)),
+    languages.interface,
+    t,
+  );
+  return (
+    <div className="af-language-switch" ref={bar} data-testid="language-switch">
+      {/* DATUM's control draws its legend above the choices: the word beside them is ours, and the group keeps its name. */}
+      <FieldLabelRow>
+        <span className="af-text-label" aria-hidden="true">
+          {t('language')}
+        </span>
+        <HelpTip label={t('languageSwitchAbout')} text={t('languageSwitchTip')} data-testid="language-switch-tip" />
+      </FieldLabelRow>
+      <SegmentedControl<LanguageSide>
+        legend={t('language')}
+        name={name}
+        options={sides.map((side, at) => ({ value: side, label: named[at].label, accessibleName: named[at].accessibleName }))}
+        value={view.on}
+        onChange={view.choose}
+      />
+    </div>
+  );
+}

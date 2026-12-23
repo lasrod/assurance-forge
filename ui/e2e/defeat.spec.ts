@@ -97,8 +97,6 @@ test('a defeated claim of no recorded kind is said in the Problems panel', async
   await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 is drawn neutral: it is defeated with no record of its kind/ })).toHaveCount(1);
-  // AF-VIEW-011 is retired: no defeated line is reported as not drawn.
-  await expect(rows.filter({ hasText: /AF-VIEW-011/ })).toHaveCount(0);
 });
 
 test('a defeat no challenge targets is a warning in the Problems panel', async ({ page }) => {

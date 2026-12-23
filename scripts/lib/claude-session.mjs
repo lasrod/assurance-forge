@@ -266,13 +266,17 @@ export function summarizeTranscript(events) {
   };
 }
 
+// How long a server whose input broke is given to exit (#1424).
+const INPUT_GRACE_MS = 2_000;
+
 // A scripted MCP client: af-mcp started as a child of ours, with `args` and
 // `env`, asked over stdio with no model. A server that does not start, or
 // exits or breaks its pipe, fails every request waiting at once, and every
 // later one: it never crashes the caller and never leaves it waiting out the
-// 60 s. A refusal is thrown with its `code`.
-export function mcpClient({ command, args = [], env = process.env, clientName = 'scripted-check' }) {
-  const child = spawn(resolve(command), args, { env: planOnlyEnv(env).env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+// 60 s. A refusal is thrown with its `code`. `start` is for the tests: it
+// takes the place of spawning the server.
+export function mcpClient({ command, args = [], env = process.env, clientName = 'scripted-check', start = spawn }) {
+  const child = start(resolve(command), args, { env: planOnlyEnv(env).env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const waiting = new Map();
   let next = 0;
   let gone = null;
@@ -282,7 +286,15 @@ export function mcpClient({ command, args = [], env = process.env, clientName = 
     waiting.clear();
   };
   child.on('error', (error) => failAll(`af-mcp: ${error.message}`));
-  child.stdin.on('error', (error) => failAll(`af-mcp's input: ${error.message}`));
+  // A server that exits breaks its input, and the write that finds the pipe
+  // broken (EPIPE) may be seen before the exit is (#1424): the exit is then
+  // waited for, so the failure says the server exited. A server whose input
+  // broke and that still runs after INPUT_GRACE_MS fails on its input.
+  child.stdin.on('error', (error) => {
+    if (gone || child.exitCode !== null || child.signalCode !== null) return;
+    const timer = setTimeout(() => failAll(`af-mcp's input: ${error.message}`), INPUT_GRACE_MS);
+    child.once('exit', () => clearTimeout(timer));
+  });
   child.on('exit', (code, signal) => failAll(`af-mcp exited (${signal ?? code})`));
   createInterface({ input: child.stdout }).on('line', (line) => {
     let message;

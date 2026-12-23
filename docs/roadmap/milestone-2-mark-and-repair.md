@@ -72,7 +72,7 @@ has no Goal yet is still reported by the problem list (AF-GSN-008).
 | The commands, each one revision and one undo step | `af-session` |
 | The contract: `ElementDetails.undevelopedRefusal`, `Problem.repair`, `set_undeveloped`, `repair_join` | `af-api`, `af-wasm`, `af-desktop` |
 | The size of the diamond | `af-layout` (`DIAMOND`) |
-| The checkbox, the menu item and the Repair action | `ui/src/ElementProperties.tsx`, `App.tsx`, `ProblemsPanel.tsx` |
+| The checkbox, the menu item and the Repair action | `ui/src/properties/ElementProperties.tsx`, `App.tsx`, `ProblemsPanel.tsx` |
 
 ## The goals
 

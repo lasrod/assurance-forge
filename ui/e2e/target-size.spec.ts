@@ -116,7 +116,7 @@ function undersized(page: Page) {
 test('menu items, tree rows, list options and table rows are at least 24px high (WCAG 2.5.8, #1292)', async ({ page }) => {
   await opened(page);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /cl_sub_2/ }).click();
-  await page.getByRole('button', { name: 'Problems (9)', exact: true }).click();
+  await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(9);
   let heights = await rowHeights(page);
   // The Case Explorer's and the Navigator's rows, the Problems list's options.
@@ -134,7 +134,7 @@ test('menu items, tree rows, list options and table rows are at least 24px high 
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
   heights = await rowHeights(page);
-  expect(heights.menuitem.count).toBeGreaterThan(10);
+  expect(heights.menuitem.count).toBeGreaterThan(8);
   expect(heights.menuitem.lowest).toBeGreaterThanOrEqual(24);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
@@ -153,7 +153,7 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   // A node whose Support has its (?) over the choice, and the Problems list.
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /cl_sub_2/ }).click();
   await expect(page.getByTestId('element-support-tip')).toBeVisible();
-  await page.getByRole('button', { name: 'Problems (9)', exact: true }).click();
+  await page.getByRole('button', { name: 'Problems (2)', exact: true }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(9);
   expect(await undersized(page), 'case open, Problems').toEqual([]);
 
@@ -193,8 +193,8 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   await expect(page.getByRole('dialog')).toBeHidden();
 
   // Agents (MCP)…: radios each with a (?).
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeVisible();
-  expect(await undersized(page), 'Agents (MCP)…').toEqual([]);
+  expect(await undersized(page), 'Agents…').toEqual([]);
 });

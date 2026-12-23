@@ -266,7 +266,9 @@ test('stopping the first of two citations moves the focus to the next one’s fi
   await opened(page);
   await choose(page, 'Sn1');
   await expect(stopCommand(page, 'Location')).toHaveCount(1);
-  await expect(stopCommand(page, 'Artifact name')).toHaveCount(1);
+  // A name in a case of two languages has a menu, which holds the command (#1454).
+  const nameMenu = page.locator('.af-text-property', { has: page.getByTestId('element-artifact-name') }).locator('.datum-field-label-action');
+  await expect(stopCommand(page, 'Artifact name')).toHaveCount(0);
   await stopCommand(page, 'Location').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-artifact-name')).toBeFocused();
@@ -280,7 +282,9 @@ test('stopping the first of two citations moves the focus to the next one’s fi
   await page.getByTestId('cite-filter').fill('Report file');
   await page.getByTestId('cite-filter').press('Enter');
   await expect.poll(() => revision(page)).toBe(3);
-  await stopCommand(page, 'Artifact name').click();
+  await nameMenu.click();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Mark as Japanese', 'Stop citing']);
+  await page.getByRole('menuitem', { name: 'Stop citing', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(4);
   await expect(page.getByTestId('element-location')).toBeFocused();
   await expect(status(page)).toHaveText('Sn1 no longer cites artifact “Brake test report, issue 3”; no Solution in this file cites it now.');

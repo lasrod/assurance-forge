@@ -18,7 +18,7 @@
 //! a copy of it, accepted as one undo step or rejected (milestone 4, step
 //! 2; [`proposal`]); and marks that a pass of a node found nothing, which
 //! are meaningful against the node's review packet (milestone 4, step 3;
-//! [`packet`], [`Mark`]).
+//! [`mod@packet`], [`Mark`]).
 //!
 //! A finding may say which kind of doubt it is (CR4 of
 //! `docs/roadmap/challenge-round.md`): it is then a challenge, resolved as
@@ -33,6 +33,7 @@ use std::collections::BTreeSet;
 pub mod amend;
 pub mod assess;
 pub mod challenge;
+pub mod decision;
 pub mod packet;
 pub mod proposal;
 pub mod report;
@@ -50,6 +51,11 @@ pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
+};
+pub use decision::{
+    ChangedInput, DECIDED_ALREADY, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
+    SUGGESTED_WITHOUT_REASON, SUGGESTION_UNKNOWN, Suggestion, VALID_WITHOUT_REASON, Verdict,
+    question,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -279,7 +285,7 @@ pub struct Finding {
     #[serde(flatten)]
     pub status: Status,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// it names itself, [`UNNAMED_CLIENT`] for one
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -315,7 +321,7 @@ pub struct StillApplies {
     /// The reviewer's name, if the agent's user gave one.
     pub by: Option<String>,
     /// The MCP client that said it (MF8), as it names itself,
-    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
+    /// [`UNNAMED_CLIENT`] for one with no name.
     pub client: Option<String>,
 }
 
@@ -329,7 +335,7 @@ pub struct NoLongerApplies {
     /// The reviewer's name, if the agent's user gave one.
     pub by: Option<String>,
     /// The MCP client that said it (MF8), as it names itself,
-    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
+    /// [`UNNAMED_CLIENT`] for one with no name.
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it: never blank.
     pub reason: String,
@@ -447,7 +453,7 @@ pub struct Mark {
     pub sccg_version: String,
     pub filed_against: FiledAgainst,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// it names itself, [`UNNAMED_CLIENT`] for one
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -490,6 +496,14 @@ pub struct Review {
     /// written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     assessments: Vec<Assessment>,
+    /// What was decided of the reports a change affects (WC9, #1489), in the
+    /// order first decided. Not written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    decisions: Vec<Decision>,
+    /// What agents suggested be decided (WC11), in the order first
+    /// suggested. Not written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions: Vec<Suggestion>,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -557,7 +571,7 @@ impl Review {
         self.findings.iter().find(|finding| finding.id == id)
     }
 
-    /// Whether it holds no finding, mark, request or proposal.
+    /// Whether it holds no finding, mark, request, decision or proposal.
     /// A proposal started and not yet changed is not counted: closed, it
     /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
@@ -566,6 +580,8 @@ impl Review {
             && self.assessments.is_empty()
             && self.challenged.is_empty()
             && self.requests.is_empty()
+            && self.decisions.is_empty()
+            && self.suggestions.is_empty()
             && self.held().next().is_none()
     }
 
@@ -718,6 +734,8 @@ impl Review {
         self.marks = kept.marks;
         self.assessments = kept.assessments;
         self.challenged = kept.challenged;
+        self.decisions = kept.decisions;
+        self.suggestions = kept.suggestions;
         self.revision += 1;
     }
 
@@ -1157,30 +1175,6 @@ impl Review {
         finding.still_applies = None;
         self.revision += 1;
         Ok(&self.findings[index])
-    }
-
-    /// Whether it holds a finding an agent said no longer applies (#832):
-    /// what the report's version 12 and the recovery copy's version 15
-    /// hold, and earlier ones do not.
-    pub fn holds_no_longer_applies(&self) -> bool {
-        self.findings
-            .iter()
-            .any(|finding| finding.no_longer_applies.is_some())
-    }
-
-    /// Whether it holds a refuted challenge also recorded in the case
-    /// (CR8): what the report's version 13 and the recovery copy's version
-    /// 16 hold, and earlier ones do not.
-    pub fn holds_refutations_recorded(&self) -> bool {
-        self.findings.iter().any(|finding| {
-            matches!(
-                &finding.status,
-                Status::Resolved {
-                    outcome: Some(Outcome::Refuted { recorded: Some(_) }),
-                    ..
-                }
-            )
-        })
     }
 
     /// The index of finding `id`, if an agent may say of it, from `node`'s

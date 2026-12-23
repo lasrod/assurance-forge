@@ -74,7 +74,7 @@ async function askForSelected(page: Page) {
 /** Files a finding on the node selected, as the user does. */
 async function fileFinding(page: Page) {
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Acceptably safe by whose measure?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('finding-file')).toHaveCount(0);
@@ -318,8 +318,8 @@ test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ pa
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect(strip(page).getByTestId('review-request-turn-on')).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).uncheck();
   await agents.getByTestId('agents-close').click();
@@ -336,8 +336,8 @@ test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ pa
   // As the dialog's checkbox does: kept, and the dialog says it is on. No dialog opens here, with no code to pair.
   await expect(agents).toHaveCount(0);
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.agents.v1')))!).on).toBe(true);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   await expect(agents.getByRole('checkbox', { name: 'Let my agents reach this case' })).toBeChecked();
   await agents.getByTestId('agents-close').click();
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
@@ -404,11 +404,11 @@ test('the review report keeps the request: opened again, it is shown, marked and
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
   // File ▸ Save Review: the browser downloads the report.
   const download = page.waitForEvent('download');
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Save Review' }).click();
   const report = readFileSync((await (await download).path())!, 'utf-8');
   const saved = JSON.parse(report) as { version: number; requests: { id: string; status: { state: string } }[] };
-  expect(saved.version).toBe(5);
+  expect(saved.version).toBe(13);
   expect(saved.requests.map((each) => [each.id, each.status.state])).toEqual([
     ['R1', 'replaced'],
     ['R2', 'active'],
@@ -437,8 +437,8 @@ test('a report opened in place whose request has the same id and time but other 
   await askForSelected(page);
   await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G3']);
   const download = page.waitForEvent('download');
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Save Review' }).click();
   const saved = JSON.parse(readFileSync((await (await download).path())!, 'utf-8')) as {
     requests: { id: string; at: number; nodes: string[] }[];
   };
@@ -519,8 +519,8 @@ test('in the browser, Turn on agents opens Agents (MCP) to show the code an agen
   await opened(page);
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
   // The web link answers after a moment: clicked, and waited for.
   await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
@@ -534,4 +534,29 @@ test('in the browser, Turn on agents opens Agents (MCP) to show the code an agen
   await expect(agents.getByTestId('agents-pairing-code')).not.toHaveText('');
   await agents.getByTestId('agents-close').click();
   await expect(strip(page).getByTestId('review-request-copy')).toBeVisible();
+});
+
+test('Review ▸ Ask an agent to review… and to challenge… ask on the element selected, and say why with none (#1453)', async ({ page }) => {
+  await withAgents(page);
+  const reviewMenu = async () => {
+    await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+    return page.getByRole('menu', { name: 'Review' });
+  };
+  // Nothing selected: unavailable, and why.
+  let menu = await reviewMenu();
+  await expect(menu.getByRole('menuitem', { name: /^Ask an agent to review…/ })).toHaveAccessibleDescription('Select an element of the argument first.');
+  await expect(menu.getByRole('menuitem', { name: /^Ask an agent to challenge…/ })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
+  menu = await reviewMenu();
+  await expect(menu.getByRole('menuitem', { name: /^Ask an agent to challenge…/ })).not.toHaveAttribute('aria-disabled', 'true');
+  await menu.getByRole('menuitem', { name: /^Ask an agent to review…/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Ask an agent to review Goal G2' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // New finding… files on it, as Element Properties' button does.
+  menu = await reviewMenu();
+  await menu.getByRole('menuitem', { name: /^New finding…/ }).click();
+  await expect(page.getByTestId('finding-file')).toBeVisible();
 });

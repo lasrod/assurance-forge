@@ -41,6 +41,10 @@ on:
       # What makes the bundle and the plugin's zip (`cargo xtask distribution`).
       - crates/xtask/src/main.rs
       - crates/xtask/src/distribution.rs
+      # The tools it is built with (#1498).
+      - rust-toolchain.toml
+      - .node-version
+      - scripts/rustflags.sh
   workflow_dispatch:
 
 permissions: {}
@@ -78,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false
@@ -149,13 +153,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       # Each download checked against taiki-e's manifest of SHA-256s; the
       # SBOM tools at the versions the Security workflow's SBOM job pins.
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0,cargo-cyclonedx@0.5.10,syft@1.57.2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -163,10 +164,21 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false
+      # Cargo.lock is what the manifests resolve to: nothing after this can
+      # change it, and a release is of the versions it names (#1498). pnpm
+      # refuses a stale lock below.
+      - run: cargo metadata --locked --format-version 1 > "${{ runner.temp }}/metadata.json"
+        shell: bash
+      # The runner's folders are left out of what is given out, so that a
+      # build elsewhere can be the same.
+      - run: |
+          flags=$(sh scripts/rustflags.sh)
+          echo "RUSTFLAGS=$flags" >> "$GITHUB_ENV"
+        shell: bash
       # DATUM and the Tauri CLI at the versions ui/package.json pins.
       - run: pnpm --dir ui install --frozen-lockfile
       # The interface the application embeds, as `pnpm --dir ui build`
@@ -234,8 +246,8 @@ jobs:
           ls -l "$out"
       # For an agent's client without the desktop application (#1321): af-mcp
       # as the package carries it, the bundle the package carries (made again
-      # here, byte for byte the same), and the plugin as a zip, which the
-      # package leaves out.
+      # here, byte for byte the same), the plugin as a zip, which the package
+      # leaves out, and the licence texts that go with af-mcp alone (#1510).
       - name: af-mcp, the bundle and the plugin, named for the release
         shell: bash
         run: |
@@ -247,12 +259,14 @@ jobs:
           if [ "$SYSTEM" = windows ]; then exe=.exe; fi
           sidecar="target/packages/af-mcp-$triple$exe"
           cp "$sidecar" "$out/$base-af-mcp$exe"
-          cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --plugin-zip
+          cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --release
           cmp "$RUNNER_TEMP/agents/$base.mcpb" "target/packages/agents/$base.mcpb" ||
             { echo "::error::the bundle made again is not the one the package carries"; exit 1; }
-          cp "$RUNNER_TEMP/agents/$base.mcpb" "$RUNNER_TEMP/agents/$base-claude-code.zip" "$out/"
+          cp "$RUNNER_TEMP/agents/$base.mcpb" "$RUNNER_TEMP/agents/$base-claude-code.zip" \
+            "$RUNNER_TEMP/agents/$base-af-mcp-licences.txt" "$out/"
           {
             echo "AF_MCP=$base-af-mcp$exe"
+            echo "AF_MCP_LICENCES=$base-af-mcp-licences.txt"
             echo "BUNDLE=$base.mcpb"
             echo "PLUGIN=$base-claude-code.zip"
           } >> "$GITHUB_ENV"
@@ -302,6 +316,9 @@ jobs:
         shell: bash
         run: |
           grep -q '"name": "widestring"' "$RUNNER_TEMP/release/$PACKAGE.cdx.json"
+      - name: The locks are as committed
+        run: git diff --exit-code -- Cargo.lock ui/pnpm-lock.yaml rust-toolchain.toml .node-version
+      # Fails with other tools than the repository pins.
       - name: The manifest
         shell: bash
         env:
@@ -312,7 +329,8 @@ jobs:
           if [ -n "$TAG" ]; then tag=(--tag "$TAG"); fi
           node ui/scripts/release.mjs manifest --system "$SYSTEM" --version "$VERSION" --commit "$COMMIT" "${tag[@]}" \
             --out "$out/manifest-$SYSTEM.json" "$out/$PACKAGE" "$out/$PACKAGE.cdx.json" \
-            "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json"
+            "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json" \
+            "$out/$AF_MCP_LICENCES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.system }}
@@ -339,7 +357,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never in a release.
           package-manager-cache: false

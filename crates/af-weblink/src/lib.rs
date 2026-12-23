@@ -3,7 +3,7 @@
 //!
 //! A location, a name or a statement is the case's text. Where it holds an
 //! `http` or `https` address, that address can be opened. This crate says
-//! where ([`candidates`]), by one rule that `ui/src/addresses.ts` follows in
+//! where ([`candidates`]), by one rule that `ui/src/shared/addresses.ts` follows in
 //! TypeScript, both checked against `testdata/links/corpus.json`:
 //!
 //! - a whole text that starts with `http://` or `https://` and holds no
@@ -18,7 +18,7 @@
 //!   did not open.
 //!
 //! What is found is a candidate. It opens only if the parser reads it as an
-//! address ([`href`], with the `check` feature, as DATUM's `externalHref`
+//! address (`href`, with the `check` feature, as DATUM's `externalHref`
 //! does in the page): the core finds candidates without a parser, and the
 //! page and the desktop shell check each before it is a link or opens.
 
@@ -71,7 +71,7 @@ fn starts_after(before: Option<char>) -> bool {
 }
 
 /// The bytes of `text` that are addresses, in text order: each a candidate
-/// to check with [`href`] (or `externalHref` in the page).
+/// to check with `href` (or `externalHref` in the page).
 pub fn candidates(text: &str) -> Vec<Range<usize>> {
     if STARTS
         .iter()

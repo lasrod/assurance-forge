@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
-import { consequence, menuReason, toggletipSaid } from './patterns';
+import { consequence, menuReason, toggletipSaid, subItem } from './patterns';
 import { wholeCase } from './wholeCase';
 
 // An agent's proposal, P1, that makes SSn1 public (written by the core's Save Review).
@@ -196,7 +196,7 @@ test('the first public mark of a module with no interface is made at once, and t
 
 test('with an interface, the add-away dialog offers only what it publishes, and says so', async ({ page }) => {
   await opened(page);
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   // The (?) is beside the select, not part of its name.
   await expect(moduleField(page)).toHaveAccessibleName('Braking Module');
   // BG1 is published; BG2 is not, so it is not listed.
@@ -225,7 +225,7 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   await (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'Make public' }).click();
   await expect.poll(() => drawnPublic(page, 'BG2')).toBe(true);
   await showModule(page, 'Vehicle', 'pkg_vehicle');
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), 'Add', 'Away Goal…')).click();
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).nth(1)).toContainText('BG2');
 });
@@ -241,7 +241,7 @@ test('the menu and the dialog speak Japanese', async ({ page }) => {
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: '公開する' }).click();
   await expect(status(page)).toHaveText('SG1 を公開しました。Steering は公開要素だけを共有します。');
   await showModule(page, 'Vehicle', 'pkg_vehicle');
-  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部ゴールを追加…' }).click();
+  await (await subItem((await menuOf(page, 'G1')), '追加', '外部ゴール…')).click();
   const published = dialog(page).getByTestId('away-published-hint');
   await published.getByRole('button', { name: '表示される要素について' }).click();
   await expect(await toggletipSaid(published)).toHaveText('公開されている要素だけを表示しています。');

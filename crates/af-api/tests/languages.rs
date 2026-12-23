@@ -1288,6 +1288,28 @@ fn issue_1195_a_proposal_tags_the_texts_and_then_writes_in_that_language() {
     }
 }
 
+/// #1438: a language held in an evidence's location alone is held, so
+/// another is the case's third.
+#[test]
+fn issue_1438_a_language_held_in_a_location_alone_is_the_second() {
+    let file = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    assert_eq!(file.matches(r#"lang="ja""#).count(), 1, "setup");
+    let file = file.replace(r#"lang="ja""#, r#"lang="de""#);
+    let mut core = opened(file.as_bytes(), "en");
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("de")
+    );
+    let asked = core.untagged_texts(Some("fr")).expect("open");
+    assert_eq!(asked.held, ["en", "de"]);
+    assert_eq!(asked.refusal.as_deref(), Some("AF-EDIT-129"));
+    refused(core.tag_untagged("fr", asked.revision), "AF-EDIT-129");
+}
+
 /// #1195: a GSN Metamodel file, open read-only, is not tagged (AF-EDIT-126).
 #[test]
 fn issue_1195_a_file_open_read_only_is_not_tagged() {

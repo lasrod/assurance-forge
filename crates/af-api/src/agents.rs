@@ -388,7 +388,15 @@ impl AgentSide {
             Tool::Ask(request) => {
                 let filing = match &request {
                     Request::FileFinding(asked) => Some(("finding", packet_node(&asked.packet))),
-                    Request::MarkNothingFound(asked) => Some(("mark", packet_node(&asked.packet))),
+                    // A challenge that found nothing is a mark of its own (CR6).
+                    Request::MarkNothingFound(asked) => Some((
+                        if asked.challenge == Some(true) {
+                            "challenged"
+                        } else {
+                            "mark"
+                        },
+                        packet_node(&asked.packet),
+                    )),
                     // Guidelines assessed one by one (D3): filed, as a mark is.
                     Request::Assess(asked) => Some(("assessment", packet_node(&asked.packet))),
                     // A word on a finding of the review: filed, as a mark is (DL7).
@@ -401,6 +409,8 @@ impl AgentSide {
                     // reviewer (#997): filed, as the finding was.
                     Request::AmendFinding(_) => Some(("amended", None)),
                     Request::WithdrawFinding(_) => Some(("withdrawn", None)),
+                    // What to decide on a report, for the person (WC11).
+                    Request::SuggestDecision(_) => Some(("suggestion", None)),
                     _ => None,
                 };
                 // The catalogue needs no grant (DL6); every case tool does.
@@ -657,6 +667,8 @@ impl AgentSide {
         let id = answer
             .get("finding")
             .or_else(|| answer.get("proposal"))
+            // A suggestion is told by the report's name (WC11).
+            .or_else(|| answer.get("report").and(answer.get("name")))
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned);
         self.events.push(AgentEvent::Filed(AgentFiled {

@@ -3,7 +3,7 @@
 // lists about 200 templates) is a later step; until then a refusal is worded
 // by its code, with the arguments that name what is wrong.
 
-import { codeList } from '../codeList';
+import { codeList } from '../shared/codeList';
 import type { Refusal } from '../core/Core';
 import type { Language } from './messages';
 

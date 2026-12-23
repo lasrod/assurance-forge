@@ -1,4 +1,4 @@
-// Generated from crates/af-api/src/contract.rs by its tests; do not edit.
+// Generated from crates/af-api/src/contract.rs and contract/ by its tests; do not edit.
 // To regenerate: AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings
 
 export type OpenResult = { "result": "opened", revision: number, 
@@ -912,6 +912,109 @@ end: string | null, };
 
 export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "choice" | "neutral" | "module" | "contract";
 
+export type Overview = { 
+/**
+ * The document's revision, and the review's.
+ */
+revision: number, reviewRevision: number, 
+/**
+ * Of `counts`, the errors and warnings about no node drawn, which no
+ * element and no module has.
+ */
+unplacedErrors: number, unplacedWarnings: number, 
+/**
+ * The whole case.
+ */
+counts: OverviewCounts, 
+/**
+ * The modules that hold a node drawn, in the order of their first.
+ */
+modules: Array<OverviewModule>, 
+/**
+ * Every node drawn, once, in the document's order.
+ */
+elements: Array<OverviewElement>, };
+
+export type OverviewModule = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, counts: OverviewCounts, };
+
+export type OverviewPicture = { 
+/**
+ * The SACM id asked for, a module's or a node's.
+ */
+id: string, diagram: Diagram, };
+
+export type OverviewCounts = { 
+/**
+ * The elements a review can check: `reviewed`, `partly` and `never`
+ * together.
+ */
+elements: number, reviewed: number, partly: number, never: number, 
+/**
+ * Elements changed since something was filed on them that still counts.
+ */
+changed: number, 
+/**
+ * Problems, without the review's findings.
+ */
+errors: number, warnings: number, 
+/**
+ * Open findings, challenges among them.
+ */
+findings: number, 
+/**
+ * Nodes that challenge something in the argument, unanswered.
+ */
+unanswered: number, 
+/**
+ * Elements left without support on purpose.
+ */
+gaps: number, 
+/**
+ * Elements with anything in `incomplete`, each once.
+ */
+incomplete: number, };
+
+export type OverviewElement = { 
+/**
+ * The SACM id, as in the diagram and the outline.
+ */
+id: string, 
+/**
+ * The SACM id of the module that holds it; null when none does.
+ */
+module: string | null, 
+/**
+ * The problems whose first node drawn it is, so that each counts once.
+ */
+errors: number, warnings: number, findings: number, 
+/**
+ * It challenges something, and neither it nor its line is defeated or
+ * challenged in turn.
+ */
+unanswered: boolean, gap: OverviewGap | null, incomplete: Array<OverviewIncomplete>, 
+/**
+ * Null for a node no review can check, as `OutlineRow::reviewable`.
+ */
+review: OverviewReview | null, 
+/**
+ * It changed since a mark, or a finding still open, was filed on it.
+ */
+changed: boolean, };
+
+export type OverviewGap = "undeveloped" | "byContract";
+
+export type OverviewIncomplete = "noSupport" | "uninstantiated" | "noText" | "noLocation";
+
+export type OverviewReview = "never" | "partly" | "reviewed";
+
 export type Outline = { 
 /**
  * The document's revision.
@@ -979,6 +1082,12 @@ public: boolean,
  * draws (MX5). Null for any other node.
  */
 away: string | null, 
+/**
+ * A review can check it: SCCG has a role for it (SG3). Not an away
+ * element, reviewed where it belongs, nor a reference to a module or
+ * a contract, a choice, or a node GSN has no symbol for (#1490).
+ */
+reviewable: boolean, 
 /**
  * The line that puts the row under the row above it, as the diagram
  * draws it: what the row is to its parent. Null for a root. A row
@@ -2369,7 +2478,182 @@ name: string | null,
 /**
  * The `lang` of its name; null when it has none (LG8).
  */
-nameLanguage: string | null, version: string | null, date: string | null, };
+nameLanguage: string | null, version: string | null, date: string | null, 
+/**
+ * What the report examined, each at a version (V37, #1489).
+ */
+covers: Array<CoveredInput>, };
+
+export type CoveredInput = { 
+/**
+ * The SACM id of the input's `Artifact`.
+ */
+input: string, 
+/**
+ * The key a file of changes names it by; null when it has none.
+ */
+key: string | null, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, 
+/**
+ * The version the report examined, as written (§12.7).
+ */
+version: string | null, };
+
+export type CaseInputs = { revision: number, inputs: Array<CaseInput>, };
+
+export type CaseInput = { key: string, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, 
+/**
+ * Each version the file has of it, once, in document order.
+ */
+versions: Array<string>, };
+
+export type ChangesOpened = { "result": "opened" } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ChangeImpact = { revision: number, 
+/**
+ * What is proposed, as the file names it.
+ */
+name: string, 
+/**
+ * When the file was made, as written; null when it does not say.
+ */
+madeAt: string | null, 
+/**
+ * Every report the evidence cites, in the order first cited.
+ */
+reports: Array<ChangeReport>, 
+/**
+ * The evidence that cites no report, by SACM id: of it nothing is known.
+ */
+noReport: Array<string>, 
+/**
+ * The nodes that rest on something the open file does not hold, by SACM
+ * id: whatever is said of the rest, of that nothing is known.
+ */
+elsewhere: Array<string>, 
+/**
+ * The away Solutions that repeat those two in another module, by SACM
+ * id: no more is known of them.
+ */
+unknownRepeats: Array<string>, 
+/**
+ * What rests on those, by SACM id. What rests on a report is its own
+ * `rests`.
+ */
+aboveUnknown: Array<string>, 
+/**
+ * The keys of the file no report cited as evidence covers.
+ */
+unused: Array<string>, };
+
+export type ChangeReport = { 
+/**
+ * The SACM id of its `Artifact`.
+ */
+artifact: string, 
+/**
+ * Its name as T2 reads it, and the `lang` of it; null for none.
+ */
+name: string | null, nameLanguage: string | null, version: string | null, state: ChangeState, 
+/**
+ * What it covers; first the report itself, when the file names it.
+ */
+inputs: Array<ChangeInput>, 
+/**
+ * It covers something the open file does not hold too.
+ */
+unread: boolean, 
+/**
+ * The Solutions that cite it, by SACM id.
+ */
+evidence: Array<string>, 
+/**
+ * The away Solutions that repeat that evidence in another module.
+ */
+repeats: Array<string>, 
+/**
+ * The goals and strategies that rest on those, by SACM id.
+ */
+rests: Array<string>, 
+/**
+ * The lines between them.
+ */
+lines: Array<ChangeLine>, 
+/**
+ * What is asked of it, which a decision is told: the same text while
+ * its version and what changed of what it covers are the same (WC9).
+ * Not for reading.
+ */
+question: string, 
+/**
+ * What was decided of it for this change (WC8), kept in the review;
+ * null when it is still to be decided.
+ */
+decision: ChangeDecision | null, 
+/**
+ * What an agent suggests be decided, waiting for a person (WC11); null
+ * for none, and once it is decided.
+ */
+suggestion: ChangeSuggestion | null, };
+
+export type ChangeLine = { relationship: string, from: string, to: string, };
+
+export type ChangeState = "lookAgain" | "notAffected" | "notKnown";
+
+export type ChangeDecision = { verdict: ChangeVerdict, 
+/**
+ * Why; never null for one still valid.
+ */
+reason: string | null, by: string | null, 
+/**
+ * When, in milliseconds since 1970.
+ */
+at: number, 
+/**
+ * The agent whose suggestion it is as it stood; null for a person's own.
+ */
+suggestedBy: string | null, };
+
+export type ChangeSuggestion = { verdict: ChangeVerdict, reason: string, 
+/**
+ * The agent's client.
+ */
+client: string, at: number, };
+
+export type ChangeInput = { 
+/**
+ * It is the report itself, not something it covers.
+ */
+itself: boolean, 
+/**
+ * Null for one without a key, which no file can name.
+ */
+key: string | null, name: string | null, nameLanguage: string | null, 
+/**
+ * The versions the report examined.
+ */
+examined: Array<string>, 
+/**
+ * It is covered at a version the case does not say, too or only.
+ */
+unversioned: boolean, 
+/**
+ * The version the file gives; null when it does not name it.
+ */
+now: string | null, 
+/**
+ * What changed, in the file's words.
+ */
+note: string | null, compared: Compared, };
+
+export type Compared = "changed" | "same" | "notKnown";
 
 export type CitableEvidence = { revision: number, 
 /**
@@ -2857,6 +3141,14 @@ marks: number,
  */
 requests: number, 
 /**
+ * How many decisions on reports a change affects it carries (#1489).
+ */
+decisions: number, 
+/**
+ * And how many of agents' suggestions on them (WC11).
+ */
+suggestions: number, 
+/**
  * The copy holds a review alone, no SACM, made while a GSN
  * Metamodel file of this name was open read-only (GF-1), and the
  * file open holds other content: restored, its findings go on this
@@ -2986,7 +3278,17 @@ assessments?: Array<ReviewAssessment>,
  * active request, and has a profile, in the case's order; absent for
  * none.
  */
-coverage?: Array<NodeCoverage>, };
+coverage?: Array<NodeCoverage>, 
+/**
+ * What was decided of the reports a change affects (WC9, #1489), in the
+ * order first decided, for whichever change; absent for none.
+ */
+decisions?: Array<KeptDecision>, 
+/**
+ * What agents suggested be decided on such reports, not decided on yet,
+ * for whichever change; absent for none.
+ */
+suggestions?: Array<KeptSuggestion>, };
 
 export type ReviewFinding = { 
 /**
@@ -3218,6 +3520,35 @@ guidelines: Array<GuidelineCoverage>, completed: boolean, clean: boolean, };
 export type GuidelineCoverage = { guideline: string, assessed: AssessmentCode | null, };
 
 export type AssessGuideline = { guideline: string, code: string, package?: string, packageState?: string, reason?: string, };
+
+export type KeptDecision = { 
+/**
+ * The SACM id of the report's `Artifact`.
+ */
+report: string, name: string | null, 
+/**
+ * The name of the change it was decided for.
+ */
+change: string, about: Array<DecidedInput>, decision: ChangeDecision, };
+
+export type KeptSuggestion = { 
+/**
+ * The SACM id of the report's `Artifact`.
+ */
+report: string, name: string | null, 
+/**
+ * The name of the change it was suggested for.
+ */
+change: string, about: Array<DecidedInput>, 
+/**
+ * What it answers, as `ChangeReport::question`: with none such the
+ * change file open, if any, does not ask it. Not for reading.
+ */
+question: string, suggestion: ChangeSuggestion, };
+
+export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
+
+export type ChangeVerdict = "stillValid" | "needsUpdate";
 
 export type Unmarked = { 
 /**
@@ -3741,13 +4072,16 @@ export type AgentFiled = {
 client: string, 
 /**
  * `finding`, `citation` (MF18), `noLongerApplies` for a finding an
- * agent said no longer applies (#832), `mark`, `proposal`, or
+ * agent said no longer applies (#832), `mark`, `challenged` for a node
+ * challenged with nothing found (CR6), `proposal`, or
  * `amended` or `withdrawn` for a finding its agent amended or withdrew
- * (#997).
+ * (#997), or `suggestion` of a decision on a report a change affects
+ * (WC11).
  */
 kind: string, 
 /**
- * The finding's or proposal's id; null for a mark.
+ * The finding's or proposal's id, or the report's name for a
+ * suggestion; null for a mark.
  */
 id: string | null, 
 /**

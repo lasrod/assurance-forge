@@ -1,7 +1,7 @@
 # Quick start
 
 From download to a case reviewed by your own agent, in five steps.
-Assurance Forge is alpha software: keep copies of the cases you open with it.
+Assurance Forge is in beta: keep copies of the cases you open with it.
 
 ## 1. Download
 
@@ -15,13 +15,10 @@ and download, into one folder, the package for your computer and
 | macOS on Apple silicon | `assurance-forge-<version>-macos-aarch64.dmg` |
 | Linux x64, Debian or Ubuntu | `assurance-forge-<version>-linux-x86_64.deb` |
 
-Or use it in your browser, with nothing to install, once a release is
-deployed at `https://app.assurance-forge.com`. To connect an agent there
-you still need af-mcp, which comes with the desktop package; a release
-also offers it on its own, as `assurance-forge-<version>-<system>-<processor>-af-mcp`
-(`.exe` on Windows), with the Claude Desktop bundle (`.mcpb`) and the
-Claude Code plugin (`-claude-code.zip`). On macOS and Linux, make the
-downloaded af-mcp executable (`chmod +x`).
+Or use the beta in your browser, with nothing to install, at
+<https://app.assurance-forge.com>. To connect an agent there, open
+**View ▸ Agents (MCP)…**, which offers the file your agent needs for your
+system ([the steps](../security/guide.md#the-web-application-and-your-agent)).
 
 ## 2. Check
 
@@ -29,7 +26,7 @@ Check that the file is the one the project built. On Windows, in
 PowerShell, in the download folder (with your file's name):
 
 ```powershell
-$file = 'assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.6.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
@@ -55,7 +52,9 @@ The packages are not code-signed yet, so your system warns you.
 
 The start page offers, among others:
 
-- **Open the example** opens a sample case, to look around.
+- **Explore an example** opens a sample case, to look around.
+- **Connect an AI agent…** shows how to set up your own agent, such as
+  Claude Code. No AI model is built in.
 - **New case** starts an empty case. **File ▸ Save** writes it as a
   `.sacm` file where you choose.
 - **Open a file…** opens a SACM 2.3 file you have.

@@ -6,8 +6,9 @@ import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
 import { japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
-import { contentTotal, createStartProgress, readAll, type StartProgress } from './startProgress';
-import type { Port } from './core/workerLink';
+import { answerCause, errorOf, fileOf, startCause, type StartCause } from './core/startCause';
+import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
+import type { CoreDownload, Port } from './core/workerLink';
 import './app.css';
 
 /** The sizes of the files every start downloads, as the build found them (vite.config.ts); 0 where it found none. */
@@ -42,15 +43,15 @@ const facesWait = createFacesWait();
 const wasm = desktop
   ? null
   : import('./core/wasmCore').then((module) => {
-      const heard = (download: { loaded: number; total: number | null; done: boolean; failed: boolean }) => {
-        if (download.failed) progress.fail();
+      const heard = (download: CoreDownload) => {
+        if (download.failed) progress.fail(download.cause);
         else progress.read('core', download.loaded, download.total);
         if (download.done) progress.done('core');
       };
       return { module, heard, first: module.loadingWorker(heard) as Port | null };
     });
 // A module that could not be loaded fails the start, which says so; until then it is no one's to report.
-wasm?.catch(() => progress.fail());
+wasm?.catch((error: unknown) => progress.fail(startCause('AF-START-005', { error: errorOf(error) })));
 
 /**
  * The face `name`, its bytes told to `told` as they arrive. A start that
@@ -58,15 +59,20 @@ wasm?.catch(() => progress.fail());
  */
 async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array> {
   const url = FACE_URLS[name];
-  const missing = () => {
-    if (told !== progress) told.fail();
-    return new StartError('font-missing', url);
+  const missing = (cause: StartCause) => {
+    if (told !== progress) told.fail(cause);
+    // The desktop application's files are its own: no network to speak of.
+    return new StartError('font-missing', url, desktop ? null : cause);
   };
-  const response = await fetch(url).catch(() => null);
-  if (!response?.ok) throw missing();
+  const file = fileOf(url);
+  const response = await fetch(url).catch((error: unknown) => {
+    throw missing(startCause('AF-START-002', { file, error: errorOf(error) }));
+  });
+  const wrong = answerCause(url, response);
+  if (wrong) throw missing(wrong);
   const total = contentTotal(response);
-  const read = await readAll(response, (loaded) => told.read(name, loaded, total)).catch(() => {
-    throw missing();
+  const read = await readAll(response, (loaded) => told.read(name, loaded, total)).catch((error: unknown) => {
+    throw missing(startCause('AF-START-003', { status: response.status, file, error: errorOf(error) }));
   });
   told.done(name);
   return read;
@@ -83,7 +89,7 @@ async function addFaces(faces: Array<[string, FontFace]>): Promise<void> {
   const loaded = await Promise.all(
     faces.map(([name, face]) =>
       face.load().catch(() => {
-        throw new StartError('font-unreadable', name);
+        throw new StartError('font-unreadable', name, desktop ? null : startCause('AF-START-008', { file: fileOf(FACE_URLS[(name[0].toLowerCase() + name.slice(1)) as FaceName]) }));
       }),
     ),
   );

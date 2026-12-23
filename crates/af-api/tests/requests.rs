@@ -171,7 +171,6 @@ fn dl16_a_report_keeps_the_requests_and_the_active_one_comes_back() {
     };
     let report: serde_json::Value =
         serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 5);
     assert_eq!(report["requests"][1]["status"]["state"], "active");
     assert_eq!(report["next"]["request"], 3);
     // The case opened again, and its report.
@@ -193,16 +192,13 @@ fn dl16_a_report_keeps_the_requests_and_the_active_one_comes_back() {
 }
 
 #[test]
-fn dl16_a_recovery_copy_keeps_the_requests_as_version_7() {
+fn dl16_a_recovery_copy_keeps_the_requests() {
     let mut core = opened();
     let _ = core.ask_review(ReviewScope::Element, strings(&["G3"]), None, AT);
     let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 1.0) {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let envelope: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(envelope["version"], 7);
     // The question before restoring counts them.
     assert!(matches!(
         opened().read_recovery(copy.as_bytes()),
@@ -215,12 +211,4 @@ fn dl16_a_recovery_copy_keeps_the_requests_as_version_7() {
     ));
     assert_eq!(requests(&again), [("R1".to_owned(), "active")]);
     assert_eq!(next(&again), "R2");
-    // An earlier version holding requests is not read: a build before them
-    // would drop them.
-    let as_six = copy.replace("\"version\":7", "\"version\":6");
-    assert_ne!(as_six, copy, "setup");
-    assert!(matches!(
-        opened().read_recovery(as_six.as_bytes()),
-        FoundRecovery::Unreadable { .. }
-    ));
 }

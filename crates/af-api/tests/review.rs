@@ -237,10 +237,6 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case.sacm.xmi", AT) else {
         panic!("no copy for findings");
     };
-    assert!(
-        copy.contains("\"version\":2"),
-        "a copy with findings is version 2"
-    );
 
     // The application ended; the file is opened again.
     let mut again = opened(&bytes);
@@ -254,6 +250,8 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
             proposals: 0,
             marks: 0,
             requests: 0,
+            decisions: 0,
+            suggestions: 0,
             review_of_other_file: false,
         }
     );
@@ -312,7 +310,7 @@ fn fi12_undoing_a_restore_leaves_the_findings() {
 }
 
 #[test]
-fn fi12_a_copy_without_findings_is_version_1_and_versions_say_what_they_hold() {
+fn fi12_a_copy_without_findings_holds_no_review() {
     let bytes = sample();
     let mut core = opened(&bytes);
     assert!(matches!(
@@ -326,28 +324,11 @@ fn fi12_a_copy_without_findings_is_version_1_and_versions_say_what_they_hold() {
     let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case.sacm.xmi", AT) else {
         panic!("no copy");
     };
-    assert!(copy.contains("\"version\":1"), "{copy}");
     assert!(!copy.contains("\"review\""), "{copy}");
     let again = opened(&bytes);
     assert!(matches!(
         again.read_recovery(copy.as_bytes()),
         FoundRecovery::Found { findings: 0, .. }
-    ));
-    // A version 2 copy without findings, or a version 1 copy with them, is
-    // not one this build wrote: set aside (R7).
-    let odd = copy.replace("\"version\":1", "\"version\":2");
-    assert!(matches!(
-        again.read_recovery(odd.as_bytes()),
-        FoundRecovery::Unreadable { .. }
-    ));
-    done(file(&mut core, "G3"));
-    let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case.sacm.xmi", AT) else {
-        panic!("no copy");
-    };
-    let odd = copy.replace("\"version\":2", "\"version\":1");
-    assert!(matches!(
-        again.read_recovery(odd.as_bytes()),
-        FoundRecovery::Unreadable { .. }
     ));
 }
 

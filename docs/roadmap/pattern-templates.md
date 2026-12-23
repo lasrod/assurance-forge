@@ -554,7 +554,7 @@ checked in the running application, and adds its mapping rows and codes.
       master–detail shows, the answers take three fifths of the dialog's
       width and the preview two. No core change: what is missing, and
       where, is read in the interface (`allMissing`, `missingInside`,
-      `pathTo` in `ui/src/patternUse.ts`).
+      `pathTo` in `ui/src/patterns/patternUse.ts`).
 - [x] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
       can read, the meanings (TP15); building a pattern by proposals, and
       `NewPattern` opening an unsaved pattern on Accept (TP18); tested over

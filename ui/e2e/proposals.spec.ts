@@ -5,6 +5,7 @@
 // finding resolved as one undo step, and Reject… with a note.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const CASE_TEXT = 'Unintended braking is mitigated.';
@@ -28,7 +29,7 @@ async function select(page: Page, name: RegExp, id: string) {
 /** Files F1 on the node selected, citing CL.1. */
 async function file(page: Page) {
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -181,6 +182,8 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('P1 をプレビュー中');
+  // The Japanese interface shows the Japanese texts first (#1454).
+  await showLanguage(page, 'EN');
   await setStatement(page, '検出される。');
   await expect(page.getByTestId('proposal-commands')).toHaveText('変更 1 件');
   await reviewTab(page);

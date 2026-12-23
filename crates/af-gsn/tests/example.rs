@@ -1,4 +1,5 @@
-//! The example the welcome page opens (`testdata/sacm/assurance-forge-example.sacm.xmi`):
+//! The sample of every element (`testdata/sacm/assurance-forge-example.sacm.xmi`), the
+//! welcome page's example until 22 December 2026:
 //! every GSN element and mark the editor supports, read strictly with no
 //! diagnostics, drawn whole, and with nothing for the problem list to say
 //! but that its counter goal is a doubt with nothing under it yet.

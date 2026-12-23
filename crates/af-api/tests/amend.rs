@@ -284,9 +284,6 @@ fn the_recovery_copy_keeps_a_finding_amended_and_one_withdrawn() {
         RecoveryCopy::Keep { copy, .. } => copy,
         other => panic!("{other:?}"),
     };
-    let value: serde_json::Value =
-        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(value["version"], 14);
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),

@@ -5,6 +5,7 @@
 // (M4), and selecting a Solution chooses its row.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
@@ -283,9 +284,11 @@ test('in Japanese, the location changed is the Japanese one, the English kept', 
   await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
   await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').click();
-  // The Japanese location is its own field, beside the English (LG2).
+  // The Japanese location is its own, shown first as the file holds Japanese (LG2, #1454).
   const japanese = page.getByTestId('element-location-second');
+  await showLanguage(page, 'EN');
   await expect(location(page)).toHaveValue('manuals/en/esc-controller.pdf');
+  await showLanguage(page, 'JA');
   await expect(japanese).toHaveValue('manuals/ja/esc-controller.pdf');
   await japanese.fill('manuals/ja/esc-controller-v2.pdf');
   await japanese.press('Enter');
@@ -447,7 +450,7 @@ test('in Japanese, the artifact name is labelled and said in Japanese', async ({
   await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
   await table(page, '証拠').locator('tbody tr[data-id="Sn7"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await table(page, '証拠').locator('tbody tr[data-id="Sn7"]').click();
-  await expect(page.getByText('成果物名', { exact: true })).toBeVisible();
+  await expect(artifactName(page)).toHaveAccessibleName(/^成果物名/);
   await artifactName(page).fill('独立評価13');
   await artifactName(page).press('Enter');
   await expect.poll(() => revision(page)).toBe(2);

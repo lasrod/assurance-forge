@@ -11,11 +11,11 @@ when the last goal is done, what it decided is folded into
 and this page is removed.
 
 Tracked in issue #775. It builds on findings
-([FI1 to FI13](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-findings)),
+([FI1 to FI13](../architecture/review-findings.md)),
 review requests
-([DL16, DL17](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)),
+([DL16, DL17](../architecture/agents-on-the-desktop.md)),
 review reports
-([RR1 to RR10](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-reports)),
+([RR1 to RR10](../architecture/review-reports.md)),
 [challenges](milestone-2-challenges.md) (C1 to C4, W29 to W32) and
 [a case built by an agent](agent-authoring.md). Some of its decisions amend
 decisions recorded there; each says which.

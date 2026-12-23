@@ -3,11 +3,12 @@
 // the baseline (SCCG 0.11) and the candidate (0.12), with no API key and no
 // provider call from Assurance Forge (RA1).
 //
-//   node scripts/eval/review-eval.mjs <build|run|report|all> <out>
+//   node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
 //     --baseline <sha> --candidate <sha> [--cases <path[#ID+ID],...>]
 //     [--runs n] [--model <full id>] [--concurrency 2] [--budget-usd 1]
 //     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
-//     [--claude claude] [--dry-run]
+//     [--claude claude] [--dry-run] [--keyed-only] [--stage2 n]
+//     [--reuse-baseline <earlier out>] [--deciding]
 //
 // build: each commit in a worktree and target folder of its own under
 //   <out>/builds/, af-mcp built there, and the SCCG version it reports
@@ -26,6 +27,13 @@
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
 // all: build, run, then report, each only if the one before succeeded.
+// stage2: with --stage2, once stage 1 is run and judged, decides from its
+//   score which items get more runs (stages.mjs), pins them, and runs them.
+// The deciding run (decided on 19 December 2026, "a cheaper deciding
+//   eval"): --keyed-only reviews only the nodes the verdict uses;
+//   --reuse-baseline takes the baseline's records from an earlier run with
+//   the same pins, and runs only the candidate; --deciding is --keyed-only
+//   --runs 3 --stage2 2.
 //
 // <out>/manifest.json comes first and pins everything: the arguments, the
 // commits and the cases frozen into <out>/cases/ are written to it before
@@ -43,23 +51,31 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
+import { aboveOf } from '../../ui/scripts/challenge-score.mjs';
+import { caseParents, CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath, WRITTEN_PROFILES } from './keys.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
   argumentPins,
   failedPasses,
   folderName,
+  dryFiles,
+  keyedPlan,
+  stageTwoNodes,
+  keysChanged,
+  reuseProblems,
+  reusedUnits,
   mergedPasses,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
   cannotJudgeStated,
+  recordsAssessments,
   RESULT_OUTCOMES,
   stoppingPackages,
   NO_PACKET_CODES,
@@ -83,7 +99,7 @@ import {
 import { normalizeReport, passCoverage } from './normalize.mjs';
 import { refusedMarkdown, ScoreRefusal, scoreEval, verdictMarkdown } from './score.mjs';
 import { readJudging, writeSpotCheck } from './judge-findings.mjs';
-import { JUDGING_FOLDER, judgeSystem } from './judging.mjs';
+import { JUDGING_FOLDER, judgeSystem, modeOf } from './judging.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = 'assurance-forge';
@@ -100,6 +116,12 @@ try {
 }
 const out = resolve(options.out);
 const SIDES = ['baseline', 'candidate'];
+// An earlier output folder's baseline, taken as it is (--reuse-baseline):
+// the baseline is then neither built nor run here.
+if (options.reuseBaseline) options.reuseBaseline = resolve(options.reuseBaseline);
+const REUSED = options.reuseBaseline ? 'baseline' : null;
+// The sides this run reviews.
+const RUN_SIDES = SIDES.filter((side) => side !== REUSED);
 
 // A session's folder is under <out>, and Claude Code reads CLAUDE.md and
 // .claude/ from the folders above the one it starts in: <out> must be in
@@ -215,10 +237,13 @@ const sidePins = (build) => Object.fromEntries(SIDE_PINS.map((name) => [name, bu
 const differingPins = (pinned, build) => SIDE_PINS.filter((name) => JSON.stringify(pinned[name]) !== JSON.stringify(build[name]));
 
 async function build(manifest) {
-  const full = Object.fromEntries(SIDES.map((side) => [side, manifest.pins[side]]));
+  const full = Object.fromEntries(RUN_SIDES.map((side) => [side, manifest.pins[side]]));
   const made = new Map();
   for (const sha of new Set(Object.values(full))) made.set(sha, await buildOne(sha));
-  const builds = Object.fromEntries(SIDES.map((side) => [side, made.get(full[side])]));
+  const builds = Object.fromEntries(RUN_SIDES.map((side) => [side, made.get(full[side])]));
+  // A reused side is the build the earlier run pinned: its pins, and its
+  // source folder for the catalogue the plans are compared by.
+  if (REUSED) builds[REUSED] = reusedBuild(manifest);
   const expected = manifest.pins.expectedSccg;
   for (const side of SIDES) log(`${side} ${builds[side].sha.slice(0, 12)}: SCCG ${builds[side].sccgVersion}, Assurance Forge ${builds[side].serverVersion}`);
   const wrong = SIDES.filter((side) => !sccgMatches(builds[side].sccgVersion, expected[side]));
@@ -232,7 +257,7 @@ async function build(manifest) {
   if (manifest.sides !== null) {
     for (const side of SIDES) {
       const differ = differingPins(manifest.sides[side], builds[side]);
-      if (differ.length) throw new Refusal(`the ${side} built again differs from the build ${MANIFEST} pins in ${differ.join(', ')}; use a new output folder`);
+      if (differ.length) throw new Refusal(`the ${side} ${side === REUSED ? 'reused' : 'built again'} differs from the build ${MANIFEST} pins in ${differ.join(', ')}; use a new output folder`);
     }
   } else {
     manifest.sides = Object.fromEntries(SIDES.map((side) => [side, sidePins(builds[side])]));
@@ -246,17 +271,82 @@ async function build(manifest) {
 // af-mcp and pass reviewer still the files hashed.
 function pinnedBuilds(manifest) {
   if (manifest.sides === null) throw new Refusal(`${MANIFEST} pins no builds yet: run the build stage first`);
-  const valid = (value) => value !== null && typeof value === 'object' && SIDES.every((side) => value[side] && typeof value[side].afMcp === 'string' && typeof value[side].passReviewer === 'string');
+  const valid = (value) => value !== null && typeof value === 'object' && RUN_SIDES.every((side) => value[side] && typeof value[side].afMcp === 'string' && typeof value[side].passReviewer === 'string') && (!REUSED || (value[REUSED] && value[REUSED].reused === true && typeof value[REUSED].src === 'string'));
   const read = readJsonSafe(BUILDS, valid);
   if (read.state !== 'ok') throw new Refusal(`${BUILDS} is ${read.state === 'missing' ? 'not there' : `damaged (${read.why})`}: run the build stage again`);
   const builds = read.value;
   for (const side of SIDES) {
     const differ = differingPins(manifest.sides[side], builds[side]);
     if (differ.length) throw new Refusal(`builds.json's ${side} differs from the build ${MANIFEST} pins in ${differ.join(', ')}: run the build stage again`);
+    if (side === REUSED) continue;
     if (!existsSync(builds[side].afMcp) || sha256File(builds[side].afMcp) !== manifest.sides[side].afMcpSha256) throw new Refusal(`the ${side}'s af-mcp changed since it was built: run the build stage again`);
     if (!existsSync(builds[side].passReviewer) || sha256File(builds[side].passReviewer) !== manifest.sides[side].passReviewerSha256) throw new Refusal(`the ${side}'s pass reviewer changed since it was built: run the build stage again`);
   }
   return builds;
+}
+
+// The keys the manifest pins, read now and refused when not as pinned:
+// a Map of each keyed case's path to its key.
+function pinnedKeys(manifest) {
+  const keys = new Map();
+  for (const { case: path, path: keyPath, sha256: pinned } of manifest.keys ?? []) {
+    const bytes = readFileSync(join(repo, keyPath));
+    if (sha256(bytes) !== pinned) throw new Refusal(`${keyPath} is not the key ${MANIFEST} pins`);
+    keys.set(path, JSON.parse(bytes.toString('utf8')));
+  }
+  return keys;
+}
+
+// The reused side, as pinFailures checks its sessions: on the Claude Code
+// version the earlier run pinned.
+const reusedPin = (manifest) => (manifest.baselineFrom ? { side: 'baseline', claudeCodeVersion: manifest.baselineFrom.claudeCodeVersion } : null);
+
+// ===== the reused baseline =====
+
+// The earlier run's manifest, checked to be the one this run pinned.
+function reusedManifest(manifest) {
+  const path = join(options.reuseBaseline, 'manifest.json');
+  if (!existsSync(path)) throw new Refusal(`${path} is not there: the run whose baseline is reused is gone`);
+  const bytes = readFileSync(path);
+  if (manifest.baselineFrom && sha256(bytes) !== manifest.baselineFrom.manifestSha256) throw new Refusal(`${path} changed since this run pinned it; use a new output folder`);
+  return { manifest: JSON.parse(bytes.toString('utf8')), sha256: sha256(bytes) };
+}
+
+// The reused side as builds.json holds it: the earlier run's pins and the
+// source folder its catalogue is read from, never an af-mcp to run.
+function reusedBuild(manifest) {
+  const earlier = readJsonSafe(join(options.reuseBaseline, 'builds.json'));
+  if (earlier.state !== 'ok' || typeof earlier.value?.baseline?.src !== 'string') throw new Refusal(`${join(options.reuseBaseline, 'builds.json')} does not read: the reused run's build folder is needed for its catalogue`);
+  return { ...manifest.baselineFrom.sides, reused: true, src: earlier.value.baseline.src };
+}
+
+// The reused baseline's units, copied whole from the earlier run into this
+// one under the same folders: each record must be its unit's, complete (a
+// result for every planned pass), of the pinned SCCG and run kind, and is
+// pinned by its SHA-256 the first time; later stages refuse one changed.
+function takeReused(manifest, units, planned) {
+  const pinned = new Map((manifest.baselineFrom.records ?? []).map((one) => [one.dir, one.sha256]));
+  const records = [];
+  for (const unit of units) {
+    const from = join(options.reuseBaseline, unit.dir);
+    const into = join(out, unit.dir);
+    if (!existsSync(join(into, 'record.json'))) {
+      if (!existsSync(join(from, 'record.json'))) throw new Refusal(`${from} holds no record to reuse`);
+      cpSync(from, into, { recursive: true });
+    }
+    const path = join(into, 'record.json');
+    const read = readJsonSafe(path, validRecord);
+    if (read.state !== 'ok') throw new Refusal(`the reused record ${unit.dir} does not read (${read.why ?? read.state})`);
+    const record = read.value;
+    if (record.side !== unit.side || record.casePath !== unit.case || record.node !== unit.node || record.run !== unit.run) throw new Refusal(`the reused record ${unit.dir} is another unit's`);
+    if (record.sccgVersion !== manifest.sides[REUSED].sccgVersion || record.dryRun !== manifest.pins.dryRun) throw new Refusal(`the reused record ${unit.dir} is of SCCG ${record.sccgVersion}${record.dryRun ? ', a dry run' : ''}`);
+    const node = planned.find((entry) => entry.case === unit.case)?.nodes.find((one) => one.identifier === unit.node);
+    if (!node || !node.passes.every((pass) => record.passes.some((entry) => entry.pass === pass.id && RESULT_OUTCOMES.includes(entry.outcome)))) throw new Refusal(`the reused record ${unit.dir} has no result for a pass it plans: a baseline is reused only complete`);
+    const hash = sha256File(path);
+    if (pinned.has(unit.dir) && pinned.get(unit.dir) !== hash) throw new Refusal(`the reused record ${unit.dir} changed since this run took it; use a new output folder`);
+    records.push({ dir: unit.dir, sha256: hash });
+  }
+  return records;
 }
 
 // ===== run =====
@@ -337,8 +427,10 @@ async function planCase(build, spec, source, scratch) {
   });
 }
 
-// The scripted pass of a dry run: what a reviewer that found nothing does.
-async function dryPass(build, folder, instances, { caseName, sacmId, pass }) {
+// The scripted pass of a dry run: what a reviewer does that marks the pass
+// as having found nothing or, where dryFiles says so, files one finding
+// under the pass's first guideline.
+async function dryPass(build, folder, instances, { caseName, sacmId, pass, guideline, file }) {
   const started = Date.now();
   const toolsCalled = {};
   const call = async (mcp, name, args) => {
@@ -350,7 +442,22 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass }) {
     await call(mcp, 'open_case', { path: caseName });
     const packet = await call(mcp, 'review_packet', pass ? { node: sacmId, pass } : { node: sacmId });
     if (typeof packet.packet_ref !== 'string') throw new Error(`review_packet answered no packet_ref: ${JSON.stringify(packet).slice(0, 200)}`);
-    await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
+    if (file) {
+      // af-mcp from L6b (#1440) on takes one `guideline`; an earlier one
+      // the list `guidelines`, and each refuses the other's field. The
+      // one form first, the other on its refusal; both refused fails.
+      const asked = { packet: packet.packet_ref, ...(pass ? { pass } : {}), problem: "A dry run's scripted finding: no model reviewed this node." };
+      try {
+        await call(mcp, 'file_finding', { ...asked, guideline });
+      } catch (one) {
+        try {
+          await call(mcp, 'file_finding', { ...asked, guidelines: [guideline] });
+        } catch (other) {
+          throw new Error(`file_finding refused both forms: ${one.message}; ${other.message}`);
+        }
+      }
+    }
+    else await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
     await call(mcp, 'save_review', {});
   }).catch((caught) => {
     error = caught instanceof Error ? caught.message : String(caught);
@@ -459,9 +566,12 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   // guideline of it with the code and a package the packet sent partial,
   // or required and not implemented (stoppingPackages; #1397, L6a); the packet is read again, from the
   // case the session left unchanged, only for such an answer.
-  let cannotJudge = [];
+  // A build whose pass reviewer has `assess` (L6c) records it instead, and
+  // its answer is not read for it.
+  const recorded = recordsAssessments(build.sessionTools);
+  let cannotJudge = recorded ? (coverage?.cannotJudge ?? []).map((each) => each.guideline) : [];
   const answer = summary.final?.result;
-  if (coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
+  if (!recorded && coverage !== null && !coverage.covered && typeof answer === 'string' && /cannot[-_ ]judge/i.test(answer)) {
     try {
       const packet = await withClient(build, folder, join(dir, 'check-instances'), async (mcp) => {
         await mcp.tool('open_case', { path: plan.caseName });
@@ -479,7 +589,9 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
   return {
     pass: pass.id,
     outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered, cannotJudge: cannotJudge.length > 0 }),
-    // The guidelines the reviewer's answer says it could not judge (L6a).
+    // The guidelines that could not be judged: as the review records them
+    // (L6c; the package of each is in `coverage`), or as the answer of a
+    // reviewer without `assess` says (L6a).
     cannotJudge,
     seconds: ran.seconds === null ? null : Math.round(ran.seconds * 10) / 10,
     turns: summary.turns,
@@ -600,7 +712,7 @@ async function runUnit(unit, context) {
     copyCase(plan.source, folder);
     const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
     const ran = options.dryRun
-      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
+      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id, guideline: pass.guidelines[0], file: dryFiles({ seed: context.seed, side: unit.side, casePath: plan.casePath, node: node.identifier, pass: pass.id, run: unit.run }) })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
     pushPass({ ...(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })), earlier: earlierAttempts(before) });
   }
@@ -644,24 +756,47 @@ async function runAll(manifest) {
   }
   const early = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore] });
   if (early.length) throw new Refusal(early.join('; '));
+  const reused = REUSED ? reusedManifest(manifest).manifest : null;
 
   // pinnedBuilds checked each pass reviewer against its hash.
   const agents = {};
   const tools = {};
-  for (const side of SIDES) {
+  for (const side of RUN_SIDES) {
     agents[side] = parseAgentDefinition(readFileSync(builds[side].passReviewer, 'utf8'));
     tools[side] = manifest.sides[side].sessionTools;
   }
 
   // The plan: each case's nodes and passes, as each commit gives them,
   // from the cases frozen in <out>/cases/.
+  // A reused side's plan is the earlier run's; with --keyed-only each
+  // side's plan is cut to the keyed nodes (keyedPlan), failing closed on a
+  // keyed node not planned.
+  const keys = pins.keyedOnly ? pinnedKeys(manifest) : null;
   const plans = [];
+  // How many of the candidate's planned nodes are keyed: the report says.
+  const keyedCount = { keyed: 0, of: 0 };
   for (const [at, entry] of manifest.cases.entries()) {
     const spec = { path: entry.path, nodes: entry.nodes };
     for (const side of SIDES) {
-      const plan = await planCase(builds[side], spec, frozenSource(entry), join(out, 'plan', `${at}-${side}`));
+      let plan;
+      if (side === REUSED) {
+        const earlier = reused.plan.find((one) => one.side === side && one.case === spec.path);
+        if (!earlier) throw new Refusal(`the reused run plans no ${side} of ${spec.path}`);
+        plan = { caseName: basename(spec.path), source: frozenSource(entry), casePath: spec.path, folderName: folderName(spec.path), rows: null, nodes: earlier.nodes, skipped: earlier.skipped ?? [] };
+      } else plan = await planCase(builds[side], spec, frozenSource(entry), join(out, 'plan', `${at}-${side}`));
+      if (keys) {
+        if (side === 'candidate') keyedCount.of += plan.nodes.length;
+        const key = keys.get(spec.path);
+        if (!key) throw new Refusal(`--keyed-only: ${spec.path} has no answer key`);
+        try {
+          plan = keyedPlan(plan, key);
+        } catch (error) {
+          throw new Refusal(error.message);
+        }
+      }
+      if (keys && side === 'candidate') keyedCount.keyed += plan.nodes.length;
       plans.push({ side, spec, plan });
-      log(`${side}: ${spec.path}, ${plan.rows} row(s) in its tree, ${plan.nodes.length} node(s) planned, ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
+      log(`${side}${side === REUSED ? ' (reused)' : ''}: ${spec.path}, ${plan.rows ?? '-'} row(s) in its tree, ${plan.nodes.length} node(s) planned${keys ? ' (the keyed nodes)' : ''}, ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
     }
   }
   const seen = new Set();
@@ -686,34 +821,65 @@ async function runAll(manifest) {
   if (planned.length) throw new Refusal(planned.join('; '));
   const plan = plans.map(({ side, spec, plan: one }) => ({ side, case: spec.path, nodes: one.nodes, skipped: one.skipped }));
 
-  const units = [];
-  for (const { side, plan: one } of plans) {
-    for (const node of one.nodes) {
-      for (let run = 1; run <= pins.runs; run += 1) {
-        const dir = ['runs', one.folderName, folderName(node.identifier), side, `run${run}`].join('/');
-        units.push({ side, build: builds[side], plan: one, node, run, key: dir.slice('runs/'.length), dir });
+  // Stage 1: runs 1 to `runs` of every planned node, on each side this run
+  // reviews. Stage 2, once decided (stage2 stage): `stage2Runs` more runs of
+  // the nodes it picked, after them.
+  const unitsOf = (nodesOf, runs) => {
+    const made = [];
+    for (const { side, plan: one } of plans) {
+      if (side === REUSED) continue;
+      for (const node of one.nodes.filter((entry) => nodesOf(one.casePath, entry))) {
+        for (const run of runs) {
+          const dir = ['runs', one.folderName, folderName(node.identifier), side, `run${run}`].join('/');
+          made.push({ side, build: builds[side], plan: one, node, run, key: dir.slice('runs/'.length), dir });
+        }
       }
     }
-  }
-  const order = schedule(units, pins.seed);
-  const pinnedUnits = order.map((unit) => ({ dir: unit.dir, side: unit.side, case: unit.plan.casePath, node: unit.node.identifier, run: unit.run }));
+    return made;
+  };
+  const range = (from, count) => Array.from({ length: count }, (_, at) => from + at);
+  const firstOrder = schedule(unitsOf(() => true, range(1, pins.runs)), pins.seed);
+  const stageTwo = manifest.stage2?.needed ? manifest.stage2.nodes : null;
+  const secondOrder = stageTwo ? schedule(unitsOf((path, node) => stageTwo.some((one) => one.case === path && one.identifier === node.identifier), range(pins.runs + 1, pins.stage2Runs)), pins.seed + 1) : [];
+  const order = [...firstOrder, ...secondOrder];
+  const toPin = (unit) => ({ dir: unit.dir, side: unit.side, case: unit.plan.casePath, node: unit.node.identifier, run: unit.run });
+  // A reused side's units: the earlier run's of the nodes planned here,
+  // every run it has, copied whole and pinned by hash.
+  const reusedOnes = REUSED ? reusedUnits(reused, plan.filter((one) => one.side === REUSED)).map((unit) => ({ dir: unit.dir, side: unit.side, case: unit.case, node: unit.node, run: unit.run })) : [];
+  const pinnedUnits = [...reusedOnes, ...order.map(toPin)];
 
   // The plan is pinned before the first session; a run going on must plan
-  // the same, unit for unit.
+  // the same, unit for unit. Stage 2's units are pinned once it is decided.
+  const stageOneUnits = [...reusedOnes, ...firstOrder.map(toPin)];
   if (manifest.plan === null) {
     manifest.plan = plan;
     manifest.units = pinnedUnits;
     manifest.claudeCodeVersion = versionBefore;
     manifest.environmentRemoved = removedEnv;
+    manifest.keyedNodes = keys ? keyedCount : null;
+    if (REUSED) manifest.baselineFrom.records = takeReused(manifest, reusedOnes, plan.filter((one) => one.side === REUSED));
     writeTextAtomic(join(out, 'prompt-template.txt'), `${PROMPT_TEMPLATE}\n`);
+    writeJson(MANIFEST, manifest);
+  } else if (stageTwo && !manifest.stage2.unitsPinned && JSON.stringify(manifest.plan) === JSON.stringify(plan) && JSON.stringify(manifest.units) === JSON.stringify(stageOneUnits)) {
+    manifest.units = pinnedUnits;
+    manifest.stage2.unitsPinned = true;
     writeJson(MANIFEST, manifest);
   } else if (JSON.stringify(manifest.plan) !== JSON.stringify(plan) || JSON.stringify(manifest.units) !== JSON.stringify(pinnedUnits)) {
     throw new Refusal(`the cases plan other nodes or passes than ${MANIFEST} pins; use a new output folder`);
   }
+  if (REUSED) takeReused(manifest, reusedOnes, plan.filter((one) => one.side === REUSED));
 
-  log(`${order.length} unit(s), ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${pins.concurrency} at once, seed ${pins.seed}${options.dryRun ? ', dry run' : `, ${pins.model}`}`);
+  if (keys) log(`only the keyed nodes: ${keyedCount.keyed} of the ${keyedCount.of} the candidate plans`);
+  log(`${order.length} unit(s)${stageTwo ? ` (stage 2's ${secondOrder.length} among them)` : ''}, ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${pins.concurrency} at once, seed ${pins.seed}${options.dryRun ? ', dry run' : `, ${pins.model}`}${REUSED ? `; the ${REUSED}'s ${reusedOnes.length} unit(s) reused from ${options.reuseBaseline}` : ''}`);
+  // Stage 2 is not finished until its units are, so the report waits for
+  // them; cleared only here, once every check that may refuse has passed,
+  // so a refusal leaves stage 1 finished and reportable.
+  if (stageTwo && manifest.finished !== null) {
+    manifest.finished = null;
+    writeJson(MANIFEST, manifest);
+  }
   const records = [];
-  const context = { agents, tools, env };
+  const context = { agents, tools, env, seed: pins.seed };
   const runOne = async (unit) => {
     let record;
     try {
@@ -743,10 +909,10 @@ async function runAll(manifest) {
   for (const { item, error } of unrecorded) console.error(`${item.key}: no record written: ${error instanceof Error ? error.message : String(error)}`);
 
   const versionAfter = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
-  const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, dryRun: record.dryRun })));
+  const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, side: record.side, dryRun: record.dryRun })));
   manifest.modelSeen = [...new Set(sessions.map((session) => session.model).filter((model) => model !== null))];
   manifest.claudeCodeVersionAfter = versionAfter;
-  manifest.pinFailures = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore, versionAfter], sessions });
+  manifest.pinFailures = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore, versionAfter], sessions, reused: reusedPin(manifest) });
   if (stopReason) manifest.pinFailures.push(stopReason);
   if (unrecorded.length) manifest.pinFailures.push(`${unrecorded.length} unit(s) failed with no record written`);
   if (stopReason === null && records.length !== order.length) manifest.pinFailures.push(`${order.length - records.length} of ${order.length} planned unit(s) have no record`);
@@ -813,23 +979,8 @@ function scoreOf(manifest, found, failures) {
     return { score: null, keyless: true, lines: ['## The verdict', '', 'No verdict: no case of this run has an answer key, so there is nothing to score.', ''] };
   }
   try {
-    const keys = (manifest.keys ?? []).map(({ path }) => {
-      const bytes = readFileSync(join(repo, path));
-      return { path, sha256: sha256(bytes), key: JSON.parse(bytes.toString('utf8')) };
-    });
-    const cases = new Map();
-    for (const { case: path } of manifest.keys ?? []) {
-      const entry = manifest.cases.find((one) => one.path === path);
-      if (!entry) continue;
-      const bytes = readFileSync(frozenSource(entry));
-      cases.set(path, { sha256: sha256(bytes), xmi: bytes.toString('utf8') });
-    }
-    // The judges' rulings (judge-findings.mjs), checked against the system
-    // prompt the kept catalogue makes now: a finding on a keyed case not
-    // judged as pinned refuses the score.
-    const judged = readJudging(out);
-    const judging = judged === null ? null : { ...judged, system: judgeSystem(readFileSync(join(repo, WRITTEN_PROFILES))) };
-    const score = scoreEval({ manifest, records: found, keys, cases, failures, judging });
+    const score = scoreEval({ manifest, records: found, failures, ...scoringInputs(manifest) });
+    const { keys, cases } = scoringInputs(manifest);
     writeJson(scorePath, score);
     if (score.judged.length) {
       const pack = writeSpotCheck(join(out, JUDGING_FOLDER), { score, cases, keys, seed: manifest.pins.seed });
@@ -844,6 +995,74 @@ function scoreOf(manifest, found, failures) {
     for (const reason of reasons) console.error(`score refused: ${reason}`);
     return { score: null, lines: refusedMarkdown(reasons) };
   }
+}
+
+// What the scorer reads beside the records: the keys the manifest pins, read
+// now (scoreEval checks their hashes), each keyed case's frozen copy, and
+// the judges' rulings (judge-findings.mjs) with the system prompt the kept
+// catalogue makes now, in the judging's mode: a finding on a keyed case not
+// judged as pinned refuses the score.
+function scoringInputs(manifest) {
+  const keys = (manifest.keys ?? []).map(({ path }) => {
+    const bytes = readFileSync(join(repo, path));
+    return { path, sha256: sha256(bytes), key: JSON.parse(bytes.toString('utf8')) };
+  });
+  const cases = new Map();
+  for (const { case: path } of manifest.keys ?? []) {
+    const entry = manifest.cases.find((one) => one.path === path);
+    if (!entry) continue;
+    const bytes = readFileSync(frozenSource(entry));
+    cases.set(path, { sha256: sha256(bytes), xmi: bytes.toString('utf8') });
+  }
+  const judged = readJudging(out);
+  const judging = judged === null ? null : { ...judged, system: judgeSystem(readFileSync(join(repo, WRITTEN_PROFILES)), { mode: modeOf(judged.manifest) }) };
+  return { keys, cases, judging };
+}
+
+// ===== stage 2 =====
+
+// Stage 2 (stages.mjs): decided once, from stage 1's score, with every
+// finding of stage 1 judged; pinned in the manifest (the items, their
+// nodes, stage 1's verdicts), then run as the run stage runs, the units of
+// stage 1 kept. With nothing to run (stage 1 decided the verdict), it says
+// so and runs nothing. The report then scores the measures stage 1 left
+// undecided on all the runs, at 95 %.
+async function stageTwo(manifest) {
+  const { pins } = manifest;
+  if (!(pins.stage2Runs > 0)) throw new Refusal('this run is pinned to one stage (no --stage2)');
+  // Once stage 2 is decided, a run not finished is stage 2 cut short,
+  // which this goes on with.
+  const decided = manifest.stage2 !== null && manifest.stage2 !== undefined;
+  if (manifest.plan === null || (manifest.finished === null && !decided)) throw new Refusal('stage 1 has not finished: run the run stage first');
+  if (manifest.stage2 === null || manifest.stage2 === undefined) {
+    const { records: found, missing, damaged } = plannedRecords(manifest);
+    if (missing || damaged.length) throw new Refusal(`stage 1 has ${missing} unit(s) with no record and ${damaged.length} damaged: run the run stage again`);
+    const failures = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [manifest.claudeCodeVersion, manifest.claudeCodeVersionAfter], sessions: found.flatMap(({ record }) => record.passes.map((pass) => ({ ...pass, side: record.side, dryRun: record.dryRun }))), reused: reusedPin(manifest) });
+    let score;
+    try {
+      score = scoreEval({ manifest, records: found, failures, ...scoringInputs(manifest) });
+    } catch (error) {
+      if (!(error instanceof ScoreRefusal)) throw error;
+      throw new Refusal(`stage 1 may not be scored, so stage 2 cannot be decided: ${error.reasons.join('; ')}`);
+    }
+    const st = score.stages;
+    // Each case's picks: a defect on every planned node that can credit
+    // it (stageTwoNodes), a clean node itself.
+    const nodes = [];
+    for (const entry of manifest.cases) {
+      const path = entry.path;
+      const picks = st.picks.filter((id) => id.startsWith(`${path}#`) || id.startsWith(`${path}@`));
+      if (!picks.length) continue;
+      const plan = manifest.plan.find((one) => one.case === path && one.side !== REUSED) ?? manifest.plan.find((one) => one.case === path);
+      const { parents } = caseParents(readFileSync(frozenSource(entry), 'utf8'));
+      for (const identifier of stageTwoNodes({ picks, key: pinnedKeys(manifest).get(path), plan, above: (ids) => aboveOf(ids, parents) })) nodes.push({ case: path, identifier });
+    }
+    manifest.stage2 = { decided: new Date().toISOString(), needed: st.picks.length > 0, stageOneVerdict: st.stageOneVerdict, stageOne: st.stageOne, picks: st.picks, nodes, unitsPinned: false };
+    writeJson(MANIFEST, manifest);
+    log(st.picks.length ? `stage 1: ${st.stageOneVerdict}; stage 2 gives ${pins.stage2Runs} more run(s) to ${st.picks.length} item(s) on ${nodes.length} node(s)` : `stage 1: ${st.stageOneVerdict}; no stage 2 is needed`);
+  }
+  if (!manifest.stage2.needed) return true;
+  return runAll(manifest);
 }
 
 // The report: what ran, what each pass cost, what each side filed, and the
@@ -864,6 +1083,7 @@ function report(manifest) {
     model: pins.model,
     claudeVersions: manifest.finished === null ? [manifest.claudeCodeVersion] : [manifest.claudeCodeVersion, manifest.claudeCodeVersionAfter],
     sessions,
+    reused: reusedPin(manifest),
   });
   if (manifest.finished === null) failures.push('the run stage has not finished');
   const sides = {};
@@ -915,6 +1135,9 @@ function report(manifest) {
     pinFailures: failures,
     model: pins.model,
     claudeCodeVersion: manifest.claudeCodeVersion,
+    claudeCodeVersions: { baseline: manifest.baselineFrom?.claudeCodeVersion ?? manifest.claudeCodeVersion, candidate: manifest.claudeCodeVersion },
+    baselineFrom: manifest.baselineFrom ? { out: manifest.baselineFrom.out, manifestSha256: manifest.baselineFrom.manifestSha256, units: manifest.baselineFrom.records.length } : null,
+    keyedOnly: pins.keyedOnly === true,
     dryRun: pins.dryRun,
     sides,
     sessions: sessions.map(({ findings, marks, toolsCalled, ...rest }) => ({ ...rest, findings: findings.map((finding) => ({ id: finding.id, guidelines: finding.guidelines, problem: finding.problem })), tools: toolsCalled })),
@@ -926,8 +1149,10 @@ function report(manifest) {
   const lines = [
     '# SCCG review-quality eval',
     '',
-    `${pins.dryRun ? 'A dry run (a scripted client, no model). ' : ''}Model \`${pins.model ?? '-'}\`, Claude Code ${manifest.claudeCodeVersion}; ${pins.runs} run(s) per node, ${pins.concurrency} at once, at most ${pins.budgetUsdPerSession} USD a session; seed ${pins.seed}.`,
+    `${pins.dryRun ? 'A dry run (a scripted client, no model). ' : ''}Model \`${pins.model ?? '-'}\`, Claude Code ${result.claudeCodeVersions.baseline === result.claudeCodeVersions.candidate ? manifest.claudeCodeVersion : `${result.claudeCodeVersions.baseline} for the baseline and ${manifest.claudeCodeVersion} for the candidate`}; ${pins.runs} run(s) per node${pins.stage2Runs ? `, and ${pins.stage2Runs} more in stage 2 where needed` : ''}, ${pins.concurrency} at once, at most ${pins.budgetUsdPerSession} USD a session; seed ${pins.seed}.`,
     '',
+    ...(pins.keyedOnly ? [`Only the keyed nodes were reviewed: ${manifest.keyedNodes ? `${manifest.keyedNodes.keyed} of the ${manifest.keyedNodes.of} nodes with a review` : 'the nodes'}, each defect's \`countOn\` nodes and each clean node. Every count below, M2 and M5 to M7 among them, is over those nodes.`, ''] : []),
+    ...(manifest.baselineFrom ? [`The baseline's ${manifest.baselineFrom.records.length} unit(s) are reused from \`${manifest.baselineFrom.out}\` (run ${manifest.baselineFrom.date}, manifest SHA-256 \`${manifest.baselineFrom.manifestSha256.slice(0, 12)}\`), each record pinned by its hash; only the candidate was reviewed here.${manifest.baselineFrom.keysChanged?.length ? ` The answer keys of ${manifest.baselineFrom.keysChanged.length} case(s) changed since that run; no reviewer reads a key, and both sides are scored with this run's.` : ''} ${result.claudeCodeVersions.baseline === result.claudeCodeVersions.candidate ? `Both sides ran on Claude Code ${manifest.claudeCodeVersion}.` : `**The sides ran on different Claude Code versions: the baseline on ${result.claudeCodeVersions.baseline}, the candidate on ${manifest.claudeCodeVersion}.**`}`, ''] : []),
     ...(notCompleted ? [`**${notCompleted} session(s) did not complete**: see their rows below.`, ''] : []),
     failures.length ? `**Not comparable:**\n\n${failures.map((failure) => `- ${failure}`).join('\n')}` : 'The pins hold: the two sides may be compared.',
     '',
@@ -1025,12 +1250,33 @@ function createManifest(asked) {
     const stale = frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256, frozenScope(pinned));
     if (stale.length) throw new Refusal(`${stale.join('; ')}: a seeded case or key is run only as ${FROZEN} froze it; a change to one is reviewed and frozen again (node scripts/eval/freeze-keys.mjs)`);
   }
+  if (asked.keyedOnly) {
+    const unkeyedAny = cases.filter((entry) => !pinned.some(({ key }) => key.case === entry.path));
+    if (unkeyedAny.length) throw new Refusal(`--keyed-only reviews the nodes the keys name, and ${unkeyedAny.map((entry) => entry.path).join(', ')} has no key`);
+  }
+  const keyEntries = pinned.map(({ path, key }) => ({ case: key.case, path, sha256: fileSha256(path) }));
+  // The reused baseline: every pin that bears on its reviews the same as
+  // this run's (reuseProblems), only Claude Code's version may differ.
+  let baselineFrom = null;
+  let seed = asked.seed;
+  if (asked.reuseBaseline) {
+    const { manifest: earlier, sha256: manifestSha256 } = reusedManifest({ baselineFrom: null });
+    const problems = reuseProblems({ reused: earlier, asked, cases, sccgBaseline: (version) => sccgMatches(version, asked.expectedSccg.baseline) });
+    if (problems.length) throw new Refusal(`the baseline of ${asked.reuseBaseline} may not be reused: ${problems.join('; ')}`);
+    seed = earlier.pins.seed;
+    baselineFrom = { out: asked.reuseBaseline, manifestSha256, date: earlier.date, claudeCodeVersion: earlier.baselineFrom?.claudeCodeVersion ?? earlier.claudeCodeVersion, billing: earlier.baselineFrom?.billing ?? earlier.billing, sides: earlier.sides.baseline, keysChanged: keysChanged(earlier, keyEntries), records: [] };
+  }
   const manifest = {
     format: MANIFEST_FORMAT,
     version: MANIFEST_VERSION,
     date: new Date().toISOString(),
-    // A seed not asked for is drawn once, and pinned.
-    pins: { ...asked, seed: asked.seed ?? Math.floor(Math.random() * 2 ** 31) + 1 },
+    // A seed not asked for is drawn once, and pinned; with a reused
+    // baseline it is the earlier run's.
+    pins: { ...asked, seed: seed ?? Math.floor(Math.random() * 2 ** 31) + 1 },
+    // Where the baseline's reviews come from, when they are reused: the
+    // earlier run, its manifest's hash, its Claude Code version and billing,
+    // its build's pins, and each record taken by its hash (the run stage).
+    baselineFrom,
     autoUpdater: 'off (DISABLE_AUTOUPDATER=1)',
     // Written by the run stage from what the sessions report (apiKeySource),
     // never claimed before.
@@ -1042,7 +1288,7 @@ function createManifest(asked) {
     // The answer key of each case that has one (testdata/review-eval-answers/,
     // frozen in its frozen.json), by its hash. The scorer (L9's third PR)
     // reads them; no session does.
-    keys: pinned.map(({ path, key }) => ({ case: key.case, path, sha256: fileSha256(path) })),
+    keys: keyEntries,
     // Pinned by the build stage.
     sides: null,
     // Pinned by the run stage, before its first session.
@@ -1055,6 +1301,8 @@ function createManifest(asked) {
     claudeCodeVersionAfter: null,
     finished: null,
     pinFailures: [],
+    // Stage 2, once the stage2 stage decided it from stage 1's score.
+    stage2: null,
   };
   writeJson(MANIFEST, manifest);
   return manifest;
@@ -1085,7 +1333,7 @@ try {
   } else {
     if (manifest === null) {
       // Only a build starts an output folder: the run stage needs its pins.
-      if (options.stage === 'run') throw new Refusal(`no ${MANIFEST}: run the build stage first`);
+      if (options.stage === 'run' || options.stage === 'stage2') throw new Refusal(`no ${MANIFEST}: run the build stage first`);
       manifest = createManifest(asked);
       freezeCases(manifest, true);
     } else {
@@ -1093,6 +1341,7 @@ try {
     }
     if (options.stage === 'build' || options.stage === 'all') passed = await build(manifest);
     if (passed && (options.stage === 'run' || options.stage === 'all')) passed = await runAll(manifest);
+    if (options.stage === 'stage2') passed = await stageTwo(manifest);
     // The report of `all` only once the build and the run succeeded.
     if (passed && options.stage === 'all') passed = report(manifest);
   }

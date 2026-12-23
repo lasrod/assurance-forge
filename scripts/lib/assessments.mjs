@@ -1,8 +1,8 @@
 // SCCG 0.12's assessments, for the harnesses that check a real agent's
 // review (the review eval, the nightly's agent check).
 //
-// Assurance Forge records them (#1397, L6c): a saved review report of
-// version 14 on holds `assessments`, each guideline of a node with its code,
+// Assurance Forge records them (#1397, L6c): a saved review report
+// holds `assessments` where any were made, each guideline of a node with its code,
 // a cannot_judge with the package that stopped it and that package's state
 // (`cannotJudge`); an open finding is its guideline's `finding`, and a pass's
 // nothing-found mark `no_finding` for each guideline not assessed otherwise.
@@ -62,7 +62,7 @@ export function passesLeftOpen(perPass, finalText, packages) {
 // otherwise its own assessment's code, otherwise `no_finding` where the pass
 // is marked as having found nothing; a guideline with none is in `left`.
 // `cannotJudge` lists each cannot_judge with its package and state, as the
-// report recorded them. A report before version 14 has no assessments, and
+// report recorded them. A report without assessments
 // reads by its findings and marks alone.
 export function reportAssessments(report, { node, pass, guidelines }) {
   const samePass = (entry) => entry?.node === node && (entry.pass ?? null) === pass;

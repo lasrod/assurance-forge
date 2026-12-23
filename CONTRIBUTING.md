@@ -1,8 +1,8 @@
 # Contributing
 
-Assurance Forge is being rebuilt in Rust. Read the [README](README.md) for where
-things stand and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the shape of the code
-before changing it. How decisions are made, and who holds which role, is in
+Read the [README](README.md) for what Assurance Forge is and
+[`ARCHITECTURE.md`](ARCHITECTURE.md) for the shape of the code before changing
+it. How decisions are made, and who holds which role, is in
 [`GOVERNANCE.md`](GOVERNANCE.md).
 
 ## Principles
@@ -20,16 +20,12 @@ before changing it. How decisions are made, and who holds which role, is in
 ## Before opening a pull request
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo xtask doctor            # what this machine lacks, and how to get it
+cargo xtask check --changed   # the checks your change needs, as CI runs them
 ```
 
-For the interface, after `pnpm --dir ui install` and `pnpm --dir ui wasm`:
-
-```bash
-pnpm --dir ui check   # types, lint, unit tests
-```
+[Building and checking](docs/engineering/development.md) goes from a clone to
+a checked change, for the core alone and for the whole application.
 
 Changes to how a case is read, written, mapped between GSN and SACM, or edited
 need tests. So does every new capability, with a test that shows it working,
@@ -53,6 +49,18 @@ Changes to the interface should be checked in the running application.
 - Text shown to users is produced in the frontend. The core returns codes and
   arguments.
 
+## The interface's design
+
+The interface follows the design contract of
+[DATUM](https://github.com/lasrod/datum-ui), its design system: read the
+contract (`skills/datum-contract/` in a DATUM checkout on the version
+`ui/package.json` pins) before designing, building or reviewing interface work.
+
+- A new screen or workflow is designed before it is built.
+- Every pull request that changes the interface has its design reviewed
+  against the contract, and its accessibility where controls or focus change.
+- A part DATUM lacks is raised there and built there, not here.
+
 ## Pull requests
 
 - One purpose per pull request.
@@ -66,6 +74,10 @@ Changes to the interface should be checked in the running application.
   A fix of a vulnerability names its advisory. A change to what a file
   holds, or to which files are read, says in an `upgrading` fragment what it does
   to existing files.
+- What the change makes untrue is corrected in it: the page of the part in
+  `docs/architecture/`, `ARCHITECTURE.md` when the shape or a rule changes,
+  and [the files made from others](docs/engineering/commands.md#files-made-from-others).
+  A capability that becomes available has its row in `docs/capabilities.toml`.
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
 ## Signing off
@@ -98,8 +110,14 @@ The maintainer releases; a release is built by the **Release** workflow
    `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), writes its
    section in `CHANGELOG.md` from the fragments
    (`cargo xtask changelog release 0.4.0-alpha.1 YYYY-MM-DD`, which removes
-   them), and makes
-   the capabilities and the website's files again. Run the Release
+   them), makes
+   the capabilities and the website's files again, and adds the files every
+   later version is to read (`cargo run -p af-api --example kept`,
+   [docs/testing/compatibility.md](docs/testing/compatibility.md)). Its description
+   answers the four points of
+   [At a release](docs/engineering/compatibility.md#at-a-release): what breaks,
+   what a user does about it, the test of each changed format, and the
+   platforms. Run the Release
    workflow on its branch by hand (Actions, Release, Run workflow): the
    same build and checks as a tag's, with no release.
 2. Once it is merged, tag the merge commit on `main` with the version and

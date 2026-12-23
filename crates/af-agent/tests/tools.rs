@@ -32,6 +32,8 @@ fn the_tool_list_is_held() {
             "no_longer_applies",
             "amend_finding",
             "withdraw_finding",
+            "change_impact",
+            "suggest_decision",
             "save_review",
             "save",
             "pair",
@@ -81,6 +83,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "review_request",
             "guidelines",
             "review_packet",
+            "change_impact",
             "outcome"
         ]
     );
@@ -347,6 +350,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         {
             Some("usePattern") => &["pattern", "copy"],
             Some("setCategoryName" | "setCaseName" | "setEvidenceArtifact") => &["language"],
+            Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
             _ => &[],

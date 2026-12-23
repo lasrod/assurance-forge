@@ -353,6 +353,16 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             ));
         }
     }
+    for (path, text) in workflows {
+        for job in self::jobs(text) {
+            if job.names("node-version-file:") && !job.names("actions/checkout") {
+                problems.push(format!(
+                    "{path}: job {} reads a file of a checkout it does not have",
+                    job.id
+                ));
+            }
+        }
+    }
     for (id, _, _) in DEPLOYS {
         if !jobs
             .iter()
@@ -547,6 +557,19 @@ fn a_release_gate_without_the_latest_or_the_checks_fails() {
             "            elif false; then\n              echo \"::error::",
         )),
         "the gate does not check both channels' CI and Security runs",
+    );
+}
+
+#[test]
+fn a_deploy_that_reads_the_node_version_from_a_checkout_fails() {
+    // A deploy checks nothing out, and a pull request's dry run skips it:
+    // nothing else shows this before the night's deploy.
+    fires(
+        workflow_problems(&with_web(
+            "          node-version: ${{ needs.build.outputs.node }}",
+            "          node-version-file: .node-version",
+        )),
+        "reads a file of a checkout it does not have",
     );
 }
 

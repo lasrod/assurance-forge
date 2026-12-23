@@ -144,10 +144,6 @@ impl Access {
 /// tells its user.
 pub const TO_THE_PAGE: &[&str] = &[codes::NOT_PAIRED, codes::CODE_MISMATCH, codes::ANOTHER_PAGE];
 
-/// The `AF-MCP-*` codes no longer sent, kept with their meanings for an
-/// answer of an earlier build: no tool is refused with them.
-pub const RETIRED: &[&str] = &[codes::PROPOSAL_IN_APP];
-
 const ANSWERED: Mode = Mode::Answered;
 
 /// af-mcp's refusal of a review report it cannot write beside the case,
@@ -471,6 +467,29 @@ pub const ACCESS: &[Access] = &[
         own: false,
         own_form: None,
         particular: &[codes::NOT_THIS_REVIEW, codes::REVIEW_STOPPED],
+    },
+    // Of the change file the user has open, which only the application holds.
+    Access {
+        tool: "change_impact",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::ONLY_IN_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::NO_CHANGE_FILE, codes::CURSOR],
+    },
+    Access {
+        tool: "suggest_decision",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::ONLY_IN_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::NO_CHANGE_FILE, codes::REVIEW_STOPPED],
     },
     // On a file the folders allowed are the consent (RA8); over the link it
     // is `save` of the review alone, under save's grant (SG8).

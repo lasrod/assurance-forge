@@ -22,7 +22,7 @@ af-mcp also gives its methods as prompts, to every client: `review_node`,
 `review_case`, `challenge_node`, `challenge_request`, and `build_case`, GSN's
 method for building an argument from your files, one proposal at a time.
 
-With Assurance Forge open and **View ▸ Agents (MCP)** turned on, af-mcp works
+With Assurance Forge open and **Agents (MCP)** turned on (Review ▸ Agents…), af-mcp works
 on the case open there. Assurance Forge asks you before an agent reads the
 case and before it files anything, and what it files waits in the review for
 you to decide. With Assurance Forge closed, af-mcp opens case files read-only
@@ -33,4 +33,5 @@ Assurance Forge holds no API key and calls no AI service: what the agent
 reads goes to the model you use in Claude Code.
 
 Licensed under the MIT licence (`LICENSE.md`); third-party notices in
-`THIRD-PARTY-NOTICES.md`.
+`THIRD-PARTY-NOTICES.md`, and the licences of the packages af-mcp is built of
+in `PACKAGE-LICENSES.txt`.

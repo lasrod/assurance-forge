@@ -159,6 +159,29 @@ fn an_edit_inside_the_copy_is_refused_and_taken_back() {
 }
 
 #[test]
+fn nothing_is_moved_into_the_copy_or_out_of_it() {
+    let (mut session, goal, _) = used();
+    let after = session.document().clone();
+    let inside = in_copy(&after, |element| {
+        element.kind() == SacmKind::ArgumentPackage
+    });
+    let claim = in_copy(&after, |element| element.kind() == SacmKind::Claim);
+    let own = after
+        .get(&goal)
+        .and_then(|element| element.parent())
+        .map(|package| package.id().as_str().to_owned())
+        .expect("the case's module");
+    for (element, module) in [(&goal, &inside), (&claim, &own)] {
+        let command = Command::MoveToModule {
+            element: element.clone(),
+            module: module.clone(),
+        };
+        assert!(session.run(&command, "en").is_err(), "{command:?}");
+        assert_eq!(*session.document(), after, "{command:?}");
+    }
+}
+
+#[test]
 fn an_instance_is_edited_and_removed_as_any_node_is() {
     let (mut session, _, _) = used();
     let shown = view(session.document(), "en");

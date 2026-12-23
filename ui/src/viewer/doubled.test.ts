@@ -48,20 +48,22 @@ describe("the interactive page's selection (#1391)", () => {
     expect(selectionMarks('path', attributes({ d: 'M0,0L10,10Z' }), 'af-shape', 1)).toHaveLength(1);
   });
 
-  it("rings a choice's solid diamond instead, 2px of ground from it", () => {
-    const [ring, ...rest] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
+  it("draws a choice's second line 1px outside its solid diamond (#1425)", () => {
+    const [outline, ring, ...rest] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
     expect(rest).toEqual([]);
+    expect(outline).toEqual({ tag: 'polygon', attributes: { points: '100,100 136,110 100,120 64,110' } });
+    expect(ring.heavy).toBeUndefined();
     expect(ring.ring).toBe(true);
     const [top] = ring.attributes.points.split(' ').map((pair) => pair.split(',').map(Number));
-    // Its middle 0.5 + 2 + 1 out from the diamond's side, along the side's normal.
+    // Its middle 0.5 + 1 + 0.5 out from the diamond's side, along the side's normal.
     const side = Math.hypot(36, 10);
-    expect(((100 - top[1]) * 36) / side).toBeCloseTo(3.5, 2);
+    expect(((100 - top[1]) * 36) / side).toBeCloseTo(2, 2);
   });
 
   it("takes what af-layout keeps inside a node from af-layout's own constants, so the two do not drift apart", () => {
     const crate = (file: string) => readFileSync(resolve(__dirname, '../../../crates/af-layout/src', file), 'utf-8');
     const constant = (source: string, name: string) => Number(new RegExp(`^(?:pub\\(crate\\) )?const ${name}: f32 = ([\\d.]+);`, 'm').exec(source)?.[1]);
-    const layout = crate('layout.rs');
+    const layout = crate('layout/measures.rs');
     for (const name of ['PADDING', 'CONTEXT_RADIUS', 'COMPARTMENT_PAD', 'PUBLIC_INSET', 'SYMBOL_WIDTH', 'SYMBOL_HEIGHT', 'TAB_WIDTH', 'TAB_HEIGHT'] as const) {
       expect(constant(layout, name), name).toBe(LAYOUT[name]);
     }
@@ -105,18 +107,18 @@ describe("the interactive page's selection (#1391)", () => {
   it("opens a choice's ring short of its label, as the canvas does, so zoomed out it does not run into it (#1353)", () => {
     const diamond = attributes({ points: '100,100 136,110 100,120 64,110' });
     // At 100%, the label at 140 is clear of the ring: the ring closed.
-    expect(selectionMarks('polygon', diamond, 'af-shape af-choice', 1, 160)[0].tag).toBe('polygon');
-    // At 25% the ring reaches past the label's start: it stops 2px (8 units) of ground short of it, its 2px stroke included.
-    const [ring] = selectionMarks('polygon', diamond, 'af-shape af-choice', 0.25, 140);
+    expect(selectionMarks('polygon', diamond, 'af-shape af-choice', 1, 160)[1].tag).toBe('polygon');
+    // At 25% the ring reaches past the label's start: it stops 2px (8 units) of ground short of it, its 1px stroke included.
+    const [, ring] = selectionMarks('polygon', diamond, 'af-shape af-choice', 0.25, 140);
     expect(ring.tag).toBe('path');
     expect(ring.ring).toBe(true);
     expect(ring.attributes.d).not.toMatch(/Z/i);
     const xs = (ring.attributes.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number).filter((_, index) => index % 2 === 0);
-    expect(Math.max(...xs)).toBeCloseTo(140 - (2 + 1) / 0.25, 3);
+    expect(Math.max(...xs)).toBeCloseTo(140 - (2 + 0.5) / 0.25, 3);
     // It still goes round the left of the diamond, and the focus ring round what is drawn.
     expect(Math.min(...xs)).toBeLessThan(64);
     const placed = focusBox([64, 100, 96, 20], [ring], 0.25);
-    expect(placed[0]).toBeCloseTo(Math.min(...xs) - (1 + 3 + 1) / 0.25, 3);
+    expect(placed[0]).toBeCloseTo(Math.min(...xs) - (0.5 + 3 + 1) / 0.25, 3);
   });
 
   it('keeps the focus ring 3px clear of the outline, or of a choice\'s ring, at every zoom', () => {
@@ -128,9 +130,9 @@ describe("the interactive page's selection (#1391)", () => {
     // At 200%, the outline 2px wide: 1 + 3 + 1 = 5px, 2.5 units.
     expect(focusBox(box, [], 2)).toEqual([7.5, 17.5, 125, 65]);
     // A choice's ring reaches past its diamond's box: the ring goes round it, 3px clear of its outer edge.
-    const [ring] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
+    const [, ring] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
     const placed = focusBox([64, 100, 72, 20], [ring], 1);
     const top = Math.min(...ring.attributes.points.split(' ').map((pair) => Number(pair.split(',')[1])));
-    expect(placed[1]).toBeCloseTo(top - 1 - 3 - 1, 6);
+    expect(placed[1]).toBeCloseTo(top - 0.5 - 3 - 1, 6);
   });
 });

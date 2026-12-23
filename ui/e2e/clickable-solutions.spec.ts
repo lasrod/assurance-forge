@@ -149,9 +149,9 @@ test.describe('Element Properties, where the links start (#1272)', () => {
     expect(Math.abs(prose.link - prose.field), `description ${JSON.stringify(prose)}`).toBeLessThan(1);
   });
 
-  test('in a case of two languages a location’s links are nearer its fields than the row below', async ({ page }) => {
+  test('in a case of two languages a location’s links are nearer its field than the row below', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    // The Japanese interface gives the case a second language: each location is a group of two fields.
+    // The Japanese interface gives the case a second language: a location is still one field, in the language the switch shows (#1454).
     await opened(page, '&lang=ja');
     await select(page, 'Sn1');
     const links = page.getByTestId('location-links');
@@ -163,9 +163,9 @@ test.describe('Element Properties, where the links start (#1272)', () => {
       const below = getComputedStyle(next).display === 'contents' ? next.firstElementChild! : next;
       return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: below.getBoundingClientRect().top - box.bottom };
     });
-    // 8px under the location's fields, as one text's languages are; 16px to the next text, as after a group.
-    expect(Math.abs(gaps.above - 8), JSON.stringify(gaps)).toBeLessThan(1);
-    expect(Math.abs(gaps.below - 16), JSON.stringify(gaps)).toBeLessThan(1);
+    // As in a case of one language: the row gap over them, and their own 4px more under them.
+    expect(Math.abs(gaps.above - 4), JSON.stringify(gaps)).toBeLessThan(1);
+    expect(Math.abs(gaps.below - 8), JSON.stringify(gaps)).toBeLessThan(1);
   });
 });
 

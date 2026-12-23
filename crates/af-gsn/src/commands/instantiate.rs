@@ -400,7 +400,7 @@ pub fn branch_pattern(
 ///
 /// # Errors
 ///
-/// As [`branch_pattern`], and what [`super::use_pattern`] refuses of the
+/// As [`branch_pattern`], and what [`super::use_pattern()`] refuses of the
 /// pattern and the answers. The document is then as it was.
 pub fn instantiate(
     document: &mut Document,

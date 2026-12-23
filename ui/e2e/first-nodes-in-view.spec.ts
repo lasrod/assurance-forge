@@ -7,6 +7,7 @@
 // while what it adds is in view.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wait } from './waits';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -84,9 +85,10 @@ async function menuOf(page: Page, id: string | null) {
 }
 
 /** Adds an away element of the braking module from the menu of `on`: an away goal or context under it. */
-async function addAway(page: Page, on: string, item: 'Add Away Goal…' | 'Add Away Context…', identifier: string) {
+async function addAway(page: Page, on: string, item: 'Away Goal…' | 'Away Context…', identifier: string) {
   const menu = await menuOf(page, on);
-  await menu.getByRole('menuitem', { name: item }).click();
+  // Under Add ▸ (#1450).
+  await (await subItem(menu, 'Add', item)).click();
   await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await awayRows(page).filter({ hasText: identifier }).click();
@@ -118,10 +120,10 @@ test('the first away goals of a new contract module are drawn in view', async ({
 
   // An away goal and an away context under it: all three in view.
   const top = await nodeId(page, 'G2');
-  await addAway(page, top, 'Add Away Goal…', 'BG1');
+  await addAway(page, top, 'Away Goal…', 'BG1');
   await expect.poll(() => revision(page)).toBe(4);
   await expect.poll(() => outOfView(page)).toEqual([]);
-  await addAway(page, top, 'Add Away Context…', 'BC1');
+  await addAway(page, top, 'Away Context…', 'BC1');
   await expect.poll(() => revision(page)).toBe(5);
   await expect.poll(() => outOfView(page)).toEqual([]);
   expect((await hook(page)).diagram!.diagram.nodes).toHaveLength(3);

@@ -1,0 +1,48 @@
+en G1 Goal G1 Some("VehicleSafe") Some("The vehicle is acceptably safe to drive on public roads.") in Some("pkg_vehicle") []
+en S1 Strategy S1 Some("ByFunction") Some("Argument over each vehicle function.") in Some("pkg_vehicle") []
+en G2 Goal G2 Some("BrakingSafe") Some("Braking is acceptably safe.") in Some("pkg_vehicle") ["public"]
+en VA1 Assumption VA1 Some("DriverAttentive") Some("The driver brakes when warned.") in Some("pkg_vehicle") ["public"]
+en ref_contract ContractReference BrakingContract Some("") Some("Contract with the braking supplier's argument.") in Some("pkg_vehicle") []
+en G3 Goal G3 Some("SteeringSafe") Some("Steering is acceptably safe.") in Some("pkg_vehicle") ["to be supported by contract"]
+en claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+en BG1 Goal BG1 Some("BrakingSystemSafe") Some("The braking system stops the vehicle within the required distance.") in Some("pkg_braking") ["public"]
+en BSn1 Solution BSn1 Some("BrakeTestReport") Some("Brake test report.") in Some("pkg_braking") []
+en BC1 Context BC1 Some("OperatingConditions") Some("Public roads, dry and wet.") in Some("pkg_braking") ["public"]
+en away_required Goal G2 Some("BrakingSafe") Some("Braking is acceptably safe.") in Some("contract_braking") ["away"]
+en away_assumption Assumption VA1 Some("DriverAttentive") Some("The driver brakes when warned.") in Some("contract_braking") ["away"]
+en away_provided Goal BG1 Some("BrakingSystemSafe") Some("The braking system stops the vehicle within the required distance.") in Some("contract_braking") ["away"]
+en away_context Context BC1 Some("OperatingConditions") Some("Public roads, dry and wet.") in Some("contract_braking") ["away"]
+en G1 -> S1 SupportedBy by inf_functions None
+en S1 -> G2 SupportedBy by inf_functions None
+en S1 -> G3 SupportedBy by inf_functions None
+en G2 -> ref_contract SupportedBy by ev_contract None
+en G2 -> VA1 InContextOf by ctx_G2 None
+en BG1 -> BSn1 SupportedBy by ev_brake_test None
+en BG1 -> BC1 InContextOf by ctx_BG1 None
+en away_required -> away_provided SupportedBy by inf_contract None
+en away_required -> away_assumption InContextOf by ctx_required None
+en away_provided -> away_context InContextOf by ctx_provided None
+ja G1 Goal G1 Some("VehicleSafe") Some("車両は、公道を走行するうえで許容できる程度に安全である。") in Some("pkg_vehicle") []
+ja S1 Strategy S1 Some("ByFunction") Some("車両の各機能についての論証。") in Some("pkg_vehicle") []
+ja G2 Goal G2 Some("BrakingSafe") Some("制動は許容できる程度に安全である。") in Some("pkg_vehicle") ["public"]
+ja VA1 Assumption VA1 Some("DriverAttentive") Some("運転者は警告を受けると制動する。") in Some("pkg_vehicle") ["public"]
+ja ref_contract ContractReference BrakingContract Some("") Some("制動サプライヤーの論証との契約。") in Some("pkg_vehicle") []
+ja G3 Goal G3 Some("SteeringSafe") Some("操舵は許容できる程度に安全である。") in Some("pkg_vehicle") ["to be supported by contract"]
+ja claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+ja BG1 Goal BG1 Some("BrakingSystemSafe") Some("制動システムは、要求される距離内で車両を停止させる。") in Some("pkg_braking") ["public"]
+ja BSn1 Solution BSn1 Some("BrakeTestReport") Some("ブレーキ試験報告書。") in Some("pkg_braking") []
+ja BC1 Context BC1 Some("OperatingConditions") Some("乾いた路面と濡れた路面の公道。") in Some("pkg_braking") ["public"]
+ja away_required Goal G2 Some("BrakingSafe") Some("制動は許容できる程度に安全である。") in Some("contract_braking") ["away"]
+ja away_assumption Assumption VA1 Some("DriverAttentive") Some("運転者は警告を受けると制動する。") in Some("contract_braking") ["away"]
+ja away_provided Goal BG1 Some("BrakingSystemSafe") Some("制動システムは、要求される距離内で車両を停止させる。") in Some("contract_braking") ["away"]
+ja away_context Context BC1 Some("OperatingConditions") Some("乾いた路面と濡れた路面の公道。") in Some("contract_braking") ["away"]
+ja G1 -> S1 SupportedBy by inf_functions None
+ja S1 -> G2 SupportedBy by inf_functions None
+ja S1 -> G3 SupportedBy by inf_functions None
+ja G2 -> ref_contract SupportedBy by ev_contract None
+ja G2 -> VA1 InContextOf by ctx_G2 None
+ja BG1 -> BSn1 SupportedBy by ev_brake_test None
+ja BG1 -> BC1 InContextOf by ctx_BG1 None
+ja away_required -> away_provided SupportedBy by inf_contract None
+ja away_required -> away_assumption InContextOf by ctx_required None
+ja away_provided -> away_context InContextOf by ctx_provided None

@@ -39,6 +39,15 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// What the system refused: creating, writing or renaming the file;
 /// `PermissionDenied` for a read-only file.
 pub fn replace_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    replace_with(path, |file| file.write_all(bytes))
+}
+
+/// [`replace_whole`], with what `write` puts in the temporary file: apart so
+/// that a test can stop it half way, as a full disk does.
+fn replace_with(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let existing = std::fs::symlink_metadata(path)
         .ok()
         .filter(std::fs::Metadata::is_file);
@@ -64,7 +73,7 @@ pub fn replace_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             .write(true)
             .create_new(true)
             .open(&temporary)?;
-        file.write_all(bytes)?;
+        write(&mut file)?;
         file.sync_all()?;
         drop(file);
         if let Some(metadata) = &existing {
@@ -259,7 +268,7 @@ enum Opened {
 /// What a file of `attributes`, whose reparse tag is a name surrogate or
 /// not, is to [`read_here`]. On Windows `name_surrogate` is std's
 /// `FileType::is_symlink`, which is that bit of the tag
-/// ([`name_surrogate`]).
+/// (`name_surrogate`).
 #[cfg(any(windows, test))]
 fn opened_as(attributes: u32, name_surrogate: bool) -> Opened {
     if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
@@ -280,7 +289,11 @@ fn name_surrogate(tag: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capped, Here, read_bounded, read_capped, read_here, replace_whole, write_whole};
+    use super::{
+        Capped, Here, read_bounded, read_capped, read_here, replace_whole, replace_with,
+        write_whole,
+    };
+    use std::io::Write as _;
     use std::path::{Path, PathBuf};
 
     fn scratch(test: &str) -> PathBuf {
@@ -306,6 +319,72 @@ mod tests {
             })
             .unwrap_or_default();
         assert_eq!(names.len(), 1, "{names:?}");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(folder)
+            .unwrap_or_else(|error| panic!("setup: {error}"))
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_disk_full_half_way_leaves_the_file_as_it_was_and_nothing_beside_it() {
+        let folder = scratch("full");
+        let file = folder.join("case.sacm");
+        assert!(write_whole(&file, b"first").is_ok());
+        let full = replace_with(&file, |file| {
+            file.write_all(b"sec")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert_eq!(
+            full.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::StorageFull)
+        );
+        assert_eq!(std::fs::read(&file).ok(), Some(b"first".to_vec()));
+        assert_eq!(names(&folder), ["case.sacm"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    const HALF: &str = "AF_FILES_ENDED_HALF_WAY";
+
+    /// This test, run again as a process of its own, ends half way through
+    /// a save, as one killed or without power does: nothing after it runs.
+    #[test]
+    fn a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made() {
+        if let Some(file) = std::env::var_os(HALF) {
+            let _ = replace_with(Path::new(&file), |file| {
+                file.write_all(b"sec")?;
+                file.sync_all()?;
+                std::process::exit(9);
+            });
+            return;
+        }
+        let folder = scratch("ended");
+        let file = folder.join("case.sacm");
+        assert!(write_whole(&file, b"first").is_ok());
+        let ended = std::env::current_exe().and_then(|tests| {
+            std::process::Command::new(tests)
+                .args([
+                    "--exact",
+                    "tests::a_process_ended_half_way_leaves_the_file_as_it_was_and_the_next_save_is_made",
+                ])
+                .env(HALF, &file)
+                .output()
+        });
+        assert_eq!(ended.ok().and_then(|ended| ended.status.code()), Some(9));
+
+        assert_eq!(std::fs::read(&file).ok(), Some(b"first".to_vec()));
+        // What it had written is left, under a name that is no case's.
+        let left = names(&folder);
+        assert_eq!(left.len(), 2, "{left:?}");
+        assert!(left[0].starts_with(".case.sacm.af-save-"), "{left:?}");
+        assert!(write_whole(&file, b"second").is_ok());
+        assert_eq!(std::fs::read(&file).ok(), Some(b"second".to_vec()));
         let _ = std::fs::remove_dir_all(&folder);
     }
 

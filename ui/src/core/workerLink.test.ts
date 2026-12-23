@@ -284,11 +284,24 @@ describe('the browser core on the page', () => {
     // Its script could not be loaded, while the fonts are still on their way.
     worker.fail();
     expect(worker.prevented()).toBe(true);
-    expect(heard).toEqual([{ loaded: 0, total: null, done: false, failed: true }]);
+    expect(heard).toEqual([{ loaded: 0, total: null, done: false, failed: true, cause: { code: 'AF-START-005', status: null, file: null, error: null } }]);
     const { error } = (await settled(createWasmCore(fonts, 'en', first))) as { error: StartError };
     expect(error).toBeInstanceOf(StartError);
     expect(error.code).toBe('core');
+    expect(error.cause?.code).toBe('AF-START-005');
     expect(worker.terminated()).toBe(true);
+  });
+
+  it('tells a worker whose script never came from one that came and did not start (#1382)', async () => {
+    const silent = fakePort();
+    const linked = createWasmCore(fonts, 'en', loadingWorker(() => undefined, () => silent.port));
+    silent.fail();
+    expect(((await settled(linked)) as { error: StartError }).error.cause?.code).toBe('AF-START-005');
+    const heard = fakePort();
+    const starting = createWasmCore(fonts, 'en', loadingWorker(() => undefined, () => heard.port));
+    heard.answer({ loading: { loaded: 50, total: 50, done: true, failed: false } });
+    heard.answer({ id: heard.sent[1].id, ok: false, thrown: { error: true, name: 'RuntimeError', message: 'unreachable at /home/me' } });
+    expect(((await settled(starting)) as { error: StartError }).error.cause).toEqual({ code: 'AF-START-007', status: null, file: null, error: 'RuntimeError' });
   });
 
   it('keeps a port given for the worker, and starts again in it after a cancel, as a test’s stand-in', async () => {

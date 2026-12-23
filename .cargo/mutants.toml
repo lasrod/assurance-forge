@@ -1,0 +1,16 @@
+# The mutation run (docs/testing/properties.md): what is changed on purpose to
+# see whether a test notices. Every edit, Undo and accept goes through these.
+examine_globs = [
+  "crates/af-session/src/lib.rs",
+  "crates/af-session/src/record.rs",
+  "crates/af-session/src/replay.rs",
+]
+# Survivors that are no gap, each with why.
+exclude_re = [
+  # Looks at the step itself as well as at the later ones, and a step never
+  # names what it created.
+  'replace \+ with \* in Session::replayed_given',
+  # Tells apart only an element moved into or out of a pattern's copy, which
+  # MoveToModule refuses first (`nothing_is_moved_into_the_copy_or_out_of_it`).
+  'lib\.rs:\d+:49: replace \|\| with && in Session::made_touched',
+]

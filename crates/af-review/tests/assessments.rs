@@ -150,7 +150,6 @@ fn d3_each_code_is_recorded_with_its_package_for_cannot_judge() {
     assert_eq!(made[0].by.as_deref(), Some("Ada"));
     assert_eq!(made[0].sccg_version, catalogue().sccg_version);
     assert_eq!(review.revision(), 1);
-    assert!(review.holds_assessments());
     assert!(!review.is_empty());
 
     // Assessed again, the new one takes its place.
@@ -174,7 +173,7 @@ fn d3_each_code_is_recorded_with_its_package_for_cannot_judge() {
             .map(|_| ())
             .err()
             .map(|refusal| refusal.code),
-        Some("AF-REVIEW-065")
+        Some("AF-REVIEW-072")
     );
 }
 
@@ -184,7 +183,7 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
     let mut review = Review::new();
     let (_, ids) = pass_of("claim_review", 0);
     let mut assess = |asked: Vec<Assess>| review.assess(held.case(), "G1", &asked, None, 1.0);
-    assert_eq!(code_of(assess(Vec::new())).0, "AF-REVIEW-067");
+    assert_eq!(code_of(assess(Vec::new())).0, "AF-REVIEW-074");
     // `finding` is a finding filed, and an unknown code is no code.
     for code in ["finding", "clean", ""] {
         let asked = Assess {
@@ -194,7 +193,7 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
         };
         assert_eq!(
             code_of(assess(vec![asked])),
-            ("AF-REVIEW-061".to_owned(), vec![code.to_owned()])
+            ("AF-REVIEW-068".to_owned(), vec![code.to_owned()])
         );
     }
     // cannot_judge names its package and state; no other code does.
@@ -202,27 +201,27 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
     bare.state = None;
     assert_eq!(
         code_of(assess(vec![bare])),
-        ("AF-REVIEW-062".to_owned(), vec![ids[0].clone()])
+        ("AF-REVIEW-069".to_owned(), vec![ids[0].clone()])
     );
     let mut with = no_finding(&ids[0]);
     with.package = Some("DIRECT_CONTEXT".to_owned());
-    assert_eq!(code_of(assess(vec![with])).0, "AF-REVIEW-062");
+    assert_eq!(code_of(assess(vec![with])).0, "AF-REVIEW-069");
     let mut unknown = cannot_judge(&ids[0]);
     unknown.package = Some("NO_SUCH".to_owned());
     assert_eq!(
         code_of(assess(vec![unknown])),
         (
-            "AF-REVIEW-063".to_owned(),
+            "AF-REVIEW-070".to_owned(),
             vec!["NO_SUCH".to_owned(), "partial".to_owned()]
         )
     );
     let mut state = cannot_judge(&ids[0]);
     state.state = Some("lost".to_owned());
-    assert_eq!(code_of(assess(vec![state])).0, "AF-REVIEW-063");
+    assert_eq!(code_of(assess(vec![state])).0, "AF-REVIEW-070");
     // Twice in one call; a guideline not the node's; one unknown.
     assert_eq!(
         code_of(assess(vec![no_finding(&ids[0]), no_finding(&ids[0])])),
-        ("AF-REVIEW-066".to_owned(), vec![ids[0].clone()])
+        ("AF-REVIEW-073".to_owned(), vec![ids[0].clone()])
     );
     let evidence_only = catalogue()
         .review_profiles
@@ -249,7 +248,7 @@ fn d3_each_refusal_fires_and_nothing_is_assessed() {
     late.package = None;
     assert_eq!(
         code_of(assess(vec![no_finding(&ids[0]), late])).0,
-        "AF-REVIEW-062"
+        "AF-REVIEW-069"
     );
     assert!(review.assessments().is_empty());
     assert_eq!(review.revision(), 0);
@@ -296,7 +295,7 @@ fn d3_a_finding_is_its_guidelines_assessment() {
     assert_eq!(
         code_of(review.assess(held.case(), "G1", &[cannot_judge(&ids[0])], None, 3.0)),
         (
-            "AF-REVIEW-064".to_owned(),
+            "AF-REVIEW-071".to_owned(),
             vec![ids[0].clone(), filed.clone()]
         )
     );

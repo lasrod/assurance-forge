@@ -6,6 +6,7 @@
 // a participant's interface publishes; and, once empty, removed.
 
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 
 const SAMPLE = 'contract.sacm.xmi';
 
@@ -112,11 +113,10 @@ test('a contract module is made between two modules, given away elements, emptie
   expect(made).not.toBeNull();
   expect((await hook(page)).diagram!.diagram.nodes).toHaveLength(0);
   await page.screenshot({ path: test.info().outputPath('contract-module-made.png') });
-  // No Goal is built there: Edit ▸ Use pattern… is unavailable, and says why.
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  const usePattern = page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
-  await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
-  await expect(usePattern).toHaveAccessibleDescription('A contract module holds only away elements and the lines between them: SACM 2.3 cannot hold an element of its own there.');
+  // No Goal is built there: Element, with nothing selected, offers its top away goal alone, as its canvas does (#1453).
+  await page.getByRole('menuitem', { name: 'Element', exact: true }).click();
+  const element = page.getByRole('menu', { name: 'Element' });
+  await expect(element.getByRole('menuitem')).toHaveText(['Add Away Goal…']);
   await page.keyboard.press('Escape');
 
   // Its canvas adds its top away goal, from a participant's interface.
@@ -141,9 +141,11 @@ test('a contract module is made between two modules, given away elements, emptie
   // interface publishes.
   const top = await nodeId(page, 'G2');
   menu = await menuOf(page, top);
-  await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Context…', 'Add Away Assumption…']);
   await expect(menu.getByRole('menuitem', { name: /^Add (Goal|Strategy|Solution)/ })).toHaveCount(0);
-  await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  // Under Add ▸ (#1450).
+  const awayGoal = await subItem(menu, 'Add', 'Away Goal…');
+  await expect(page.getByRole('menu', { name: 'Add', exact: true }).getByRole('menuitem', { name: /^Away/ })).toHaveText(['Away Goal…', 'Away Context…', 'Away Assumption…']);
+  await awayGoal.click();
   await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BG1' }).click();
@@ -151,7 +153,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(4);
   menu = await menuOf(page, top);
-  await menu.getByRole('menuitem', { name: 'Add Away Context…' }).click();
+  await (await subItem(menu, 'Add', 'Away Context…')).click();
   await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BC1' }).click();

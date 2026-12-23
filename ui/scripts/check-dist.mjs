@@ -20,7 +20,7 @@ export const SWITCHES = [
   ['slowTexts', '`?slowTexts=`, a text slowed (src/core/wasmCore.ts)'],
   ['slowChecks', '`?slowChecks=`, the derived reads slowed (src/core/wasmCore.ts)'],
   ['slowOpen', '`?slowOpen=`, an open slowed (src/core/wasmCore.ts)'],
-  ['/samples/', '`?sample=`, a sample case opened (src/useDocument.ts)'],
+  ['/samples/', '`?sample=`, a sample case opened (src/document/useDocument.ts)'],
 ];
 
 /** The files a page runs or shows; fonts, images and the core's WebAssembly are not read. */

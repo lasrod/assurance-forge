@@ -137,7 +137,7 @@ toggletip beside a `Dialog`'s title, outside its name and its description
 
 | Component | What it is | Today |
 |---|---|---|
-| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; DATUM's answer (lasrod/datum-ui#97, closed) is a `Table` with a `Toggletip` on every row, which the panel does not use |
+| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since #1398 the chosen problem's clause is behind a (?) above the list, beside its repair, and no row holds one |
 
 DATUM 0.4.0 also has two parts the interface does not use yet: `CodeBlock`
 (lasrod/datum-ui#160), for the setup of each client in Agents (MCP), which the
@@ -369,7 +369,11 @@ changed with each English text.
 
 ### Panels
 
-**Welcome** (`Welcome.tsx`)
+**Welcome** (`Welcome.tsx`). Redesigned since ([#1486](https://github.com/lasrod/assurance-forge/issues/1486),
+22 December 2026, chosen by the owner from screenshots): the page now says
+what the application is and does, and with no recent file a line stands under
+Explore an example and under Connect an AI agent…, so W4's deletion no longer
+holds there. W1, W2, W3, W5 and R11 stand.
 
 | # | Where | Key | English | When | What it tries to say | Treatment | New text |
 |---|---|---|---|---|---|---|---|

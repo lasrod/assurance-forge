@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use af_agent::access::{Access, Grant, Mode, RETIRED, TO_THE_PAGE};
+use af_agent::access::{Access, Grant, Mode, TO_THE_PAGE};
 use serde_json::{Map, Value};
 
 /// The page, from the root of the repository.
@@ -93,7 +93,7 @@ modes:
   saved, af-mcp stays on the file even when an application is found, its
   answers saying one waits, until `save_review` (DL3, WL7).
 - **Over the desktop link.** While the desktop application runs with
-  **View ▸ Agents (MCP)** on (off until the user turns it on, DL5), it
+  **Review ▸ Agents…** on (off until the user turns it on, DL5), it
   writes an instance record readable by the user alone, and af-mcp
   connects to it over a named pipe or Unix socket for the current user
   only, with a 256-bit token (DL1, DL2, DL13). The application answers on
@@ -104,7 +104,7 @@ modes:
   review alone (SG6 to SG8). With several applications running with the
   setting on, af-mcp chooses none (AF-MCP-007, DL4).
 - **Over the web link.** Assurance Forge in a browser shows a pairing code
-  under **View ▸ Agents (MCP)**; the user gives it to the agent, which
+  under **Review ▸ Agents…**; the user gives it to the agent, which
   calls `pair` (WL5). Only then does af-mcp listen, on 127.0.0.1 alone,
   port 47613 unless `--web-port` names another (WL4); the page dials it
   over a WebSocket, only while Agents (MCP) is on there (WL2). af-mcp
@@ -431,7 +431,7 @@ fn tools(page: &mut Writer, schemas: &Schemas) {
     page.line(
         "Each tool as an agent is given it: its description, word for word, its \
 arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` \
-from the Rust types in `crates/af-agent/src/lib.rs`, with integer formats left \
+from the Rust types in `crates/af-agent/src/`, with integer formats left \
 out, DL20). *Refused with* lists the codes af-mcp and the application's side \
 refuse the tool with; a refusal of the core, such as a node that is not there or \
 a command the editor refuses, is passed on with the core's own code (MF9), and \
@@ -875,13 +875,9 @@ fn codes(page: &mut Writer) {
 it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` \
 can meet, by family. The core sends codes only; af-mcp adds the meaning, and a \
 libSACM problem's meaning goes on with its template's words. {} are said between \
-af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). {} {} no \
-longer sent, kept with {} meaning for an answer of an earlier build.\n",
+af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).\n",
         meanings.len(),
         TO_THE_PAGE.join(", "),
-        RETIRED.join(", "),
-        if RETIRED.len() == 1 { "is" } else { "are" },
-        if RETIRED.len() == 1 { "its" } else { "their" },
     ));
     let mut families: Vec<(String, Vec<(&str, &str)>)> = Vec::new();
     for (code, meaning) in meanings {

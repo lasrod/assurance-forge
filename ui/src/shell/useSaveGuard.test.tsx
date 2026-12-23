@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+//
+// What is asked before changes not saved are lost (S8, FI11): the review
+// first, then the case, and what waited goes on only once both are answered.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LinkedFile } from '../core/Core';
+import type { CaseDocument } from '../document/useDocument';
+import { useSaveGuard } from './useSaveGuard';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const saveCase = vi.fn();
+const settledHistory = vi.fn();
+const doc = { save: saveCase, settledHistory } as unknown as Pick<CaseDocument, 'save' | 'settledHistory'>;
+/** The browser's: it has no Save As, and knows no folders. */
+const web = { saveAs: null } as unknown as CaseDocument['core'];
+const then = vi.fn();
+let root: Root;
+let hook: ReturnType<typeof useSaveGuard>;
+
+interface Held { modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean }
+function Page({ modified = false, reviewModified = false, linked = [], readOnly = false }: Held) {
+  hook = useSaveGuard({
+    core: web,
+    opened: 1,
+    diagram: { revision: 1 } as unknown as CaseDocument['diagram'],
+    history: { modified, reviewModified, readOnly: null } as unknown as CaseDocument['history'],
+    review: null,
+    modified,
+    linked: linked.map((document) => ({ document, state: 'unread', code: null })) as unknown as LinkedFile[],
+    fileReadOnly: readOnly ? 'patternsReadOnly' : null,
+    doc,
+  });
+  return null;
+}
+const show = (held: Held) => act(async () => root.render(<Page {...held} />));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  root = createRoot(document.createElement('div'));
+});
+afterEach(() => act(async () => root.unmount()));
+
+describe('before changes are lost', () => {
+  it('nothing is asked where nothing is', async () => {
+    await show({});
+    await act(async () => hook.guard(then));
+    expect(then).toHaveBeenCalledOnce();
+  });
+
+  it('the review is asked about, then the case, then it goes on', async () => {
+    await show({ modified: true, reviewModified: true });
+    await act(async () => hook.guard(then));
+    expect(hook.losing).not.toBeNull();
+    expect(hook.unsaved).toBeNull();
+    await act(async () => hook.losing?.());
+    expect(hook.unsaved).not.toBeNull();
+    expect(then).not.toHaveBeenCalled();
+    await act(async () => hook.unsaved?.());
+    expect(then).toHaveBeenCalledOnce();
+  });
+
+  it('an edit still on its way is asked about', async () => {
+    await show({});
+    settledHistory.mockResolvedValue({ modified: true, reviewModified: false });
+    await act(async () => hook.guardSettled(then));
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+  });
+});
+
+describe('a save in the browser', () => {
+  it('names the files the case cites before the first', async () => {
+    await show({ linked: ['brakes.sacm'] });
+    await act(async () => hook.save());
+    expect(saveCase).not.toHaveBeenCalled();
+    expect(hook.linkedSave?.files).toEqual(['brakes.sacm']);
+    await act(async () => hook.linkedSave?.then());
+    expect(saveCase).toHaveBeenCalledWith(false);
+  });
+
+  it('names none for a file read only, which the core refuses (#1027)', async () => {
+    await show({ linked: ['brakes.sacm'], readOnly: true });
+    await act(async () => hook.save());
+    expect(hook.linkedSave).toBeNull();
+    expect(saveCase).toHaveBeenCalledWith(false);
+  });
+});

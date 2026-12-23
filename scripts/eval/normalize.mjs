@@ -4,7 +4,7 @@
 //
 // - `pass-marks`, before SCCG 0.12's review_result (L6): a finding cites a
 //   list of guidelines, and a pass that found nothing has a mark.
-// - `per-guideline`, report version 14 on (L6c): a finding cites one
+// - `per-guideline`, a report with assessments (L6c): a finding cites one
 //   guideline, and a guideline of a pass may have its own assessment
 //   (no_finding, not_applicable, or cannot_judge with the package that
 //   stopped it and its state; D3), beside the pass marks.
@@ -80,7 +80,7 @@ const passMarks = {
   },
 };
 
-// Report version 14 on (L6c): a finding with one `guideline` (or a
+// A report with assessments (L6c): a finding with one `guideline` (or a
 // `guidelines` list, as the report writes it), and `assessments`, each a
 // guideline of a node with its `code` and, for cannot_judge, `cannotJudge`
 // with the package that stopped it and its state. A pass mark stays

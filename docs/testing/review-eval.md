@@ -16,20 +16,23 @@ only the tests of its pure parts do (the **Scripts** job,
 This page describes the runner, the first of L9's five PRs, the
 seeded cases with their answer keys, the second
 ([below](#the-seeded-cases-and-their-keys)), and the scorer with its
-verdict, the third ([below](#the-score-and-the-verdict)). The judging and
-the baseline run follow in the last two.
+verdict, the third ([below](#the-score-and-the-verdict)), the judging, the
+fourth ([below](#the-judging)), and the cheaper deciding run the maintainer
+decided on 19 December 2026 ([below](#the-deciding-run)).
 
 ## Running it
 
 ```bash
 node scripts/eval/review-eval.mjs all <out> --baseline <sha> --candidate <sha> \
   --model claude-sonnet-5-5 [--cases <path[#ID+ID],...>] [--runs 5] [--concurrency 2] \
-  [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x]
+  [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.x] \
+  [--keyed-only] [--stage2 n] [--reuse-baseline <earlier out>] [--deciding]
 ```
 
 The stages can also run one at a time: `build`, then `run`, then `report`,
 each with the same arguments. `all` runs the report only when the build and
-the run succeeded.
+the run succeeded. `stage2` runs the second stage of a run in two stages
+([the deciding run](#the-deciding-run)).
 
 Before the report scores a run with findings on a seeded case, the judges
 rule on them ([below](#the-judging)):
@@ -40,9 +43,14 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
 ```
 
 - **`--dry-run`** runs every stage without a model. A scripted MCP client
-  stands in for each session: it opens the case, reads the packet, marks the
-  pass as having found nothing and saves. This checks the harness in about a
-  minute, most of it the build. It does not check a review.
+  stands in for each session: it opens the case, reads the packet, files one
+  scripted finding under the pass's first guideline in about half the
+  passes (the same ones for one seed, differing between runs) and marks the
+  others as having found nothing, and saves. `judge-findings.mjs --dry-run`
+  then stands a scripted judge in for each session, so the judging, the
+  score and stage 2 run too. A dry run's judging is refused for a real run,
+  and a real judging for a dry run. This checks the harness in a few
+  minutes, most of it the build. It does not check a review.
 - **`--cases`** takes paths from the repository root. Each path may name its
   nodes by identifier after a `#`, such as
   `testdata/sacm/sacm_example_core_argument.sacm.xmi#cl_top+ar_1+ev_1`.
@@ -125,8 +133,8 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     `timed-out`, `over-budget` and `over-turns`.
 - **The exit code** is 0 only when the pins hold and every session
   completed; 1 otherwise or when a stage is refused, and 2 on a usage error.
-- **The night.** Do not run it between 01:30 and 03:00, when the
-  [nightly run](nightly.md) runs.
+- **The machine.** Do not run it beside the
+  [checks before a release](nightly.md#on-the-maintainers-machine).
 
 `<out>/builds/<sha>/src` is a git worktree of the repository. Remove it with
 `git worktree remove --force <out>/builds/<sha>/src` once the eval is done.
@@ -308,7 +316,8 @@ verdict, and says so.
 | `report.md`, `report.json` | The report, with the verdict section |
 | `score.json` | The score: each measure, the verdict, each defect's runs, the clean nodes, each judged finding with each judge's answer (`judged`), the judges' agreement (`judging`), and the findings of cases with no key (`unjudged`). Removed when a later report refuses to score |
 | `judging/manifest.json` | The judges' pins, written before their first session: the model, the SHA-256 of their system prompt and of the kept catalogue it holds |
-| `judging/findings/<item>.judge<k>.json` | One judge's ruling on one finding (judge 3 only on a split): the SHA-256 of its prompt, the system prompt and the catalogue, the model, the billing, the time and cost, and its answer |
+| `judging/findings/<item>.judge<k>.json` | One judge's ruling on one finding (judge 3 only on a split): the SHA-256 of its prompt, the system prompt and the catalogue, the model, the billing, the time and cost, and its answer; judged in a batch, the batch's hash, size, the finding's label in it, the attempt, and the session's time and cost (each record holds its share) |
+| `judging/batches/<sha>.txt` | Each batch's prompt, by its SHA-256, as the batched judges were given it |
 | `judging/spot-check.html`, `spot-check.json` | The maintainer's spot-check pack, written by the report, and which side and run each of its items is |
 
 **`manifest.json` pins** (`pins` holds those the arguments give, compared
@@ -325,7 +334,11 @@ by every stage):
 - the date, the seed, the concurrency, the number of runs, and the budget
   and time limit per session;
 - the plan: each commit's nodes, passes and guidelines, and the units in
-  their order.
+  their order;
+- with `--keyed-only`, `--stage2` or `--reuse-baseline`, those too; then
+  `baselineFrom` (the earlier run, its manifest's hash, its Claude Code
+  version, billing and build pins, and each record taken by its hash) and
+  `stage2` (stage 1's verdicts, the items picked and their nodes).
 
 ## The score and the verdict
 
@@ -376,7 +389,7 @@ each of its nodes:
 |---|---|---|---|
 | M1 | Defects found (the headline) | A finding states it | margin 5 points lower |
 | M2 | Found citing the right guideline | A finding that states it cites, on a node of `countOn`, a guideline of a pair its side reviews there; above, the defect's guideline or one of `also` that its side's plan reviews on that node | interval only: no margin was decided |
-| M3 | False findings per clean node | Every finding on a clean node, per run; and the share of them the judges refuted, of those ruled | margin 0.10 more; the share is reported |
+| M3 | Refuted findings per clean node | The findings on a clean node the judges ruled refuted, per run (decided on 19 December 2026, #1441: one they upheld is not false); and the share refuted of those ruled | margin relative: new at most 1.10 times old, old floored at 0.10; the share is reported |
 | M4 | Found on the right node | A finding on a node of `countOn` states it, not only one above | margin 5 points lower |
 | M5 | Coverage | Each side's passes closed, each incomplete attempt run again counted as a pass not closed; with per-guideline assessments (D3), the share of the planned guidelines assessed | not compared |
 | M6 | Run-to-run agreement | Per defect, the share of pairs of runs that agree on found or missed | secondary |
@@ -394,7 +407,28 @@ measure, with δ its margin:
 - **worse** when the upper bound is below -δ;
 - **inconclusive** otherwise. Inconclusive is never a pass.
 
-For M3, where fewer is better, the signs are flipped. The verdict is **as
+**M3's margin is relative** (#1441). The same draws give the 90 %
+interval of the ratio new over old, the means over the clean nodes drawn,
+the old floored at 0.10 refuted findings per clean node (`M3_FLOOR`):
+
+- **better** when the interval of new minus old lies wholly below 0;
+- **as good** when the ratio's upper bound is at most 1.10;
+- **worse** when its lower bound is above 1.10;
+- **inconclusive** otherwise.
+
+The floor keeps a baseline near 0 from making the ratio unbounded: where
+the baseline almost never errs, the candidate may reach 0.11 refuted
+findings per clean node (about 3 a run over 25 clean nodes) and still be
+as good. The quick run's baseline had about 1.4, far above it, so the floor
+decides nothing there. "Better" is read from the difference, not from the
+floored ratio, so two sides under the floor are never "better". A finding
+on a clean node left unresolved by the judges leaves M3 with no verdict
+(and the verdict inconclusive); it cannot happen today, as such a finding
+is asked only upheld or refuted and three judges always have a majority,
+and is kept as a guard. A finding not judged refuses the score, as for
+every measure.
+
+The verdict is **as
 good or better** only when M1, M3 and M4 each are; **worse** when any is
 worse; **inconclusive** otherwise. Each defect found in at least 4 of 5
 runs on one side and at most 1 of 5 on the other is always listed, whatever
@@ -403,13 +437,14 @@ the verdict.
 **A/A.** When the baseline and the candidate are one commit, the
 self-comparison, two batches of the baseline are compared with each other.
 There is no verdict: for M1, M3 and M4 the report says whether the interval
-lies within the margin on both sides of 0, that is whether the margin is
+lies within the margin on both sides of 0 (for M3, the difference within
+0.10 times the baseline's rate, floored), that is whether the margin is
 wider than the noise between runs.
 
 **Judged.** Every finding on a seeded case is in `score.json`'s `judged`,
 with its ruling and each judge's answer. One that states no planted
 defect, on a planted, clean or other node, is upheld or refuted; only one
-on a clean node counts in M3. The findings of a case with no key (tier T3)
+on a clean node, and ruled refuted, counts in M3. The findings of a case with no key (tier T3)
 are listed as `unjudged` until T3 is built.
 
 ## The judging
@@ -419,7 +454,8 @@ are listed as `unjudged` until T3 is built.
 are read; the scorer reads them through it.
 
 - **Two blind Opus judges** by the model's full id, and a third where they
-  split, each one `claude -p` session per finding on the Claude plan (no API key; a session whose init
+  split, each one `claude -p` session per finding (or, with `--batched`,
+  per unit, measured and not adopted: [below](#batched-judging-measured-not-adopted)) on the Claude plan (no API key; a session whose init
   event reports another billing source, or another model, stops every
   session), with no tool and no MCP server, started outside any project.
   No session starts between 01:30 and 03:00.
@@ -493,6 +529,294 @@ them, the judged measures are marked unreliable.
 6. what is scored apart;
 7. the pins: commits, SCCG versions, model, Claude Code version, runs, the
    bootstrap and its seed, the margins, and each key's hash.
+
+## The deciding run
+
+The planned deciding run, 5 runs of every node with every finding judged
+one session at a time, came to about 480 USD notional and 14 hours. On 19
+December 2026 the maintainer decided four savings (#1397, "a cheaper
+deciding eval"), aiming at about 80 to 100 USD and 3 to 4 hours. The
+verdict rules are unchanged: the margins (M1 5 points, M4 5 points, and
+M3, made relative on 19 December 2026 below), 90 % intervals, fail closed,
+and inconclusive never a pass. The maintainer also took per-finding
+judging for the deciding run on #1441, as measured below.
+
+```bash
+# Stage 1: the candidate's keyed nodes, 3 runs; the baseline reused.
+node scripts/eval/review-eval.mjs build <out> --baseline bd89d85c --candidate <0.12 sha> \
+  --model claude-sonnet-5-5 --deciding --reuse-baseline C:/tmp/l9-quick-2026-12-19
+node scripts/eval/review-eval.mjs run <out> <the same arguments>
+node scripts/eval/judge-findings.mjs <out> --model claude-opus-5-5
+node scripts/eval/review-eval.mjs report <out> <the same arguments>
+# Stage 2, where stage 1 left a measure undecided; it says when none is needed.
+node scripts/eval/review-eval.mjs stage2 <out> <the same arguments>
+node scripts/eval/judge-findings.mjs <out> --model claude-opus-5-5
+node scripts/eval/review-eval.mjs report <out> <the same arguments>
+```
+
+`--deciding` is `--keyed-only --runs 3 --stage2 2`; `--runs` or `--stage2`
+given beside it win. The quick run's own options (budget 1 USD, 15 minutes,
+concurrency 2, seed 1397, the default cases) are the reused baseline's, and
+the reuse refuses any other.
+
+### Only keyed nodes
+
+`--keyed-only` reviews and judges only the nodes the verdict uses: every
+node of each planted defect's `countOn` and every clean node. That is **106
+of the 174 nodes** (81 `countOn` nodes and 25 clean ones, none both), 262
+of the 576 passes per run. Each side's plan is cut to them after it is
+read from af-mcp, and a keyed node that is not planned refuses the run; a
+case with no key is refused with `--keyed-only`.
+
+- M1, M3 and M4 read only findings on these nodes, with one difference: a
+  finding *above* a defect's nodes counts for M1 only where that node is
+  itself keyed (most often a goal of another defect's `countOn`). M4, a
+  finding on the defect's own node, is unchanged.
+- **M2 and M5 to M7 are computed over the keyed nodes too**, and the report
+  and the verdict section say so. They are not comparable with a run of
+  every node.
+
+### Batched judging: measured, not adopted
+
+`judge-findings.mjs --batched` runs one session per judge per unit (one
+node's review on one side in one run) on all of that unit's findings. Its
+prompt gives the case's tree once, with the node marked, then every
+planted defect any of the findings may name, then each finding labelled F1,
+F2 and so on by its place, with the defects it may name (its own
+shortlist, as before) and its problem and repair. The judge answers one
+JSON object, `{"rulings":[{"finding":"F1","defect":…,"verdict":…,"confidence":…,"reason":…},…]}`,
+one ruling per finding. The system prompt's instructions say to judge each
+finding on its own: another finding is no evidence for or against it.
+
+- **The rules stay the same.** Blind: the labels are positions, and the
+  prompt holds no side, commit, run, finding id or cited guideline. Two
+  Opus judges rule on every finding, and a third only on the findings
+  where they split, batched per unit too. The majority of three is the
+  ruling.
+- **Records stay per finding**, written whole, each with the SHA-256 of
+  that finding's own question (the per-finding prompt, which holds
+  everything the batch shows of it), so the scorer reads them as before.
+  A record also holds its batch: the batch prompt's hash (the prompt is
+  kept in `judging/batches/`), its size, the finding's label, the attempt,
+  and the session's time and cost, of which each record holds its share.
+  The judging's manifest pins the mode: one folder is judged one way.
+- **Resumable**: a finding judged on the same question, system prompt and
+  model is never judged again; the batches are made of the findings still
+  to judge.
+- **Fail closed.** An answer that is not one JSON object with a `rulings`
+  list, or names a finding twice or one not in the batch, is malformed and
+  none of it is read. A finding left without a ruling in the form asked
+  (a defect not on its shortlist, no verdict, no confidence) is failed.
+  The failed findings, all of them on a malformed answer, are asked again
+  once, in a batch of their own; whatever is still not judged is recorded
+  as no judgement with why, and the score refuses until it is judged.
+
+**Measured** on the three-case sample already judged one finding at a time
+(level-crossing, warehouse-forklift and haul-trucks of the quick run, 520
+findings; a copy of `C:/tmp/l9-judges-copy`, judged again with
+`--batched`):
+
+| | One finding at a time | Batched |
+|---|---|---|
+| Sessions | 1,078 | 375 (340 for the two judges, 35 for the third on 45 splits) |
+| Wall time, two at once | 68.4 min | 27.7 min |
+| Session time | 5,656 s | 3,332 s |
+| Notional cost | 26.80 USD | 13.68 USD |
+| Retries, no judgement | - | 0, 0 |
+| The two judges agree | 92.7 % (482 of 520) | 91.3 % (475 of 520) |
+
+- **The batched ruling agrees with the per-finding ruling on 90.2 % of the
+  findings (469 of 520), below the 92.7 % at which the two per-finding
+  judges agree with each other.** That is the bar the maintainer set, so
+  batched judging is **not adopted**: it stays an option
+  (`--batched`), off by default, and the deciding run judges one finding
+  at a time.
+- The difference is not noise around the same rulings. Where the two modes
+  differ on the defect, per-finding named a defect and batched said none on
+  20 findings, and the other way on 4: in a batch the judge names fewer
+  defects. It falls equally on both sides (findings stating a defect, per
+  finding against batched: 78 against 70 on the candidate, 82 against 74 on
+  the baseline), and batches are a little larger where the modes differ
+  (6.6 findings) than where they agree (5.9).
+- Scored on the three cases, M1, M2 and M4 come out the same in both modes;
+  M3's share of findings refuted moves (92.3 and 86.2 % per finding, 100.0
+  and 89.7 % batched). Too small a sample to say the verdict would never
+  differ, and the bar is about the rulings.
+- The maintainer took per-finding judging for the deciding run (#1441,
+  19 December 2026) for this reason: batched rulings agree with the
+  per-finding ones on 90.2 %, under the 92.7 % bar. `--batched` stays, off
+  by default, with its tests and this measurement.
+
+### Runs only where needed
+
+Each keyed node gets 3 runs (stage 1). After the judges and the report,
+`review-eval.mjs stage2` scores stage 1 and decides stage 2 once, pinning it
+in the manifest:
+
+- **A measure stage 1 decides keeps its verdict**: better, as good or worse
+  at its 90 % interval, on stage 1's runs. When any is worse, or all three
+  are as good or better, there is no stage 2.
+- **Stage 2 runs only when the stage-1 verdict is inconclusive**, and gives
+  2 more runs to the items of each measure that is inconclusive whose
+  stage-1 runs do not all agree: a defect found in some runs and missed in
+  others, or found on one side and missed on the other (M1 or M4); a clean
+  node whose count of refuted findings differs between runs (M3). An item whose
+  runs all agree on both sides adds nothing to the bootstrap's spread, and
+  a few more runs would most likely agree again. A defect's runs are
+  given to every planned node that can credit it: each node of its
+  `countOn` and each above them, since M1 counts a finding above a
+  defect, other than a clean node (a finding there is never about a
+  defect). Without the nodes above, a defect found above in stage 1 could
+  not be found there in stage 2, and only the candidate's rate would be
+  pulled down. Another defect whose nodes all get stage 2's runs this way
+  is decided on them too.
+- **A measure decided at stage 2 is decided on all its runs at a 95 %
+  interval**, not 90 %. Looking twice gives a second chance to call a false
+  "as good" (or "better"): at 5 % one-sided per look, the error could
+  reach 7.5 % at worst by Bonferroni. The two looks share most of their
+  data, so the true rate is lower; the simulation below measures it.
+- **Inconclusive after stage 2 stays inconclusive**: more runs, never a
+  pass. Until stage 2 has run, a verdict that needs it is inconclusive, and
+  the report names the items it will run.
+- The scorer recomputes the picks from stage 1's runs and refuses a stage 2
+  run on other items, or a picked item without stage 2's runs. With a
+  reused baseline, only the candidate gets stage 2's runs; the baseline has
+  the runs it was reused with (2), and the paired bootstrap draws each
+  side's runs within each item, so the two sides need not have as many.
+
+**The simulation** (`node scripts/eval/stages.mjs 2000 1000`; 2,000 trials
+per scenario, 1,000 bootstrap resamples, seed 1397): each trial draws 46
+defects (a share found per run: "mostly found", 70 % at 0.97 and the rest
+between 0.3 and 0.9, like the seeded cases; or "spread out", between 0.2
+and 0.95, the hard case) or 25 clean nodes (a Poisson count of refuted
+findings, mean between 0.4 and 2.6, about the quick run's 1.4, decided by
+the ratio with its floor), runs stage 1, picks, runs stage 2, and
+decides. A/A has the same rates on both sides; "at the margin" makes the
+candidate worse by exactly the margin (for M3, 1.10 times the baseline's
+rate), where "as good" is the error.
+`stages.test.mjs` runs a smaller version in CI and fails above 5 %.
+
+| Scenario (2,000 trials) | One stage, 90 % | Two stages, 90 % then 90 % | Two stages, 90 % then 95 % (built) |
+|---|---|---|---|
+| M1/M4 A/A, mostly found, baseline reused: better / worse | 2.1 / 0.0 % | 2.1 / 0.0 % | 2.1 / 0.0 % |
+| M1/M4 A/A, spread out, baseline run: better / worse | 1.8 / 0.1 % | 2.1 / 0.2 % | 1.8 / 0.1 % |
+| M3 A/A, baseline reused: better / worse | 2.4 / 0.5 % | 2.4 / 0.6 % | 2.4 / 0.5 % |
+| M1/M4 at the margin, mostly found: as good or better | 2.0 % | 6.7 % | 2.9 % |
+| M1/M4 at the margin, spread out, baseline reused: as good or better | 1.9 % | 2.8 % | 2.0 % |
+| M3 at the margin (x1.10), baseline reused: as good or better | 2.0 % | 3.1 % | 2.2 % |
+| M3 at the margin (x1.10), baseline run: as good or better | 2.1 % | 2.9 % | 2.4 % |
+| A/A, "as good" (power): M1/M4 mostly found; M3 baseline reused; M3 baseline run | 21.2 %; 5.8 %; 7.2 % | 39.8 %; 8.5 %; 12.3 % | 28.7 %; 6.2 %; 9.0 % |
+
+Stage 2 ran in 77 to 96 % of the trials, on 16 to 39 items on average.
+
+- **The error stays at or under the nominal 5 %** with the rule as built
+  (90 % then 95 %): a false "better" in A/A at most 2.4 %, a false "worse"
+  at most 0.9 %, and a false "as good or better" at the margin at most
+  2.9 %. Decided at 90 % twice, the last reaches 6.7 %: the stricter final
+  interval is what keeps it.
+- **Power is the weak side, especially for M3.** With truly equal sides,
+  "as good" comes out in 10 to 29 % of the M1/M4 trials, and in 6 % (the
+  baseline reused) to 9 % (the baseline run 3 + 2 times) of the M3 ones,
+  with M3 counting only refuted findings and its margin relative (#1441).
+  The relative margin is about as wide as the old 0.10 at the quick run's
+  rate (10 % of about 1.4), and counting only refuted findings takes out
+  little of the noise, since the judges refuted about 90 % of them.
+- **How many runs M3 would need.** One stage at 90 %, the same runs on
+  both sides, no stage 2 (`simulate`, 500 trials each): A/A comes out "as
+  good" in 8 % at 2 runs, 10 % at 5, 15 % at 8, 21 % at 12, 36 % at 20,
+  44 % at 30, 62 % at 40 and 77 % at 50, with a false "as good or better"
+  at the margin of 1 to 3 % throughout. **Half the A/A pairs pass at about
+  35 runs per side** on the 25 clean nodes, about 4,300 review sessions
+  of the clean nodes alone (61 passes a run). More candidate runs do not
+  help while the baseline is reused with 2 runs (candidate 10, 20 or 50
+  runs: 7 to 9 %). The bootstrap draws the clean nodes and then each
+  node's runs, which counts the noise between runs twice and so is
+  cautious: part of why so many are needed. The deciding run as planned
+  will most likely be inconclusive on M3 whatever SCCG 0.12 does; that is
+  "more runs", or a change of margin or method, the maintainer's call,
+  never a pass.
+
+### Reuse the 0.11 side
+
+`--reuse-baseline <earlier out>` takes the baseline's reviews from an
+earlier run (the quick run of 19 December, `C:/tmp/l9-quick-2026-12-19`,
+bd89d85c, SCCG 0.11.0, Claude Code 2.1.322) and reviews only the
+candidate. Only the candidate is built and run.
+
+- **Refused** when any pin that bears on the baseline's reviews differs:
+  its commit, the model, the SCCG expected and reported, a dry run or not,
+  the budget and time limit per session, the prompt template, the
+  concurrency, the seed (a seed not given takes the earlier run's), and
+  each case by its file's and its folder's hash; and when the earlier run
+  did not finish, a pin of it failed, or its billing was never checked.
+  Only the Claude Code version may differ.
+- **The answer keys are not a pin of the reviews.** No reviewer reads a
+  key (a case folder holding one is refused), and this run scores both
+  sides with the keys it pins itself, frozen and checked as any run's. The
+  quick run pinned the keys from before #1429 tightened every `match`, so
+  all ten differ by hash; the manifest lists them (`keysChanged`) and the
+  report says so. Refusing on them would refuse the very reuse decided.
+- **The records.** At the run stage, the baseline units of the nodes this
+  run plans (with `--keyed-only`, the keyed ones), every run the earlier
+  run has, are copied whole into this run's folder under the same paths,
+  each checked to be its unit's, of the pinned SCCG, and complete, and
+  pinned by its hash in `baselineFrom`; a later stage refuses one changed,
+  and refuses the earlier run's manifest changed. The baseline's plan is the
+  earlier run's, compared with the candidate's by the two catalogues as
+  always (the earlier run's build folder must still hold its catalogue).
+- **The manifest** records where the baseline came from (`baselineFrom`)
+  and both sides' Claude Code versions. Each side's sessions are pinned to
+  their own version. **The report says plainly when they differ**, at its
+  head and in the verdict section, since a difference may then come from
+  Claude Code as well as from SCCG.
+
+### The dry run
+
+The whole flow ran as a dry run on `haul-trucks` and `infusion-pump` (15
+keyed nodes of 31):
+
+- A first run (`C:/tmp/l9-lean-dry-a`, bd89d85c against 48d9b43c,
+  `--keyed-only --runs 2`) built, ran 132 scripted sessions, was judged
+  with `--batched --dry-run` (93 sessions, 10 splits to the third judge)
+  and reported.
+- A second (`C:/tmp/l9-lean-dry-b`, against main at 8acb9846, after
+  L6b's one guideline, `--deciding --reuse-baseline C:/tmp/l9-lean-dry-a`)
+  built only the candidate, took the baseline's 30 units, ran stage 1 (45
+  units, 99 sessions), was judged one finding at a time (167 sessions, 11
+  splits) and reported stage 2 still to run. `stage2` picked 14 items (6
+  defects and 8 clean nodes, 28 units, 58 sessions), the judges ruled on
+  the 26 new findings, and the report gave M1, M3 (by its ratio) and M4 at
+  95 % on all runs (inconclusive, on scripted findings).
+- Every pin held, and each stage exited 0.
+
+### The estimate
+
+From the quick run's sessions on the keyed nodes (0.0598 USD and 12.9 s a
+pass on the candidate, 262 passes per run) and the judging measured above
+(one finding at a time: 2.07 sessions, 0.052 USD and 7.9 s of wall time a
+finding; batched: 0.72 sessions, 0.026 USD and 3.2 s), two sessions at
+once:
+
+- **Reviews**: the candidate's stage 1 is 786 sessions (106 nodes, 262
+  passes, 3 runs), about 47 USD and 55 minutes (the quick run ran about 3
+  sessions' worth at once: 2,304 in 165 minutes). Stage 2, on the picked
+  items only, adds 122 to 250 sessions (the simulation's 16 to 39 items),
+  7 to 15 USD and 10 to 20 minutes. The baseline costs nothing.
+- **Findings to judge**: the baseline's 776 on the keyed nodes, the
+  candidate's about 1,120 in 3 runs (the quick run's 374 a run), and 170 to
+  360 from stage 2: about 2,100 to 2,250.
+- **Judging one finding at a time** (the default): 4,300 to 4,700 sessions,
+  about 105 to 115 USD, 4.5 to 5 hours.
+- **Total**: about **2,550 to 2,950 sessions, 160 to 180 USD notional, 5.5
+  to 6 hours**, against 480 USD and 14 hours planned. Above the 80 to 100
+  USD aimed at: the judging is two thirds of it.
+- **With batched judging**, if the maintainer adopts it despite the bar:
+  1,500 to 1,650 judging sessions, 55 to 60 USD and about 2 hours; in all
+  about 110 to 120 USD and 3 hours.
+- The other way to bring the default down is more judging at once
+  (`--concurrency` on judge-findings.mjs): it saves hours, not dollars.
+
+Not started: the deciding run waits until SCCG 0.12's lane L6c is merged.
 
 ## The report reader
 
@@ -829,6 +1153,9 @@ run shorter than this, and T3's real cases longer.
 - `scripts/eval/normalize.mjs`: the report reader.
 - `scripts/eval/score.mjs`: the score, the statistics and the verdict
   section.
+- `scripts/eval/stages.mjs`: the two stages of the deciding run, which
+  items stage 2 picks, and the simulation of its error rate
+  (`node scripts/eval/stages.mjs [trials] [iterations]`).
 - `scripts/eval/judging.mjs`: what the judges of the findings are given,
   their answers and their ruling; `scripts/eval/judge-findings.mjs` runs
   them, and `scripts/eval/spot-check.mjs` makes the spot-check pack.

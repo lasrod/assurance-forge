@@ -99,7 +99,7 @@ pull request that touches what it tests and on every push to `main`:
 - the Rust tests: the workspace's but `af-desktop`'s on Linux, in the
   **Rust** job; `af-desktop`'s, and on Windows `af-mcp`'s, `af-files`' and
   `af-link`'s, in the **Desktop** job; and the whole workspace's on Windows
-  and macOS in the **Rust tests** jobs, on `main` only;
+  and macOS in the **Rust tests** jobs;
 - the interface's, in the **Interface** job, which installs DATUM from npm at
   the version `ui/package.json` pins: the unit tests (`pnpm --dir ui check`),
   and the browser tests (`ui/e2e/`) on Windows, in Chromium on a pull request
@@ -107,8 +107,8 @@ pull request that touches what it tests and on every push to `main`:
 - the website's files' (`ui/website/`), in the **Website files** job, which
   installs nothing of DATUM: `ui/website/` has a lockfile of its own.
 
-[The nightly run](../testing/nightly.md) runs them again on the maintainer's
-machine, with a real agent.
+[The nightly run](../testing/nightly.md) adds a security scan of the web build and
+the timings, and a real agent reviews a case before each release.
 
 ## Changing it
 

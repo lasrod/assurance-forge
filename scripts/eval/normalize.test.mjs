@@ -18,7 +18,7 @@ const before = {
   marks: [{ node: 'n2', pass: 'structure', filedAgainst: against('G1'), sccgVersion: '0.11.0' }],
 };
 
-// As L6c saves it (report version 14): a finding citing one guideline, and
+// As L6c saves it: a finding citing one guideline, and
 // guidelines assessed one by one, a cannot_judge with the package that
 // stopped it and its state.
 const after = {

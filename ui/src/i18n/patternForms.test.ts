@@ -66,6 +66,8 @@ describe('the messages of a pattern file (#838)', () => {
     'caseRenameTitle',
     'explorerMenu',
     'agentsSetupOtherTip',
+    // The guidelines' own name (#1488).
+    'overviewReviewTip',
     // The cap's (?) speaks of cases in general: how an agent's findings
     // are counted on any file open (#1151).
     'agentsFindingsCapTip',
@@ -74,6 +76,9 @@ describe('the messages of a pattern file (#838)', () => {
     'proposalChangeDescribeCase',
     'proposalChangeRemovePattern',
     'AF-OPEN-002',
+    // The welcome page's, with no file open (#1486).
+    'welcomeLead',
+    'exploreExampleAbout',
     'newCase',
     'newCaseMenu',
     'newCaseFile',

@@ -296,7 +296,7 @@ pub fn import(document: &Document, language: &str) -> contract::ImportResult {
             };
         }
     };
-    match crate::checked_xmi(&imported) {
+    match crate::strict_xmi(&imported) {
         Ok(xmi) => contract::ImportResult::Written { xmi },
         Err(code) => contract::ImportResult::Refused {
             refusals: vec![contract::ImportRefusal {

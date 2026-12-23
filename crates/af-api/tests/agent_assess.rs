@@ -113,7 +113,7 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
             }),
         )
         .map(|_| ()),
-        Err(("AF-REVIEW-064".to_owned(), vec![ids[0].clone(), finding]))
+        Err(("AF-REVIEW-071".to_owned(), vec![ids[0].clone(), finding]))
     );
     // The rest in one call: one could not be judged.
     let mut rest: Vec<AssessGuideline> = ids[2..]
@@ -208,7 +208,7 @@ fn d3_an_agent_files_then_assesses_the_rest_of_the_pass() {
             }),
         )
         .map(|_| ()),
-        Err(("AF-REVIEW-061".to_owned(), vec!["finding".to_owned()]))
+        Err(("AF-REVIEW-068".to_owned(), vec!["finding".to_owned()]))
     );
     assert_eq!(core.review().map(|review| review.revision), before);
 }

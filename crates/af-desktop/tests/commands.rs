@@ -49,6 +49,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "request",
         "a review report's bytes the page read; nothing is written beside a file from it",
     ),
+    (
+        "open_changes_bytes",
+        "request",
+        "a change file's bytes the page read (#1489), read by the core alone; no file is named, read or written from it",
+    ),
     // A web address, never a path (#1038, CS9).
     (
         "open_address",
@@ -429,12 +434,27 @@ fn definitions() -> Vec<Defined> {
 /// What `path`, named in `module`, is: with more than one segment, the
 /// definition in the module it names; with one, the one in `module`, else
 /// the shell's, else the contract's, else the only one of its name.
+/// A module gives the types of the files below it as its own, as
+/// `af_api::contract` does: one of the name there is found too, and two are
+/// none, which the check refuses as a type it could not read.
 fn resolve<'a>(path: &[String], module: &str, definitions: &'a [Defined]) -> Option<&'a Defined> {
     let (name, inside) = path.split_last()?;
     let named = |wanted: &str| {
-        definitions
-            .iter()
-            .find(|defined| defined.module == wanted && defined.name == *name)
+        let of_name = || definitions.iter().filter(|defined| defined.name == *name);
+        of_name()
+            .find(|defined| defined.module == wanted)
+            .or_else(|| {
+                let mut below = of_name().filter(|defined| {
+                    defined
+                        .module
+                        .strip_prefix(wanted)
+                        .is_some_and(|rest| rest.starts_with("::"))
+                });
+                match (below.next(), below.next()) {
+                    (Some(only), None) => Some(only),
+                    _ => None,
+                }
+            })
     };
     if !inside.is_empty() {
         let mut wanted = inside.to_vec();
@@ -543,6 +563,26 @@ fn handled(lib: &str) -> BTreeSet<String> {
         })
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+#[test]
+fn a_type_is_found_in_the_files_below_the_module_that_gives_it() {
+    let at = |module: &str| Defined {
+        module: module.to_owned(),
+        name: "SvgExport".to_owned(),
+        fields: Vec::new(),
+    };
+    let path: Vec<String> = ["af_api", "contract", "SvgExport"]
+        .map(str::to_owned)
+        .to_vec();
+    let module = |definitions: &[Defined]| {
+        resolve(&path, "af_desktop", definitions).map(|found| found.module.clone())
+    };
+    let below = "af_api::contract::exports";
+    assert_eq!(module(&[at(below)]).as_deref(), Some(below));
+    // Two of the name, or one of a module whose name only begins the same.
+    assert_eq!(module(&[at(below), at("af_api::contract::other")]), None);
+    assert_eq!(module(&[at("af_api::contracts")]), None);
 }
 
 #[test]
@@ -722,7 +762,7 @@ fn findings_are_named_for_the_case() {
 }
 
 /// #1330: the Claims and evidence CSV is named for the case, as the page
-/// names it (`ui/src/reviewFile.ts`).
+/// names it (`ui/src/core/reviewFile.ts`).
 #[test]
 fn the_claims_and_evidence_csv_is_named_for_the_case() {
     assert_eq!(

@@ -112,6 +112,35 @@ export interface Marks {
    * focus with aria-activedescendant).
    */
   focus?: string | null;
+  /** The overview's pictures alone (#1488): what it says of each node, never drawn on the diagram itself. */
+  overview?: ReadonlyMap<string, OverviewMark>;
+  /** What a change to the product affects (#1489), in the overview's pictures alone, in place of `overview`. */
+  change?: ChangeMarks | null;
+}
+
+/**
+ * How the overview marks a node for a change (#1489): evidence to look at
+ * again, filled; what rests on it, a heavier outline in the same colour; of
+ * which nothing is known, a dashed outline and a question mark; what rests on
+ * that and on nothing to look at again, a dotted outline. What has no mark is
+ * faint.
+ */
+export type ChangeMark = 'again' | 'rests' | 'unknown' | 'aboveUnknown';
+
+const CHANGE_DASH: { [mark in ChangeMark]?: readonly [number, number] } = { unknown: [4, 3], aboveUnknown: [1.5, 3] };
+
+/** The marks by node, and the lines from what is looked at again up to what rests on it, by `edgeKey`. */
+export interface ChangeMarks {
+  nodes: ReadonlyMap<string, ChangeMark>;
+  lines: ReadonlySet<string>;
+}
+
+/** What the overview says of a node of its pictures (#1488). */
+export interface OverviewMark {
+  /** Reviewed: filled. Partly: outlined, as in the diagram. Never: a dashed outline. Null, for a node no review checks: not filled. */
+  review: 'never' | 'partly' | 'reviewed' | null;
+  /** A gap decided on: a filled diamond. Incomplete, with no mark in the argument: a ring. */
+  unfinished: 'gap' | 'incomplete' | null;
 }
 
 /** The nodes an export's split may be cut at, and those it is (X2). */
@@ -894,16 +923,22 @@ export function draw(
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
   if (focusedNode && overlaps(focusedNode.bounds, visible))
-    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
+    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode, palette.forced, snap.dpr));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
+  // What rests on a change (#1489): in forced colours by weight alone, as the mark's colour need not show on the ground.
+  const affectedPalette = palette.forced ? palette : { ...palette, line: palette.warning };
+  // Forced colours are the user's contrast: nothing is faint in them, the marks being told apart by weight, fill and dashes.
+  const elseAlpha = palette.forced ? 1 : FAINT;
   if (move) context.globalAlpha = FAINT;
   for (const edge of edges) {
     if (!overlaps(edge.bounds, visible)) continue;
     // A line a moved challenge may go to is drawn in full.
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(edge.from) && chosen.has(edge.to) ? 1 : FAINT;
-    drawEdge(context, edge, palette, snap, scale, marks);
+    const carries = marks.change?.lines.has(edgeKey(edge)) === true;
+    if (marks.change) context.globalAlpha = carries ? 1 : elseAlpha;
+    drawEdge(context, edge, carries ? affectedPalette : palette, snap, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
     drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
@@ -916,16 +951,107 @@ export function draw(
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
-    drawNode(context, node, palette, families, scale, marks, pixels, snap);
+    const affected = marks.change?.nodes.get(node.id);
+    if (marks.change) context.globalAlpha = affected ? 1 : elseAlpha;
+    const said = marks.overview?.get(node.id);
+    // Reviewed: filled with the identifier's colour, the text in the paper's.
+    // An away element, reviewed in its own module: not filled at all.
+    const colours =
+      affected === 'again'
+        ? { ...palette, fill: palette.warning, hover: palette.warning, line: affectedPalette.line, secondary: palette.onWarning, text: palette.onWarning }
+        : affected === 'rests'
+        ? affectedPalette
+        : said?.review === 'reviewed'
+        ? { ...palette, fill: palette.secondary, hover: palette.line, secondary: palette.fill, text: palette.fill }
+        : said?.review === null
+          ? { ...palette, fill: palette.ground }
+          : palette;
+    drawNode(context, node, colours, families, scale, marks, pixels, snap);
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, snap, marks);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, snap, scale, visible, marks);
-  if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
+  if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size, marks);
+  if (marks.change) drawUnknownMarks(context, diagram, viewport, palette, families, marks.change, size);
+  if (marks.overview) drawOverviewMarks(context, diagram, viewport, palette, marks.overview, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, snap, scale, visible, marks);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
+}
+
+/** A question mark at the top right of each node nothing is known about (#1489), of one size whatever the zoom. */
+function drawUnknownMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  viewport: Viewport,
+  palette: Palette,
+  families: Families,
+  { nodes }: ChangeMarks,
+  size: { width: number; dpr: number },
+) {
+  context.save();
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  context.font = `600 12px ${families.text}`;
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
+  context.fillStyle = palette.text;
+  for (const node of diagram.nodes) {
+    if (nodes.get(node.id) !== 'unknown') continue;
+    const { rect } = node.shape;
+    // Whole within the picture, whose margin is less than its width.
+    context.fillText('?', Math.min((rect.x + rect.width) * viewport.scale + viewport.offsetX + 2, size.width - 8), rect.y * viewport.scale + viewport.offsetY + 8);
+  }
+  context.restore();
+}
+
+/** Half the size of the overview's mark for what is not finished, in CSS px whatever the zoom. */
+const UNFINISHED_HALF = 5;
+
+/** What is not finished, on the lower edge of each node (#1488): told apart by shape, not by colour alone. */
+function drawOverviewMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  viewport: Viewport,
+  palette: Palette,
+  overview: ReadonlyMap<string, OverviewMark>,
+  size: { dpr: number },
+) {
+  context.save();
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  for (const node of diagram.nodes) {
+    const unfinished = overview.get(node.id)?.unfinished;
+    if (!unfinished) continue;
+    const { rect } = node.shape;
+    // GSN's own undeveloped diamond is covered by the mark, not doubled.
+    const undeveloped = node.decorators.find((decorator) => decorator.type === 'undeveloped');
+    const x = (undeveloped?.centre.x ?? rect.x + rect.width / 2) * viewport.scale + viewport.offsetX;
+    const half = Math.max(UNFINISHED_HALF, (undeveloped?.half ?? 0) * viewport.scale + 1);
+    // Else below the node, off its identifier and GSN's to-be-supported-by-contract symbol.
+    const contract = node.decorators.find((decorator) => decorator.type === 'contract');
+    const below = contract ? contract.symbol.y + contract.symbol.height : rect.y + rect.height;
+    const y = (undeveloped?.centre.y ?? below) * viewport.scale + viewport.offsetY + (undeveloped ? 0 : half);
+    context.beginPath();
+    if (unfinished === 'gap') {
+      context.moveTo(x, y - half);
+      context.lineTo(x + half, y);
+      context.lineTo(x, y + half);
+      context.lineTo(x - half, y);
+      context.closePath();
+      context.fillStyle = palette.warning;
+      context.fill();
+      context.strokeStyle = palette.forced ? palette.line : palette.ground;
+      context.lineWidth = 1;
+    } else {
+      context.arc(x, y, half - 1, 0, Math.PI * 2);
+      context.fillStyle = palette.ground;
+      context.fill();
+      context.strokeStyle = palette.warning;
+      context.lineWidth = 2;
+    }
+    context.stroke();
+  }
+  context.restore();
 }
 
 /**
@@ -948,7 +1074,7 @@ function drawProposedMarks(
   context.lineWidth = snap.width(2);
   // Placed from the node's snapped outline, as far from it on every side
   // (#1090), and outside a selected choice's ring (#1353).
-  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks).box, 2);
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
@@ -1007,7 +1133,7 @@ function drawRequestedMarks(
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
     // Placed from the node's snapped outline, as far from it on every side
     // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
-    const out = REQUESTED_GAP + ringRoom(node, marks).box;
+    const out = REQUESTED_GAP + ringRoom(node, marks, palette.forced, snap.dpr).box;
     const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), out, 2);
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -1020,10 +1146,16 @@ function drawRequestedMarks(
   const half = requestedMarkSize(scale) / 2;
   for (const node of shown) {
     const centre = requestedMarkCentre(node, viewport);
-    const further = ringRoom(node, marks).box;
+    const further = ringRoom(node, marks, palette.forced, snap.dpr).box;
     const [x, y] = [centre.x - further, centre.y - further];
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
+    // The focus ring goes round the request's outline, so under its mark.
+    if (marks.focus === drawnKey(node)) {
+      context.beginPath();
+      context.arc(x, y, half, 0, Math.PI * 2);
+      drawBadgeHalo(context, palette);
+    }
     drawRequestedMark(context, palette, check, x, y, half);
   }
   context.restore();
@@ -1140,6 +1272,22 @@ export function cutEdge(shape: Diagram['nodes'][number]['shape']): [number, numb
   }
 }
 
+/** The ground kept round a badge that sits over a node's selection or focus lines, in CSS px. */
+export const BADGE_HALO = 1;
+
+/**
+ * The ground round a badge on a selected or focused node's corner, the path
+ * begun being the badge's edge: the lines stop short of it and read on past
+ * it (DATUM decisions/0023, "Changed by #290", point 4; #1425). Drawn before
+ * the badge is filled, `outline` px being the badge's own outline's width.
+ */
+function drawBadgeHalo(context: CanvasRenderingContext2D, palette: Palette, outline = 0) {
+  context.lineJoin = 'round';
+  context.strokeStyle = palette.ground;
+  context.lineWidth = 2 * BADGE_HALO + outline;
+  context.stroke();
+}
+
 /**
  * The problem marks (PL4), over the nodes in CSS px whatever the zoom: an
  * error a circle with a cross, a warning a triangle with a bar and a dot, as
@@ -1153,6 +1301,7 @@ function drawProblemMarks(
   palette: Palette,
   problems: ReadonlyMap<string, ProblemMarkSeverity>,
   size: { width: number; height: number; dpr: number },
+  marks: Marks,
 ) {
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
@@ -1170,11 +1319,15 @@ function drawProblemMarks(
       context.lineWidth = 1;
       context.stroke();
     };
+    const halo = () => {
+      if (marks.selected === node.id || marks.focus === drawnKey(node)) drawBadgeHalo(context, palette, palette.forced ? 1 : 0);
+    };
     const glyph = half > 6 ? 1.75 : 1.25;
     if (severity === 'error') {
       context.fillStyle = palette.error;
       context.beginPath();
       context.arc(x, y, half, 0, Math.PI * 2);
+      halo();
       context.fill();
       outline();
       context.lineWidth = glyph;
@@ -1193,6 +1346,7 @@ function drawProblemMarks(
       context.lineTo(x + half, y + half * 0.8);
       context.lineTo(x - half, y + half * 0.8);
       context.closePath();
+      halo();
       context.fill();
       outline();
       context.lineWidth = glyph;
@@ -1302,7 +1456,8 @@ function polyline(context: CanvasRenderingContext2D, points: Point[]) {
 const DASHES = { solid: [], dashed: [6, 4], dotted: [1.5, 3.5] } as const;
 /**
  * A node's outline in CSS px: plain, and heavy, which a place a move may go
- * to, a hovered choice and a selected choice in forced colours take.
+ * to, a hovered choice not selected, a node resting on a change and a
+ * selected node too small for the line inside it take (`outlineWidth`).
  */
 export const NODE_OUTLINE = { plain: 1, heavy: 2 } as const;
 /**
@@ -1353,7 +1508,7 @@ function edgeWidth(edge: DiagramEdge, marks: Marks): number {
   const hovered = marks.hovered === key;
   const place = marks.move?.lines?.has(key) === true;
   const selected = marks.selected === key || place;
-  return place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
+  return place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered || marks.change?.lines.has(key) ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
 }
 
 function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, snap: Snap, scale: number, marks: Marks) {
@@ -1452,51 +1607,62 @@ function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, pal
 }
 
 /**
- * A selected choice's ring, in CSS px: the ground between it and the
- * diamond's edge at its heaviest (2px, hovered or in forced colours; 2.5px
- * at the plain 1px), and the ring's own width (the heavy outline's).
- * Its centre line is `away` out from the diamond's path, its outer edge
- * `reach`.
+ * A selected choice's ring, in CSS px: the second line of its doubled
+ * outline, as wide as `DOUBLED`'s and as far from the diamond's edge, but
+ * outside it, as the diamond is solid (DATUM decisions/0023, "Changed by
+ * #290", point 2; #1425). `label` is the ground it keeps from the choice's
+ * label beside it.
  */
-export const CHOICE_RING = {
-  gap: 2,
-  width: NODE_OUTLINE.heavy,
-  away: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy / 2,
-  reach: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy,
-} as const;
+export const CHOICE_RING = { gap: DOUBLED.gap, width: DOUBLED.line, label: 2 } as const;
 
-/** Whether `node` is a choice drawn ringed, selected and no move chosen. */
-function ringed(node: DiagramNode, marks: Marks): boolean {
-  return node.shape.type === 'diamond' && !marks.move && marks.selected === node.id;
+/**
+ * Whether `node` is a choice drawn ringed: selected, or in forced colours
+ * the node a move is chosen for, which stays doubled in them (`doubled`).
+ */
+function ringed(node: DiagramNode, marks: Marks, forced: boolean): boolean {
+  return node.shape.type === 'diamond' && (marks.move ? forced && marks.move.source === node.id : marks.selected === node.id);
+}
+
+/**
+ * Where a ringed choice's ring starts and ends, in CSS px out from the
+ * diamond's path: past the diamond's outline, heavier where the choice rests
+ * on a change, and the gap, each by the device rows it takes, so the ground
+ * between is as wide as the lines at every ratio, as inside other nodes.
+ */
+function ringSpan(node: DiagramNode, marks: Marks, dpr: number): { from: number; to: number } {
+  const outline = !marks.move && marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+  const from = (strokeRows(outline, dpr) / 2 + strokeRows(CHOICE_RING.gap, dpr)) / dpr;
+  return { from, to: from + strokeRows(CHOICE_RING.width, dpr) / dpr };
 }
 
 /**
  * How much further out the marks about a node's shape go for a selected
- * choice's ring, in CSS px, so 2px of ground stays between them and it:
+ * choice's ring, in CSS px, so they stay as clear of it as of a shape:
  * along the shape (`along`, as the focus ring follows it) and from its
  * rectangle (`box`, as a proposal's or a review request's outline is
  * drawn, which the ring's points reach past); else 0.
  */
-export function ringRoom(node: DiagramNode, marks: Marks): { along: number; box: number } {
-  if (!ringed(node, marks)) return { along: 0, box: 0 };
+export function ringRoom(node: DiagramNode, marks: Marks, forced: boolean, dpr: number): { along: number; box: number } {
+  if (!ringed(node, marks, forced)) return { along: 0, box: 0 };
   const { width, height } = node.shape.rect;
   const side = Math.hypot(width, height);
+  const reach = ringSpan(node, marks, dpr).to;
   // The ring's point furthest past the rectangle, at its sharper corners.
-  const past = (CHOICE_RING.reach * side) / Math.min(width, height);
-  return { along: CHOICE_RING.reach, box: past + CHOICE_RING.gap };
+  const past = (reach * side) / Math.min(width, height);
+  return { along: reach, box: past + CHOICE_RING.gap };
 }
 
 /**
  * The path of a selected choice's ring: a diamond about the same centre
- * whose sides run parallel to the choice's, `CHOICE_RING.away` from its
- * edge, on screen at every zoom.
+ * whose sides run parallel to the choice's, `out` CSS px from its path at
+ * every zoom.
  */
-function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number) {
+function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number, out: number) {
   const a = rect.width / 2;
   const b = rect.height / 2;
   const cx = rect.x + a;
   const cy = rect.y + b;
-  const away = CHOICE_RING.away / scale;
+  const away = out / scale;
   const side = Math.hypot(a, b);
   const ra = a + (away * side) / b;
   const rb = b + (away * side) / a;
@@ -1584,10 +1750,11 @@ export function focusRings(): Array<[number, number]> {
  * or a review request's (2px about `REQUESTED_GAP`), where the node has the
  * one drawn, so the ring is clear of it as of the shape; else 0.
  */
-export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: DiagramNode): number {
-  if (moving) return 0;
+export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: DiagramNode, forced = false, dpr = 1): number {
   // A selected choice's ring (#1353): the focus ring outside it, as outside the shape.
-  const room = node ? ringRoom(node, marks) : { along: 0, box: 0 };
+  const room = node ? ringRoom(node, marks, forced, dpr) : { along: 0, box: 0 };
+  // No proposal's or request's outline is drawn while a move is chosen.
+  if (moving) return room.along;
   const proposed = marks.proposed;
   if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + room.box + 1 : room.along;
   return marks.requested?.nodes.has(id) ? REQUESTED_GAP + room.box + 1 : room.along;
@@ -1786,12 +1953,9 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
  * A node's outline's width in CSS px. A selected node keeps the plain one,
  * doubled inside (`doubled`), so its footprint does not change. A choice's
  * diamond is solid, in its outline's colour: selected, the selection's, and
- * the heavier outline says hovered. Neither a heavier outline nor a line
- * inside would show on it, so selected it keeps the plain one and is ringed
- * (#1353), not knocked out as DATUM's solid shape is: on a small diamond a
- * line knocked out would read as GSN's hollow undeveloped decorator, a
- * departure recorded with DATUM (datum-ui#290). In forced colours, the
- * heavy one as well. A node to be doubled that is too small on screen at
+ * the heavier outline says hovered. A line inside would not show on it, so
+ * selected it keeps the plain one, hovered too as any selected node does,
+ * and its second line is outside it (`CHOICE_RING`, #1425). A node to be doubled that is too small on screen at
  * `scale` to hold a line inside (`roomForDoubled`) takes the heavy outline
  * instead, so its selection is still not told by colour alone (WCAG 1.4.1).
  * The marks about a node are placed from it (#1090).
@@ -1801,8 +1965,8 @@ function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: 
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const heavier = (selected && solid && palette.forced) || (doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr));
-  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+  const heavier = doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr);
+  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered && !selected) || marks.change?.nodes.get(node.id) === 'rests' ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
 }
 
 /**
@@ -1932,7 +2096,9 @@ function drawNode(
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
   context.lineWidth = snap.width(outline);
-  context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
+  const changed = marks.change?.nodes.get(node.id);
+  const dash = (changed && CHANGE_DASH[changed]) ?? (node.shape.type === 'neutral' || marks.overview?.get(node.id)?.review === 'never' ? [4, 3] : []);
+  context.setLineDash(dash.map((length) => length / scale));
   context.stroke();
   // Selected, the second line inside it, in the same colour, width and dashes (#1391).
   if (doubled(node, palette, marks) && doubledPath(context, node, snap, scale, outline)) {
@@ -1940,11 +2106,11 @@ function drawNode(
     context.stroke();
   }
   context.setLineDash([]);
-  // A selected choice takes the selected outline, 2px, around its diamond
-  // with the ground showing between, where it would not show on the solid
-  // diamond itself: the cue that is not colour (WCAG 1.4.1, #1353). Not
-  // GSN notation: drawn only while selected, never exported or saved.
-  if (ringed(node, marks)) {
+  // A selected choice's second line goes outside its solid diamond, where
+  // one inside would not show: the cue that is not colour (WCAG 1.4.1,
+  // #1353, #1425). Not GSN notation: drawn only while selected, never
+  // exported or saved.
+  if (ringed(node, marks, palette.forced)) {
     context.save();
     // Its label beside it is kept clear: zoomed out, the ring's side point
     // would reach the label's first letter. The ring is open there, cut
@@ -1954,12 +2120,14 @@ function drawNode(
       const { rect } = node.shape;
       const room = rect.width + rect.height;
       context.beginPath();
-      context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.gap / scale - (rect.x - room), rect.height + 2 * room);
+      context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.label / scale - (rect.x - room), rect.height + 2 * room);
       context.clip();
     }
-    choiceRing(context, node.shape.rect, scale);
+    // About the diamond as it is drawn, on the device's pixels.
+    const { from, to } = ringSpan(node, marks, snap.dpr);
+    choiceRing(context, snap.rect(node.shape.rect, outline), scale, (from + to) / 2);
     context.strokeStyle = palette.selectedLine;
-    context.lineWidth = NODE_OUTLINE.heavy / scale;
+    context.lineWidth = snap.width(CHOICE_RING.width);
     context.stroke();
     context.restore();
   }
@@ -2051,19 +2219,29 @@ function drawNode(
         context.fillText(label.text, label.x, label.baseline);
       }
     } else if (!far) {
-      context.fillStyle = palette.text;
+      // The letter is outside its shape, on the ground: in its line's colour where the shape is filled (#1488).
+      context.fillStyle = marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.line : palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;
       context.fillText(decorator.text, decorator.x, decorator.baseline);
     }
   }
 
+  // Faint beside a change (#1489) is the shape alone: its text is still to be read (WCAG 1.4.3).
+  const faint = marks.change && !palette.forced && !marks.change.nodes.has(node.id);
+  if (faint) context.globalAlpha = 1;
   drawAway(context, node, palette, families, pixels, snap, far);
   // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
   // text, in the outline's colour; far out too, as the shape is drawn.
   const crossed = () => {
+    if (faint) context.globalAlpha = FAINT;
     for (const decorator of node.decorators) {
       if (decorator.type === 'defeated') {
-        drawCross(context, decorator.cross, selected || target ? palette.selectedLine : palette.line, CROSS_WIDTH / scale);
+        drawCross(
+          context,
+          decorator.cross,
+          selected || target ? palette.selectedLine : marks.overview?.get(node.id)?.review === 'reviewed' || marks.change?.nodes.get(node.id) === 'again' ? palette.text : palette.line,
+          CROSS_WIDTH / scale,
+        );
       }
     }
     context.lineWidth = snap.width(1);

@@ -11,6 +11,9 @@
 //   node deploy/web/site.mjs release <tag> < <releases, one JSON object to a line>
 //       the tag is a version, and no release of a later one is published:
 //       production serves the latest release, never an older one
+//   node deploy/web/site.mjs agents < <releases, one JSON object to a line, with their assets' names>
+//       prints the latest release that has af-mcp and the bundles, which the
+//       daily build offers (#1465), or nothing
 //   node deploy/web/site.mjs stage --dist ui/dist --out <dir> --channel daily|release [--commit <sha>] [--version <v>]
 //       <dir>/public: the build and the header file; beside it the Worker's
 //       configuration and the lockfile of the Wrangler that deploys it.
@@ -245,10 +248,17 @@ export function sitePaths(dir) {
     .sort();
 }
 
-/** Of `paths`, `/` and the first of each extension: what the deployed site is asked for. */
+/** A file the application cannot start without, beside its page: its WebAssembly, or the script of the worker that runs it (#1382). */
+const starts = (path) => extension(path) === 'wasm' || /\/wasm\.worker[^/]*\.js$/.test(path);
+
+/**
+ * Of `paths`, `/`, the first of each extension, and every file the
+ * application cannot start without: what the deployed site is asked for.
+ */
 export function samplePaths(paths) {
   const seen = new Set();
   return paths.filter((path) => {
+    if (starts(path)) return true;
     const key = path === '/' ? '/' : extension(path);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -312,6 +322,42 @@ export function releaseProblems(tag, releases) {
   return later.length === 0 ? [] : [`${later.at(-1)} is published, later than ${tag}: app. keeps the latest release`];
 }
 
+/** The files the Agents dialog links in a release (`agentFile`, ui/src/agents/agentSetup.ts): af-mcp for each system, and the bundles. */
+export function agentFiles(tag) {
+  const name = (rest) => `assurance-forge-${tag}-${rest}`;
+  return [
+    name('windows-x86_64-af-mcp.exe'),
+    name('macos-aarch64-af-mcp'),
+    name('linux-x86_64-af-mcp'),
+    name('windows-x86_64.mcpb'),
+    name('macos-aarch64.mcpb'),
+  ];
+}
+
+/**
+ * The latest published release that has every file the Agents dialog links
+ * (#1465), or null: the releases before 0.5.0 have the installers alone.
+ * `releases` as `releaseProblems` takes them, with `assets`, their names.
+ */
+export function agentsRelease(releases) {
+  return (
+    releases
+      .filter((release) => !release.draft && parseVersion(release.tag_name))
+      .filter((release) => agentFiles(release.tag_name).every((file) => (release.assets ?? []).includes(file)))
+      .map((release) => release.tag_name)
+      .sort(compareVersions)
+      .at(-1) ?? null
+  );
+}
+
+/** The repository's releases on stdin, one JSON object to a line. */
+function releasesGiven() {
+  return readFileSync(0, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line));
+}
+
 /** The value of `--name` in `args`, or undefined. */
 function option(args, name) {
   const at = args.indexOf(`--${name}`);
@@ -321,10 +367,21 @@ function option(args, name) {
 /** The channel each Worker environment's build names: the daily build of main, or a release. */
 export const CHANNELS = { daily: 'daily', release: 'release' };
 
+/** What is missing of the core in the build at `dist`, or null: its WebAssembly, whole enough to begin as one, and its worker's script. */
+function coreProblem(dist) {
+  const paths = sitePaths(dist).filter(starts);
+  const cores = paths.filter((path) => /\/af_wasm_bg[^/]*\.wasm$/.test(path));
+  if (cores.length !== 1) return `${cores.length} files of the core's WebAssembly (af_wasm_bg*.wasm), not 1`;
+  if (!paths.some((path) => path.endsWith('.js'))) return "no script of the core's worker (wasm.worker*.js)";
+  const bad = paths.find((path) => path.endsWith('.wasm') && !readFileSync(join(dist, path)).subarray(0, 4).equals(Buffer.from('\0asm')));
+  return bad === undefined ? null : `${bad} is not WebAssembly`;
+}
+
 /**
  * The site to deploy, in `out`: `public/` with the build and the header
  * file, and beside it what deploys it. Throws, writing nothing, when the
- * header file has a problem or the build does not name itself as asked.
+ * header file has a problem, the build does not name itself as asked, or
+ * the core is not in it.
  */
 export function stage({ dist, out, channel, commit, version, headersFile = HEADERS_FILE, deployDir = HERE }) {
   if (!Object.hasOwn(CHANNELS, channel)) throw new Error(`the channel is daily or release, not ${channel}`);
@@ -346,6 +403,8 @@ export function stage({ dist, out, channel, commit, version, headersFile = HEADE
   if (!/^\d{4}-\d{2}-\d{2}$/.test(named.date ?? '')) throw new Error(`the build names no date (${named.date})`);
   const untyped = sitePaths(dist).map((path) => typeProblem(headers, path)).filter(Boolean);
   if (untyped.length > 0) throw new Error(`the header file: ${untyped.join('; ')}`);
+  const core = coreProblem(dist);
+  if (core !== null) throw new Error(`the build cannot start: ${core}`);
   if (existsSync(out) && readdirSync(out).length > 0) throw new Error(`${out} is not empty`);
   mkdirSync(join(out, 'public'), { recursive: true });
   cpSync(dist, join(out, 'public'), { recursive: true });
@@ -357,8 +416,9 @@ export function stage({ dist, out, channel, commit, version, headersFile = HEADE
 /**
  * Whether the site at `origin` serves the build of `commit` with every
  * header of the `/*` rule, and each of `paths` with its Content-Type (the
- * header file's where it names one, with its charset): the problems, none
- * when it does.
+ * header file's where it names one, with its charset; `application/wasm`
+ * for WebAssembly, so a page sent in its place is seen): the problems,
+ * none when it does.
  */
 export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE, fetcher = fetch, paths = ['/', '/version.json'] } = {}) {
   const problems = [];
@@ -389,7 +449,7 @@ export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE,
       continue;
     }
     const sent = response.headers.get('content-type');
-    const named = headersFor(text, path).get('content-type');
+    const named = headersFor(text, path).get('content-type') ?? (extension(path) === 'wasm' ? 'application/wasm' : undefined);
     if (sent === null) problems.push(`${path}: no Content-Type`);
     else if (named !== undefined && sent !== named) problems.push(`${path}: Content-Type sent as "${sent}", not "${named}"`);
   }
@@ -536,14 +596,15 @@ async function main(args) {
     // The repository's releases, one JSON object to a line, on stdin.
     const tag = rest[0];
     if (!tag) throw new Error('release <tag> < releases (one JSON object to a line)');
-    const releases = readFileSync(0, 'utf8')
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line));
+    const releases = releasesGiven();
     const problems = releaseProblems(tag, releases);
     for (const problem of problems) console.error(`site: ${problem}`);
     if (problems.length > 0) return 1;
     console.log(`site: ${tag} is the latest of ${releases.length} releases`);
+    return 0;
+  }
+  if (command === 'agents') {
+    console.log(agentsRelease(releasesGiven()) ?? '');
     return 0;
   }
   if (command === 'stage') {
@@ -568,7 +629,7 @@ async function main(args) {
     const paths = existsSync(publicDir) ? samplePaths(sitePaths(publicDir)) : undefined;
     return liveCheck(origin, commit, { headersFile, paths, wait: Number(option(rest, 'wait') ?? 120) });
   }
-  console.error('site: check | release | stage | live (see the comment at the top of deploy/web/site.mjs)');
+  console.error('site: check | release | agents | stage | live (see the comment at the top of deploy/web/site.mjs)');
   return 2;
 }
 

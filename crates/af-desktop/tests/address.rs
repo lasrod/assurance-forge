@@ -2,7 +2,7 @@
 //! or `https` address as the parser writes it, that the open case holds.
 
 use af_api::Core;
-use af_desktop::address::{NOT_HELD, REFUSED, checked, checked_product, product};
+use af_desktop::address::{NOT_HELD, REFUSED, SOURCE, checked, checked_product, product};
 use af_layout::Style;
 
 fn opened() -> Core {
@@ -83,11 +83,14 @@ fn what_is_not_a_web_address_is_refused_before_the_case_is_read() {
 }
 
 #[test]
-fn the_products_own_addresses_are_a_fixed_list_holding_the_licence() {
+fn the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source() {
     let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
     let licence = catalogue.document.license.url.clone();
-    assert_eq!(product(), std::slice::from_ref(&licence));
+    assert_eq!(product(), vec![licence.clone(), SOURCE.to_owned()]);
     assert_eq!(checked_product(&licence), Ok(licence));
+    // Help ▸ About's link to the source (#1453, MB7).
+    assert_eq!(checked_product(SOURCE), Ok(SOURCE.to_owned()));
+    assert!(checked_product("https://github.com/lasrod/assurance-forge/issues").is_err());
 }
 
 #[test]

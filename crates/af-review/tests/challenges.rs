@@ -104,7 +104,6 @@ fn cr4_a_finding_says_its_kind_of_doubt_and_keeps_it() {
         1.0,
     ));
     assert_eq!(filed.doubt, Some(Doubt::Rebutting));
-    assert!(review.holds_challenges());
     // Edited, its kind of doubt is what the edit says, while it is open.
     ok(review.edit(
         case(&document, &shown),
@@ -217,10 +216,6 @@ fn cr3_a_request_is_of_a_review_or_a_challenge_one_active_at_a_time() {
     let at = case(&document, &shown);
     ok(review.ask(at, RequestScope::Element, vec!["G1".to_owned()], None, 1.0));
     assert_eq!(review.requests()[0].kind, RequestKind::Review);
-    assert!(
-        !review.holds_challenges(),
-        "a review request is no challenge"
-    );
     ok(review.ask_for(
         at,
         RequestKind::Challenge,
@@ -234,7 +229,6 @@ fn cr3_a_request_is_of_a_review_or_a_challenge_one_active_at_a_time() {
         Some(RequestKind::Challenge)
     );
     assert_eq!(review.requests().len(), 2);
-    assert!(review.holds_challenges());
     // A request kept before CR3 has no kind, and is a review's.
     let kept: af_review::Request = serde_json::from_str(
         r#"{"id":"R1","scope":"element","nodes":["G1"],"by":null,"at":1.0,"status":{"status":"active"}}"#,
@@ -653,7 +647,6 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_stays_refuted() {
         }),
     };
     assert_eq!(finding.status, refuted);
-    assert!(review.holds_refutations_recorded());
     let recorded = view(session.document(), "en");
     assert!(!finding.is_open_in(&recorded));
     // Recorded again, or resolved another way, while its counter goal is
@@ -846,7 +839,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
             1.0,
         ));
     }
-    assert!(review.counter_goals_named().is_empty());
+    let nodes = review.ids_named();
     let (added, record) = session
         .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
         .unwrap_or_else(|error| panic!("{error}"));
@@ -873,8 +866,8 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         made.counter_goal.as_str(),
         made.countered_by.as_str(),
     ];
-    let named = review.counter_goals_named();
-    assert_eq!(named.len(), 3, "{named:?}");
+    let named = review.ids_named();
+    assert_eq!(named.len(), nodes.len() + 3, "{named:?}");
     assert!(all.iter().all(|id| named.contains(*id)), "{named:?}");
     // Taken by a node the change that recorded it did not make: open, and
     // its counter goal named still.
@@ -888,7 +881,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         review.finding("F2").map(|finding| &finding.status),
         Some(&Status::Open)
     );
-    assert_eq!(review.counter_goals_named(), named);
+    assert_eq!(review.ids_named(), named);
 }
 
 const PACKETS: &str = include_str!("../../../testdata/sacm/review-packets.sacm.xmi");

@@ -1,7 +1,7 @@
 /*
  * The startup splash (#1110): index.html links this stylesheet, so the
  * splash it draws before any script runs is styled from the first paint
- * (the CSP allows no inline style), and src/StartupSplash.tsx, which takes
+ * (the CSP allows no inline style), and src/shell/StartupSplash.tsx, which takes
  * its place, draws with the same classes.
  *
  * What the splash takes from DATUM is DATUM's own: its tokens, its base,
@@ -17,6 +17,7 @@
 @import "@assurance-forge/datum-css/base.css";
 @import "@assurance-forge/datum-css/components/progress-bar.css";
 @import "@assurance-forge/datum-css/components/button.css";
+@import "@assurance-forge/datum-css/components/field.css";
 
 @layer app {
   /* Over the whole window, on the frame: the page under it is inert until it
@@ -100,14 +101,48 @@
     margin: 0;
   }
 
+  /* What to do stands apart from what was seen, and the code from both. */
+  .af-splash-failure-detail + p {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-splash-failure > .af-splash-failure-code {
+    margin-block-start: var(--datum-space-4);
+  }
+
   .af-splash-failure-title {
     font-weight: var(--datum-font-weight-semibold);
   }
 
   .af-splash-failure-detail {
+    color: var(--datum-status-error);
+  }
+
+  .af-splash-failure-code {
+    font-family: var(--datum-font-family-mono);
     font-size: var(--datum-type-metadata-size);
     line-height: var(--datum-type-metadata-line-height);
-    color: var(--datum-status-error);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-splash-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  /* The details, where the browser would not copy them. */
+  .af-splash-by-hand {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-splash-details {
+    inline-size: 100%;
+    font-family: var(--datum-font-family-mono);
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
   }
 
   /* Before its words arrive, the label keeps its line. */

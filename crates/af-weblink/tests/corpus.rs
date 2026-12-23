@@ -1,5 +1,5 @@
 //! The rule against the corpus the page's rule is checked against too
-//! (`testdata/links/corpus.json`, `ui/src/addresses.test.ts`).
+//! (`testdata/links/corpus.json`, `ui/src/shared/addresses.test.ts`).
 
 use serde::Deserialize;
 

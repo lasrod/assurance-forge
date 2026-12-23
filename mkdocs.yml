@@ -50,59 +50,16 @@ nav:
   - Home: index.md
   - User guide:
     - Quick start: user-guide/quick-start.md
+    - When the product changes: user-guide/what-changed.md
+    - When it does not start: user-guide/did-not-start.md
     - A diagram on a website: user-guide/website-kit.md
     - "Case study: libSACM's security case": user-guide/case-study-libsacm.md
-  - Roadmap:
-    - Rust rebuild, Phase 0: roadmap/rust-rebuild-phase-0.md
-    - "Milestone 1, step 1: the diagram": roadmap/milestone-1-diagram.md
-    - "Milestone 1, step 2: the problem list": roadmap/milestone-1-problems.md
-    - "Milestone 2, step 1: adding elements": roadmap/milestone-2-add-elements.md
-    - "Milestone 2, step 2: saving": roadmap/milestone-2-save.md
-    - "Milestone 2, step 3: the recovery copy": roadmap/milestone-2-recovery.md
-    - "Milestone 2, step 4: moving an element": roadmap/milestone-2-move.md
-    - "Milestone 2, step 5: the undeveloped mark, and a repair": roadmap/milestone-2-mark-and-repair.md
-    - "Milestone 2, step 6: challenges": roadmap/milestone-2-challenges.md
-    - "Milestone 2, step 7: assurance claim points": roadmap/milestone-2-acps.md
-    - "Milestone 2, step 8: defect repair": roadmap/milestone-2-repair.md
-    - "Milestone 3: registers and guidance": roadmap/milestone-3.md
-    - "Milestone 3, step 1: terminology": roadmap/milestone-3-terminology.md
-    - "Milestone 3, step 2: the evidence register": roadmap/milestone-3-evidence.md
-    - "Milestone 3, step 3: the CSE register": roadmap/milestone-3-cse.md
-    - "Milestone 3, step 4: the full problem list": roadmap/milestone-3-problems.md
-    - "Milestone 3, step 5: the SCCG catalogue": roadmap/milestone-3-sccg.md
-    - "Milestones 4 and 5: review, and agents over MCP": roadmap/review-and-agents.md
-    - "A review in progress: seeing it, and cancelling it": roadmap/review-progress.md
-    - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
-    - "Concise agents: before and after": roadmap/concise-agents.md
-    - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
-    - "Pattern templates: create, keep and use them (plan)": roadmap/pattern-templates.md
-    - "Modules: away elements first (plan)": roadmap/modular-extension.md
-    - "Modules: contract modules and the architecture view (plan)": roadmap/modular-contracts.md
-    - "Modules in separate files (plan)": roadmap/modular-files.md
-    - "Reading GSN Metamodel files (plan)": roadmap/gsn-metamodel-files.md
-    - "Statements written as GSN asks (plan)": roadmap/gsn-statement-form.md
-    - "Responsiveness on large cases (plan)": roadmap/responsiveness.md
-    - "Diagram export: SVG, and an interactive diagram for the web (plan)": roadmap/diagram-export.md
-    - "Security for 1.0 (plan)": roadmap/security-1-0.md
-    - "The challenge round: finding the gaps in a case (plan)": roadmap/challenge-round.md
-    - "Clickable solutions: opening a web address from the case (plan)": roadmap/clickable-solutions.md
-    - "Languages: a case in English and one more language (plan)": roadmap/languages.md
-    - "Agent clients: plugins for each AI tool (plan)": roadmap/agent-clients.md
-    - "Rebuilding the samples by hand (plan)": roadmap/rebuild-testing.md
-    - "The Problems panel's filters (plan)": roadmap/problem-filters.md
-    - "Claims supported by evidence (plan)": roadmap/cse-assessment.md
-    - "GSN v3 coverage": roadmap/gsn-coverage.md
-    - Canvas spike findings: spikes/canvas.md
-    - Desktop shell spike findings: spikes/desktop-shell.md
-    - Moving by dragging spike findings: spikes/drag-move.md
-    - Moving a challenge spike findings: spikes/challenge-move.md
-    - Terms on the canvas spike findings: spikes/term-canvas.md
-  - Testing:
-    - The nightly run: testing/nightly.md
-    - The review-quality eval: testing/review-eval.md
-    - Code coverage: testing/coverage.md
-  - Accessibility:
-    - "WCAG 2.2 Level AA: the assessment": accessibility/wcag-2-2-aa.md
+  - Reference:
+    - The capability file: reference/capabilities.md
+    - "What af-mcp lets an agent do": reference/mcp.md
+  - Standards:
+    - SACM to GSN mapping: standards/sacm-gsn-mapping.md
+    - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md
   - Security:
     - "Installing, configuring and securing Assurance Forge": security/guide.md
     - "OWASP: the plan and the self-assessment": security/owasp.md
@@ -111,12 +68,103 @@ nav:
     - "The web application's hosting": security/web-hosting.md
     - "OpenSSF Best Practices: the answers for the badge": security/openssf-best-practices.md
     - "Release 1.0: the verification report (draft)": security/releases/1.0.md
-  - Standards:
-    - SACM to GSN mapping: standards/sacm-gsn-mapping.md
-    - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md
-  - Reference:
-    - The capability file: reference/capabilities.md
-    - "What af-mcp lets an agent do": reference/mcp.md
+    - "Release 0.5.0: the assurance pilot's report": security/releases/0.5.0.md
+  - Accessibility:
+    - "WCAG 2.2 Level AA: the assessment": accessibility/wcag-2-2-aa.md
+  - Testing:
+    - The nightly run: testing/nightly.md
+    - The review-quality eval: testing/review-eval.md
+    - Code coverage: testing/coverage.md
+    - What must hold after any edit: testing/properties.md
+    - The desktop and the browser answer alike: testing/contract.md
+    - "Files of earlier versions, and saves that fail": testing/compatibility.md
+    - "A live review, by hand": testing/live-review.md
+  - Engineering:
+    - Building and checking: engineering/development.md
+    - Commands for particular work: engineering/commands.md
+    - Versions, compatibility and support: engineering/compatibility.md
+    - Reviewing a change by its risk: engineering/review.md
+    - Licences: engineering/licences.md
+    - Making a build again: engineering/reproducing.md
+    - Decisions: engineering/decisions.md
+  - Architecture:
+    - Crates and folders: architecture/crates.md
+    - "Boundaries": architecture/boundaries.md
+    - "Who owns what state": architecture/state.md
+    - "From a file to pixels": architecture/file-to-pixels.md
+    - "How it is checked": architecture/checks.md
+    - "A new case": architecture/new-case.md
+    - "A second parent": architecture/second-parent.md
+    - "Shared leaves": architecture/shared-leaves.md
+    - "Japanese faces on demand": architecture/japanese-faces.md
+    - "Review findings": architecture/review-findings.md
+    - "Review proposals": architecture/review-proposals.md
+    - "Review packets": architecture/review-packets.md
+    - "The Review tab as one list": architecture/review-tab.md
+    - "The menu bar": architecture/menu-bar.md
+    - "Review reports": architecture/review-reports.md
+    - "Saving what an agent's work changed": architecture/agent-save.md
+    - "Agents over MCP on a file": architecture/agents-on-a-file.md
+    - "Agents over MCP on the desktop": architecture/agents-on-the-desktop.md
+    - "The web link": architecture/web-link.md
+    - "Distribution": architecture/distribution.md
+    - Milestones: architecture/milestones.md
+  - Roadmap and design records:
+    - roadmap/index.md
+    - Direction:
+      - "Rust rebuild: Phase 0 decisions": roadmap/rust-rebuild-phase-0.md
+      - "Security for 1.0": roadmap/security-1-0.md
+      - "GSN v3 coverage": roadmap/gsn-coverage.md
+    - The editor:
+      - "Milestone 1, step 1: the diagram": roadmap/milestone-1-diagram.md
+      - "Milestone 1, step 2: the problem list": roadmap/milestone-1-problems.md
+      - "Milestone 2, step 1: adding elements": roadmap/milestone-2-add-elements.md
+      - "Milestone 2, step 2: saving": roadmap/milestone-2-save.md
+      - "Milestone 2, step 3: the recovery copy": roadmap/milestone-2-recovery.md
+      - "Milestone 2, step 4: moving an element": roadmap/milestone-2-move.md
+      - "Milestone 2, step 5: the undeveloped mark, and a repair": roadmap/milestone-2-mark-and-repair.md
+      - "Milestone 2, step 6: challenges": roadmap/milestone-2-challenges.md
+      - "Milestone 2, step 7: assurance claim points": roadmap/milestone-2-acps.md
+      - "Milestone 2, step 8: defect repair": roadmap/milestone-2-repair.md
+      - "Less text in the interface": roadmap/ui-text.md
+      - "Clickable solutions: opening a web address from the case": roadmap/clickable-solutions.md
+      - "Diagram export: SVG, and an interactive diagram for the web": roadmap/diagram-export.md
+      - "Languages: a case in English and one more language": roadmap/languages.md
+      - "Responsiveness on large cases": roadmap/responsiveness.md
+      - "Rebuilding the samples by hand: finding what a user cannot make": roadmap/rebuild-testing.md
+    - Registers and guidance:
+      - "Milestone 3: registers and guidance": roadmap/milestone-3.md
+      - "Milestone 3, step 1: terminology": roadmap/milestone-3-terminology.md
+      - "Milestone 3, step 2: the evidence register": roadmap/milestone-3-evidence.md
+      - "Milestone 3, step 3: the CSE register": roadmap/milestone-3-cse.md
+      - "Milestone 3, step 4: the full problem list": roadmap/milestone-3-problems.md
+      - "Milestone 3, step 5: the SCCG guideline catalogue": roadmap/milestone-3-sccg.md
+      - "SCCG 0.12.0: contract 4.0.0": roadmap/sccg-0.12.md
+      - "Claims supported by evidence: a register an assessment can work from": roadmap/cse-assessment.md
+      - "The Problems panel's filters: hiding a kind, not a checker": roadmap/problem-filters.md
+    - Patterns and modules:
+      - "Patterns: multiplicity, optionality and choice": roadmap/pattern-multiplicity.md
+      - "Pattern templates: create, keep and use them": roadmap/pattern-templates.md
+      - "Modules: away elements first": roadmap/modular-extension.md
+      - "Modules: contract modules and the architecture view": roadmap/modular-contracts.md
+      - "Modules in separate files": roadmap/modular-files.md
+      - "Reading GSN Metamodel files": roadmap/gsn-metamodel-files.md
+      - "Statements written as GSN asks": roadmap/gsn-statement-form.md
+    - Review and agents:
+      - "Milestones 4 and 5: review, and agents over MCP": roadmap/review-and-agents.md
+      - "A review in progress: seeing it, and cancelling it": roadmap/review-progress.md
+      - "Recommended review: what the application can tell needs a fresh look": roadmap/recommended-review.md
+      - "What a change affects: evidence to look at again": roadmap/change-impact.md
+      - "The challenge round: finding the gaps in a case": roadmap/challenge-round.md
+      - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
+      - "Agent clients: plugins for each AI tool, with af-mcp kept local": roadmap/agent-clients.md
+      - "Concise agents: before and after": roadmap/concise-agents.md
+    - Spikes:
+      - "Canvas spike: findings": spikes/canvas.md
+      - "Desktop shell spike: findings": spikes/desktop-shell.md
+      - "Moving by dragging spike: findings": spikes/drag-move.md
+      - "Moving a challenge spike: findings": spikes/challenge-move.md
+      - "Terms on the canvas spike: findings": spikes/term-canvas.md
   - C++ version:
     - Capability matrix: reference/cpp-capability-matrix.md
     - GSN v3 conformance matrix: reference/cpp-gsn-v3-conformance-matrix.md

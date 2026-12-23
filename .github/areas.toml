@@ -1,0 +1,99 @@
+# Which checks a changed file needs (#1501). Read by CI's Changed areas job
+# (.github/scripts/changed_areas.py) and by `cargo xtask check --changed`
+# (crates/xtask/src/areas.rs), whose tests hold both to the examples below.
+#
+# A path ending in / is a folder; `/*.md` is each Markdown file at the root;
+# anything else is one file. A file no area names needs every area: add it to
+# an area, or to `none`.
+
+# Files nothing checks.
+none = [
+  ".claude/", ".editorconfig", ".gitattributes", ".gitignore", ".gitmodules",
+  "fuzz/.gitignore", "ui/.gitignore",
+]
+
+[areas]
+# The Rust workspace. distribution/ and what the bundle and the plugin carry
+# beside af-mcp; ui/src/core/, which af-rebuild's RB2 test reads (#1328), and
+# ui/contract/, whose steps the desktop's core answers too, with what the
+# interface's side of it is built from (#1496).
+rust = [
+  "crates/", "Cargo.toml", "Cargo.lock", ".cargo/", "rust-toolchain.toml", "rustfmt.toml",
+  "testdata/", "distribution/", "ui/src/core/", "ui/contract/",
+  "ui/package.json", "ui/pnpm-lock.yaml", "ui/tsconfig.contract.json", ".node-version", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
+  "assets/", "external/safety-case-core-guidelines", ".github/workflows/ci.yml", ".github/areas.toml",
+]
+docs = ["docs/", "mkdocs.yml", "requirements-docs.in", "requirements-docs.txt", "overrides/", ".github/workflows/"]
+# The records kept from the code: the capability file and the pages it cites
+# (docs/), the tests it cites (Rust and the interface's), the MCP reference,
+# the crates' boundaries, and the tool that checks them; and what the security
+# case's baseline follows (docs/assurance/baseline.json, #1503).
+capabilities = [
+  "docs/", "crates/", "ui/e2e/", "ui/src/", "ui/website/", "testdata/sacm/", "deny.toml",
+  ".github/workflows/security.yml", "Cargo.toml", "Cargo.lock", ".cargo/", ".github/workflows/ci.yml",
+]
+# The interface, the core it runs on as WebAssembly, and the samples it
+# bundles and its browser tests open (testdata/). deploy/web/: its header
+# file, which e2e/csp.spec.ts serves the build with (#562). assets/: the brand
+# mark the welcome page and the favicon are held to (#563).
+ui = [
+  "ui/", "crates/", "testdata/", "deploy/web/", "assets/", "Cargo.toml", "Cargo.lock", ".cargo/",
+  "rust-toolchain.toml", ".node-version", "external/safety-case-core-guidelines", ".github/workflows/ci.yml",
+]
+# The website's files (docs/af/): what makes them, the core, the viewer and
+# the words of ui/, the samples, and the files themselves.
+website = [
+  "crates/", "Cargo.toml", "Cargo.lock", ".cargo/", "rust-toolchain.toml", ".node-version", "testdata/", "ui/",
+  "docs/af/", "external/safety-case-core-guidelines", ".github/workflows/ci.yml",
+]
+# The desktop packages (#793, DI11): the shell, af-mcp and its link, the
+# locked dependencies, the bundle, the plugin, the icons and the notices they
+# carry, and what makes them.
+packages = [
+  "crates/af-desktop/", "crates/af-mcp/", "crates/af-link/", "crates/xtask/",
+  "Cargo.toml", "Cargo.lock", "assets/", "distribution/", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
+  "ui/scripts/package.mjs", "ui/scripts/icons.mjs", "ui/public/favicon.ico", "ui/public/favicon.svg",
+  "ui/package.json", "ui/pnpm-lock.yaml", "rust-toolchain.toml", ".node-version", ".github/workflows/ci.yml",
+]
+# The security assurance case (SR14) and what its evidence locates: the pages,
+# the interface's tests and lint, the workflows, the crates and the policies;
+# the OpenSSF Best Practices answers (#1019) and what they cite: the root's
+# pages, the toolchain, the dependency checks' files and the fuzz targets; and
+# the web hosting's workflow and header file (#906).
+assurance = [
+  "docs/", "ui/", ".github/", "crates/", "fuzz/", "changes/", "deploy/", ".cargo/", "Cargo.toml",
+  "Cargo.lock", "deny.toml", "osv-scanner.toml", ".gitleaksignore", "rust-toolchain.toml", ".node-version", "/*.md",
+  "external/safety-case-core-guidelines",
+]
+# The nightly's and the review eval's scripts, whose pure parts have tests of
+# their own (docs/testing/review-eval.md).
+scripts = [
+  "scripts/", ".node-version", "testdata/review-eval/", "testdata/review-eval-answers/",
+  "external/safety-case-core-guidelines", ".github/workflows/ci.yml",
+]
+# The SCCG release the submodule points at (G7 of docs/roadmap/sccg-0.12.md):
+# the submodule, what records its release, and the command that verifies it.
+sccg = [
+  "external/safety-case-core-guidelines", "testdata/sccg/release/", "crates/xtask/src/main.rs",
+  "crates/xtask/src/sccg_verify.rs", "crates/xtask/Cargo.toml", ".github/workflows/ci.yml",
+]
+
+# What both readers must answer.
+[examples]
+"README.md" = ["assurance"]
+".gitignore" = []
+"docs/index.md" = ["docs", "capabilities", "assurance"]
+"docs/af/index.json" = ["docs", "capabilities", "website", "assurance"]
+"crates/af-gsn/src/lib.rs" = ["rust", "capabilities", "ui", "website", "assurance"]
+"crates/af-mcp/src/main.rs" = ["rust", "capabilities", "ui", "website", "packages", "assurance"]
+"crates/xtask/src/lib.rs" = ["rust", "capabilities", "ui", "website", "packages", "assurance"]
+"ui/src/App.tsx" = ["capabilities", "ui", "website", "assurance"]
+"ui/src/core/Core.ts" = ["rust", "capabilities", "ui", "website", "assurance"]
+"ui/contract/steps.ts" = ["rust", "ui", "website", "assurance"]
+"scripts/nightly/run.ps1" = ["scripts"]
+"ui/package.json" = ["rust", "ui", "website", "packages", "assurance"]
+".node-version" = ["rust", "ui", "website", "packages", "assurance", "scripts"]
+".github/workflows/web.yml" = ["docs", "assurance"]
+# In no area: all of them.
+"new-folder/file.txt" = ["rust", "docs", "capabilities", "ui", "website", "packages", "assurance", "scripts", "sccg"]
+"docs.md/README" = ["rust", "docs", "capabilities", "ui", "website", "packages", "assurance", "scripts", "sccg"]

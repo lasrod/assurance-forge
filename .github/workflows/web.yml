@@ -46,7 +46,11 @@ on:
       - deploy/web/**
       - Cargo.toml
       - ui/vite.config.ts
-      - ui/src/build.ts
+      - ui/src/shell/build.ts
+      # The tools it is built with (#1498).
+      - rust-toolchain.toml
+      - .node-version
+      - scripts/rustflags.sh
   workflow_dispatch:
 
 permissions: {}
@@ -74,6 +78,7 @@ jobs:
       channel: ${{ steps.decide.outputs.channel }}
       deploy: ${{ steps.decide.outputs.deploy }}
       version: ${{ steps.decide.outputs.version }}
+      agents-release: ${{ steps.agents.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,6 +163,21 @@ jobs:
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
 
+      # The release whose af-mcp the daily build offers (#1465); a release
+      # offers its own (ui/vite.config.ts). None found, or not read: the
+      # dialog links the list of releases instead, and the build goes on.
+      - id: agents
+        name: The release af-mcp is offered from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | {tag_name, draft, assets: [.assets[].name]} | tojson' |
+            node deploy/web/site.mjs agents) || release=""
+          [ -n "$release" ] || echo "::warning::no release with af-mcp was found: the Agents dialog links the list of releases"
+          echo "af-mcp is offered from: ${release:-the list of releases}"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   # The site, from a clean checkout: the core as WebAssembly, the interface's
   # production build naming itself (version.json), the header file beside it
   # and what deploys it, packed into one file. contents: read and no secret,
@@ -167,6 +187,8 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      node: ${{ steps.node.outputs.version }}
     permissions:
       contents: read
     env:
@@ -178,12 +200,14 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+      # For the deploy jobs, which check nothing out: the version pinned.
+      - id: node
+        run: |
+          version=$(cat .node-version)
+          echo "version=${version:?.node-version is empty}" >> "$GITHUB_OUTPUT"
+      - run: rustup toolchain install   # what rust-toolchain.toml names
       # Checked against taiki-e's manifest of SHA-256s.
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -191,7 +215,7 @@ jobs:
           package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           # setup-node caches by itself where package.json names a package
           # manager: never for what is deployed.
           package-manager-cache: false
@@ -199,12 +223,17 @@ jobs:
       - run: node deploy/web/site.mjs check
       # DATUM from npm, at the version ui/package.json pins: no secret.
       - run: pnpm --dir ui install --frozen-lockfile
+      # As a release and scripts/reproduce.sh: no folder of the runner's in it.
+      - run: |
+          flags=$(sh scripts/rustflags.sh)
+          echo "RUSTFLAGS=$flags" >> "$GITHUB_ENV"
       - run: pnpm --dir ui wasm
       # The production build, checked for test-only switches; it names
       # itself by AF_BUILD_CHANNEL, the commit and the commit's date.
       - name: The interface
         env:
           AF_BUILD_CHANNEL: ${{ needs.gate.outputs.channel }}
+          AF_AGENTS_RELEASE: ${{ needs.gate.outputs.agents-release }}
         run: pnpm --dir ui build
       - name: The site
         env:
@@ -316,7 +345,7 @@ jobs:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ needs.build.outputs.node }}
           package-manager-cache: false
       # Wrangler, at the version and with the integrity the site's lockfile
       # names; no package's install script runs.
@@ -378,7 +407,7 @@ jobs:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ needs.build.outputs.node }}
           package-manager-cache: false
       - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
       - name: Deploy

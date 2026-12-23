@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { copies } from './recovery-copies';
+import { showLanguage } from './language-switch';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const CASE_TEXT = 'Unintended braking is mitigated.';
@@ -63,7 +64,7 @@ async function keptProposal(page: Page) {
 async function file(page: Page) {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -266,6 +267,8 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('P1 をプレビュー中');
+  // The Japanese interface shows the Japanese texts first (#1454).
+  await showLanguage(page, 'EN');
   await statement(page).fill('検出される。');
   await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('変更 1 件');

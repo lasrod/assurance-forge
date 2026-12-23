@@ -43,6 +43,8 @@ import type {
   OpenResult,
   Legend,
   Outline,
+  Overview,
+  OverviewPicture,
   Package,
   Problems,
   RelationshipDetails,
@@ -52,6 +54,7 @@ import type {
   LineRemoval,
   CseRegister,
   EvidenceRegister,
+  CaseInputs,
   CitableEvidence,
   Glossary,
   GlossaryUses,
@@ -61,6 +64,9 @@ import type {
   Rebasing,
   Review,
   ReviewOpened,
+  ChangeImpact,
+  ChangeVerdict,
+  ChangesOpened,
   ReviewResult,
   TermField,
   TermUses,
@@ -269,13 +275,14 @@ export type AgentAnswer = 'once' | 'whileOpen' | 'always' | 'notNow';
 
 /**
  * The web page's pairing with af-mcp (milestone 5, step 3, WL5): the code it
- * shows, and how far it got: dialing af-mcp, connected, refused with a code
+ * shows, and how far it got: dialing af-mcp, unanswered after about a
+ * minute of it (#1465; it dials on), connected, refused with a code
  * (AF-MCP-020 to AF-MCP-022), or blocked by the browser's local network
  * access (WL10).
  */
 export interface AgentsPairing {
   code: string;
-  state: 'dialing' | 'connected' | 'refused' | 'blocked';
+  state: 'dialing' | 'unanswered' | 'connected' | 'refused' | 'blocked';
   refused: string | null;
 }
 
@@ -323,6 +330,8 @@ export interface AgentsLink {
   server(): Promise<AgentServer | null>;
   /** Opens the bundle with its program, the plugin's folder in the file manager, or a client's install link: the desktop's only (DI11, #1321). */
   openFile?(which: AgentFile): Promise<void>;
+  /** The user copied the pairing code to give to their agent: the wait for af-mcp starts again (#1465). The browser's only. */
+  codeCopied?(): void;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;
   /** The user's answer to the question `id`, with `library` whether they included their pattern library in a question to read (TP15, #900). */
@@ -420,6 +429,10 @@ export interface Core {
   relationship(id: string): Promise<RelationshipDetails | null>;
   /** The argument as a tree, the one the diagram is laid out from; null when nothing is open. */
   outline(): Promise<Outline | null>;
+  /** The Assurance Overview's figures (#1488); null when nothing is open. */
+  overview(): Promise<Overview | null>;
+  /** The overview's pictures of `ids`, each a module, or a node and what is under it, with the identifiers alone; null before the fonts are handed in. */
+  overviewPictures(ids: string[]): Promise<OverviewPicture[] | null>;
   /** The legend of GSN's symbols, each a small diagram, and those the diagram shown draws (#1320); null before the fonts are handed in. */
   legend(): Promise<Legend | null>;
   /** The open file's packages, depth first; empty when nothing is open. */
@@ -473,6 +486,15 @@ export interface Core {
    * `element` (W104, #1380): only the citation goes, never the element.
    */
   stopCiting(evidence: string, element: string): Promise<EditResult>;
+  /** The inputs the open file has, which a report may be said to cover without naming one anew (V37, #1489); null when nothing is open. */
+  caseInputs(): Promise<CaseInputs | null>;
+  /**
+   * The report `artifact` covers the input `key` at `version`, in place of any
+   * other version of it, or with null stops covering it (W106, #1489), for
+   * this report alone. `name`, in `language`, is for a key the file has no
+   * input for, and null for one it has.
+   */
+  setCovers(artifact: string, key: string, name: string | null, language: string | null, version: string | null): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
@@ -1138,6 +1160,25 @@ export interface Core {
    * gives it to `openReviewBytes`.
    */
   readonly openReviewDialog: ((at: number) => Promise<ReviewOpened | null>) | null;
+  /**
+   * Review ▸ Open Change File… by the shell's own dialog (#1489): null when
+   * it is cancelled. Null in the browser, as `openReviewDialog` is.
+   */
+  readonly openChangesDialog: (() => Promise<ChangesOpened | null>) | null;
+  /** A change file's bytes, held beside the open case in place of any before; one refused leaves that. */
+  openChangesBytes(bytes: Uint8Array): Promise<ChangesOpened>;
+  /** Lets the change file go; whether there was one. */
+  closeChanges(): Promise<boolean>;
+  /** What the change file held affects in the case as it is now; null with no case or no file. */
+  changeImpact(): Promise<ChangeImpact | null>;
+  /** Decides on a report the change file affects, kept in the review (#1489), on the `question` it was shown with; `stillValid` needs its reason. */
+  decideChange(artifact: string, question: string, verdict: ChangeVerdict, reason: string | null, by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back what was decided of a report for the change file held. */
+  undecideChange(artifact: string, question: string): Promise<ReviewResult>;
+  /** Takes away what an agent suggested of a report for the change file held. */
+  dismissSuggestion(artifact: string, question: string, made: number): Promise<ReviewResult>;
+  /** Decides as the suggestion made at `made` says; refused when that one is not held any more. */
+  acceptSuggestion(artifact: string, question: string, made: number, by: string | null, at: number): Promise<ReviewResult>;
   /** A report's bytes, in place of the review (RR6). */
   openReviewBytes(bytes: Uint8Array, at: number): Promise<ReviewOpened>;
   /**

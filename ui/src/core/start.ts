@@ -1,5 +1,7 @@
 // What starting a core takes, and how it fails, in either shell.
 
+import type { StartCause } from './startCause';
+
 /** The measured faces, as whole font files, in their fallback order. */
 export interface FontBytes {
   sansRegular: Uint8Array;
@@ -20,6 +22,8 @@ export class StartError extends Error {
   constructor(
     readonly code: 'font-unreadable' | 'font-missing' | 'core',
     readonly detail = '',
+    /** What was seen, in the browser (#1382); none in the desktop application, whose files are its own. */
+    readonly cause: StartCause | null = null,
   ) {
     super(`${code}${detail ? `:${detail}` : ''}`);
   }

@@ -6,7 +6,7 @@
 // in a dialog, its identifier the module's, and taken back by one undo.
 
 import { expect, test, type Page } from '@playwright/test';
-import { toggletipSaid } from './patterns';
+import { toggletipSaid, subItem } from './patterns';
 import { middleOf, toPage } from './canvasPoint';
 import { wholeCase } from './wholeCase';
 
@@ -119,7 +119,7 @@ test('a module reference is added under a goal in support, its module chosen, an
   await opened(page, '&theme=light&lang=en');
   const before = await nodes(page);
   const menu = await menuOf(page, 'G2');
-  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await (await subItem(menu, 'Add', 'Module Reference…')).click();
   await expect(dialog(page)).toHaveAccessibleName('Add a module reference under G2');
   // What a reference is: behind a (?) by the title, which is not part of its name (DR1).
   const about = dialog(page).getByTestId('reference-tip');
@@ -158,7 +158,7 @@ test('a module reference is added under a goal in support, its module chosen, an
 test('under a strategy a module reference is added as context only', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   const menu = await menuOf(page, 'S1');
-  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await (await subItem(menu, 'Add', 'Module Reference…')).click();
   await expect(dialog(page)).toHaveAccessibleName('Add a module reference under S1');
   const join = dialog(page).getByTestId('reference-join');
   await expect(join.getByRole('radio', { name: 'As context' })).toBeChecked();
@@ -174,7 +174,7 @@ test('under a strategy a module reference is added as context only', async ({ pa
 test('Joined is spaced from the Module select as fields are in the other dialogs (#1272)', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   const menu = await menuOf(page, 'G2');
-  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await (await subItem(menu, 'Add', 'Module Reference…')).click();
   await expect(dialog(page)).toBeVisible();
   const select = (await moduleField(page).boundingBox())!;
   const joined = (await dialog(page).getByTestId('reference-join').getByText('Joined', { exact: true }).boundingBox())!;
@@ -185,7 +185,7 @@ test('Joined is spaced from the Module select as fields are in the other dialogs
 test('the dialog and the menu are in Japanese', async ({ page }) => {
   await opened(page, '&theme=light&lang=ja');
   const menu = await menuOf(page, 'G2');
-  await menu.getByRole('menuitem', { name: 'モジュール参照を追加…' }).click();
+  await (await subItem(menu, '追加', 'モジュール参照…')).click();
   await expect(dialog(page)).toHaveAccessibleName('G2 の下にモジュール参照を追加');
   await expect(dialog(page).getByTestId('reference-join').getByRole('radio', { name: '支持として' })).toBeChecked();
 });

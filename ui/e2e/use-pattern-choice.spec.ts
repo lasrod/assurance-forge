@@ -9,6 +9,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { subItem } from './patterns';
 import { wait } from './waits';
 
 // GSN v3 Figure 1:3-1: G1 over a choice "1 of 3" of G2, G3 and G4.
@@ -45,7 +46,7 @@ async function usePattern(page: Page, id: string, file: string) {
   const menu = page.getByRole('menu').first();
   await expect(menu).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
-  await menu.getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await subItem(menu, 'Add', 'Use pattern…')).click();
   await (await chooser).setFiles(file);
   await expect(dialog(page)).toBeVisible();
 }

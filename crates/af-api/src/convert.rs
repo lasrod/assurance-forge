@@ -1184,6 +1184,10 @@ pub(crate) fn proposal(
         std::collections::HashMap::new();
     // The language its changes so far give the names with none (#1195).
     let mut untagged_names: Option<&str> = None;
+    // The name and its language of each input its changes so far name, by
+    // key (W106).
+    let mut input_names: std::collections::HashMap<String, (Option<String>, Option<String>)> =
+        std::collections::HashMap::new();
     let changes = proposal
         .steps
         .iter()
@@ -1287,6 +1291,38 @@ pub(crate) fn proposal(
                     vec![text.clone(), index.to_string()]
                 }
                 Command::RemoveDescription { index, .. } => vec![index.to_string()],
+                // The input a report covers, by the name the case has for its
+                // key, else the one given, else the key; the version, empty
+                // when it stops covering it; and the key, which a file of
+                // changes names it by (W106).
+                Command::SetCovers {
+                    key,
+                    name,
+                    language,
+                    version,
+                    ..
+                } => {
+                    let key = key.trim();
+                    let name = name.as_deref().map(str::trim).unwrap_or_default();
+                    // One an earlier change adds is no input of `made_on`.
+                    if !input_names.contains_key(key) {
+                        let held = held_input(made_on, key)
+                            .map(|input| (input.name, input.name_language))
+                            .or_else(|| {
+                                (!name.is_empty())
+                                    .then(|| (Some(name.to_owned()), language.clone()))
+                            });
+                        if let Some(held) = held {
+                            input_names.insert(key.to_owned(), held);
+                        }
+                    }
+                    let named = input_names.get(key).and_then(|(name, _)| name.clone());
+                    vec![
+                        named.unwrap_or_else(|| key.to_owned()),
+                        version.as_deref().unwrap_or_default().trim().to_owned(),
+                        key.to_owned(),
+                    ]
+                }
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {
@@ -1428,6 +1464,13 @@ pub(crate) fn proposal(
                     }]
                 }
                 Command::SetEvidenceArtifact { .. } => vec![None],
+                Command::SetCovers { key, .. } => vec![
+                    input_names
+                        .get(key.trim())
+                        .and_then(|(name, language)| language.clone().filter(|_| name.is_some())),
+                    None,
+                    None,
+                ],
                 Command::AddTerm { .. } => vec![en(), None],
                 // Its token is a term's text, in no language (LG7).
                 Command::DeclareParameter { .. } => vec![None, en()],
@@ -2081,4 +2124,11 @@ pub(crate) fn when_held(when_held: crate::contract::WhenHeld) -> af_terms::text:
         crate::contract::WhenHeld::Swap => af_terms::text::WhenHeld::Swap,
         crate::contract::WhenHeld::Replace => af_terms::text::WhenHeld::Replace,
     }
+}
+
+/// The input `document` has for the key `key` (V37).
+fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_registers::covers::Input> {
+    af_registers::covers::inputs(document)
+        .into_iter()
+        .find(|input| input.key == key.trim())
 }

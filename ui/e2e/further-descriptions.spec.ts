@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 import { wait } from './waits';
 
 const SAMPLE = 'oasc-ja.sacm.xmi';
@@ -67,11 +68,12 @@ test('G1’s second description is shown under its statement in both languages, 
   await selectG1(page);
   await expect(page.getByTestId('element-statement')).toHaveValue('The autonomous vehicle is safe enough to deploy.');
   await expect(page.getByTestId('element-description-2')).toHaveValue(SECOND_EN);
-  await expect(page.getByTestId('element-description-2-second')).toHaveValue(SECOND_JA);
   await expect(page.getByTestId('element-descriptions')).toContainText('Description 2');
   await expect(page.getByTestId('element-description-2-shown')).toHaveCount(0);
   await expect(page.getByTestId('element-description-tip')).toHaveCount(1);
   await expect(page.getByTestId('element-description-add')).toHaveText('Add a description');
+  await showLanguage(page, 'JA');
+  await expect(page.getByTestId('element-description-2-second')).toHaveValue(SECOND_JA);
 });
 
 test('a description added, its Japanese set, each one edit and one undo step; saved in order with its languages', async ({ page }) => {
@@ -84,13 +86,12 @@ test('a description added, its Japanese set, each one edit and one undo step; sa
   await expect(english).toBeFocused();
   await expect(page.getByTestId('element-description-add')).toHaveCount(0);
   await english.fill('Scope: public roads');
-  // Leaving to its other field applies the text: the set is the description now.
-  await japanese.focus();
+  // Leaving it for the switch applies the text: the set is the description now.
+  await showLanguage(page, 'JA');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText('Description 3 added.');
-  await expect(japanese).toBeFocused();
   await japanese.fill('範囲：公道');
-  await page.getByTestId('element-description-2').focus();
+  await page.getByTestId('element-description-2-second').focus();
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toContainText('Description 3 changed.');
   await expect(page.getByTestId('element-description-add')).toHaveCount(1);
@@ -103,6 +104,7 @@ test('a description added, its Japanese set, each one edit and one undo step; sa
   // Undo takes back the Japanese, then the description.
   await undo(page);
   await expect(japanese).toHaveValue('');
+  await showLanguage(page, 'EN');
   await expect(english).toHaveValue('Scope: public roads');
   await undo(page);
   await expect(page.getByTestId('element-description-3')).toHaveCount(0);
@@ -145,6 +147,7 @@ test('a description removed whole from its menu: one undo step, the focus on the
   expect(descriptionsOfG1(await saved(page))).toHaveLength(1);
   await undo(page);
   await expect(page.getByTestId('element-description-2')).toHaveValue(SECOND_EN);
+  await showLanguage(page, 'JA');
   await expect(page.getByTestId('element-description-2-second')).toHaveValue(SECOND_JA);
 });
 
@@ -155,7 +158,7 @@ test('in Japanese, labelled 説明 2, and a description added starts in the Japa
   await page.getByTestId('element-description-add').click();
   await expect(page.getByTestId('element-description-3-second')).toBeFocused();
   await page.getByTestId('element-description-3-second').fill('範囲：公道');
-  await page.getByTestId('element-description-3').focus();
+  await page.getByTestId('element-statement-second').focus();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText('説明 3 を追加しました。');
 });
@@ -213,9 +216,8 @@ test('a set’s second language applied before its add is answered is that descr
   await selectG1(page);
   await page.getByTestId('element-description-add').click();
   await page.getByTestId('element-description-3').fill('Scope');
-  await page.keyboard.press('Tab');
+  await showLanguage(page, 'JA');
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
-  await expect(page.getByTestId('element-description-3-second')).toBeFocused();
   await page.getByTestId('element-description-3-second').fill('範囲');
   await page.keyboard.press('Tab');
   // The Japanese waits for the add: no second add is sent.
@@ -223,9 +225,8 @@ test('a set’s second language applied before its add is answered is that descr
   expect(await page.evaluate(() => window.__heldCalls!.count())).toBe(1);
   await page.evaluate(() => window.__heldCalls!.release(false));
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(page.getByTestId('element-description-3')).toHaveValue('Scope');
   await expect(page.getByTestId('element-description-3-second')).toHaveValue('範囲');
-  await expect(page.getByTestId('element-description-4')).toHaveCount(0);
+  await expect(page.getByTestId('element-description-4-second')).toHaveCount(0);
   expect(descriptionsOfG1(await saved(page)).at(-1)).toEqual(['en:Scope', 'ja:範囲']);
 });
 
@@ -355,7 +356,7 @@ test('a save asked while a set’s add is on its way holds the second language t
   await selectG1(page);
   await page.getByTestId('element-description-add').click();
   await page.getByTestId('element-description-3').fill('Scope');
-  await page.keyboard.press('Tab');
+  await showLanguage(page, 'JA');
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
   await page.getByTestId('element-description-3-second').fill('範囲');
   // Saved from the Japanese field, before the add is answered.
@@ -402,14 +403,15 @@ test('a set whose add is answered after an undo brought a description back becom
   // typed in its Japanese field, not applied.
   await expect(page.getByTestId('element-description-new')).toHaveCount(1);
   await expect(page.getByTestId('element-description-5')).toHaveValue('Scope');
+  await showLanguage(page, 'JA');
   await page.getByTestId('element-description-5-second').fill('範囲');
   // The add let go: the set becomes Scope, its draft and focus kept.
   await page.evaluate(() => window.__heldCalls!.release(false));
   await expect.poll(() => revision(page)).toBe(6);
   await expect(page.getByTestId('element-description-new')).toHaveCount(0);
-  await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth');
+  await expect(page.getByTestId('element-description-4-held')).toContainText('Fourth');
   await expect(page.getByTestId('element-description-4-second')).toHaveValue('');
-  await expect(page.getByTestId('element-description-5')).toHaveValue('Scope');
+  await expect(page.getByTestId('element-description-5-held')).toContainText('Scope');
   await expect(page.getByTestId('element-description-5-second')).toHaveValue('範囲');
   await expect(page.getByTestId('element-description-5-second')).toBeFocused();
   // Left, the draft is Scope's Japanese, not Fourth's.

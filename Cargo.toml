@@ -2,10 +2,10 @@
 resolver = "3"
 # fuzz/ is a workspace of its own, on a nightly toolchain (SD12).
 exclude = ["fuzz"]
-members = ["crates/af-agent", "crates/af-api", "crates/af-desktop", "crates/af-export", "crates/af-export-wasm", "crates/af-files", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-rebuild", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-weblink", "crates/af-wasm", "crates/xtask"]
+members = ["crates/af-agent", "crates/af-api", "crates/af-changes", "crates/af-desktop", "crates/af-export", "crates/af-export-wasm", "crates/af-files", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-rebuild", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-weblink", "crates/af-wasm", "crates/xtask"]
 
 [workspace.package]
-version = "0.4.0-alpha.2"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -13,6 +13,13 @@ repository = "https://github.com/lasrod/assurance-forge"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# A link in the code's documentation that leads nowhere is an error; one to a
+# private item is not: `cargo xtask check` documents those too.
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+redundant_explicit_links = "deny"
+private_intra_doc_links = "allow"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

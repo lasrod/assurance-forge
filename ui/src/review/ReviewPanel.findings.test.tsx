@@ -1,0 +1,460 @@
+// @vitest-environment happy-dom
+//
+// The Review tab's findings (#1031): each row two lines, the problem's first
+// sentence and the marks; in the By-element order, rows under their
+// element's heading; and the detail in the decided order. The browser checks
+// are in e2e/findings-list.spec.ts.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Review, ReviewFinding, ReviewProposal } from '../core/Core';
+import { translate, type MessageKey } from '../i18n/messages';
+import { findingMarks, ReviewPanel, type ReviewActions } from './ReviewPanel';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+const none = () => {};
+const answered = async () => null;
+const REMOVED = { removed: true, refusal: null };
+const removedNow = async () => REMOVED;
+
+const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
+  ({
+    id,
+    node: { id: `id-${node}`, identifier: node, kind: 'goal' },
+    guidelines: ['CL.1'],
+    pass: null,
+    problem: 'Vague.',
+    repair: null,
+    reviewer: null,
+    client: null,
+    filedAt: 0,
+    editedAt: null,
+    sccgVersion: '0.11.0',
+    filedAgainst: { role: 'claim', identifier: node, statement: [{ lang: null, text: 'Was.' }] },
+    profile: 'claim_review',
+    status: { status: 'open' },
+    state: { state: 'current' },
+    amended: [],
+    stillApplies: null,
+    noLongerApplies: null,
+    ...more,
+  }) as ReviewFinding;
+
+const findings = [
+  finding('F1', 'G2', { problem: 'The claim is vague, e.g. it names no hazard. Nor does its context, as Sn4 shows.', guidelines: ['EV.4', 'CL.3'], doubt: 'undermining', client: 'Claude Code' }),
+  finding('F2', 'G1', { problem: 'No evidence for G1' }),
+  finding('F3', 'G2', {
+    problem: 'Cites the wrong plan.',
+    repair: 'Cite the plan of G1.',
+    state: { state: 'stale', changes: [{ change: 'statement' }] },
+    noLongerApplies: { at: 1, by: null, client: 'Claude Code', reason: 'Fixed.' },
+    amended: [{ at: 1, client: 'Claude Code', guidelines: ['CL.1'], problem: 'Cites a plan.', repair: null }],
+  }),
+];
+
+const proposal = { id: 'P1', answers: 'F3', status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
+
+const review = { revision: 1, sccgVersion: '0.11.0', findings, proposals: [proposal], open: null, marks: [], requests: [], requestNodes: [], nextRequest: 'R1' } as unknown as Review;
+
+const actions: ReviewActions = {
+  edit: () => null,
+  resolve: answered,
+  resolveChallenge: answered,
+  recordChallenge: answered,
+  reopen: answered,
+  confirm: answered,
+  remove: removedNow,
+  openGuideline: none,
+  propose: none,
+  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+};
+
+const identifiers = new Map([
+  ['G1', 'id-G1'],
+  ['G2', 'id-G2'],
+  ['Sn4', 'id-Sn4'],
+]);
+
+let host: HTMLElement;
+let root: Root;
+let shown: string[];
+
+function show(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
+  act(() => root.render(panel(more, shownReview)));
+}
+
+function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
+  return (
+    <ReviewPanel
+      review={shownReview}
+      language="en"
+      t={t}
+      nodeOrder={['id-G1', 'id-G2']}
+      reviewable={['id-G1', 'id-G2']}
+      passesOf={() => []}
+      selected={null}
+      onShow={(node) => shown.push(node)}
+      reviewer={null}
+      onName={none}
+      actions={actions}
+      words={{
+        passName: () => 'Claim review',
+        guidelineTitle: (id) => ({ 'CL.1': 'Claims are propositions', 'CL.3': 'Claims are bounded', 'EV.4': 'Evidence is relevant' })[id] ?? null,
+        guidelineRule: (id) => (id === 'CL.3' ? 'A claim states its bounds.' : null),
+        statement: () => 'The brake is safe.',
+        termName: () => null,
+        nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
+        identifiers,
+      }}
+      {...more}
+    />
+  );
+}
+
+const options = () => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
+/** What a row's label shows: not the words only a screen reader hears. */
+const label = (option: HTMLElement) => {
+  const copy = option.querySelector('.datum-list-item-label')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('.af-visually-hidden').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? '';
+};
+/** What names a row: its label's words, those only heard too (`aria-labelledby`). */
+const named = (option: HTMLElement) =>
+  (option.getAttribute('aria-labelledby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
+const description = (option: HTMLElement) => document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+/** What a screen reader hears of a row's description: not what is hidden from it (`aria-hidden`). */
+const heard = (option: HTMLElement) => {
+  const copy = document.getElementById(option.getAttribute('aria-describedby') ?? '')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? null;
+};
+const findingRow = (id: string) => options().find((option) => description(option)?.startsWith(`${id} `))!;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  shown = [];
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('a finding’s row (#1031)', () => {
+  it('is its problem’s first sentence, then its marks; the agent’s name is not in it', () => {
+    show();
+    const row = findingRow('F1');
+    expect(label(row)).toBe('The claim is vague, e.g. it names no hazard.');
+    // Under its element's heading, by element: the element is not said again.
+    expect(description(row)).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
+    expect(row.textContent).not.toContain('Claude Code');
+    // The description describes the row; the summary names it.
+    expect(row.getAttribute('aria-labelledby')).not.toContain(row.getAttribute('aria-describedby'));
+    expect(label(findingRow('F2'))).toBe('No evidence for G1');
+    expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
+    // In another order, it is.
+    expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · before SCCG 0.12 · undermining · new');
+  });
+});
+
+describe('a finding’s row’s name (#1104)', () => {
+  it('leads with the finding’s id, as people refer to it, while the row shows its summary alone', () => {
+    show();
+    expect(named(findingRow('F1'))).toBe('F1: The claim is vague, e.g. it names no hazard.');
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
+    expect(named(findingRow('F2'))).toBe('F2: No evidence for G1');
+    // A proposal's row shows its id already: nothing more is said.
+    const proposal = options().find((option) => label(option).startsWith('P1 '))!;
+    expect(proposal.querySelector('.af-visually-hidden')).toBeNull();
+  });
+
+  it('in Japanese too', () => {
+    expect(translate('ja', 'reviewRowId', { id: 'F2' })).toBe('F2：');
+  });
+
+  it('is not said again by its description, which still shows it (#1117)', () => {
+    show();
+    expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · before SCCG 0.12 · undermining');
+    expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · before SCCG 0.12 · undermining');
+    expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · said no longer to apply');
+  });
+});
+
+// #1241: what cannot be done until the checks end is unavailable, and says so.
+describe('the actions of a row while the review is checked', () => {
+  it.each(['F1', 'F3', 'P1'])('of %s each say why', (id) => {
+    // P1 as a pattern to open, not empty: an empty one says that first, and what its actions change is not drawn here.
+    const p1 = { ...proposal, pattern: { name: 'Hazards', nameLanguage: null }, chain: ['P0', 'P1'] } as unknown as ReviewProposal;
+    show({ freshness: 'checking' }, { ...review, proposals: [p1] } as unknown as Review);
+    const row = id === 'P1' ? options().find((option) => label(option).startsWith('P1 '))! : findingRow(id);
+    act(() => row.click());
+    const actions = [...host.querySelectorAll('[data-testid="review-panel"] button[aria-disabled="true"]')];
+    expect(actions.length).toBeGreaterThan(1);
+    for (const action of actions) {
+      const why = (action.getAttribute('aria-describedby') ?? '').split(' ').map((each) => document.getElementById(each)?.textContent ?? '');
+      expect(why.join(' ').trim(), action.textContent ?? '').toBe('Checking…');
+    }
+  });
+});
+
+describe('the panes’ resize watch (#1102)', () => {
+  it('is made once for the panes drawn, not again at each render, which would run its repair with no resize', () => {
+    // The panes' watch among the others DATUM's parts keep.
+    const made: string[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      panes = false;
+      observe(target: Element) {
+        this.panes = target.classList.contains('af-glossary-body');
+        if (this.panes) made.push('observe');
+      }
+      unobserve() {}
+      disconnect() {
+        if (this.panes) made.push('disconnect');
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      show();
+      act(() => findingRow('F1').click());
+      expect(made).toEqual(['observe']);
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+  });
+});
+
+describe('the panes’ resize watch on a tab not drawn (#1102)', () => {
+  it('switches no pane while the tab’s body has no size, as a hidden or collapsed tab has', () => {
+    // happy-dom lays nothing out, so the body has no size; the element
+    // holding focus is said to be not drawn, as one in a pane hidden is.
+    const watched: (() => void)[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly call: () => void) {}
+      observe(target: Element) {
+        if (target.classList.contains('af-glossary-body')) watched.push(this.call);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      act(() => findingRow('F1').click());
+      const panes = host.querySelector<HTMLElement>('[data-pane]')!;
+      expect(panes.dataset.pane).toBe('list');
+      // Focus held in the detail, which a one-pane dock showing the list hides.
+      const inDetail = host.querySelector<HTMLElement>('[data-testid="review-detail"] button')!;
+      act(() => inDetail.focus());
+      expect(document.activeElement).toBe(inDetail);
+      inDetail.checkVisibility = () => false;
+      expect(watched).toHaveLength(1);
+      act(() => watched[0]!());
+      expect(panes.dataset.pane).toBe('list');
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+  });
+});
+
+describe('a row’s key (#1054)', () => {
+  it('is on the row itself, so a row is found by what it shows, not by its place', () => {
+    show();
+    const keys = options().map((option) => option.querySelector<HTMLElement>('[data-row-key]')?.dataset.rowKey);
+    expect(keys).toEqual(['finding:F2', 'finding:F1', 'finding:F3', 'proposal:P1']);
+    // The key adds nothing to what is shown or said.
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
+  });
+});
+
+describe('the By-element order (#1031)', () => {
+  it('stands the rows under their element’s heading, in the argument’s order, a proposal under the finding it answers', () => {
+    show();
+    const groups = [...host.querySelectorAll<HTMLElement>('[role="listbox"] [role="group"]')];
+    const heading = (group: HTMLElement) => document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent;
+    expect(groups.map(heading)).toEqual(['Goal G1', 'Goal G2']);
+    const rows = (group: HTMLElement) => [...group.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => description(option)?.split(' ')[0] ?? label(option).split(' ')[0]);
+    expect(rows(groups[0]!)).toEqual(['F2']);
+    expect(rows(groups[1]!)).toEqual(['F1', 'F3', 'P1']);
+    // One list: one Tab stop.
+    expect(host.querySelectorAll('[role="listbox"]')).toHaveLength(1);
+  });
+});
+
+describe('a finding’s detail (#1031)', () => {
+  const choose = (id: string) => act(() => findingRow(id).click());
+  const order = () => [...host.querySelectorAll<HTMLElement>('[data-testid="review-finding"] [data-section]')].map((part) => part.dataset.section);
+
+  it('says, in order: notices, the problem, the repair, the guidelines, the elements, who filed it, the proposals, the history', () => {
+    show();
+    choose('F3');
+    expect(order()).toEqual(['notices', 'problem', 'repair', 'guidelines', 'elements', 'filed', 'proposals', 'history']);
+    const notices = host.querySelector('[data-section="notices"]')!;
+    const noticeIds = [...notices.querySelectorAll<HTMLElement>('[data-testid]')].map((each) => each.dataset.testid).filter((each) => each !== 'review-finding-no-longer-reason');
+    expect(noticeIds.indexOf('review-finding-no-longer-applies')).toBeLessThan(noticeIds.indexOf('review-finding-stale'));
+    // The history is collapsed.
+    const history = host.querySelector('[data-section="history"]')!;
+    expect(history.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('leads the problem with its first sentence, then the rest as written', () => {
+    show();
+    choose('F1');
+    expect(host.querySelector('[data-testid="review-finding-summary"]')?.textContent).toBe('The claim is vague, e.g. it names no hazard.');
+    expect(host.querySelector('[data-testid="review-finding-problem"]')?.textContent).toBe(findings[0]!.problem);
+    // Who filed it is in the detail.
+    expect(host.querySelector('[data-testid="review-finding-filed"]')?.textContent).toContain('Claude Code');
+  });
+
+  it('gives each guideline’s short rule behind a (?)', () => {
+    show();
+    choose('F1');
+    const items = [...host.querySelectorAll<HTMLElement>('[data-testid="review-finding-guidelines"] li')];
+    expect(items.map((item) => item.textContent?.startsWith(item.querySelector('button')?.textContent ?? '?'))).toEqual([true, true]);
+    expect(items[1]!.querySelector('[data-testid="review-finding-guideline-rule"]')).not.toBeNull();
+    // EV.4 has no short rule here: no (?).
+    expect(items[0]!.querySelector('[data-testid="review-finding-guideline-rule"]')).toBeNull();
+  });
+
+  it('links the element and the case’s own identifiers the text also names, and no others', () => {
+    show();
+    choose('F1');
+    const also = [...host.querySelectorAll<HTMLElement>('[data-testid="review-finding-also-names"] button')];
+    expect(also.map((link) => link.textContent)).toEqual(['Sn4']);
+    act(() => also[0]!.click());
+    expect(shown).toContain('id-Sn4');
+    choose('F3');
+    // The repair names G1; the finding's own element is not named again.
+    expect([...host.querySelectorAll('[data-testid="review-finding-also-names"] button')].map((link) => link.textContent)).toEqual(['G1']);
+    choose('F2');
+    // G1 is its own element: nothing else named.
+    expect(host.querySelector('[data-testid="review-finding-also-names"]')).toBeNull();
+  });
+
+  it('separates the identifiers the text also names as each language does (#1239)', () => {
+    const two = { ...review, findings: [finding('F1', 'G2', { problem: 'Neither Sn4 nor G1 shows it.' })] } as Review;
+    const said = () => host.querySelector('[data-testid="review-finding-also-names"]')?.textContent;
+    show({}, two);
+    choose('F1');
+    expect(said()).toMatch(/Sn4, G1$/);
+    show({ language: 'ja', t: (key, values) => translate('ja', key, values) }, two);
+    expect(said()).toMatch(/Sn4、G1$/);
+  });
+});
+
+describe('Export Findings, by element (#1031)', () => {
+  it('writes the findings in the order the list shows them, groups and all', async () => {
+    const done = finding('F4', 'G1', { problem: 'Done.', status: { status: 'resolved', at: 2, by: null, note: null } });
+    const withDone = { ...review, findings: [...findings, done] } as Review;
+    let written: string[] = [];
+    const exporting = { ...actions, exportFindings: (listed: readonly ReviewFinding[]) => (written = listed.map((each) => each.id)) };
+    // Revealing a finding that is done shows what is done.
+    show({ actions: exporting, reveal: { kind: 'finding', id: 'F4' } }, withDone);
+    const shown = options().map((option) => description(option)?.split(' ')[0]).filter((id) => id?.startsWith('F'));
+    expect(shown).toEqual(['F2', 'F4', 'F1', 'F3']);
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-export"]')!.click());
+    await act(async () => {});
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Markdown'));
+    act(() => item!.click());
+    expect(written).toEqual(shown);
+  });
+});
+
+describe('the keyboard in the list (#1054)', () => {
+  it('opens the row Enter is pressed on, not the one chosen in another group', () => {
+    const open = finding('C1', 'G1', { problem: 'Open doubt.', doubt: 'undermining' });
+    const ended = finding('C2', 'G2', { problem: 'Ended doubt.', doubt: 'undermining', status: { status: 'resolved', at: 2, by: null, note: null, outcome: 'fixed' } as ReviewFinding['status'] });
+    // Shown by the Challenges filter with Show done: a list per group, C2 chosen.
+    show({ reveal: { kind: 'finding', id: 'C2', filter: 'challenges' } }, { ...review, findings: [open, ended], proposals: [] } as Review);
+    expect(host.querySelectorAll('[role="listbox"]')).toHaveLength(2);
+    const first = findingRow('C1');
+    expect(first.getAttribute('aria-selected')).toBe('false');
+    act(() => {
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="review-finding"] h3')?.textContent).toContain('C1');
+  });
+});
+
+describe('a proposal removed (#1054)', () => {
+  const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+  const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
+  const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
+  const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
+
+  /** Chooses P2 and removes it, the core answering `answer` later, not in the click, and the review not read again yet. */
+  async function removeP2(removing: ReviewActions, confirming: () => void) {
+    show({ actions: removing }, before);
+    act(() => row('P2').click());
+    await act(async () => {});
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-proposal-more"]')!.click());
+    await act(async () => {});
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Remove'))!.click());
+    // Outside act, as in the page: renders come after the action's answer.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    confirming();
+    try {
+      host.querySelector<HTMLElement>('[data-testid="review-proposal-remove-confirm"]')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await act(async () => {});
+  }
+
+  it('chooses the row now in its place only once the review read again no longer holds it, and previews it on that review', async () => {
+    const previewed: Array<{ id: string | null; on: string }> = [];
+    let shownReview = 'before';
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        preview: async (id) => void previewed.push({ id, on: shownReview }),
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return REMOVED;
+        },
+      },
+    };
+    await removeP2(removing, () => (previewed.length = 0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {});
+    // The review as it was is still shown: nothing is chosen on it.
+    expect(previewed).toEqual([]);
+    shownReview = 'after';
+    show({ actions: removing }, after);
+    await act(async () => {});
+    expect(row('P1').getAttribute('aria-selected')).toBe('true');
+    expect(previewed).toEqual([{ id: 'P1', on: 'after' }]);
+  });
+
+  it('changes nothing when the removal was not made, as when the edit was dropped', async () => {
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return { removed: false, refusal: null };
+        },
+      },
+    };
+    await removeP2(removing, () => {});
+    // Still there and chosen, with no refusal said; the review read again changes nothing either.
+    show({ actions: removing }, before);
+    await act(async () => {});
+    expect(row('P2').getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal"] h3')?.textContent).toContain('P2');
+  });
+});

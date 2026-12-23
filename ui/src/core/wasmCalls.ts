@@ -15,11 +15,14 @@ import type {
   LineRemoval,
   CseRegister,
   EvidenceRegister,
+  CaseInputs,
   CitableEvidence,
   Glossary,
   Guidelines,
   Proposing,
   ReviewOpened,
+  ChangeImpact,
+  ChangesOpened,
   ReviewWrite,
   PacketResult,
   Rebasing,
@@ -48,6 +51,8 @@ import type {
   OpenResult,
   Legend,
   Outline,
+  Overview,
+  OverviewPicture,
   Package,
   ExportSplitOffer,
   Problems,
@@ -66,7 +71,7 @@ import type {
   PatternSummaryResult,
   PatternPreview,
 } from './Core';
-import { reviewName } from '../reviewFile';
+import { reviewName } from './reviewFile';
 import { inOrder } from './inOrder';
 import { JsonText } from './workerLink';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';
@@ -79,6 +84,7 @@ type OnThePage =
   | 'acceptChainSaving'
   | 'saveReviewAs'
   | 'openReviewDialog'
+  | 'openChangesDialog'
   | 'reviewBeside'
   | 'closeGuard'
   | 'openAddress'
@@ -330,6 +336,8 @@ export function createWasmCalls(
     element: async (id) => parse<ElementDetails>(core.element(id)),
     relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
     outline: async () => parse<Outline>(core.outline()),
+    overview: async () => parse<Overview>(core.overview()),
+    overviewPictures: async (ids) => parse<OverviewPicture[]>(core.overviewPictures(ids)),
     legend: async () => parse<Legend>(core.legend()),
     exportSplitOffer: async (file) => parse<ExportSplitOffer>(core.exportSplitOffer(file)),
     packages: async () => answered<Package[]>(core.packages()),
@@ -448,6 +456,9 @@ export function createWasmCalls(
     citableEvidence: async () => checked(() => parse<CitableEvidence>(core.citableEvidence())),
     citeEvidence: async (evidence, element) => answered<EditResult>(core.citeEvidence(evidence, element)),
     stopCiting: async (evidence, element) => answered<EditResult>(core.stopCiting(evidence, element)),
+    caseInputs: async () => checked(() => parse<CaseInputs>(core.caseInputs())),
+    setCovers: async (artifact, key, name, language, version) =>
+      answered<EditResult>(core.setCovers(artifact, key, name ?? undefined, language ?? undefined, version ?? undefined)),
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => answered<EditResult>(core.moveNode(id, to ?? undefined, revision)),
     moduleTargets: async (id) => parse<ModuleTargets>(core.moduleTargets(id)),
@@ -574,6 +585,13 @@ export function createWasmCalls(
     },
     exportSvgFile: async (request): Promise<Exported> => packDrawn(core.exportSvg(JSON.stringify(request))),
     exportPageFile: async (request): Promise<Exported> => packDrawn(core.exportPage(JSON.stringify(request))),
+    openChangesBytes: async (bytes) => answered<ChangesOpened>(core.openChanges(bytes)),
+    closeChanges: async () => core.closeChanges(),
+    changeImpact: async () => parse<ChangeImpact>(core.changeImpact()),
+    decideChange: async (artifact, question, verdict, reason, by, at) => answered<ReviewResult>(core.decideChange(artifact, question, verdict, reason ?? undefined, by ?? undefined, at)),
+    dismissSuggestion: async (artifact, question, made) => answered<ReviewResult>(core.dismissSuggestion(artifact, question, made)),
+    acceptSuggestion: async (artifact, question, made, by, at) => answered<ReviewResult>(core.acceptSuggestion(artifact, question, made, by, at)),
+    undecideChange: async (artifact, question) => answered<ReviewResult>(core.undecideChange(artifact, question)),
     openReviewBytes: async (bytes, at) => {
       const json = core.openReview(bytes, at);
       // The report handed over with the case's Save, opened from where the

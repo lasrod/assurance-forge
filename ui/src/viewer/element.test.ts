@@ -448,7 +448,8 @@ describe("the focus ring and a selected choice's ring (#1391)", () => {
     expect(ring.classList.contains('afv-hide')).toBe(false);
     const plain = top();
     viewer.update({ selected: 'C1' });
-    expect(host.querySelectorAll('.afv-selection')).toHaveLength(1);
+    // Its outline and the second line outside it.
+    expect(host.querySelectorAll('.afv-selection')).toHaveLength(2);
     // Further out than round the node alone: outside the choice's ring.
     expect(top()).toBeLessThan(plain - 1);
     viewer.update({ selected: null });

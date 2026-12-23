@@ -107,6 +107,8 @@ fn a_copy_of_every_sample_edited_restores_to_the_document_copied() {
                 proposals: 0,
                 marks: 0,
                 requests: 0,
+                decisions: 0,
+                suggestions: 0,
                 review_of_other_file: false,
             },
             "{name}"
@@ -225,7 +227,7 @@ fn a_copy_that_cannot_be_read_is_told_apart_and_changes_nothing() {
         serde_json::from_str(&kept).unwrap_or_else(|error| panic!("setup: {error}"));
 
     let mut later = envelope.clone();
-    later["version"] = serde_json::json!(2);
+    later["version"] = serde_json::json!(99);
     envelope["xmi"] = serde_json::json!("<not-sacm/>");
     let cases = [
         ("not json".to_owned(), "AF-RECOVER-002"),

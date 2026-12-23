@@ -76,7 +76,8 @@ on 13 December 2026.
 ## Supported versions
 
 Only the **latest release** receives security fixes. There are no long-term
-support branches, and older releases are not patched.
+support branches, and older releases are not patched
+([Versions, compatibility and support](docs/engineering/compatibility.md)).
 
 ## Scope
 
@@ -123,7 +124,7 @@ only through the user's own agent over MCP, and that is opt-in:
 - An agent's changes are proposals. Nothing is applied until the user accepts it.
 
 See [Review and agents](docs/roadmap/review-and-agents.md) (RA1, RA10, RA11) and
-[the desktop link](ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL5 to DL7).
+[the desktop link](docs/architecture/agents-on-the-desktop.md) (DL5 to DL7).
 
 A path that sends assurance data anywhere without that consent, or that widens
 what a consented action exposes, is a security issue under this policy. Report

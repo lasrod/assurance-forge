@@ -1,6 +1,8 @@
-# Development toolchain. The minimum supported Rust version is `rust-version`
-# in Cargo.toml.
+# The Rust everything is built with: here, in CI and in a release. One exact
+# version, so that a build can be made again (docs/engineering/reproducing.md);
+# Dependabot proposes the next. The minimum supported Rust version is
+# `rust-version` in Cargo.toml.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]

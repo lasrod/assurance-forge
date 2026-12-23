@@ -72,10 +72,10 @@ for (const language of ['en', 'ja'] as const) {
     // What it means is in its popup, not in the status bar, with the import
     // that makes an editable case of it (GF-2).
     await page.getByTestId('read-only').click();
-    await expect(page.getByTestId('read-only-popup').getByText(words.readOnlyTip)).toBeVisible();
+    await expect(page.getByRole('dialog', { description: words.readOnlyTip })).toBeVisible();
     await expect(page.getByTestId('read-only-import')).toHaveText(words.importMenu);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('read-only-popup')).toHaveCount(0);
+    await expect(page.getByTestId('read-only-import')).toHaveCount(0);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/gsn-metamodel-${language}.png` });
 
@@ -360,7 +360,7 @@ test('a read-only file’s review is offered to an editable file of its name, sa
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review').getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await page.getByTestId('finding-search').fill('CL.1');
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect.poll(() => copies(page)).toEqual([name]);

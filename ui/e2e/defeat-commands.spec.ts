@@ -5,7 +5,7 @@
 // test-results/defeat-g6/, which is not committed.
 
 import { expect, test, type Page } from '@playwright/test';
-import { menuReason } from './patterns';
+import { menuReason, subItem } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'defeat.sacm.xmi';
@@ -69,13 +69,12 @@ async function crossedLines(page: Page) {
 test('a node: Clear Defeat and Mark Defeated from its menu, each one undo step', async ({ page, browserName }) => {
   await opened(page);
   expect(await crossedNodes(page)).toContain('G2');
-  // G2 is defeated, and CG1 challenges it: Clear Defeat, beside the challenges.
+  // G2 is defeated, and CG1 challenges it: Clear Defeat, after the challenges under Challenge ▸ (#1450).
   let menu = await nodeMenu(page, 'G2');
-  const clear = menu.getByRole('menuitem', { name: 'Clear Defeat' });
+  const clear = await subItem(menu, 'Challenge', 'Clear Defeat');
   await expect(clear).toBeVisible();
   await expect(clear).not.toHaveAttribute('aria-disabled', 'true');
-  const items = await menu.getByRole('menuitem').allTextContents();
-  expect(items.indexOf('Clear Defeat')).toBe(items.indexOf('Add Counter Evidence') + 1);
+  await expect(page.getByRole('menu', { name: 'Challenge', exact: true }).getByRole('menuitem')).toHaveText([/^Counter Goal$/, /^Counter Evidence$/, /^Clear Defeat/]);
   if (browserName === 'chromium') await page.screenshot({ path: `${SHOTS}/node-menu-clear-en.png` });
   await clear.click();
   await expect.poll(() => revision(page)).toBe(2);
@@ -84,7 +83,7 @@ test('a node: Clear Defeat and Mark Defeated from its menu, each one undo step',
 
   // Cleared, it is offered again: G2 is still challenged.
   menu = await nodeMenu(page, 'G2');
-  await menu.getByRole('menuitem', { name: 'Mark Defeated' }).click();
+  await (await subItem(menu, 'Challenge', 'Mark Defeated')).click();
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toContainText('G2 marked defeated.');
   expect(await crossedNodes(page)).toContain('G2');
@@ -103,7 +102,7 @@ test('a node no challenge targets, or that SACM 2.3 cannot declare defeated, say
   await opened(page);
   // DF6: nothing challenges G1.
   let menu = await nodeMenu(page, 'G1');
-  let item = menu.getByRole('menuitem', { name: 'Mark Defeated' });
+  let item = await subItem(menu, 'Challenge', 'Mark Defeated');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('Nothing challenges it');
   const { shown } = await menuReason(item);
@@ -111,29 +110,33 @@ test('a node no challenge targets, or that SACM 2.3 cannot declare defeated, say
   await expect(shown).toBeVisible();
   await expect(shown).toHaveText('Nothing challenges it');
   if (browserName === 'chromium') await page.screenshot({ path: `${SHOTS}/node-menu-unavailable-en.png` });
+  // The reason, Challenge ▸ (#1450), then the menu.
+  const closeAll = async () => {
+    for (let presses = 0; presses < 3 && (await page.getByRole('menu').count()) > 0; presses++) await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  };
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toBeHidden();
+  await closeAll();
   expect(await revision(page)).toBe(1);
 
   // DF5: a Strategy, whose inference is marked on the line into it, and a
   // Solution (gap row 3).
   menu = await nodeMenu(page, 'S1');
-  item = menu.getByRole('menuitem', { name: 'Mark Defeated' });
+  item = await subItem(menu, 'Challenge', 'Mark Defeated');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('On the line into the Strategy');
-  await page.keyboard.press('Escape');
+  await closeAll();
   menu = await nodeMenu(page, 'Sn1');
-  item = menu.getByRole('menuitem', { name: 'Mark Defeated' });
+  item = await subItem(menu, 'Challenge', 'Mark Defeated');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('SACM 2.3 cannot hold its defeat');
-  await page.keyboard.press('Escape');
+  await closeAll();
 
   // DF7: an away goal shows the cited goal's defeat, cleared there.
   menu = await nodeMenu(page, 'AG2');
-  item = menu.getByRole('menuitem', { name: 'Clear Defeat' });
+  item = await subItem(menu, 'Challenge', 'Clear Defeat');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await page.keyboard.press('Escape');
+  await closeAll();
   expect(await revision(page)).toBe(1);
 });
 
@@ -175,7 +178,7 @@ test('a line: Clear Defeat and Mark Defeated from its menu, and why not where it
 test('in Japanese: the items, the reason and the status', async ({ page, browserName }) => {
   await opened(page, 'ja');
   let menu = await nodeMenu(page, 'G1');
-  const item = menu.getByRole('menuitem', { name: '反駁済みにする' });
+  const item = await subItem(menu, '異議', '反駁済みにする');
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   const { shown } = await menuReason(item);
   await item.click({ force: true });
@@ -183,10 +186,12 @@ test('in Japanese: the items, the reason and the status', async ({ page, browser
   if (browserName === 'chromium') await page.screenshot({ path: `${SHOTS}/node-menu-unavailable-ja.png` });
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   menu = await nodeMenu(page, 'G2');
   if (browserName === 'chromium') await page.screenshot({ path: `${SHOTS}/node-menu-clear-ja.png` });
-  await menu.getByRole('menuitem', { name: '反駁済みの印を外す' }).click();
+  await (await subItem(menu, '異議', '反駁済みの印を外す')).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText('G2 の反駁済みの印を外しました。');
 
