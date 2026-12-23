@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { Button, ProgressBar } from '../design';
 import { OPEN_PHASES, type OpenPhase } from '../core/Core';
 import type { MessageKey } from '../i18n/messages';
-import type { Opening } from '../useDocument';
+import type { Opening } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

@@ -13,7 +13,7 @@ import { isExportRefusal, isMessageKey, nameList, type Language, type MessageKey
 import { quoting, slot, type Quoted } from '../shared/caseText';
 import { wordRefusal } from '../i18n/refusals';
 import { PATTERN_TOPICS } from '../patterns/patternEditor';
-import type { DocumentState } from '../useDocument';
+import type { DocumentState } from '../document/documentState';
 import { kindName } from '../shared/nodeNames';
 import { reviewRefusal } from '../review/FindingDialog';
 import { acceptedSavedWords, isReportCode, saveReason, savedWords } from './saveWords';

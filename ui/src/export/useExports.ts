@@ -8,7 +8,7 @@ import { kitReadme, kitUnopened } from './kitReadme';
 import { asked as readingAsked, saveReading } from './exportReading';
 import { caseKey, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import type { Language, MessageKey } from '../i18n/messages';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

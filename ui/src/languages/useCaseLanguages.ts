@@ -11,7 +11,7 @@ import type { UntaggedAsk } from './UntaggedDialog';
 import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './secondLanguage';
 import { secondField } from '../properties/fieldFocus';
 import type { MessageKey } from '../i18n/messages';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 import { UNTAGGED_UNCHANGED } from './languages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;

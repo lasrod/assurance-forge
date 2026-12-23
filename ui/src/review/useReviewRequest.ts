@@ -9,7 +9,7 @@ import type { MessageKey } from '../i18n/messages';
 import { activityOf, checkingNode, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, wholeCase } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 import { reviewRefusal } from './FindingDialog';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

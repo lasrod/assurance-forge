@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentState } from '../useDocument';
+import type { DocumentState } from '../document/documentState';
 import { translate, type MessageKey } from '../i18n/messages';
 import { messageKey, statusWords } from './statusWords';
 

@@ -12,7 +12,7 @@ import type { Guidelines } from '../core/Core';
 import { GuidelinesPanel } from './GuidelinesPanel';
 import { translate, type MessageKey } from '../i18n/messages';
 import { addressOpener } from '../shared/openAddress';
-import type { DocumentState } from '../useDocument';
+import type { DocumentState } from '../document/documentState';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

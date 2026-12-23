@@ -9,7 +9,7 @@ import { reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog
 import type { PacketFor } from './PacketDialog';
 import type { ReviewActions } from './ReviewPanel';
 import { elementName } from '../i18n/problems';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

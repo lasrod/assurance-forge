@@ -11,7 +11,7 @@
 // webview never follows it. The status line says it is being opened, or why
 // it was not.
 
-import type { DocumentState } from '../useDocument';
+import type { DocumentState } from '../document/documentState';
 
 /** What an External link takes to open an address as the shell does. */
 export interface LinkProps {

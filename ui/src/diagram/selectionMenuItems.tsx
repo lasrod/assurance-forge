@@ -18,7 +18,7 @@ import {
 } from './menuItems';
 import type { Moving, useMoving } from './useMoving';
 import type { OpenItems } from '../shell/openItems';
-import type { CaseDocument } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

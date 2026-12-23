@@ -33,12 +33,13 @@ test('an import across a boundary is refused, and says what to do', async () => 
     ['review/x.ts', "import { createWasmCore } from '../core/wasmCore';", /ask the core through Core\.ts/],
     ['review/x.ts', "const core = import('../core/wasmCore');", /ask the core through Core\.ts/],
     ['review/x.ts', "export { createTauriCore } from '../core/tauriCore';", /ask the core through Core\.ts/],
-    ['review/x.ts', "import { useDocument } from '../useDocument';", /above every feature/],
+    ['review/x.ts', "import { useDocument } from '../document/useDocument';", /above every feature/],
+    ['review/x.ts', "import { useReview } from '../document/reads';", /above every feature/],
     ['shared/x.ts', "import { a } from '../review/findings';", /shared\/ stands under the features/],
     ['core/x.ts', "import { t } from '../i18n/messages';", /imports no other folder/],
     ['canvas/x.ts', "export * from '../panels/terms';", /canvas\/ stands under the features/],
     // Compiled, this still loads the module (verbatimModuleSyntax).
-    ['shared/x.ts', "import { type DocumentState } from '../useDocument';", /above every feature/],
+    ['shared/x.ts', "import { type DocumentState } from '../document/documentState';", /above every feature/],
     ['review/x.ts', 'const core = import(`../core/wasmCore`);', /ask the core through Core\.ts/],
     ['review/x.ts', 'export const core = (name: string) => import(name);', /not written out/],
     ['review/x.ts', "export type Made = import('../wasm/af_wasm').InitOutput;", /loaded by core\/ alone/],
@@ -69,7 +70,7 @@ test('what is within the boundaries passes', async () => {
     ['core/wasm.worker.ts', "import init from '../wasm/af_wasm';"],
     ['panels/x.ts', "import { a } from '../review/findings'; import { t } from '../i18n/messages';"],
     // A type is no code: a part may be handed the workspace's state.
-    ['shared/x.ts', "import type { DocumentState } from '../useDocument';"],
+    ['shared/x.ts', "import type { DocumentState } from '../document/documentState';"],
     ['review/x.ts', 'export let worker: Worker | null; export type Fetch = typeof fetch;'],
     // A name of its own, not the browser's.
     ['review/x.ts', 'export function x(fetch: () => void) { fetch(); }'],

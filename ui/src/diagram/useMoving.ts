@@ -11,7 +11,8 @@ import { edgeKey } from '../canvas/draw';
 import type { AnchorRect, ContextMenuSource } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { kindName } from '../shared/nodeNames';
-import type { CaseDocument, Connecting } from '../useDocument';
+import type { CaseDocument } from '../document/useDocument';
+import type { Connecting } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
