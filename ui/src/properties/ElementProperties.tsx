@@ -14,6 +14,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject, type ReactNode } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from '../core/Core';
 import { passStanding, standingText, type PassStanding } from '../review/PacketDialog';
+import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
 import { distinctAddresses } from '../shared/AddressText';
@@ -229,7 +230,9 @@ export function supportReasons(details: SupportDetails, t: T): Record<Support, s
  * not the one the user has just chosen.
  */
 export function behindSelection(details: Details, selected: string | null): boolean {
-  return details.type === 'element' && details.element.id !== selected;
+  if (details.type === 'element') return details.element.id !== selected;
+  const { relationship, from, to } = details.edge;
+  return relationship !== undefined && edgeKey({ relationship, from, to }) !== selected;
 }
 
 /** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
@@ -272,7 +275,9 @@ export type Details =
   | {
       type: 'relationship';
       relationship: RelationshipDetails;
-      edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity'>>;
+      edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity' | 'relationship'>>;
+      /** With a solid ball on the line, the element below it, which holds the ball's label (W56, #1579). */
+      below?: ElementDetails | null;
       /** The revision the details are of, which Clear declaration is asked at (W89). */
       revision?: number;
     };
@@ -1640,17 +1645,9 @@ function ElementSection({
   const fileReadOnly = details.editRefusal === 'AF-EDIT-126';
   // Every text is written in the language its field is in (LG2, LG7): an
   // identifier is in none, and goes as English, which the core accepts.
-  // A label (a choice's, a ball's) whose text is held only in a third
-  // language (an untagged one alone is read as English, #1307): its two fields are empty, so it is removed by a button,
-  // as a case removes one, the bound it says with it (LG1, W56, W84). A
-  // choice's mark is its ball's and not drawn (W91), so it is not said.
-  const heldElsewhereOnly = (texts: LangText | null | undefined) => {
-    if (languagesUnknown(languages)) return false;
-    const fields = textFields(texts, languages);
-    return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
-  };
+  const heldElsewhereOnly = (texts: LangText | null | undefined) => onlyElsewhere(texts, languages);
   const set = (field: TextField) => (text: string, language: string = languages.english) =>
-    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
+    onText(details.id, field, text, details.kind, undefined, language);
   // The ID and the name say a refusal at their field, which keeps what was
   // typed until it is changed or Escape puts the text back (#1300), when the
   // field says, as the refusal comes, that it will (`takes`); otherwise the
@@ -2154,58 +2151,15 @@ function ElementSection({
             edits={readOnly || away || details.kind === 'choice' ? undefined : furtherDescriptions}
           />
           {/* The ball on the line into it (R18), set from the line's menu
-              (W55); a solid ball's label is typed here (W56). */}
+              (W55); a solid ball's label is typed here and on the line (W56, #1579). */}
           {details.multiplicity && (
             <LabelledRow label={t('propertyMultiplicity')} data-testid="element-multiplicity">
               <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
             </LabelledRow>
           )}
-          {/* In a case the label is only removed (W65); in a pattern's copy it is read. */}
-          {readOnly && details.multiplicity === 'many' && details.multiplicityLabel && (
-            <TextInLanguages
-              label={t('propertyMultiplicityLabel')}
-              texts={details.multiplicityLabelTexts}
-              languages={languages}
-              t={t}
-              onCommit={set('multiplicityLabel')}
-              hint=""
-              readOnly
-              data-testid="element-multiplicity-label-read"
-            />
-          )}
-          {!readOnly && labelShown(details) === 'edit' && (
-            <TextInLanguages
-              label={t('propertyMultiplicityLabel')}
-              texts={details.multiplicityLabelTexts}
-              languages={languages}
-              t={t}
-              of={revision}
-              waiting={behind}
-              onCommit={set('multiplicityLabel')}
-              hint={t('multiplicityLabelHint')}
-              data-testid="element-multiplicity-label"
-            />
-          )}
-          {!readOnly && labelShown(details) === 'edit' && heldElsewhereOnly(details.multiplicityLabelTexts) && (
-            <div className="af-text-property" data-multiline="">
-              <div>
-                <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
-                  {t('removeLabel')}
-                </Button>
-              </div>
-            </div>
-          )}
-          {!readOnly && labelShown(details) === 'remove' && (
-            <LabelledRow label={t('propertyMultiplicityLabel')} data-testid="element-multiplicity-label-case">
-              <p className="af-text-value">
-                {caseText(details.multiplicityLabel ?? '', shownLanguage(details.multiplicityLabelTexts))}
-                <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
-              </p>
-              <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
-                {t('removeLabel')}
-              </Button>
-            </LabelledRow>
-          )}
+          <div className="af-contents" {...{ [LABEL_OF]: details.id }}>
+            <MultiplicityLabel details={details} revision={revision} languages={languages} t={t} behind={behind} onText={onText} />
+          </div>
           {/* A pattern's own text about the element (GSN v3 §1:3.4.6; R33,
               W78): set in a pattern file only; a case shows one a file holds. */}
           {details.participantRefusal === null ? (
@@ -2316,24 +2270,154 @@ function ElementSection({
   );
 }
 
+/**
+ * A label (a choice's, a ball's) whose text is held only in a third
+ * language (an untagged one alone is read as English, #1307): its two fields
+ * are empty, so it is removed by a button, as a case removes one, the bound
+ * it says with it (LG1, W56, W84).
+ */
+function onlyElsewhere(texts: LangText | null | undefined, languages: EditLanguages): boolean {
+  if (languagesUnknown(languages)) return false;
+  const fields = textFields(texts, languages);
+  return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
+}
+
+/** On what holds a ball's label, with the id of the element it is of. */
+const LABEL_OF = 'data-multiplicity-label-of';
+
+/**
+ * A ball's label can go with the control that has the focus: Remove label
+ * in a case, or Undo of the ball from its (?). The focus then goes to the
+ * panel's first section, not to the page's start (WCAG 2.4.3, #1579).
+ */
+function useFocusAfterLabel(selected: string | null) {
+  const held = useRef<{ control: Element; selected: string | null } | null>(null);
+  const now = useRef(selected);
+  useEffect(() => {
+    const focused = ({ target }: globalThis.FocusEvent) => {
+      held.current = target instanceof Element && target.closest(`[${LABEL_OF}]`) ? { control: target, selected: now.current } : null;
+    };
+    document.addEventListener('focusin', focused);
+    return () => document.removeEventListener('focusin', focused);
+  }, []);
+  useLayoutEffect(() => {
+    now.current = selected;
+    const before = held.current;
+    if (!before || before.control.isConnected) return;
+    held.current = null;
+    if (before.selected !== selected || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    document.querySelector<HTMLElement>('[data-testid="element-properties"] button[aria-expanded], [data-testid="relationship-properties"] button[aria-expanded]')?.focus();
+  });
+}
+
+/**
+ * A solid ball's label (W56), of the element below the line, which records
+ * it: shown with that element, and with its line (#1579), as the one field.
+ * Typed in a pattern file; in a case only removed (W65); in a pattern's copy
+ * and a file open read only it is read. Nothing for a hollow ball or none.
+ */
+function MultiplicityLabel({
+  details,
+  revision,
+  languages,
+  t,
+  behind,
+  onText,
+}: {
+  details: ElementDetails;
+  revision: number | undefined;
+  languages: EditLanguages;
+  t: T;
+  behind: boolean;
+  onText: OnText;
+}) {
+  // The status says that a label marks its element uninstantiated (PT6); a
+  // choice's mark is its ball's and not drawn (W91), so it is not said.
+  const set = (text: string, language: string) =>
+    onText(details.id, 'multiplicityLabel', text, details.kind, !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
+  const remove = (
+    <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
+      {t('removeLabel')}
+    </Button>
+  );
+  if (details.editRefusal) {
+    return details.multiplicity === 'many' && details.multiplicityLabel ? (
+      <TextInLanguages
+        label={t('propertyMultiplicityLabel')}
+        texts={details.multiplicityLabelTexts}
+        languages={languages}
+        t={t}
+        onCommit={set}
+        hint=""
+        readOnly
+        data-testid="element-multiplicity-label-read"
+      />
+    ) : null;
+  }
+  const shown = labelShown(details);
+  if (shown === null) return null;
+  if (shown === 'remove') {
+    return (
+      <LabelledRow label={t('propertyMultiplicityLabel')} data-testid="element-multiplicity-label-case">
+        <p className="af-text-value">
+          {caseText(details.multiplicityLabel ?? '', shownLanguage(details.multiplicityLabelTexts))}
+          <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
+        </p>
+        {remove}
+      </LabelledRow>
+    );
+  }
+  return (
+    <>
+      <TextInLanguages
+        label={t('propertyMultiplicityLabel')}
+        texts={details.multiplicityLabelTexts}
+        languages={languages}
+        t={t}
+        of={revision}
+        waiting={behind}
+        onCommit={set}
+        hint={t('multiplicityLabelHint')}
+        help={<HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelTip')} data-testid="element-multiplicity-label-tip" />}
+        data-testid="element-multiplicity-label"
+      />
+      {onlyElsewhere(details.multiplicityLabelTexts, languages) && (
+        <div className="af-text-property" data-multiline="">
+          <div>{remove}</div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function RelationshipSection({
   selected,
   t,
+  onText,
+  languages,
+  behind,
   onClearDeclaration,
   openLine,
   onOpenLine,
 }: {
   selected: Extract<Details, { type: 'relationship' }>;
   t: T;
+  onText: OnText;
+  languages: EditLanguages;
+  /** Another node or line is selected, whose details are still being read ({@link behindSelection}). */
+  behind: boolean;
   onClearDeclaration?: OnClearDeclaration;
   /** The line whose section was last open, kept while its details are fetched again after an edit. */
   openLine: string | null;
   onOpenLine: (line: string | null) => void;
 }) {
   const none = t('propertyNone');
+  const freshness = useFreshness(behind);
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
   const ball = selected.edge.multiplicity ?? null;
+  const below = selected.below ?? null;
+  const ballWords = ball && t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional');
   const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(t('listSeparator')) : null);
   // #940: the declaration GSN draws no notation for (E6, AF-VIEW-008),
   // shown here and cleared here (W89). Asserted is the default, cleared
@@ -2353,18 +2437,44 @@ function RelationshipSection({
     ? heldLineName({ from: uppers.map((end) => end.identifier ?? end.id).join(t('listSeparator')), to: details.sources.map((end) => end.identifier ?? end.id) }, t)
     : details.id;
   return (
-    <div data-testid="relationship-properties">
+    // Another selection's details, until its own come, are inert, as an element's are.
+    <div data-testid="relationship-properties" inert={behind} aria-busy={behind || undefined} className={freshness === 'checking' ? 'af-behind' : undefined}>
       {/* The line that is selected, as its arrow points. */}
       <Section title={t('sectionConnection')}>
-        <PropertyGrid data-values="text" className="af-properties" data-testid="connection">
-          <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
-          <PropertyRow label={t('propertyFrom')} value={from} mono />
-          <PropertyRow label={t('propertyTo')} value={to} mono />
-          {/* GSN's ball on the line (E13): the node below records it, and
-              its menu sets it (W55); the label is typed on that node. */}
-          {ball && <PropertyRow label={t('propertyMultiplicity')} value={t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional')} />}
-          {ball?.label && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
-        </PropertyGrid>
+        {below ? (
+          <div className="af-text-properties" data-testid="connection">
+            {/* One grid with the field, so the values share its column. */}
+            <LabelledRow label={t('propertyType')}>
+              <p className="af-text-value">{t(RELATIONSHIPS[details.kind])}</p>
+            </LabelledRow>
+            <LabelledRow label={t('propertyFrom')}>
+              <p className="af-text-value datum-mono">{from}</p>
+            </LabelledRow>
+            <LabelledRow label={t('propertyTo')}>
+              <p className="af-text-value datum-mono">{to}</p>
+            </LabelledRow>
+            {ballWords && (
+              <LabelledRow label={t('propertyMultiplicity')}>
+                <p className="af-text-value">{ballWords}</p>
+              </LabelledRow>
+            )}
+            {/* The solid ball's label, the node below's own field (#1579): its
+                draft is that node's, whichever of the two is selected. */}
+            <div className="af-contents" key={below.id} {...{ [FIELDS_OF]: below.id, [LABEL_OF]: below.id }} data-testid="line-multiplicity-label">
+              <MultiplicityLabel details={below} revision={selected.revision} languages={languages} t={t} behind={behind} onText={onText} />
+            </div>
+          </div>
+        ) : (
+          <PropertyGrid data-values="text" className="af-properties" data-testid="connection">
+            <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
+            <PropertyRow label={t('propertyFrom')} value={from} mono />
+            <PropertyRow label={t('propertyTo')} value={to} mono />
+            {/* GSN's ball on the line (E13): the node below records it, and
+                its menu sets it (W55). */}
+            {ballWords && <PropertyRow label={t('propertyMultiplicity')} value={ballWords} />}
+            {ball?.label && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
+          </PropertyGrid>
+        )}
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
           GSN is what the user works in, so it starts closed; but open for a line declared other than asserted,
@@ -2500,13 +2610,14 @@ export function ElementProperties({
   /** In a case of several modules, each module's identifier by its SACM id (W105, #1359). */
   moduleNames?: ReadonlyMap<string, string> | null;
 }) {
+  useFocusAfterLabel(selected);
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
   const [openLine, setOpenLine] = useState<string | null>(null);
   // The switch stays as the element shown changes, and while its details are read.
-  const inLanguage = (shown: ReactNode) => (
+  const inLanguage = (shown: ReactNode, switchShown = true) => (
     <LanguageViewContext.Provider value={languageView ?? null}>
-      {languageView && languages && <LanguageSwitch view={languageView} languages={languages} t={t} />}
+      {switchShown && languageView && languages && <LanguageSwitch view={languageView} languages={languages} t={t} />}
       {shown}
     </LanguageViewContext.Provider>
   );
@@ -2536,6 +2647,19 @@ export function ElementProperties({
       moduleNames={moduleNames}
     />,
   ) : (
-    <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />
+    inLanguage(
+      <RelationshipSection
+        selected={details}
+        t={t}
+        onText={onText}
+        languages={languages ?? LANGUAGES_UNKNOWN}
+        behind={behindSelection(details, selected)}
+        onClearDeclaration={onClearDeclaration}
+        openLine={openLine}
+        onOpenLine={setOpenLine}
+      />,
+      // A line's one text of the case is its ball's label: the switch is with it alone.
+      Boolean(details.below && labelShown(details.below) !== null),
+    )
   );
 }

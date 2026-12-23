@@ -1694,13 +1694,14 @@
     {
       "id": "AF-PAT-003",
       "title": "Multiplicity",
-      "description": "In a pattern, a support or context line carries GSN's solid ball of multiplicity with its label, drawn and set from the line's menu.",
+      "description": "In a pattern, a support or context line carries GSN's solid ball of multiplicity with its label, drawn, set from the line's menu, and labelled with the line or the element below it selected.",
       "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-gsn/tests/multiplicity.rs::r18_the_99_command_pattern_draws_its_balls_and_labels",
         "crates/af-gsn/tests/set_multiplicity.rs::a_solid_ball_set_on_a_premise_marks_it_and_draws_on_its_line",
-        "ui/e2e/set-multiplicity.spec.ts::a solid ball is set from the line’s menu with the mark, labelled in Element Properties, and each is one undo step"
+        "ui/e2e/set-multiplicity.spec.ts::a solid ball is set from the line’s menu with the mark, labelled in Element Properties, and each is one undo step",
+        "ui/e2e/set-multiplicity.spec.ts::a solid ball’s label is typed with its line selected, straight after Many is chosen, and a press on it selects the line (#1579)"
       ],
       "docs": [
         "docs/roadmap/pattern-multiplicity.md"
@@ -1732,6 +1733,7 @@
         "crates/af-gsn/tests/choice.rs::a_case_refuses_adding_a_choice_and_its_label_and_offers_only_removal",
         "crates/af-layout/tests/layout.rs::e14_a_choice_is_a_solid_diamond_its_label_beside_it_and_no_arrowhead_into_it",
         "ui/e2e/choice.spec.ts::a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and each step undone",
+        "ui/e2e/choice.spec.ts::Add choice is beside the elements a pattern’s Goal adds, and says it needs two Goals until they are there (#1576)",
         "crates/af-gsn/tests/choice.rs::a_ball_before_a_choice_is_set_labelled_and_removed_in_a_pattern",
         "crates/af-layout/tests/layout.rs::e14_a_ball_before_a_choice_sits_on_the_line_into_the_diamond_and_no_triangle",
         "ui/e2e/choice.spec.ts::a ball is set on the line into a choice, labelled, and removed, each one undo step (G5-Q1)"

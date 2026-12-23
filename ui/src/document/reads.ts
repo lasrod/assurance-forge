@@ -263,7 +263,11 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
     // A node by its id; else one edge, whose relationship the core describes.
     const edge = diagram.diagram.nodes.some((node) => node.id === selected) ? null : findEdge(diagram.diagram, selected);
     const read: Promise<Details | null> = edge
-      ? core.relationship(edge.relationship).then((relationship) => relationship && { type: 'relationship', relationship, edge, revision: diagram.revision })
+      ? Promise.all([
+          core.relationship(edge.relationship),
+          // A solid ball's label is the element's below the line (W56, #1579): without it, the line alone.
+          edge.multiplicity?.kind === 'many' ? core.element(edge.to).catch(() => null) : null,
+        ]).then(([relationship, below]) => relationship && { type: 'relationship', relationship, edge, below, revision: diagram.revision })
       : core.element(selected).then((element) => element && { type: 'element', element, revision: diagram.revision });
     read.then(
       (next) => {
