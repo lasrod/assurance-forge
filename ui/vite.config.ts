@@ -12,6 +12,7 @@ import { previewHeaders } from '../deploy/web/site.mjs';
 import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
 import { keptOnce, woff2Of } from './scripts/woff2.mjs';
 import { licences } from './scripts/licences.mjs';
+import { changelog } from './scripts/changelog.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -138,27 +139,22 @@ function version(): Plugin {
   };
 }
 
-/**
- * `/licences.json`: what Assurance Forge is made of and under which licences
- * (#1453, MB7), read by Help ▸ About when it opens: made by a build from the
- * packages it is built of (scripts/licences.mjs), and by the development
- * server when asked.
- */
-function licencesListed(): Plugin {
-  const json = () => `${JSON.stringify(licences())}\n`;
+/** A JSON file beside the page, `name`, made by a build, and by the development server when asked. */
+function made(name: string, json: () => unknown): Plugin {
+  const body = () => `${JSON.stringify(json())}\n`;
   return {
-    name: 'assurance-forge-licences',
+    name: `assurance-forge-${name}`,
     generateBundle() {
       if (process.env.VITEST) return;
-      this.emitFile({ type: 'asset', fileName: 'licences.json', source: json() });
+      this.emitFile({ type: 'asset', fileName: name, source: body() });
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (request.url !== '/licences.json') return next();
+        if (request.url !== `/${name}`) return next();
         try {
-          const body = json();
+          const text = body();
           response.setHeader('Content-Type', 'application/json');
-          response.end(body);
+          response.end(text);
         } catch (error) {
           response.statusCode = 500;
           response.end(String(error));
@@ -167,6 +163,16 @@ function licencesListed(): Plugin {
     },
   };
 }
+
+/**
+ * `/licences.json`: what Assurance Forge is made of and under which licences
+ * (#1453, MB7), read by Help ▸ About when it opens: made from the packages
+ * it is built of (scripts/licences.mjs).
+ */
+const licencesListed = () => made('licences.json', licences);
+
+/** `/changelog.json`: the changelog and what is not yet released (#1577), read by Help ▸ What's New… (scripts/changelog.mjs). */
+const changelogRead = () => made('changelog.json', () => changelog(BUILD.commit));
 
 /** The Japanese measured faces as WOFF2 (#1124), as `virtual:af-japanese-faces` gives them. */
 const JAPANESE = 'virtual:af-japanese-faces';
@@ -352,7 +358,7 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), startSizesKnown()],
+  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), changelogRead(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

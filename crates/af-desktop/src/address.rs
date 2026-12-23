@@ -65,13 +65,55 @@ pub fn product() -> Vec<String> {
     addresses
 }
 
+/// The repositories whose issues What's New links to (#1577).
+const ISSUES: [&str; 2] = [
+    "https://github.com/lasrod/assurance-forge/issues/",
+    "https://github.com/lasrod/datum-ui/issues/",
+];
+
+/// Whether `href` is a link the changelog in Help ▸ What's New… makes
+/// (#1577): an issue by its number, or a page of `docs/` at a commit. By
+/// its exact shape, never by how it starts: `/issues/new?body=…` would let
+/// a script in the page put a case's text into an address.
+fn of_the_changelog(href: &str) -> bool {
+    let issue = |number: &str| {
+        (1..=7).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if ISSUES
+        .iter()
+        .any(|issues| href.strip_prefix(issues).is_some_and(issue))
+    {
+        return true;
+    }
+    let name = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    };
+    let page = |path: &str| {
+        path.strip_suffix(".md")
+            .is_some_and(|path| path.split('/').all(name))
+    };
+    href.strip_prefix(SOURCE)
+        .and_then(|rest| rest.strip_prefix("/blob/"))
+        .and_then(|rest| rest.split_once("/docs/"))
+        .is_some_and(|(commit, path)| {
+            commit.len() == 40
+                && commit
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+                && page(path)
+        })
+}
+
 /// `address` if the shell may open it as one of the product's own: an
 /// `http` or `https` address, as the parser writes it, on [`product`]'s
-/// list. Otherwise [`REFUSED`]: not an address the case holds, which only
-/// [`checked`] opens.
+/// list or of the shape of the changelog's links. Otherwise [`REFUSED`]:
+/// not an address the case holds, which only [`checked`] opens.
 pub fn checked_product(address: &str) -> Result<String, &'static str> {
     let href = af_weblink::href(address).ok_or(REFUSED)?;
-    if href != address || !product().contains(&href) {
+    if href != address || !(product().contains(&href) || of_the_changelog(&href)) {
         return Err(REFUSED);
     }
     Ok(href)

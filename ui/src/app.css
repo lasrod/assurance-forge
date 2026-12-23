@@ -176,6 +176,30 @@
     }
   }
 
+  /* What's New (#1577): a release's notes, a text to read, some 80 characters a line. */
+  .datum-dialog.af-whats-new-dialog {
+    inline-size: min(36rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+  .af-whats-new-release {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .af-whats-new-release p {
+    margin: 0 0 var(--datum-space-8);
+  }
+  .af-whats-new-release ul {
+    margin: 0;
+    padding-inline-start: var(--datum-space-16);
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+  .af-whats-new-release strong {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+  .af-whats-new-release a {
+    color: var(--datum-text-secondary);
+  }
+
   .af-about-components {
     margin: 0;
     padding: 0;
@@ -209,9 +233,9 @@
     vertical-align: -0.125em;
   }
 
+  /* The button's own 4px makes the text's distance to the window's edge 12px. */
   .af-build {
-    margin: 0;
-    padding: var(--datum-space-4) var(--datum-space-12);
+    padding-inline: var(--datum-space-8);
     overflow-wrap: anywhere;
     text-align: end;
   }
@@ -226,10 +250,9 @@
     margin: 0;
   }
 
-  /* A version or a commit is broken only where it is wider than the window. */
+  /* Whole where the line breaks, and in line, so the button's underline runs through it. */
   .af-build-part {
-    display: inline-block;
-    max-inline-size: 100%;
+    white-space: nowrap;
   }
 
   /* The region between the bars is the Workspace's size container, and it

@@ -23,7 +23,8 @@ test('the build is in the window\'s corner on the welcome page and with a case o
   const box = (await label(page).boundingBox())!;
   const menus = (await page.getByRole('menubar').boundingBox())!;
   // At the end of the menus' own line: it makes the bar no taller.
-  expect(box.x + box.width).toBeCloseTo(1280, 0);
+  // Its words end 12px from the window's edge, the button's own 4px among them (#1577).
+  expect(box.x + box.width).toBeCloseTo(1272, 0);
   expect(box.y).toBeGreaterThanOrEqual(menus.y);
   expect(box.y + box.height).toBeLessThanOrEqual(menus.y + menus.height);
 });
@@ -54,7 +55,7 @@ test('with text too large for one line, the build breaks between its parts and i
     const box = element.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(element);
-    return { left: box.left, right: box.right, clipped: element.scrollWidth > element.clientWidth, lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size, broken: [...element.querySelectorAll('span')].filter((part) => part.getBoundingClientRect().height > 1.5 * 24 + 1).length };
+    return { left: box.left, right: box.right, clipped: element.scrollWidth > element.clientWidth, lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size, broken: [...element.querySelectorAll('.af-build-part')].filter((part) => part.getBoundingClientRect().height > 1.5 * 24 + 1).length };
   });
   expect(lines).toBeGreaterThan(1);
   expect(left).toBeGreaterThanOrEqual(0);
