@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use sacm::model::Document;
+use sacm::model::{Document, ElementKind as SacmKind};
 
 use crate::{Glossary, Matcher, glossary, text};
 
@@ -188,7 +188,8 @@ fn has_definition(document: &Document, id: &str) -> bool {
 
 /// AF-GLOS-003: for each node, each acronym its statement has in any of its
 /// languages that no term's text is and no occurrence covers, once, in the
-/// order first found. The GSN identifier of any node is not an acronym.
+/// order first found. The GSN identifier of any node is not an acronym, nor
+/// is the number of a document of the case ([`document_numbers`]).
 fn acronyms(
     document: &Document,
     glossary: &Glossary,
@@ -198,6 +199,7 @@ fn acronyms(
     let matcher = Matcher::new(glossary);
     let texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
     let identifiers: HashSet<&str> = nodes.iter().map(|node| node.identifier).collect();
+    let numbers = document_numbers(document);
     let mut found = Vec::new();
     for node in nodes {
         // The statement drawn: its own, or its term's definition (T4).
@@ -219,7 +221,11 @@ fn acronyms(
                 let covered = occurrences
                     .iter()
                     .any(|occurrence| occurrence.start < end && start < occurrence.end);
-                if covered || texts.contains(word) || identifiers.contains(word) {
+                if covered
+                    || texts.contains(word)
+                    || identifiers.contains(word)
+                    || numbers.contains(word)
+                {
                     continue;
                 }
                 if seen.insert(word.to_owned()) {
@@ -241,8 +247,7 @@ fn acronyms(
 /// `_` and `-` taken off its ends, that is two or more characters, all ASCII
 /// capital letters, digits, `_` and `-`, with at least one letter. So an
 /// ASCII acronym is found between kana and kanji, and none in a word with
-/// other letters in it ("SÄKERHET"), composed or decomposed. A document's
-/// number is no acronym either ([`document_number`]).
+/// other letters in it ("SÄKERHET"), composed or decomposed.
 pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
     let in_run = |character: char| {
         (character.is_alphanumeric() && !crate::is_cjk(character))
@@ -267,8 +272,7 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
                     && trimmed.chars().any(|c| c.is_ascii_uppercase())
                     && trimmed.chars().all(|c| {
                         c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_' || c == '-'
-                    })
-                    && !document_number(trimmed, &text[at..]);
+                    });
                 if acronym {
                     spans.push((offset, offset + trimmed.len()));
                 }
@@ -279,7 +283,26 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-/// Whether `run`, followed by `after`, is the number of a document, as
+/// The numbers of the case's documents, as the names of its artifacts and
+/// resources give them ("Fault injection test report FIT-07"), each as a
+/// statement's run reads it. A word no document is named with, "SHA-256",
+/// is an acronym to be defined.
+fn document_numbers(document: &Document) -> HashSet<&str> {
+    document
+        .elements()
+        .filter(|element| matches!(element.kind(), SacmKind::Artifact | SacmKind::Resource))
+        .filter_map(|element| element.name())
+        .filter_map(|name| text::value_text(document, name))
+        .flat_map(|name| {
+            acronym_spans(name)
+                .into_iter()
+                .filter(|(start, end)| document_number(&name[*start..*end], &name[*end..]))
+                .map(|(start, end)| &name[start..end])
+        })
+        .collect()
+}
+
+/// Whether `run`, followed by `after`, is written as a document's number, as
 /// "FIT-07", "HARA-BRK-01" and "CL-4.2" are: its last part is two digits or
 /// more, or a digit that a version's point and digit follow. "SIL-2", one
 /// digit alone, is a level, whose acronym is to be defined.
@@ -312,12 +335,6 @@ mod tests {
         );
         // Lower case in the run, or one character, is no acronym.
         assert!(words("ASIL-based, A, Rx, abc").is_empty());
-        // Nor is a document's number; a level is.
-        assert!(words("FIT-07, HARA-BRK-01 and FR-118; CL-4.2, issue 9").is_empty());
-        assert_eq!(
-            words("SIL-2, and SIL-4. DAL-A"),
-            ["SIL-2", "SIL-4", "DAL-A"]
-        );
         // The joiners at the ends are taken off.
         assert_eq!(words("-HARA_ and __FMEA"), ["HARA", "FMEA"]);
         // Digits alone are no acronym; a digit in one is.

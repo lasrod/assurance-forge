@@ -273,6 +273,49 @@ fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
     );
 }
 
+/// The number of a document of the case, which its artifact is named with, is
+/// no acronym (#1584); a number no document has is, as is a level.
+#[test]
+fn issue_1584_a_documents_number_is_no_acronym_and_a_technical_term_is() {
+    let case = |report: &str| {
+        parse(&format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_unit" value="brake unit">
+      <name content="Brake unit"/>
+      <description xmi:id="d_unit"><content><value lang="en" content="The unit that applies the brakes."/></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="By FIT-07 and CL-4.2, SHA-256 over TLS-1.3 is SIL-2."/></content></description></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="Documents"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART"><name content="{report}"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#
+        ))
+    };
+    let words = |document: &Document| -> Vec<String> {
+        of(&listed(document, "en"), Source::Glossary)
+            .into_iter()
+            .filter(|(code, _, _)| code == "AF-GLOS-003")
+            .filter_map(|(_, _, text)| text)
+            .collect()
+    };
+    assert_eq!(
+        words(&case(
+            "Test report FIT-07, change log CL-4.2 and the SIL-2 plan"
+        )),
+        ["SHA-256", "TLS-1", "SIL-2"]
+    );
+    assert_eq!(
+        words(&case("Test report")),
+        ["FIT-07", "CL-4", "SHA-256", "TLS-1", "SIL-2"]
+    );
+}
+
 /// A problem's arguments that quote a case's text, each with its `lang`.
 type Languages = Vec<(String, Option<String>)>;
 
