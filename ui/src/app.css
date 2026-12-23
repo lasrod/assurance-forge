@@ -2990,6 +2990,33 @@
     font-family: var(--datum-font-family-mono);
   }
 
+  /* In a narrow panel the code goes under the words, which then have the
+     row's whole width (#1561, WCAG 1.4.10). */
+  .af-problems {
+    container: af-problems / inline-size;
+  }
+
+  /* The mark is as wide as the row's text is high. */
+  @container af-problems (max-width: 28rem) {
+    .af-problems .datum-list-item {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+
+    .af-problems .datum-list-item-label {
+      flex: 1 1 0;
+      min-inline-size: calc(100% - var(--datum-type-control-size) - 2 * var(--datum-space-8));
+      min-block-size: 0;
+    }
+
+    .af-problems .datum-list-item-meta {
+      flex: 0 0 100%;
+      padding-inline-start: calc(var(--datum-type-control-size) + var(--datum-space-8));
+      text-align: start;
+      white-space: normal;
+    }
+  }
+
   /* A contract module's form, beside the zoom controls: its diagram or its
      contract table (CA14). */
   .af-contract-form {
