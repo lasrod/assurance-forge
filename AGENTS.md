@@ -56,7 +56,9 @@ cargo xtask check --changed   # before pushing: what the change needs, as CI run
 ## Working here
 
 - Work on a branch, never on `main`; merge through a pull request with one
-  purpose. Sign off every commit (`git commit -s`).
+  purpose. Sign off every commit (`git commit -s`). Say its class in the
+  description, and stop for the maintainer's approval at class 3 or 4
+  ([reviewing by risk](docs/engineering/review.md)).
 - A new capability has a test that shows it working, and a bug fix one that
   fails without the fix.
 - Look at a change to the interface in the running application, in the browser

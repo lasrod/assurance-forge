@@ -74,6 +74,9 @@ product, not of the project; this page is about the project.
   review. What a change must have besides the maintainer's approval, its
   tests and checks, is in
   [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request).
+- **By its risk.** How much review a change needs, and when the maintainer's
+  own approval of the decision is recorded, is in
+  [Reviewing a change by its risk](docs/engineering/review.md).
 
 ## Releases
 

@@ -1,9 +1,8 @@
 # Reviewing a change by its risk
 
-**Proposed on 22 December 2026 (#1502), and not in force until the maintainer
-has agreed to it.** Until then [GOVERNANCE.md](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md)
-says how a change reaches `main`. What the maintainer has to decide is
-[at the end](#for-the-maintainer-to-decide).
+Agreed by the maintainer on 23 December 2026 ([what was decided](#decided)).
+[GOVERNANCE.md](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md)
+says who decides; this page says how much each change needs.
 
 Agents write most of the code here, and agents review it. That is fast, and
 enough for most changes. For some, a mistake costs so much that a person has to
@@ -77,11 +76,13 @@ approval of the one who did not write or direct the change, both can release,
 and [Continuity](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#continuity)
 is rewritten.
 
-## For the maintainer to decide
+## Decided
 
-| | Proposed | Instead |
+By the maintainer on 23 December 2026 (#1502, #1526), as proposed:
+
+| | Decided | Not chosen |
 |---|---|---|
-| The four classes, and what is in class 3 | As above | Move an area up or down |
-| An agreed plan approves the changes that build it | Yes: otherwise each step of a plan waits for you | Your approval on each class 3 pull request |
-| Checks on the current `main` before a merge | No setting changed. A merge queue would also catch two changes that are right alone and wrong together, and cost one more CI run for each merge | Require branches to be up to date, or a merge queue |
-| An account of their own for agents | Worth doing: GitHub would then show who did what, and could require your approval of class 3 | Leave as it is, with the limitation written above |
+| The four classes, and what is in class 3 | As above | Another division |
+| An agreed plan approves the changes that build it | Yes: otherwise each step of a plan waits for the maintainer | An approval on each class 3 pull request |
+| Checks on the current `main` before a merge | No setting changed | Require branches to be up to date, or a merge queue |
+| An account of their own for agents | Worth doing, and not yet done: the maintainer makes it. Until then the limitation above holds | Leave it as it is |
