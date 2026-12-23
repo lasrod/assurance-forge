@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
+import { PanelSizesDialog } from './shell/PanelSizesDialog';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { WhatsNewDialog } from './shell/WhatsNewDialog';
 import { changelogWhenIdle } from './shell/whatsNew';
@@ -343,6 +344,7 @@ export function App({
   const started = core !== null;
   useEffect(() => (started ? changelogWhenIdle() : undefined), [started]);
   const [shortcutsShown, setShortcutsShown] = useState(false);
+  const [panelSizesShown, setPanelSizesShown] = useState(false);
   // A profile's passes, as the catalogue gives them: the Review tab's Checked
   // counts a node once each has filed, as the request strip does (RP2).
   const profilePasses = useCallback(
@@ -1712,6 +1714,7 @@ export function App({
     if (file) guard(() => doc.openFile(file));
   };
 
+  const changeLayout = (next: WorkspaceLayout) => setLayout((kept) => keptLayout(next, kept));
   const copy: WorkspaceCopy = useMemo(
     () => ({
       hide: (name) => t('hide', { name }),
@@ -2868,7 +2871,7 @@ export function App({
         onWhatsNew={() => setWhatsNewShown(true)}
         onAbout={() => setAboutShown(true)}
         secondLanguage={hasFile && editLanguages ? { has: editLanguages.second !== null, reason: editReadOnly ?? null, onAction: startSecond } : null}
-        panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
+        panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels, sizesReason: measure?.docks.some((dock) => dock.open) ? null : t('panelSizesNone'), onSizes: () => setPanelSizesShown(true) } : null}
         theme={theme}
         onThemeChange={setTheme}
         language={language}
@@ -3050,7 +3053,7 @@ export function App({
             onCentreSize={onCentreSize}
             onMeasure={setMeasure}
             layout={shownLayout(layout, measure?.tier ?? null)}
-            onLayoutChange={(next) => setLayout((kept) => keptLayout(next, kept))}
+            onLayoutChange={changeLayout}
             copy={copy}
             centreHeader={
               // Beside the zoom controls, not over the diagram: a prompt on
@@ -4534,6 +4537,14 @@ export function App({
           setReloadAsk(false);
           reloadPage();
         }}
+      />
+      <PanelSizesDialog
+        open={panelSizesShown && hasFile}
+        t={t}
+        measure={measure}
+        layout={shownLayout(layout, measure?.tier ?? null)}
+        onLayoutChange={changeLayout}
+        onClose={() => setPanelSizesShown(false)}
       />
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />

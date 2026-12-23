@@ -87,9 +87,10 @@ interface MenuBarProps {
   /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
-   * at all. Null while there is no workspace.
+   * at all. Null while there is no workspace. `onSizes` opens Panel Sizes…
+   * (#1295), and `sizesReason` says why it cannot be opened now.
    */
-  panels: { all: readonly PanelChoice[]; on: readonly string[]; onChange: (on: string[]) => void } | null;
+  panels: { all: readonly PanelChoice[]; on: readonly string[]; onChange: (on: string[]) => void; onSizes: () => void; sizesReason: string | null } | null;
   theme: ThemeChoice;
   onThemeChange: (theme: ThemeChoice) => void;
   language: Language;
@@ -507,6 +508,11 @@ function Menus({
               </MenuItem>
             ))}
           </MenuSection>
+        )}
+        {panels && (
+          <MenuItem mnemonic={mnemonic('panelSizesMenu')} id="panelSizes" unavailable={panels.sizesReason !== null} reason={panels.sizesReason ?? undefined} onAction={panels.onSizes}>
+            {t('panelSizesMenu')}
+          </MenuItem>
         )}
         {panels && <MenuSeparator />}
         {/* The centre's switch (#1488). */}
