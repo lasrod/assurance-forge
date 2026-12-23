@@ -125,7 +125,9 @@ export function useFindings({
     const profile = selectedElement?.sccg?.profile;
     const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
+    const shown = { node: name, pass: passName(profile, pass) };
+    const notJudged = (review?.assessments ?? []).filter((each) => each.node.id === node && each.pass === pass && each.code === 'cannot_judge' && each.state.state === 'current').length;
+    doc.say(on ? { kind: 'markSet', ...shown, notJudged } : { kind: 'markRemoved', ...shown });
     return null;
   };
   /** Removes the assessment of one guideline of a node, which is then not assessed (D3); answers why not, in words. */

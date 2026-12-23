@@ -217,13 +217,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
     }
     return out;
   };
+  // A mark of the element as it was gives way to what is assessed of it now.
+  const allMarks = review.marks.filter((each) => !markReplaced(each, assessments));
   // By node, in the argument's order; then what names no node shown.
   const placed = new Set<string>();
   const placedNodes = new Set<string>();
   const shown = new Set<string>();
   for (const id of input.order) {
     const findings = review.findings.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
-    const marks = review.marks.filter((each) => each.node.id === id && each.state.state !== 'orphaned' && !markReplaced(each, assessments));
+    const marks = allMarks.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
     const proposals = kept.filter((each) => each.changes.some((change) => change.elements.some((element) => element.id === id)));
     for (const each of findings) shown.add(each.id);
     for (const each of marks) shown.add(`${each.node.id}/${each.pass ?? ''}`);
@@ -243,7 +245,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   }
   // What is on a node the argument does not list, such as an ACP's claim.
   const unplacedFindings = review.findings.filter((each) => each.state.state !== 'orphaned' && !shown.has(each.id));
-  const unplacedMarks = review.marks.filter((each) => each.state.state !== 'orphaned' && !shown.has(`${each.node.id}/${each.pass ?? ''}`));
+  const unplacedMarks = allMarks.filter((each) => each.state.state !== 'orphaned' && !shown.has(`${each.node.id}/${each.pass ?? ''}`));
   const elsewhere = kept.filter((each) => !placed.has(each.id));
   const unplacedAssessed = assessments.filter((each) => each.state.state !== 'orphaned' && !placedNodes.has(each.node.id));
   if (unplacedFindings.length + unplacedMarks.length + unplacedAssessed.length + elsewhere.length > 0) {
@@ -259,7 +261,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     lines.push('');
   }
   const orphaned = review.findings.filter((each) => each.state.state === 'orphaned');
-  const orphanedMarks = review.marks.filter((each) => each.state.state === 'orphaned');
+  const orphanedMarks = allMarks.filter((each) => each.state.state === 'orphaned');
   const orphanedAssessed = assessments.filter((each) => each.code === 'cannot_judge' && each.state.state === 'orphaned');
   if (orphaned.length + orphanedMarks.length + orphanedAssessed.length > 0) {
     lines.push(`## ${t('mdOrphaned')}`, '');

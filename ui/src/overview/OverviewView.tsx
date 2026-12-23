@@ -430,7 +430,6 @@ export function OverviewView({ core, overview, outline, packages, title, version
               [counts.partly, 'overviewPartlyCount'],
               [counts.never, 'overviewNeverCount'],
               [counts.changed, 'overviewChangedCount'],
-              [counts.notJudged, 'overviewNotJudgedCount'],
             ])}
           </p>
           <Items items={lists.notJudged} t={t} onShow={onShow} />

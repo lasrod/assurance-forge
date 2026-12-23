@@ -49,7 +49,7 @@ import {
   type ReviewOrder,
 } from './reviewQueue';
 import { notJudgedNow } from './reviewRequest';
-import { markReplaced, stoppedText } from './assessments';
+import { markReplaced, Stopped } from './assessments';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -877,7 +877,7 @@ export function ReviewPanel({
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
-              notJudged > 0 ? t('passNotJudged', { count: notJudged }) : null,
+              notJudged > 0 ? t('reviewRowNotJudged', { count: notJudged }) : null,
               changedSince(each) ? t('reviewStaleTag') : null,
             ]),
           };
@@ -2121,8 +2121,24 @@ function CheckedDetail({
     const last = these.reduce((latest, each) => (each.at > latest.at ? each : latest));
     // An open finding is its guideline's assessment too, as the core counts it.
     const guidelines = passes.find((each) => each.pass === pass)?.guidelines;
-    return [{ pass, last, assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
+    return [{ pass, last, who: [...new Set(these.map(who))].join(t('listSeparator')), assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
   });
+  // A pass's guidelines that could not be judged, under its line; `said`: the line says already that the element changed since.
+  const stoppedIn = (pass: string | null, said: boolean) => {
+    const these = assessments.filter((each) => each.pass === pass && each.code === 'cannot_judge');
+    if (these.length === 0) return null;
+    return (
+      <ul>
+        {these.map((each) => (
+          <li key={each.guideline} data-testid="review-checked-not-judged">
+            {t('reviewCheckedNotJudgedLine', { guideline: each.guideline })} · <Stopped assessment={each} packages={words.packages ?? []} t={t} />
+            {each.state.state === 'stale' && !said && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+            {each.reason && <p className="datum-meta">{each.reason}</p>}
+          </li>
+        ))}
+      </ul>
+    );
+  };
   return (
     <article className="af-finding" data-testid="review-checked">
       <h3 tabIndex={-1}>
@@ -2137,6 +2153,7 @@ function CheckedDetail({
               time: new Date(mark.at).toLocaleString(language),
             })}
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+            {stoppedIn(mark.pass, mark.state.state === 'stale')}
           </li>
         ))}
         {assessed.map((each) => (
@@ -2145,25 +2162,13 @@ function CheckedDetail({
               check: words.passName(each.last.profile, each.pass),
               assessed: each.assessed,
               total: each.total,
-              who: who(each.last),
+              who: each.who,
               time: new Date(each.last.at).toLocaleString(language),
             })}
             {each.stale && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+            {stoppedIn(each.pass, each.stale)}
           </li>
         ))}
-        {assessments
-          .filter((each) => each.code === 'cannot_judge')
-          .map((each) => (
-            <li key={`stopped:${each.guideline}`} data-testid="review-checked-not-judged">
-              {t('reviewCheckedNotJudgedLine', {
-                check: words.passName(each.profile, each.pass),
-                guideline: each.guideline,
-                stopped: stoppedText(each, words.packages ?? [], t),
-              })}
-              {each.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
-              {each.reason && <p className="datum-meta">{each.reason}</p>}
-            </li>
-          ))}
         {findings.map((finding) => {
           // Counted by its citation, or by an agent's word that it no
           // longer applies (#832): when it was said, and by whom.

@@ -1020,17 +1020,21 @@
     gap: var(--datum-space-8);
   }
 
+  /* The commands at the row's end, and under the name where both do not
+     fit: a narrow panel, or wide text spacing (WCAG 1.4.12). */
   .af-element-pass-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: first baseline;
+    justify-content: space-between;
     gap: 0 var(--datum-space-8);
   }
 
   .af-element-pass-name {
+    flex: 1 1 6rem;
     display: flex;
     flex-direction: column;
-    min-inline-size: 0;
+    min-inline-size: min-content;
   }
 
   .af-element-pass-commands {
@@ -1040,26 +1044,16 @@
     gap: var(--datum-space-4);
   }
 
-  /* A pass assessed one guideline at a time says more, and its command is
-     longer: what it says has the row's whole width, under both. */
-  .af-element-pass-row:is([data-standing='assessed'], :has(> .af-pass-not-judged)) {
-    & > .af-element-pass-name {
-      display: contents;
-    }
-
-    & > .af-element-pass-name > .datum-meta {
-      grid-area: 2 / 1 / auto / -1;
-    }
-
-    & > .af-element-pass-commands {
-      grid-area: 1 / 2;
-    }
+  /* A pass assessed one guideline at a time says more: what it says has the
+     row's whole width, its commands under it. */
+  .af-element-pass-row:is([data-standing='assessed'], :has(> .af-pass-not-judged)) > .af-element-pass-name {
+    flex-basis: 100%;
   }
 
   /* A pass's guidelines that could not be judged (#1397): each with what
      stopped it and why, and its Remove at the row's end. */
   .af-element-pass-row > .af-pass-not-judged {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
   }
 
   .af-pass-not-judged {
@@ -1075,14 +1069,20 @@
       gap: 0 var(--datum-space-8);
     }
 
+    /* One edge for the guideline, what it wraps to and its reason: the
+       link's padding is outside it. */
     & > li > div {
       flex: 1 1 10rem;
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
 
+    & .datum-reference {
+      margin-inline-start: calc(-1 * var(--datum-control-pad-inline));
+    }
+
     & p {
-      margin: 0 0 0 var(--datum-space-8);
+      margin: 0;
     }
   }
 
@@ -1092,7 +1092,7 @@
   }
 
   .af-element-pass-row > .af-finding-refusal {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
   }
 
   /* A node's review packet (PK6): passes, packages, pre-checks, scrolling

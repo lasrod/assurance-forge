@@ -49,7 +49,7 @@ describe('where a pass stands', () => {
     expect(says([], [], [assessed('CL.2', 'cannot_judge', { state: stale })])).toBe('Assessed before the element changed');
     expect(says([], [mark(stale)], [assessed('CL.1', 'no_finding', { client: null })])).toBe('1 of 3 assessed');
     expect(notJudgedIn('wording', [finding('CL.2')], [assessed('CL.2', 'cannot_judge')])).toEqual([]);
-    expect(stoppedText(assessed('CL.2', 'cannot_judge'), packages, t)).toBe('Evidence item: Partial');
+    expect(stoppedText(assessed('CL.2', 'cannot_judge'), packages, t)).toBe('Evidence item: incomplete');
   });
 });
 
@@ -115,7 +115,7 @@ describe('a node assessed one guideline at a time', () => {
       t,
     } as unknown as Parameters<typeof reviewMarkdown>[0]);
     expect(text).toContain('**Could not be judged**: CL.2 Title (wording');
-    expect(text).toContain('  - Evidence item: Partial\n  - Reason: Cut short.');
+    expect(text).toContain('  - Evidence item: incomplete\n  - Reason: Cut short.');
     expect(text).toContain('Nothing else found: wording');
     expect(text).not.toContain('Nothing found: wording');
   });
@@ -171,6 +171,18 @@ describe('Remove', () => {
     expect(await press(1)).toContain('CL.1');
     expect(await press(0)).toBe('Mark nothing found: Wording');
     expect(taken).toEqual(['CL.2', 'CL.3', 'CL.1']);
+  });
+
+  it('keeps the focus in the row when an agent’s filing takes the focused Remove away', () => {
+    show([assessed('CL.1', 'cannot_judge'), assessed('CL.2', 'cannot_judge')], [], () => Promise.resolve(null));
+    act(() => removes()[0].focus());
+    show([assessed('CL.2', 'cannot_judge')], [], () => Promise.resolve(null));
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('CL.2');
+  });
+
+  it('can be removed under a mark when it is of the element as it was', () => {
+    show([assessed('CL.2', 'cannot_judge', { state: stale })], [mark()], () => Promise.resolve(null));
+    expect(removes()[0].getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('is held while the pass is marked, as the mark would then say nothing found', async () => {

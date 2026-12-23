@@ -477,7 +477,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalRemade':
       return { text: t('proposalRemadeStatus', { id: state.id }) };
     case 'markSet':
-      return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
+      return { text: state.notJudged > 0 ? t('markSetRestStatus', { node: state.node, pass: state.pass, count: state.notJudged }) : t('markSetStatus', { node: state.node, pass: state.pass }) };
     case 'changeDecided':
       return { text: t('changesDecidedStatus', { name: state.name ?? t('changesNoName'), decision: t(state.verdict === null ? 'changesUndecided' : VERDICTS[state.verdict]) }) };
     case 'suggestionDismissed':

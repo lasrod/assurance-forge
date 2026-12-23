@@ -13,7 +13,7 @@
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject, type ReactNode } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal, GuidelinePackage, TextField } from '../core/Core';
-import { NotJudged, notJudgedIn, passStanding, standingText, type PassStanding } from '../review/assessments';
+import { NotJudged, notJudgedIn, passStanding, standingText, usePassCommands, type PassStanding } from '../review/assessments';
 import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
@@ -1272,11 +1272,9 @@ export interface PassShown {
  * as the review packet's does (PK7). A pass with an open finding has no
  * control: the finding says it, and the core refuses a mark while it is
  * open. A mark taken against the node as it was is marked again or removed.
- * `unavailable` says why nothing is marked now (a proposal previewed). Once
- * a command has done its work, the focus its button had goes to the one in
- * its place, or the row's name. Its guidelines that could not be judged
- * are listed under it, each with its Remove, whose focus goes to the next
- * one's, else the one before (#1397, L6c).
+ * `unavailable` says why nothing is marked now (a proposal previewed). Its
+ * guidelines that could not be judged are listed under it, each with its
+ * Remove (#1397, L6c). `usePassCommands` keeps the focus.
  */
 export function ElementPass({
   pass,
@@ -1301,56 +1299,8 @@ export function ElementPass({
   onUnassess?: (guideline: string) => Promise<string | null>;
 }) {
   const name = pass.name ?? t('packetOnePass');
-  const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
-  const row = useRef<HTMLLIElement>(null);
-  const heading = useRef<HTMLSpanElement>(null);
-  // The standing a command left: the focus moves once the row shows another.
-  const handing = useRef<string | null>(null);
   const stands = standing.kind === 'nothingFound' ? `${standing.kind}|${standing.mark.state.state}|${standing.mark.at}` : `${standing.kind}|${'partly' in standing && standing.partly ? standing.partly.assessed : ''}`;
-  const shown = `${stands}|${notJudged.map((each) => each.guideline).join(' ')}`;
-  // Where in the list the guideline whose assessment was removed stood.
-  const removedAt = useRef<number | null>(null);
-  // A refusal said of how the pass stood goes once it stands otherwise.
-  const [refusedAt, setRefusedAt] = useState<string | null>(null);
-  if (why !== null && refusedAt !== shown) {
-    setWhy(null);
-    setRefusedAt(null);
-  }
-  useLayoutEffect(() => {
-    if (handing.current === null || handing.current === shown) return;
-    handing.current = null;
-    const now = document.activeElement;
-    // Only the focus the pressed button lost: focus the user has put anywhere, the row's (?) too, is left there.
-    if (now !== null && now !== document.body && now.isConnected) return;
-    const removes = removedAt.current === null ? [] : [...(row.current?.querySelectorAll<HTMLElement>('[data-assessment-remove]') ?? [])];
-    const next = removes[Math.min(removedAt.current ?? 0, removes.length - 1)] ?? row.current?.querySelector<HTMLElement>('[data-pass-command]');
-    (next ?? heading.current)?.focus();
-  });
-  const act = async (run: () => Promise<string | null>, removed: number | null = null) => {
-    if (unavailable !== undefined || busy) return;
-    removedAt.current = removed;
-    setBusy(true);
-    setWhy(null);
-    handing.current = shown;
-    const refused = await run();
-    setBusy(false);
-    if (refused !== null) {
-      handing.current = null;
-      setWhy(refused);
-      setRefusedAt(shown);
-      return;
-    }
-    // Done: the review shows it within a few frames; a change after those is not this press's.
-    let frames = 0;
-    const expire = () => {
-      frames += 1;
-      if (handing.current === null) return;
-      if (frames < 60) requestAnimationFrame(expire);
-      else handing.current = null;
-    };
-    requestAnimationFrame(expire);
-  };
+  const { act, busy, why, row, heading } = usePassCommands<HTMLLIElement>(`${stands}|${notJudged.map((each) => each.guideline).join(' ')}`, unavailable !== undefined);
   const command = (on: boolean, words: MessageKey, named: MessageKey, testid: string) => (
     <Button
       data-testid={testid}
@@ -1365,7 +1315,7 @@ export function ElementPass({
     </Button>
   );
   return (
-    <li className="af-element-pass-row" ref={row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
+    <li className="af-element-pass-row" {...row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
       <span className="af-element-pass-name">
         {/* The (?) straight after the name's last word, which DATUM joins it to. */}
         <span>
@@ -1376,7 +1326,6 @@ export function ElementPass({
         </span>
         <span className="datum-meta" data-testid="element-review-pass-standing">
           {standingText(standing, t)}
-          {'notJudged' in standing && !!standing.notJudged && <HelpTip label={t('passNotJudgedAbout')} text={t('passNotJudgedTip')} data-testid="element-review-pass-not-judged-about" />}
         </span>
       </span>
       {standing.kind !== 'findings' && (
@@ -1393,10 +1342,11 @@ export function ElementPass({
         items={notJudged}
         packages={packages}
         marked={standing.kind === 'nothingFound'}
+        before={standing.kind === 'assessedBefore'}
         t={t}
         unavailable={unavailable}
         onOpen={onOpen}
-        onRemove={(guideline, at) => void act(() => onUnassess?.(guideline) ?? Promise.resolve(null), at)}
+        onRemove={(guideline) => void act(() => onUnassess?.(guideline) ?? Promise.resolve(null))}
       />
       {why && (
         <p className="af-finding-refusal" role="alert" data-testid="element-review-pass-refused">
@@ -1462,6 +1412,10 @@ function ReviewSection({
             <ReferenceLink data-testid="element-sccg-guidelines" onClick={() => guidelines.onOpen(profile.guidelineIds[0] ?? '', sccg.role)}>
               {t('sccgCount', { count: profile.guidelineIds.length })}
             </ReferenceLink>
+            {/* Once for its passes, not in each row that has one. */}
+            {guidelines.assessments.some((each) => each.code === 'cannot_judge') && (
+              <HelpTip label={t('passNotJudgedAbout')} text={t('passNotJudgedTip')} data-testid="element-review-not-judged-about" />
+            )}
           </p>
           <ul className="af-element-passes" data-testid="element-review-passes" aria-label={t('packetPasses')}>
             {(profile.passes.length > 0

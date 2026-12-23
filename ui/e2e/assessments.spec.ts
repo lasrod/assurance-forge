@@ -48,7 +48,7 @@ test('a guideline that could not be judged is under its pass, and never reads as
   const items = wording(page).getByTestId('pass-not-judged').getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText('CL.1');
-  await expect(items.first().getByTestId('pass-stopped')).toHaveText(/: Partial$/);
+  await expect(items.first().getByTestId('pass-stopped')).toHaveText(/: incomplete$/);
   await expect(items.first()).toContainText('The packet lists 20 of the 31 contexts.');
   await wording(page).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/pass-en.png` });
@@ -64,27 +64,44 @@ test('a guideline that could not be judged is under its pass, and never reads as
   // The rest marked: still not said as nothing found, and the assessment is held.
   await wording(page).getByRole('button', { name: 'Mark the rest nothing found: ' }).click();
   await expect(standing(page)).toHaveText(/^1 could not be judged · nothing else found/);
+  await expect(status(page)).toHaveText(/^Wording of .*G3.*: 1 could not be judged, nothing else found\.$/);
   await expect(wording(page).getByRole('button', { name: /^Remove mark: / })).toBeFocused();
   await expect(items.first().getByRole('button', { name: /^Remove: / })).toHaveAttribute('aria-disabled', 'true');
   await wording(page).getByRole('button', { name: /^Remove mark: / }).click();
   await expect(standing(page)).toContainText(/^1 could not be judged · 2 of \d+ assessed/);
 });
 
+test('a pass assessed in part is set back from its row, no name covered in a narrow panel', async ({ page }) => {
+  await opened(page);
+  // The commands never over the pass's name, with wide text spacing too (WCAG 1.4.12).
+  await page.addStyleTag({ content: '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; line-height: 1.5 !important; }' });
+  for (const row of await page.getByTestId('element-review-pass').all()) {
+    const name = await row.getByTestId('element-review-pass-name').boundingBox();
+    for (const button of await row.locator('[data-pass-command]').all()) {
+      const at = await button.boundingBox();
+      expect(at!.x >= name!.x + name!.width || at!.y >= name!.y + name!.height, await button.innerText()).toBe(true);
+    }
+  }
+  await page.screenshot({ path: `${SHOTS}/spacing-en.png` });
+  await wording(page).getByRole('button', { name: 'Remove result: Wording' }).click();
+  await expect(standing(page)).toHaveText('Not reviewed');
+  await expect(wording(page).getByRole('button', { name: 'Mark nothing found: Wording' })).toBeFocused();
+});
+
 test('the Overview and the Checked filter count it, and lead to it', async ({ page }) => {
   await opened(page);
   await page.getByRole('tab', { name: /^Review( \(\d+\))?$/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review( \(\d+\))?$/ })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('radio', { name: /^Checked / }).click();
-  await expect(page.getByTestId('review-coverage')).toContainText('not judged in: 1');
+  await expect(page.getByTestId('review-coverage')).toContainText('elements with guidelines not judged: 1');
   const row = page.getByTestId('review-panel').getByRole('option', { name: /G3/ });
-  await expect(row).toContainText('2 could not be judged');
+  await expect(row).toContainText('2 guidelines not judged');
   await row.click();
   await expect(page.getByTestId('review-checked')).toContainText('CL.1 could not be judged');
   await page.screenshot({ path: `${SHOTS}/checked-en.png` });
 
   await page.getByRole('radio', { name: 'Overview', exact: true }).check();
   const part = page.locator('section[aria-labelledby="overview-review"]');
-  await expect(part).toContainText('1 with a guideline not judged');
-  await expect(part.getByRole('heading', { name: 'Could not be judged' })).toBeVisible();
+  await expect(part.getByRole('heading', { name: 'Guidelines not judged' })).toBeVisible();
   await part.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/overview-en.png` });
 });

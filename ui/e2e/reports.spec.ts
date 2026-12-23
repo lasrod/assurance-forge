@@ -129,7 +129,7 @@ test('Open Review… replaces the review, asking first when it has changes not s
   await page.getByRole('alertdialog').getByTestId('replace-review').click();
   await (await chooser).setFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report.text) });
   await expect.poll(() => findingCount(page)).toBe(1);
-  await expect(status(page)).toHaveText('Review opened: 1 finding, 0 checks that found nothing and 0 proposals.');
+  await expect(status(page)).toHaveText('Review opened: 1 finding, 0 checks with no finding and 0 proposals.');
   await expect(unsavedReview(page)).toHaveCount(0);
 });
 
@@ -664,7 +664,7 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   const filed = json.findings[0];
   json.marks = [{ node: filed.node, pass: 'structure', by: null, at: 1, sccgVersion: json.sccgVersion, filedAgainst: filed.filedAgainst, client: 'claude-code' }];
   await openReport(page, JSON.stringify(json));
-  await expect(status(page)).toHaveText('Review opened: 1 finding, 1 check that found nothing and 0 proposals.');
+  await expect(status(page)).toHaveText('Review opened: 1 finding, 1 check with no finding and 0 proposals.');
   // Element Properties: the pass says the agent (FI5); the finding, as the
   // Review tab's row, its summary and marks, not who filed it (#1098).
   await expect(page.getByTestId('element-finding-summary')).toHaveText('Vague.');
