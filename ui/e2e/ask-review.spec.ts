@@ -74,7 +74,7 @@ async function askForSelected(page: Page) {
 /** Files a finding on the node selected, as the user does. */
 async function fileFinding(page: Page) {
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Acceptably safe by whose measure?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('finding-file')).toHaveCount(0);

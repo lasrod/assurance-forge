@@ -98,7 +98,7 @@ async function fileOnG3(page: Page) {
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G3/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

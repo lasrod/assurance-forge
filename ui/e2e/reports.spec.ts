@@ -31,7 +31,7 @@ async function select(page: Page, name: RegExp, id: string) {
 
 async function file(page: Page, guideline: string, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
-  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check({ force: true });
   await page.getByTestId('finding-problem').fill(problem);
   await page.getByTestId('finding-file').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -717,7 +717,7 @@ test('a finding saved citing two guidelines is kept, tagged, and edited to cite 
   await expect(await toggletipSaid(tip)).toContainText('Since SCCG 0.12 a finding cites one guideline.');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio', { name: /^CL\.2 / }).check();
+  await dialog.getByRole('radio', { name: /^CL\.2 / }).check({ force: true });
   await expect(save).not.toHaveAttribute('aria-disabled', 'true');
   await save.click();
   await expect(dialog).toHaveCount(0);

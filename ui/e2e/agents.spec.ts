@@ -547,7 +547,7 @@ async function keptFinding(page: Page) {
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
   await page.getByTestId('finding-search').fill('CL.1');
-  await page.getByTestId('finding-picker').getByRole('radio', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-picker').getByRole('radio', { name: /^CL\.1 / }).check({ force: true });
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('finding-dialog')).toHaveCount(0);

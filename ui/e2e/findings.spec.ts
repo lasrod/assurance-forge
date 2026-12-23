@@ -24,7 +24,7 @@ async function select(page: Page, name: RegExp, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-/** The guideline radio whose label starts with `id`. */
+/** The guideline radio whose label starts with `id`. DATUM's label covers the whole row, so it takes the press: `force`, or Playwright waits for it to go. */
 const guideline = (page: Page, id: string) => dialog(page).getByRole('radio', { name: new RegExp(`^${id.replace('.', '\\.')} `) });
 
 test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
@@ -48,19 +48,19 @@ test('a finding filed from Element Properties is listed on its node and in the P
   expect(await page.getByTestId('finding-problem').boundingBox()).toEqual(problemAt);
   await page.getByTestId('finding-search').fill('CL.1');
   await expect(guideline(page, 'CL.1')).toBeVisible();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-search').fill('');
   // One guideline (D1): another, in any pass, takes its place; each pass
   // stays open, named by the pass alone.
   await expect(passes.nth(1)).toHaveAccessibleName('Structure');
-  await guideline(page, 'AR.1').check();
+  await guideline(page, 'AR.1').check({ force: true });
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(guideline(page, 'CL.1')).not.toBeChecked();
   // The arrow keys move the one choice, as in any radio group.
   await guideline(page, 'AR.1').focus();
   await page.keyboard.press('ArrowUp');
   await expect(guideline(page, 'RD.5')).toBeChecked();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(file).toHaveAccessibleDescription('Say what is wrong.');
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
@@ -147,7 +147,7 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await section(page).getByRole('group', { name: '手動' }).getByRole('button', { name: '新しい指摘…' }).click();
   await expect(dialog(page)).toContainText('ゴール G3 に指摘を記録');
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-problem').fill('範囲が曖昧です。');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('element-review-findings')).toContainText('指摘（1 件）');
@@ -157,7 +157,7 @@ test('a finding alone is kept by the recovery copy, and restored with it (FI12)'
   await opened(page);
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
-  await guideline(page, 'CL.1').check();
+  await guideline(page, 'CL.1').check({ force: true });
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();
   // No change of the document: the copy is for the finding.

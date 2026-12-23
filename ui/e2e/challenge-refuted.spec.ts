@@ -72,7 +72,7 @@ async function refuting(page: Page) {
   await reviewRow(panel(page), 'F1').click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
-  await form.getByRole('radio').nth(1).check();
+  await form.getByRole('radio').nth(1).check({ force: true });
   return form;
 }
 
@@ -101,10 +101,10 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
   await expect(end).toHaveText('Refute');
   await also.check();
   await expect(end).toHaveText('Refute and record');
-  await form.getByRole('radio', { name: /^Fixed$/ }).check();
+  await form.getByRole('radio', { name: /^Fixed$/ }).check({ force: true });
   await expect(also).toHaveCount(0);
   await expect(end).toHaveText('Resolve as fixed');
-  await form.getByRole('radio', { name: /^Refuted$/ }).check();
+  await form.getByRole('radio', { name: /^Refuted$/ }).check({ force: true });
   await expect(also).toBeChecked();
   // A reason is still needed: it becomes the second counter goal's statement.
   await expect(end).toHaveAttribute('aria-disabled', 'true');
