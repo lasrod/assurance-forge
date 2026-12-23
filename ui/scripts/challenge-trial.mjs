@@ -305,7 +305,7 @@ async function agentsOn(app, setting, log) {
   await dialog.getByRole('checkbox', { checked: true }).first().waitFor({ timeout: 10_000 });
   const label = { whenAsked: 'When I ask', whileBuilding: 'While it builds' }[setting];
   const radio = dialog.getByTestId('agents-challenges').getByRole('radio', { name: label });
-  await radio.click();
+  await radio.click({ force: true });
   // Shown checked once the core has it.
   let taken = false;
   for (let tries = 0; tries < 40 && !taken; tries += 1) {
