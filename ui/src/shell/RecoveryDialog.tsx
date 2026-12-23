@@ -21,6 +21,8 @@ export interface OfferedRecovery {
   requests: number;
   /** And decisions on reports a change affects (#1489). */
   decisions: number;
+  /** And what agents suggested be decided of them. */
+  suggestions: number;
   /** It holds a review alone, of a file of this name open read-only with other content (#1027). */
   reviewOfOtherFile: boolean;
   /** An earlier session's, set aside beside the file by the desktop (#1062), offered after the file's own (#1088). */

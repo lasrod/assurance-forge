@@ -47,8 +47,9 @@ pub use challenge::{
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
 };
 pub use decision::{
-    ChangedInput, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
-    VALID_WITHOUT_REASON, Verdict, question,
+    ChangedInput, DECIDED_ALREADY, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
+    SUGGESTED_WITHOUT_REASON, SUGGESTION_UNKNOWN, Suggestion, VALID_WITHOUT_REASON, Verdict,
+    question,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -488,6 +489,10 @@ pub struct Review {
     /// order first decided. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     decisions: Vec<Decision>,
+    /// What agents suggested be decided (WC11), in the order first
+    /// suggested. Not written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions: Vec<Suggestion>,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -564,6 +569,7 @@ impl Review {
             && self.challenged.is_empty()
             && self.requests.is_empty()
             && self.decisions.is_empty()
+            && self.suggestions.is_empty()
             && self.held().next().is_none()
     }
 
@@ -760,6 +766,7 @@ impl Review {
         self.marks = kept.marks;
         self.challenged = kept.challenged;
         self.decisions = kept.decisions;
+        self.suggestions = kept.suggestions;
         self.revision += 1;
     }
 

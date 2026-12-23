@@ -2,7 +2,7 @@
 // found nothing (PK7), and deciding what a change affects (WC8).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ElementDetails, Guidelines, Review, Doubt, ChangeReport, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import type { ElementDetails, Guidelines, Review, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
 import { useViewport } from '../canvas/useViewport';
 import type { Language, MessageKey } from '../i18n/messages';
 import { reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
@@ -141,6 +141,19 @@ export function useFindings({
     doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
     return null;
   };
+  // Each of the suggestion read: another in its place is refused.
+  const acceptOn = async (report: ChangeReport, { at, verdict }: ChangeSuggestion): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.acceptSuggestion(report.artifact, report.question, at, named, Date.now()));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'changeDecided', name: report.name, verdict });
+    return null;
+  };
+  const dismissOn = async (report: ChangeReport, { at }: ChangeSuggestion): Promise<string | null> => {
+    const result = await doc.changeReview((runs) => runs.dismissSuggestion(report.artifact, report.question, at));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: 'suggestionDismissed', name: report.name });
+    return null;
+  };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
@@ -214,6 +227,8 @@ export function useFindings({
     marking,
     decideOn,
     undecideOn,
+    acceptOn,
+    dismissOn,
     findingActions,
   };
 }

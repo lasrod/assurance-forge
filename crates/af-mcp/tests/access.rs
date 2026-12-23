@@ -45,6 +45,9 @@ fn arguments(tool: &str) -> Value {
         "no_longer_applies" => json!({ "packet": "x", "finding": "F1", "reason": "r" }),
         "amend_finding" | "withdraw_finding" => json!({ "finding": "F1" }),
         "outcome" => json!({ "request": "A1" }),
+        "suggest_decision" => {
+            json!({ "report": "x", "question": "x", "verdict": "still_valid", "reason": "r" })
+        }
         "propose" => json!({ "commands": [], "state": "x" }),
         _ => json!({}),
     }

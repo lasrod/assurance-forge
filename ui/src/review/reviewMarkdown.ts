@@ -4,14 +4,14 @@
 // sentences. The JSON report is the record; this is a view of it, never
 // read back.
 
-import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { ChangeVerdict, KeptDecision, ProblemElement, Review, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
 import type { MessageKey } from '../i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
-import { VERDICTS } from '../overview/ChangeView';
+import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
 const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
   rebutting: 'doubtRebuttingTag',
@@ -82,7 +82,11 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (mark.client) agents.add(mark.client);
   }
   for (const request of review.requests) if (request.by) reviewers.add(request.by);
-  for (const { decision } of review.decisions ?? []) if (decision.by) reviewers.add(decision.by);
+  for (const { decision } of review.decisions ?? []) {
+    if (decision.by) reviewers.add(decision.by);
+    if (decision.suggestedBy) agents.add(decision.suggestedBy);
+  }
+  for (const { suggestion } of review.suggestions ?? []) agents.add(suggestion.client);
   for (const proposal of kept) {
     if (proposal.by) reviewers.add(proposal.by);
     if (proposal.client) agents.add(proposal.client);
@@ -226,13 +230,27 @@ export function reviewMarkdown(input: MarkdownInput): string {
     lines.push('');
   }
   // What was decided of the reports a change affects (#1489), for whichever change.
+  const affected = ({ report, name, change, about }: Pick<KeptDecision, 'report' | 'name' | 'change' | 'about'>, verdict: ChangeVerdict) => {
+    const what = about.map((each) => `${plain(each.name ?? each.key)} ${t('changesFromTo', { from: each.examined.map(plain).join(t('listSeparator')), to: plain(each.now) })}`);
+    return `- **${plain(name ?? report)}** (${t(VERDICTS[verdict])}${t('listSeparator')}${plain(change)}): ${what.join('; ')}`;
+  };
   if (review.decisions && review.decisions.length > 0) {
     lines.push(`## ${t('mdDecisions')}`, '');
-    for (const { report, name, change, about, decision } of review.decisions) {
-      const what = about.map((each) => `${plain(each.name ?? each.key)} ${t('changesFromTo', { from: each.examined.map(plain).join(t('listSeparator')), to: plain(each.now) })}`);
-      lines.push(`- **${plain(name ?? report)}** (${t(VERDICTS[decision.verdict])}${t('listSeparator')}${plain(change)}): ${what.join('; ')}`);
+    for (const each of review.decisions) {
+      const { decision } = each;
+      lines.push(affected(each, decision.verdict));
       if (decision.reason !== null) lines.push(`  - ${t('changesReason')}: ${plain(decision.reason)}`);
-      lines.push(`  - ${plain(t(decision.by !== null ? 'changesDecidedBy' : 'changesDecidedAt', { name: decision.by ?? '', when: input.time(decision.at) }))}`);
+      if (decision.suggestedBy !== null) lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(decision.suggestedBy, t) }))}`);
+      lines.push(`  - ${plain(t(decidedWords(decision), { name: decision.by ?? '', when: input.time(decision.at) }))}`);
+    }
+    lines.push('');
+  }
+  if (review.suggestions && review.suggestions.length > 0) {
+    lines.push(`## ${t('mdSuggestions')}`, '');
+    for (const each of review.suggestions) {
+      lines.push(affected(each, each.suggestion.verdict));
+      lines.push(`  - ${t('changesReason')}: ${plain(each.suggestion.reason)}`);
+      lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(each.suggestion.client, t) }))}${t('listSeparator')}${input.time(each.suggestion.at)}`);
     }
     lines.push('');
   }

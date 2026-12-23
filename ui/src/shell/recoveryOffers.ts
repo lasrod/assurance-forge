@@ -25,6 +25,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
     marks: found.marks,
     requests: found.requests,
     decisions: found.decisions,
+    suggestions: found.suggestions,
     reviewOfOtherFile: found.reviewOfOtherFile,
     earlier,
   };

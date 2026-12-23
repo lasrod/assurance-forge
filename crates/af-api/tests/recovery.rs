@@ -108,6 +108,7 @@ fn a_copy_of_every_sample_edited_restores_to_the_document_copied() {
                 marks: 0,
                 requests: 0,
                 decisions: 0,
+                suggestions: 0,
                 review_of_other_file: false,
             },
             "{name}"

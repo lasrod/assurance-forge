@@ -3,11 +3,16 @@
 //! never written to the case, and gone with it.
 
 use crate::Core;
+use crate::agent::Context;
 use crate::contract::{
     ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
-    ChangeVerdict, ChangesOpened, Compared, DecidedInput, KeptDecision, ReviewResult,
+    ChangeSuggestion, ChangeVerdict, ChangesOpened, Compared, DecidedInput, KeptDecision,
+    KeptSuggestion, ReviewResult,
 };
 use crate::refusals::NOTHING_OPEN;
+use af_agent::{Of, Refusal, change as agent, codes};
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// The largest change file read, in bytes: a shell reads one at most to this
 /// and one byte more (SD14).
@@ -120,6 +125,8 @@ impl Core {
                         ChangeVerdict::NeedsNewEvidence => af_review::Verdict::NeedsNewEvidence,
                     },
                     reason: reason.map(str::to_owned),
+                    // The review says so, from what was suggested.
+                    suggested_by: None,
                     by: by.map(str::to_owned),
                     at,
                     change,
@@ -139,6 +146,144 @@ impl Core {
         })
     }
 
+    /// Decides on the report `artifact` as an agent suggested, by `by` at
+    /// `at`. `made` is the [`ChangeSuggestion::at`] shown: with another in
+    /// its place by now nothing is decided (AF-REVIEW-067). `question` is as
+    /// [`Core::decide_change`] is told it.
+    pub fn accept_suggestion(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        made: f64,
+        by: Option<&str>,
+        at: f64,
+    ) -> ReviewResult {
+        let found = self.to_decide(artifact);
+        self.reviewed(|review, _| {
+            let (_, report) = found.ok_or_else(|| nothing_to_decide(artifact))?;
+            as_shown(&report, question)?;
+            review
+                .accept_suggestion(artifact, question, made, by, at)
+                .map(|()| None)
+        })
+    }
+
+    /// Takes away what an agent suggested of the report `artifact`, as
+    /// [`Core::accept_suggestion`] is told it.
+    pub fn dismiss_suggestion(
+        &mut self,
+        artifact: &str,
+        question: &str,
+        made: f64,
+    ) -> ReviewResult {
+        self.reviewed(|review, _| review.dismiss(artifact, question, made).map(|()| None))
+    }
+
+    /// `change_impact` (WC11): the reports the change file held is compared
+    /// with, a page of them, of the case as it is without a proposal shown.
+    pub(crate) fn agent_impact(
+        &self,
+        of: Of,
+        asked: &agent::ChangeImpactRequest,
+    ) -> Result<agent::ChangeImpact, Refusal> {
+        let (Some(open), Some(impact)) = (self.open.as_ref(), self.change_impact()) else {
+            return Err(refused_with(codes::NO_CHANGE_FILE, Vec::new()));
+        };
+        let identifiers: HashMap<&str, &str> = open
+            .view
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node.identifier.as_str()))
+            .collect();
+        let named = |id: &String| agent::NodeNamed {
+            id: id.clone(),
+            identifier: identifiers
+                .get(id.as_str())
+                .map_or_else(String::new, |found| (*found).to_owned()),
+        };
+        let rows: Vec<agent::AffectedReport> = impact
+            .reports
+            .into_iter()
+            .map(|each| affected(each, &named))
+            .collect();
+        // A page is of one change file too: another in its place, or the
+        // same one corrected, is another list.
+        let mut file = DefaultHasher::new();
+        format!("{:?}", open.changes).hash(&mut file);
+        let state = format!("{}/{:x}", of.state, file.finish());
+        let (reports, next) = crate::agent::page(
+            "change_impact",
+            &rows,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &state,
+        )?;
+        Ok(agent::ChangeImpact {
+            of,
+            change: impact.name,
+            made_at: impact.made_at,
+            reports,
+            no_report: impact.no_report,
+            elsewhere: impact.elsewhere,
+            unused: impact.unused,
+            next,
+        })
+    }
+
+    /// `suggest_decision` (WC11): kept in the review for a person to accept
+    /// or not. Nothing is decided by it.
+    pub(crate) fn agent_suggest(
+        &mut self,
+        of: Of,
+        asked: agent::SuggestDecision,
+        context: &Context<'_>,
+    ) -> Result<agent::SuggestionFiled, Refusal> {
+        if self.open.as_ref().is_none_or(|open| open.changes.is_none()) {
+            return Err(refused_with(codes::NO_CHANGE_FILE, Vec::new()));
+        }
+        let found = self.to_decide(&asked.report);
+        // Stopped as filing is (RP6, RP8), by the evidence that cites it.
+        let cited_by = found
+            .as_ref()
+            .map_or(&[][..], |(_, report)| &report.evidence);
+        self.not_stopped(context, cited_by)?;
+        let name = found
+            .as_ref()
+            .and_then(|(_, report)| report.name.clone())
+            .unwrap_or_else(|| asked.report.clone());
+        let result = self.reviewed(|review, _| {
+            let (change, report) = found.ok_or_else(|| nothing_to_decide(&asked.report))?;
+            as_shown(&report, &asked.question)?;
+            review
+                .suggest(af_review::Suggestion {
+                    about: changed(&report),
+                    report: report.artifact,
+                    name: report.name,
+                    version: report.version,
+                    verdict: match asked.verdict {
+                        agent::Verdict::StillValid => af_review::Verdict::StillValid,
+                        agent::Verdict::NeedsNewEvidence => af_review::Verdict::NeedsNewEvidence,
+                    },
+                    reason: asked.reason,
+                    client: context
+                        .client
+                        .unwrap_or(af_review::UNNAMED_CLIENT)
+                        .to_owned(),
+                    at: context.at,
+                    change,
+                })
+                .map(|()| None)
+        });
+        match result {
+            ReviewResult::Done { .. } => Ok(agent::SuggestionFiled {
+                of,
+                report: asked.report,
+                name,
+            }),
+            ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
+        }
+    }
+
     /// What the change file held affects in the open case as it is now, or
     /// `None` with no case or no file. Of what is drawn, so of a proposal
     /// while one is shown, as the overview is.
@@ -156,7 +301,12 @@ impl Core {
                 .map(|each| {
                     let question = question(&each);
                     let decision = open.review.decision(&question).map(decided);
-                    report(each, question, decision)
+                    let suggestion = open
+                        .review
+                        .suggestion(&question)
+                        .filter(|_| decision.is_none())
+                        .map(suggested);
+                    report(each, question, decision, suggestion)
                 })
                 .collect(),
             no_report: impact.no_report,
@@ -192,18 +342,32 @@ pub(crate) fn kept(decision: &af_review::Decision) -> KeptDecision {
         report: decision.report.clone(),
         name: decision.name.clone(),
         change: decision.change.clone(),
-        about: decision
-            .about
-            .iter()
-            .map(|input| DecidedInput {
-                key: input.key.clone(),
-                name: input.name.clone(),
-                examined: input.examined.clone(),
-                now: input.now.clone(),
-            })
-            .collect(),
+        about: about(&decision.about),
         decision: decided(decision),
     }
+}
+
+/// A suggestion as the review keeps it.
+pub(crate) fn waits(suggestion: &af_review::Suggestion) -> KeptSuggestion {
+    KeptSuggestion {
+        report: suggestion.report.clone(),
+        name: suggestion.name.clone(),
+        change: suggestion.change.clone(),
+        about: about(&suggestion.about),
+        suggestion: suggested(suggestion),
+    }
+}
+
+fn about(inputs: &[af_review::ChangedInput]) -> Vec<DecidedInput> {
+    inputs
+        .iter()
+        .map(|input| DecidedInput {
+            key: input.key.clone(),
+            name: input.name.clone(),
+            examined: input.examined.clone(),
+            now: input.now.clone(),
+        })
+        .collect()
 }
 
 /// What is asked of `report`, by what a decision on it is told.
@@ -215,12 +379,100 @@ fn question(report: &af_changes::ReportImpact) -> String {
     )
 }
 
+fn verdict(verdict: af_review::Verdict) -> ChangeVerdict {
+    match verdict {
+        af_review::Verdict::StillValid => ChangeVerdict::StillValid,
+        af_review::Verdict::NeedsNewEvidence => ChangeVerdict::NeedsNewEvidence,
+    }
+}
+
+fn suggested(suggestion: &af_review::Suggestion) -> ChangeSuggestion {
+    ChangeSuggestion {
+        verdict: verdict(suggestion.verdict),
+        reason: suggestion.reason.clone(),
+        client: suggestion.client.clone(),
+        at: suggestion.at,
+    }
+}
+
+fn refused_with(code: &str, arguments: Vec<String>) -> Refusal {
+    Refusal {
+        code: code.to_owned(),
+        arguments,
+    }
+}
+
+/// A report as an agent reads it.
+fn affected(
+    report: ChangeReport,
+    named: &impl Fn(&String) -> agent::NodeNamed,
+) -> agent::AffectedReport {
+    let said = |verdict| match verdict {
+        ChangeVerdict::StillValid => agent::Verdict::StillValid,
+        ChangeVerdict::NeedsNewEvidence => agent::Verdict::NeedsNewEvidence,
+    };
+    // What the evidence supports directly: the other end of each line at it.
+    let evidence: HashSet<&String> = report.evidence.iter().chain(&report.repeats).collect();
+    let mut cited_for: Vec<&String> = Vec::new();
+    for line in &report.lines {
+        let end = match (evidence.contains(&line.from), evidence.contains(&line.to)) {
+            (false, true) => &line.from,
+            (true, false) => &line.to,
+            _ => continue,
+        };
+        if !cited_for.contains(&end) {
+            cited_for.push(end);
+        }
+    }
+    agent::AffectedReport {
+        cited_for: cited_for.into_iter().map(named).collect(),
+        cited_by: report.evidence.iter().map(named).collect(),
+        rests: u32::try_from(report.rests.len()).unwrap_or(u32::MAX),
+        state: match report.state {
+            ChangeState::LookAgain => agent::Affected::LookAgain,
+            ChangeState::NotAffected => agent::Affected::NotAffected,
+            ChangeState::NotKnown => agent::Affected::NotKnown,
+        },
+        question: (report.state == ChangeState::LookAgain).then_some(report.question),
+        decision: report.decision.map(|each| agent::Decided {
+            verdict: said(each.verdict),
+            reason: each.reason,
+            by: each.by,
+            suggested_by: each.suggested_by,
+        }),
+        suggestion: report.suggestion.map(|each| agent::Suggested {
+            verdict: said(each.verdict),
+            reason: each.reason,
+            client: each.client,
+        }),
+        report: report.artifact,
+        name: report.name,
+        version: report.version,
+        unread: report.unread,
+        covers: report
+            .inputs
+            .into_iter()
+            .map(|input| agent::Covered {
+                itself: input.itself,
+                key: input.key,
+                name: input.name,
+                examined: input.examined,
+                now: input.now,
+                note: input.note,
+                compared: match input.compared {
+                    Compared::Changed => agent::Compared::Changed,
+                    Compared::Same => agent::Compared::Same,
+                    Compared::NotKnown => agent::Compared::NotKnown,
+                },
+            })
+            .collect(),
+    }
+}
+
 fn decided(decision: &af_review::Decision) -> ChangeDecision {
     ChangeDecision {
-        verdict: match decision.verdict {
-            af_review::Verdict::StillValid => ChangeVerdict::StillValid,
-            af_review::Verdict::NeedsNewEvidence => ChangeVerdict::NeedsNewEvidence,
-        },
+        verdict: verdict(decision.verdict),
+        suggested_by: decision.suggested_by.clone(),
         reason: decision.reason.clone(),
         by: decision.by.clone(),
         at: decision.at,
@@ -231,6 +483,7 @@ fn report(
     report: af_changes::ReportImpact,
     question: String,
     decision: Option<ChangeDecision>,
+    suggestion: Option<ChangeSuggestion>,
 ) -> ChangeReport {
     ChangeReport {
         artifact: report.artifact,
@@ -276,5 +529,6 @@ fn report(
             .collect(),
         question,
         decision,
+        suggestion,
     }
 }

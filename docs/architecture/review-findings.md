@@ -47,6 +47,9 @@ by their numbers.
 | AF-REVIEW-062 | A report held still valid with no reason, or a blank one (WC8); the report is the argument |
 | AF-REVIEW-063 | No decision on the report for the change held, to take back (WC9); the report is the argument |
 | AF-REVIEW-064 | What is asked of the report is not what was shown when it was decided on: the case or the change file moved meanwhile (WC9); the report is the argument |
+| AF-REVIEW-065 | An agent's suggestion on a report the user has decided on for the change held: the decision stands (WC11); the report is the argument |
+| AF-REVIEW-066 | An agent's suggestion with no reason, or a blank one (WC11); the report is the argument |
+| AF-REVIEW-067 | The suggestion accepted or dismissed is not held any more: it was dismissed, or another took its place since it was read (WC11); the report is the argument |
 | AF-REVIEW-101 | Problem list: an open finding on a node |
 | AF-REVIEW-102 | Problem list: an open finding whose node has changed since it was filed |
 

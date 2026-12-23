@@ -249,6 +249,7 @@ export type Said =
   | { kind: 'markRemoved'; node: string; pass: string }
   /** A report a change affects decided on, or its decision taken back with null (#1489). */
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
+  | { kind: 'suggestionDismissed'; name: string | null }
   | { kind: 'markTaken'; node: string; pass: string }
   /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
   | { kind: 'linkedRead'; document: string }

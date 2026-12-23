@@ -305,6 +305,7 @@ fn a_review_of_a_gsn_metamodel_file_is_recovered() {
             findings: 1,
             base_matches: true,
             decisions: 0,
+            suggestions: 0,
             review_of_other_file: false,
             ..
         }
@@ -772,6 +773,7 @@ fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
                 findings: 1,
                 base_matches: false,
                 decisions: 0,
+                suggestions: 0,
                 review_of_other_file: true,
                 ..
             }

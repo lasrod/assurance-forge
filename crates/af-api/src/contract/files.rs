@@ -352,6 +352,8 @@ pub enum FoundRecovery {
         requests: u32,
         /// How many decisions on reports a change affects it carries (#1489).
         decisions: u32,
+        /// And how many of agents' suggestions on them (WC11).
+        suggestions: u32,
         /// The copy holds a review alone, no SACM, made while a GSN
         /// Metamodel file of this name was open read-only (GF-1), and the
         /// file open holds other content: restored, its findings go on this

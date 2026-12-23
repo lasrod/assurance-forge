@@ -2,6 +2,7 @@
 //! type every answer is.
 
 use crate::case::{Element, Overview, Problems, Tree};
+use crate::change::{ChangeImpact, SuggestionFiled};
 use crate::grants;
 use crate::patterns::{PatternRead, Patterns};
 use crate::requests::CitedLocation;
@@ -244,6 +245,8 @@ pub enum Answer {
     Pattern(Box<PatternRead>),
     ReviewChanges(ReviewChanges),
     Cited(CitedLocation),
+    ChangeImpact(Box<ChangeImpact>),
+    SuggestionFiled(SuggestionFiled),
 }
 
 impl Answer {
@@ -264,6 +267,8 @@ impl Answer {
             Answer::Pattern(answer) => serde_json::to_value(answer),
             Answer::ReviewChanges(answer) => serde_json::to_value(answer),
             Answer::Cited(answer) => serde_json::to_value(answer),
+            Answer::ChangeImpact(answer) => serde_json::to_value(answer),
+            Answer::SuggestionFiled(answer) => serde_json::to_value(answer),
         };
         value.unwrap_or(Value::Null)
     }

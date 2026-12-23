@@ -73,6 +73,34 @@ pub(crate) fn decide_change(
     ))
 }
 
+/// Decides on a report as the suggestion made at `made` says.
+#[tauri::command]
+pub(crate) fn accept_suggestion(
+    artifact: String,
+    question: String,
+    made: f64,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_suggestion(&artifact, &question, made, by.as_deref(), at))
+}
+
+/// Takes away the suggestion made at `made` on a report.
+#[tauri::command]
+pub(crate) fn dismiss_suggestion(
+    artifact: String,
+    question: String,
+    made: f64,
+    state: Shared<'_>,
+) -> Result<ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .dismiss_suggestion(&artifact, &question, made))
+}
+
 #[tauri::command]
 pub(crate) fn undecide_change(
     artifact: String,

@@ -480,9 +480,12 @@ describe('reviewMarkdown', () => {
           name: 'Fault test FIT-07',
           change: 'Baseline 4.3',
           about: [{ key: 'bcu', name: 'Brake unit', examined: ['4.2'], now: '4.3' }],
-          decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5 },
+          decision: { verdict: 'stillValid', reason: 'Logging *only*.', by: 'Bo', at: 5, suggestedBy: 'Claude Code' },
         },
-        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6 } },
+        { report: 'ART2', name: null, change: 'Baseline 4.3', about: [{ key: 'bcu', name: null, examined: ['4.1', '4.2'], now: '4.3' }], decision: { verdict: 'needsNewEvidence', reason: null, by: null, at: 6, suggestedBy: null } },
+      ],
+      suggestions: [
+        { report: 'ART3', name: 'DFA-03', change: 'Baseline 4.4', about: [{ key: 'bcu', name: null, examined: ['4.2'], now: '4.4' }], suggestion: { verdict: 'stillValid', reason: 'Supplies *kept*.', client: 'Other agent', at: 7 } },
       ],
     };
     const markdown = reviewMarkdown({
@@ -502,11 +505,17 @@ describe('reviewMarkdown', () => {
         '',
         '- **Fault test FIT-07** (changesStillValid, Baseline 4.3): Brake unit changesFromTo(from=4.2,to=4.3)',
         '  - changesReason: Logging \\*only\\*.',
-        '  - changesDecidedBy(name=Bo,when=T5)',
+        '  - changesSuggestedBy(client=Claude Code)',
+        '  - changesAcceptedBy(name=Bo,when=T5)',
         '- **ART2** (changesNeedsEvidence, Baseline 4.3): bcu changesFromTo(from=4.1, 4.2,to=4.3)',
         '  - changesDecidedAt(name=,when=T6)',
       ].join('\n'),
     );
+    // One that waits is there too, for whichever change, and its agent among them.
+    expect(markdown).toContain(
+      ['## mdSuggestions', '', '- **DFA-03** (changesStillValid, Baseline 4.4): bcu changesFromTo(from=4.2,to=4.4)', '  - changesReason: Supplies \\*kept\\*.', '  - changesSuggestedBy(client=Other agent), T7'].join('\n'),
+    );
+    expect(markdown).toContain('mdAgents(names=Claude Code, Other agent)');
     expect(markdown).toContain('mdReviewers(names=Bo)');
   });
 });

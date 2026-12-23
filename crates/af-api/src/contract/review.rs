@@ -1,7 +1,7 @@
 //! The review of the case: its requests, marks, packets and findings.
 
 use crate::contract::agents::ReviewScope;
-use crate::contract::changes::ChangeDecision;
+use crate::contract::changes::{ChangeDecision, ChangeSuggestion};
 use crate::contract::problems::ProblemElement;
 use crate::contract::proposals::ReviewProposal;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,11 @@ pub struct Review {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub decisions: Option<Vec<KeptDecision>>,
+    /// What agents suggested be decided on such reports, not decided on yet,
+    /// for whichever change; absent for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub suggestions: Option<Vec<KeptSuggestion>>,
 }
 
 /// A decision on a report as the review keeps it: with what it was about,
@@ -65,6 +70,21 @@ pub struct KeptDecision {
     pub change: String,
     pub about: Vec<DecidedInput>,
     pub decision: ChangeDecision,
+}
+
+/// What an agent suggested of a report, not decided on yet, as the review
+/// keeps it: with what it was about, as named then.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct KeptSuggestion {
+    /// The SACM id of the report's `Artifact`.
+    pub report: String,
+    pub name: Option<String>,
+    /// The name of the change it was suggested for.
+    pub change: String,
+    pub about: Vec<DecidedInput>,
+    pub suggestion: ChangeSuggestion,
 }
 
 /// Something a report covers that had changed when it was decided on.

@@ -82,7 +82,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-017",
-        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
+        "Only the Assurance Forge application has a selection, the user's review requests and a change file they opened; on a case file there are none. Ask the user which nodes to review or what changed, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
     ),
     (
         "AF-MCP-018",
@@ -211,6 +211,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-049",
         "The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on.",
+    ),
+    (
+        "AF-MCP-050",
+        "The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed.",
     ),
     // The review (milestone 4).
     (
@@ -418,7 +422,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-064",
-        "What the change affects of this report (the argument) is not what was shown when it was decided on, so nothing was decided. Only the user decides on a report a change affects, in Assurance Forge.",
+        "What the change affects of this report (the argument) is not what the question given asks, as the case or the change file moved meanwhile, so nothing was decided or suggested. Call change_impact again and judge it anew.",
+    ),
+    (
+        "AF-REVIEW-065",
+        "The user has decided on this report (the argument) for the change held: their decision stands, and change_impact gives it. Say what you found to the user instead.",
+    ),
+    (
+        "AF-REVIEW-066",
+        "A suggestion on a report (the argument) needs a reason: what the report examined, what changed, and why the one does or does not touch the other. The user judges the suggestion by it.",
+    ),
+    (
+        "AF-REVIEW-067",
+        "The suggestion on this report (the argument) that was read is not held any more: it was dismissed, or another took its place.",
     ),
     (
         "AF-REVIEW-035",

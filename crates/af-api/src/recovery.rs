@@ -12,9 +12,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The version this core writes. It reads any up to it, as what a copy holds
 /// says what is in it; one of a later version is set aside, not read wrongly
 /// (R7).
-/// 17 may hold decisions on reports (#1489), which a build before it would
-/// drop without a word.
-const VERSION: u32 = 17;
+/// 18 may hold agents' suggestions of decisions (#1489), as 17 the decisions,
+/// which a build before it would drop without a word.
+const VERSION: u32 = 18;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

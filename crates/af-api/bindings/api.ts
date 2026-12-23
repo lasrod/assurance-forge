@@ -2596,7 +2596,12 @@ question: string,
  * What was decided of it for this change (WC8), kept in the review;
  * null when it is still to be decided.
  */
-decision: ChangeDecision | null, };
+decision: ChangeDecision | null, 
+/**
+ * What an agent suggests be decided, waiting for a person (WC11); null
+ * for none, and once it is decided.
+ */
+suggestion: ChangeSuggestion | null, };
 
 export type ChangeLine = { relationship: string, from: string, to: string, };
 
@@ -2610,7 +2615,17 @@ reason: string | null, by: string | null,
 /**
  * When, in milliseconds since 1970.
  */
-at: number, };
+at: number, 
+/**
+ * The agent whose suggestion it is as it stood; null for a person's own.
+ */
+suggestedBy: string | null, };
+
+export type ChangeSuggestion = { verdict: ChangeVerdict, reason: string, 
+/**
+ * The agent's client.
+ */
+client: string, at: number, };
 
 export type ChangeInput = { 
 /**
@@ -3130,6 +3145,10 @@ requests: number,
  */
 decisions: number, 
 /**
+ * And how many of agents' suggestions on them (WC11).
+ */
+suggestions: number, 
+/**
  * The copy holds a review alone, no SACM, made while a GSN
  * Metamodel file of this name was open read-only (GF-1), and the
  * file open holds other content: restored, its findings go on this
@@ -3251,7 +3270,12 @@ challenged?: Array<ReviewMark>,
  * What was decided of the reports a change affects (WC9, #1489), in the
  * order first decided, for whichever change; absent for none.
  */
-decisions?: Array<KeptDecision>, };
+decisions?: Array<KeptDecision>, 
+/**
+ * What agents suggested be decided on such reports, not decided on yet,
+ * for whichever change; absent for none.
+ */
+suggestions?: Array<KeptSuggestion>, };
 
 export type ReviewFinding = { 
 /**
@@ -3430,6 +3454,16 @@ report: string, name: string | null,
  * The name of the change it was decided for.
  */
 change: string, about: Array<DecidedInput>, decision: ChangeDecision, };
+
+export type KeptSuggestion = { 
+/**
+ * The SACM id of the report's `Artifact`.
+ */
+report: string, name: string | null, 
+/**
+ * The name of the change it was suggested for.
+ */
+change: string, about: Array<DecidedInput>, suggestion: ChangeSuggestion, };
 
 export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
 
@@ -3959,11 +3993,13 @@ client: string,
  * `finding`, `citation` (MF18), `noLongerApplies` for a finding an
  * agent said no longer applies (#832), `mark`, `proposal`, or
  * `amended` or `withdrawn` for a finding its agent amended or withdrew
- * (#997).
+ * (#997), or `suggestion` of a decision on a report a change affects
+ * (WC11).
  */
 kind: string, 
 /**
- * The finding's or proposal's id; null for a mark.
+ * The finding's or proposal's id, or the report's name for a
+ * suggestion; null for a mark.
  */
 id: string | null, 
 /**

@@ -698,7 +698,7 @@ fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> 
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the
 /// next cursor, bound to the tool and `state`.
-fn page<T: Clone>(
+pub(crate) fn page<T: Clone>(
     tool: &str,
     rows: &[T],
     limit: Option<u32>,
@@ -1210,6 +1210,16 @@ impl Core {
             Request::CitedFile(asked) => {
                 let of = self.of(&context)?;
                 self.agent_cited(of, &asked).map(Answer::Cited)
+            }
+            Request::ChangeImpact(asked) => {
+                let of = self.of(&context)?;
+                self.agent_impact(of, &asked)
+                    .map(|impact| Answer::ChangeImpact(Box::new(impact)))
+            }
+            Request::SuggestDecision(asked) => {
+                let of = self.of(&context)?;
+                self.agent_suggest(of, asked, &context)
+                    .map(Answer::SuggestionFiled)
             }
             Request::Pattern(asked) => {
                 let of = self.of(&context)?;
@@ -1811,7 +1821,11 @@ impl Core {
     /// session that never took one cannot be told from one on the new
     /// request, and is not refused for it. Reads that are not of a review,
     /// such as `element` and `argument_tree`, are not refused.
-    fn not_stopped(&self, context: &Context<'_>, nodes: &[String]) -> Result<(), Refusal> {
+    pub(crate) fn not_stopped(
+        &self,
+        context: &Context<'_>,
+        nodes: &[String],
+    ) -> Result<(), Refusal> {
         let Some(open) = self.open.as_ref() else {
             return Ok(());
         };

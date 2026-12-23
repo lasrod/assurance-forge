@@ -1,6 +1,7 @@
 //! What an agent asks: one type for each tool, and the limits each is held to.
 
 use crate::answers::Of;
+use crate::change::{ChangeImpactRequest, SuggestDecision};
 #[cfg(doc)]
 use crate::{CitedFile, scopes};
 use schemars::{JsonSchema, Schema, schema_for};
@@ -658,6 +659,10 @@ pub enum Request {
     /// `cited_file` (#1025): the location the node cites; the shell that
     /// has files reads it.
     CitedFile(CitedFileRequest),
+    /// `change_impact`: what the change file held affects (WC11, #1489).
+    ChangeImpact(ChangeImpactRequest),
+    /// `suggest_decision`: what to decide on a report, for the user.
+    SuggestDecision(SuggestDecision),
 }
 
 /// `pair`: the pairing code the web page shows (WL5), as the user gave it.

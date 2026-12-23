@@ -129,6 +129,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
     case 'AF-REVIEW-061':
     case 'AF-REVIEW-063':
       return t('reviewRefusedNothingToDecide');
+    case 'AF-REVIEW-067':
+      return t('reviewRefusedNoSuggestion');
     case 'AF-REVIEW-064':
       return t('reviewRefusedDecidedOnOther');
     case 'AF-REVIEW-062':

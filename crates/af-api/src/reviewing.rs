@@ -621,6 +621,13 @@ impl Core {
                     .map(crate::changes::kept)
                     .collect()
             }),
+            suggestions: Some(
+                open.review
+                    .waiting_suggestions()
+                    .map(crate::changes::waits)
+                    .collect::<Vec<_>>(),
+            )
+            .filter(|waiting| !waiting.is_empty()),
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()
