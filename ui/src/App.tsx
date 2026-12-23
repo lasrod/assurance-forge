@@ -59,6 +59,8 @@ import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog
 import { useLinkedFiles } from './modules/useLinkedFiles';
 import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
 import { useSaveGuard } from './shell/useSaveGuard';
+import { NewVersion, RELOAD_AFTER_MS } from './shell/NewVersion';
+import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
 import { RecoveryDialog } from './shell/RecoveryDialog';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
@@ -2181,6 +2183,20 @@ export function App({
 
   // What asks before changes not saved are lost (S8), and File ▸ Save.
   const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
+  // A new build on the site (#1568): Reload asks as Close does, and closes
+  // the case first, so the browser asks nothing more and no copy to recover
+  // is left of what the user chose not to save. A save in the browser is a
+  // download just handed over: the page stays a moment, for it to be taken.
+  const siteUpdated = useSiteUpdate();
+  const reloadPage = () =>
+    guardSettled(() => {
+      if (diagram === null) {
+        location.reload();
+        return;
+      }
+      doc.closeFile();
+      setTimeout(() => location.reload(), RELOAD_AFTER_MS);
+    });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
   const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
 
@@ -4360,7 +4376,7 @@ export function App({
             trigger={<StatusBarButton data-testid="read-only">{t('readOnlyFile')}</StatusBarButton>}
           >
             {(close) => (
-              <div className="af-read-only-popup" data-testid="read-only-popup">
+              <div className="af-status-popup" data-testid="read-only-popup">
                 <p>{t(fileReadOnly)}</p>
                 <Button
                   onClick={() => {
@@ -4396,6 +4412,7 @@ export function App({
             onOpen={() => showPanel('review')}
           />
         )}
+        <NewVersion available={siteUpdated} open={hasFile} t={t} onReload={reloadPage} />
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
       {agentLink.shown && agents && (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, CodeBlock, Dialog, ExternalLink, PropertyGrid, PropertyRow, Section } from '../design';
 import { BUILD, buildLine, type BuildName } from './build';
 import type { MessageKey } from '../i18n/messages';
+import { siteUpdate } from './useSiteUpdate';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -34,7 +35,7 @@ export function isLicences(value: unknown): value is Licences {
   return typeof given.application === 'string' && typeof given.notices === 'string' && Array.isArray(given.texts) && list(given.interface) && list(given.desktop);
 }
 
-type Read = { kind: 'reading' } | { kind: 'read'; licences: Licences } | { kind: 'failed' };
+type Read = { kind: 'reading' } | { kind: 'read'; licences: Licences } | { kind: 'failed'; updated: boolean };
 
 /**
  * Help ▸ About Assurance Forge… (#1453, MB7 of docs/roadmap/menu-bar.md):
@@ -69,10 +70,12 @@ export function AboutDialog({
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then(
         (value: unknown) => {
-          if (current) setRead(isLicences(value) ? { kind: 'read', licences: value } : { kind: 'failed' });
+          if (current) setRead(isLicences(value) ? { kind: 'read', licences: value } : { kind: 'failed', updated: false });
         },
-        () => {
-          if (current) setRead({ kind: 'failed' });
+        async () => {
+          // Gone with the build before, or not to be had (#1568).
+          const updated = await siteUpdate.ask();
+          if (current) setRead({ kind: 'failed', updated });
         },
       );
     return () => {
@@ -126,7 +129,7 @@ export function AboutDialog({
           <PropertyRow label={t('aboutLicence')} value="MIT" />
         </PropertyGrid>
         {read.kind === 'reading' && <p className="datum-meta">{t('aboutReading')}</p>}
-        {read.kind === 'failed' && <p className="datum-meta">{t('aboutFailed')}</p>}
+        {read.kind === 'failed' && <p className="datum-meta">{t(read.updated ? 'updatedMeanwhile' : 'aboutFailed')}</p>}
         {read.kind === 'read' && (
           <>
             <Section title={t('aboutApplicationLicence')} defaultOpen={false}>

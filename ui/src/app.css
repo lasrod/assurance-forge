@@ -3798,7 +3798,7 @@
   }
 
   /* The read-only status's popup: what it means, and the import. */
-  .af-read-only-popup {
+  .af-status-popup {
     display: flex;
     flex-direction: column;
     align-items: start;
@@ -3806,7 +3806,7 @@
     max-inline-size: 22rem;
   }
 
-  .af-read-only-popup > p {
+  .af-status-popup > p {
     margin: 0;
     word-break: auto-phrase;
   }

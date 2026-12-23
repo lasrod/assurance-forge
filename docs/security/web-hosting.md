@@ -17,6 +17,13 @@ commit, and whether it is the daily build, on the welcome page and in
 `/version.json`. The menu bar shows it always: the commit on `daily`, the
 version on `production` (#1266).
 
+A page left open over a deploy keeps running its own build. It asks its own
+site for `/version.json` when it is returned to 30 minutes or more after it
+last asked, and when a file it fetches late (the exporter, the example, the
+Japanese fonts, the licences) did not come. It sends nothing about the case.
+If the site has another build, the status bar says that a new version is
+available, with **Reload**; the page never reloads by itself (#1568).
+
 ## What does it
 
 | File | What it is |
