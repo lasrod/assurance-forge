@@ -23,7 +23,7 @@ rust = [
   "ui/package.json", "ui/pnpm-lock.yaml", "ui/tsconfig.contract.json", ".node-version", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
   "assets/", "external/safety-case-core-guidelines", ".github/workflows/ci.yml", ".github/areas.toml",
 ]
-docs = ["docs/", "mkdocs.yml", "requirements-docs.txt", "overrides/", ".github/workflows/"]
+docs = ["docs/", "mkdocs.yml", "requirements-docs.in", "requirements-docs.txt", "overrides/", ".github/workflows/"]
 # The records kept from the code: the capability file and the pages it cites
 # (docs/), the tests it cites (Rust and the interface's), the MCP reference,
 # the crates' boundaries, and the tool that checks them.

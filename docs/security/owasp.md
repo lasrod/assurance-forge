@@ -330,7 +330,7 @@ triaged on 8 December 2026 (SR1 of [Security for 1.0](../roadmap/security-1-0.md
 | 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
 | 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md); the alert clears on Scorecard's first run after the passing badge is held |
-| 2, 3 | Scorecard, Pinned-Dependencies, `pip install` in `ci.yml` and `docs-pages.yml` | medium | After 1.0 (#897): the documentation build ships nothing; the requirements pin versions, not hashes |
+| 2, 3 | Scorecard, Pinned-Dependencies, `pip install` in `ci.yml` and `docs-pages.yml` | medium | Fixed on 23 December 2026 (#897): `requirements-docs.txt` pins every package with its hashes, and pip refuses one without; the alerts clear on Scorecard's next run on `main` |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
 
 Scorecard's Vulnerabilities alert (5) was fixed on 7 December 2026 by the
