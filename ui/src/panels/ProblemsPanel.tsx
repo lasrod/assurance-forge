@@ -445,7 +445,7 @@ export function ProblemsPanel({
     // A box of no layout of its own, so the list can be found to give it the focus.
     <div className="af-problems-panel" ref={panel}>
       {/* The filters and what they hide stay in view while the list scrolls (PF3): a hidden kind is never forgotten. */}
-      <div className="af-problem-head">
+      <div className="af-problem-head" ref={measuredHead}>
         <Toolbar label={t('problemFilters')} className="af-problem-filters">
           <ToolbarGroup>
             {SEVERITY_FILTERS.map((severity) => {
@@ -516,79 +516,79 @@ export function ProblemsPanel({
             </span>
           </div>
         )}
+        {/* What is offered of the problem chosen, in view while the list scrolls; its clause on the repair's line where there is one. */}
+        {about && offered.length === 0 && !refused && <div className="af-problem-repair">{about}</div>}
+        {precheck && prechecks && (
+          <div className="af-problem-repair" data-testid="problem-precheck">
+            <span lang="en">{prechecks.interpretation(precheck.code)}</span>
+            {precheck.requirement && (
+              <Button onClick={() => prechecks.onOpen(precheck.requirement ?? '')}>{t('problemOpenGuideline', { id: precheck.requirement })}</Button>
+            )}
+          </div>
+        )}
+        {typeof findingId === 'string' && onOpenFinding && (
+          <div className="af-problem-repair" data-testid="problem-finding">
+            <Button onClick={() => onOpenFinding(findingId)}>{t('problemOpenFinding', { id: findingId })}</Button>
+          </div>
+        )}
+        {term && (
+          <div className="af-problem-repair" data-testid="problem-term">
+            <Button onClick={() => onOpenTerm(term.id)}>{t('problemOpenTerm')}</Button>
+          </div>
+        )}
+        {picked && offered.length === 1 && (
+          // The button is the repair: it says what it does (R8).
+          <div className="af-problem-repair">
+            <span data-testid="problem-repair">
+              <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
+                {repairShown(offered[0].repair, named, t)}
+              </Button>
+            </span>
+            {about}
+          </div>
+        )}
+        {picked && offered.length > 1 && (
+          // Several, as a cycle's lines: a menu of them, so the list stays in
+          // view.
+          <div className="af-problem-repair">
+            <span data-testid="problem-repair">
+              <Menu
+                label={t('repairs')}
+                trigger={
+                  <Button loading={busy} unavailable={checking} reason={t('checking')}>
+                    {t('repair')}
+                  </Button>
+                }
+                onAction={(id) => {
+                  const chosen = offered[Number(id)];
+                  if (chosen) make(chosen.repair);
+                }}
+              >
+                {offered.map(({ repair }, index) => (
+                  // DATUM opens no menu from a trigger at work or unavailable (lasrod/datum-ui#225), but one
+                  // open as a check starts stays open (lasrod/datum-ui#245): its items say why they do nothing then.
+                  <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={checking} reason={t('checking')}>
+                    {repairShown(repair, named, t)}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </span>
+            {about}
+          </div>
+        )}
+        {picked && refused && (
+          // None can be made here: Repair is there, unavailable, and says why
+          // when it is tried (PP4, UT4).
+          <div className="af-problem-repair">
+            <span data-testid="problem-repair-refused">
+              <Button unavailable reason={refusedText(refused)}>
+                {t('repair')}
+              </Button>
+            </span>
+            {about}
+          </div>
+        )}
       </div>
-      {/* On the repair's line where there is one, so the list keeps its height. */}
-      {about && offered.length === 0 && !refused && <div className="af-problem-repair">{about}</div>}
-      {precheck && prechecks && (
-        <div className="af-problem-repair" data-testid="problem-precheck">
-          <span lang="en">{prechecks.interpretation(precheck.code)}</span>
-          {precheck.requirement && (
-            <Button onClick={() => prechecks.onOpen(precheck.requirement ?? '')}>{t('problemOpenGuideline', { id: precheck.requirement })}</Button>
-          )}
-        </div>
-      )}
-      {typeof findingId === 'string' && onOpenFinding && (
-        <div className="af-problem-repair" data-testid="problem-finding">
-          <Button onClick={() => onOpenFinding(findingId)}>{t('problemOpenFinding', { id: findingId })}</Button>
-        </div>
-      )}
-      {term && (
-        <div className="af-problem-repair" data-testid="problem-term">
-          <Button onClick={() => onOpenTerm(term.id)}>{t('problemOpenTerm')}</Button>
-        </div>
-      )}
-      {picked && offered.length === 1 && (
-        // The button is the repair: it says what it does (R8).
-        <div className="af-problem-repair">
-          <span data-testid="problem-repair">
-            <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
-              {repairShown(offered[0].repair, named, t)}
-            </Button>
-          </span>
-          {about}
-        </div>
-      )}
-      {picked && offered.length > 1 && (
-        // Several, as a cycle's lines: a menu of them, so the list stays in
-        // view.
-        <div className="af-problem-repair">
-          <span data-testid="problem-repair">
-            <Menu
-              label={t('repairs')}
-              trigger={
-                <Button loading={busy} unavailable={checking} reason={t('checking')}>
-                  {t('repair')}
-                </Button>
-              }
-              onAction={(id) => {
-                const chosen = offered[Number(id)];
-                if (chosen) make(chosen.repair);
-              }}
-            >
-              {offered.map(({ repair }, index) => (
-                // DATUM opens no menu from a trigger at work or unavailable (lasrod/datum-ui#225), but one
-                // open as a check starts stays open (lasrod/datum-ui#245): its items say why they do nothing then.
-                <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={checking} reason={t('checking')}>
-                  {repairShown(repair, named, t)}
-                </MenuItem>
-              ))}
-            </Menu>
-          </span>
-          {about}
-        </div>
-      )}
-      {picked && refused && (
-        // None can be made here: Repair is there, unavailable, and says why
-        // when it is tried (PP4, UT4).
-        <div className="af-problem-repair">
-          <span data-testid="problem-repair-refused">
-            <Button unavailable reason={refusedText(refused)}>
-              {t('repair')}
-            </Button>
-          </span>
-          {about}
-        </div>
-      )}
       {items.length === 0 ? (
         <p className="datum-meta af-dock-empty" tabIndex={-1} data-testid="problems-none-shown">
           {t('problemsNoneShown')}
@@ -633,6 +633,15 @@ export function ProblemsPanel({
       </span>
     </div>
   );
+}
+
+/** Tells the rows how high the block over them is, so one a key moves to stops under it, not behind it. */
+function measuredHead(head: HTMLDivElement | null) {
+  if (!head || typeof ResizeObserver === 'undefined') return undefined;
+  const panel = head.parentElement;
+  const observer = new ResizeObserver(() => panel?.style.setProperty('--af-problem-head', `${head.offsetHeight}px`));
+  observer.observe(head);
+  return () => observer.disconnect();
 }
 
 function Mark({ problem, t }: { problem: Problem; t: T }) {

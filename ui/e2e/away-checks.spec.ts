@@ -121,6 +121,30 @@ test('the standard’s clause is behind a (?) above the list, for the chosen pro
   await expect(await toggletipSaid(tip)).toHaveText('GSN 表 1:4-1：外部要素は引用先の要素をそのまま繰り返します。');
 });
 
+test('in a window 320 px wide, the (?) with a problem’s clause is inside it (WCAG 1.4.10, #1398)', async ({ page }) => {
+  await opened(page, CHECKS, '&lang=en');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await problemsPanel(page);
+  await problems(page).filter({ hasText: 'AF-GSN-015' }).click();
+  const tip = (await page.getByTestId('problem-tip').getByRole('button').boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(0);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(320);
+});
+
+test('a row the arrow keys move to is not behind the filters and the chosen problem’s repair (WCAG 2.4.11, #1398)', async ({ page }) => {
+  await opened(page, CHECKS, '&lang=en');
+  await problemsPanel(page);
+  await problems(page).filter({ hasText: 'AF-GSN-015' }).click();
+  const rows = await problems(page).count();
+  const hidden = () =>
+    page.evaluate(() => document.querySelector('.af-problem-head')!.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().top);
+  for (const key of ['End', ...Array<string>(rows - 1).fill('ArrowUp')]) {
+    await page.keyboard.press(key);
+    await expect.poll(hidden).toBeLessThanOrEqual(1);
+  }
+  await expect(problems(page).first()).toBeFocused();
+});
+
 /** View ▸ Claims and evidence, from the menu as the user does it. */
 async function claimsAndEvidence(page: Page, view = 'View', name = 'Claims and evidence') {
   await page.getByRole('menuitem', { name: view, exact: true }).click();

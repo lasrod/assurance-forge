@@ -112,23 +112,52 @@ describe("the agents' link", () => {
     expect(hook.unseen.size).toBe(0);
   });
 
+  /** The review with each node's passes marked, at the time given. */
+  const reviewed = (nodes: Record<string, Record<string, number>>, findings: unknown[] = []) =>
+    ({
+      marks: Object.entries(nodes).flatMap(([id, passes]) => Object.entries(passes).map(([pass, at]) => ({ node: { id }, profile: 'claim', pass, state: { state: 'current' }, at }))),
+      findings,
+      proposals: [],
+      requests: [],
+      requestNodes: [],
+    }) as unknown as Review;
+  const mark = (node = 'G3') => act(async () => filed({ client: 'helper', kind: 'mark', id: null, node }));
+  const said = () => doc.sayNews.mock.calls.map(([news]) => [news.what, news.node]);
+
   it('says a node once, when its last check is marked, not at each check (#1506)', async () => {
-    const reviewed = (...passes: string[]) =>
-      ({ marks: passes.map((pass) => ({ node: { id: 'G3' }, profile: 'claim', pass, state: { state: 'current' }, at: 1 })), findings: [], proposals: [], requests: [], requestNodes: [] }) as unknown as Review;
-    const mark = { client: 'helper', kind: 'mark', id: null, node: 'G3' } as AgentFiled;
-    await show(1, reviewed());
-    await act(async () => filed(mark));
-    await show(1, reviewed('wording'));
-    expect(doc.sayNews).not.toHaveBeenCalled();
-    await act(async () => filed(mark));
-    await show(1, reviewed('wording', 'structure'));
-    expect(doc.sayNews).toHaveBeenCalledTimes(1);
-    expect(doc.sayNews).toHaveBeenCalledWith(expect.objectContaining({ what: 'mark', node: 'G3' }));
-    // A finding is said at once, and stands for the checks before it.
-    await act(async () => filed(mark));
+    await show(1, reviewed({}));
+    await mark();
+    await show(1, reviewed({ G3: { wording: 1 } }));
+    expect(said()).toEqual([]);
+    await mark();
+    await show(1, reviewed({ G3: { wording: 1, structure: 2 } }));
+    expect(said()).toEqual([['mark', 'G3']]);
+  });
+
+  it('says a node checked again only when every check is in again (#1506)', async () => {
+    await show(1, reviewed({ G3: { wording: 1, structure: 1 } }));
+    await mark();
+    await show(1, reviewed({ G3: { wording: 5, structure: 1 } }));
+    expect(said()).toEqual([]);
+    await mark();
+    await show(1, reviewed({ G3: { wording: 5, structure: 6 } }));
+    expect(said()).toEqual([['mark', 'G3']]);
+  });
+
+  it('says a finding at once, and nothing more where it is the last check (#1506)', async () => {
+    const finding = { id: 'F1', node: { id: 'G3' }, profile: 'claim', pass: 'structure', state: { state: 'current' }, status: { status: 'open' }, filedAt: 2 };
+    await show(1, reviewed({}));
+    await mark();
     await act(async () => filed({ client: 'helper', kind: 'finding', id: 'F1', node: 'G3' }));
-    await show(1, reviewed('wording', 'structure'));
-    expect(doc.sayNews).toHaveBeenCalledTimes(2);
-    expect(doc.sayNews).toHaveBeenLastCalledWith(expect.objectContaining({ what: 'finding', id: 'F1' }));
+    await show(1, reviewed({ G3: { wording: 1 } }, [finding]));
+    expect(said()).toEqual([['finding', 'G3']]);
+  });
+
+  it('names every node finished in one reading of the review (#1506)', async () => {
+    await show(1, reviewed({}));
+    await mark('G3');
+    await mark('G4');
+    await show(1, reviewed({ G3: { wording: 1, structure: 1 }, G4: { wording: 1, structure: 1 } }));
+    expect(said()).toEqual([['mark', 'G3, G4']]);
   });
 });
