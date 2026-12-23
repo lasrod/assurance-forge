@@ -21,7 +21,9 @@ lines it has, nor who or what wrote it.
 | **3. High** | A mistake may change a safety argument, break a user's file or let something through, and not be noticed | Reading or writing SACM; a GSN to SACM mapping; an edit command; a file format; an MCP tool's meaning; what an agent may do; anything sent out of the machine; parsing of files from others; cryptography; CI permissions, the ruleset's checks, the release and deploy workflows; a new boundary between parts, or an exception to one | Class 2; a second agent's review that did not see the first; **the maintainer's own approval of the decision**, recorded |
 | **4. Release and policy** | It is done in the project's name | Publishing a release, deploying `app.`, a security statement or acceptance of a risk, a licence, a policy, the repository's settings, making a vulnerability public | **The maintainer, in person.** No agent does it |
 
-In doubt between two, take the higher.
+In doubt between two, take the higher. The class adds to
+[how a change reaches `main`](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#how-a-change-reaches-main);
+it gives no agent leave to merge.
 
 ## Three kinds of review, never mixed up
 
@@ -29,7 +31,7 @@ In doubt between two, take the higher.
 |---|---|---|
 | **Agent review** | An agent that did not write the change, or the same one in a fresh session | "Reviewed by an agent" |
 | **Maintainer's approval** | The maintainer, who also answers for the change: not independent | "Approved by the maintainer", with the date and where |
-| **Independent review** | A qualified person who neither wrote the change nor answers for it | "Independently reviewed by <name>" |
+| **Independent review** | A qualified person who neither wrote the change nor answers for it | "Independently reviewed by", and the name |
 
 **There is no independent review today**, because there is one maintainer. A page
 or a release statement never suggests otherwise. Nor does an agent's review
@@ -47,8 +49,9 @@ said, and an agent that writes it down is trusted to do so truthfully.
 
 ## When a person is needed and there is none
 
-- **The maintainer is away:** a class 3 or 4 change waits. Agents go on with
-  classes 1 and 2.
+- **The maintainer is away:** a class 3 or 4 change waits. Agents go on
+  preparing changes of classes 1 and 2, which still merge only as the maintainer
+  has told them to ([governance](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#roles)).
 - **An independent reviewer is needed** (an audit, a certification claim): the
   claim is not made. The gap is listed in #1182 or #897 and in the release's
   verification report, until there is a person.
