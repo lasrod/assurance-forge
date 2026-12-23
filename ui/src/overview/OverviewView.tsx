@@ -8,11 +8,11 @@
 // diagram.
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
-import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
+import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, OutlineDescription, OutlineRow, Package } from '../core/Core';
 import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
-import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
+import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item, type Named } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
 import { ChangeGroups, ChangeHead, ChangeKey, OtherSuggestions, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
@@ -74,7 +74,7 @@ function Bar({ counts }: { counts: OverviewCounts }) {
   );
 }
 
-function RowName({ row }: { row: OutlineRow }) {
+function RowName({ row }: { row: Named }) {
   const [says, language] = row.name !== null ? [row.name, row.nameLanguage] : [row.statement, row.statementLanguage];
   return (
     <>
@@ -172,6 +172,8 @@ export interface OverviewViewProps {
   core: Core;
   overview: Overview | null;
   outline: readonly OutlineRow[];
+  /** The ACPs' descriptions, which have no row and are counted (V14). */
+  descriptions: readonly OutlineDescription[];
   packages: readonly Package[];
   title: string;
   /** What the pictures are read again for. */
@@ -191,8 +193,8 @@ export interface OverviewViewProps {
   others: { suggestions: readonly KeptSuggestion[]; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null> };
 }
 
-export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change, others }: OverviewViewProps) {
-  const read = useMemo(() => (overview ? new Case(overview, outline) : null), [overview, outline]);
+export function OverviewView({ core, overview, outline, descriptions, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change, others }: OverviewViewProps) {
+  const read = useMemo(() => (overview ? new Case(overview, outline, descriptions) : null), [overview, outline, descriptions]);
   const marks = useMemo(() => (read ? marksOf(read.elements) : null), [read]);
   const impact = change?.impact ?? null;
   const changed = useMemo(() => (impact ? marksOfChange(impact) : null), [impact]);
@@ -289,7 +291,7 @@ export function OverviewView({ core, overview, outline, packages, title, version
       );
     }
     // What its fills and outlines say, in words: the rest of its marks are in the lists.
-    const named = (review: 'partly' | 'never') => diagram.nodes.flatMap((node) => (read.elements.get(node.id)?.review === review ? [read.rows.get(node.id)?.identifier ?? node.id] : []));
+    const named = (review: 'partly' | 'never') => [...diagram.nodes.map((node) => node.id), ...diagram.edges.flatMap((edge) => edge.acps.map((acp) => acp.claim))].flatMap((id) => (read.elements.get(id)?.review === review ? [read.names.get(id)?.identifier ?? id] : []));
     return (
       <>
         <Picture diagram={diagram} marks={marks} label={t('overviewPicture', { name, reviewed: reviewed(of) })} onShow={onShow} />

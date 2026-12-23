@@ -39,6 +39,19 @@ const said = (read: Case, which: typeof TO_RESOLVE | typeof NOT_FINISHED) => rea
 const ids = (claims: { row: OutlineRow }[]) => claims.map((claim) => claim.row.id);
 
 describe('the overview', () => {
+  it('holds an ACP’s description with the node its line leaves (#1595)', () => {
+    const outline = [row('g1', 1), row('g2', 2), row('g3', 2)];
+    const described = { id: 'a', identifier: 'ACP1', from: 'g2', name: null, nameLanguage: null, statement: 'By HAZOP.', statementLanguage: 'en' };
+    const read = new Case(overviewOf([element('g1'), element('g2'), element('g3', 'm', { findings: 1 }), element('a', 'm', { findings: 1 })]), outline, [described]);
+    expect(said(read, TO_RESOLVE)).toEqual(['finding a', 'finding g3']);
+    expect(read.claim('g2').nodes).toEqual(['g2', 'a']);
+    expect(read.claim('g3').nodes).toEqual(['g3']);
+    expect(read.claim('g1').counts.never).toBe(4);
+    // What is left to review may be the description alone.
+    const rest = overviewOf([element('g1', 'm', { review: 'reviewed' }), element('g2', 'm', { review: 'reviewed' }), element('g3', 'm', { review: 'reviewed' }), element('a')]);
+    expect(new Case(rest, outline, [described]).next()?.nodes).toContain('a');
+  });
+
   it('lists by concern, errors and decided gaps first, then in the argument’s order', () => {
     const outline = [row('g1', 1), row('g2', 2), row('g3', 2), row('s1', 3, 'solution')];
     const read = new Case(

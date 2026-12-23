@@ -77,8 +77,8 @@ fn the_example_has_one_decided_gap_and_no_review() {
     assert_eq!(
         all.counts,
         OverviewCounts {
-            elements: 52,
-            never: 52,
+            elements: 53,
+            never: 53,
             gaps: 1,
             ..OverviewCounts::default()
         }
@@ -91,7 +91,7 @@ fn the_example_has_one_decided_gap_and_no_review() {
     assert_eq!(
         modules,
         [
-            ("Braking function", 26),
+            ("Braking function", 27),
             ("Hazard analysis", 9),
             ("Brake FMEA", 17)
         ]
@@ -156,7 +156,7 @@ fn an_element_is_reviewed_once_every_pass_has_filed_and_stays_so() {
         Some(OverviewReview::Reviewed)
     );
     let counts = overview(&mut core).counts;
-    assert_eq!((counts.reviewed, counts.partly, counts.never), (1, 0, 51));
+    assert_eq!((counts.reviewed, counts.partly, counts.never), (1, 0, 52));
     // The review's finding is a finding, not a warning too.
     assert_eq!((counts.findings, counts.warnings), (1, 0));
 
@@ -336,13 +336,13 @@ fn the_totals_agree_with_the_elements_the_problems_and_the_outline() {
             "{name}"
         );
 
-        let reviewable = core
-            .outline()
-            .unwrap_or_else(|| panic!("open"))
+        let outline = core.outline().unwrap_or_else(|| panic!("open"));
+        let rows = outline
             .rows
             .iter()
             .filter(|row| !row.reference && row.reviewable)
-            .count() as u32;
+            .count();
+        let reviewable = (rows + outline.descriptions.len()) as u32;
         assert_eq!(counts.elements, reviewable, "{name}");
         seen += 1;
     }
@@ -437,4 +437,35 @@ fn a_goal_a_contract_supports_is_supported() {
         element(&mut core, "G2").incomplete.is_empty(),
         "supported by the contract"
     );
+}
+
+/// #1595: an ACP's description is counted and reviewed as a node is (V14),
+/// in its line's module, and as text lacks no support.
+#[test]
+fn an_acps_description_is_counted_with_the_nodes() {
+    let mut core = opened("acps.sacm.xmi");
+    let described = element(&mut core, "ACP1");
+    assert_eq!(described.review, Some(OverviewReview::Never));
+    assert_eq!(described.incomplete, []);
+    assert_eq!(described.gap, None);
+    assert_eq!(described.module, element(&mut core, "G1").module);
+    let drawn = core.outline().unwrap_or_else(|| panic!("open"));
+    let nodes = drawn
+        .rows
+        .iter()
+        .filter(|row| !row.reference && row.reviewable)
+        .count();
+    assert_eq!(overview(&mut core).counts.elements as usize, nodes + 1);
+
+    done(core.file_finding(
+        "ACP1",
+        &["SU.3".to_owned()],
+        "It rests on opinion.",
+        None,
+        None,
+        AT,
+    ));
+    let described = element(&mut core, "ACP1");
+    assert_eq!(described.findings, 1);
+    assert_ne!(described.review, Some(OverviewReview::Never));
 }

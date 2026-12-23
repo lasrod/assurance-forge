@@ -67,6 +67,13 @@ pub struct OutlineDescription {
     /// The SACM id of the node the line it is on leaves: it is reviewed
     /// with that node's branch.
     pub from: String,
+    pub name: Option<String>,
+    /// What it says, in the interface language where it has it.
+    pub statement: Option<String>,
+    /// The `lang` of `name`, as a row's.
+    pub name_language: Option<String>,
+    /// The `lang` of `statement`, as a row's.
+    pub statement_language: Option<String>,
 }
 
 /// One node of the outline. A row's parent is the nearest row before it with

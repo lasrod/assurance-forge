@@ -1063,7 +1063,19 @@ identifier: string,
  * The SACM id of the node the line it is on leaves: it is reviewed
  * with that node's branch.
  */
-from: string, };
+from: string, name: string | null, 
+/**
+ * What it says, in the interface language where it has it.
+ */
+statement: string | null, 
+/**
+ * The `lang` of `name`, as a row's.
+ */
+nameLanguage: string | null, 
+/**
+ * The `lang` of `statement`, as a row's.
+ */
+statementLanguage: string | null, };
 
 export type OutlineRow = { 
 /**

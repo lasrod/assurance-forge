@@ -3756,6 +3756,7 @@ export function App({
                 core={core}
                 overview={overview}
                 outline={outline}
+                descriptions={descriptions}
                 packages={packages}
                 title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
                 version={overviewVersion}

@@ -394,6 +394,10 @@ impl Core {
                     id: node.id.clone(),
                     identifier: node.shown_identifier(),
                     from: acp.from.clone(),
+                    name: node.name.clone(),
+                    statement: node.statement.clone(),
+                    name_language: node.name_language.clone(),
+                    statement_language: node.statement_language.clone(),
                 });
             }
         }

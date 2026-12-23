@@ -153,16 +153,15 @@ fn under(mut shown: View, top: &str) -> View {
     shown
 }
 
-/// Each node of `view` with what is to resolve and what is not finished, and
+/// Each node and ACP's description of `view`, which is reviewed as a node is
+/// (V14), with what is to resolve and what is not finished, and
 /// the errors and warnings about no node of it.
 fn argued(
     document: &sacm::model::Document,
     view: &View,
     problems: &[Problem],
 ) -> (Vec<OverviewElement>, (u32, u32)) {
-    let index: HashMap<&str, usize> = view
-        .nodes
-        .iter()
+    let index: HashMap<&str, usize> = af_review::all_reviewed(view)
         .enumerate()
         .map(|(at, node)| (node.id.as_str(), at))
         .collect();
@@ -186,17 +185,19 @@ fn argued(
     let counter_goals = coded(af_gsn::wellformed::Rule::CounterGoalUndeveloped.code());
     let unanswered = unanswered(view);
 
-    let mut elements: Vec<OverviewElement> = view
-        .nodes
-        .iter()
+    let mut elements: Vec<OverviewElement> = af_review::all_reviewed(view)
         .map(|node| {
             let id = node.id.as_str();
+            // Text: it takes no support, so it lacks none.
+            let described = af_sccg::described(view, id);
             let role = roles.get(id).copied();
             let mut incomplete = Vec::new();
             // An away element, or a reference, is finished where it belongs.
             if let Some(role) = role {
                 let argues = matches!(node.kind, NodeKind::Goal | NodeKind::Strategy);
-                let unsupported = if role == Role::Challenge {
+                let unsupported = if described {
+                    false
+                } else if role == Role::Challenge {
                     counter_goals.contains(id)
                 } else {
                     argues
@@ -220,7 +221,7 @@ fn argued(
             }
             // A mark left on a supported goal is a warning (AF-GSN-010,
             // AF-GSN-020), not a gap.
-            let gap = (role.is_some() && !node.defeated && !supported.contains(id))
+            let gap = (role.is_some() && !described && !node.defeated && !supported.contains(id))
                 .then_some(match (node.undeveloped, node.supported_by_contract) {
                     (true, _) => Some(OverviewGap::Undeveloped),
                     (_, true) => Some(OverviewGap::ByContract),
