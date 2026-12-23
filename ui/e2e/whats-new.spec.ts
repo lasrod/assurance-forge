@@ -17,7 +17,7 @@ const CHANGELOG = {
       version: '0.6.0',
       date: '2026-12-23',
       about: [],
-      groups: [{ name: 'Fixed', entries: Array.from({ length: 40 }, (_, at) => [{ type: 'strong', parts: [text(`Lead ${at}`)] }, text(' goes on <b>as text</b> ('), { type: 'link', text: '#1577', href: 'https://github.com/lasrod/assurance-forge/issues/1577' }, text(').')]) }],
+      groups: [{ name: 'Fixed', entries: Array.from({ length: 40 }, (_, at) => [{ type: 'strong', parts: [text(`Lead ${at}`)] }, text(' goes on <b>as text</b> ('), { type: 'link', text: '#1577', href: 'https://github.com/lasrod/assurance-forge/issues/1577' }, text(', '), { type: 'link', text: 'the user guide', href: 'https://github.com/lasrod/assurance-forge/issues/1' }, text(').')]) }],
     },
   ],
 };
@@ -86,9 +86,33 @@ test('in Japanese its own words are Japanese and the changelog’s marked Englis
   await page.goto('/?lang=ja');
   await version(page).click();
   await expect(release(page, '未リリース')).toHaveAttribute('aria-expanded', 'true');
-  await expect(dialog(page).getByRole('heading', { level: 4, name: '追加' })).toBeVisible();
+  await expect(dialog(page).getByRole('heading', { level: 4, name: '追加 · 1' })).toBeVisible();
   await expect(dialog(page).getByText('A next thing.')).toHaveAttribute('lang', 'en');
   await release(page, '0.6.0 · 2026-12-23').click();
+  await expect(dialog(page).getByText('the user guide').first()).toHaveAttribute('lang', 'en');
   const over = await dialog(page).evaluate((element) => [...element.querySelectorAll('li, li *, h3, h4')].filter((each) => each.getBoundingClientRect().right > element.getBoundingClientRect().right).length);
   expect(over).toBe(0);
+});
+
+test('Tab through its links never leaves the focus out of sight, at 400 % zoom', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.goto('/?lang=ja');
+  await version(page).click();
+  // The build's own, from its top: a list made for the test did not show it.
+  await expect(dialog(page).getByRole('link').first()).toBeVisible();
+  // Safari's own Tab passes links by; with Alt it takes them.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+  let links = 0;
+  for (let at = 0; at < 24; at += 1) {
+    await page.keyboard.press(tab);
+    const seen = await dialog(page).evaluate((element) => {
+      const focused = document.activeElement!;
+      // The dialog's visible part: what holds the role can be longer.
+      const [its, view] = [focused.getBoundingClientRect(), element.closest('.datum-dialog')!.getBoundingClientRect()];
+      return { link: focused.tagName === 'A', in: its.bottom > view.top && its.top < view.bottom && view.height <= window.innerHeight };
+    });
+    expect(seen.in, `stop ${at}`).toBe(true);
+    links += seen.link ? 1 : 0;
+  }
+  expect(links).toBeGreaterThan(5);
 });

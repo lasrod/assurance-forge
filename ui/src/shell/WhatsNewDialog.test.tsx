@@ -61,7 +61,7 @@ describe('What’s New (#1577)', () => {
   it('puts what is not yet released first, its own words translated and the changelog’s marked English', async () => {
     await shown([{ releases: [NEXT, NEWEST] }], 'ja');
     expect(headers()).toEqual([['未リリース', 'true'], ['0.6.0 · 2026-12-23', 'false']]);
-    expect(document.querySelector('[data-testid="whats-new"] h4')!.textContent).toBe('追加');
+    expect(document.querySelector('[data-testid="whats-new"] h4')!.textContent).toBe('追加 · 1');
     expect(document.querySelector('[data-testid="whats-new"] li [lang="en"]')!.textContent).toBe('A next thing.');
   });
 
@@ -80,13 +80,15 @@ describe('What’s New (#1577)', () => {
     vi.resetModules();
     const { changelog } = await import('./whatsNew');
     const answers = [() => Promise.reject(new Error('offline')), () => Promise.resolve(new Response('{}')), () => Promise.resolve(new Response(JSON.stringify({ releases: [NEWEST] })))];
-    const fetched = vi.fn<(url: URL) => Promise<Response>>(() => answers.shift()!());
+    const fetched = vi.fn<(url: URL, init?: RequestInit) => Promise<Response>>(() => answers.shift()!());
     vi.stubGlobal('fetch', fetched);
     await expect(changelog()).rejects.toThrow('offline');
     await expect(changelog()).rejects.toThrow('not a changelog');
     expect(await changelog()).toEqual({ releases: [NEWEST] });
     expect(await changelog()).toEqual({ releases: [NEWEST] });
     expect(fetched).toHaveBeenCalledTimes(3);
+    // Each with a time limit: a connection that never answers is a failure too.
+    expect(fetched.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(true);
     expect(String(fetched.mock.calls[0]![0])).toMatch(/\/changelog\.json$/);
   });
 

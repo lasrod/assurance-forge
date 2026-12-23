@@ -19,7 +19,7 @@ const GROUP_WORDS: Record<Group, MessageKey> = {
 
 type Read = { kind: 'reading' } | { kind: 'read'; changelog: Changelog } | { kind: 'failed'; updated: boolean };
 
-/** An entry's parts, the changelog's own words marked English: a link's name also says where it opens, in the interface's language. */
+/** An entry's parts, the changelog's own words marked English, inside a link too: its name also says where it opens, in the interface's language. An issue's number is of no language. */
 function Parts({ parts, link }: { parts: readonly Part[]; link: (href: string) => Opens }) {
   return parts.map((part, at) => {
     switch (part.type) {
@@ -29,10 +29,16 @@ function Parts({ parts, link }: { parts: readonly Part[]; link: (href: string) =
             <Parts parts={part.parts} link={link} />
           </strong>
         );
+      case 'emphasis':
+        return (
+          <em key={at}>
+            <Parts parts={part.parts} link={link} />
+          </em>
+        );
       case 'link':
         return (
           <ExternalLink key={at} href={part.href} {...link(part.href)}>
-            {part.text}
+            {/#\d+$/.test(part.text) ? part.text : <span lang="en">{part.text}</span>}
           </ExternalLink>
         );
       case 'code':
@@ -62,7 +68,9 @@ function Notes({ release, t, link }: { release: Release; t: T; link: (href: stri
       ))}
       {release.groups.map((group) => (
         <Fragment key={group.name}>
-          <h4 className="datum-subheading">{t(GROUP_WORDS[group.name])}</h4>
+          <h4 className="datum-subheading">
+            {t(GROUP_WORDS[group.name])} · {group.entries.length}
+          </h4>
           <ul>
             {group.entries.map((entry, at) => (
               <li key={at}>

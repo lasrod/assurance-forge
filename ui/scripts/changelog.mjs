@@ -20,7 +20,7 @@ const REPOSITORY = 'lasrod/assurance-forge';
 const DATUM = 'lasrod/datum-ui';
 
 /**
- * `text`, one paragraph, in its parts: words, `code`, **strong**, an issue
+ * `text`, one paragraph, in its parts: words, `code`, **strong**, *emphasis*, an issue
  * (`#12`, `lasrod/datum-ui#12`) and a link to a page of docs/, which opens at
  * `commit`, the build's; words alone where it has none, or the link is to
  * something else.
@@ -32,14 +32,15 @@ export function inline(text, commit = '') {
     if (last?.type === 'text') last.text += value;
     else if (value !== '') parts.push({ type: 'text', text: value });
   };
-  const known = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|(?<![\w/&#-])(?:(lasrod\/datum-ui)|(lasrod\/assurance-forge))?#([1-9]\d{0,6})(?!\w)/g;
+  const known = /`([^`]+)`|\*\*(.+?)\*\*|(?<![\w*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])|\[([^\]]+)\]\(([^)\s]+)\)|(?<![\w/&#-])(?:(lasrod\/datum-ui)|(lasrod\/assurance-forge))?#([1-9]\d{0,6})(?!\w)/g;
   let at = 0;
   for (const match of text.matchAll(known)) {
     words(text.slice(at, match.index));
     at = match.index + match[0].length;
-    const [whole, code, strong, label, target, datum, , issue] = match;
+    const [whole, code, strong, emphasis, label, target, datum, , issue] = match;
     if (code !== undefined) parts.push({ type: 'code', text: code });
     else if (strong !== undefined) parts.push({ type: 'strong', parts: inline(strong, commit) });
+    else if (emphasis !== undefined) parts.push({ type: 'emphasis', parts: inline(emphasis, commit) });
     else if (issue !== undefined) parts.push({ type: 'link', text: whole, href: `https://github.com/${datum ? DATUM : REPOSITORY}/issues/${issue}` });
     else if (/^docs\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.md$/.test(target) && commit !== '') parts.push({ type: 'link', text: label, href: `https://github.com/${REPOSITORY}/blob/${commit}/${target}` });
     else words(label);

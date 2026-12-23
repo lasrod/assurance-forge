@@ -180,9 +180,19 @@
   .datum-dialog.af-whats-new-dialog {
     inline-size: min(36rem, calc(100vw - 2 * var(--datum-space-24)));
   }
+  /* Under the release's title: its chevron and the gap after it. */
   .af-whats-new-release {
+    padding-inline-start: 21px;
     line-height: 1.5;
     overflow-wrap: anywhere;
+  }
+  .af-whats-new-release h4 {
+    color: var(--datum-text-secondary);
+  }
+  @media (max-width: 40rem) {
+    .af-whats-new-release {
+      padding-inline-start: 0;
+    }
   }
   .af-whats-new-release p {
     margin: 0 0 var(--datum-space-8);
@@ -193,10 +203,16 @@
     display: grid;
     gap: var(--datum-space-8);
   }
+  /* The lead is what the eye skims by; a name inside the text is one step down. */
   .af-whats-new-release strong {
+    font-weight: var(--datum-font-weight-medium);
+  }
+  .af-whats-new-release li > strong:first-child {
     font-weight: var(--datum-font-weight-semibold);
   }
+  /* A link's hidden words stay with it: WebKit scrolled to them, not to the link, and left the focus out of sight. */
   .af-whats-new-release a {
+    position: relative;
     color: var(--datum-text-secondary);
   }
 
@@ -221,9 +237,10 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--datum-space-16);
+    gap: 0 var(--datum-space-16);
     margin-inline-start: auto;
-    padding-inline-start: var(--datum-space-12);
+    /* Every row's words end 12px from the window's edge, a button's own 4px among them. */
+    padding-inline: var(--datum-space-12) var(--datum-space-8);
   }
 
   .af-agents-button-icon {
@@ -233,9 +250,7 @@
     vertical-align: -0.125em;
   }
 
-  /* The button's own 4px makes the text's distance to the window's edge 12px. */
   .af-build {
-    padding-inline: var(--datum-space-8);
     overflow-wrap: anywhere;
     text-align: end;
   }

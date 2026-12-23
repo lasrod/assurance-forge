@@ -8,7 +8,7 @@ const t = (key: MessageKey) => MESSAGES.en[key];
 const label = (channel: '' | 'daily' | 'release') => {
   const html = renderToStaticMarkup(<Build t={t} build={{ version: '0.4.0', channel, commit: 'ec8f18f6a1b2c3d4e5f60718293a4b5c6d7e8f90', date: '2026-12-20' }} onWhatsNew={() => {}} />);
   expect(html).toMatch(/<button [^>]*title="What’s new"/);
-  return html.replace(/<span class="af-visually-hidden">([^<]*)<\/span>/, '[$1]').replace(/<[^>]*>/g, '');
+  return [...html.matchAll(/(af-visually-hidden)?"?>([^<]+)/g)].map(([, heard, text]) => (heard ? `[${text}]` : text)).join('');
 };
 
 describe("the build in the window's corner (#1266)", () => {

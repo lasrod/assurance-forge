@@ -6,8 +6,8 @@ import { changelog, inline, releases, unreleased } from './changelog.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const COMMIT = 'a'.repeat(40);
-const words = (parts) => parts.map((part) => (part.type === 'strong' ? words(part.parts) : part.text)).join('');
-const plain = (text) => text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/\*\*|`/g, '');
+const words = (parts) => parts.map((part) => (part.parts ? words(part.parts) : part.text)).join('');
+const plain = (text) => text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/\*|`/g, '');
 const LAST = '\n## [0.4.0-alpha.1] - 2026-12-11\n\nThe first.\n\nIn Rust.\n';
 
 test('an entry keeps its lead, its code and its issues, whatever the lead ends with', () => {
@@ -19,6 +19,11 @@ test('an entry keeps its lead, its code and its issues, whatever the lead ends w
     { type: 'link', text: 'lasrod/datum-ui#7', href: 'https://github.com/lasrod/datum-ui/issues/7' },
     { type: 'text', text: ').' },
   ]);
+});
+
+test('emphasis is read, and an asterisk that is none stays', () => {
+  assert.deepEqual(inline('reads *Artifact "13"*.'), [{ type: 'text', text: 'reads ' }, { type: 'emphasis', parts: [{ type: 'text', text: 'Artifact "13"' }] }, { type: 'text', text: '.' }]);
+  assert.deepEqual(inline('2 * 3 * 4 and *.md'), [{ type: 'text', text: '2 * 3 * 4 and *.md' }]);
 });
 
 test('what is not known is text: HTML, an address, a colour, another repository', () => {
@@ -56,6 +61,10 @@ test('no word of the changelog or of a fragment is lost', () => {
   const ours = file.slice(file.indexOf('\n## [Unreleased]') + '\n## [Unreleased]'.length, file.indexOf('\n## [0.3.0-alpha.3]'));
   const fragments = readdirSync(join(root, 'changes')).filter((name) => name !== 'README.md');
   const given = [...fragments.map((name) => readFileSync(join(root, 'changes', name), 'utf8')), ours.replace(/^## \[([^\]]+)\] - .*$/gm, '$1').replace(/^### /gm, '')].map((text) => plain(text.replace(/^- /gm, ''))).join(' ');
+  // No mark of Markdown's is left for the reader to see.
+  const drawn = (parts) => parts.flatMap((part) => (part.parts ? drawn(part.parts) : part.type === 'code' ? [] : [part.text]));
+  const marks = read.releases.flatMap((release) => [...release.about, ...release.groups.flatMap((group) => group.entries)]).flatMap(drawn).filter((each) => /\*|`|\]\(/.test(each));
+  assert.deepEqual(marks, []);
   const groups = read.releases[0].version === '' ? read.releases[0].groups.length : 0;
   assert.equal(count(shown), count(given) + groups);
   assert.equal(read.releases.at(-1).version, '0.4.0-alpha.1');

@@ -4,7 +4,7 @@
 // New… then shows it with no connection too.
 
 /** A part of an entry, drawn as text: never as HTML. */
-export type Part = { type: 'text' | 'code'; text: string } | { type: 'strong'; parts: Part[] } | { type: 'link'; text: string; href: string };
+export type Part = { type: 'text' | 'code'; text: string } | { type: 'strong' | 'emphasis'; parts: Part[] } | { type: 'link'; text: string; href: string };
 
 /** The groups of a release, in the order a release writes them. */
 export const GROUPS = ['Upgrading', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'] as const;
@@ -27,7 +27,7 @@ const list = <V>(value: unknown, is: (each: unknown) => each is V): value is V[]
 
 function isPart(value: unknown): value is Part {
   if (!object(value)) return false;
-  if (value.type === 'strong') return list(value.parts, isPart);
+  if (value.type === 'strong' || value.type === 'emphasis') return list(value.parts, isPart);
   return typeof value.text === 'string' && (value.type === 'text' || value.type === 'code' || (value.type === 'link' && typeof value.href === 'string'));
 }
 const isParts = (value: unknown): value is Part[] => list(value, isPart);
@@ -38,11 +38,14 @@ const isRelease = (value: unknown): value is Release =>
 /** Whether `value` is what `/changelog.json` holds, in its shape. */
 export const isChangelog = (value: unknown): value is Changelog => object(value) && list(value.releases, isRelease) && value.releases.length > 0;
 
+/** How long the build has to answer: one that never does is said not to have, and asked again. */
+export const CHANGELOG_MS = 10_000;
+
 let asked: Promise<Changelog> | null = null;
 
 /** The changelog, asked for once; one that did not come is asked for again. */
 export function changelog(): Promise<Changelog> {
-  asked ??= fetch(new URL('changelog.json', document.baseURI))
+  asked ??= fetch(new URL('changelog.json', document.baseURI), { signal: AbortSignal.timeout(CHANGELOG_MS) })
     .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
     .then((value: unknown) => (isChangelog(value) ? value : Promise.reject(new Error('not a changelog'))))
     .catch((error: unknown) => {
