@@ -12,7 +12,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOUBTS } from './challenges';
 import type { Doubt, Guideline, GuidelineProfile, Guidelines } from '../core/Core';
-import { Button, Dialog, Field, HelpTip, Radio, Select } from '../design';
+import { Button, Dialog, Field, HelpTip, RadioList, Select } from '../design';
 import type { MessageKey } from '../i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -204,9 +204,7 @@ export function FindingDialog({
   useEffect(() => {
     if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
   }, [refusal]);
-  const pickerId = useId();
   const earlierId = useId();
-  const radios = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
   const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
@@ -235,24 +233,32 @@ export function FindingDialog({
     setCited(false);
     setChosen(id);
   };
-  // One choice across the passes: native radios of one name, so the arrow
-  // keys move through them all and the browser keeps one checked.
-  // A guideline the finding saved citing several cites is tagged so.
-  const radio = (id: string, label: ReactNode, describedBy?: string) => (
-    <Radio
-      name={radios}
-      value={id}
-      checked={chosen === id}
-      onChange={() => choose(id)}
-      describedBy={describedBy}
-      label={
-        // One span, so the tag runs on in the label's text.
-        <span>
-          {label}
-          {several?.includes(id) && <span className="datum-meta af-finding-cited"> · {t('reviewCitedTag')}</span>}
+  // One choice across the passes. A guideline the finding saved citing
+  // several cites is tagged so, in its name.
+  const choice = (id: string, title: string, rule?: string) => ({
+    value: id,
+    label: (
+      <>
+        <span lang="en">
+          <span className="datum-mono">{id}</span> {title}
         </span>
-      }
-    />
+        {several?.includes(id) && <span className="datum-meta af-finding-cited"> · {t('reviewCitedTag')}</span>}
+      </>
+    ),
+    description: rule === undefined ? undefined : <span lang="en">{rule}</span>,
+  });
+  // The passes with what the search finds, the one chosen kept in sight; what is outside the profile always shown.
+  const picks = all.map((group) =>
+    group.id === OUTSIDE
+      ? { id: OUTSIDE, legend: group.name, choices: group.ids.map((id) => choice(id, byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? '')) }
+      : {
+          id: group.id ?? 'all',
+          legend: group.name && <span lang="en">{group.name}</span>,
+          choices: group.ids
+            .map((id) => byId.get(id))
+            .filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen === guideline.id))
+            .map((guideline) => choice(guideline.id, guideline.title, guideline.shortRule)),
+        },
   );
   // The published repair statements of the one chosen, each once.
   const repairs = [...new Set(chosen === null ? [] : (byId.get(chosen)?.repairs.map((each) => each.statement) ?? []))];
@@ -294,69 +300,22 @@ export function FindingDialog({
           data-testid="finding-search"
         />
         <div>
-          <span id={pickerId} className="datum-field-label af-finding-legend" data-testid="finding-picker-legend">
-            {t('reviewGuidelinesOf', { profile: profile.displayName })}
-          </span>
           {several && (
             <p className="af-finding-earlier" data-testid="finding-earlier">
               <span id={earlierId}>{t('reviewSeveralEarlier', { ids: several.join(t('listSeparator')) })}</span>
               <HelpTip label={t('reviewSeveralEarlierAbout')} text={t('reviewSeveralEarlierTip')} data-testid="finding-earlier-tip" />
             </p>
           )}
-          <div
-            className="af-finding-picker"
-            role="radiogroup"
-            aria-labelledby={pickerId}
-            aria-describedby={several ? earlierId : undefined}
-            data-testid="finding-picker"
-          >
-            {all.map((group) => {
-              if (group.id === OUTSIDE) {
-                return (
-                  <fieldset key={OUTSIDE} className="af-finding-pass" data-testid="finding-outside">
-                    <legend>{group.name}</legend>
-                    {group.ids.map((id) => (
-                      <div key={id} className="af-finding-guideline">
-                        {radio(
-                          id,
-                          <span lang="en">
-                            <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
-                          </span>,
-                        )}
-                      </div>
-                    ))}
-                  </fieldset>
-                );
-              }
-              const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen === guideline.id));
-              if (shown.length === 0) return null;
-              const nameId = `${pickerId}-${group.id ?? 'all'}`;
-              return (
-                <fieldset key={group.id ?? 'all'} className="af-finding-pass" aria-labelledby={group.name ? nameId : undefined} data-testid="finding-pass">
-                  {group.name && (
-                    <legend>
-                      <span id={nameId} lang="en">
-                        {group.name}
-                      </span>
-                    </legend>
-                  )}
-                  {shown.map((guideline) => (
-                    <div key={guideline.id} className="af-finding-guideline">
-                      {radio(
-                        guideline.id,
-                        <span lang="en">
-                          <span className="datum-mono">{guideline.id}</span> {guideline.title}
-                        </span>,
-                        `${pickerId}-rule-${guideline.id}`,
-                      )}
-                      <p id={`${pickerId}-rule-${guideline.id}`} className="datum-meta" lang="en">
-                        {guideline.shortRule}
-                      </p>
-                    </div>
-                  ))}
-                </fieldset>
-              );
-            })}
+          <div data-testid="finding-picker">
+            <RadioList
+              className="af-finding-picker"
+              label={t('reviewGuidelinesOf', { profile: profile.displayName })}
+              groups={picks}
+              value={chosen}
+              onChange={choose}
+              emptyLabel={t('reviewNoGuideline', { text: query.trim() })}
+              aria-describedby={several ? earlierId : undefined}
+            />
           </div>
         </div>
         {/* A kind of doubt makes it a challenge (CR4); what each means is behind the (?). */}

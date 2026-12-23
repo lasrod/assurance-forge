@@ -23,7 +23,7 @@
 // settings are under them.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, ChoiceGroup, Dialog, ExternalLink, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from '../design';
+import { Button, Checkbox, Dialog, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, SegmentedControl, Status, type QuantityDef } from '../design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { AGENT_SYSTEMS, SETUP_CLIENTS, agentFile, agentSystem, browserPlatform, installLink, isInstallClient, releaseAddress, setupForms, type AgentSystem, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
 import type { LinkProps } from '../shared/openAddress';
@@ -313,19 +313,19 @@ export function AgentsDialog({
     <>
       {/* When an agent may challenge (CR11): what each means behind its (?). */}
       {onChallenges && (
-        <ChoiceGroup<AgentChallenges>
-          legend={t('agentsChallenges')}
-          name="agents-challenges"
-          value={challenges}
-          onChange={onChallenges}
-          choices={[
-            { value: 'whenAsked', label: t('agentsChallengesWhenAsked'), tip: { label: t('agentsChallengesWhenAskedAbout'), text: t('agentsChallengesWhenAskedTip') } },
-            { value: 'whileBuilding', label: t('agentsChallengesWhileBuilding'), tip: { label: t('agentsChallengesWhileBuildingAbout'), text: t('agentsChallengesWhileBuildingTip') } },
-            { value: 'never', label: t('agentsChallengesNever'), tip: { label: t('agentsChallengesNeverAbout'), text: t('agentsChallengesNeverTip') } },
-          ]}
-          className="af-agents-challenges"
-          data-testid="agents-challenges"
-        />
+        <div className="af-agents-challenges" data-testid="agents-challenges">
+          <RadioGroup<AgentChallenges>
+            legend={t('agentsChallenges')}
+            showLegend
+            value={challenges}
+            onChange={onChallenges}
+            choices={[
+              { value: 'whenAsked', label: t('agentsChallengesWhenAsked'), toggletip: <HelpTip label={t('agentsChallengesWhenAskedAbout')} text={t('agentsChallengesWhenAskedTip')} data-testid="agents-challenges-tip-whenAsked" /> },
+              { value: 'whileBuilding', label: t('agentsChallengesWhileBuilding'), toggletip: <HelpTip label={t('agentsChallengesWhileBuildingAbout')} text={t('agentsChallengesWhileBuildingTip')} data-testid="agents-challenges-tip-whileBuilding" /> },
+              { value: 'never', label: t('agentsChallengesNever'), toggletip: <HelpTip label={t('agentsChallengesNeverAbout')} text={t('agentsChallengesNeverTip')} data-testid="agents-challenges-tip-never" /> },
+            ]}
+          />
+        </div>
       )}
       {/* How many findings before you are asked (#1151): a number, what it does behind its (?). DATUM's QuantityField has
           no toggletip, so DATUM's FieldLabel above it carries the (?) and names the field by aria-labelledby, which wins

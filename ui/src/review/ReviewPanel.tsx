@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
-import { Button, Checkbox, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
+import { Button, Checkbox, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, RadioGroup, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
 import { alsoNames, findingSummary, problemParts } from '../shared/findingSummary';
@@ -1472,17 +1472,17 @@ export function ItemAsks({
             if (!(ending === 'refuted' && note.trim() === '')) onEnd();
           }}
         >
-          <ChoiceGroup<ChallengeOutcome>
+          <RadioGroup<ChallengeOutcome>
+            className="af-challenge-ending"
             legend={t('challengeEnding')}
-            name={`challenge-ending-${id}`}
+            showLegend
             value={ending}
             onChange={onEnding}
             choices={[
-              { value: 'fixed', label: t('challengeEndFixed'), tip: { label: t('challengeEndFixedAbout'), text: t('challengeEndFixedTip') } },
-              { value: 'refuted', label: t('challengeEndRefuted'), tip: { label: t('challengeEndRefutedAbout'), text: t('challengeEndRefutedTip') } },
-              { value: 'recorded', label: t('challengeEndRecorded'), tip: { label: t('challengeEndRecordedAbout'), text: t('challengeEndRecordedTip', { node: challengedNode }) } },
+              { value: 'fixed', label: t('challengeEndFixed'), toggletip: <HelpTip label={t('challengeEndFixedAbout')} text={t('challengeEndFixedTip')} data-testid="review-challenge-ending-tip-fixed" /> },
+              { value: 'refuted', label: t('challengeEndRefuted'), toggletip: <HelpTip label={t('challengeEndRefutedAbout')} text={t('challengeEndRefutedTip')} data-testid="review-challenge-ending-tip-refuted" /> },
+              { value: 'recorded', label: t('challengeEndRecorded'), toggletip: <HelpTip label={t('challengeEndRecordedAbout')} text={t('challengeEndRecordedTip', { node: challengedNode })} data-testid="review-challenge-ending-tip-recorded" /> },
             ]}
-            data-testid="review-challenge-ending"
           />
           <Field
             ref={noteField}

@@ -82,7 +82,7 @@ describe('the guideline a finding cites (D1)', () => {
     expect(radios().map((each) => each.value)).toEqual(['CL.1', 'CL.2', 'AR.1']);
     // One group: every radio of one name.
     expect(new Set(radios().map((each) => each.name)).size).toBe(1);
-    expect(document.querySelector('[data-testid="finding-picker"]')?.getAttribute('role')).toBe('radiogroup');
+    expect(document.querySelectorAll('[data-testid="finding-picker"] [role="radiogroup"]')).toHaveLength(1);
     expect(checked()).toEqual([]);
     act(() => radio('CL.1').click());
     // Another pass stays open to choose: choosing there replaces it.
@@ -106,9 +106,9 @@ describe('a finding saved citing several (D2)', () => {
     expect(earlier()?.textContent).toContain('Cites CL.1, CL.2, from before SCCG 0.12.');
     expect(checked()).toEqual([]);
     // The group is described by it, and each guideline it cites is tagged.
-    const picker = document.querySelector('[data-testid="finding-picker"]')!;
+    const picker = document.querySelector('[data-testid="finding-picker"] [role="radiogroup"]')!;
     expect(document.getElementById(picker.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Cites CL.1, CL.2, from before SCCG 0.12.');
-    const cited = [...document.querySelectorAll('.af-finding-cited')].map((tag) => tag.closest('label')?.querySelector('input')?.value);
+    const cited = [...document.querySelectorAll('.af-finding-cited')].map((tag) => tag.closest('.datum-radio')?.querySelector('input')?.value);
     expect(cited).toEqual(['CL.1', 'CL.2']);
     await act(async () => fileButton().click());
     expect(filed).toEqual([]);

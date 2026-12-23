@@ -1,47 +1,8 @@
 /* What the interface adds to DATUM's parts, on DATUM's tokens and in its
-   layer, until DATUM has it: a dialog's empty body, and the radio group of
-   ChoiceGroup.tsx. */
+   layer, until DATUM has it: a dialog's empty body. */
 @layer datum.components {
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
     display: none;
-  }
-}
-
-/* --- A radio group whose choices each have a (?) (ChoiceGroup.tsx) ---
-   DATUM's checkbox row with a round box and a dot for its mark; the
-   fieldset stacks the choices under its legend. */
-@layer datum.components {
-  .af-choice-group {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-  }
-
-  .af-choice-group > legend {
-    padding: 0;
-    margin-block-end: var(--datum-space-4);
-  }
-
-  .af-radio.datum-checkbox > input {
-    border-radius: 50%;
-  }
-
-  .af-radio.datum-checkbox > input::before {
-    inline-size: 6px;
-    block-size: 6px;
-    clip-path: circle(50%);
-  }
-
-  /* A choice's (?) is centred on its row, not on its text's middle, which
-     sits lower: its target, a list row tall (24px, WCAG 2.5.8, #1292), is
-     the row's height and ends where the next choice starts. */
-  .af-choice > .af-help-tip {
-    display: flex;
-    align-items: center;
   }
 }

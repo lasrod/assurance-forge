@@ -1302,28 +1302,10 @@
     gap: var(--datum-space-12);
   }
 
-  /* Inset so a radio's focus ring, outside its box, is not cut by the
-     scroll area's edge. */
+  /* As tall whatever the search finds, so what follows it does not move;
+     the guidelines scroll inside (DATUM's RadioList). */
   .af-finding-picker {
-    max-block-size: 16rem;
-    overflow-y: auto;
-    padding: var(--datum-space-4);
-    display: grid;
-    gap: var(--datum-space-8);
-  }
-
-  .af-finding-pass {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    display: grid;
-    gap: var(--datum-space-4);
-  }
-
-  .af-finding-pass legend {
-    padding: 0;
-    font-size: var(--datum-type-control-size);
-    color: var(--datum-text-secondary);
+    block-size: 18rem;
   }
 
   /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
@@ -1334,10 +1316,6 @@
     align-items: center;
     gap: var(--datum-space-4);
     color: var(--datum-text-primary);
-  }
-
-  .af-finding-guideline > .datum-meta {
-    padding-inline-start: var(--datum-space-24);
   }
 
   .af-finding-repairs ul {
@@ -2062,11 +2040,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--datum-space-4) var(--datum-space-12);
-  }
-
-  /* The finding picker's legend, which names the guidelines' group (DF1). */
-  .af-finding-legend {
-    margin-block-end: var(--datum-space-4);
   }
 
   /* The table's region: it scrolls under its heading row. As high as a
@@ -3715,7 +3688,7 @@
 
   /* The challenge round (CR7, CR10, CR11 of docs/roadmap/challenge-round.md). */
   /* How a challenge ends: the three choices on a row of their own, the note and the buttons under them. */
-  .af-challenge-resolve > .af-choice-group {
+  .af-challenge-resolve > .af-challenge-ending {
     flex-basis: 100%;
   }
 

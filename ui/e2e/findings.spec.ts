@@ -33,21 +33,26 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await expect(dialog(page)).toContainText('File a finding on Goal G3');
   // The claim profile's four passes; File waits for a guideline and a problem.
-  await expect(page.getByTestId('finding-pass')).toHaveCount(4);
+  const passes = page.getByTestId('finding-picker').getByRole('group');
+  await expect(passes).toHaveCount(4);
   // The picker is named by its profile, a label seen, not a sentence (DF1).
-  await expect(page.getByTestId('finding-picker')).toHaveAccessibleName('Guidelines of Claim review');
-  await expect(page.getByTestId('finding-picker-legend')).toBeVisible();
+  await expect(page.getByTestId('finding-picker').getByRole('radiogroup')).toHaveAccessibleName('Guidelines of Claim review');
+  await expect(page.getByTestId('finding-picker').getByText('Guidelines of Claim review')).toBeVisible();
   const file = page.getByTestId('finding-file');
   await expect(file).toHaveAttribute('aria-disabled', 'true');
   await expect(file).toHaveAccessibleDescription('Choose a guideline.');
-  // Typing finds a guideline.
+  // Typing finds a guideline; when nothing is found, it says so, and what follows the list stays where it is.
+  const problemAt = await page.getByTestId('finding-problem').boundingBox();
+  await page.getByTestId('finding-search').fill('zzz');
+  await expect(page.getByTestId('finding-picker').getByText('No guideline matches “zzz”.')).toBeVisible();
+  expect(await page.getByTestId('finding-problem').boundingBox()).toEqual(problemAt);
   await page.getByTestId('finding-search').fill('CL.1');
   await expect(guideline(page, 'CL.1')).toBeVisible();
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-search').fill('');
   // One guideline (D1): another, in any pass, takes its place; each pass
   // stays open, named by the pass alone.
-  await expect(page.getByTestId('finding-pass').nth(1)).toHaveAccessibleName('Structure');
+  await expect(passes.nth(1)).toHaveAccessibleName('Structure');
   await guideline(page, 'AR.1').check();
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(1);
   await expect(guideline(page, 'CL.1')).not.toBeChecked();
