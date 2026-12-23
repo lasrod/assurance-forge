@@ -1499,16 +1499,28 @@ impl Core {
             };
             let written_on = left.as_ref().unwrap_or(case);
             let mut two = af_terms::text::EditLanguages::of(written_on, &writing);
+            let mut tagged_second = false;
             for (index, step) in steps.iter_mut().enumerate() {
                 // The language a case that holds none but English has its
-                // texts tagged with is its second from there on (W92); one
-                // it may not be is refused as the step is made (AF-EDIT-129).
+                // texts tagged with is its second from there on (W92). Another
+                // after it is a third, refused here at its own step: a later
+                // step would be blamed for it otherwise (#1421).
                 if let af_session::Command::TagUntagged { language: tagged } = &step.command
                     && af_terms::text::is_well_formed_tag(tagged)
                     && two.written_in(tagged).is_none()
-                    && !two.is_third(written_on, tagged)
                 {
+                    if tagged_second || two.is_third(written_on, tagged) {
+                        return Err(Refusal::new(
+                            af_review::COMMAND_REFUSED,
+                            vec![
+                                (index + 1).to_string(),
+                                af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
+                            ],
+                        ));
+                    }
                     two.second = Some(tagged.clone());
+                    // A tag that finds nothing to tag gives the case no language.
+                    tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
                 }
                 // A name may keep the language it has (LG6).
                 match step.command.edit_language(written_on, &two) {

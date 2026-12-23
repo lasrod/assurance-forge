@@ -654,3 +654,60 @@ test('the welcome page has no accessibility violation axe finds, first time and 
     }
   }
 });
+
+test('a file that does not open leaves the focus on what was chosen (#1571)', async ({ page }) => {
+  await page.route('**/assets/*.xmi', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  const example = page.getByRole('button', { name: 'Explore an example' });
+  await example.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).not.toHaveText('');
+  await expect(example).toBeFocused();
+  // Through the chooser too: Open, which was pressed.
+  const open = welcome(page).getByRole('button', { name: /^Open a file/ });
+  const chooser = page.waitForEvent('filechooser');
+  await open.press('Enter');
+  await (await chooser).setFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<?xml version="1.0"?><a') });
+  await expect(page.getByTestId('status')).toContainText('SACM-XML');
+  await expect(open).toBeFocused();
+  // Ctrl+O, pressed on another button: the file was Open's.
+  await example.focus();
+  const again = page.waitForEvent('filechooser');
+  await page.keyboard.press('ControlOrMeta+o');
+  await (await again).setFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<?xml version="1.0"?><b') });
+  await expect(open).toBeFocused();
+});
+
+test('a recent file that does not open keeps the focus on it (#1571)', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  // Its copy no longer reads as a case, and it stays listed.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('assurance-forge');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction('recent-bytes', 'readwrite');
+          const store = transaction.objectStore('recent-bytes');
+          const read = store.get('sample.sacm.xmi');
+          read.onsuccess = () => {
+            const held = read.result as { bytes?: unknown };
+            const broken = new TextEncoder().encode('<?xml version="1.0"?><a');
+            const value = held instanceof Uint8Array ? broken : held instanceof ArrayBuffer ? broken.buffer : { ...held, bytes: held.bytes instanceof ArrayBuffer ? broken.buffer : broken };
+            if (store.keyPath === null) store.put(value, 'sample.sacm.xmi');
+            else store.put(value);
+          };
+          transaction.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  const file = recent(page).getByRole('option', { name: /sample\.sacm\.xmi/ }).last();
+  await file.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).toContainText('SACM-XML');
+  await expect(file).toBeFocused();
+});

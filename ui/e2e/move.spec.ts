@@ -3,6 +3,7 @@
 // its menu, moves the node with what is under it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -59,7 +60,7 @@ test('Move… then a click on a goal moves the node under it, and Undo takes it 
   await startMove(page, 'ev_2');
   await expect(banner(page)).toContainText('Moving Solution ev_2');
   // Evidence is not a top-level element: the banner does not offer it.
-  await expect(banner(page).getByRole('button')).toHaveText(['Cancel move']);
+  await expect(banner(page).getByRole('button', { name: /top level/ })).toHaveCount(0);
 
   await click(page, 'cl_sub_1');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
@@ -141,4 +142,43 @@ test('the move is worded in Japanese', async ({ page }) => {
   await expect(banner(page)).toContainText('移動先をクリックしてください');
   await click(page, 'cl_sub_1');
   await expect(status(page)).toContainText('の下へ移動しました');
+});
+
+test('with the keyboard alone, a node is moved from the Argument Navigator, as the banner says (#1299)', async ({ page }) => {
+  await opened(page);
+  const row = (id: string) => page.getByRole('tree', { name: 'Argument Navigator' }).locator(`[role="treeitem"][data-value="${id}"]`);
+  await row('ev_2').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Move…' }).press('Enter');
+  await expect(banner(page)).toContainText('Moving Solution ev_2');
+  await page.getByTestId('move-keys-tip').getByRole('button').press('Enter');
+  const said = await toggletipSaid(page.getByTestId('move-keys-tip'));
+  await expect(said).toContainText('press Shift+F10 and choose Move ev_2 here');
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeVisible();
+  await row('cl_sub_1').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Move ev_2 here' }).press('Enter');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
+});
+
+test('a move given up from the Navigator or its banner leaves the focus somewhere (#1299)', async ({ page }) => {
+  await opened(page);
+  const row = page.getByRole('tree', { name: 'Argument Navigator' }).locator('[role="treeitem"][data-value="ev_2"]');
+  const start = async () => {
+    await row.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Move…' }).press('Enter');
+    await expect(banner(page)).toBeVisible();
+  };
+  await start();
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeHidden();
+  await expect(row).toBeFocused();
+  await start();
+  await banner(page).getByRole('button', { name: 'Cancel move' }).press('Enter');
+  await expect(banner(page)).toBeHidden();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 });
