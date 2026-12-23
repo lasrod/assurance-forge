@@ -3510,7 +3510,7 @@ export function App({
                       fileOn={
                         selectedElement?.sccg?.profile && !proposalOpen
                           ? {
-                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.acpDescription ? null : selectedElement.kind }, language),
                               profile: selectedElement.sccg.profile,
                               onFile: (id) => startFiling([id], ''),
                               waiting: detailsBehind,

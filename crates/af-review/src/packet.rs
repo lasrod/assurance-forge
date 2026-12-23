@@ -219,8 +219,8 @@ pub struct Sources<'a> {
 ///
 /// # Errors
 ///
-/// `AF-REVIEW-001` for a node the case does not have, `AF-REVIEW-040` for
-/// an ACP's description (V14), `AF-REVIEW-021` for one with no profile.
+/// `AF-REVIEW-001` for a node the case does not have, `AF-REVIEW-021` for
+/// one with no profile.
 pub fn packet(
     case: Case<'_>,
     sources: Sources<'_>,
@@ -256,7 +256,7 @@ pub fn packet(
             element_id: at.id.clone(),
             identifier: at.shown_identifier(),
             element_role: node_role.as_str().to_owned(),
-            element_type: element_type(case, node_role).unwrap_or_default(),
+            element_type: builder.reviewed_type(),
             acp_of,
             defeated: at.defeated,
         },
@@ -379,6 +379,10 @@ fn passes(profile: &Profile, instruction: Option<&str>) -> Vec<PacketPass> {
         })
         .collect()
 }
+
+/// SCCG 0.12's `selectable_elements` name for an ACP's description: of the
+/// justification role, as `GSN Justification` is, so not found by the role.
+const CONFIDENCE_ARGUMENT: &str = "GSN Confidence Argument";
 
 /// The `selectable_elements` name of `role` in GSN.
 fn element_type(case: Case<'_>, role: Role) -> Option<String> {
@@ -711,6 +715,15 @@ impl<'a> Builder<'a> {
         element
     }
 
+    /// The type of the node reviewed: its role's name, or, for an ACP's
+    /// description, SCCG's for a confidence argument written as text.
+    fn reviewed_type(&self) -> String {
+        if af_sccg::described(self.case.view, &self.node.id) {
+            return CONFIDENCE_ARGUMENT.to_owned();
+        }
+        element_type(self.case, self.role).unwrap_or_default()
+    }
+
     fn type_of(&self, node: &Node) -> Value {
         Value::String(gsn_type(self.case, node))
     }
@@ -718,10 +731,7 @@ impl<'a> Builder<'a> {
     fn selected(&self, definition: Option<&DataPackage>) -> Built {
         let mut map = Map::new();
         map.insert("element_id".to_owned(), json!(self.node.id));
-        map.insert(
-            "element_type".to_owned(),
-            json!(element_type(self.case, self.role).unwrap_or_default()),
-        );
+        map.insert("element_type".to_owned(), json!(self.reviewed_type()));
         map.insert("text".to_owned(), json!(text(self.node)));
         // SCCG's `undeveloped` is notation-neutral, "deliberately marked
         // undeveloped": a goal to be supported by contract is left without

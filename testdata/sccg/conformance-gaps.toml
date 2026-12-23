@@ -18,24 +18,25 @@
 # the same file, over every packet of every node of every case: it lists
 # no gap.
 
-# L7: the Confidence Argument, an ACP's description (D4).
+# An ACP on an element, which SACM 2.3 has no carrier for (E11): the
+# element's `metaClaim` is an Assertion's alone.
 
 [[gap]]
 case = "acp-text-on-an-element"
 item = "SELECTED_JUSTIFICATION of CA1"
-lane = "L7"
-reason = "An ACP's description is not reviewed as a justification yet, and this ACP is on an element, where Forge draws none (E11): CA1 is read as a goal"
+lane = "out-of-scope"
+reason = "This ACP is on an element, where Forge draws none (E11): CA1 is read as a goal, not as an ACP's description"
 
 [[gap]]
 case = "acp-text-on-an-element"
 item = "CONFIDENCE_OF of CA1"
-lane = "L7"
+lane = "out-of-scope"
 reason = "An ACP on an element (Sn3) has no carrier: Forge draws ACPs on relationships only (E11), so CA1 names no claim point"
 
 [[gap]]
 case = "acp-text-on-an-element"
 item = "INHERITED_CONTEXT of CA1"
-lane = "L7"
+lane = "out-of-scope"
 reason = "With no claim point (E11), CA1 has no `from` end to inherit Sn3's context through"
 
 # Defects: no lane plans them.

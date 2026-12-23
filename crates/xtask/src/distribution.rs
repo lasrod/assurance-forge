@@ -1009,9 +1009,8 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not ask review_packet for its own pass"
             ));
         }
-        // An ACP's description (#847, decided by the user on 8 December
-        // 2026 after the live review): the skill reads one with `element`
-        // and tells the user, where the run stopped at AF-REVIEW-040; the
+        // An ACP's description: the skill reviews one by its own packet, as
+        // SCCG 0.12 publishes it (D4 of the SCCG 0.12 plan); the
         // pass reviewer judges a node without it, where the run took it as
         // support for the goal above its line.
         if skill.is_some()
@@ -1019,7 +1018,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             && !A_DESCRIPTION_READ.iter().all(|said| words.contains(said))
         {
             problems.push(format!(
-                "{path}: does not say to read an ACP's description with element and file nothing"
+                "{path}: does not say to review an ACP's description by its own packet"
             ));
         }
         if agent == Some("pass-reviewer") && !NOT_A_PREMISE.iter().all(|said| words.contains(said))
@@ -1062,10 +1061,10 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
 const PASSES_ALONE: &str = "call `review_packet` for the node with `passes_only` set to true";
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
-/// How the review skill meets an ACP's description (#847, AD7), and what
+/// How the review skill meets an ACP's description (D4), and what
 /// it is when the skill judges a pass itself (AD8).
 const A_DESCRIPTION_READ: &[&str] = &[
-    "or refused with af-review-040, is an assurance claim point's description: read it with `element`, tell the user its text and the relationships it is about, and file nothing",
+    "is an assurance claim point's description: review it as a node, by its own packet, as the reasons for confidence in the relationship its packet names",
     "is no premise of the nodes at its line's ends: judge the node without it, and say where it bears on a finding",
 ];
 /// How the pass reviewer and the review skill assess a pass (G5 of the SCCG
@@ -1432,15 +1431,15 @@ mod tests {
             "a rewrapped line still says it"
         );
         for (said, instead) in [
-            ("read it with `element`, tell", "skip it, tell"),
-            ("and file nothing", "and file on its goal"),
+            ("review it as a\n   node, by", "skip it, by"),
+            ("as the reasons for confidence", "as a claim"),
             ("is no premise", "is a premise"),
             ("say where it bears", "never say where it bears"),
         ] {
             assert_eq!(
                 broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
                 vec![
-                    "skills/review/SKILL.md: does not say to read an ACP's description with element and file nothing"
+                    "skills/review/SKILL.md: does not say to review an ACP's description by its own packet"
                 ],
                 "{said}"
             );

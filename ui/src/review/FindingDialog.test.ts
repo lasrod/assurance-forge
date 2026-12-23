@@ -16,11 +16,6 @@ describe('review refusals (FI3)', () => {
     expect(reviewRefusal('AF-REVIEW-033', ['P3', 'P2'], en)).toBe('P3 is built on P2, which is rejected, removed or stale.');
     // Given without its ids, it leaves no blanks.
     expect(reviewRefusal('AF-REVIEW-033', [], en)).toBe('The proposal is built on one that is rejected, removed or stale.');
-    // An ACP's description has no profile (#847), in both languages.
-    expect(reviewRefusal('AF-REVIEW-040', ['ACP1', 'I1'], en)).toBe('SCCG has no review profile for an ACP description.');
-    expect(reviewRefusal('AF-REVIEW-040', ['ACP1', 'I1'], (key, values) => translate('ja', key, values))).toBe(
-      'SCCG には ACP の説明のレビュー・プロファイルがありません。',
-    );
   });
 
   it('words an unknown code as unavailable, and never leaves a placeholder', () => {

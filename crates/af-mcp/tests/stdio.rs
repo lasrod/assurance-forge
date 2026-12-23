@@ -1055,10 +1055,10 @@ fn element_findings(element: &Value) -> Vec<String> {
 }
 
 /// #847: an agent reads an ACP's description (R17) with `element`, told it
-/// is one there and on the line's end, and is refused its packet and a
-/// finding on it with AF-REVIEW-040, whose meaning says to read it.
+/// is one there and on the line's end, and reviews it by its own packet, a
+/// justification's (D4 of the SCCG 0.12 plan).
 #[test]
-fn an_acps_description_is_read_and_not_reviewed() {
+fn an_acps_description_is_read_and_reviewed() {
     let folder = scratch("acp-description", &["acps.sacm.xmi"]);
     let mut client = Client::start(&[&folder], LEGACY);
     client.answered("open_case", json!({ "path": "acps.sacm.xmi" }));
@@ -1080,36 +1080,15 @@ fn an_acps_description_is_read_and_not_reviewed() {
         "{description}"
     );
     assert_eq!(description["acp_of"][0]["relationship"], "I1");
-    let (refused, said) = client.tool("review_packet", json!({ "node": "ACP1" }));
-    assert!(refused, "{said}");
-    assert_eq!(said["code"], "AF-REVIEW-040", "{said}");
-    assert_eq!(said["arguments"], json!(["ACP1", "I1"]), "{said}");
-    assert!(
-        said["meaning"]
-            .as_str()
-            .is_some_and(|meaning| meaning.contains("element")),
-        "{said}"
-    );
-    let packet = client.answered("review_packet", json!({ "node": "G1" }));
-    let mut forged: Value = serde_json::from_str(packet["packet_ref"].as_str().unwrap_or("{}"))
-        .unwrap_or_else(|error| panic!("{error}"));
-    forged["node"] = json!("ACP1");
-    let pass = &packet["packet"]["passes"][0];
+    let packet = client.answered("review_packet", json!({ "node": "ACP1" }));
     assert_eq!(
-        client.refused(
-            "file_finding",
-            json!({
-                "packet": forged.to_string(), "pass": pass["id"],
-                "guideline": pass["guideline_ids"][0], "problem": "Vague."
-            }),
-        ),
-        (
-            "AF-REVIEW-040".to_owned(),
-            vec!["ACP1".to_owned(), "I1".to_owned()]
-        )
+        packet["packet"]["element"]["element_type"],
+        "GSN Confidence Argument"
     );
+    let filed = file_in_pass(&mut client, &packet, 0, "It rests on opinion.");
     let review = client.answered("review", json!({}));
-    assert_eq!(review["findings"], json!([]), "{review}");
+    assert_eq!(review["findings"][0]["id"], filed.as_str(), "{review}");
+    assert_eq!(review["findings"][0]["node"]["id"], "ACP1", "{review}");
 }
 
 /// Files a finding on the packet's node in its pass `pass` (by index),
@@ -3843,8 +3822,8 @@ struct Probe {
     /// not list (#847): an ACP's description (R17), or a confidence claim
     /// of another module.
     claims: Vec<String>,
-    /// Those of them that are descriptions, as `acps` marks them: each has
-    /// no packet, and a call naming one is refused with AF-REVIEW-040.
+    /// Those of them that are descriptions, as `acps` marks them: each is
+    /// reviewed by its own packet.
     descriptions: Vec<String>,
 }
 
@@ -4122,8 +4101,8 @@ const ENTRIES: &[Entry] = &[
                     json!({ "packet": packet, "pass": "NOPE", "guideline": guideline, "problem": "Vague." }),
                     json!({ "packet": "{}", "guideline": guideline, "problem": "Vague." }),
                 ];
-                // The packet's reference made to name each ACP's
-                // description: refused (AF-REVIEW-040), by its id.
+                // The packet's reference made to name each ACP's description,
+                // which is reviewed too.
                 for claim in &probe.descriptions {
                     let mut named: Value =
                         serde_json::from_str(packet.as_str().unwrap_or("{}")).unwrap_or_default();
@@ -4565,8 +4544,8 @@ struct Seen {
     /// By case: the claims its ACPs name and those that are descriptions,
     /// read once with `element` (#847).
     claims: std::collections::BTreeMap<String, (Vec<String>, Vec<String>)>,
-    /// The calls naming a description, each refused with AF-REVIEW-040.
-    descriptions_refused: usize,
+    /// The packets of a description, each answered.
+    descriptions_read: usize,
     /// af-mcp's log lines that say a call of a tool, and those of all its
     /// lines that held a case's text (MF12).
     logged: usize,
@@ -4778,8 +4757,8 @@ fn probe_tools(client: &mut Client, case: &str, mode: &str, seen: &mut Seen) {
             let (refused, said) = client.tool(tool, arguments.clone());
             let what = format!("{mode} {case} {tool} {arguments}");
             if names_a_description(&probe, tool, &arguments) {
-                assert!(refused && said["code"] == "AF-REVIEW-040", "{what}: {said}");
-                seen.descriptions_refused += 1;
+                assert!(!refused, "{what}: {said}");
+                seen.descriptions_read += 1;
             }
             if refused {
                 seen.refused += 1;
@@ -4898,17 +4877,12 @@ fn acp_claims(
     (claims, descriptions)
 }
 
-/// The description a `review_packet` or `file_finding` call names, if any.
+/// Whether it is a `review_packet` call naming a description.
 fn names_a_description(probe: &Probe, tool: &str, arguments: &Value) -> bool {
-    let node = match tool {
-        "review_packet" => arguments["node"].as_str().map(str::to_owned),
-        "file_finding" => arguments["packet"]
+    tool == "review_packet"
+        && arguments["node"]
             .as_str()
-            .and_then(|packet| serde_json::from_str::<Value>(packet).ok())
-            .and_then(|packet| packet["node"].as_str().map(str::to_owned)),
-        _ => None,
-    };
-    node.is_some_and(|node| probe.descriptions.contains(&node))
+            .is_some_and(|node| probe.descriptions.iter().any(|each| each == node))
 }
 
 /// Proposals held stale, and ones refused from a state before the change:
@@ -5329,7 +5303,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         "{:?}",
         seen.claims
     );
-    assert!(seen.descriptions_refused > 0, "{:?}", seen.claims);
+    assert!(seen.descriptions_read > 0, "{:?}", seen.claims);
     assert!(
         seen.leaks.is_empty(),
         "a case's text outside the fields that carry it (MF10):\n{}",

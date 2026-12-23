@@ -34,15 +34,17 @@ look for them: judge the node as its review packet gives it.
   description, marked `description` on a node or on an ACP that `element`
   lists, argues confidence in a relationship (GSN v3 §1:5.3.1). It is not
   a premise of the nodes at its line's ends. Judge your node without it,
-  and say in your report where it bears on a finding.
+  and say in your report where it bears on a finding. Where your node is
+  itself a description, its packet names the relationship: judge
+  whether the text gives reasons for confidence in that one.
 
 ## The pass
 
 1. Call `review_packet` with the node and your pass's id as `pass`: the
    packet then holds only your pass and its guidelines. For "the one pass"
    (a profile without passes), call it without `pass`. If the pass is
-   refused (AF-REVIEW-027), the node is a description (AF-REVIEW-040), or
-   the pass is not in its `passes`, stop and say so.
+   refused (AF-REVIEW-027), or the pass is not in its `passes`, stop and
+   say so.
 2. Follow the pass's `instruction`, and the packet's `review_result`: its
    `instruction` says what a review returns, and its `assessment_codes`
    what each code means. Judge with the packet's

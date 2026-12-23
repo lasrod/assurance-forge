@@ -44,7 +44,13 @@ impl Role {
 /// belongs, so it has no role, profile, packet or pre-check (modular plan
 /// MX20). A module or contract reference has none for the same reason: it
 /// stands for the whole argument of a module reviewed where it is (M8).
+/// An ACP's description (R17), which the view holds apart from its nodes,
+/// is a justification: a confidence argument written as text (SCCG 0.12's
+/// `GSN Confidence Argument`; D4 of the SCCG 0.12 plan).
 pub fn role(view: &View, node: &Node) -> Option<Role> {
+    if described(view, &node.id) {
+        return Some(Role::Justification);
+    }
     role_by(node, |id| {
         view.edges
             .iter()
@@ -53,7 +59,8 @@ pub fn role(view: &View, node: &Node) -> Option<Role> {
 }
 
 /// The role of each node of `view` that has one, by id: [`role`] of every
-/// node, reading the view's lines once, for a whole case at a time.
+/// node and ACP's description, reading the view's lines once, for a whole
+/// case at a time.
 pub fn roles(view: &View) -> HashMap<&str, Role> {
     let challenging: HashSet<&str> = view
         .edges
@@ -66,7 +73,18 @@ pub fn roles(view: &View) -> HashMap<&str, Role> {
         .filter_map(|node| {
             role_by(node, |id| challenging.contains(id)).map(|role| (node.id.as_str(), role))
         })
+        .chain(
+            view.descriptions
+                .iter()
+                .map(|node| (node.id.as_str(), Role::Justification)),
+        )
         .collect()
+}
+
+/// Whether `id` is an ACP's description in `view` (R17): text that shows as
+/// the ACP, not a node.
+pub fn described(view: &View, id: &str) -> bool {
+    view.descriptions.iter().any(|node| node.id == id)
 }
 
 /// [`role`], `challenges` saying whether a challenge line leaves a node.

@@ -319,6 +319,18 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
     }
 }
 
+/// A node with its kind where the diagram draws it as one.
+type Drawn<'a> = (&'a af_gsn::view::Node, Option<crate::contract::NodeKind>);
+
+/// The kind the diagram draws `node` as; none for an ACP's description,
+/// which is reviewed but is no goal (R17, V14).
+fn drawn_kind(
+    view: &af_gsn::view::View,
+    node: &af_gsn::view::Node,
+) -> Option<crate::contract::NodeKind> {
+    (!af_sccg::described(view, &node.id)).then(|| node_kind(node.kind))
+}
+
 /// A finding of the review, with its state, in the contract's form.
 pub(crate) fn finding(
     finding: &af_review::Finding,
@@ -327,7 +339,7 @@ pub(crate) fn finding(
     catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
     use crate::contract::{FiledAgainst, FiledText, FindingStatus, ProblemElement, ReviewFinding};
-    let node = view.nodes.iter().find(|node| node.id == finding.node);
+    let node = af_review::reviewed(view, &finding.node);
     let profile = node
         .and_then(|node| af_sccg::role(view, node))
         .and_then(|role| af_sccg::profile_of(catalogue, role))
@@ -338,7 +350,7 @@ pub(crate) fn finding(
         node: ProblemElement {
             id: finding.node.clone(),
             identifier: node.map(af_gsn::view::Node::shown_identifier),
-            kind: node.map(|node| node_kind(node.kind)),
+            kind: node.and_then(|node| drawn_kind(view, node)),
         },
         guidelines: finding.guidelines.clone(),
         pass: finding.pass.clone(),
@@ -461,12 +473,12 @@ pub(crate) fn mark(
     state: af_review::State,
     view: &af_gsn::view::View,
 ) -> crate::contract::ReviewMark {
-    let node = view.nodes.iter().find(|node| node.id == mark.node);
+    let node = af_review::reviewed(view, &mark.node);
     crate::contract::ReviewMark {
         node: crate::contract::ProblemElement {
             id: mark.node.clone(),
             identifier: node.map(af_gsn::view::Node::shown_identifier),
-            kind: node.map(|node| node_kind(node.kind)),
+            kind: node.and_then(|node| drawn_kind(view, node)),
         },
         pass: mark.pass.clone(),
         by: mark.by.clone(),
@@ -492,11 +504,17 @@ pub(crate) fn assessments(
     review: &af_review::Review,
     case: af_review::Case<'_>,
 ) -> Vec<crate::contract::ReviewAssessment> {
-    let nodes: std::collections::HashMap<&str, &af_gsn::view::Node> = case
+    let nodes: std::collections::HashMap<&str, Drawn<'_>> = case
         .view
         .nodes
         .iter()
-        .map(|node| (node.id.as_str(), node))
+        .map(|node| (node.id.as_str(), (node, Some(node_kind(node.kind)))))
+        .chain(
+            case.view
+                .descriptions
+                .iter()
+                .map(|node| (node.id.as_str(), (node, None))),
+        )
         .collect();
     let roles = af_sccg::roles(case.view);
     review
@@ -516,15 +534,15 @@ pub(crate) fn assessments(
 fn assessment(
     assessment: &af_review::Assessment,
     state: af_review::State,
-    node: Option<&af_gsn::view::Node>,
+    node: Option<Drawn<'_>>,
     profile: Option<&af_sccg::catalogue::Profile>,
 ) -> crate::contract::ReviewAssessment {
     let stopped = assessment.cannot_judge.as_ref();
     crate::contract::ReviewAssessment {
         node: crate::contract::ProblemElement {
             id: assessment.node.clone(),
-            identifier: node.map(af_gsn::view::Node::shown_identifier),
-            kind: node.map(|node| node_kind(node.kind)),
+            identifier: node.map(|(node, _)| node.shown_identifier()),
+            kind: node.and_then(|(_, kind)| kind),
         },
         pass: assessment.pass.clone(),
         guideline: assessment.guideline.clone(),

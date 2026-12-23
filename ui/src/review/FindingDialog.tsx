@@ -110,8 +110,6 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedRequest', { id: args[0] ?? '' });
     case 'AF-REVIEW-037':
       return t('reviewRefusedRequestEmpty');
-    case 'AF-REVIEW-040':
-      return t('reviewRefusedDescription');
     case 'AF-REVIEW-041':
       return t('reviewRefusedPattern');
     case 'AF-REVIEW-043':
