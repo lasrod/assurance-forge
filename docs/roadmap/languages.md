@@ -83,6 +83,11 @@ nothing the page sends is refused with AF-EDIT-127. The code is
 `ui/src/languages/languages.ts` (what each field is and writes) and
 `ui/src/properties/LanguageFields.tsx` (the fields).
 
+- **Element Properties has one switch** (#1454, decided by the maintainer on
+  21 December 2026; built 23 December): EN and the second language, at the top
+  of the panel, for every text in it. It replaces the stacked fields and the
+  name's own choice described below, which the Glossary, Pattern Properties and
+  Rename Case… keep. [How it works](#one-switch-in-element-properties-1454-built).
 - **A description** (and every text held in several languages) is stacked
   fields, never side by side: Description · EN, then Description · JA (the
   second language), in that order whatever the interface language, each its
@@ -223,6 +228,37 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   row, and the (?) of a parameter in Use pattern…, which holds its token. A
   token, an identifier and a module named as one (MX5) are in no language
   and stay in the names that need them, such as a parameter's field.
+
+### One switch in Element Properties (#1454, built)
+
+Two fields for each text made the panel long, and which language was being
+edited had to be read field by field. LG1 to LG8 hold as before: only what is
+seen at once changed.
+
+- **You edit only the language the switch is on.** Each text has one field.
+  Where it is empty and the other language has a text, that text is a row read
+  only under the field, with its language, "Shown" and its menu. Nothing says
+  that the other language is unwritten while this one is written.
+- **Where it starts,** once for each file opened: on the second language where
+  that is the interface's and the file holds it, or the case is new; else on
+  English. A case in English alone in the Japanese interface starts on English,
+  or every field would look empty. It is not stored.
+- **What moves it:** the person; a text moved to the other language, which it
+  follows; choosing the second language, or taking it back; and a command that
+  goes to a name written in the other one. A change of the interface's language,
+  another element, an undo or a proposal never does.
+- **It is a view, not an edit.** What is typed and not applied is applied, in its
+  own language, as the switch is used; a text refused is kept under its language.
+- **A name** holds one language (LG6). In the switch's it is a field. In another
+  it is read only, with "Replace with a Japanese name", which opens an empty
+  field; its "⋯" marks it as the other language. Both are one edit and say so
+  with Undo. A new name takes the switch's language, which replaces Q4's rule
+  here. A name in a third language is read only in both positions.
+- **It is drawn** where the case has a second language and an element or a
+  package is shown, read only too; not for a line or an empty panel.
+- `ui/src/languages/languageView.ts` holds the rules,
+  `ui/src/languages/LanguageSwitch.tsx` the control, and
+  `ui/src/languages/useCaseLanguages.ts` its state.
 
 ### Changing a statement's language (#1307, built)
 

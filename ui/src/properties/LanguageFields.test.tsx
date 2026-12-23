@@ -12,6 +12,7 @@ import { translate, type MessageKey } from '../i18n/messages';
 import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageFields';
 import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from '../languages/languages';
 import { FIELDS_OF, fileShown } from './keptDraft';
+import { LanguageViewContext, type LanguageSide } from '../languages/languageView';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -633,5 +634,91 @@ describe('a statement’s language menu (#1307)', () => {
       ),
     );
     expect(host.querySelector('.datum-field-label-action')).toBeNull();
+  });
+});
+
+describe('under the language switch (#1454)', () => {
+  const view = (on: LanguageSide) => ({ on, choose: vi.fn() });
+  const statement = (on: LanguageSide, texts: LangText, readOnly = false) =>
+    act(() =>
+      root.render(
+        <LanguageViewContext.Provider value={view(on)}>
+          <TextInLanguages label="Description" texts={texts} languages={JA_SECOND_EN} t={en} onCommit={commit} hint="" multiline readOnly={readOnly} data-testid="statement" />
+        </LanguageViewContext.Provider>,
+      ),
+    );
+  const commit = vi.fn(async () => 'applied' as const);
+  const BOTH: LangText = { values: [{ lang: 'en', text: 'It stops.' }, { lang: 'ja', text: '停止する。' }], shown: 0 };
+  const ENGLISH: LangText = { values: [{ lang: 'en', text: 'It stops.' }], shown: 0 };
+  const value = (id: string) => (testid(id) as HTMLTextAreaElement | null)?.value;
+
+  it('shows one field, in the language chosen, and writes that one', async () => {
+    statement('english', BOTH);
+    expect(value('statement')).toBe('It stops.');
+    expect(testid('statement-second')).toBeNull();
+    expect(testid('statement-held')).toBeNull();
+    statement('second', BOTH);
+    expect(testid('statement')).toBeNull();
+    expect(value('statement-second')).toBe('停止する。');
+    await type(testid('statement-second')!, '止まる。');
+    await leave(testid('statement-second')!);
+    expect(commit).toHaveBeenLastCalledWith('止まる。', 'ja');
+  });
+
+  it('shows the other language’s text read only where this one has none, and says its language', () => {
+    statement('second', ENGLISH);
+    const field = testid('statement-second')!;
+    expect(value('statement-second')).toBe('');
+    expect(testid('statement-held')!.textContent).toContain('It stops.');
+    expect(testid('statement-held')!.querySelector('textarea, input')).toBeNull();
+    const described = field.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain('Written in English');
+  });
+
+  it('read only, shows the text in the language chosen, else the one there is', () => {
+    statement('second', BOTH, true);
+    expect(testid('statement-second')!.textContent).toContain('停止する。');
+    expect(host.textContent).not.toContain('It stops.');
+    statement('second', ENGLISH, true);
+    expect(testid('statement')!.textContent).toContain('It stops.');
+  });
+
+  const named = (on: LanguageSide, name: string | null, nameLanguage: string | null, onCommit: OnNameIn, readOnly = false) =>
+    act(() =>
+      root.render(
+        <LanguageViewContext.Provider value={view(on)}>
+          <NameInLanguages label="Name" name={name} nameLanguage={nameLanguage} languages={JA_SECOND_EN} t={en} revision={1} onCommit={onCommit} onUndo={() => {}} hint="" readOnly={readOnly} data-testid="name" />
+        </LanguageViewContext.Provider>,
+      ),
+    );
+
+  it('writes a new name in the language chosen', async () => {
+    const onName = vi.fn<OnNameIn>(async () => 'applied');
+    named('second', null, null, onName);
+    expect(testid('name')!.getAttribute('lang')).toBe('ja');
+    await type(testid('name')!, '制動');
+    await leave(testid('name')!);
+    expect(onName.mock.calls[0].slice(0, 2)).toEqual(['制動', 'ja']);
+  });
+
+  it('shows a name in another language read only, and an empty replacement sends nothing', async () => {
+    const onName = vi.fn<OnNameIn>(async () => 'applied');
+    named('second', 'Braking', 'en', onName);
+    expect(testid('name')).toBeNull();
+    expect(testid('name-held')!.textContent).toContain('Braking');
+    expect(testid('name-held')!.dataset.side).toBe('english');
+    expect(testid('name-replace')!.textContent).toBe('Replace with a Japanese name');
+    await act(async () => testid('name-replace')!.click());
+    expect(value('name')).toBe('');
+    await act(async () => {
+      testid('name')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onName).not.toHaveBeenCalled();
+    // One in a third language is neither side's: read only in both.
+    named('english', 'Freinage', 'fr', onName);
+    expect(testid('name-held')!.dataset.side).toBeUndefined();
+    expect(testid('name-replace')!.textContent).toBe('Replace with an English name');
+    named('second', 'Braking', 'en', onName, true);
+    expect(testid('name-replace')).toBeNull();
   });
 });

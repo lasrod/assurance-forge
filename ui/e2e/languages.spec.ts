@@ -2,9 +2,9 @@
 // LG8 of docs/roadmap/languages.md, and the interface design accepted on 13
 // December 2026). A description is a field for English and one for the
 // second language; typing in one never replaces or mislabels the other. A
-// name and its language are one value: the choice comes before the text,
-// and a commit that changes the language says the name it replaced, with
-// Undo. Values in other languages are shown read only; a text with no
+// name holds one language: in another than the one shown it is read only,
+// and one written in its place says the name it replaced, with Undo. One
+// switch chooses the language of every text in the panel (#1454). Values in other languages are shown read only; a text with no
 // language is read as English, and tagged only when it is edited (#1307).
 // The page always passes the language it edits: with the Japanese interface on
 // a case in English and German, the second language is German, and nothing
@@ -13,6 +13,7 @@
 // (#1322).
 
 import { expect, test, type Page } from '@playwright/test';
+import { languageRadio, showLanguage } from './language-switch';
 import { consequence } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
 import { wait } from './waits';
@@ -45,6 +46,9 @@ async function select(page: Page, id: string) {
   await expect(page.getByTestId('element-identifier')).toHaveValue(id);
 }
 
+/** The menu of the name's field, at its label row's end. */
+const nameMenu = (page: Page) => page.locator('.af-text-property', { has: page.getByTestId('element-name') }).locator('.datum-field-label-action');
+
 /** Types `text` in place of a field's and leaves it with Tab, which applies it. */
 async function typeIn(page: Page, testId: string, text: string) {
   const field = page.getByTestId(testId);
@@ -59,17 +63,25 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   const japanese = page.getByTestId('element-statement-second');
   await expect(english).toHaveValue('The braking system stops the vehicle within the stated distance.');
   await expect(english).toHaveAttribute('lang', 'en');
-  await expect(japanese).toHaveValue('');
-  await expect(japanese).toHaveAttribute('lang', 'ja');
   // Each field is named by its language, in the interface's language.
   await expect(english).toHaveAccessibleName('説明 EN（英語）');
-  await expect(japanese).toHaveAccessibleName('説明 JA（日本語）');
   // The diagram shows the English, the interface being Japanese: said on that field (LG5).
   await expect(page.getByTestId('element-statement-shown')).toContainText('表示中');
   await expect(english).toHaveAccessibleDescription(/図に表示中/);
+  // In Japanese, an empty field, and the English under it, read only.
+  await showLanguage(page, 'JA');
+  const held = page.getByTestId('element-statement-held');
+  await expect(english).toHaveCount(0);
+  await expect(japanese).toHaveValue('');
+  await expect(japanese).toHaveAttribute('lang', 'ja');
+  await expect(japanese).toHaveAccessibleName('説明 JA（日本語）');
+  await expect(japanese).toHaveAccessibleDescription(/英語で書かれています/);
+  await expect(held).toContainText('The braking system stops the vehicle within the stated distance.');
+  await expect(held).toContainText('表示中');
+  await expect(held.locator('input, textarea')).toHaveCount(0);
   await typeIn(page, 'element-statement-second', 'ブレーキシステムは規定の距離以内で車両を停止させる。');
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(english).toHaveValue('The braking system stops the vehicle within the stated distance.');
+  await expect(held).toHaveCount(0);
   await expect(japanese).toHaveValue('ブレーキシステムは規定の距離以内で車両を停止させる。');
   // The diagram now shows the Japanese: no field says another is shown.
   await expect(page.getByTestId('element-statement-shown')).toHaveCount(0);
@@ -79,6 +91,8 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   await page.getByRole('menu', { name: '編集' }).getByRole('menuitem', { name: '元に戻す' }).click();
   await expect.poll(() => revision(page)).toBe(3);
   await expect(japanese).toHaveValue('');
+  await expect(held).toContainText('The braking system stops the vehicle within the stated distance.');
+  await showLanguage(page, 'EN');
   await expect(english).toHaveValue('The braking system stops the vehicle within the stated distance.');
 });
 
@@ -87,7 +101,7 @@ test('an English-only case in the English interface is edited as before: one unt
   await select(page, 'G1');
   await expect(page.getByTestId('element-statement')).toHaveAccessibleName('Description');
   await expect(page.getByTestId('element-statement-second')).toHaveCount(0);
-  await expect(page.getByRole('radiogroup', { name: 'Name language' })).toHaveCount(0);
+  await expect(page.getByTestId('language-switch')).toHaveCount(0);
   // A second language is the case's choice, in the File menu: nothing here offers one.
   await expect(page.getByTestId('element-properties').getByRole('button', { name: /language/i })).toHaveCount(0);
   await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
@@ -118,66 +132,124 @@ test('a text with no language is shown as English, and the file changes only whe
   await expect(page.getByTestId('element-statement-other')).toContainText('no language');
 });
 
-test('in the Japanese interface a name with no language is chosen as English, its text in the English field', async ({ page }) => {
+test('in the Japanese interface a name with no language is read as English, and Mark as Japanese tags it', async ({ page }) => {
   await opened(page, UNTAGGED, 'ja');
   await select(page, 'G1');
-  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await expect(choice.getByRole('radio')).toHaveCount(2);
-  await expect(choice.getByRole('radio', { name: 'EN 英語', exact: true })).toBeChecked();
-  await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'en');
+  // The file holds no Japanese: the switch starts on English, or every field would be empty.
+  await expect(languageRadio(page, 'EN')).toBeChecked();
+  const name = page.getByTestId('element-name');
+  await expect(name).toHaveAttribute('lang', 'en');
   await expect(page.getByTestId('element-statement')).toHaveValue('Das Bremssystem hält das Fahrzeug innerhalb des angegebenen Weges an.');
-  await expect(page.getByTestId('element-statement-second')).toHaveValue('');
   await expect(page.getByTestId('element-statement-other')).toHaveCount(0);
-  // Chosen as Japanese, the name is tagged so: one edit.
-  await choice.getByRole('radio', { name: '日本語' }).check();
-  await page.getByTestId('element-name').press('Enter');
+  const stored = await name.inputValue();
+  await nameMenu(page).click();
+  await page.getByRole('menuitem', { name: '日本語に設定', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'ja');
+  // The switch follows the name, and the focus is in it.
+  await expect(languageRadio(page, 'JA')).toBeChecked();
+  await expect(name).toHaveAttribute('lang', 'ja');
+  await expect(name).toHaveValue(stored);
+  await expect(name).toBeFocused();
+  const popup = consequence(page);
+  await expect(popup).toContainText('名前の言語を日本語にしました。');
+  await popup.getByRole('button', { name: '元に戻す' }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  // Undone, the switch stays: the name is a row, and its command has the focus.
+  await expect(languageRadio(page, 'JA')).toBeChecked();
+  await expect(page.getByTestId('element-name-held')).toContainText(stored);
+  await expect(page.getByTestId('element-name-replace')).toBeFocused();
 });
 
-test('a name typed with the Japanese choice takes Japanese, as one edit; the popup says the English name was replaced, and its Undo restores it', async ({ page }) => {
+test('a name in the other language is read only; replaced, it is one edit, the popup says so, and its Undo restores it', async ({ page }) => {
   await opened(page, ENGLISH_ONLY, 'ja');
   await select(page, 'G1');
+  await showLanguage(page, 'JA');
   const name = page.getByTestId('element-name');
-  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await expect(choice.getByRole('radio', { name: 'EN 英語', exact: true })).toBeChecked();
-  await expect(name).toHaveAttribute('lang', 'en');
-  // The choice comes before the text; the two are one draft.
-  await choice.getByRole('radio', { name: '日本語' }).check();
+  const held = page.getByTestId('element-name-held');
+  await expect(name).toHaveCount(0);
+  await expect(held).toContainText('Braking is acceptably safe');
+  await expect(held.locator('[lang="en"]')).toHaveCount(1);
+  const replace = page.getByRole('button', { name: '日本語の名前に置き換える' });
+  // Escape, or leaving it empty, replaces nothing.
+  await replace.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
   await expect(name).toHaveAttribute('lang', 'ja');
-  await name.fill('制動は十分に安全である');
+  await name.press('Escape');
+  await expect(name).toHaveCount(0);
+  await expect(replace).toBeFocused();
+  await replace.click();
+  await expect(name).toBeFocused();
+  await name.press('Tab');
+  await expect(name).toHaveCount(0);
   await expect.poll(() => revision(page)).toBe(1);
+  await replace.click();
+  await name.fill('制動は十分に安全である');
   await name.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(name).toHaveValue('制動は十分に安全である');
-  await expect(choice.getByRole('radio', { name: '日本語' })).toBeChecked();
+  await expect(name).toBeFocused();
+  await expect(held).toHaveCount(0);
   const popup = consequence(page);
   await expect(popup).toContainText('英語の名前を置き換えました');
   await popup.getByRole('button', { name: '元に戻す' }).click();
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(name).toHaveValue('Braking is acceptably safe');
-  await expect(choice.getByRole('radio', { name: '英語' })).toBeChecked();
+  await expect(held).toContainText('Braking is acceptably safe');
   await expect(status(page)).not.toContainText(REFUSED_JA);
 });
 
-test('the same text with the other language re-tags the name; Escape puts back both text and choice', async ({ page }) => {
+test('what is typed when the switch is used is applied in the language it was typed in', async ({ page }) => {
   await opened(page, ENGLISH_ONLY, 'ja');
-  await select(page, 'G2');
-  const name = page.getByTestId('element-name');
-  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await name.fill('Typed and not applied');
-  await choice.getByRole('radio', { name: '日本語' }).check();
-  await page.keyboard.press('Escape');
-  await expect(name).toHaveValue('Stopping distance is met');
-  await expect(choice.getByRole('radio', { name: '英語' })).toBeChecked();
-  await expect.poll(() => revision(page)).toBe(1);
-  // A changed choice alone re-tags the name: one edit.
-  await choice.getByRole('radio', { name: '日本語' }).check();
-  await name.focus();
-  await name.press('Enter');
+  await select(page, 'G1');
+  await page.getByTestId('element-statement').fill('The vehicle stops.');
+  await showLanguage(page, 'JA');
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(name).toHaveValue('Stopping distance is met');
-  await expect(name).toHaveAttribute('lang', 'ja');
+  await expect(page.getByTestId('element-statement-second')).toHaveValue('');
+  await expect(page.getByTestId('element-statement-held')).toContainText('The vehicle stops.');
+  await page.getByTestId('element-statement-second').fill('車両は停止する。');
+  await showLanguage(page, 'EN');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('element-statement')).toHaveValue('The vehicle stops.');
+  await showLanguage(page, 'JA');
+  await expect(page.getByTestId('element-statement-second')).toHaveValue('車両は停止する。');
+  // Another node is shown in the same language: a choice of the panel, not of the node.
+  await select(page, 'G2');
+  await expect(languageRadio(page, 'JA')).toBeChecked();
+  await expect(page.getByTestId('element-statement-second')).toHaveValue('');
+});
+
+/** Selects the first row of the Argument Navigator. */
+const firstRow = (page: Page) => page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ }).getByRole('treeitem').first().click();
+
+test('the switch starts on Japanese for a file that holds it in the Japanese interface, and an interface change does not move it', async ({ page }) => {
+  await opened(page, 'oasc-ja.sacm.xmi', 'ja');
+  await firstRow(page);
+  await expect(languageRadio(page, 'JA')).toBeChecked();
+  await expect(page.getByTestId('element-statement-second')).toHaveValue(/安全/);
+  await expect(page.getByTestId('element-statement')).toHaveCount(0);
+  await page.getByRole('menuitem', { name: '表示', exact: true }).click();
+  await page.getByRole('menuitem', { name: '外観' }).click();
+  await page.getByRole('menuitem', { name: '言語' }).click();
+  await page.getByRole('menuitemradio', { name: 'English' }).click();
+  await expect(page.getByTestId('language-switch')).toContainText('Language');
+  await expect(languageRadio(page, 'JA')).toBeChecked();
+});
+
+test('the switch stays in view as the panel scrolls, and does not cover the field the focus goes to', async ({ page }) => {
+  await opened(page, 'oasc-ja.sacm.xmi');
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await firstRow(page);
+  const bar = page.getByTestId('language-switch');
+  await expect(page.getByTestId('element-identifier')).toBeVisible();
+  const top = (await bar.boundingBox())!.y;
+  await page.getByTestId('element-review').getByRole('button').last().focus();
+  await expect.poll(async () => (await page.getByTestId('element-identifier').boundingBox())!.y).toBeLessThan(top);
+  expect(Math.abs((await bar.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+  for (const field of ['element-statement', 'element-name']) {
+    await page.getByTestId(field).focus();
+    const under = (await bar.boundingBox())!;
+    await expect.poll(async () => (await page.getByTestId(field).boundingBox())!.y).toBeGreaterThanOrEqual(under.y + under.height);
+  }
 });
 
 const UNHELD = `Braking${String.fromCharCode(0xffff)} is safe`;
@@ -223,7 +295,7 @@ test('a name with its language refused on Enter stays, marked, with the reason b
   await expect.poll(() => revision(page)).toBe(1);
 });
 
-test('a name with its language refused as the field is left stays, marked, and the status line says why (#1300)', async ({ page }) => {
+test('a name with its language refused as the field is left stays, marked, and says why once (#1300)', async ({ page }) => {
   await opened(page, SEVERAL);
   await listenToStatus(page);
   await select(page, 'G1');
@@ -231,11 +303,12 @@ test('a name with its language refused as the field is left stays, marked, and t
   await name.fill(UNHELD);
   await name.press('Tab');
   await expect(status(page)).toHaveText(`Nothing changed. ${UNHELD_REASON}`);
-  await expect(status(page)).not.toHaveAttribute('aria-hidden', 'true');
   await expect(name).toHaveValue(UNHELD);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveAccessibleDescription(UNHELD_ERROR);
-  await expect.poll(() => nothingChanged(page)).toEqual([`Nothing changed. ${UNHELD_REASON}`]);
+  // Said once, at the field, as the identifier's is; the status line shows it, quiet.
+  await expect.poll(() => errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
+  expect(await nothingChanged(page)).toEqual([]);
 });
 
 test('a name with its language refused and kept stays marked when the panel is drawn anew, and leaving it sends nothing again (#1300)', async ({ page }) => {
@@ -264,7 +337,7 @@ test('a name with its language refused and kept stays marked when the panel is d
   await expect.poll(() => revision(page)).toBe(1);
 });
 
-test('Enter on a name with its language refused and kept sends nothing again; changed, it is sent and can be taken (#1300, lasrod/datum-ui#255)', async ({ page }) => {
+test('Enter on a name with its language refused and kept sends it again, and it can then be taken (#1300)', async ({ page }) => {
   // The first name sent goes to an element the core has not, which it refuses; the next goes as asked.
   await page.addInitScript(() => {
     let first = true;
@@ -284,19 +357,13 @@ test('Enter on a name with its language refused and kept sends nothing again; ch
   await name.press('Enter');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveValue('Braking is safe');
-  // Enter again on the same draft is no new decision: DATUM's field sends
-  // a refused draft only once it has changed (lasrod/datum-ui#255).
   const nameSends = () => page.evaluate(() => (window as { nameSends?: number }).nameSends ?? 0);
   expect(await nameSends()).toBe(1);
-  await name.press('Enter');
-  await expect(name).toHaveAttribute('aria-invalid', 'true');
-  await page.waitForTimeout(300);
-  expect(await nameSends()).toBe(1);
-  expect(await revision(page)).toBe(1);
-  await name.fill('Braking is always safe');
+  // Asked again, as the identifier's field does: this time the core takes it.
   await name.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(name).toHaveValue('Braking is always safe');
+  expect(await nameSends()).toBe(2);
+  await expect(name).toHaveValue('Braking is safe');
   await expect(name).not.toHaveAttribute('aria-invalid');
 });
 
@@ -363,7 +430,6 @@ test('a case in English, German and French: German is the second language, Frenc
   await opened(page, SEVERAL);
   await select(page, 'G2');
   await expect(page.getByTestId('element-statement')).toHaveAccessibleName('Description EN, English');
-  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('Description DE, German');
   const others = page.getByTestId('element-statement-other');
   await expect(others).toHaveCount(2);
   await expect(others.nth(0)).toContainText("La distance d'arrêt est respectée sur route sèche et plane.");
@@ -372,39 +438,49 @@ test('a case in English, German and French: German is the second language, Frenc
   await expect(others.nth(1)).toContainText('no language');
   // Read only: neither is a control, nor a Tab stop.
   await expect(others.locator('input, textarea')).toHaveCount(0);
-  // A name in German: the choice offers English and German, German checked.
-  const choice = page.getByRole('radiogroup', { name: 'Name language' });
+  // A name in German, with English shown: read only.
+  await expect(page.getByTestId('element-name-held').locator('[lang="de"]')).toHaveCount(1);
+  await expect(page.getByTestId('element-name-replace')).toHaveText('Replace with an English name');
+  const choice = page.getByRole('group', { name: 'Language', exact: true }).or(page.getByRole('radiogroup', { name: 'Language', exact: true }));
   await expect(choice.getByRole('radio')).toHaveCount(2);
   // Each named by what is seen, then by what it stands for (lasrod/datum-ui#182, WCAG 2.5.3).
-  await expect(choice.getByRole('radio', { name: 'EN English', exact: true })).not.toBeChecked();
-  await expect(choice.getByRole('radio', { name: 'DE German', exact: true })).toBeChecked();
+  await expect(choice.getByRole('radio', { name: 'EN English', exact: true })).toBeChecked();
+  await expect(choice.getByRole('radio', { name: 'DE German', exact: true })).not.toBeChecked();
   // Editing the English keeps the other values.
   await typeIn(page, 'element-statement', 'The stopping distance is met on a dry road.');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect(others).toHaveCount(2);
+  await showLanguage(page, 'DE');
   await expect(page.getByTestId('element-statement-second')).toHaveValue('Der Anhalteweg wird auf trockener, ebener Straße eingehalten.');
+  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('Description DE, German');
+  await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'de');
   await expect(others).toHaveCount(2);
   // G3 holds German alone: the diagram shows it, and its field says so (LG5).
   await select(page, 'G3');
-  await expect(page.getByTestId('element-statement')).toHaveValue('');
-  await expect(page.getByTestId('element-statement-shown')).toContainText('Shown');
   await expect(page.getByTestId('element-statement-second')).toHaveAccessibleDescription(/Shown in the diagram/);
+  await showLanguage(page, 'EN');
+  await expect(page.getByTestId('element-statement')).toHaveValue('');
+  await expect(page.getByTestId('element-statement-held')).toContainText('Shown');
 });
 
 test('the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)', async ({ page }) => {
   await opened(page, SEVERAL, 'ja');
   await select(page, 'G1');
+  await expect(languageRadio(page, 'EN')).toBeChecked();
+  await showLanguage(page, 'DE');
   await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('説明 DE（ドイツ語）');
   await typeIn(page, 'element-statement-second', 'Die Bremsanlage hält das Fahrzeug an.');
   await expect.poll(() => revision(page)).toBe(2);
+  await showLanguage(page, 'EN');
   await typeIn(page, 'element-statement', 'The braking system stops the vehicle.');
   await expect.poll(() => revision(page)).toBe(3);
-  // A name: English (its own) and German offered; the interface's Japanese is not one of the two.
-  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await expect(choice.getByRole('radio')).toHaveCount(2);
+  // English and German offered; the interface's Japanese is not one of the two.
+  await expect(page.getByTestId('language-switch').getByRole('radio')).toHaveCount(2);
   await typeIn(page, 'element-name', 'Braking is safe');
   await expect.poll(() => revision(page)).toBe(4);
-  await expect(page.getByTestId('element-statement-second')).toHaveValue('Die Bremsanlage hält das Fahrzeug an.');
   await expect(page.getByTestId('element-statement')).toHaveValue('The braking system stops the vehicle.');
+  await showLanguage(page, 'DE');
+  await expect(page.getByTestId('element-statement-second')).toHaveValue('Die Bremsanlage hält das Fahrzeug an.');
   await expect(status(page)).not.toContainText(REFUSED_JA);
 });
 
@@ -466,6 +542,7 @@ test('the Claims and evidence tab and a proposal in the Review tab give each tex
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  await showLanguage(page, 'DE');
   await typeIn(page, 'element-statement-second', 'Auf nasser Straße hält das Fahrzeug an.');
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();

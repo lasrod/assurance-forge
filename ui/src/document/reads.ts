@@ -172,10 +172,13 @@ export function useCse(core: Laned | null, diagram: DiagramAt | null, on: boolea
  * The two languages the open case's texts are written in, and the others
  * it holds (LG2, LG4): read again with each diagram, since a text written
  * in a language the file did not hold, or the interface language changed,
- * can change them. Null while nothing is open.
+ * can change them. Null while nothing is open. The languages of the file
+ * before stay until the core answers for the one opened: the last answered
+ * for is the third, as `opened` counts them.
  */
-export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): [EditLanguages | null, (next: EditLanguages) => void] {
+export function useEditLanguages(core: Core | null, diagram: DiagramAt | null, opened: number): [EditLanguages | null, (next: EditLanguages) => void, number | null] {
   const [languages, setLanguages] = useState<EditLanguages | null>(null);
+  const [answered, setAnswered] = useState<number | null>(null);
   // What a choice of the second language answered (#1322): the revision,
   // and so the diagram, stay, and the core's answer is taken as it is.
   // A read begun before it is not taken after it.
@@ -193,7 +196,9 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
     const asked = taken.current;
     core.editLanguages().then(
       (next) => {
-        if (current && asked === taken.current) setLanguages((now) => (sameLanguages(now, next) ? now : next));
+        if (!current) return;
+        setAnswered(opened);
+        if (asked === taken.current) setLanguages((now) => (sameLanguages(now, next) ? now : next));
       },
       () => {
         if (current) setLanguages(null);
@@ -202,8 +207,8 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
     return () => {
       current = false;
     };
-  }, [core, diagram]);
-  return [languages, take];
+  }, [core, diagram, opened]);
+  return [languages, take, answered];
 }
 
 /**

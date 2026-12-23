@@ -7,6 +7,7 @@
 // undo step; a module's is drawn on its symbol in the architecture view.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 
 const ARCHITECTURE = 'architecture.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
@@ -44,9 +45,10 @@ test('the case’s architecture view shows the case, a module’s the module, an
   await expect(page.getByTestId('package-type')).toHaveText('Assurance case');
   await expect(page.getByTestId('package-name')).toHaveText('Architecture');
   await expect(english(page)).toHaveValue(/^A case of modules for the architecture view/);
+  await expect(english(page)).toHaveAttribute('lang', 'en');
+  await showLanguage(page, 'JA');
   await expect(second(page)).toHaveValue(/^アーキテクチャ/);
   await expect(second(page)).toHaveAttribute('lang', 'ja');
-  await expect(english(page)).toHaveAttribute('lang', 'en');
   await expect(page.getByTestId('package-rename')).toHaveText('Rename Case…');
 
   let layout = (await hook(page)).diagram!.layout;
@@ -54,8 +56,9 @@ test('the case’s architecture view shows the case, a module’s the module, an
   await relaid(page, layout);
   await expect(page.getByTestId('package-type')).toHaveText('Module');
   await expect(page.getByTestId('package-name')).toHaveText('Vehicle');
-  await expect(english(page)).toHaveValue('The vehicle argued over its functions.');
   await expect(second(page)).toHaveValue('機能ごとに論証する車両。');
+  await showLanguage(page, 'EN');
+  await expect(english(page)).toHaveValue('The vehicle argued over its functions.');
   await expect(page.getByTestId('package-rename')).toHaveText('Rename Module…');
 
   layout = (await hook(page)).diagram!.layout;
@@ -73,10 +76,11 @@ test('a module’s description is written in one edit, drawn on its symbol, and 
   await relaid(page, layout);
   await english(page).fill('The vehicle, function by function.');
   // Leaving the field applies it, as a statement's.
-  await second(page).focus();
+  await english(page).press('Tab');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Description changed.');
   await expect(english(page)).toHaveValue('The vehicle, function by function.');
+  await showLanguage(page, 'JA');
   await expect(second(page)).toHaveValue('機能ごとに論証する車両。');
 
   // The case's architecture view draws it on the module's symbol.
@@ -146,6 +150,7 @@ test('in Japanese the case’s fields are labelled and say their language', asyn
   await second(page).press('ControlOrMeta+Enter');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(second(page)).toHaveValue('モジュールで構成したケース。');
+  await showLanguage(page, 'EN');
   await expect(english(page)).toHaveValue(/^A case of modules for the architecture view/);
 });
 

@@ -19,6 +19,7 @@ import type { EditLanguages, ElementDetails, LangText, NodeKind } from '../core/
 import { FieldAction, HelpTip } from '../design';
 import { TextInLanguages } from './LanguageFields';
 import { languagesUnknown, primary } from '../languages/languages';
+import { switched, useLanguageView } from '../languages/languageView';
 import type { MessageKey } from '../i18n/messages';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from '../shell/shortcuts';
@@ -127,11 +128,14 @@ export function FurtherDescriptions({
       setFocusAfter(null);
     }
   }, [focusAfter, count]);
-  // The field the interface's language is written in, where it is one of
-  // the two; else the English one.
+  // The field in the language the switch is on (#1454); with no switch, the
+  // one the interface's language is written in, where it is one of the two,
+  // else the English one.
+  const view = useLanguageView();
   const firstField = (place: number) => {
     const second = languages.second;
     const id = descriptionTestId(place);
+    if (view) return switched(languages) && view.on === 'second' ? `${id}-second` : id;
     return second !== null && !languagesUnknown(languages) && primary(languages.interface) === primary(second) ? `${id}-second` : id;
   };
   const label = (place: number) => t('propertyDescriptionN', { n: place });
@@ -183,7 +187,7 @@ export function FurtherDescriptions({
     const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
     if (outcome !== 'applied') return;
     // The next one now has its place; after the last, the add button.
-    setFocusAfter({ count: count - 1, testId: index < count ? descriptionTestId(index + 1) : ADD_DESCRIPTION });
+    setFocusAfter({ count: count - 1, testId: index < count ? (view ? firstField(index + 1) : descriptionTestId(index + 1)) : ADD_DESCRIPTION });
   };
   const place = count + 2;
   // A description follows the statement: with none, the core refuses one

@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 import { consequence } from './patterns';
 
 const SEVERAL = 'languages.sacm.xmi';
@@ -20,6 +21,8 @@ const status = (page: Page) => page.getByTestId('status');
 const revision = async (page: Page) => (await hook(page))?.revision;
 const english = (page: Page) => page.getByTestId('element-statement');
 const german = (page: Page) => page.getByTestId('element-statement-second');
+/** The text in the language not shown, read only, where there is none in the one shown. */
+const held = (page: Page) => page.getByTestId('element-statement-held');
 const others = (page: Page) => page.getByTestId('element-statement-other');
 /** The language menu's trigger on the field `testId`, at its label row's end. */
 const fieldMenu = (page: Page, testId: string) => page.locator('.af-text-property', { has: page.getByTestId(testId) }).locator('.datum-field-label-action');
@@ -71,8 +74,11 @@ function values(file: string, id: string): string[] {
 test('the English text moved to German, where it holds none: one edit, one undo step, and the diagram then shows German', async ({ page }) => {
   await opened(page);
   await select(page, 'S1');
-  // A field with no text has no menu.
+  // A field with no text has no menu; the text under it has.
+  await showLanguage(page, 'DE');
   await expect(fieldMenu(page, 'element-statement-second')).toHaveCount(0);
+  await expect(held(page).locator('.datum-field-label-action')).toHaveAccessibleName('Actions for Description, English');
+  await showLanguage(page, 'EN');
   const menu = fieldMenu(page, 'element-statement');
   await expect(menu).toHaveAccessibleName('Actions for Description, English');
   await menu.click();
@@ -80,7 +86,8 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   await expect(items).toHaveText(['Move to German', 'Remove the English text']);
   await items.first().click();
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(english(page)).toHaveValue('');
+  // The switch follows the text.
+  await expect(english(page)).toHaveCount(0);
   await expect(german(page)).toHaveValue('Argument over each identified hazard.');
   // The status line says it, and that the diagram shows German now (LG5).
   await expect(status(page)).toContainText('Moved the English text to German. The diagram now shows the German text.');
@@ -90,7 +97,7 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(english(page)).toHaveValue('Argument over each identified hazard.');
+  await expect(held(page)).toContainText('Argument over each identified hazard.');
   await expect(german(page)).toHaveValue('');
 });
 
@@ -103,10 +110,11 @@ test('swapped with the German text: both kept, each in the other’s language, a
   await page.getByRole('menuitem', { name: 'Swap with the German text' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(english(page)).toHaveValue('Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.');
-  await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   await expect(status(page)).toContainText('Swapped the English text and the German text.');
   await expect(consequence(page)).toHaveCount(0);
   await expect(menu).toBeFocused();
+  await showLanguage(page, 'DE');
+  await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   const file = await saved(page);
   // Each value keeps its place; only the tags change.
   expect(values(file, 'd_G1')).toEqual(['de:The braking system stops the vehicle within the stated distance.', 'en:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
@@ -117,7 +125,6 @@ test('moved replacing the German text: a popup says so under the fields, coverin
   await select(page, 'G1');
   await choose(page, fieldMenu(page, 'element-statement'), 'Move to German, replacing its text');
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(english(page)).toHaveValue('');
   await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   const popup = consequence(page);
   await expect(popup).toContainText('The German text was replaced. The diagram now shows the German text.');
@@ -129,8 +136,10 @@ test('moved replacing the German text: a popup says so under the fields, coverin
   expect(shown.y).toBeGreaterThanOrEqual(below.y + below.height);
   await popup.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(english(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
+  // Undone, the switch stays.
   await expect(german(page)).toHaveValue('Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.');
+  await showLanguage(page, 'EN');
+  await expect(english(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   await expect(consequence(page)).toHaveCount(0);
 });
 
@@ -148,7 +157,6 @@ test('a French row made the English text, replacing it, and the text in no langu
   await page.getByRole('menuitem', { name: 'Make this the English text' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(english(page)).toHaveValue("La distance d'arrêt est respectée sur route sèche et plane.");
-  await expect(german(page)).toHaveValue('Der Anhalteweg wird auf trockener, ebener Straße eingehalten.');
   await expect(consequence(page)).toContainText('The English text was replaced.');
   await expect(others(page)).toHaveCount(1);
   await expect(others(page)).toContainText('Stops within the stated distance.');
@@ -168,7 +176,9 @@ test('removing the English text, or clearing a field, leaves no empty value in t
   await expect(english(page)).toHaveValue('');
   await expect(status(page)).toContainText('Removed the English text. The diagram now shows the German text.');
   // The German field cleared: the description holds nothing, and goes.
+  await expect(held(page)).toContainText('Die Bremsanlage');
   await select(page, 'G3');
+  await showLanguage(page, 'DE');
   await german(page).fill('');
   await german(page).press('Tab');
   await expect.poll(() => revision(page)).toBe(3);
