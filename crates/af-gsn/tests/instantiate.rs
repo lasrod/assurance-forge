@@ -47,10 +47,14 @@ fn variant(edit: impl Fn(&str) -> String) -> Document {
 }
 
 /// Written and read back strictly, with no diagnostic from the read or
-/// from libSACM's validation.
+/// from libSACM's validation, and written again to the same bytes.
 fn round_trip(document: &Document) -> Document {
     let written = xmi::write(document, &WriteOptions::default()).expect("written");
     let read = strict(written.as_bytes());
+    assert_eq!(
+        xmi::write(&read, &WriteOptions::default()).expect("written again"),
+        written
+    );
     assert!(
         sacm::validation::validate(&read).is_empty(),
         "{:?}",
@@ -684,12 +688,7 @@ fn issue_962_the_points_on_the_branchs_lines_go_with_it_and_into_each_instance()
     assert_eq!(shown.acps.len(), 4, "setup");
     let balls = two_commands(2, 3);
     let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
-    let written = xmi::write(&document, &WriteOptions::default()).expect("written");
     let document = round_trip(&document);
-    assert_eq!(
-        xmi::write(&document, &WriteOptions::default()).expect("written again"),
-        written
-    );
 
     // Every element of the confidence arguments is the pattern's, with its id.
     for id in [

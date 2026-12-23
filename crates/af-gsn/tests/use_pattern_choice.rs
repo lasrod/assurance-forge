@@ -51,10 +51,14 @@ fn variant(name: &str, edit: impl Fn(&str) -> String) -> Document {
 }
 
 /// Written and read back strictly, with no diagnostic from the read or
-/// from libSACM's validation.
+/// from libSACM's validation, and written again to the same bytes.
 fn round_trip(document: &Document) -> Document {
     let written = xmi::write(document, &WriteOptions::default()).expect("written");
     let read = strict(written.as_bytes());
+    assert_eq!(
+        xmi::write(&read, &WriteOptions::default()).expect("written again"),
+        written
+    );
     assert!(
         sacm::validation::validate(&read).is_empty(),
         "{:?}",
