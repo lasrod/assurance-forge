@@ -11,7 +11,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPLASH_FADE_FALLBACK_MS, StartupSplash, splashView, type StartFailure } from './StartupSplash';
-import { STALL_LOADING_MS, createStartProgress, type StartProgress } from './startProgress';
+import { STALL_LOADING_MS, createStartProgress, type StartProgress } from '../core/startProgress';
 import { translate, type Language, type MessageKey } from '../i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

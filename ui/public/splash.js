@@ -16,7 +16,7 @@
   /**
    * How long the page waits for the application's script before it offers
    * a reload: longer than the application's own 10 s without a byte
-   * (src/shell/startProgress.ts), as nothing here can tell bytes arriving, and the
+   * (src/core/startProgress.ts), as nothing here can tell bytes arriving, and the
    * script is the first of the start's downloads.
    */
   var STALLED_AFTER_MS = 15000;

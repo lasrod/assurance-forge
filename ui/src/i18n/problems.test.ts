@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../core/Core';
 import { problemMeta, problemTip, wordProblem, wordProblemQuoting } from './problems';
-import { slot } from '../shell/slots';
+import { slot } from '../shared/slots';
 
 const element = (id: string, identifier: string | null, kind: Problem['elements'][number]['kind']) => ({ id, identifier, kind });
 

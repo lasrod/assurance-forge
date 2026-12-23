@@ -30,10 +30,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { edgeKey } from '../canvas/draw';
 import type { CseAcp, CseClaim, CseJustification, CsePiece, CseRegister, CseSide } from '../core/Core';
 import { caseText } from '../shared/caseText';
+import { saidBeside, saidBesideLanguage } from '../shared/nodeNames';
 import { Button, CircleMinus, FieldLabelRow, HelpTip, Table, TableList, TableListItem, X, type TableColumn, type TableHandle, type TableListMark, type TableSort } from '../design';
 import { sortedRows } from './EvidencePanel';
 import type { Language, MessageKey } from '../i18n/messages';
-import { saidBeside, saidBesideLanguage } from '../diagram/outline';
 import type { Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 

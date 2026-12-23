@@ -6,7 +6,7 @@
 
 import { createElement, type ReactNode } from 'react';
 import type { LangText } from '../core/Core';
-import { slot, slotted } from '../shell/slots';
+import { slot, slotted } from './slots';
 
 /**
  * The language a text in no language at all is given (LG7): a term's text,

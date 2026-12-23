@@ -4,7 +4,7 @@ import type {
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { hrefOf } from '../shared/addresses';
-import { bareIdentifier, drawnName, drawnText, saidBeside } from '../diagram/outline';
+import { bareIdentifier, drawnName, drawnText, saidBeside } from '../shared/nodeNames';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';

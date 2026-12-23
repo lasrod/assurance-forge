@@ -10,7 +10,7 @@ import { ProgressBar } from '../design';
 import type { FacesWait } from '../core/facesOnDemand';
 import type { MessageKey } from '../i18n/messages';
 import { OPENING_SHOWN_AFTER } from './OpeningProgress';
-import { percent, phase, type StartProgress, type StartSnapshot } from './startProgress';
+import { percent, phase, type StartProgress, type StartSnapshot } from '../core/startProgress';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

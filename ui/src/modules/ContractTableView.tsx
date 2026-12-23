@@ -18,8 +18,8 @@ import type {
 } from '../core/Core';
 import { Section, Table, TriangleAlert, type TableColumn } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { kindName } from '../diagram/addMenu';
 import { caseText } from '../shared/caseText';
+import { kindName } from '../shared/nodeNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 

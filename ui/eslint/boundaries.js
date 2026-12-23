@@ -54,15 +54,6 @@ export const exceptions = [
   { file: 'shell/AboutDialog.tsx', names: 'fetch', why: 'reads licences.json of its own build' },
   { file: 'viewer/element.ts', names: 'fetch', why: "reads the diagram and the style beside it, on the reader's website" },
   { file: 'useDocument.ts', names: '../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', why: 'the example a build carries' },
-  // Small modules that several folders use and that stand in a feature's:
-  // each is to move below the features (#1477).
-  { file: 'canvas/DiagramCanvas.tsx', names: 'diagram/outline', why: 'to move (#1477)' },
-  { file: 'core/wasm.worker.ts', names: 'shell/startProgress', why: 'to move (#1477)' },
-  { file: 'core/wasmCalls.ts', names: 'review/reviewFile', why: 'to move (#1477)' },
-  { file: 'core/wasmCore.ts', names: 'review/reviewFile', why: 'to move (#1477)' },
-  { file: 'i18n/problems.ts', names: 'review/findingSummary', why: 'to move (#1477)' },
-  { file: 'i18n/problems.ts', names: 'shell/slots', why: 'to move (#1477)' },
-  { file: 'shared/caseText.ts', names: 'shell/slots', why: 'to move (#1477)' },
 ];
 
 const isIn = (file, places) => places.some((place) => (place === '' || place.endsWith('/') ? file.startsWith(place) : file === place));

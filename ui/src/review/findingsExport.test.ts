@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReviewFinding } from '../core/Core';
 import { translate, type MessageKey } from '../i18n/messages';
 import { csvCell, findingsCsv, findingsMarkdown, markdownText, type FindingsInput } from './findingsExport';
-import { findingsName } from './reviewFile';
+import { findingsName } from '../core/reviewFile';
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
