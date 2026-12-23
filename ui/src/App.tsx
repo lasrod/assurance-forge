@@ -2789,7 +2789,11 @@ export function App({
     if (welcome) fromWelcome.current = true;
   }, [welcome]);
   // What was chosen there, for the page to focus again when it did not open (#1571).
+  // One opened without it, by Ctrl+O, the File menu or a drop, is Open's.
   const welcomeChosen = useRef<WelcomeChoice | null>(null);
+  useLayoutEffect(() => {
+    if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
+  }, [reading, doc.opening, hasFile]);
   const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
@@ -3666,8 +3670,18 @@ export function App({
               // The architecture view is read-only (CA13): no menu. A
               // read-only file (GF-1) and a pattern's copy (TP14) have the
               // read-only menu; none of the three removes or drags.
-              onContextMenu={(fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
-              onLineMenu={readOnlyView ? undefined : openLineMenu}
+              onContextMenu={(id, at, source, line) => {
+                menuTree.current = null;
+                ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu)(id, at, source, line);
+              }}
+              onLineMenu={
+                readOnlyView
+                  ? undefined
+                  : (edge, at, source) => {
+                      menuTree.current = null;
+                      openLineMenu(edge, at, source);
+                    }
+              }
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}

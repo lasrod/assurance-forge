@@ -52,6 +52,10 @@ function valuesOf(nodes: ReadonlyArray<TreeNode<string>>): Set<string> {
  * open, once it has closed.
  */
 export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false, onMenu = null }: ArgumentNavigatorProps) {
+  // The node a row chosen here is to select, until it or another node is
+  // selected, or the focus leaves the tree. A module shown for it clears the
+  // selection first: the choice holds through that.
+  const chosen = useRef<string | null>(null);
   // The menu itself is the diagram's, drawn by the application: the hook
   // reads the pointer and the keys, and marks the row while it is open.
   // Windows sends a contextmenu event of the menu key's own after it: as on
@@ -65,20 +69,27 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
       const keyed = menuKeyed.current;
       menuKeyed.current = source === 'keyboard' ? performance.now() : null;
       if (source === 'pointer' && keyed !== null && performance.now() - keyed < 1000) return true;
-      return value != null && onMenu !== null && onMenu(nodeOf(value), value, { x, y }, source, element);
+      if (value == null || onMenu === null || !onMenu(nodeOf(value), value, { x, y }, source, element)) return false;
+      // Chosen here, as by a click: the row is left where it is (#813).
+      chosen.current = nodeOf(value) === selected ? null : nodeOf(value);
+      return true;
     },
   });
   const wasHeld = useRef(false);
   useEffect(() => {
-    if (wasHeld.current && !hold && menuProps.open) close();
+    const held = wasHeld.current;
     wasHeld.current = hold;
+    if (hold || !menuProps.open) return;
+    if (held) {
+      close();
+      return;
+    }
+    // Asked for, and none came: there was nothing to offer. The row's mark goes.
+    const timer = window.setTimeout(close, 1500);
+    return () => window.clearTimeout(timer);
   }, [hold, menuProps.open, close]);
   const box = useRef<HTMLDivElement>(null);
   const values = useMemo(() => valuesOf(nodes), [nodes]);
-  // The node a row chosen here is to select, until it or another node is
-  // selected, or the focus leaves the tree. A module shown for it clears the
-  // selection first: the choice holds through that.
-  const chosen = useRef<string | null>(null);
   // The node whose row is to be brought into view once it is drawn.
   const wanted = useRef<string | null>(null);
   useEffect(() => {

@@ -112,12 +112,17 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // the file did not open, it focuses what was chosen, or Open where a
   // recent file has gone from the list (#1571).
   const page = useRef<HTMLDivElement>(null);
+  const recentNow = useRef(recent);
+  useLayoutEffect(() => {
+    recentNow.current = recent;
+  }, [recent]);
   const open = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const last = chosen.current;
     chosen.current = null;
     if (last === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
-    const wanted = 'start' in last ? `[data-start="${last.start}"]` : `[data-value="${CSS.escape(last.recent)}"]`;
+    const file = 'recent' in last ? recentNow.current.findIndex((each) => each.id === last.recent) : -1;
+    const wanted = 'start' in last ? `[data-start="${last.start}"]` : `.af-welcome-recent [role="option"][data-index="${file}"]`;
     (page.current?.querySelector<HTMLElement>(wanted) ?? open.current)?.focus();
     // Only as the page comes back.
   }, [chosen]);
