@@ -107,8 +107,8 @@ pull request that touches what it tests and on every push to `main`:
 - the website's files' (`ui/website/`), in the **Website files** job, which
   installs nothing of DATUM: `ui/website/` has a lockfile of its own.
 
-[The nightly run](../testing/nightly.md) runs them again on the maintainer's
-machine, with a real agent.
+[The nightly run](../testing/nightly.md) adds a security scan of the web build and
+the timings, and a real agent reviews a case before each release.
 
 ## Changing it
 

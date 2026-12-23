@@ -140,7 +140,7 @@ jobs:
   report:
     name: Report
     needs: [zap, captures]
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
