@@ -19,7 +19,7 @@
 ## Table 3: Stops on the hydraulic backup alone
 The control unit was made to report a failure. The time runs from its report,
 when it cuts the holding current of the backup valve, until the car brakes at
-5.0 m/s². How the control unit finds the failure is not part of this time.
+5.0 m/s². The pedal was pressed by a robot, the same way in each stop.
 
 | Brake fluid | Stops | Slowest | Limit |
 |---|---|---|---|
@@ -31,6 +31,7 @@ when it cuts the holding current of the backup valve, until the car brakes at
 | What | Why |
 |---|---|
 | Failures linked to SG3 with the air below 0 °C | No frost during the tests. Planned as winter test WT-01 |
+| The backup with the air below 0 °C | As above. Its fluid, which the cold makes slower, was cooled to −20 °C instead |
 
 ## Table 5: Stops with a failure linked to SG3
 Each of the 17 failures FMEA-BRK-12 links to SG3 was switched on in the car

@@ -466,9 +466,17 @@
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_FIT_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
     </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FIT_FMEA" source="ART_FIT" target="IN_FMEA">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FIT_FMEA"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_DFA_BCU" source="ART_DFA" target="IN_BCU">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_DFA_BCU"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_DFA_ACT" source="ART_DFA" target="IN_ACT">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_DFA_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
     </artifactElement>
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_DFA_HYD" source="ART_DFA" target="IN_HYD">
       <name lang="en" content="Covers" />
@@ -485,6 +493,10 @@
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_ACT" source="ART_FMEA" target="IN_ACT">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_FMEA_ACT"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_HYD" source="ART_FMEA" target="IN_HYD">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_FMEA_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
     </artifactElement>
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_CL_BCU" source="ART_CL" target="IN_BCU">
       <name lang="en" content="Covers" />
@@ -517,6 +529,10 @@
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_HYD" source="ART_TT" target="IN_HYD">
       <name lang="en" content="Covers" />
       <taggedValue xmi:id="tv_COV_TT_HYD"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_FMEA" source="ART_TT" target="IN_FMEA">
+      <name lang="en" content="Covers" />
+      <taggedValue xmi:id="tv_COV_TT_FMEA"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue>
     </artifactElement>
     <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_HARA_OC" source="ART_HARA" target="IN_OC">
       <name lang="en" content="Covers" />

@@ -51,7 +51,8 @@ Examples:
 | Watchdog | Resets too early | Short loss of the command | Window set wrong | SG1 |
 
 ## Section 5: Risk analysis
-Action priority (AP) from severity, occurrence and detection. 17 failure modes
+Action priority (AP) from severity, occurrence and detection. A failure mode
+has the highest AP of its causes. 17 failure modes
 were rated high. 12 of these are of processor BP-200 or its software tasks.
 
 ## Section 6: Optimization

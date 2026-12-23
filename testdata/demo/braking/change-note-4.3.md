@@ -12,9 +12,7 @@ The processor of the brake control unit, BP-200, goes out of production.
   is the same.
 
 ## What does not change
-- The control unit's housing, place in the car, connectors, power supply and
-  wiring, with the wire to the backup valve
-- The pedal sensors, the electric actuators and the hydraulic backup, with its
-  pedal travel switch
+- The control unit's housing, connectors, power supply and wiring
+- The pedal sensors, the electric actuators and the hydraulic backup
 - The maintenance instructions
 - The operating conditions, issue C

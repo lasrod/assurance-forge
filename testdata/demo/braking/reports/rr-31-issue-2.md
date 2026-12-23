@@ -4,7 +4,8 @@
 
 ## Section 1: What was reviewed
 FMEA-BRK-12. The findings were made on issue 4 and are in issue 1 of this
-report. This issue checks what issue 5 did about each.
+report. This issue checks what issue 5 did about each, and reviews
+what else changed in issue 5.
 
 ## Section 2: Reviewers
 Two, from the company's safety department. Neither has worked on the brake
@@ -22,4 +23,4 @@ project, and neither reports to its manager.
 
 ## Section 4: Conclusion
 No finding is open. The review looked at the FMEA's method and completeness.
-It did not repeat its ratings or tests.
+It checked a sample of the ratings and repeated no tests.

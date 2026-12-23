@@ -18,7 +18,7 @@ fn example() -> String {
 /// The example with TT-12 of the hydraulic backup alone: a report of one thing.
 fn of_the_backup_alone() -> String {
     let mut text = example();
-    for part in ["BCU", "PEDAL", "ACT"] {
+    for part in ["BCU", "PEDAL", "ACT", "FMEA"] {
         let from = text
             .find(&format!(
                 r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_TT_{part}""#

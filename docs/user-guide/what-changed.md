@@ -36,7 +36,9 @@ The Overview now shows:
 - **Evidence to look at again**: the reports that examined version 4.2. The
   diagrams mark them, and every goal that rests on them.
 - **Not known**: reports for which the case does not say what they examined.
-  They are never shown as unaffected.
+  They are never shown as unaffected. INV-118 is one: the report says that it
+  tested baseline 4.2, but the case does not. Add that under **Covers** in
+  Element Properties, and it moves to the reports to look at again.
 - **Not affected**: reports on things that are the same in 4.3.
 
 "Look at again" does not mean wrong. Somebody has to read the report.
@@ -47,6 +49,10 @@ Open a report in the list. Choose one:
 
 - **Still valid**, with your reason. Its marks go away.
 - **Needs new evidence**. Its marks stay.
+
+There is one decision for each report, so say in the reason which part of it
+you mean. TT-12 is an example: the new control unit touches table 5, not
+table 3.
 
 The decision goes into the review file, with your name and the time. The
 safety case itself is not changed. If the part gets yet another version, you

@@ -124,17 +124,18 @@ fn its_reports_say_what_they_cover() {
         "electric-actuators",
         "hydraulic-backup",
     );
-    assert_eq!(covered("ART_FIT"), at(&[unit, actuators], "4.2"));
-    assert_eq!(covered("ART_DFA"), at(&[unit, backup], "4.2"));
-    assert_eq!(covered("ART_FMEA"), at(&[unit, pedal, actuators], "4.2"));
-    assert_eq!(
-        covered("ART_CL"),
-        at(&[unit, pedal, actuators, backup], "4.2")
-    );
-    assert_eq!(
-        covered("ART_TT"),
-        at(&[unit, pedal, actuators, backup], "4.2")
-    );
+    let and_the_fmea = |keys: &[&str]| {
+        let mut all = at(keys, "4.2");
+        all.extend(at(&["fmea-brk-12"], "5"));
+        all
+    };
+    let parts = [unit, pedal, actuators, backup];
+    // Both test every failure the FMEA links to a safety goal.
+    assert_eq!(covered("ART_FIT"), and_the_fmea(&[unit, actuators]));
+    assert_eq!(covered("ART_TT"), and_the_fmea(&parts));
+    assert_eq!(covered("ART_DFA"), at(&[unit, actuators, backup], "4.2"));
+    assert_eq!(covered("ART_FMEA"), at(&parts, "4.2"));
+    assert_eq!(covered("ART_CL"), at(&parts, "4.2"));
     assert_eq!(covered("ART_HARA"), at(&["operating-conditions"], "C"));
     assert_eq!(covered("ART_RR"), at(&["fmea-brk-12"], "5"));
     assert!(covered("ART_FR").is_empty());

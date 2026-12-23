@@ -14,9 +14,9 @@ actuators, design baseline 4.2, with the released software of baseline 4.2.
 
 ## Section 3: Method
 - Hardware failures were injected at the pins of processor BP-200 and at the
-  unit's connectors.
-- Software failures were injected through the debug port of BP-200, by writing
-  over the memory of one task.
+  unit's connectors, and memory failures through the debug port of BP-200.
+- Software failures were injected through the same port, by writing over the
+  memory of one task.
 - Each failure was injected 20 times, at different points of the 10 ms cycle.
 - Detection time runs from the injection until the unit cuts the holding
   current of the backup valve.
@@ -26,14 +26,15 @@ actuators, design baseline 4.2, with the released software of baseline 4.2.
 
 | Group | Failures | Slowest detection | Limit |
 |---|---|---|---|
-| Processor and memory | 9 | 82 ms (clock stops) | 100 ms |
+| Processor and memory | 9 | 82 ms (memory fault, found by the cyclic memory test) | 100 ms |
 | Software tasks | 7 | 64 ms | 100 ms |
 | Inputs and output drivers | 4 | 41 ms | 100 ms |
 | Actuators | 3 | 73 ms | 100 ms |
 
 ## Section 5: Failures linked to SG2
 14 of 14 failures injected. The time is how long braking was more than
-2.0 m/s² above the request.
+2.0 m/s² above the request. Braking is calculated from the measured force of
+the actuators.
 
 | Group | Failures | Longest | Limit |
 |---|---|---|---|
