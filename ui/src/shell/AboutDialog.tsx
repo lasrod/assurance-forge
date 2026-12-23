@@ -128,8 +128,11 @@ export function AboutDialog({
           </PropertyRow>
           <PropertyRow label={t('aboutLicence')} value="MIT" />
         </PropertyGrid>
-        {read.kind === 'reading' && <p className="datum-meta">{t('aboutReading')}</p>}
-        {read.kind === 'failed' && <p className="datum-meta">{t(read.updated ? 'updatedMeanwhile' : 'aboutFailed')}</p>}
+        {/* One region for both, so a list that does not come is said. */}
+        <div role="status">
+          {read.kind === 'reading' && <p className="datum-meta">{t('aboutReading')}</p>}
+          {read.kind === 'failed' && <p className="datum-meta">{read.updated ? t('updatedMeanwhile', { failed: t('aboutFailed') }) : t('aboutFailed')}</p>}
+        </div>
         {read.kind === 'read' && (
           <>
             <Section title={t('aboutApplicationLicence')} defaultOpen={false}>

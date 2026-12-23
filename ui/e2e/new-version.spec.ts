@@ -59,14 +59,27 @@ test('says so once the page is returned to after a while, asking the site nothin
   await expect(page.getByTestId('new-version-announced')).toHaveText('New version available');
   expect(asked).toBe(1);
   await notice(page).click();
-  // Nothing is open, so nothing is said to close.
-  await expect(page.getByTestId('new-version-popup').locator('p')).toHaveText(['Assurance Forge has been updated since this page was opened. Reload the page to use the new version.']);
+  // Nothing is open, so nothing is said to close. Read as the popup opens: its description.
+  await expect(page.getByRole('dialog', { name: 'About the new version' })).toHaveAccessibleDescription('Assurance Forge has been updated since this page was opened. Reload the page to use the new version.');
   expect(await sameLoad(page)).toBe(true);
   await context.unrouteAll();
   await page.getByTestId('new-version-reload').click();
   await expect.poll(() => sameLoad(page)).toBe(false);
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
+});
+
+test('found while a dialog is open, is said once it closes', async ({ page, context }) => {
+  await deployed(context);
+  await page.goto('/?lang=en');
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: 'About Assurance Forge…' }).click();
+  await expect(page.getByTestId('about')).toBeVisible();
+  await returned(page, 40);
+  await expect(notice(page)).toBeAttached();
+  await expect(page.getByTestId('new-version-announced')).toHaveText('');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('new-version-announced')).toHaveText('New version available');
 });
 
 test('says nothing where the site has this build', async ({ page }) => {
@@ -78,7 +91,7 @@ test('says nothing where the site has this build', async ({ page }) => {
   await expect(notice(page)).toHaveCount(0);
 });
 
-test('Reload with a new case never saved: Cancel keeps it, Save downloads it whole and then reloads', async ({ page, context }) => {
+test('Reload with a new case never saved: Cancel keeps it, Save downloads it whole, and it stays open until the user has seen it arrive', async ({ page, context }) => {
   await page.goto('/?lang=en');
   await newCase(page);
   await mark(page);
@@ -99,6 +112,21 @@ test('Reload with a new case never saved: Cancel keeps it, Save downloads it who
   // Whole, with the Strategy in it.
   expect(text).toContain('ArgumentReasoning');
   expect(text.trimEnd()).toMatch(/<\/[\w:]+>$/);
+  // Asked before the page goes: Cancel keeps the case, saved, and Reload then goes.
+  await expect(dialog).toHaveAccessibleName('Has your file arrived?');
+  await expect(dialog).toHaveAccessibleDescription('Your browser saves files as downloads. Check that the download has finished, then reload the page.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(notice(page)).toBeFocused();
+  expect((await hook(page))?.drawn?.nodes).toBe(2);
+  await expect(page.getByTestId('modified')).toHaveCount(0);
+  expect(await sameLoad(page)).toBe(true);
+  // Changed and saved again, then reloaded from the question.
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('modified')).toBeVisible();
+  await reload(page);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByTestId('reload-confirm').click();
   await expect.poll(() => sameLoad(page)).toBe(false);
   await expect(page.getByTestId('welcome')).toBeVisible();
 });
@@ -119,12 +147,12 @@ test('Reload with changes the user chose not to save asks once, and offers no co
 });
 
 const UPDATED = {
-  en: 'This could not be loaded: Assurance Forge has been updated since this page was opened. Reload the page.',
-  ja: '読み込めませんでした。このページを開いた後に Assurance Forge が更新されました。ページを再読み込みしてください。',
+  en: ' Assurance Forge has been updated: reload the page.',
+  ja: 'Assurance Forge が更新されました。ページを再読み込みしてください。',
 } as const;
 
 /** Each file fetched late: which it is, what asks for it, and what is said where only the connection is at fault. */
-const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page: Page) => Promise<void>; said: (page: Page) => ReturnType<Page['locator']>; connection: string | RegExp }> = [
+const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page: Page) => Promise<void>; said: (page: Page) => ReturnType<Page['locator']>; connection: string | RegExp; failed: { en: string; ja: string } }> = [
   {
     name: 'the example',
     file: '**/assets/*.xmi',
@@ -132,6 +160,7 @@ const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page:
     ask: (page) => page.getByTestId('welcome').getByRole('button').first().click(),
     said: status,
     connection: 'The example could not be loaded. Check the connection and try again.',
+    failed: { en: 'The example could not be loaded.', ja: '例を読み込めませんでした。' },
   },
   {
     name: 'the exporter',
@@ -146,6 +175,7 @@ const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page:
     },
     said: status,
     connection: /check the connection and try again/,
+    failed: { en: 'The exporter could not be loaded.', ja: 'ファイルを書き出す部分を読み込めませんでした。' },
   },
   {
     name: 'the licences',
@@ -157,17 +187,18 @@ const LATE: Array<{ name: string; file: string | RegExp; at: string; ask: (page:
     },
     said: (page) => page.getByTestId('about').locator('p.datum-meta'),
     connection: 'The list of licences could not be read.',
+    failed: { en: 'The list of licences could not be read.', ja: 'ライセンスの一覧を読み込めませんでした。' },
   },
 ];
 
-for (const { name, file, at, ask, said, connection } of LATE) {
+for (const { name, file, at, ask, said, connection, failed } of LATE) {
   for (const language of ['en', 'ja'] as const) {
     test(`${name}, gone with the build before, says the update (${language})`, async ({ page, context }) => {
       await context.route(file, (route) => route.fulfill({ status: 404, body: 'gone' }));
       await deployed(context);
       await page.goto(`${at}lang=${language}`);
       await ask(page);
-      await expect(said(page)).toHaveText(UPDATED[language]);
+      await expect(said(page)).toHaveText(failed[language] + UPDATED[language]);
       await expect(notice(page)).toBeAttached();
     });
   }
@@ -180,6 +211,21 @@ for (const { name, file, at, ask, said, connection } of LATE) {
     await expect(notice(page)).toHaveCount(0);
   });
 }
+
+test('a site slow to answer never hides that an export failed', async ({ page, context }) => {
+  let answer = () => undefined as void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await context.route('**/af_export_wasm*.wasm', (route) => route.abort());
+  await context.route('**/version.json', async (route) => {
+    await answered;
+    await route.fulfill({ json: { version: '9.0.0', commit: 'f'.repeat(40), date: '2030-01-01' } });
+  });
+  await page.goto(`${SAMPLE}&lang=en`);
+  await LATE[1]!.ask(page);
+  await expect(status(page)).toHaveText(/check the connection and try again/);
+  answer();
+  await expect(status(page)).toHaveText(LATE[1]!.failed.en + UPDATED.en);
+});
 
 test('the Japanese fonts, gone with the build before, say the update; the connection is not blamed for it', async ({ page, context }) => {
   await context.route(/IBMPlexSansJP-/, (route) => route.fulfill({ status: 404, body: 'gone' }));
@@ -195,6 +241,6 @@ test('the Japanese fonts, gone with the build before, say the update; the connec
   await expect(status(page)).toHaveText('日本語フォントを読み込めませんでした。');
   await deployed(context);
   await turn();
-  await expect(status(page)).toHaveText(UPDATED.ja);
+  await expect(status(page)).toHaveText(`日本語フォントを読み込めませんでした。${UPDATED.ja}`);
   await expect(notice(page)).toHaveText('新しいバージョンがあります');
 });

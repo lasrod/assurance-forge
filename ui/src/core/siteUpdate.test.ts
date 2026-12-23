@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ASK_AGAIN_MS, createSiteUpdate } from './siteUpdate';
+import { ASK_AGAIN_MS, RETRY_MS, createSiteUpdate } from './siteUpdate';
 
 const OURS = 'a'.repeat(40);
 const site = (commit: string) => ({ version: '1.0.0', commit, date: '2027-02-01' });
@@ -31,6 +31,21 @@ describe('whether the site has another build (#1568)', () => {
     update.returned();
     expect(await update.ask()).toBe(false);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it('asks again soon where the site could not be asked, as when the network is not back yet', async () => {
+    let time = 0;
+    const answers = [null, site('b'.repeat(40))];
+    const update = createSiteUpdate(OURS, async () => answers.shift() ?? null, () => time);
+    time = ASK_AGAIN_MS;
+    update.returned();
+    expect(await update.ask()).toBe(false);
+    time += RETRY_MS - 1;
+    update.returned();
+    expect(answers).toHaveLength(1);
+    time += 1;
+    update.returned();
+    expect(await update.ask()).toBe(true);
   });
 
   it('asks on a return only a while after it last asked', async () => {

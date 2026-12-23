@@ -722,11 +722,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   };
 
   /** File ▸ Close: nothing is open after, in the core too, and the welcome page shows. */
-  const closeFile = () => {
+  /** Closes the file; the promise settles once the core has, and what is kept to recover it is gone. */
+  const closeFile = (): Promise<void> => {
     begin();
     clear();
     setState({ kind: 'empty' });
-    void core?.close();
+    return core ? core.close() : Promise.resolve();
   };
 
   /**

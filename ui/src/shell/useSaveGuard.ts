@@ -6,6 +6,12 @@ import type { MessageKey } from '../i18n/messages';
 import type { LinkedFile, Review } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
 
+/** What was asked about, as not saved, before going on. */
+export interface Asked {
+  modified: boolean;
+  reviewModified: boolean;
+}
+
 export function useSaveGuard({
   core,
   opened,
@@ -73,20 +79,21 @@ export function useSaveGuard({
     if (!reviewModified) setLosing(null);
   }, [reviewModified]);
   /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
-  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
+  const ask = useCallback((modified: boolean, reviewModified: boolean, then: (asked: Asked) => void) => {
+    const on = () => then({ modified, reviewModified });
     const unsavedThen = () => {
-      if (modified) setUnsaved(() => then);
-      else then();
+      if (modified) setUnsaved(() => on);
+      else on();
     };
     if (reviewModified) setLosing(() => unsavedThen);
     else unsavedThen();
   }, []);
-  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
+  const guard = useCallback((then: (asked: Asked) => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
   // `guard`, once the edits on their way are answered: a text field left by
   // the click that asked has sent its text, and is asked about.
   const { settledHistory } = doc;
   const guardSettled = useCallback(
-    (then: () => void) =>
+    (then: (asked: Asked) => void) =>
       void settledHistory().then(
         (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
         () => guard(then),

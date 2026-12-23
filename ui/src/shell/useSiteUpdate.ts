@@ -24,30 +24,51 @@ export function useSiteUpdate(site: SiteUpdate = siteUpdate): boolean {
   return useSyncExternalStore(site.subscribe, site.known);
 }
 
-/** Whether `state` says that a file fetched after the start did not come: a new build may be why. */
-function notFetched(state: DocumentState): boolean {
-  return state.kind === 'exampleMissing' || state.kind === 'fontsMissing' || state.kind === 'fontsFailed' || (state.kind === 'svgExportRefused' && state.code === 'AF-EXPORT-007');
+/** How long a failure waits for the site's answer before it is said without. */
+export const ANSWER_WAIT_MS = 1000;
+
+type Failed = Extract<DocumentState, { kind: 'updatedMeanwhile' }>['failed'];
+
+/** What `state` says did not come of the files fetched after the start, for which a new build may be why; null where it says no such thing. */
+function notFetched(state: DocumentState): Failed | null {
+  switch (state.kind) {
+    case 'exampleMissing':
+      return 'exampleNotLoaded';
+    case 'fontsMissing':
+      return 'fontsMissing';
+    case 'fontsFailed':
+      return state.open ? 'fontsFailed' : 'fontsNotLoaded';
+    case 'svgExportRefused':
+      return state.code === 'AF-EXPORT-007' ? 'exporterNotLoaded' : null;
+    default:
+      return null;
+  }
 }
 
 /**
  * `state`, but a file that did not come is said once the site has answered
  * whether it has another build, and as that where it has: said once, with
- * the cause it has. Until then the message before it stays.
+ * the cause it has. Until then the message before it stays, but no longer
+ * than `ANSWER_WAIT_MS`: a site slow to answer never hides that it failed.
  */
 export function useKnownCause(state: DocumentState, site: SiteUpdate = siteUpdate): DocumentState {
   const [answer, setAnswer] = useState<{ of: DocumentState; said: DocumentState } | null>(null);
   useEffect(() => {
-    if (!notFetched(state)) return;
+    const failed = notFetched(state);
+    if (failed === null) return;
     let current = true;
+    const late = setTimeout(() => setAnswer({ of: state, said: state }), ANSWER_WAIT_MS);
     void site.ask().then((updated) => {
-      if (current) setAnswer({ of: state, said: updated ? { kind: 'updatedMeanwhile' } : state });
+      clearTimeout(late);
+      if (current) setAnswer({ of: state, said: updated ? { kind: 'updatedMeanwhile', failed } : state });
     });
     return () => {
       current = false;
+      clearTimeout(late);
     };
   }, [state, site]);
   const before = useRef<DocumentState>(state);
-  const said = !notFetched(state) ? state : answer?.of === state ? answer.said : before.current;
+  const said = notFetched(state) === null ? state : answer?.of === state ? answer.said : before.current;
   before.current = said;
   return said;
 }

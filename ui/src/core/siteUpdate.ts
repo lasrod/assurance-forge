@@ -10,6 +10,9 @@ import { siteBuild, updated, type SiteBuild } from './siteBuild';
 /** How long since the site was last asked before a return to the page asks again. */
 export const ASK_AGAIN_MS = 30 * 60_000;
 
+/** How long a site that could not be asked is left before a return asks again: the network may not be back yet. */
+export const RETRY_MS = 60_000;
+
 export interface SiteUpdate {
   subscribe(listener: () => void): () => void;
   /** Whether the site is known to have another build. Once it is, it stays so: only a reload ends it. */
@@ -31,6 +34,7 @@ export function createSiteUpdate(commit: string, read: () => Promise<SiteBuild |
     askedAt = now();
     asking ??= read()
       .then((site) => {
+        if (site === null) askedAt = now() - ASK_AGAIN_MS + RETRY_MS;
         known = updated(site, { commit });
         if (known) for (const listener of listeners) listener();
         return known;
