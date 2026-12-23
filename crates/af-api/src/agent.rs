@@ -1468,7 +1468,21 @@ impl Core {
             // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
             // any other is refused before anything is made. After the local
             // names, so a name's own language is read from the element named.
-            let mut two = af_terms::text::EditLanguages::of(case, &writing);
+            // Built on another (AU4), on the case as that one leaves it: it
+            // may have given the case its second language (#1439).
+            let review_refusal =
+                |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
+            let left = match asked.after.as_deref() {
+                Some(after) => match open.review.leaves(after, case, &writing) {
+                    Ok(mut left) => left.pop().map(|(_, document)| document),
+                    // Made since: `made_since` below says why not.
+                    Err(_) if then.is_some() => None,
+                    Err(refusal) => return Err(review_refusal(refusal)),
+                },
+                None => None,
+            };
+            let written_on = left.as_ref().unwrap_or(case);
+            let mut two = af_terms::text::EditLanguages::of(written_on, &writing);
             for (index, step) in steps.iter_mut().enumerate() {
                 // The language a case that holds none but English has its
                 // texts tagged with is its second from there on (W92); one
@@ -1476,12 +1490,12 @@ impl Core {
                 if let af_session::Command::TagUntagged { language: tagged } = &step.command
                     && af_terms::text::is_well_formed_tag(tagged)
                     && two.written_in(tagged).is_none()
-                    && !two.is_third(case, tagged)
+                    && !two.is_third(written_on, tagged)
                 {
                     two.second = Some(tagged.clone());
                 }
                 // A name may keep the language it has (LG6).
-                match step.command.edit_language(case, &two) {
+                match step.command.edit_language(written_on, &two) {
                     Ok(None) => {}
                     Ok(Some(written)) => {
                         if let Some(asked) = step.command.written_language_mut() {
@@ -1509,8 +1523,6 @@ impl Core {
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034,
             // #974).
-            let review_refusal =
-                |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
             // SF4: an element of a linked file is cited only as the away
             // dialog cites one, checked against the file read; made again
             // from its record, it is not read again.
@@ -1547,22 +1559,10 @@ impl Core {
                     (since.made, since.on, since.created, since.run)
                 }
                 None => {
-                    let base = match asked.after.as_deref() {
-                        Some(after) => open
-                            .review
-                            .leaves(after, case, &writing)
-                            .map_err(review_refusal)?
-                            .pop()
-                            .map(|(_, document)| document),
-                        None => None,
-                    };
-                    let (made, created, run) = af_review::Review::made_run(
-                        base.as_ref().unwrap_or(case),
-                        &steps,
-                        &writing,
-                    )
-                    .map_err(review_refusal)?;
-                    (made, base, created, run)
+                    let (made, created, run) =
+                        af_review::Review::made_run(written_on, &steps, &writing)
+                            .map_err(review_refusal)?;
+                    (made, left, created, run)
                 }
             };
             let on = base.as_ref().unwrap_or(case);
