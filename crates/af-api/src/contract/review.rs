@@ -84,6 +84,9 @@ pub struct KeptSuggestion {
     /// The name of the change it was suggested for.
     pub change: String,
     pub about: Vec<DecidedInput>,
+    /// What it answers, as `ChangeReport::question`: with none such the
+    /// change file open, if any, does not ask it. Not for reading.
+    pub question: String,
     pub suggestion: ChangeSuggestion,
 }
 

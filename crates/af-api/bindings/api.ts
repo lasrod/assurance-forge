@@ -3463,7 +3463,12 @@ report: string, name: string | null,
 /**
  * The name of the change it was suggested for.
  */
-change: string, about: Array<DecidedInput>, suggestion: ChangeSuggestion, };
+change: string, about: Array<DecidedInput>, 
+/**
+ * What it answers, as `ChangeReport::question`: with none such the
+ * change file open, if any, does not ask it. Not for reading.
+ */
+question: string, suggestion: ChangeSuggestion, };
 
 export type DecidedInput = { key: string, name: string | null, examined: Array<string>, now: string, };
 

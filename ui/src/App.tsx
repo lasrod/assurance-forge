@@ -169,6 +169,7 @@ import { ContractTableView } from './modules/ContractTableView';
 import { useImport } from './modules/useImport';
 import { OverviewView } from './overview/OverviewView';
 import { type ChangeShown } from './overview/ChangeView';
+import { suggestedElsewhere } from './overview/change';
 import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
@@ -971,6 +972,8 @@ export function App({
   const overview = useOverview(core, overviewShown, overviewVersion);
   const changesHeld = changes !== null && changes.of === opened;
   const impact = useImpact(core, overviewShown && changesHeld, `${overviewVersion}|${changes?.at ?? 0}`);
+  // Not while the file held is still read: which are for another change is not known until then.
+  const otherSuggestions = useMemo(() => (changesHeld && !impact ? [] : suggestedElsewhere(review?.suggestions ?? [], changesHeld ? impact : null)), [changesHeld, impact, review?.suggestions]);
   // The overview opened for a change file takes the focus once it says what it affects.
   const changeFocus = useRef(false);
   useEffect(() => {
@@ -3639,6 +3642,11 @@ export function App({
                 onProblems={() => showPanel('problems')}
                 // Not while a proposal is shown, when the core refuses a request.
                 onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
+                others={{
+                  suggestions: otherSuggestions,
+                  client: (name) => clientName(name, t),
+                  dismiss: ({ report, question, name, suggestion }) => findings.dismissOn({ artifact: report, question, name }, suggestion),
+                }}
                 unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
                 change={
                   changesHeld && impact

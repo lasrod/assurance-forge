@@ -8,14 +8,15 @@
 // diagram.
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
-import type { ChangeImpact, Core, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
+import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, OutlineRow, Package } from '../core/Core';
 import { Button, ChevronDown, HelpTip } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
-import { ChangeGroups, ChangeHead, ChangeKey, type ChangeShown, type Deciding } from './ChangeView';
+import { ChangeGroups, ChangeHead, ChangeKey, OtherSuggestions, type ChangeShown, type Deciding } from './ChangeView';
 import { LARGEST, Picture, marksOf } from './Picture';
+import { SteadyFocus } from './SteadyFocus';
 import { usePictures } from './useOverview';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -168,9 +169,11 @@ export interface OverviewViewProps {
   unopened: { name: string; onOpen: () => void } | null;
   /** What the change file held affects (#1489), and whether that is shown or the review; null with none held. */
   change: { impact: ChangeImpact; shown: ChangeShown; onShown: (shown: ChangeShown) => void; onClose: () => void; deciding: Deciding; opened: ReadonlySet<string>; onOpen: (id: string) => void } | null;
+  /** What agents suggested for another change than the one held, if one is (#1551). */
+  others: { suggestions: readonly KeptSuggestion[]; client: (name: string) => string; dismiss: (kept: KeptSuggestion) => Promise<string | null> };
 }
 
-export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change }: OverviewViewProps) {
+export function OverviewView({ core, overview, outline, packages, title, version, t, onShow, onModule, onProblems, onAsk, unopened, change, others }: OverviewViewProps) {
   const read = useMemo(() => (overview ? new Case(overview, outline) : null), [overview, outline]);
   const marks = useMemo(() => (read ? marksOf(read.elements) : null), [read]);
   const impact = change?.impact ?? null;
@@ -436,6 +439,8 @@ export function OverviewView({ core, overview, outline, packages, title, version
         </section>
       </div>
       )}
+      <OtherSuggestions {...others} t={t} />
+      <SteadyFocus shown={[impact, overview, others.suggestions]} />
       {affected && (pictured || wanted.length > 0) && (
         <ul className="af-overview-legend" aria-label={t('overviewLegend')}>
           {CHANGE_COLUMNS.map(({ mark, heading }) => (

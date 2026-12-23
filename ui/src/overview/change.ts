@@ -4,7 +4,7 @@
 // argument is made here.
 
 import { edgeKey, type ChangeMark, type ChangeMarks } from '../canvas/draw';
-import type { ChangeImpact, ChangeInput, ChangeReport } from '../core/Core';
+import type { ChangeImpact, ChangeInput, ChangeReport, KeptSuggestion } from '../core/Core';
 
 /** Something the change file or a report names, once for all the reports that cover it. */
 export type Thing = Pick<ChangeInput, 'key' | 'name' | 'nameLanguage' | 'examined' | 'now' | 'note' | 'compared'>;
@@ -42,6 +42,12 @@ export const unsure = (report: ChangeReport) => settled(report) && (report.unrea
 
 /** The reports still to look at again, or to be made again. */
 export const openOf = (impact: ChangeImpact) => reportsOf(impact, 'lookAgain').filter((report) => !settled(report));
+
+/** The suggestions no report open asks for: made for another change, or for what the case said then. */
+export function suggestedElsewhere(suggestions: readonly KeptSuggestion[], impact: ChangeImpact | null): KeptSuggestion[] {
+  const asked = new Set(impact ? reportsOf(impact, 'lookAgain').map((report) => report.question) : []);
+  return suggestions.filter((each) => !asked.has(each.question));
+}
 
 const notKnownOf = (impact: ChangeImpact) => impact.reports.filter((report) => report.state === 'notKnown' || unsure(report));
 

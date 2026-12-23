@@ -3344,6 +3344,13 @@
     margin-block-start: var(--datum-space-12);
   }
 
+  .af-change-others {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-4);
+    max-inline-size: 40rem;
+  }
+
   .af-change-verdict[data-suggested] {
     color: var(--datum-text-secondary);
   }
