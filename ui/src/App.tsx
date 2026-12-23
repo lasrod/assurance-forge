@@ -13,8 +13,8 @@ import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
 import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
-import { connectedAgent, loadSaveOnAccept, saveSaveOnAccept } from './agents/agents';
-import type { ContractTable, Doubt } from './core/Core';
+import { connectedAgent } from './agents/agents';
+import type { ContractTable } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
 import { loadReading } from './export/exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './export/ExportSvgDialog';
@@ -23,7 +23,7 @@ import { useExports } from './export/useExports';
 import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './properties/textDraft';
-import type { AcceptedSaved, AcpKind, AcpMark, CseClaim, ChangeReport, ChangeVerdict, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpKind, AcpMark, CseClaim, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, ModuleTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, Problem, TextField, TextStyle } from './core/Core';
 import { addItems, awayItems, moreAddItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './diagram/addMenu';
 import { AwayDialog, type AwayAsk } from './modules/AwayDialog';
 import { ConnectDialog, type ConnectMode } from './diagram/ConnectDialog';
@@ -33,7 +33,7 @@ import { CiteEvidenceDialog, citableName, type CiteAsk } from './panels/CiteEvid
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
+import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -66,7 +66,6 @@ import { reviewName } from './core/reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './review/ProposalBanner';
 import { undoable } from './shell/statusUndo';
 import { messageKey, nameWords, packageNamed, saidAtControl, statusShown, statusWords } from './shell/statusWords';
-import { sharingChanged } from './modules/moduleSharing';
 import {
   AnchoredTooltip,
   type AnchorRect,
@@ -131,6 +130,8 @@ import { holdsNotices, requestWhat } from './review/reviewRequest';
 import { ReviewStatus } from './review/ReviewStatus';
 import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
+import { useProposals } from './review/useProposals';
+import { useFindings } from './review/useFindings';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, explorerTree, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
@@ -144,18 +145,18 @@ import { report, reportReads } from './testHook';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
 import { usePatternUse } from './patterns/usePatternUse';
-import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type EditShown } from './useDocument';
 import { addressOpener } from './shared/openAddress';
 import { openItems } from './shell/openItems';
 import { hrefOf } from './shared/addresses';
 import { drawnName, kindName, saidBeside } from './shared/nodeNames';
-import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './review/FindingDialog';
-import { PacketDialog, type PacketFor } from './review/PacketDialog';
+import { FindingDialog } from './review/FindingDialog';
+import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
-import { afterGoneWords, proposalWords, touching, type TermName } from './review/proposalWords';
+import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
@@ -337,35 +338,6 @@ export function App({
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
-  // The node a finding is being filed on (FI8), with what is chosen already.
-  const [filing, setFiling] = useState<Filing | null>(null);
-  // Who started the filing open, told once whether it filed a finding (#1150).
-  const filingEnded = useRef<((filed: boolean) => void) | null>(null);
-  const endFiling = (filed: boolean) => {
-    const ended = filingEnded.current;
-    filingEnded.current = null;
-    ended?.(filed);
-    setFiling(null);
-  };
-  useEffect(() => {
-    endFiling(false);
-  }, [opened]);
-  const startFiling = (ids: string[], problem: string, ended?: (filed: boolean) => void) => {
-    const profile = selectedElement?.sccg?.profile;
-    if (!selectedElement || !profile || detailsBehind) {
-      ended?.(false);
-      return;
-    }
-    filingEnded.current?.(false);
-    filingEnded.current = ended ?? null;
-    setFiling({
-      node: selectedElement.id,
-      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
-      profile,
-      guidelines: ids,
-      problem,
-    });
-  };
   // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
   // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
@@ -387,92 +359,27 @@ export function App({
     },
     [guidelines],
   );
-  // A pass of a profile in words: its name, or the whole profile (PK7).
-  const passName = (profile: string | null | undefined, pass: string | null) => {
-    if (pass === null) return t('packetOnePass');
-    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
-    return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
-  };
-  // A finding open in a pass marked as having found nothing takes the mark
-  // away (PK7), however it came to be open there: said in the status, from
-  // what the core says it took away.
-  const sayUnmarked = (result: ReviewResult, profile: string | null = null) => {
-    if (result.result !== 'done') return;
-    const [taken] = result.unmarked;
-    if (!taken) return;
-    const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
-    const name = mark ? elementName(mark.node, language) : taken.node;
-    const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
-    doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
-  };
-  const fileFinding = async (ids: string[], problem: string, repair: string, doubt: Doubt | null): Promise<FindingRefusal | null> => {
-    if (!filing) return null;
-    const fix = repair.trim() === '' ? null : repair;
-    const editing = filing.edit;
-    // With a kind of doubt, a challenge (CR4 of the challenge round).
-    const result = await doc.changeReview((on) =>
-      editing
-        ? on.editFinding(editing, ids, problem, fix, Date.now())
-        : doubt
-          ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
-          : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
-    );
-    if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
-    sayUnmarked(result, filing.profile);
-    endFiling(true);
-    return null;
-  };
-  // A node's review packet (PK6), and its passes marked as having found
-  // nothing (PK7).
-  const [packetFor, setPacketFor] = useState<PacketFor | null>(null);
-  useEffect(() => {
-    setPacketFor(null);
-  }, [opened]);
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);
   const setDevelopment = (on: boolean) => {
     setDevelopmentOn(on);
     saveDevelopment(on);
-    if (!on) setPacketFor(null);
-  };
-  const openPacket = () => {
-    if (!selectedElement || detailsBehind) return;
-    setPacketFor({ node: selectedElement.id, name: selectedName() });
-  };
-  const fetchPacket = useCallback(
-    (node: string, intent: string | null) =>
-      core ? core.packet(node, intent) : Promise.resolve<PacketResult>({ result: 'refused', code: 'AF-REVIEW-010', arguments: [] }),
-    [core],
-  );
-  // The selected node's name, as the review packet and a mark's status line say it.
-  const selectedName = () =>
-    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language) : '';
-  const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
-    // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
-    const profile = selectedElement?.sccg?.profile;
-    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
-    return null;
-  };
-  // What a person decides of a report a change affects (WC8), kept in the review.
-  const decideOn = async (report: ChangeReport, verdict: ChangeVerdict, reason: string): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.decideChange(report.artifact, report.question, verdict, reason.trim() === '' ? null : reason.trim(), named, Date.now()));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict });
-    return null;
-  };
-  const undecideOn = async (report: ChangeReport): Promise<string | null> => {
-    const result = await doc.changeReview((runs) => runs.undecideChange(report.artifact, report.question));
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    doc.say({ kind: 'changeDecided', name: report.name, verdict: null });
-    return null;
+    if (!on) findings.closePacket();
   };
   const nodeName = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
     return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
   };
+  // A pass of a profile in words: its name, or the whole profile (PK7).
+  const passName = (profile: string | null | undefined, pass: string | null) => {
+    if (pass === null) return t('packetOnePass');
+    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+    return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
+  };
+  // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
+  const findings = useFindings({ core, opened, diagram, review, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
   // The review asked of the user's agents (DL16): asking, how far it has come, and its end.
@@ -493,101 +400,6 @@ export function App({
     onAsked: () => showPanel('review'),
   });
   const { reach: agentsReach, request: reviewAsk, kind: reviewKind, progress: reviewProgress, state: reviewState, start: startAskReview, asking } = reviewRequest;
-  // What the Review tab does to a finding (FI9); each answers why not, in words.
-  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
-    const result = await doc.changeReview(run);
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    sayUnmarked(result);
-    return null;
-  };
-  const reviewActions: ReviewActions = {
-    edit: (finding) => {
-      // The node's profile now: what the core checks new guidelines against.
-      const profile = finding.profile;
-      if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
-      filingEnded.current?.(false);
-      filingEnded.current = null;
-      setFiling({
-        node: finding.node.id,
-        name: elementName(finding.node, language),
-        profile,
-        guidelines: finding.guidelines,
-        problem: finding.problem,
-        repair: finding.repair ?? '',
-        edit: finding.id,
-      });
-      return null;
-    },
-    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
-    // A challenge's three endings (CR7 of the challenge round): fixed or
-    // refuted in the review, recorded as a counter goal in the case, one
-    // undo step, which the diagram then shows selected.
-    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
-    // Refuted and also recorded in the case (CR8): the same, refuted with its note.
-    recordChallenge: async (id, note, refuted) => {
-      if (!diagram) return t('reviewRefusedUnavailable');
-      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
-      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
-      if (!refused) return null;
-      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
-      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
-      return reviewRefusal(refused.code, said, t);
-    },
-    reopen: (id) => answered((on) => on.reopenFinding(id)),
-    // Said once done (RV5 of the UI text plan).
-    confirm: async (id) => {
-      const result = await doc.changeReview((on) => on.confirmFinding(id));
-      if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-      // A mark it took is the more urgent news.
-      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
-      else doc.say({ kind: 'findingConfirmed', id });
-      return null;
-    },
-    // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
-    remove: async (id) => {
-      const result = await doc.changeReview((on) => on.removeFinding(id));
-      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
-      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
-      else doc.say({ kind: 'findingRemoved', id });
-      return { removed: true, refusal: null };
-    },
-    openGuideline: (id, role) => openGuideline(id, role),
-    // Set below, with the proposal open.
-    propose: null,
-    proposals: {
-      preview: () => Promise.resolve(),
-      accept: () => undefined,
-      acceptChain: () => undefined,
-      reject: () => undefined,
-      setWhy: () => Promise.resolve(null),
-      remake: () => Promise.resolve(null),
-      remove: () => Promise.resolve({ removed: false, refusal: null }),
-      openPattern: () => undefined,
-    },
-  };
-  // The proposal open (milestone 4, step 2): every view is of the case as
-  // it leaves it, and every edit goes into it (PP3). What it adds and
-  // changes is marked on the diagram of the revision it was read at (PP4).
-  const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
-  const { value: proposing } = useProposing(core, diagram);
-  // What the proposal previewed changes, of the revision drawn.
-  const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
-  const proposedMarks = useMemo<ProposedMarks | null>(() => {
-    if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
-    const theirs = proposing.after ? [...proposing.after.added, ...proposing.after.changed] : [];
-    return { added: new Set(proposing.added), changed: new Set(proposing.changed), theirs: new Set(theirs) };
-  }, [proposing, diagram]);
-  // The node the Review tab asked to select once the proposal it chose is
-  // shown (RT9): on the diagram of that proposal, which may add it.
-  const wantedNode = useRef<{ node: string; proposal: string | null } | null>(null);
-  useEffect(() => {
-    const wanted = wantedNode.current;
-    if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
-    wantedNode.current = null;
-    showNode(wanted.node);
-    // Only once the proposal asked for is the one shown.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagram, proposalOpen]);
   // What an edit made from the canvas or its menu changed besides what was
   // chosen (UT3; R4): said in a popup at the node, or where the node or the
   // line removed was drawn, while the status line says it with Undo. Closed
@@ -609,186 +421,6 @@ export function App({
     },
     [diagram, viewport],
   );
-  // Accept… or Reject… asked of a proposal.
-  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
-  useEffect(() => {
-    setDeciding(null);
-  }, [opened]);
-  const proposal = doc.proposal;
-  /** Starts a proposal, answering `finding` if given, with `node` selected. */
-  const starting = useRef(false);
-  const startProposal = (finding: string | null, node: string | null) => {
-    // A second click before the first is answered starts nothing more.
-    if (starting.current) return;
-    starting.current = true;
-    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then((outcome) => {
-      starting.current = false;
-      if (outcome === 'applied' && node) setSelected(node);
-    });
-  };
-  const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
-  /**
-   * Accepts the proposals `ids` with `accept`, saying with it what the
-   * public marks they set changed in modules' sharing, as a mark made from
-   * the menu says it (MX16; #753): in the status line, and in a popup at the
-   * node when it is drawn (UT3). The marks are read on the case before: a
-   * proposal shown is closed first, as a step of its own, as the accept
-   * would close it, and shown again if the accept is refused.
-   */
-  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
-    const marked = new Set<string>();
-    for (const id of ids) {
-      for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
-        if (change.command === 'setPublic' && change.elements[0]) marked.add(change.elements[0].id);
-      }
-    }
-    const nodes = [...marked];
-    // One that changes nothing is dropped as it closes: it is left to the
-    // accept, which refuses it.
-    const empty = proposing?.id === proposalOpen && proposing?.commands === 0;
-    const open = nodes.length > 0 && proposalOpen !== null && ids.includes(proposalOpen) && !empty ? proposalOpen : null;
-    if (open !== null) {
-      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: open }, followEdit);
-      if (closed !== 'applied') return;
-    }
-    let made: number | null = null;
-    let at: string | null = null;
-    // Why the accept was refused, for the status once the proposal is shown again.
-    let refused: DocumentState = { kind: 'relayoutFailed' };
-    const outcome = await proposal(
-      async (on) => {
-        if (nodes.length === 0) return accept(on);
-        const read = (id: string) => on.element(id).catch(() => null);
-        const before = await Promise.all(nodes.map(read));
-        const result = await accept(on);
-        if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
-        if (result.result !== 'applied') return result;
-        made = result.revision;
-        const after = await Promise.all(nodes.map(read));
-        // An away element is reported once what it cites is not public:
-        // one made public by the same accept is not, nor one it removed.
-        const reported = new Map<string, boolean>();
-        for (const was of before) {
-          for (const citer of was?.publicNarrowing?.affected ?? []) {
-            if (reported.has(citer.id)) continue;
-            const away = await read(citer.id);
-            const cited = away?.away ? await read(away.away.cites) : null;
-            reported.set(citer.id, away !== null && (cited === null || !cited.public));
-          }
-        }
-        said.modules = sharingChanged(
-          nodes.map((_, index) => ({ before: before[index], after: after[index] })),
-          (citer) => reported.get(citer.id) ?? false,
-          t,
-        );
-        at = nodes.find((_, index) => before[index]?.public !== after[index]?.public) ?? null;
-        return result;
-      },
-      said,
-      followEdit,
-    );
-    if (outcome === 'applied') {
-      if (made !== null && (said.modules ?? []).length > 0) setCanvasSaid({ made, node: at, at: null, package: null });
-    } else if (open !== null) {
-      // Shown again as it was, the refusal still said.
-      void proposal((on) => on.openProposal(open), refused, followEdit);
-    }
-  };
-  // A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
-  // opened as a new pattern, with no file, in place of the case, which is
-  // asked about first as opening another file asks.
-  const { openProposedPattern: openProposedPatternWith } = doc;
-  const openProposedPattern = (id: string) => {
-    const made = review?.proposals.find((each) => each.id === id)?.pattern ?? null;
-    const name = made?.name ?? made?.identifier ?? t('newPatternName');
-    guardSettled(() => openProposedPatternWith(patternFileName(name, t('newPatternFile')), id));
-  };
-  // Save when I accept a proposal (SG9 of the agent save plan): kept per
-  // user, never in a file, and offered only where the shell saves with the
-  // accept in one call (the desktop; not the browser, question 6).
-  const [saveOnAccept, setSaveOnAcceptShown] = useState(loadSaveOnAccept);
-  const setSaveOnAccept = (on: boolean) => {
-    setSaveOnAcceptShown(on);
-    saveSaveOnAccept(on);
-  };
-  const savesOnAccept = typeof core?.acceptProposalSaving === 'function' && typeof core?.acceptChainSaving === 'function';
-  /** The accept of `accepting`, its save's outcome put in `said` for the status. */
-  const acceptedSaving = async (said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accepting: Promise<AcceptedSaved>): Promise<EditResult> => {
-    const { edit, save } = await accepting;
-    if (save) said.saved = save;
-    return edit;
-  };
-  const acceptProposal = (id: string, resolve: boolean) => {
-    setDeciding(null);
-    // The note is written into the finding as a reviewer's note is, in the
-    // interface language of the moment: a text kept, not translated (FI13).
-    const note = resolve ? t('proposalResolvedNote', { id }) : null;
-    // A new pattern is recorded accepted, the case unchanged, then opened:
-    // the review's change is asked about with the case's.
-    if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      void doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now())).then((result) => {
-        if (result.result !== 'done') {
-          doc.say({ kind: 'editRefused', code: result.code, about: null });
-          return;
-        }
-        openProposedPattern(id);
-      });
-      return;
-    }
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: [id] };
-    const saving = saveOnAccept && savesOnAccept;
-    void acceptSaying([id], said, (on) =>
-      saving && on.acceptProposalSaving
-        ? acceptedSaving(said, on.acceptProposalSaving(id, note, named, Date.now()))
-        : on.acceptProposal(id, note, named, Date.now()),
-    );
-  };
-  /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
-  const acceptChain = (id: string, resolve: boolean) => {
-    setDeciding(null);
-    const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
-    if (chain.length === 0) return;
-    const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
-    const saving = saveOnAccept && savesOnAccept;
-    void acceptSaying(chain, said, (on) =>
-      saving && on.acceptChainSaving
-        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, named, Date.now()))
-        : on.acceptChain(chain, notes, named, Date.now()),
-    );
-  };
-  const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
-    setDeciding(null);
-    if (proposalOpen === id) {
-      // One that changes nothing is dropped as it closes: nothing to reject.
-      const empty = proposing?.id === id && proposing.commands === 0;
-      // The proposal open is closed first: the core does not reject it open.
-      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
-      if (closed !== 'applied' || empty) return;
-    }
-    const why = note.trim() === '' ? null : note;
-    const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
-    if (result.result !== 'done') {
-      doc.say({ kind: 'editRefused', code: result.code, about: null });
-      return;
-    }
-    // Those built on it, when the user chose to reject them too (AU4):
-    // only those the core rejected are said so.
-    const rejected = [id];
-    for (const each of those) {
-      const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
-      if (also.result === 'done') rejected.push(each);
-    }
-    doc.say({ kind: 'proposalRejected', ids: rejected });
-  };
-  /** The open finding a proposal answers, which accepting it may resolve. */
-  const answeredOpen = (id: string): string | null => {
-    const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
-    const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
-    // A challenge open again, its counter goal gone, waits as an open one does (CR7).
-    return finding && findingOpen(finding) ? finding.id : null;
-  };
-  reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
   // A term or category named in a change, from the glossary shown (PP10);
   // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
@@ -801,115 +433,13 @@ export function App({
     }
     return null;
   };
-  // What the Review tab asks to show (RT9): the proposal chosen, the one
-  // shown closed first, as the core opens none while one is open; or the
-  // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null } | null>(null);
-  const previewRun = useRef<Promise<void> | null>(null);
-  const preview = (id: string | null, node: string | null): Promise<void> => {
-    previewWanted.current = { id, node };
-    if (previewRun.current) return previewRun.current;
-    const running = (async () => {
-      try {
-        for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
-          previewWanted.current = null;
-          const on = core;
-          if (!on) return;
-          let shown: string | null;
-          try {
-            shown = (await on.history()).proposal ?? null;
-          } catch {
-            continue;
-          }
-          // Shown as asked already: its node selected now.
-          if (shown === next.id) {
-            if (next.node) showNodeLatest.current(next.node);
-            continue;
-          }
-          // Its node, selected once what was asked for is shown.
-          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
-          wantedNode.current = wanted;
-          const forget = () => {
-            if (wantedNode.current === wanted) wantedNode.current = null;
-          };
-          if (shown !== null) {
-            const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
-            if (closed !== 'applied') {
-              forget();
-              continue;
-            }
-          }
-          // Asked for something else meanwhile: that, not this.
-          if (previewWanted.current !== null) {
-            forget();
-            continue;
-          }
-          if (next.id === null) continue;
-          const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
-          if (opened !== 'applied') forget();
-        }
-      } finally {
-        previewRun.current = null;
-      }
-    })();
-    previewRun.current = running;
-    return running;
-  };
-  // A proposal from the Review tab (PP6, PP7, PP9, RT9).
-  reviewActions.proposals = {
-    preview,
-    accept: (id) => setDeciding({ id, how: 'accept' }),
-    acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
-    reject: (id) => setDeciding({ id, how: 'reject' }),
-    openPattern: (id) => openProposedPattern(id),
-    setWhy: async (id, why) => {
-      const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why.trim()));
-      if (result.result !== 'done') return reviewRefusal(result.code, result.arguments, t);
-      // Said once done (#1054): the heading focus goes to says nothing new.
-      doc.say({ kind: 'proposalWhySaved', id, cleared: why.trim() === '' });
-      return null;
-    },
-    remake: async (id) => {
-      const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
-      if (result.result === 'done') {
-        doc.say({ kind: 'proposalRemade', id });
-        return null;
-      }
-      // Built on one rejected, removed or stale (AU4): that one, as it is.
-      if (result.code === 'AF-REVIEW-033' && result.arguments.length >= 2) {
-        return afterGoneWords(result.arguments[0], result.arguments[1], review?.proposals ?? [], t);
-      }
-      // The change that no longer applies, by its place, in words (PP7).
-      const place = Number(result.arguments[1]);
-      const made = review?.proposals.find((each) => each.id === id);
-      const words = made ? proposalWords(made, t, termName)[place - 1] : undefined;
-      if (result.code !== 'AF-REVIEW-014' || words === undefined) return reviewRefusal(result.code, result.arguments, t);
-      const own = result.arguments[2];
-      return own
-        ? t('reviewRefusedNotMadeBecause', { place, change: words, reason: refusalText(own, null, t) })
-        : t('reviewRefusedNotMadeAt', { place, change: words });
-    },
-    remove: async (id) => {
-      // The open one is closed first; the core answers what is shown then.
-      let code: string | null = null;
-      const outcome = await proposal(
-        async (on) => {
-          const result = await on.removeProposal(id, Date.now());
-          if (result.result === 'refused') code = result.code;
-          return result;
-        },
-        undefined,
-        followEdit,
-      );
-      if (outcome === 'applied') {
-        doc.say({ kind: 'proposalRemoved', id });
-        return { removed: true, refusal: null };
-      }
-      // Not made: refused, said; or the edit dropped or superseded, which says nothing (#1054).
-      if (code === null) return { removed: false, refusal: null };
-      const refused: string = code;
-      return { removed: false, refusal: refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t) };
-    },
+  // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
+  const { value: proposing } = useProposing(core, diagram);
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const reviewActions: ReviewActions = {
+    ...findings.findingActions,
+    propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
+    proposals: proposalActions,
   };
   // A finding or a proposal opened from another panel: chosen in the Review tab.
   const [reviewReveal, setReviewReveal] = useState<ReviewReveal | null>(null);
@@ -3996,7 +3526,7 @@ export function App({
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
                         onMark: (pass, on) => (selectedElement ? marking(selectedElement.id, selectedName(), pass, on) : Promise.resolve(null)),
-                        onPacket: development ? openPacket : null,
+                        onPacket: development ? findings.openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
                         onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                         onAskChallenge: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id, 'challenge') : null,
@@ -4418,8 +3948,8 @@ export function App({
                             return { ...now, opened: next };
                           }),
                         deciding: {
-                          decide: decideOn,
-                          undecide: undecideOn,
+                          decide: findings.decideOn,
+                          undecide: findings.undecideOn,
                           drafts: changes.drafts,
                           onDraft: (question, reason) =>
                             setChanges((now) => {
@@ -4897,13 +4427,13 @@ export function App({
             // Built again when the case, the review or the language changes.
             version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`}
             t={t}
-            fetch={fetchPacket}
+            fetch={findings.fetchPacket}
             openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && findingOpen(finding))}
             marks={(review?.marks ?? []).filter((mark) => mark.node.id === packetFor.node)}
             canMark={!proposalOpen}
             onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
-            onClose={() => setPacketFor(null)}
+            onClose={() => findings.closePacket()}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
@@ -4963,8 +4493,8 @@ export function App({
             catalogue={guidelines}
             t={t}
             recorded={recordedAs}
-            onCancel={() => endFiling(false)}
-            onFile={fileFinding}
+            onCancel={() => findings.endFiling(false)}
+            onFile={findings.fileFinding}
           />
         )}
       </main>
