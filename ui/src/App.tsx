@@ -172,7 +172,7 @@ import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './p
 import { AddTermDialog } from './panels/AddTermDialog';
 import { GlossaryPanel, termLabel, termLabelLanguage, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal, type TermMade } from './panels/GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
-import { Welcome } from './shell/Welcome';
+import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { useImport } from './modules/useImport';
 import { OverviewView } from './overview/OverviewView';
@@ -905,6 +905,8 @@ export function App({
   }, [reading, noDiagram]);
   // Each request for a menu: an answer to an earlier one is dropped.
   const menuRequest = useRef(0);
+  // The Argument Navigator, while the menu is of one of its rows (#1299).
+  const menuTree = useRef<Element | null>(null);
   // Moving a node, and connecting one: the places offered, and the change (W21, W47 to W50, W96).
   const { moving, setMoving, dragged, shownRevision, joinAsk, setJoinAsk, connectAsk, setConnectAsk, moveModuleAsk, setMoveModuleAsk, moduleMade, connectMade, connectable, childConnectable, canvasIfLost, finishConnect, moveMarks, moveTo, moveToLine, startMove, startConnect, chooseConnectFromList, endDrag } = useMoving({ diagram, outline, menuAt: addMenu?.at ?? null, setSelected, followEdit, drawnAt, menuRequest, t, doc });
   /**
@@ -1446,22 +1448,23 @@ export function App({
   // read-only file asks an agent to review or challenge it, where one can
   // be reached, and offers Select Line, which changes nothing (#1291). It
   // opens on nothing else, and not at all with nothing to offer.
-  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null): boolean => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
     if (!parent || !node || !diagram || proposalOpen) {
       elementNothing(null);
-      return;
+      return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
     const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
-      return;
+      return false;
     }
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
     setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
+    return true;
   };
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -2799,6 +2802,12 @@ export function App({
   useEffect(() => {
     if (welcome) fromWelcome.current = true;
   }, [welcome]);
+  // What was chosen there, for the page to focus again when it did not open (#1571).
+  // One opened without it, by Ctrl+O, the File menu or a drop, is Open's.
+  const welcomeChosen = useRef<WelcomeChoice | null>(null);
+  useLayoutEffect(() => {
+    if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
+  }, [reading, doc.opening, hasFile]);
   const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
@@ -2811,6 +2820,7 @@ export function App({
     const gone = started !== null && started !== document.body && !started.isConnected;
     if ((at === null || at === document.body) && (fromWelcome.current || gone || asksOnOpen)) focusCanvas();
     fromWelcome.current = false;
+    welcomeChosen.current = null;
     setFocusedFor(opened);
   }, [caseOpen, opened, asksOnOpen]);
   const questionsMayOpen = caseOpen && focusedFor === opened;
@@ -3054,6 +3064,7 @@ export function App({
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
+            chosen={welcomeChosen}
           />
         )}
         {hasFile && (
@@ -3135,8 +3146,9 @@ export function App({
                     <span className="af-move-prompt">
                       {t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
                     </span>
+                    {!moving.connect && <HelpTip label={t('moveKeysAbout')} text={t('moveKeysTip', { identifier: moving.identifier })} data-testid="move-keys-tip" />}
                     {moving.targets.canvas === null && (
-                      <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
+                      <Button onClick={() => { moveTo(null); canvasIfLost(); }}>{t('moveToTop', { identifier: moving.identifier })}</Button>
                     )}
                     {/* The keyboard's way to what the canvas marks (#1324). */}
                     {moving.connect && (
@@ -3144,7 +3156,7 @@ export function App({
                         {t('connectFromList')}
                       </Button>
                     )}
-                    <Button onClick={() => setMoving(null)}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
+                    <Button onClick={() => { setMoving(null); canvasIfLost(); }}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
                   </div>
                 )}
               </div>
@@ -3266,7 +3278,27 @@ export function App({
                         }}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
+                        onEscape={moving ? () => setMoving(null) : null}
                         hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
+                        // As on the canvas (#1299): a row's node has the menu it has there.
+                        onMenu={(node, row, at, source, tree) => {
+                          // One the view does not draw, as in the module view: shown, as the row chosen shows it.
+                          if (shownArchitecture || !diagram?.diagram.nodes.some((each) => each.id === node)) {
+                            setNavigatorRow({ key: row });
+                            showNode(node);
+                            return true;
+                          }
+                          menuTree.current = tree;
+                          setNavigatorRow({ key: row });
+                          const line = rowLine(canvasRows(outline, diagram.diagram), node, row);
+                          if (fileReadOnly === null && shownCopy === null) openAddMenu(node, at, source, line);
+                          else if (!openReviewMenu(node, at, source, line)) {
+                            // Nothing to offer: the status says why, where there is a why.
+                            menuTree.current = null;
+                            if (fileReadOnly !== null) moveRefused(fileReadOnly, null);
+                          }
+                          return true;
+                        }}
                       />
                     ),
                 },
@@ -3663,8 +3695,18 @@ export function App({
               // The architecture view is read-only (CA13): no menu. A
               // read-only file (GF-1) and a pattern's copy (TP14) have the
               // read-only menu; none of the three removes or drags.
-              onContextMenu={(fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
-              onLineMenu={readOnlyView ? undefined : openLineMenu}
+              onContextMenu={(id, at, source, line) => {
+                menuTree.current = null;
+                ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu)(id, at, source, line);
+              }}
+              onLineMenu={
+                readOnlyView
+                  ? undefined
+                  : (edge, at, source) => {
+                      menuTree.current = null;
+                      openLineMenu(edge, at, source);
+                    }
+              }
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
@@ -3819,10 +3861,11 @@ export function App({
             // not one of a panel beside it, such as the tree bringing a row into view.
             // Its focusable host, so Tab and Shift+Tab in the menu move on from
             // where the canvas's own Tab stop is (lasrod/datum-ui#273).
-            anchor={addMenu ? document.querySelector('.af-canvas-host') : null}
+            anchor={addMenu ? (menuTree.current ?? document.querySelector('.af-canvas-host')) : null}
             openedBy={addMenu?.source}
             onOpenChange={(open) => {
               if (!open) {
+                menuTree.current = null;
                 // A menu still being asked for does not open after this.
                 menuRequest.current += 1;
                 setAddMenu(null);
@@ -4346,6 +4389,8 @@ export function App({
         {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">
           {moving && !moving.dragged ? t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier }) : ''}
+          {/* The keyboard's way too, which the banner has behind its (?). */}
+          {moving && !moving.dragged && !moving.connect ? ` ${t('moveKeysTip', { identifier: moving.identifier })}` : ''}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}

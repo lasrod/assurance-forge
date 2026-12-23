@@ -22,6 +22,7 @@ The software is in beta: keep copies of the cases you open with it, and please
 | You want | Go to |
 |---|---|
 | To start: download, a first case, your agent | [Quick start](user-guide/quick-start.md) |
+| To build a small case step by step | [Your first case](user-guide/first-case.md) |
 | To install it, set it up and secure it | [Installing, configuring and securing Assurance Forge](security/guide.md) |
 | To know why it did not start in the browser | [When it does not start](user-guide/did-not-start.md) |
 | To put a diagram on a website | [A diagram on a website](user-guide/website-kit.md) |

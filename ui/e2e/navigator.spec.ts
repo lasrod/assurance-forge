@@ -345,3 +345,20 @@ test('a file with no argument elements says so in each panel, in a few words', a
     }
   }
 });
+
+test("a row has its element's menu, from the pointer and the keyboard, and Escape comes back to the row (#1299)", async ({ page }) => {
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
+  const row = page.getByRole('tree', { name: 'Argument Navigator' }).locator('[role="treeitem"][data-value="cl_sub_1"]');
+  await row.click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Add Goal' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.selected)).toBe('cl_sub_1');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await row.focus();
+  await page.keyboard.press('ContextMenu');
+  await expect(menu.getByRole('menuitem', { name: 'Add Goal' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(row).toBeFocused();
+});
