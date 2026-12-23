@@ -88,16 +88,14 @@ pub(crate) fn reads_back_as(xmi: &str, document: &Document) -> bool {
     )
 }
 
-/// Reserves every counter goal id the review names, in the case and in a
-/// proposal open beside it, so that no node the application numbers is
-/// given one (#1094), nor a node a pattern copies in (#1136).
+/// Reserves every id the review names, in the case and in a proposal open
+/// beside it, so that no element the application numbers is given one
+/// (#1094, #1536), nor one a pattern copies in (#1136).
 pub(crate) fn reserve_named(open: &mut Open) {
-    let named = open.review.counter_goals_named();
+    let named = open.review.ids_named();
     let ids = || named.iter().map(String::as_str);
     open.session.reserve_ids(ids());
-    // Defensive: no path names a new counter goal while a proposal is open
-    // (recording is refused, a report closes it, a restore is refused), and
-    // the case set aside shares the session's reserved ids already.
+    // The case set aside: what is proposed names its elements too.
     if let Some(proposed) = open.proposed.as_mut() {
         proposed.case.reserve_ids(ids());
     }
@@ -106,9 +104,9 @@ pub(crate) fn reserve_named(open: &mut Open) {
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
 /// longer, and recorded again once none has, as the session's history says
-/// what made each node (`Review::retake`, #1092). First, every counter
-/// goal id the review names is reserved, in the case and in a proposal open
-/// beside it, so that no node the application numbers is given one (#1094):
+/// what made each node (`Review::retake`, #1092). First, every id
+/// the review names is reserved, in the case and in a proposal open beside
+/// it, so that no element the application numbers is given one (#1094):
 /// on each revision, so after a recording, an undo or a redo, and when a
 /// report is opened or a recovery copy restored.
 pub(crate) fn retake(open: &mut Open) {

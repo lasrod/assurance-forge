@@ -24,7 +24,7 @@ use af_gsn::view::View;
 use af_sccg::{Catalogue, Role, profile_of, role};
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::PROPOSING;
+use crate::proposal::{PROPOSING, ProposalStatus};
 use crate::request::{Request, RequestKind};
 use crate::{
     Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, MARK_UNKNOWN, Mark, NO_PROFILE, Refusal,
@@ -547,13 +547,41 @@ impl Review {
         Ok(self.resolve_at(index, by, note, Some(outcome), at))
     }
 
-    /// Every SACM id the review names as a counter goal recorded in the case
-    /// (CR7, CR8), whether a node holds it now or not: those of each
-    /// finding recorded, and of each one [`Review::retake`] has taken while
-    /// a node not its counter goal has the id. The core reserves them, so
-    /// that libSACM gives none to a new node (#1094).
-    pub fn counter_goals_named(&self) -> std::collections::BTreeSet<String> {
-        self.findings
+    /// Every SACM id the review names, whether the case holds it now or not:
+    /// the nodes of its findings, marks and requests, what its proposals'
+    /// commands name, and the counter goals recorded in the case (CR7, CR8),
+    /// also of a finding [`Review::retake`] has taken while a node not its
+    /// counter goal has the id. The core reserves them, so that libSACM
+    /// gives none to a new element, which what the review says of the old
+    /// one would then be said of (#1094, #1536).
+    ///
+    /// But not what an undecided proposal makes: made again, it is to be
+    /// given the same id.
+    pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
+        let mut named: std::collections::BTreeSet<String> = self
+            .proposals
+            .iter()
+            .flat_map(|proposal| &proposal.steps)
+            .flat_map(|step| step.command.ids())
+            .collect();
+        for proposal in &self.proposals {
+            if proposal.status == ProposalStatus::Open {
+                for made in proposal.steps.iter().flat_map(|step| &step.created) {
+                    named.remove(made);
+                }
+            }
+        }
+        let nodes = self.findings.iter().map(|finding| &finding.node);
+        let marked = self.marks.iter().chain(&self.challenged);
+        let asked = self.requests.iter().flat_map(|request| &request.nodes);
+        named.extend(
+            nodes
+                .chain(marked.map(|mark| &mark.node))
+                .chain(asked)
+                .cloned(),
+        );
+        let counter_goals = self
+            .findings
             .iter()
             .map(|finding| &finding.status)
             .chain(self.taken.values().map(|(status, _)| status))
@@ -565,8 +593,9 @@ impl Review {
                 _ => None,
             })
             .flat_map(Outcome::counter_goals)
-            .map(str::to_owned)
-            .collect()
+            .map(str::to_owned);
+        named.extend(counter_goals);
+        named
     }
 
     /// The finding `id`, recorded in the case (CR7, CR8) as `counter_goals`
