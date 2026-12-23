@@ -134,7 +134,7 @@ fn wc8_a_decision_is_kept_in_the_review_and_another_version_asks_again() {
         "AF-REVIEW-061"
     );
     core.open_changes(&file);
-    for artifact in ["ART_TT", "ART_FR", "none"] {
+    for artifact in ["ART_RR", "ART_FR", "none"] {
         assert_eq!(
             code(valid(&mut core, artifact, Some("Why."))),
             "AF-REVIEW-061"

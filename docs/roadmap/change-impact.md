@@ -29,14 +29,15 @@ nothing else.
 
 | Report | What it covers | With baseline 4.3 |
 |---|---|---|
-| FIT-07, DFA-03, FMEA-BRK-12, CL-4.2 | The brake control unit, among others | Look at again |
-| TT-12, HARA-BRK-01 | The hydraulic backup; the operating conditions | Not affected |
+| FIT-07, TT-12, DFA-03, FMEA-BRK-12, CL-4.2 | The brake control unit, among others | Look at again |
+| HARA-BRK-01 | The operating conditions | Not affected |
 | RR-31 | Issue 5 of the FMEA, which is the same issue | Not affected |
 | FR-118, INV-118 | Nothing in the case says | Not known |
 
-Four reports, cited by eight Solutions, need another look. Eleven goals rest
+Five reports, cited by ten Solutions, need another look. Fourteen goals rest
 on them, G1 among them. What each report covers is made up for the example,
-as its documents are.
+as its documents are. `testdata/demo/braking` has the documents to read, with
+the case and the change file ([the guide](../user-guide/what-changed.md)).
 
 ## What it says, and what it never says
 

@@ -25,7 +25,7 @@ async function opened(page: Page, id: string) {
 
 test('a report’s version of what it covers is changed, never emptied, and Undo takes it back', async ({ page }) => {
   await opened(page, 'Sn1');
-  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(3);
   const unit = versionOf(page, 'Brake control unit');
   await expect(unit).toHaveValue('4.2');
   // Emptied, it is kept and says why: it does not stop covering it.
@@ -51,9 +51,11 @@ test('a report’s version of what it covers is changed, never emptied, and Undo
 test('Stop covering takes a row away, the focus to the one beside it, then to the button', async ({ page }) => {
   await opened(page, 'Sn1');
   await rows(page).first().getByRole('button', { name: 'Stop covering' }).click();
-  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(2);
   await expect(status(page)).toContainText('“Fault injection test report FIT-07” no longer covers “Brake control unit”.');
   await expect(versionOf(page, 'Electric actuators')).toBeFocused();
+  await rows(page).first().getByRole('button', { name: 'Stop covering' }).click();
+  await expect(rows(page)).toHaveCount(1);
   await rows(page).first().getByRole('button', { name: 'Stop covering' }).click();
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByTestId('covers-add')).toBeFocused();
