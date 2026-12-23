@@ -84,6 +84,43 @@ fn its_one_doubt_is_answered() {
     assert_eq!(challenges, [("CG1", "G6"), ("CG2", "CG1")]);
 }
 
+/// Its glossary shows what one does: each term is defined in both languages,
+/// and used by a statement in one of them, so that none is there for show.
+#[test]
+fn its_glossary_is_defined_in_both_languages_and_used() {
+    let (_, document) = example();
+    let terms = |language: &str| -> Vec<(String, Option<String>)> {
+        af_terms::glossary(&document, language)
+            .packages
+            .into_iter()
+            .flat_map(|package| package.terms)
+            .map(|term| (term.id, term.definition))
+            .collect()
+    };
+    let (english, japanese) = (terms("en"), terms("ja"));
+    assert!(english.len() > 5, "{english:?}");
+    for ((id, en), (_, ja)) in english.iter().zip(&japanese) {
+        assert!(
+            en.is_some() && ja.is_some() && en != ja,
+            "{id}: {en:?} {ja:?}"
+        );
+    }
+    let matcher = af_terms::Matcher::new(&af_terms::glossary(&document, "en"));
+    let used: BTreeSet<String> = ["en", "ja"]
+        .iter()
+        .flat_map(|language| view(&document, language).nodes)
+        .filter_map(|node| node.statement)
+        .flat_map(|statement| matcher.find(&statement))
+        .map(|found| found.term)
+        .collect();
+    let unused: Vec<&String> = english
+        .iter()
+        .map(|(id, _)| id)
+        .filter(|id| !used.contains(*id))
+        .collect();
+    assert!(unused.is_empty(), "{unused:?}");
+}
+
 #[test]
 fn every_text_is_in_english_and_japanese() {
     let (_, document) = example();
