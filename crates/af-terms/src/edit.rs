@@ -150,7 +150,15 @@ pub struct Place<'a> {
     pub new_package_name: &'a str,
 }
 
-/// W40: adds a `Term` written `text`, named `name` (none when empty), to
+/// What a new term says it is: `text`, in `language`.
+#[derive(Clone, Copy, Debug)]
+pub struct Definition<'a> {
+    pub text: &'a str,
+    pub language: &'a str,
+}
+
+/// W40: adds a `Term` written `text`, named `name` (none when empty), and
+/// defined as `definition` says (not when it reads as nothing), to
 /// the package `place` names; with none named, to the file's one
 /// `TerminologyPackage`, or to a new one, named `place.new_package_name`, in
 /// the file's first `AssuranceCasePackage` (a root when it has none) when it
@@ -166,6 +174,7 @@ pub fn add_term(
     place: Place<'_>,
     name: &str,
     text: &str,
+    definition: Option<Definition<'_>>,
 ) -> Result<Made, TermError> {
     let text = text.trim();
     if text.is_empty() {
@@ -183,7 +192,15 @@ pub fn add_term(
             None => make_package(tx, place.new_package_name)?,
         };
         let created = tx.apply(CreateTerm::new(package, name.clone(), text))?;
-        made = Some(created.created_ids()[0].as_str().to_owned());
+        let term = created.created_ids()[0].clone();
+        made = Some(term.as_str().to_owned());
+        if let Some(definition) = definition.filter(|definition| !definition.text.trim().is_empty())
+        {
+            tx.apply(CreateDescription::new(
+                term,
+                LangString::new(definition.text).with_lang(definition.language),
+            ))?;
+        }
         Ok(())
     })
     .map_err(TermError::Edit)?;

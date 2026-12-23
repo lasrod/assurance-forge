@@ -116,12 +116,12 @@ test('a term in the list opens it in the Glossary tab, its package opened, the f
   const core = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^CoreTerms/ });
   await core.click();
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ })).toHaveCount(0);
+  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/i })).toHaveCount(0);
 
   await select(page, 'G2');
   await terms(page).getByRole('button', { name: 'hazard', exact: true }).focus();
   await page.keyboard.press('Enter');
-  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ });
+  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/i });
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(row).toBeFocused();
   await expect(page.getByTestId('glossary-text')).toHaveValue('hazard');
@@ -175,7 +175,7 @@ test('a click on a term selects its node and opens the term, the focus staying o
   await page.mouse.click(odd.x, odd.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   // The bottom dock was closed: the Glossary tab opens, with the term.
-  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ });
+  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ });
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.af-canvas-host')).toBeFocused();
   // The dock opening moved the view: once the pointer has left the term and
@@ -191,20 +191,20 @@ test('a click on a term selects its node and opens the term, the focus staying o
   await page.mouse.move(hazard.x, hazard.y);
   await expect(definition(page)).toBeVisible();
   await page.mouse.click(hazard.x, hazard.y);
-  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/i })).toHaveAttribute('aria-selected', 'true');
   await page.mouse.move(hazard.x + 1, hazard.y);
   await page.waitForTimeout(500);
   await expect(definition(page)).toHaveCount(0);
 
   // With Ctrl or ⌘ the click is the node's, and opens nothing.
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/i }).click();
   const g2 = await onTerm(page, 'G2', 'term_hazard');
   const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
   await page.keyboard.down(modifier);
   await page.mouse.click(g2.x, g2.y);
   await page.keyboard.up(modifier);
   await expect.poll(async () => (await hook(page)).selected).toBe('G2');
-  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/i })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('far out, where only identifiers are drawn, a term shows nothing', async ({ page }) => {
@@ -253,13 +253,28 @@ test('a term opened from the list is not opened again when the Glossary tab is s
   await opened(page);
   await select(page, 'G2');
   await terms(page).getByRole('button', { name: 'hazard', exact: true }).click();
-  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ });
+  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/i });
   await expect(row).toBeFocused();
   // Another term chosen, the Problems tab shown, then the Glossary again.
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/i }).click();
   await page.getByRole('tab', { name: /^Problems/ }).click();
   await page.getByRole('tab', { name: 'Glossary' }).click();
-  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/i })).toHaveAttribute('aria-selected', 'true');
   await expect(row).not.toBeFocused();
   await expect(page.getByRole('tab', { name: 'Glossary' })).toBeFocused();
+});
+
+test('in the module view, a term of a module’s description is underlined, shows its definition and opens in the Glossary', async ({ page }) => {
+  // The example opens on its modules (#1586): "Why the FMEA can be relied on."
+  await page.goto('/?sample=assurance-forge-braking-example.sacm.xmi');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  const marked = (await hook(page)).diagram!.diagram.nodes.filter((node) => node.terms.length > 0);
+  expect(marked).toHaveLength(1);
+  const at = await onTerm(page, marked[0]!.id, 'term_fmea');
+  await page.mouse.move(at.x, at.y);
+  await expect(definition(page)).toContainText('An analysis of how each part can fail');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.getByTestId('glossary-text')).toHaveValue('FMEA');
+  await expect(page.getByTestId('glossary-name')).toHaveValue('Failure mode and effects analysis');
 });

@@ -469,8 +469,20 @@ pub enum Command {
     AddTerm {
         package: Option<String>,
         new_package_name: String,
+        /// Its full name, where `text` is an abbreviation; empty for none.
+        #[serde(default)]
         name: String,
+        /// The term as the statements write it, found in them as written.
         text: String,
+        /// What the term means, in `language`; left out for none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        definition: String,
+        /// The language `definition` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
     },
     /// Set the name, text, definition or source of the term `element` (W41).
     SetTermText {
@@ -804,7 +816,8 @@ impl Command {
     /// The language the command writes a text in (LG7 of
     /// `docs/roadmap/languages.md`): `setText`'s but for an identifier,
     /// `setPatternText`'s but for the identifier and the version,
-    /// `setTermText`'s for a name or a definition, `setEvidenceLocation`'s,
+    /// `setTermText`'s for a name or a definition, `addTerm`'s when it names
+    /// one, `setEvidenceLocation`'s,
     /// and `setCategoryName`'s and `setCaseName`'s when they name one. `None` for a command that
     /// writes in no language, or reads in one (`usePattern`,
     /// `instantiate`).
@@ -824,6 +837,11 @@ impl Command {
                 ..
             } => Some(language),
             Command::SetEvidenceLocation { language, .. } => Some(language),
+            // A new term's definition (#1586).
+            Command::AddTerm {
+                language: Some(language),
+                ..
+            } => Some(language),
             // A further description's text (#1364), as a statement's.
             Command::AddDescription { language, .. }
             | Command::SetDescriptionText { language, .. }

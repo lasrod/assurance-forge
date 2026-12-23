@@ -1253,7 +1253,17 @@ pub(crate) fn proposal(
                 | Command::SetEvidenceLocation { text, .. }
                 | Command::SetEvidenceArtifact { text, .. }
                 | Command::SetPackageDescription { text, .. } => vec![text.clone()],
-                Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
+                // Its definition after them, where it has one.
+                Command::AddTerm {
+                    name,
+                    text,
+                    definition,
+                    ..
+                } => [name, text]
+                    .into_iter()
+                    .chain((!definition.is_empty()).then_some(definition))
+                    .cloned()
+                    .collect(),
                 Command::DeclareParameter {
                     token, definition, ..
                 } => vec![token.clone(), definition.clone()],
@@ -1492,7 +1502,17 @@ pub(crate) fn proposal(
                     None,
                     None,
                 ],
-                Command::AddTerm { .. } => vec![en(), None],
+                Command::AddTerm {
+                    definition,
+                    language,
+                    ..
+                } => [en(), None]
+                    .into_iter()
+                    .chain(
+                        (!definition.is_empty())
+                            .then(|| language.as_deref().map_or_else(en, named)),
+                    )
+                    .collect(),
                 // Its token is a term's text, in no language (LG7).
                 Command::DeclareParameter { .. } => vec![None, en()],
                 Command::UsePattern {

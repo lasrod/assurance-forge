@@ -21,14 +21,23 @@ type Props = Omit<ComponentPropsWithRef<'form'>, 'onSubmit' | 'noValidate' | 'ac
 };
 
 export function DialogForm({ action, missing = false, onDone, children, ...rest }: Props) {
+  const done = () => {
+    if (missing) action?.current?.focus();
+    else onDone();
+  };
   return (
     <form
       {...rest}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (missing) action?.current?.focus();
-        else onDone();
+        done();
+      }}
+      // From a field of several lines, where Enter begins a line.
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        done();
       }}
     >
       {children}

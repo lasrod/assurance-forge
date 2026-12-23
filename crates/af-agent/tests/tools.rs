@@ -353,6 +353,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
+            // A term needs its text alone (#1586).
+            Some("addTerm") => &["name", "definition", "language"],
             _ => &[],
         };
         for field in left_out {

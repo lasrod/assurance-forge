@@ -172,7 +172,13 @@ impl Core {
                     language,
                 )
                 .unwrap_or_default();
-                engine.layout_architecture(&architecture)
+                let mut laid = engine.layout_architecture(&architecture);
+                if !engine.wants_faces() {
+                    // A module's description is its symbol's statement.
+                    let view = architecture.as_view();
+                    mark_terms(engine, open.session.document(), &view, language, &mut laid);
+                }
+                laid
             } else {
                 let document = open.session.document();
                 // A pattern package of the case shows the pattern's view (TP14).

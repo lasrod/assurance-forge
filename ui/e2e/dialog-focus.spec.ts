@@ -164,8 +164,8 @@ test('Enter with something missing moves the focus to the action, which says wha
   // Required and empty: not the browser's own bubble, in its own language, which keeps the focus in the field.
   await text.press('Enter');
   await expect(add).toBeFocused();
-  await expect(add).toHaveAccessibleDescription('表記を入力');
-  await expect(page.locator('.datum-tooltip')).toHaveText('表記を入力');
+  await expect(add).toHaveAccessibleDescription('用語を入力');
+  await expect(page.locator('.datum-tooltip')).toHaveText('用語を入力');
   // The text given, the package still to choose.
   await text.fill('fault');
   await text.press('Enter');
@@ -204,19 +204,19 @@ test('Add term and what is typed in it stay while the window narrows to 640 px a
   await page.getByTestId('glossary-add').click();
   const text = dialog(page).getByTestId('add-term-text');
   await text.fill('fault');
-  await dialog(page).getByTestId('add-term-name').fill('Fault');
+  await dialog(page).getByTestId('add-term-definition').fill('An abnormal condition.');
   const tier = (named: string) => expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', named);
   for (const [width, named] of [[640, 'narrow'], [1280, 'wide'], [640, 'narrow']] as const) {
     await page.setViewportSize({ width, height: 900 });
     await tier(named);
     await expect(text).toHaveValue('fault');
-    await expect(dialog(page).getByTestId('add-term-name')).toHaveValue('Fault');
-    await expect(dialog(page).getByTestId('add-term-name')).toBeFocused();
+    await expect(dialog(page).getByTestId('add-term-definition')).toHaveValue('An abnormal condition.');
+    await expect(dialog(page).getByTestId('add-term-definition')).toBeFocused();
   }
-  // Added where its panel is another one's place now: the panel shows it, its definition ready to type in.
-  await page.keyboard.press('Enter');
+  // Added where its panel is another one's place now: the panel shows it, focused, with its definition.
+  await dialog(page).getByTestId('add-term-confirm').click();
   await expect(dialog(page)).toBeHidden();
-  await expect(page.getByTestId('glossary-definition')).toBeFocused();
+  await expect(page.getByTestId('glossary-definition')).toHaveValue('An abnormal condition.');
   await expect(page.getByTestId('glossary-text')).toHaveValue('fault');
 });
 

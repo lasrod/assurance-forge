@@ -400,7 +400,17 @@ impl Core {
                         architecture: Option<&af_gsn::architecture::Architecture>|
          -> Result<af_export::Unpacked, &'static str> {
             let laid = if let Some(architecture) = architecture {
-                engine.layout_architecture(architecture)
+                let mut laid = engine.layout_architecture(architecture);
+                if !engine.wants_faces() {
+                    mark_terms(
+                        engine,
+                        document,
+                        &architecture.as_view(),
+                        &language,
+                        &mut laid,
+                    );
+                }
+                laid
             } else {
                 let mut laid = if marks.is_empty() {
                     engine.layout(view)
@@ -690,7 +700,17 @@ impl Core {
         let mut drawn = Vec::with_capacity(views.len());
         for (package, view, architecture) in &views {
             let laid = if let Some(architecture) = architecture {
-                engine.layout_architecture(architecture)
+                let mut laid = engine.layout_architecture(architecture);
+                if !engine.wants_faces() {
+                    mark_terms(
+                        engine,
+                        document,
+                        &architecture.as_view(),
+                        &language,
+                        &mut laid,
+                    );
+                }
+                laid
             } else {
                 let mut laid = engine.layout(view);
                 if !engine.wants_faces() {
