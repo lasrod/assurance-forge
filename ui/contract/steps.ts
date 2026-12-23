@@ -338,6 +338,11 @@ async function changeDecided(core: Core, runtime: Runtime): Promise<void> {
     await core.decideChange(report.artifact, report.question, index % 2 === 0 ? 'stillValid' : 'needsNewEvidence', index === 0 ? null : 'As tested.', 'Ana', AT + index);
   }
   await core.decideChange(reports[0]?.artifact ?? '', 'another question', 'stillValid', 'Why.', null, AT);
+  // With no agent here to have suggested one, each is refused alike.
+  for (const report of reports.slice(0, 2)) {
+    await core.acceptSuggestion(report.artifact, report.question, AT, 'Ana', AT + 1);
+    await core.dismissSuggestion(report.artifact, report.question, AT);
+  }
   await core.changeImpact();
   for (const report of reports.slice(0, 3)) await core.undecideChange(report.artifact, report.question);
   await core.changeImpact();
