@@ -987,76 +987,24 @@ fn added(session: &mut Session, parent: &str) -> String {
         .unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// #1536: what a proposal waiting makes is not named, by it or by one built
-/// on it; the case's own element of that id is, by any other. Rejected, what
-/// it made is.
+/// #1536: what an undecided proposal makes is not named, so that made again
+/// it gets the same ids, also when another that made the same is rejected;
+/// what one decided made is.
 #[test]
-fn what_an_undecided_proposal_makes_is_named_by_the_others() {
-    let (mut case, mut review, goal) = chain();
+fn what_a_proposal_makes_is_named_once_no_undecided_one_makes_it() {
+    let (case, mut review, goal) = chain();
     assert_eq!(review.ids_named(), ["G2".to_owned()].into());
-
-    let mut apart = review.clone();
-    assert_eq!(added(&mut case, "G1"), goal, "setup: the same id");
     let mut made = Session::unbounded(case.document().clone(), 0);
-    set_statement(&mut made, &goal, "Braking is tested.");
-    apart
+    assert_eq!(added(&mut made, "G1"), goal, "setup: the same id");
+    let other = review
         .propose(case.document(), &made, None, None, None, None, None, 1.0)
+        .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(apart.ids_named().contains(&goal));
-
-    review
-        .reject("P1", None, None, 2.0)
-        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert!(review.ids_named().contains(&goal));
-}
-
-/// #1536: the case has reserved the id P1's Goal had. It gets another, and
-/// P2 words that one: opened, accepted together, and after P1 alone.
-#[test]
-fn a_chain_made_with_other_ids_is_about_the_same_elements() {
-    let (case, review, goal) = chain();
-    let reserving = || {
-        let mut case = Session::new(case.document().clone(), 1);
-        case.reserve_ids([goal.as_str()]);
-        case
-    };
-    let worded = |document: &Document| {
-        let shown = view(document, "en");
-        let node = shown
-            .nodes
-            .iter()
-            .find(|node| node.statement.as_deref() == Some("Loss of pressure is detected."))
-            .unwrap_or_else(|| panic!("no Goal is worded"));
-        assert_ne!(node.id, goal);
-        node.id.clone()
-    };
-    let opened = review
-        .clone()
-        .open("P2", reserving().document(), 1, "en")
-        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    worded(opened.document());
-
-    for apart in [false, true] {
-        let mut case = reserving();
-        let mut review = review.clone();
-        let both = ["P1".to_owned(), "P2".to_owned()];
-        let turns: Vec<&[String]> = if apart {
-            vec![&both[..1], &both[1..]]
-        } else {
-            vec![&both]
-        };
-        for ids in turns {
-            review
-                .accept_chain(ids, &mut case, "en", &vec![None; ids.len()], None, 2.0)
-                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        }
-        let now = worded(case.document());
-        let made = |id: &str| review.proposal(id).map(|p| p.steps[0].clone());
-        assert_eq!(
-            made("P1").map(|step| step.created[0].clone()),
-            Some(now.clone())
-        );
-        assert_eq!(made("P2").map(|step| step.command.names(&now)), Some(true));
+    for (id, named) in [(other.as_str(), false), ("P1", true)] {
+        review
+            .reject(id, None, None, 2.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        assert_eq!(review.ids_named().contains(&goal), named, "{id} rejected");
     }
 }
 

@@ -555,28 +555,14 @@ impl Review {
     /// gives none to a new element, which what the review says of the old
     /// one would then be said of (#1094, #1536).
     ///
-    /// But not what an undecided proposal makes, as it and those built on
-    /// it name it: made again, it is to be given the same id.
+    /// But not what an undecided proposal makes, whatever else names it:
+    /// opened or made again, it is to be given the same ids, by which those
+    /// built on it and the agent that filed it name them.
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
         let mut named = std::collections::BTreeSet::new();
-        for proposal in &self.proposals {
-            // It and the undecided ones it is built on, the nearest first:
-            // no more of them than there are proposals.
-            let chain: Vec<_> = std::iter::successors(Some(proposal), |built| {
-                self.proposal(built.after.as_deref()?)
-            })
-            .take(self.proposals.len())
-            .take_while(|built| built.status == ProposalStatus::Open)
-            .collect();
-            let makes = |id: &String| {
-                let mut steps = chain.iter().flat_map(|built| &built.steps);
-                steps.any(|step| step.created.contains(id))
-            };
-            let names = proposal.steps.iter().flat_map(|step| step.command.ids());
-            named.extend(names.filter(|id| !makes(id)));
-            if chain.is_empty() {
-                named.extend(proposal.steps.iter().flat_map(|step| step.created.clone()));
-            }
+        for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
+            named.extend(step.command.ids());
+            named.extend(step.created.iter().cloned());
         }
         let nodes = self.findings.iter().map(|finding| &finding.node);
         let marked = self.marks.iter().chain(&self.challenged);
@@ -602,6 +588,13 @@ impl Review {
             .flat_map(Outcome::counter_goals)
             .map(str::to_owned);
         named.extend(counter_goals);
+        for proposal in &self.proposals {
+            if proposal.status == ProposalStatus::Open {
+                for made in proposal.steps.iter().flat_map(|step| &step.created) {
+                    named.remove(made);
+                }
+            }
+        }
         named
     }
 
