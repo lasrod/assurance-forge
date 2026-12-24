@@ -56,6 +56,11 @@ const ACTION_LABEL: Record<ToolAction, MessageKey> = {
   update: 'agentToolUpdateLabel',
   byHand: 'agentToolByHandLabel',
 };
+const PACKAGE_TIP: Record<AgentTool['tool'], MessageKey> = {
+  claudeDesktop: 'agentToolBundleTip',
+  claudeCode: 'agentToolPluginTip',
+  codex: 'agentToolCodexPluginTip',
+};
 type Asked = 'connect' | 'replace' | 'remove' | 'disconnect';
 const TITLE: Record<Asked, MessageKey> = {
   connect: 'agentToolConnectTitle',
@@ -81,7 +86,7 @@ function stateText(tool: AgentTool, t: T): { tone: 'neutral' | 'success' | 'warn
     case 'other':
       return { tone: 'warning', text: t('agentToolOther') };
     case 'package': {
-      const plugin = tool.tool === 'claudeCode';
+      const plugin = tool.tool !== 'claudeDesktop';
       if (tool.also) return { tone: 'warning', text: t(plugin ? 'agentToolTwicePlugin' : 'agentToolTwiceBundle') };
       if (plugin) return { tone: 'success', text: t('agentToolPlugin') };
       return tool.older
@@ -300,7 +305,7 @@ export function AgentToolList({
           const result = came[tool.tool];
           const tip =
             tool.state === 'package' && !tool.also
-              ? t(tool.tool === 'claudeCode' ? 'agentToolPluginTip' : 'agentToolBundleTip')
+              ? t(PACKAGE_TIP[tool.tool])
               : tool.state === 'unreadable'
                 ? t('agentToolUnreadableTip', { client, file: tool.settings ?? '' })
                 : null;

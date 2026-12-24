@@ -41,6 +41,11 @@
 //! command the code does not describe is printed as a gap, and fails it
 //! (#592): what an agent sees says what it means.
 //!
+//! `cargo xtask plugin-repository <release> <out-dir>` writes the repository
+//! Claude Code and Codex install our plugin from (#1321), in a new folder,
+//! from the folder of a release's files: af-mcp for each system, beside the
+//! skills. Nothing is published.
+//!
 //! `cargo xtask rebuild [<sample>…]` rebuilds each sample from an empty case
 //! by the interface's own commands and prints, as Markdown, what it could
 //! not make as the sample has it, with the ruling `testdata/rebuild/gaps.toml`
@@ -75,6 +80,7 @@ const USAGE: &str = "usage: cargo xtask doctor [<part>...]
        cargo xtask changelog release <version> <YYYY-MM-DD>
        cargo xtask distribution <af-mcp> [<out-dir>] [--release]
        cargo xtask mcp-reference [--check]
+       cargo xtask plugin-repository <release> <out-dir>
        cargo xtask rebuild [<sample>...]
        cargo xtask sccg-verify [--record]";
 
@@ -121,6 +127,9 @@ fn main() -> ExitCode {
         }
         ["mcp-reference"] => mcp_reference(false),
         ["mcp-reference", "--check"] => mcp_reference(true),
+        ["plugin-repository", release, out] => {
+            plugin_repository(Path::new(release), Path::new(out))
+        }
         ["rebuild", samples @ ..] => rebuild_samples(samples),
         ["sccg-verify"] => sccg_verify(false),
         ["sccg-verify", "--record"] => sccg_verify(true),
@@ -516,27 +525,77 @@ fn make_distribution(
     if market.exists() {
         std::fs::remove_dir_all(&market).map_err(io(&market))?;
     }
-    let inside = market.join("plugins").join(distribution::NAME);
-    let mut files: Vec<(PathBuf, distribution::File)> = plugin
+    let inside = format!("plugins/{}", distribution::NAME);
+    let mut files: Vec<distribution::File> = plugin
         .into_iter()
-        .map(|f| (inside.join(&f.path), f))
+        .map(|file| distribution::File {
+            path: format!("{inside}/{}", file.path),
+            ..file
+        })
         .collect();
-    let listing = distribution::marketplace(&version);
-    files.push((market.join(&listing.path), listing));
-    for (path, file) in files {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io(parent))?;
+    files.push(distribution::marketplace(&version));
+    write_files(&market, files)?;
+    made.push(market);
+    Ok(made)
+}
+
+fn plugin_repository(release: &Path, out: &Path) -> ExitCode {
+    match make_plugin_repository(release, out) {
+        Ok(()) => {
+            eprintln!("{} written", out.display());
+            ExitCode::SUCCESS
         }
-        std::fs::write(&path, &file.bytes).map_err(io(&path))?;
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The plugin repository in `out`, which holds nothing yet, from the files
+/// of a release in `release`.
+fn make_plugin_repository(release: &Path, out: &Path) -> Result<(), Vec<String>> {
+    use xtask::plugin_repository::{BUILDS, files, release_names};
+    if std::fs::read_dir(out).is_ok_and(|mut there| there.next().is_some()) {
+        return Err(vec![format!("{}: not empty", out.display())]);
+    }
+    let root = root();
+    let version = distribution::version(&root).map_err(|e| vec![e])?;
+    let mut read = Vec::new();
+    for (os, arch) in BUILDS {
+        let (program, licences) = release_names(os, arch, &version);
+        let (program, licences) = (release.join(program), release.join(licences));
+        read.push((
+            std::fs::read(&program).map_err(|e| vec![format!("{}: {e}", program.display())])?,
+            std::fs::read_to_string(&licences)
+                .map_err(|e| vec![format!("{}: {e}", licences.display())])?,
+        ));
+    }
+    let servers = [0, 1, 2].map(|at: usize| distribution::Server {
+        binary: &read[at].0,
+        licences: &read[at].1,
+    });
+    write_files(out, files(&root, &version, &servers)?)
+}
+
+/// Each of `files` in the folder `out`, with its executable bit.
+fn write_files(out: &Path, files: Vec<distribution::File>) -> Result<(), Vec<String>> {
+    for file in files {
+        let path = out.join(&file.path);
+        let io = |e: std::io::Error| vec![format!("{}: {e}", path.display())];
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io)?;
+        }
+        std::fs::write(&path, &file.bytes).map_err(io)?;
         #[cfg(unix)]
         if file.executable {
             use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .map_err(io(&path))?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
         }
     }
-    made.push(market);
-    Ok(made)
+    Ok(())
 }
 
 fn sccg_verify(record: bool) -> ExitCode {

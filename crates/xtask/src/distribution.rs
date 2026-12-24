@@ -99,7 +99,7 @@ pub struct File {
 }
 
 impl File {
-    fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
+    pub(crate) fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
         Self {
             path: path.into(),
             bytes,
@@ -116,7 +116,7 @@ fn json(root: &Path, path: &str) -> Result<Value, String> {
     serde_json::from_slice(&read(root, path)?).map_err(|error| format!("{path}: {error}"))
 }
 
-fn pretty(value: &Value) -> Vec<u8> {
+pub(crate) fn pretty(value: &Value) -> Vec<u8> {
     let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
     text.push('\n');
     text.into_bytes()

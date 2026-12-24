@@ -329,6 +329,59 @@ fn claude_code_with_our_plugin_on_is_connected_by_it() {
 }
 
 #[test]
+fn codex_with_our_plugin_on_is_connected_by_it_unless_an_entry_takes_its_place() {
+    let user = User::new("codex-plugin");
+    let plugin = |name: &str, set: &str| format!("[plugins.\"{name}\"]\n{set}\n");
+    let config = "home/.codex/config.toml";
+    for (name, set) in [
+        ("assurance-forge@x", "enabled = false"),
+        ("other@assurance-forge", "enabled = true"),
+    ] {
+        user.write(config, &plugin(name, set));
+        assert_eq!(user.state(Tool::Codex), State::NotConnected, "{name} {set}");
+    }
+    // Its server alone switched off, and off by the default: neither starts.
+    for off in [
+        "enabled = true\n[plugins.\"assurance-forge@x\".mcp_servers.assurance-forge]\nenabled = false",
+        "[plugins._default]\nenabled = false",
+    ] {
+        user.write(config, &plugin("assurance-forge@x", off));
+        assert_eq!(user.state(Tool::Codex), State::NotConnected, "{off}");
+    }
+    let by_plugin = State::Package {
+        version: None,
+        older: false,
+        also: None,
+    };
+    for set in [
+        "enabled = true",
+        "",
+        "enabled = true\n[plugins._default]\nenabled = false",
+    ] {
+        user.write(config, &plugin("assurance-forge@x", set));
+        assert_eq!(user.state(Tool::Codex), by_plugin, "{set}");
+        assert_eq!(user.connect_seen(Tool::Codex), Err(Refused::Nothing));
+    }
+    // Codex starts the entry in the plugin's place: it is what is shown.
+    let on = plugin("assurance-forge@x", "enabled = true");
+    let file = user.write(
+        config,
+        &format!("{on}\n[mcp_servers.assurance-forge]\ncommand = \"{OLD}\"\n"),
+    );
+    assert!(matches!(user.state(Tool::Codex), State::Other { .. }));
+    let done = user
+        .connect_seen(Tool::Codex)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(done.now.state, CONNECTED);
+    // Disconnected, the plugin's own server is back.
+    let done = user
+        .disconnect_seen(Tool::Codex)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(done.now.state, by_plugin);
+    assert_eq!(text(&file), on);
+}
+
+#[test]
 fn a_version_is_older_by_its_numbers() {
     assert!(older("0.0.9") && older("0.0.9-alpha.1"));
     assert!(!older(env!("CARGO_PKG_VERSION")) && !older("999.0.0") && !older("dev"));
