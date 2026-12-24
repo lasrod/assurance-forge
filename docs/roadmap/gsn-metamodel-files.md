@@ -52,7 +52,8 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
   written in it never has them, and writing one would lose them.
 - **What SACM 2.3 cannot hold of such a file.** Some of what v2.2 holds has
   no SACM 2.3 carrier: Context, Choice and AwayContext (above), and a
-  Strategy's own `undeveloped` attribute (v2.2 Figure 2; gap row 15, blocked).
+  Strategy's own `undeveloped` attribute (v2.2 Figure 2; gap row 15; since
+  24 December 2026 a tag of our own, R39).
   Reading the file to draw it loses none of them, since libSACM keeps the
   subclass and its attributes as preserved content. Importing it into SACM
   2.3 would, unless each one is decided or the import refuses.
@@ -153,7 +154,7 @@ and the GSN Metamodel cannot hold most of GSN v3.
 
 | Code | Meaning |
 |---|---|
-| AF-IMPORT-001 | A Strategy is marked undeveloped, which SACM 2.3 cannot hold (gap row 15): the file is not imported, naming each such Strategy (GM5) |
+| AF-IMPORT-001 | No longer sent since 24 December 2026 (#1636): a Strategy marked undeveloped, now carried by R39's tag |
 | AF-IMPORT-002 | An element holds a GSN attribute the attribute table does not map: not one v2.2 Figure 2 gives its class, not an XML Schema boolean, or a line both many and optional; names the attribute |
 | AF-IMPORT-003 | Content the read kept that the import does not carry: a class of another namespace, content SACM does not read, or a child of a Context, choice or away context other than its name and descriptions |
 | AF-IMPORT-004 | The element or line cannot be carried (a line to a Context, choice or away context in a form its carrier does not take; a choice not one Goal above and Goals below; an away context citing no Context of the file in another module; a SupportedBy to a Solution holding more than its name), or the imported case would draw it otherwise than the file (an away element that is no citation among them) |

@@ -122,11 +122,14 @@ pub enum Code {
     /// AF-VIEW-030: a GSN Metamodel AwayContext, whose SACM class is
     /// contested (`[G]`): drawn neutral with its text (GM3).
     GsnAwayContext,
+    /// AF-VIEW-031: an undeveloped tag that is not drawn: its element is
+    /// not drawn as a Strategy, or a value of the tag is not `true` (R39).
+    UndevelopedMarkNotDrawn,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 28] = [
+    pub const ALL: [Code; 29] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -155,6 +158,7 @@ impl Code {
         Code::GsnContext,
         Code::GsnChoice,
         Code::GsnAwayContext,
+        Code::UndevelopedMarkNotDrawn,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -188,6 +192,7 @@ impl Code {
             Code::GsnContext => "AF-VIEW-028",
             Code::GsnChoice => "AF-VIEW-029",
             Code::GsnAwayContext => "AF-VIEW-030",
+            Code::UndevelopedMarkNotDrawn => "AF-VIEW-031",
         }
     }
 }
@@ -285,8 +290,10 @@ pub struct Node {
     /// The SACM id.
     pub id: String,
     pub kind: NodeKind,
-    /// The undeveloped decorator (R3). Never set together with
-    /// `supported_by_contract`: the two share the declaration `needsSupport`.
+    /// The undeveloped decorator: of a Goal, declared `needsSupport` (R3);
+    /// of a Strategy, tagged `assuranceForge.gsn.undeveloped` = `true`
+    /// (R39). Never set together with `supported_by_contract`, a Goal's: the
+    /// two share the declaration `needsSupport`.
     pub undeveloped: bool,
     /// The to-be-supported-by-contract decorator (R29; GSN v3 Table 1:4-1;
     /// modular plan MX18): a Goal declared `needsSupport` and tagged
@@ -625,6 +632,11 @@ pub const CHOICE_ROLE: &str = "Choice";
 pub const ROLE_KEY: &str = GSN_ROLE_KEY;
 pub const LOWER_BOUND_KEY: &str = "lowerBound";
 pub const UPPER_BOUND_KEY: &str = "upperBound";
+/// R39: the tag of a Strategy marked undeveloped, whose
+/// `ArgumentReasoning` has no declaration to say `needsSupport` (gap row
+/// 15), and the one value drawn.
+pub const UNDEVELOPED_KEY: &str = "assuranceForge.gsn.undeveloped";
+pub const UNDEVELOPED_VALUE: &str = "true";
 /// R29: the tag of a Goal declared `needsSupport` whose support is to come
 /// by contract (modular plan MX18), and the one value drawn.
 pub const SUPPORTED_BY_CONTRACT_KEY: &str = "assuranceForge.gsn.supportedByContract";
@@ -1832,8 +1844,8 @@ fn kept_node(kept: &crate::metamodel::Kept<'_>, builder: &mut Builder) {
 /// GF-1 (GM3): the GSN attributes held with each element read as a GSN
 /// class, drawn as the mapping record's attribute table reads them: a
 /// Goal's `undeveloped` as R3's decorator, its `toBeSupportedByContract` as
-/// R29's, which excludes it; a Strategy's `undeveloped` from the attribute
-/// alone, which SACM 2.3 cannot carry; `uninstantiated` as R13's,
+/// R29's, which excludes it; a Strategy's `undeveloped` as R39's;
+/// `uninstantiated` as R13's,
 /// `isPublic` as R26's; a line's `isMany` or `isOptional` as R18's ball on
 /// its lines, both at once as no ball (AF-VIEW-016). An away element shows
 /// what it cites (R19), and a ball R18 drew is kept.
@@ -2474,13 +2486,20 @@ fn node(
                 .iter()
                 .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == id)
         };
-        match contract_mark(element) {
+        match all_true(element, SUPPORTED_BY_CONTRACT_KEY) {
             None => {}
             Some(true) if kind == NodeKind::Goal && undeveloped && !counter() => {
                 undeveloped = false;
                 supported_by_contract = true;
             }
             Some(_) => builder.finding(Code::ContractMarkNotDrawn, id, None),
+        }
+        // R39: a Strategy has no declaration, so the tag alone marks it. A
+        // Goal's mark is its declaration (R3), whatever a tag says.
+        match all_true(element, UNDEVELOPED_KEY) {
+            None => {}
+            Some(true) if kind == NodeKind::Strategy => undeveloped = true,
+            Some(_) => builder.finding(Code::UndevelopedMarkNotDrawn, id, None),
         }
     }
 
@@ -2989,12 +3008,12 @@ fn choice_bounds_agree(element: SacmElement<'_>, builder: &mut Builder) {
     }
 }
 
-/// R29: whether the element's to-be-supported-by-contract tags all say
-/// `true`; `None` when it has none.
-fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
+/// R29, R39: whether the element's tags keyed `key` all say `true`; `None`
+/// when it has none.
+fn all_true(element: SacmElement<'_>, key: &str) -> Option<bool> {
     let mut values = element
         .tagged_values()
-        .filter(|tag| first_content(tag.key()) == Some(SUPPORTED_BY_CONTRACT_KEY))
+        .filter(|tag| first_content(tag.key()) == Some(key))
         // Every value of each tag, in every language it gives: one that is
         // missing or says anything else marks nothing.
         .map(|tag| {
@@ -3003,7 +3022,7 @@ fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
                     && content
                         .values()
                         .iter()
-                        .all(|value| value.content() == Some(SUPPORTED_BY_CONTRACT_VALUE))
+                        .all(|value| value.content() == Some("true"))
             })
         })
         .peekable();
@@ -3609,7 +3628,7 @@ mod tests {
     #[test]
     fn codes_are_numbered_in_order_and_two_are_not_used_again() {
         let codes: Vec<&str> = Code::ALL.iter().map(|code| code.as_str()).collect();
-        let numbers: Vec<String> = (1..=30)
+        let numbers: Vec<String> = (1..=31)
             .filter(|number| ![7, 11].contains(number))
             .map(|number| format!("AF-VIEW-{number:03}"))
             .collect();

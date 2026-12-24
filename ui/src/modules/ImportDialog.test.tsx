@@ -51,7 +51,7 @@ describe('importName', () => {
 
 describe('importReason', () => {
   it('words each code, and names the linked file a save would write over', () => {
-    expect(importReason({ code: 'AF-IMPORT-001', element: 'S2', detail: null }, t)).toBe(translate('en', 'AF-IMPORT-001'));
+    expect(importReason({ code: 'AF-IMPORT-003', element: 'S2', detail: null }, t)).toBe(translate('en', 'AF-IMPORT-003'));
     expect(importReason({ code: 'AF-SAVE-010', element: '', detail: 'other.sacm' }, t)).toContain('other.sacm');
     expect(importReason({ code: 'AF-UNKNOWN-001', element: '', detail: null }, t)).toBe('AF-UNKNOWN-001');
   });
@@ -91,13 +91,13 @@ it('shows each identifier in the diagram', () => {
 });
 
 it('refused before anything is made, lists why, and offers only Close', () => {
-  const dialog = shown(ask({ refused: [{ code: 'AF-IMPORT-001', element: 'S2', detail: null }, { code: 'AF-IMPORT-002', element: 'G1', detail: 'colour' }] }));
+  const dialog = shown(ask({ refused: [{ code: 'AF-IMPORT-003', element: 'S2', detail: null }, { code: 'AF-IMPORT-002', element: 'G1', detail: 'colour' }] }));
   expect(dialog.textContent).toContain('Cannot import argument.xmi');
   const said = document.getElementById(dialog.getAttribute('aria-describedby')!);
   expect(said?.textContent).toBe('The file is not imported, for 2 reasons.');
   const table = dialog.querySelector('[data-testid="import-refusals"]')!;
   expect(table.textContent).toContain('S2');
-  expect(table.textContent).toContain(translate('en', 'AF-IMPORT-001'));
+  expect(table.textContent).toContain(translate('en', 'AF-IMPORT-003'));
   expect(table.textContent).toContain('colour');
   expect(table.textContent).toContain('AF-IMPORT-002');
   expect(dialog.querySelector('[data-testid="import-confirm"]')).toBeNull();

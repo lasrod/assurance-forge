@@ -603,8 +603,8 @@ impl Core {
         }
     }
 
-    /// Marks the Goal with SACM id `id` undeveloped, or clears the mark
-    /// (W26), as asked at `revision`: asked at another, it is refused
+    /// Marks the Goal or Strategy with SACM id `id` undeveloped, or clears
+    /// the mark (W26, W113), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). `Unchanged` when it was that already.
     pub fn set_undeveloped(&mut self, id: &str, undeveloped: bool, revision: u32) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {

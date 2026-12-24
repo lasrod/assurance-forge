@@ -123,7 +123,7 @@ test('Diagram as SVG… downloads the diagram shown, which opens and draws its t
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const svg = file.bytes.toString('utf-8');
   expect(svg).toContain('role="img"');
-  expect(svg).toMatch(/<desc id="af-desc">A goal structure\. Goals: 3\. Strategies: 1\. Solutions: 2\. Undeveloped goals: 1\.<\/desc>/);
+  expect(svg).toMatch(/<desc id="af-desc">A goal structure\. Goals: 3\. Strategies: 1\. Solutions: 2\. Marked undeveloped: 1\.<\/desc>/);
   const shown = await sameAsTheCanvas(page, browser, svg);
   // To look at beside the canvas.
   await shown.screenshot({ path: info.outputPath('export.png'), fullPage: true });

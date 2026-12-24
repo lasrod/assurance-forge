@@ -440,9 +440,13 @@ test('a file with nothing to list is imported from the read-only popup without a
   await expect(page.getByTestId('read-only')).toHaveCount(0);
 });
 
-// GF-2, gap row 15: a Strategy marked undeveloped refuses the file, named in
+// GF-2: an attribute GSN does not give its element refuses the file, named in
 // a table; nothing is downloaded and the file stays open read-only.
 test('a file the import refuses says why, a row each, and stays open', async ({ page }) => {
+  await page.route('**/gsn-metamodel-attributes.xmi', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('xmi:id="S2"', 'xmi:id="S2" isPublic="true"') });
+  });
   await opened(page, 'en', 'gsn-metamodel-attributes.xmi');
   let downloads = 0;
   page.on('download', () => (downloads += 1));
@@ -451,12 +455,12 @@ test('a file the import refuses says why, a row each, and stays open', async ({ 
   const dialog = page.getByRole('dialog', { name: 'Cannot import gsn-metamodel-attributes.xmi' });
   await expect(dialog).toBeVisible();
   const table = dialog.getByRole('grid', { name: 'Why the file is not imported' });
-  await expect(table.getByRole('row').filter({ hasText: 'AF-IMPORT-001' })).toContainText('S2');
+  await expect(table.getByRole('row').filter({ hasText: 'AF-IMPORT-002' })).toContainText('S2');
   await expect(dialog.getByTestId('import-confirm')).toHaveCount(0);
   mkdirSync(SHOTS_GF2, { recursive: true });
   await page.screenshot({ path: `${SHOTS_GF2}/import-refused.png` });
   // Enter on a row shows its element in the diagram.
-  await table.getByRole('row').filter({ hasText: 'AF-IMPORT-001' }).click();
+  await table.getByRole('row').filter({ hasText: 'AF-IMPORT-002' }).click();
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await hook(page)).selected).toBe('S2');

@@ -1550,6 +1550,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-VIEW-030",
         "The element is a GSN Metamodel AwayContext, whose SACM 2.3 class the published metamodels disagree on, so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only.",
     ),
+    (
+        "AF-VIEW-031",
+        "The element carries the undeveloped tag (assuranceForge.gsn.undeveloped), but the tag is not drawn: the element is not a strategy (a goal's undeveloped mark is its declaration, needsSupport), or the tag's value is not true. The tag is kept as the file has it.",
+    ),
     // libSACM's, as the interface words them; the template says which form.
     (
         "SACM-ABS-001",

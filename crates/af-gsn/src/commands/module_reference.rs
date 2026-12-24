@@ -14,9 +14,9 @@
 
 use sacm::edit::{
     self, BatchError, CreateArtifactReference, CreateAssertedContext, CreateAssertedEvidence,
-    SetAssertionDeclaration, SetReferences,
+    SetReferences,
 };
-use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
+use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 
 use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, plan};
@@ -106,6 +106,8 @@ pub fn add_module_reference(
     }
     let package = plan.package.clone();
     let mut made: Option<String> = None;
+    // W11.
+    let developed = plan.developed(document);
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let created = tx.apply(CreateArtifactReference::new(
             package.clone(),
@@ -133,17 +135,13 @@ pub fn add_module_reference(
                     [reference.clone()],
                     goal.clone(),
                 ))?;
-                // W11.
-                if plan.develops {
-                    tx.apply(SetAssertionDeclaration::new(
-                        goal.clone(),
-                        AssertionDeclaration::Asserted,
-                    ))?;
-                }
             }
             // `place` refuses the rest: support under a Strategy, and the
             // canvas.
             Parent::Canvas | Parent::Strategy { .. } => {}
+        }
+        for step in developed {
+            tx.apply(step)?;
         }
         made = Some(reference.as_str().to_owned());
         Ok(())

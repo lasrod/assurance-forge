@@ -429,7 +429,7 @@ pub fn node_title(node: &af_gsn::view::Node) -> Option<String> {
 
 /// What a picture's description counts (DX4): the goals, strategies and
 /// solutions drawn, away elements left out, a shared leaf's copies (#996)
-/// counted once, and the goals among them marked undeveloped; in an
+/// counted once, and the elements marked undeveloped; in an
 /// architecture view (contracts plan CA9), the
 /// module symbols and contract symbols.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -452,17 +452,15 @@ pub fn counts(diagram: &Diagram) -> Counts {
         .iter()
         .filter(|node| node.copy_under.is_none() || copied.insert(node.id.as_str()));
     for node in firsts.filter(|node| node.away.is_none()) {
+        if node
+            .decorators
+            .iter()
+            .any(|decorator| matches!(decorator, Decorator::Undeveloped { .. }))
+        {
+            counts.undeveloped += 1;
+        }
         match node.kind {
-            NodeKind::Goal => {
-                counts.goals += 1;
-                if node
-                    .decorators
-                    .iter()
-                    .any(|decorator| matches!(decorator, Decorator::Undeveloped { .. }))
-                {
-                    counts.undeveloped += 1;
-                }
-            }
+            NodeKind::Goal => counts.goals += 1,
             NodeKind::Strategy => counts.strategies += 1,
             NodeKind::Solution => counts.solutions += 1,
             NodeKind::Module => counts.modules += 1,

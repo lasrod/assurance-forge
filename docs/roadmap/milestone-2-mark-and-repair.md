@@ -55,6 +55,9 @@ every such join in a file at once.
 
 ## The undeveloped mark of a Strategy
 
+**Replaced on 24 December 2026** (#1636): marked by a tag of our own (R39,
+W113 of the mapping record). What follows is the decision it replaced.
+
 Not supported, because SACM 2.3 cannot hold it (decided 26 November 2026).
 The GSN Metamodel v2.2 gives `Strategy` an `undeveloped` boolean of its own,
 on a class that extends `ArgumentReasoning`, which has no

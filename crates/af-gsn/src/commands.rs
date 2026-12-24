@@ -262,10 +262,11 @@ pub enum Refusal {
     AlreadyThere,
     /// AF-EDIT-020: the place is in another argument package (W22).
     OtherPackage,
-    /// AF-EDIT-021: only a Goal is marked undeveloped (W26).
+    /// AF-EDIT-021: only a Goal (W26) or a Strategy (W113) is marked
+    /// undeveloped.
     NotAGoal,
-    /// AF-EDIT-022: the Goal is supported, and an undeveloped element has no
-    /// support (W26).
+    /// AF-EDIT-022: the element is supported, and an undeveloped one has no
+    /// support (W26, W113).
     GoalSupported,
     /// AF-EDIT-023: the element is not joined in a way a repair mends (W27).
     NothingToRepair,
@@ -877,7 +878,8 @@ pub struct Choice {
     pub kind: ElementKind,
     /// Why it cannot be added, or `None` when it can.
     pub refusal: Option<Refusal>,
-    /// Adding it also clears the parent Goal's undeveloped decorator (W11).
+    /// Adding it also clears the undeveloped decorator of the parent, a Goal
+    /// or a Strategy (W11).
     pub develops: bool,
     /// The relationship that gains it as a premise and keeps its
     /// description, written for the premises it had (W3, W25, #944): said,
@@ -1420,10 +1422,16 @@ pub fn add_in(
     home: Option<&str>,
 ) -> Result<Added, AddError> {
     let plan = plan(document, view, target, kind, home).map_err(AddError::Refused)?;
+    // W11.
+    let developed = plan.developed(document);
     let mut numbers = Identifiers::of(document, view);
     let mut made: Option<String> = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = plan.package.clone();
+        // W11, also where the Goal takes a held place.
+        for step in developed {
+            tx.apply(step)?;
+        }
         // W3: the place a Strategy holds for its first Goal becomes that Goal.
         if let Parent::Strategy {
             placeholder: Some((claim, tag)),
@@ -1497,15 +1505,6 @@ pub fn add_in(
                     node.clone(),
                 ))?;
             }
-        }
-        // W11.
-        if plan.develops
-            && let Parent::Goal(goal) = &plan.parent
-        {
-            tx.apply(SetAssertionDeclaration::new(
-                goal.clone(),
-                AssertionDeclaration::Asserted,
-            ))?;
         }
         made = Some(element.as_str().to_owned());
         Ok(())
@@ -1610,6 +1609,17 @@ impl Plan {
                 placeholder: None,
                 ..
             } => described(document, [inference]),
+            _ => Vec::new(),
+        }
+    }
+
+    /// W11: what clears the undeveloped mark of the parent, where the add
+    /// supports it.
+    fn developed(&self, document: &Document) -> Vec<edit::Operation> {
+        match &self.parent {
+            Parent::Goal(node) | Parent::Strategy { node, .. } if self.develops => {
+                repair::developing(document, node)
+            }
             _ => Vec::new(),
         }
     }
@@ -1766,7 +1776,8 @@ fn plan(
                         placeholder,
                         inference: Some(inference),
                     },
-                    false,
+                    // W11: a Goal develops an undeveloped Strategy.
+                    repair::develops_strategy(document, id, node.undeveloped)?,
                 )
             }
             ElementKind::Context | ElementKind::Assumption | ElementKind::Justification => (

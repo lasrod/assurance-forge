@@ -84,11 +84,11 @@ in progress, or one of which a part waits.
 | MX1 to MX22 | [Modules and away elements](../roadmap/modular-extension.md) | 3 and 5 December 2026 | built |
 | CA1 to CA15 | [Contracts and the architecture view](../roadmap/modular-contracts.md) | 5 December 2026 | the page |
 | SF1 to SF8 | [Modules in files of their own](../roadmap/modular-files.md) | 5 December 2026 | the page |
-| R1 to R38 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| R1 to R39 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | E1 to E14 | [What is drawn differently](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | T1 to T4 | [Names and terms in what is drawn](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | V1 to V38 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
-| W1 to W112 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| W1 to W113 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
 
 ## Security
 

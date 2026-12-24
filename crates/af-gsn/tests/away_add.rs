@@ -10,7 +10,7 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{
     AddError, AwayChoice, Refusal, Target, TextField, add, add_away, away_choices, connect_targets,
-    move_targets, removal, removal_citers, remove, set_text, term_context_refusal,
+    move_targets, removal, removal_citers, remove, set_text, set_undeveloped, term_context_refusal,
     undeveloped_change,
 };
 use af_gsn::view::{Code, EdgeKind, NodeKind, View, view};
@@ -541,6 +541,20 @@ fn w11_an_away_goal_supporting_an_undeveloped_goal_develops_it_and_as_context_do
         document.get("u").and_then(|u| u.assertion_declaration()),
         Some(AssertionDeclaration::Asserted)
     );
+    reads_back(&document);
+}
+
+#[test]
+fn w11_an_away_goal_taking_the_place_an_undeveloped_strategy_holds_develops_it() {
+    let mut document = case();
+    let shown = view(&document, "en");
+    set_undeveloped(&mut document, &shown, "s2", true).expect("marked");
+    let shown = view(&document, "en");
+    assert!(node(&shown, "s2").undeveloped);
+    let added =
+        add_away(&mut document, &shown, "s2", ElementKind::Goal, "bg", false).expect("added");
+    assert_eq!(added.element, "held");
+    assert!(!node(&view(&document, "en"), "s2").undeveloped);
     reads_back(&document);
 }
 

@@ -582,12 +582,14 @@
     {
       "id": "AF-GSN-009",
       "title": "Undeveloped decorator",
-      "description": "A goal with no support is marked undeveloped, and the mark cleared, from its menu or Element Properties.",
+      "description": "A goal or a strategy with no support is marked undeveloped, and the mark cleared, from its menu or Element Properties.",
       "status": "available",
       "milestone": 2,
       "tests": [
         "crates/af-gsn/tests/repair.rs::w26_a_goal_with_no_support_is_marked_undeveloped_and_cleared",
-        "ui/e2e/undeveloped-repair.spec.ts::a goal with no support is marked from its menu and from Element Properties; other elements have no mark"
+        "crates/af-gsn/tests/repair.rs::w113_a_strategy_with_no_support_is_marked_undeveloped_and_cleared",
+        "ui/e2e/undeveloped-repair.spec.ts::a goal with no support is marked from its menu and from Element Properties; other elements have no mark",
+        "ui/e2e/undeveloped-repair.spec.ts::a strategy with no goal under it is marked from its menu and from Element Properties, and a goal added under it clears the mark"
       ],
       "docs": [
         "docs/roadmap/milestone-2-mark-and-repair.md"
@@ -2369,7 +2371,7 @@
     {
       "id": "AF-STD-101",
       "title": "GSN Metamodel files",
-      "description": "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN. File ▸ Import GSN Metamodel File… makes a SACM 2.3 case of it, checked to draw as the file does, saved as a new file (downloaded in the browser) and opened in its place; a file it cannot carry exactly, such as one with a Strategy marked undeveloped, is refused with each reason and nothing written.",
+      "description": "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN. File ▸ Import GSN Metamodel File… makes a SACM 2.3 case of it, checked to draw as the file does, saved as a new file (downloaded in the browser) and opened in its place; a file it cannot carry exactly, such as one with an attribute GSN does not give its element, is refused with each reason and nothing written.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -2380,7 +2382,7 @@
         "crates/af-mcp/tests/stdio.rs::a_gsn_metamodel_file_opens_read_only",
         "crates/af-api/tests/gsn_metamodel_import.rs::a_file_with_each_decision_made_is_imported_whole",
         "crates/af-api/tests/gsn_metamodel_import.rs::the_imported_case_reads_back_and_writes_as_it_was_written",
-        "crates/af-api/tests/gsn_metamodel_import.rs::a_file_with_an_undeveloped_strategy_is_refused_naming_it",
+        "crates/af-api/tests/gsn_metamodel_import.rs::an_undeveloped_strategy_is_imported_with_its_mark",
         "crates/af-api/tests/gsn_metamodel_import.rs::a_supported_by_to_a_solution_is_asserted_evidence",
         "crates/af-desktop/src/tests/agents.rs::an_import_writes_a_new_file_and_opens_it",
         "crates/af-desktop/src/tests/agents.rs::an_import_over_its_own_file_or_of_another_is_refused",

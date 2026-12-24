@@ -14,12 +14,10 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateAssertedContext, CreateAssertedEvidence,
-    CreateAssertedInference, DeleteElement, EditError, RemoveReference, SetAssertionDeclaration,
-    SetReferences,
+    CreateAssertedInference, DeleteElement, EditError, RemoveReference, SetReferences,
 };
 use sacm::model::{
-    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd,
-    SacmElement,
+    Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
 };
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
@@ -37,7 +35,8 @@ pub struct MoveTarget {
     pub node: String,
     /// Why the moved node cannot go under it, or `None` when it can.
     pub refusal: Option<Refusal>,
-    /// Moving there also clears this Goal's undeveloped decorator (W11).
+    /// Moving there also clears the undeveloped decorator of this Goal or
+    /// Strategy (W11).
     pub develops: bool,
     /// The relationships that stay, gain or lose the node as a source, and
     /// keep their description, written for the sources they had (W25,
@@ -500,7 +499,11 @@ impl Mover {
                         return Err(Refusal::NoOneInference);
                     }
                 }
-                false
+                super::repair::develops_strategy(
+                    document,
+                    to,
+                    self.role == Role::Support && node.undeveloped,
+                )?
             }
         };
         let element = document.get(to).ok_or(Refusal::KindUnknown)?;
@@ -669,9 +672,11 @@ impl Mover {
 
         // W11.
         if let (true, Some(to)) = (develops, to) {
-            steps.push(Step::Apply(
-                SetAssertionDeclaration::new(to, AssertionDeclaration::Asserted).into(),
-            ));
+            steps.extend(
+                super::repair::developing(document, &to)
+                    .into_iter()
+                    .map(Step::Apply),
+            );
         }
         Ok((steps, premises))
     }

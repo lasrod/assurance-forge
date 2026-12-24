@@ -980,8 +980,8 @@ export interface Core {
   /** Moves the challenge the node `id` makes onto the line `line` of a relationship, as the targets of `revision` said. */
   moveToLine(id: string, line: { relationship: string } & LineEnds, revision: number): Promise<EditResult>;
   /**
-   * Marks the Goal with this SACM id undeveloped, or clears the mark.
-   * `unchanged` when it was that already; refused when it is not a Goal
+   * Marks the Goal or Strategy with this SACM id undeveloped, or clears the mark.
+   * `unchanged` when it was that already; refused when it is neither
    * (AF-EDIT-021) or is supported (AF-EDIT-022).
    */
   setUndeveloped(id: string, undeveloped: boolean, revision: number): Promise<EditResult>;

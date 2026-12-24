@@ -93,6 +93,7 @@ const en: Words = {
   'AF-VIEW-028': 'A GSN Metamodel Context, drawn neutral',
   'AF-VIEW-029': 'A GSN Metamodel choice, drawn neutral',
   'AF-VIEW-030': 'A GSN Metamodel away context, drawn neutral',
+  'AF-VIEW-031': 'An undeveloped tag not drawn',
   // libSACM's: as the problems word them, the arguments left out.
   'SACM-ABS-001': 'Abstract where SACM 2.3 does not allow it, or the reverse',
   'SACM-CITE-001': 'A citation not marked as one',
@@ -211,6 +212,7 @@ const ja: Words = {
   'AF-VIEW-028': '中立に描いた GSN メタモデルのコンテキスト',
   'AF-VIEW-029': '中立に描いた GSN メタモデルの選択',
   'AF-VIEW-030': '中立に描いた GSN メタモデルの外部コンテキスト',
+  'AF-VIEW-031': '描かない未展開のタグ',
   'SACM-ABS-001': 'SACM 2.3 が認めない抽象・具象の指定',
   'SACM-CITE-001': '引用の印がない引用',
   'SACM-CITE-002': 'アサーションを引用していない引用の宣言',

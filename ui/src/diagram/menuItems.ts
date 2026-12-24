@@ -38,7 +38,7 @@ export const JOIN_SUPPORT = 'joinSupport';
 export const JOIN_CONTEXT = 'joinContext';
 /** The node's menu item that selects the line that places its row (#1291): Alt+↑'s. */
 export const SELECT_LINE = 'selectLine';
-/** The menu item that marks a Goal undeveloped, or clears the mark. */
+/** The menu item that marks a Goal or a Strategy undeveloped, or clears the mark. */
 export const UNDEVELOPED = 'undeveloped';
 /** The Case Explorer's menu items (W57 to W59). */
 export const NEW_MODULE = 'new-module';
@@ -97,7 +97,7 @@ export type AddMenu = {
   source: ContextMenuSource;
   choices: AddChoice[];
   /**
-   * For a Goal whose undeveloped mark can be changed: what it is now, its
+   * For a Goal or a Strategy whose undeveloped mark can be changed: what it is now, its
    * identifier, and whether marking it replaces its to-be-supported-by-contract mark.
    */
   undeveloped?: { marked: boolean; identifier: string; contract: boolean } | null;

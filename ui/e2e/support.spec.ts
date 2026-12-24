@@ -183,9 +183,9 @@ test('a contract mark out of date on a supported goal keeps the choice, with a w
   await page.keyboard.press('Escape');
   // A supported goal is not undeveloped either: unavailable, saying why.
   await expect(option(page, 'Undeveloped')).toHaveAttribute('aria-disabled', 'true');
-  await expect(option(page, 'Undeveloped')).toHaveAccessibleDescription('A supported Goal is not undeveloped.');
+  await expect(option(page, 'Undeveloped')).toHaveAccessibleDescription('A supported element is not undeveloped.');
   await option(page, 'Undeveloped').click({ force: true });
-  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A supported element is not undeveloped.' })).toBeVisible();
   expect(await revision(page)).toBe(1);
   // None clears it, and the row goes with the mark.
   // From the keyboard: the row goes with the mark, and its focus with it.

@@ -2020,7 +2020,7 @@ Move the challenge the node `element` makes onto the line from `from` to `to` of
 
 ### `setUndeveloped`
 
-Mark the Goal `element` undeveloped, or clear the mark.
+Mark the Goal or Strategy `element` undeveloped, or clear the mark.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
@@ -2608,7 +2608,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 406 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
+The 407 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
 
 ### AF-MCP (49)
 
@@ -3012,7 +3012,7 @@ The 406 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 |---|---|
 | AF-LANG-001 | The case has texts with no language. They are read as English and nothing is wrong, but a case written in another language is read wrongly until they are tagged. The user tags them in Assurance Forge; or propose tagUntagged with the language the user says they are written in, never one guessed from the text. |
 
-### AF-VIEW (28)
+### AF-VIEW (29)
 
 | Code | Meaning |
 |---|---|
@@ -3044,6 +3044,7 @@ The 406 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-VIEW-028 | The element is a GSN Metamodel Context, which SACM 2.3 has no class for (the standards cannot decide between a Claim and an ArtifactReference), so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only. |
 | AF-VIEW-029 | The element is a GSN Metamodel Choice, which SACM 2.3 has no class for, so it is kept as read and drawn neutral, with its text, not as the choice Assurance Forge writes. A GSN Metamodel file is open read-only. |
 | AF-VIEW-030 | The element is a GSN Metamodel AwayContext, whose SACM 2.3 class the published metamodels disagree on, so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only. |
+| AF-VIEW-031 | The element carries the undeveloped tag (assuranceForge.gsn.undeveloped), but the tag is not drawn: the element is not a strategy (a goal's undeveloped mark is its declaration, needsSupport), or the tag's value is not true. The tag is kept as the file has it. |
 
 ### AF-LINKED (8)
 
