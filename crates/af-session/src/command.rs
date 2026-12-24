@@ -230,7 +230,9 @@ pub enum Command {
     /// id of the pattern element it is on: a solid ball's instances, each
     /// its values, or whether a hollow ball's branch is built; a ball
     /// inside a solid ball's branch once per instance of it, `within`
-    /// naming the instance (T7); `choices` each choice's answer, the
+    /// naming the instance (T7), one in the confidence argument of an
+    /// assurance claim point too, which each instance of its line gets its
+    /// own of (W108); `choices` each choice's answer, the
     /// alternatives the instance keeps, by the same ids and `within`, left
     /// out when the pattern has none (T9). The Goal takes the pattern's top
     /// statement when `takeStatement`. `language`
@@ -268,7 +270,9 @@ pub enum Command {
     /// then the package is used on the Goal as `usePattern` uses a copy, the
     /// Goal keeping its statement: `values`, `balls` and `choices` as
     /// `usePattern`'s, each ball and choice by the id of the moved element
-    /// it is on. `language` is the one the texts are read in; they are
+    /// it is on. The assurance claim points on its lines go with it, each
+    /// instance of a line getting its own with its confidence argument (W108).
+    /// `language` is the one the texts are read in; they are
     /// built in every language they hold, being the case's own. One undo
     /// step: the move and the use.
     Instantiate {

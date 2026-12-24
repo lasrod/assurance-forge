@@ -158,6 +158,7 @@ pub const SAMPLES: &[&str] = &[
     "terms.sacm.xmi",
     // Pattern notation in a case, then the pattern files.
     "pattern.sacm.xmi",
+    "pattern-acps.sacm.xmi",
     "pattern-choice.sacm.xmi",
     "pattern-choice-ball.sacm.xmi",
     "pattern-choice-nested.sacm.xmi",

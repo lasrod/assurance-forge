@@ -1233,6 +1233,113 @@ code = "REBUILD-GLOSSARY"
 ruling = "proposed-gap"
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
+# pattern-acps.sacm.xmi
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated G2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated C2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated G3"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated G4"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated Sn1"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated ACP2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated Sn5"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated ACP3"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "uninstantiated Sn6"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity I1 S1>G2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity label G2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity X2 G2>C2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity label C2"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity I2 G2>G4"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
+[[gap]]
+sample = "pattern-acps.sacm.xmi"
+construct = "multiplicity E1 G3>Sn1"
+code = "AF-EDIT-069"
+ruling = "proposed-deliberate"
+why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
+
 # pattern.sacm.xmi
 
 [[gap]]
