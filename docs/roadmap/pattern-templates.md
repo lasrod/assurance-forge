@@ -649,7 +649,9 @@ checked in the running application, and adds its mapping rows and codes.
       it. Refused, the document as it was: a branch with no notation
       (AF-EDIT-123), no Goal to hang it from, or a fork on the way up
       below the Goal (AF-EDIT-124), a branch the rest of the case names,
-      something on one of its lines among them (AF-EDIT-125), and
+      something on one of its lines among them (AF-EDIT-125; since #962 the
+      assurance claim points on its lines go with it, and into each
+      instance, as W108 says, and a context on a line stays refused), and
       whatever Use pattern… refuses of it, the move taken back with the use.
       Proved on the 99-command argument drawn in a case
       (`pattern.sacm.xmi`, #670), instantiated with a list of commands and

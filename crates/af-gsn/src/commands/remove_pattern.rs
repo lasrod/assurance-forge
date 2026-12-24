@@ -116,15 +116,18 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
 /// Whether `element`, of a pattern package, is its top as a use reads a
 /// pattern's (W81): an uninstantiated `Claim` that no support or context
 /// line reaches, so that no relationship names it as its `source`, a
-/// premise's or a context's end. A use refuses a pattern whose top is not
+/// premise's or a context's end, and no confidence argument's Claim, which
+/// one names as its `metaClaim` and a use builds instances of (#962). A use refuses a pattern whose top is not
 /// one Goal (AF-EDIT-098), so its copy has one.
 fn is_top(document: &Document, element: SacmElement<'_>) -> bool {
     element.kind() == SacmKind::Claim
         && element.is_abstract()
-        && document
-            .referrers(element.id())
-            .iter()
-            .all(|referrer| referrer.end() != ReferenceEnd::Source)
+        && document.referrers(element.id()).iter().all(|referrer| {
+            !matches!(
+                referrer.end(),
+                ReferenceEnd::Source | ReferenceEnd::MetaClaim
+            )
+        })
 }
 
 /// Whether `holder`, which names an element of a pattern package by

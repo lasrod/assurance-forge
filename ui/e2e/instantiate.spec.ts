@@ -8,6 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { subItem } from './patterns';
+import { wholeCase } from './wholeCase';
 
 const PATTERN = 'pattern.sacm.xmi';
 
@@ -19,8 +20,8 @@ const counts = async (page: Page) => {
   return diagram ? { nodes: diagram.diagram.nodes.length, edges: diagram.diagram.edges.length } : null;
 };
 
-async function opened(page: Page) {
-  await page.goto(`/?sample=${PATTERN}`);
+async function opened(page: Page, sample = PATTERN) {
+  await page.goto(`/?sample=${sample}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -102,4 +103,35 @@ test('Instantiate… on pattern notation in a case asks its balls on the Goal ab
   // One undo step takes back the use and the move.
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
+});
+
+test('an assurance claim point on a line of the pattern goes with it, each instance of the line with its own (#962)', async ({ page }) => {
+  await opened(page, 'pattern-acps.sacm.xmi');
+  // It opens on its modules: the confidence argument has one of its own.
+  await wholeCase(page);
+  const labels = async () => (await hook(page)).diagram!.diagram.edges.flatMap((edge) => edge.acps.map((acp) => acp.label.text)).sort();
+  const before = await labels();
+  expect(before).toEqual(['ACP1', 'ACP2', 'ACP3[Confidence ACP3]', 'ACP4']);
+  await shot(page, 'instantiate-acps-before.png');
+  const menu = await nodeMenu(page, 'G2');
+  await (await subItem(menu, 'Add', 'Instantiate…')).click();
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  for (const command of ['open_case', 'save_case']) {
+    const row = dialog(page).getByRole('group', { name: `G2 ${command}`, exact: true });
+    await row.getByTestId('use-pattern-list-C2').fill('path traversal');
+    await row.getByTestId('use-pattern-list-Sn1').fill('refusal tests');
+    await row.getByRole('radio', { name: 'Leave out' }).check();
+  }
+  const apply = page.getByTestId('use-pattern-apply');
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+  // G1, S1, C1, and per command G2, C2, G3 and Sn1, the points on their
+  // lines: the preview shows G1's branch, not the confidence arguments.
+  await expect(page.getByTestId('use-pattern-picture')).toHaveAttribute('data-nodes', '11');
+  await shot(page, 'instantiate-acps-dialog.png');
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(labels).toEqual(['ACP1[Confidence ACP1]', 'ACP2[Confidence ACP2]', 'ACP3', 'ACP4', 'ACP5', 'ACP6', 'ACP7']);
+  await shot(page, 'instantiate-acps-result.png');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(labels).toEqual(before);
 });

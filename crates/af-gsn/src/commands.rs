@@ -547,8 +547,10 @@ pub enum Refusal {
     /// AF-EDIT-100: the pattern holds what a use does not build: something
     /// other than Goals, Strategies, Solutions, Contexts, Assumptions and
     /// Justifications joined by support and context lines under one top
-    /// Goal, such as an ACP, an away element, a challenge or a second root
-    /// (T4); a choice is built (T9) where it is between Goals, below a Goal,
+    /// Goal, such as an away element, a challenge or a second root (T4); an
+    /// ACP is built (#962) where its confidence argument is its own: no line
+    /// outside a ball's or an alternative's branch shares it, and a package
+    /// of its own holds nothing else; a choice is built (T9) where it is between Goals, below a Goal,
     /// with no ball on the line into it, and asks no more alternatives than
     /// it has. Also content the pattern keeps unread (preserved content)
     /// that holds an id, or names an element the copy or an instance gives
@@ -661,9 +663,10 @@ pub enum Refusal {
     InstantiateNoGoal,
     /// AF-EDIT-125: Instantiate… would move a branch that the rest of the
     /// case names: a line into it from outside (a second parent), an
-    /// element outside it that refers to one of its elements (a context or
-    /// an assurance claim point on one of its lines among them), or the
-    /// Goal's own context also reached from below.
+    /// element outside it that refers to one of its elements (a context on
+    /// one of its lines among them), a confidence argument of one of its
+    /// lines that the rest of the case shares, or whose package it does, or
+    /// the Goal's own context also reached from below.
     InstantiateBranchShared,
     /// AF-EDIT-128: the language the case's texts with none are to be
     /// tagged with is not shaped as a BCP 47 language tag (W92, #1195).

@@ -29,7 +29,8 @@ export function isPatternNotation(diagram: Diagram, id: string): boolean {
 
 /**
  * Whether Instantiate… is offered on the node `id`: notation itself, or a
- * Goal with notation below it. Linear in the diagram: the menu asks it as it
+ * Goal with notation below it, or in the confidence argument of an assurance
+ * claim point on a line below it, which goes with the line. Linear in the diagram: the menu asks it as it
  * is drawn, on cases of thousands of nodes.
  */
 export function instantiateOffered(diagram: Diagram, id: string): boolean {
@@ -40,9 +41,10 @@ export function instantiateOffered(diagram: Diagram, id: string): boolean {
   const children = new Map<string, string[]>();
   for (const edge of diagram.edges) {
     if (edge.toRelationship) continue;
+    const lower = [edge.to, ...edge.acps.map((acp) => acp.claim)];
     const below = children.get(edge.from);
-    if (below) below.push(edge.to);
-    else children.set(edge.from, [edge.to]);
+    if (below) below.push(...lower);
+    else children.set(edge.from, lower);
   }
   const seen = new Set<string>([id]);
   const stack = [id];
