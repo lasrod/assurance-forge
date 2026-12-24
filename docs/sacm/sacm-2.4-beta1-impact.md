@@ -227,7 +227,8 @@ visualization" area is the least affected part of the application.
 
 Annex A adds a GSN mapping as classes (`Mapping/GSN`, 19 classifiers). It is
 marked informative in the text, although the classes sit in the normative model
-file. It cites GSN v2 (SCSC-141B, 2018), not v3, and it differs from
+file. Its reference list names GSN v2 (SCSC-141B, 2018), but it also models
+challenges, which are new in GSN v3 (corrected on 2026-12-24). It differs from
 [the mapping we implement](sacm-gsn-mapping.md), which follows the SCSC GSN
 Metamodel v2.2.
 
@@ -260,9 +261,12 @@ What this means:
   vocabulary beyond `isChallenge`. The SCSC metamodel remains at v2.2. Neither
   body has published a GSN v3 metamodel, so our v3 features would still rest on
   our own reading.
-- **Strategy changes meaning.** Under Annex A a strategy is a claim. Under the
-  SCSC mapping it is reasoning attached to an inference. A file written one way
-  does not read as the other.
+- **Strategy is stored differently.** Under Annex A a strategy is an
+  `ArgumentReasoning` that is also a `Join`, and so technically a `Claim`. With
+  `joinType` `combine`, which 15.1.3 requires for a strategy, it has no logical
+  meaning of its own (15.1.2; corrected on 2026-12-24). Under the SCSC mapping
+  it is reasoning attached to an inference. A file written one way does not
+  read as the other.
 
 ### Layout
 
