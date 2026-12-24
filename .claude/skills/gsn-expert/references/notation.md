@@ -66,7 +66,7 @@ against a specific system.
 | **Undeveloped and uninstantiated** | Both at once: abstract *and* unsupported. |
 | **Multiplicity** | The relationship is repeated — "one supporting goal per hazard". Cardinality given as a label. GSN `isMany`; **no SACM 2.3 feature carries this**. |
 | **Optionality** | The relationship may or may not be present. GSN `isOptional`; **no SACM 2.3 feature carries this**. |
-| **Choice** | m-of-n selection among supporting elements. The `Choice` class in metamodel v2.2 has *no attributes* — it exists only to let one relationship fan out. The "m of n" cardinality is a GSN v3 concept with no metamodel. SACM 2.4 draft `Join.lowerBound`/`upperBound` is the intended landing place; align with it rather than inventing an encoding. |
+| **Choice** | m-of-n selection among supporting elements. The `Choice` class in metamodel v2.2 has *no attributes* — it exists only to let one relationship fan out. The "m of n" cardinality is a GSN v3 concept with no metamodel. SACM 2.4 beta 1's `Join.lowerBound`/`upperBound` is the intended landing place; align with it rather than inventing an encoding. |
 | **Pattern definition** | v3 §1:3.4. No GSN or SACM class exists. |
 
 ## Modular Extension
@@ -82,7 +82,7 @@ For arguments split across modules with defined interfaces.
 | **Module interface** | The public surface of a module. | `ArgumentPackageInterface` exists in SACM but v2.2 OCL disables it. v3 §1:4.6 is normative; this is a metamodel defect. |
 | **Public** decorator | The element is part of the module's public interface. | TaggedValue |
 | **To-be-supported-by-contract** decorator | Support will come via a contract, not from within this module. | `needsSupport` + TaggedValue |
-| **Architecture view** | Module-level diagram showing modules and their dependencies. | Diagrammatic; lands in the SACM 2.4 draft. |
+| **Architecture view** | Module-level diagram showing modules and their dependencies. | Diagrammatic; SACM 2.4 beta 1 has a diagram class for it, `GSNArchitectureView`. |
 
 ## Confidence / Assurance Claim Points (v3)
 

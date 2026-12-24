@@ -20,7 +20,7 @@ revised for v3. Where v2.2 forbids something v3 requires, *the metamodel is the
 stale artifact, not our behaviour*. Do not "fix" a v3 feature by removing it to
 satisfy v2.2 OCL. Record the conflict in `docs/standards/sacm-gsn-metamodel-gaps.md`
 instead — that document is an active change proposal to the SCSC ACWG and the
-OMG SACM 2.4 RTF, and it is where the project's leverage lives.
+OMG (SACM 2.4 is a beta since September 2026), and it is where the project's leverage lives.
 
 **2. Never guess a mapping.** Every GSN→SACM mapping in this project is
 evidence-backed and recorded in `docs/standards/sacm-gsn-mapping.md` with its basis

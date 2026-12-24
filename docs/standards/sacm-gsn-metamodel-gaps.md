@@ -10,9 +10,15 @@ and dialectics/Challenge — that the current GSN metamodel cannot express and t
 SACM 2.3 can only partly express. This document records where each standard falls
 short and why, so it can be sent as an actionable change proposal.
 
-**This is time-sensitive.** The OMG SACM 2.4 RTF is active, and two open issues
-would remove the only SACM mechanisms these features currently rest on. The
-window to influence that is now open and will not stay open.
+**This is time-sensitive.** OMG published SACM 2.4 Beta 1 in September 2026. It
+removes the two SACM 2.3 mechanisms these features rest on, `metaClaim` and the
+`defeated` literal, and replaces both. The replacements can be influenced until
+the formal version is published.
+
+**Checked again on 24 December 2026** against the beta's specification
+(`ptc/26-06-34`) and model file (`ptc/26-05-28`). Corrected then: the
+undeveloped mark does have a place in the beta (row 15), and rows 9, 10, 11, 18
+and 19 say what the beta has for them.
 
 ## Executive summary
 
@@ -21,12 +27,12 @@ window to influence that is now open and will not stay open.
 | GSN metamodel v2.2 forbids `isCounter` and non-`asserted` declarations | Dialectics, Challenge and Defeat are **unrepresentable in conformant GSN**, though SACM 2.3 supports them |
 | `ArtifactReference`, `ArgumentReasoning` and `ArgumentAsset` are **not** `Assertion`s | ACP and Defeat on a **Solution, Context or Strategy** are unrepresentable in **SACM 2.3 itself** |
 | SACM24-38/-50: `metaClaim` removed from 2.4 | The only native ACP carrier is disappearing; `Claim.subject` (SACM24-83) is the drafted replacement |
-| SACM24-12: proposes removing `defeated` from `AssertionDeclaration` | The only native Defeat carrier is disappearing |
-| SACM 2.4 draft §15.1 `Join` has `lowerBound`/`upperBound` | Choice "m of n" is **already solved** in draft — align, don't reinvent |
-| SACM 2.4 beta 1 (`ptc/26-05-28`) moves defeat to `ArgumentConcept.isDefeated` and drops `needsSupport` | Defeat on every element is drafted (rows 1 to 3); the undeveloped mark loses its carrier, for a Goal as for a Strategy, unless the beta's `Gap` takes it (row 15; see "Blocked in Assurance Forge") |
+| SACM24-12: `defeated` removed from `AssertionDeclaration` in 2.4 | Defeat moves to `ArgumentConcept.isDefeated`, on every argument element |
+| SACM 2.4 beta 1 §15.1 `Join` has `lowerBound`/`upperBound` | Choice "m of n" has a place, in an informative clause; Annex A's relationships cannot yet reach a choice. Align, don't reinvent |
+| SACM 2.4 beta 1 replaces `needsSupport` with `SACMElement.needsDevelopment` | The undeveloped mark can be held on every element, a Strategy included (row 15) |
 
-The two SACM issues are not hypothetical; both were verified directly against
-issues.omg.org (2026-07-20). SACM24-50 states `metaClaim` *"was removed from the
+Both SACM issues were verified directly against issues.omg.org (2026-07-20),
+and both changes are in the beta. SACM24-50 states `metaClaim` *"was removed from the
 text in a previous issue resolution but not from the diagram"* — i.e. removal is
 already decided. SACM24-12 argues `AssertionDeclaration` *"has a number of
 orthogonal ideas that should not be in the enumeration (namely defeated and
@@ -43,7 +49,7 @@ replacements it needs.*
 | GSN Community Standard | **v3** (SCSC-141C) | 2021 | ACP, dialectics, Choice cardinality |
 | GSN **Metamodel** Specification | **v2.2** | July 2021 | GSN Community Standard **v2** |
 | OMG SACM | 2.3 (`formal/23-05-08`) | Oct 2023 | — |
-| OMG SACM | 2.4 | unpublished | RTF active, 59 open issues |
+| OMG SACM | 2.4 Beta 1 (`ptc/26-06-34`) | Sep 2026 | Not the formal version. Its GSN mapping, Annex A (informative), has the GSN core, choice, challenges, away elements and packages; no ACP, module interface or contract class |
 
 The metamodel was published roughly two months *after* GSN v3 yet explicitly
 models v2 ("version2 of the GSN standard", footnote 2 → SCSC-141B). It absorbed a
@@ -86,17 +92,17 @@ merely a GSN one, and it is the most consequential technical result here.
 | 6 | ACP on Assumption / Justification | **(a)** | Same; both are `Claim`s |
 | 7 | **ACP on Solution / Context** | **(c)** | **Normative v3 §1:5.2.2**: ACPs "may also be added to any element of an argument that provides a reference to an artefact e.g. solution or context". Those are `ArtifactReference`/`ArgumentAsset`, not `Assertion`s → no `metaClaim`. Already open at OMG as **SACM24-83** |
 | 8 | ACP identifier label | **(c)** | v3 §1:5.2.3: each ACP "should have a unique identifier", module-qualified as `ACP1[Confidence]` when the confidence argument lives elsewhere. Would live in `TaggedValue`; v2.2 Base OCL disables it (`self.taggedValue.isUndefined() = true`) |
-| 9 | Choice cardinality "m of n" | **(c)** | v3 §1:3.2.2: optional label gives "the cardinality of the relationship… If no label is included then the cardinality can be any value from one to the number of supporting elements". v2.2 `Choice` has no attributes. SACM 2.4 draft §15.1 `Join.lowerBound/upperBound` solves it |
-| 10 | Module interfaces (v3 §1:4.6) | **(a)** | `ArgumentPackageInterface` exists; v2.2 disables it in the `ArgumentPackage` OCL |
-| 11 | Architecture View symbols | **(c)** | Diagrammatic; lands in SACM 2.4 draft §15.3 (SACM24-78, -106) |
+| 9 | Choice cardinality "m of n" | **(c)** | v3 §1:3.2.2: optional label gives "the cardinality of the relationship… If no label is included then the cardinality can be any value from one to the number of supporting elements". v2.2 `Choice` has no attributes. SACM 2.4 beta 1's `Join.lowerBound/upperBound` (§15.1, informative) holds it, and Annex A's `GSNChoice` is a `Join`; but Annex A's `SupportedBy` ends accept no choice |
+| 10 | Module interfaces (v3 §1:4.6) | **(a)** | `ArgumentPackageInterface` exists; v2.2 disables it in the `ArgumentPackage` OCL. SACM 2.4 beta 1 has `ArgumentInterfacePackage`, but Annex A's `GSNPackage` accepts only `GSNPackage`s inside it (`subGSNPackage` redefines `subArgumentElement`) |
+| 11 | Architecture View symbols | **(c)** | Diagrammatic; SACM 2.4 beta 1's Annex A has `GSNArchitectureView`, a `GSNDiagram` (SACM24-78, -106) |
 | 12 | Element identifier now mandatory | **(b)** | Maps to `name`; needs only a multiplicity constraint |
 | 13 | Pattern Definition (v3 §1:3.4) | **(c)** | No GSN or SACM class |
 | 14 | **Off-diagram decorator** (v3 §1:2.2.20) | **(c)** | v3 introduces "off diagram" notation "to link separate diagrams that illustrate fragments of a goal structure", and §1:2.2.20 is an "added normative part of the standard" requiring the decorator be "distinct from the GSN elements". Its payload is a reference to another *diagram*, and neither GSN v2.2 nor SACM 2.3 defines any diagram, view or presentation construct for it to reference. Source: v2→v3 changes deck slides 27–28 |
-| 15 | **Undeveloped on Strategy** | **(c)** | GSN v3 Table 1:2-1 (page 18) allows the undeveloped decorator on goals and strategies. GSN Metamodel v2.2 §2.1 Figure 2 gives `Strategy` a `+undeveloped: boolean` of its own, as it gives `Goal`. `Strategy` extends `ArgumentReasoning`, an `ArgumentAsset` and not an `Assertion`, so **no `assertionDeclaration`**: a Goal's mark has a pure SACM carrier (`needsSupport` on its `Claim`) and a Strategy's has none. v2.2 strikes `needsSupport` out and says the GSN→SACM transformation rules "are not included in this metamodel specification" (page 6), so the gap is not visible inside the GSN metamodel, only on transformation. The remedy that fixes row 3 (a flag on `ArgumentAsset`, SACM24-82's `Targetable`) would fix this too |
+| 15 | **Undeveloped on Strategy** | **(c)** | GSN v3 Table 1:2-1 (page 18) allows the undeveloped decorator on goals and strategies. GSN Metamodel v2.2 §2.1 Figure 2 gives `Strategy` a `+undeveloped: boolean` of its own, as it gives `Goal`. `Strategy` extends `ArgumentReasoning`, an `ArgumentAsset` and not an `Assertion`, so **no `assertionDeclaration`**: a Goal's mark has a pure SACM carrier (`needsSupport` on its `Claim`) and a Strategy's has none. v2.2 strikes `needsSupport` out and says the GSN→SACM transformation rules "are not included in this metamodel specification" (page 6), so the gap is not visible inside the GSN metamodel, only on transformation. SACM 2.4 beta 1 closes the gap: `SACMElement.needsDevelopment`, on every element, redefined by Annex A as `isUndeveloped` on goals and strategies |
 | 16 | **Multiplicity and optionality** (v3 §1:3.2.2) | **(c)**, and **(c)** in GSN v2.2 for the label | Table 1:3-1 defines a solid ball ("multiple instantiations", with an optional label giving "the cardinality of the relationship … as an instantiable parameter", e.g. `0..x`) and a hollow ball ("optional" instantiation) as "decorators on all existing GSN relation types". GSN v2.2 Figure 2 gives `SupportedBy` and `InContextOf` the booleans `isMany` and `isOptional`, with nothing for the label. SACM 2.3 has no feature for either. Its pattern mechanisms come near: `isAbstract` (§8.2) marks the repeated element as part of a pattern, and an `ImplementationConstraint` (§8.8) can state in words what its instances must satisfy, but nothing says "instantiated once per item" in a form a tool can read. Below a Strategy, one `AssertedInference` holds every premise, so even a relationship attribute could not say which line is repeated. SACM 2.4 beta 1's `Join` bounds count sources *chosen* from several (§15.1.1), which is choice (row 9), not one source instantiated many times |
 | 17 | **Template arguments and the instantiation data reference** (v3 §1:3.5) | **(c)** | §1:3.5.1 allows a delivered argument to be "a 'template argument' together with instantiation data", the exception to §1:3.1.3's rule that pattern elements are "all removed, or instantiated, in the final, delivered, version". Table 1:3-3's instantiation data reference "is not considered a GSN element" and "provides a reference to the information used to instantiate the template argument". Neither GSN v2.2 nor SACM 2.3 has a class for a template, its data, or the reference; SACM 2.3 `abstractForm` (§8.2) links one instance to its abstract element, not a template to a table |
-| 18 | **A contract module's own argument** (v3 §1:4.7.2, Table 1:4-2) | **(c)** | GSN v3: a contract module uses "arguments to define how a goal in one module is supported by one or more goals in one or more other modules" and "enables argument to justify the consistency of context between those goals" (§1:4.7.2); inside one, SupportedBy also runs "away_goal-to-goal, away_goal-to-strategy" (Table 1:4-2), so it holds goals and strategies of its own. SACM 2.3 §11.1 says a binding "may contain additional argument structures to provide the rationale of the binding", but §11.5's OCL requires `self.argumentationElement->forAll(e|e.isCitation = true and e.citedElement <> null`. libSACM allows citations and `AssertedRelationship`s (D-IFACE-CITE) and reports anything else as SACM-PKG-001. A non-cited Claim or an `ArgumentReasoning` in an `ArgumentPackageBinding` therefore has no conformant SACM 2.3 form. The two clauses of SACM 2.3 also disagree with each other |
-| 19 | **A module holding both an argument and modules** (v3 §1:4.1.3) | **(c)** | GSN v3: "A module may contain one or more arguments and may contain other modules" (§1:4.1.3); "in the case of a module containing both argument and other modules", it has an argument view and an architecture view (§2:9.2.2). SACM 2.3 §11.4: "If an ArgumentPackage has nested ArgumentPackages, then it is only allowed to contain ArgumentPackages" (libSACM SACM23-VAL-012, SACM-PKG-001; D-PKG-HOMOG exempts a contained interface or binding). A GSN module with both maps to no single `ArgumentPackage`; its argument must move into a contained package, which a reader then sees as another module |
+| 18 | **A contract module's own argument** (v3 §1:4.7.2, Table 1:4-2) | **(c)** | GSN v3: a contract module uses "arguments to define how a goal in one module is supported by one or more goals in one or more other modules" and "enables argument to justify the consistency of context between those goals" (§1:4.7.2); inside one, SupportedBy also runs "away_goal-to-goal, away_goal-to-strategy" (Table 1:4-2), so it holds goals and strategies of its own. SACM 2.3 §11.1 says a binding "may contain additional argument structures to provide the rationale of the binding", but §11.5's OCL requires `self.argumentationElement->forAll(e|e.isCitation = true and e.citedElement <> null`. libSACM allows citations and `AssertedRelationship`s (D-IFACE-CITE) and reports anything else as SACM-PKG-001. A non-cited Claim or an `ArgumentReasoning` in an `ArgumentPackageBinding` therefore has no conformant SACM 2.3 form. The two clauses of SACM 2.3 also disagree with each other. SACM 2.4 beta 1's one `BindingPackage` may hold cited elements and elements of its own (§10.5, §11.3), which closes the gap; Annex A gives a contract module no class |
+| 19 | **A module holding both an argument and modules** (v3 §1:4.1.3) | **(c)** | GSN v3: "A module may contain one or more arguments and may contain other modules" (§1:4.1.3); "in the case of a module containing both argument and other modules", it has an argument view and an architecture view (§2:9.2.2). SACM 2.3 §11.4: "If an ArgumentPackage has nested ArgumentPackages, then it is only allowed to contain ArgumentPackages" (libSACM SACM23-VAL-012, SACM-PKG-001; D-PKG-HOMOG exempts a contained interface or binding). A GSN module with both maps to no single `ArgumentPackage`; its argument must move into a contained package, which a reader then sees as another module. SACM 2.4 beta 1 keeps the rule in its text (§13.3) but not in its model file, while Annex A says a GSN package may hold both |
 
 Rows 1–9 are verified against **GSN Community Standard v3 (May 2021)** directly.
 Rows 10–14 derive from the public v2→v3 changes deck and the v3 contents; they are
@@ -122,8 +128,8 @@ Rows 18 and 19 are verified against GSN v3 (§1:4.1.3, §1:4.7.2, Table 1:4-2,
 §2:9.2.2) and SACM 2.3 (§11.1, §11.4, §11.5), with libSACM 0.5.0's decisions
 D-IFACE-CITE and D-PKG-HOMOG, on 2026-12-05, for the
 [contracts and architecture plan](../roadmap/modular-contracts.md) and the
-[modular plan](../roadmap/modular-extension.md)'s MX21. Neither has been
-checked against the SACM 2.4 beta.
+[modular plan](../roadmap/modular-extension.md)'s MX21. Both were
+checked against the SACM 2.4 beta on 2026-12-24.
 
 The two strongest items are rows 3 and 7, because in both cases GSN v3 *normatively
 requires* a decoration on an element that SACM 2.3 structurally cannot carry. These
@@ -159,6 +165,10 @@ standard that no conformant SACM 2.3 file can represent.
 
 ### To the OMG SACM RTF
 
+Remedies 6 to 8 were written before the beta, which now does what they ask:
+`isDefeated` on every argument element, and `Claim.subject` in place of
+`metaClaim`. Rows 9, 10, 18 and 19 hold what is still to ask.
+
 6. **On SACM24-12** — support moving defeat *off* the `AssertionDeclaration`
    enumeration, but ask that it land on `ArgumentAsset` rather than being
    dropped. That satisfies the "orthogonal ideas" objection **and** fixes row 3
@@ -173,8 +183,8 @@ standard that no conformant SACM 2.3 file can represent.
    -83 introduces `Claim.subject : SACMElement[0..*]`. `subject` typed on
    `SACMElement` would reach Solutions, Contexts and Strategies — i.e. it fixes
    rows 3 and 7 — so the useful contribution is evidence that the typing must
-   stay that broad, not a fresh proposal. All 59 RTF issues remain formally
-   `open` with no disposition, so this is still influenceable.
+   stay that broad, not a fresh proposal. Beta 1 keeps it:
+   `subject : SACMElement[0..*]`.
 8. **On SACM24-50** — if `metaClaim` is removed, a replacement carrier for
    confidence claims is needed, on `ArgumentAsset` rather than `Assertion`.
 
@@ -187,7 +197,7 @@ standards feedback is tracked in issue #200. Recorded on 2026-12-05.
 
 | Blocked | Row | What the tool does today | What SACM 2.4 beta 1 has (`ptc/26-05-28`, read 2026-12-05) | Ways forward, for the user to choose later |
 |---|---|---|---|---|
-| **The undeveloped mark on a Strategy** (Table 1:2-1) | 15 | Not offered: AF-EDIT-021 says SACM 2.3 cannot hold it (W26) | No direct carrier: `needsSupport` is gone from `AssertionDeclarationKind` (`asserted`, `assumed`, `axiomatic`, `byRule`), and the beta's GSN mapping classes have no undeveloped attribute, so a Goal's mark (R3, W26) loses its carrier too. The nearest is `Gap`, which names an `element` and may be "a statement of something that is missing without mitigation", held by an `Assessment`; whether it fits the mark is not yet read | Wait for SACM 2.4 and raise the missing carrier with the RTF; or a tag of Assurance Forge's own on the `ArgumentReasoning`, which no other tool reads |
+| **The undeveloped mark on a Strategy** (Table 1:2-1) | 15 | Not offered: a Strategy has no place for it in SACM 2.3 (W26), so its menu has no such mark; a GSN Metamodel file with one is refused at import | `SACMElement.needsDevelopment : Boolean`, on every element, replaces `needsSupport` (Figure 15.1.2.1 uses it; §13.6 still lists the old literal). Annex A redefines it as `GoalStrategy.isUndeveloped`, on `GSNGoal` and `GSNStrategy` alike. **Corrected on 24 December 2026:** until then this page said the beta had no carrier | Move with SACM 2.4; or a tag of Assurance Forge's own on the `ArgumentReasoning` now, moved to `needsDevelopment` later. The choice was left open while no standard place was thought to exist, so it is worth taking again |
 | **An ACP on a Solution or a Context** (§1:5.2.2, Table 1:5-2) | 7 | Not offered: AF-EDIT-030 says it comes with SACM 2.4 (ACP plan A2) | `Claim.subject : SACMElement[0..*]` (SACM24-83): a confidence Claim may name any element, a Solution's `ArtifactReference` included | Move with SACM 2.4, as A2 decided; or a tag of our own now, moved to `subject` later. An ACP on the evidence line (`AssertedEvidence.metaClaim`) is built, but says something else: confidence in the relationship, not in the artefact (§1:5.2.2) |
 | **Defeat of a Strategy, a Solution or a Context** (Tables 1:6-1, 1:6-2; §1:6.3.12) | 3 | Not offered; the [defeat plan](../roadmap/milestone-2-challenges.md#defeat-decided) (DF5) leaves them out | `ArgumentConcept.isDefeated : Boolean` on every argument element, `ArgumentReasoning` and `ArtifactReference` included (SACM24-82's direction; remedy 6 above) | Move with SACM 2.4. For a Strategy only, one more way: read defeat of the one inference a Strategy is the `reasoning` of as defeat of the Strategy, as a challenge of a Strategy is already carried by that inference (W29, E5; §1:6.3.12 puts both at the Strategy). That is a mapping, and needs the user's decision |
 
