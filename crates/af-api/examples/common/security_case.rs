@@ -272,7 +272,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "shell",
-                "What runs the core and gives it files, time and connections: af-desktop for the desktop application, af-wasm for the browser.",
+                "What runs the core and gives it files, time and connections: af-desktop for the desktop application, af-wasm for the browser, and af-mcp for an agent.",
                 "ARCHITECTURE.md",
             ),
             (
@@ -287,7 +287,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "grant",
-                "The user's leave for one agent's client to read a case or to file into its review, for a session, while the case is open, or, for filing, always.",
+                "The user's leave for one agent's client: to read a case, to file into its review, to save it, or to read the files it cites. It lasts for a session or while the case is open, and for filing it may be always.",
                 "docs/security/guide.md#the-grants",
             ),
             (
@@ -598,7 +598,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "LK4",
-                "Threat: an agent reads the case before the user lets it, or after agents are turned off.",
+                "Threat: an agent reads the case before the user lets it or after agents are turned off, or reads the pattern library on leave to read the case.",
                 "docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link",
             ),
             (
@@ -643,7 +643,12 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "EX1",
-                "Threat: a case's text in an interactive page ends its data block and runs script in the reader's browser.",
+                "Threat: a case's text in an interactive page or a website kit ends its data block and runs script in the reader's browser.",
+                "docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away",
+            ),
+            (
+                "EX2",
+                "Threat: an evidence location, such as one that begins javascript:, becomes a link that runs script.",
                 "docs/security/threat-model.md#b9-exports-and-copies-the-user-gives-away",
             ),
             (
@@ -668,7 +673,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "RL1",
-                "Threat: a secret is committed. A secret here is what gitleaks's rules find, such as a key or a token.",
+                "Threat: a secret is committed, or a workflow's token can write.",
                 "docs/security/threat-model.md#b11-the-build-and-release-path",
             ),
             (
@@ -688,7 +693,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "RL6",
-                "Threat: either gives an agent more than af-mcp's tools, or hooks that run by themselves.",
+                "Threat: the Claude Code plugin or the Claude Desktop bundle gives an agent more than af-mcp's tools, or hooks that run by themselves.",
                 "docs/security/threat-model.md#b11-the-build-and-release-path",
             ),
         ],
@@ -743,7 +748,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "MF13",
-                "Decision: every answer names the case and its state, and a filing made from another state is refused.",
+                "Decision: every answer names the case and its state. A finding or a mark made from another state is refused, and a proposal is made against the case as it is now, or refused.",
                 "docs/architecture/agents-on-a-file.md",
             ),
             (
@@ -813,7 +818,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "SD22",
-                "Decision: critical 14 days, high 30, medium 90, and low with the next release.",
+                "Decision: the time to fix a vulnerability in what ships. Critical 14 days, high 30, medium 90, low with the next release, and an unmaintained dependency 6 months.",
                 "docs/roadmap/security-1-0.md#decisions",
             ),
             (
@@ -828,7 +833,7 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "TM3",
-                "Decision accepted on 14 December 2026: such a switch is compiled in only for the tests.",
+                "Decision of 14 December 2026: no first-party code is unsafe, and a switch made for the tests acts only in a build for the tests or for development, never in what ships.",
                 "docs/security/threat-model.md#decisions-made-by-this-page",
             ),
             (
@@ -870,11 +875,15 @@ fn architecture() -> Node {
                             Term("core"),
                             Term("shell"),
                             Context(
-                                "The core's crates, down to af-api, build for wasm32-unknown-unknown, a target that offers none of the four.",
+                                "Checked in two ways: the core's crates name no interface that does input or output, and they build for wasm32-unknown-unknown, where there is none to call.",
                             ),
                             Solution(
                                 "CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change to the Rust code.",
                                 ".github/workflows/ci.yml#rust",
+                            ),
+                            Solution(
+                                "The test that each crate uses only what the architecture allows it.",
+                                "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries",
                             ),
                         ],
                     ),
@@ -893,8 +902,11 @@ fn architecture() -> Node {
                     ),
                     Goal(
                         "G1.1.3",
-                        "The application makes no network connection beyond the user's computer and calls no AI provider.",
+                        "The desktop application and af-mcp make no network connection beyond the user's computer, and call no AI provider.",
                         vec![
+                            Context(
+                                "The web application loads its own files from its host, and connects to nothing else but the web link (G1.2.6.3).",
+                            ),
                             Term("RA1"),
                             Context(
                                 "Tauri, the framework of the desktop application, links an HTTP client of its own into af-desktop.",
@@ -927,10 +939,15 @@ fn architecture() -> Node {
                                     Goal(
                                         "G1.1.3.3",
                                         "On Windows, the webview of a release build connects to nothing outside the computer.",
-                                        vec![Solution(
-                                            "The Desktop job's check of the running release build, which reads WebView2's own network log of 90 seconds.",
-                                            ".github/workflows/ci.yml#desktop",
-                                        )],
+                                        vec![
+                                            Context(
+                                                "The webview itself is kept up to date by the system's own updater, which is not part of the application.",
+                                            ),
+                                            Solution(
+                                                "The Desktop job's check of the running release build, which reads WebView2's own network log of 90 seconds.",
+                                                ".github/workflows/ci.yml#desktop",
+                                            ),
+                                        ],
                                     ),
                                     Undeveloped(
                                         "G1.1.3.4",
@@ -992,7 +1009,7 @@ fn data() -> Node {
                 vec![
                     Goal(
                         "G1.2.1",
-                        "A case file, a review report or a recovery copy written to attack its reader is refused.",
+                        "A case file, a review report or a recovery copy that declares an entity, is over its cap or does not read strictly is refused.",
                         vec![
                             Term("review report"),
                             Term("recovery copy"),
@@ -1000,7 +1017,7 @@ fn data() -> Node {
                                 "Threats FL1, FL2 and FL6: a file that declares entities to read another file or to expand without end, one large or deep enough to exhaust memory, and a review report whose fields are taken for something else.",
                             ),
                             Context(
-                                "Refused: no entity is declared or expanded, and no file is read past its cap.",
+                                "Over its cap: larger than the size a reader takes. The file's length is asked first, and it is never read past the cap.",
                             ),
                             Solution(
                                 "The test that a case that declares a document type, an entity, an external entity or one that expands without end is refused.",
@@ -1060,7 +1077,7 @@ fn data() -> Node {
                         vec![
                             Term("FL4"),
                             Context(
-                                "A save is written beside the file and renamed over it, and refused when the file on disk is no longer the one that was read.",
+                                "On the desktop a save is written beside the file and renamed over it, and refused when the file on disk is no longer the one that was read. In the browser a save is a download, which replaces no file.",
                             ),
                             Solution(
                                 "The test that a file is written whole and nothing is left beside it.",
@@ -1076,6 +1093,9 @@ fn data() -> Node {
                         "G1.2.4",
                         "Work survives a crash, and a recovery copy of other content is never restored over the case unasked.",
                         vec![
+                            Context(
+                                "A case that has never been saved to a file has no recovery copy.",
+                            ),
                             Term("recovery copy"),
                             Term("FL5"),
                             Context("Survives: the copy is about a second behind the user's work."),
@@ -1144,13 +1164,13 @@ fn data() -> Node {
                                     ),
                                     Goal(
                                         "G1.2.6.3",
-                                        "The web application is served with a content security policy and security headers that let the page run and load nothing off its origin.",
+                                        "The web application is served with a content security policy and security headers that let the page run no script from another origin, and connect to nothing but its own origin and the web link.",
                                         vec![
                                             Context(
                                                 "Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers.",
                                             ),
                                             Solution(
-                                                "The test that the header file holds the headers decision SD16 names, and nothing off the origin.",
+                                                "The test that the header file holds the headers decision SD16 names, and nothing off the origin but the web link.",
                                                 "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin",
                                             ),
                                             Solution(
@@ -1158,8 +1178,12 @@ fn data() -> Node {
                                                 "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-link-break-no-rule-of-the-csp",
                                             ),
                                             Solution(
-                                                "The test of the check of the deployed site, which compares every header it sends with the file.",
+                                                "The test of the check that each deployment ends with, which compares every header the site sends with the file.",
                                                 "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header",
+                                            ),
+                                            Solution(
+                                                "The job that deploys the released build, whose last step makes that check of what was deployed.",
+                                                ".github/workflows/web.yml#deploy-production",
                                             ),
                                         ],
                                     ),
@@ -1173,7 +1197,7 @@ fn data() -> Node {
                         vec![
                             Term("BS1"),
                             Context(
-                                "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one. A browser keeps the storage of each origin apart from every other's (decision SD20).",
+                                "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2).",
                             ),
                             Solution(
                                 "The test that the hosting holds its decisions: each origin deployed only by the Web application workflow.",
@@ -1197,7 +1221,7 @@ fn data() -> Node {
                         "An export a user gives away runs no script from a case's text in its reader's browser.",
                         vec![
                             Context(
-                                "Threats EX1 and EX5: a case's text ends the data block of an interactive page, or adds markup or script to an SVG.",
+                                "Threats EX1, EX2 and EX5: a case's text ends the data block of an interactive page, a location becomes a link that runs script, or an SVG gains markup or script.",
                             ),
                             Solution(
                                 "The test that a case's text cannot end the interactive page's data block or open a comment in it.",
@@ -1206,6 +1230,10 @@ fn data() -> Node {
                             Solution(
                                 "The test that an SVG export escapes every text and attribute.",
                                 "crates/af-layout/src/svg.rs#text_and_attributes_are_escaped_and_characters_xml_forbids_left_out",
+                            ),
+                            Solution(
+                                "The test that a location whose scheme runs or embeds something stays text, and is no link.",
+                                "ui/src/viewer/locations.test.ts#is-text-when-its-scheme-runs-or-embeds-something-or-is-not-one-of-the-three",
                             ),
                         ],
                     ),
@@ -1232,8 +1260,11 @@ fn agents() -> Node {
                 vec![
                     Goal(
                         "G1.3.1",
-                        "On a file, af-mcp opens a case only inside a folder the user allowed, and reads and writes nothing through a link.",
+                        "On a file, af-mcp opens a case only inside a folder the user allowed, and no symbolic link or junction leads it to read or write outside one.",
                         vec![
+                            Context(
+                                "A link that stays inside an allowed folder is followed. A hard link inside one, to a file outside, is read as a file of the folder.",
+                            ),
                             Context(
                                 "Threats MC1 and MC2: an agent reads outside the allowed folders, by a path or a link, or writes outside them through a link put in place after the check.",
                             ),
@@ -1378,7 +1409,7 @@ fn agents() -> Node {
                     ),
                     Goal(
                         "G1.3.7",
-                        "A faulty or hostile connection over af-link cannot wear the desktop application down, and a change is never sent twice.",
+                        "A connection that never greets, too many at once, or a line without end cannot wear the desktop application down over af-link, and a change is never sent twice.",
                         vec![
                             Term("af-link"),
                             Context(
@@ -1391,6 +1422,10 @@ fn agents() -> Node {
                             Solution(
                                 "The test that one connection more than the limit is closed unread and told.",
                                 "crates/af-link/tests/link.rs#one_connection_more_than_the_limit_is_closed_unread_and_told",
+                            ),
+                            Solution(
+                                "The test that a line of the limit is read, and one longer closes the connection.",
+                                "crates/af-link/tests/link.rs#a_line_of_the_limit_is_read_and_one_longer_closes_the_connection",
                             ),
                             Solution(
                                 "The test that a read is tried again and a change is never sent twice.",
@@ -1439,7 +1474,7 @@ fn agents() -> Node {
                                 "crates/af-mcp/tests/web.rs#four_handshakes_are_held_at_once_and_a_fifth_closed_unread",
                             ),
                             Challenge(
-                                "The web link is not encrypted: it is ws://, not wss://, which ASVS 5.0 asks for in its requirements 4.4.1 and 12.3.3. The maintainer accepted this in writing on 14 December 2026.",
+                                "The web link is not encrypted: it is ws://, not wss://, which ASVS 5.0 asks for in its requirements 4.4.1, 12.3.1 and 12.3.3. The maintainer accepted this in writing on 14 December 2026.",
                                 vec![Solution(
                                     "The threat model's rows of the web link and its residual risk.",
                                     "docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link",
@@ -1488,7 +1523,7 @@ fn accountability() -> Node {
                         "A proposal changes the case only when the user accepts it.",
                         vec![
                             Context(
-                                "A proposal here is a person's, or one an agent filed. Previewed and closed, it leaves the case as it was.",
+                                "A proposal here is a person's, or one an agent filed. Previewed and closed, it leaves the case as it was. Whether it is a good one is the user's to judge: the application shows what it would change.",
                             ),
                             Solution(
                                 "The browser test that a person's proposal, previewed and closed, leaves the case as it was, and only Accept applies it.",
@@ -1506,8 +1541,11 @@ fn accountability() -> Node {
                     ),
                     Goal(
                         "G1.4.3",
-                        "What an agent filed is told apart from what a person filed, and a filing made from a case that has since changed is refused.",
+                        "What an agent filed is told apart from what a person filed, and what it found in a case that has since changed is not filed as if it had not.",
                         vec![
+                            Context(
+                                "A finding or a mark made from an earlier state is refused. A proposal is made against the case as it is now, or refused when a change since touched what it names.",
+                            ),
                             Context(
                                 "Threats MC8 and MC9: an agent files against a case that has changed since it read it, or what it filed cannot be told from a person's.",
                             ),
@@ -1526,8 +1564,11 @@ fn accountability() -> Node {
                     ),
                     Goal(
                         "G1.4.4",
-                        "What agents were allowed and did is recorded where the user can audit it, without a case's text.",
+                        "On the desktop, what agents were allowed and what they filed is recorded where the user can audit it, without a case's text.",
                         vec![
+                            Context(
+                                "Not recorded: an agent's reads, of which the application shows the last 20 until it is closed. The log has a largest size, after which the oldest part goes. The web application keeps no log.",
+                            ),
                             Term("LK9"),
                             Context(
                                 "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants and filings.",
@@ -1665,6 +1706,10 @@ fn development() -> Node {
                                 "The check that fails when the built interface names a test-only switch.",
                                 "ui/scripts/check-dist.mjs#switchesIn",
                             ),
+                            Solution(
+                                "The test that the release build of the shells reads no test variable.",
+                                "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable",
+                            ),
                         ],
                     ),
                     Goal(
@@ -1696,7 +1741,7 @@ fn development() -> Node {
                 ],
             ),
             Challenge(
-                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 1 partly, 10 are accepted in writing, and the gaps no step closes are #920.",
+                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 1 partly, 10 are accepted in writing. The one met in part, 15.2.1, is left to the release checkpoint.",
                 vec![Solution(
                     "Where the ASVS assessment's gaps go.",
                     "docs/security/asvs-5-l2.md#where-the-gaps-go",
@@ -1744,7 +1789,7 @@ fn supply_chain() -> Node {
                                 "deny.toml#sources",
                             ),
                             Solution(
-                                "The osv-scanner job, over both lockfiles.",
+                                "The osv-scanner job, over the lockfiles.",
                                 ".github/workflows/security.yml#osv-scanner",
                             ),
                         ],
@@ -1808,10 +1853,10 @@ fn supply_chain() -> Node {
                     ),
                     Goal(
                         "G1.6.6",
-                        "The plugin and the bundle give an agent af-mcp's tools and nothing more.",
+                        "The plugin and the bundle give an agent no tools but af-mcp's.",
                         vec![
                             Context(
-                                "The plugin is af-mcp packed for Claude Code, and the bundle af-mcp packed for Claude Desktop.",
+                                "The plugin is af-mcp packed for Claude Code, with skills and a reviewing agent that use its tools. The bundle is af-mcp packed for Claude Desktop.",
                             ),
                             Term("RL6"),
                             Solution(
@@ -1822,6 +1867,17 @@ fn supply_chain() -> Node {
                                 "The test that a plugin that breaks the reference or its rules is refused.",
                                 "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused",
                             ),
+                            Solution(
+                                "The test that the bundle's manifest starts af-mcp, which answers with its tools.",
+                                "crates/af-mcp/tests/distribution.rs#the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list",
+                            ),
+                            Challenge(
+                                "The check of the plugin does not refuse hooks in its manifest or in a skill, nor another MCP server in its manifest.",
+                                vec![Solution(
+                                    "The threat model's row RL6, with its residual risk.",
+                                    "docs/security/threat-model.md#b11-the-build-and-release-path",
+                                )],
+                            ),
                         ],
                     ),
                     Goal(
@@ -1831,11 +1887,15 @@ fn supply_chain() -> Node {
                             Term("software bill of materials"),
                             Term("RL3"),
                             Context(
-                                "Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, its own software bill of materials, and a licence report (decisions SD18 and SD19). In use since release 0.4.0-alpha.1.",
+                                "Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. The web application is built and attested by a workflow of its own.",
                             ),
                             Solution(
                                 "The job that builds each system's package from a checkout of the tag.",
                                 ".github/workflows/release.yml#build",
+                            ),
+                            Solution(
+                                "The job that puts the systems' files together, and writes and reads back their checksums.",
+                                ".github/workflows/release.yml#assemble",
                             ),
                             Solution(
                                 "The job that attests every file and drafts the release.",
