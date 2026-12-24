@@ -855,7 +855,7 @@ Context [N]), and the C++ importer maps `gsn:Context` to no SACM type
 | Rule | SACM | Drawn as | Status | Basis |
 |---|---|---|---|---|
 | E1 | `AssertedInference` whose `reasoning` names an `ArgumentReasoning` | SupportedBy from the target to the Strategy, and from the Strategy to each source. Every edge carries the inference's id | Decided | Mapping table, endpoints swapped; "Strategy is a node in GSN" above |
-| E2 | `AssertedInference` without `reasoning` | SupportedBy from the target to each source | Decided | Mapping table |
+| E2 | `AssertedInference` without `reasoning` | SupportedBy from the target to each source. Several such inferences to one Goal are read together | Decided | Mapping table; [read together](#e2-a-goals-inferences-are-read-together) below |
 | E3 | `AssertedEvidence` | SupportedBy from the target to each source | Decided | Mapping table |
 | E4 | `AssertedContext` | InContextOf from the target to each source. The target may be a `Claim` or an `ArgumentReasoning`, which is context for a Strategy | Decided | Mapping table. 18 of the samples' 45 `AssertedContext` target an `ArgumentReasoning` |
 | E5 | A relationship with `isCounter` set, whatever else it says | A Challenge edge from each source to the target, pointing at what is challenged: the opposite of SupportedBy. The target may be a node, or a relationship the view draws an edge for, in which case the arrow points at that relationship's first edge. Never SupportedBy or InContextOf. Its `reasoning`, if any, is not linked: code AF-VIEW-009 for it | Decided on 21 November 2026 | [E5](#e5-a-counter-relationship-is-a-challenge) below. A challenge points at what it challenges (GSN v3 Dialectic extension; `notation.md`). A counter relationship drawn as support says the opposite of the file: the C++ SVG export once drew counter-evidence as evidence for a claim |
@@ -876,6 +876,32 @@ with each inference's edges. Two inferences with the same ends give two edges,
 each carrying its own relationship's id. A source named twice in one
 relationship is one premise and one edge. An edge from an element to itself is
 drawn as the file says; well-formedness reports it.
+
+#### E2: a Goal's inferences are read together
+
+Decided by the maintainer on 24 December 2026 (#1633): a Goal supported by
+Goals with no Strategy between them keeps one `AssertedInference` for each
+supporting Goal, and those inferences are read together.
+
+GSN counts all the support under a Goal as one: "the inferential relationship
+between the goal and its supporting goals is provided by the indivisible
+combination of the two 'SupportedBy' relationships" (GSN v3 §1:2.2.4). SACM
+reads each inference by itself: "the truth of Claim A is said to infer the
+truth of Claim B" (SACM 2.3 §11.14). So a tool that knows SACM and not GSN can
+read G2 to G1 and G3 to G1 as two arguments, each enough alone. In a file
+Assurance Forge writes, they are one argument that needs both.
+
+- **Why one each.** GSN draws one `SupportedBy` line for each supporting Goal,
+  and the SCSC's metamodel has one relationship for each line. A challenge, an
+  ACP, a defeat and a multiplicity mark each belong to one line, so each has
+  its own relationship to be on.
+- **What was not chosen.** One inference with every supporting Goal among its
+  sources, as below a Strategy (E1, W3). It says in SACM what GSN means, but
+  those marks would need another place.
+- **What a file does not say.** SACM 2.3 has no attribute that says the
+  inferences belong together, and Assurance Forge adds none of its own. An
+  author who needs that in the file puts a Strategy between the Goals, which
+  gives one inference with every premise.
 
 #### E5: a counter relationship is a challenge
 
@@ -1685,7 +1711,7 @@ C++ application's rule (`CanAddChildElement`) and its conformance record
 
 | Rule | Added | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W1 | Goal under a Goal | `CreateClaim` (asserted); `CreateAssertedInference` from the new claim to the goal | Decided | R2, E2 |
+| W1 | Goal under a Goal | `CreateClaim` (asserted); `CreateAssertedInference` from the new claim to the goal, one for each Goal added | Decided; kept on 24 December 2026 (#1633) | R2, [E2](#e2-a-goals-inferences-are-read-together) |
 | W2 | Strategy under a Goal | `CreateArgumentReasoning`; `CreateClaim` (asserted, no identifier) with `CreateTaggedValue` `assuranceForge.gsn.placeholder` = `subGoal`, the place of its first Goal, which R16 does not draw; `CreateAssertedInference` from that Claim to the goal, with the Strategy as `reasoning` | Decided on 25 November 2026 (it was: the Strategy with its first sub-goal) | R8, R16, E1; [W2](#w2-a-strategy-is-added-alone) below |
 | W3 | Goal under a Strategy | `CreateClaim` (asserted); `AddReference` of it to the `source` of the one inference whose `reasoning` is the Strategy and that E1 draws. With no such inference, or several, it is not offered (AF-EDIT-004). When that inference's one source is the place R16 does not draw, that Claim becomes the Goal: `DeleteElement` of its placeholder tag, and `CreateTaggedValue` of its identifier (W10). Otherwise the Goal is a premise added to the inference, refused as W25 refuses one (#937): when it is defeated (AF-EDIT-116), when anything refers to it or it has a `metaClaim` (AF-EDIT-015), and when it is declared other than `asserted`, abstract or cited (AF-EDIT-015). A Goal added under a choice (W83) and an away goal under a Strategy (W60) are refused so too. An inference that takes the Goal keeps its description, written for the premises it had, as W25 keeps one; the add menu lists it (`Choice::described`, `AwayChoice::described`) and the status line names the node it supports, as a move says it (#944) | Decided; the refusal of a declared, abstract or cited inference is **proposed** (#937, 9 December 2026), as W18's is | E1: one Strategy's premises are one inference's sources; W2. #937: "A and B support C", declared `assumed`, is not "A, B and D support C" |
 | W4 | Solution under a Goal | `CreateArtifactReference`; `CreateAssertedEvidence` from it to the goal | Decided | R9 |
