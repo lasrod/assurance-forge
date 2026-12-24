@@ -1071,7 +1071,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-066",
-        "Nothing goes under an away element: it is developed in the module it cites, so no support or context is added, moved or connected under it.",
+        "Nothing goes under an away element: it is developed in the module it cites, so no support or context is added, moved or connected under it. In a contract module an away goal takes an away goal in support and an away context, assumption or justification as context, and nothing else.",
     ),
     (
         "AF-EDIT-067",
@@ -1165,7 +1165,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-079",
-        "The element is in a contract module (an argument package binding), where the editor does not make this change: there it adds away elements and the lines between them (addAway), and removes them, but does not move or connect a node, repair a join, renumber, fold a strategy, link an ACP, or set the undeveloped, uninstantiated or multiplicity marks.",
+        "The element is in a contract module (an argument package binding), where the editor does not make this change: there it adds away elements and the lines between them (addAway), removes them, and connects an away element joined to nothing under an away goal (connect), but does not move a node, connect one of its own or one that has a line already, repair a join, renumber, fold a strategy, link an ACP, or set the undeveloped, uninstantiated or multiplicity marks.",
     ),
     // A contract module made and edited (W71 to W74; contracts plan K2), as
     // propose's refusal names it.

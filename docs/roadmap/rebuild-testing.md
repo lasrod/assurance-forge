@@ -173,8 +173,8 @@ cargo run --release -p af-rebuild --example changes -- modular.sacm.xmi
 
 The first run made some 11,000 edits and asked for 15,000 places in the 49
 samples. No edit changed anything the record does not name. It found one
-limit nobody had ruled on: a line removed in a contract module cannot be drawn
-again (#1629).
+limit nobody had ruled on: a line removed in a contract module could not be
+drawn again. Connect now draws it (#1629, W47).
 
 Not covered: the glossary, a module's name and description, a pattern's
 texts, the lines of a challenge, and whether an edit raises a problem it

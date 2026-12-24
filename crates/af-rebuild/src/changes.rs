@@ -121,8 +121,8 @@ pub const ONE_WAY: &[(&str, &str, &str)] = &[
     ),
     (
         "line",
-        "AF-EDIT-079",
-        "a contract module: the away element is removed and added again (W74, #1629)",
+        "AF-EDIT-066",
+        "an away solution of a contract module, which W72 adds under no away goal",
     ),
     (
         "line",

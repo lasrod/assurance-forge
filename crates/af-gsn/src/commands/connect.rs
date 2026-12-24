@@ -20,6 +20,10 @@
 //! context a context line. A node joined to nothing gets the line its kind
 //! takes, as a move gives one (W22); an away goal or a module reference,
 //! which take either, gets the one the user chose (`as_context`).
+//!
+//! In a contract module (#1629) an away element joined to nothing goes
+//! under an away goal there, by the lines W72 lets it be added with; no
+//! other connection is made there (W74).
 
 use std::collections::{HashMap, HashSet};
 
@@ -731,7 +735,11 @@ struct Connector {
     role: Role,
     /// The nodes it is drawn under.
     parents: HashSet<String>,
+    /// The module that holds it, and the line made: an argument package, or
+    /// a contract module when `in_contract`.
     package: ElementId,
+    /// An away element of a contract module, joined to nothing (W72).
+    in_contract: bool,
     /// The role is the one asked for: the node is joined to nothing and its
     /// kind takes either line.
     chosen: bool,
@@ -781,8 +789,11 @@ impl Connector {
             return Err(Refusal::NotConnectable);
         }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
-        let package = package_of(element)?;
         let above: &[&Edge] = lines.above.get(id).map_or(&[], Vec::as_slice);
+        if let Some(contract) = &node.contract {
+            return Connector::in_contract(element.id(), node, contract, above, as_context);
+        }
+        let package = package_of(element)?;
         // PT7: a ball decorates the node's one line (R18, W55); a second
         // would leave the tag saying nothing (AF-VIEW-017).
         if !above.is_empty() && super::multiplicity::has_ball(element) {
@@ -855,7 +866,40 @@ impl Connector {
             role,
             parents: above.iter().map(|edge| edge.from.clone()).collect(),
             package,
+            in_contract: false,
             chosen,
+        })
+    }
+
+    /// W47 in a contract module (#1629): an away element joined to nothing
+    /// takes the line W72 adds it with, an away goal support and an away
+    /// context, assumption or justification context. Refused as W72 refuses
+    /// the add: an away solution, and an away goal asked for as context
+    /// (AF-EDIT-066). An element of its own, and one with a line already,
+    /// are not connected there (AF-EDIT-079, W74).
+    fn in_contract(
+        id: &ElementId,
+        node: &Node,
+        contract: &str,
+        above: &[&Edge],
+        as_context: Option<bool>,
+    ) -> Result<Connector, Refusal> {
+        if node.away.is_none() || !above.is_empty() {
+            return Err(Refusal::InContractModule);
+        }
+        let role = match node.kind {
+            NodeKind::Goal if as_context != Some(true) => Role::Support,
+            NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => Role::Context,
+            _ => return Err(Refusal::UnderAway),
+        };
+        Ok(Connector {
+            id: id.clone(),
+            kind: node.kind,
+            role,
+            parents: HashSet::new(),
+            package: ElementId::from(contract),
+            in_contract: true,
+            chosen: false,
         })
     }
 
@@ -921,6 +965,9 @@ impl Connector {
         // Looked up, not searched for: a search of every node for each
         // place made the menu grow with the square of the case (H4).
         let node = nodes.get(to).ok_or(Refusal::NotANode)?;
+        if let (true, Some(contract)) = (self.in_contract, &node.contract) {
+            return self.onto_in_contract(node, contract, circular);
+        }
         // W61 (MX8): nothing goes under an away element.
         if node.away.is_some() {
             return Err(Refusal::UnderAway);
@@ -975,6 +1022,30 @@ impl Connector {
             return Err(Refusal::ConfidenceOfItself);
         }
         Ok(develops)
+    }
+
+    /// W48 in a contract module (#1629): under an away goal of the same one
+    /// (W72). It is never developed: an away goal's declaration is
+    /// `asCited` (MX3).
+    fn onto_in_contract(
+        &self,
+        node: &Node,
+        contract: &str,
+        circular: Circular,
+    ) -> Result<bool, Refusal> {
+        if contract != self.package.as_str() {
+            return Err(Refusal::OtherPackage);
+        }
+        if node.away.is_none() {
+            return Err(Refusal::ContractOwnElement);
+        }
+        if node.kind != NodeKind::Goal {
+            return Err(Refusal::UnderAway);
+        }
+        if circular.held {
+            return Err(Refusal::ConfidenceOfItself);
+        }
+        Ok(false)
     }
 
     /// W49, W50: the operations of the connection, in order, and the
