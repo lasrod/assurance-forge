@@ -77,7 +77,10 @@ if (Test-Path -LiteralPath "$server.old-1") { throw 'the af-mcp set aside is sti
 
 Wait-Released $dir
 # As a user removes it, an agent running af-mcp: the uninstaller goes on
-# from a copy of itself, and leaves no folder.
+# from a copy of itself, and leaves no folder. The temporary folder is on the
+# drive it is installed on, as for a user; the runner's is on another.
+$env:TEMP = $env:TMP = Join-Path $env:RUNNER_TEMP 'af-connect-temp'
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 $agent = [System.Diagnostics.Process]::Start($start)
 try {
   Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S'
@@ -92,4 +95,6 @@ try {
 if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir; Show-Holders $dir; throw "the uninstaller left $dir" }
 Assert-Connected $false 'uninstalled by the user'
 Remove-Item -Recurse -Force $env:CODEX_HOME, $env:CLAUDE_CONFIG_DIR
+# The uninstaller's own copy may still be ending in it.
+Remove-Item -Recurse -Force $env:TEMP -ErrorAction SilentlyContinue
 'installed, updated while in use, checked and uninstalled'

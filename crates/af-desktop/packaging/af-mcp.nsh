@@ -54,7 +54,9 @@
 
 ; After the uninstaller: an af-mcp an agent still runs cannot be deleted, but
 ; can be moved out of the folder, which then goes too. It is the system's
-; temporary folder's to clear.
+; temporary folder's to clear. Windows moves a running program only within
+; its drive: installed on another than the temporary folder's, the file and
+; its folder stay for the user to delete.
 !macro AF_CLEAR_AF_MCP
   Push $0
   Push $1
