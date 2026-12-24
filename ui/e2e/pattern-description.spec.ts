@@ -101,6 +101,8 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
   await expect(page.getByTestId('pattern-properties')).toBeVisible();
   await expect(topic(page, 'name')).toHaveValue('Argument over each command');
   await expect(topic(page, 'identifier')).toHaveValue('argument-over-each-command');
+  // Read whole, not cut off at the field's end (#1610).
+  expect(await topic(page, 'identifier').evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
   await expect(topic(page, 'version')).toHaveValue('1.0');
   await expect(topic(page, 'intent')).toHaveValue('Argue that each command of a shell is safe by one branch per command.');
   await expect(topic(page, 'applicability')).toHaveValue('A shell whose commands are listed, each with the arguments it accepts.');

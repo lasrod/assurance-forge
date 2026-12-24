@@ -128,6 +128,7 @@ export function PatternProperties({
           hint={hint}
           help={help}
           mono={topic === 'identifier'}
+          stacked={topic === 'identifier'}
           data-testid={`pattern-topic-${topic}`}
         />
       );

@@ -2467,9 +2467,10 @@
     align-items: first baseline;
   }
 
-  /* Prose: the control 4px under the label's line, where a (?)'s hit area,
+  /* Prose, and a line too long to read beside its label (a pattern's
+     identifier, #1610): the control 4px under the label's line, where a (?)'s hit area,
      hung as DATUM's field hangs it, ends. */
-  .af-text-property[data-multiline] {
+  .af-text-property:is([data-multiline], [data-stacked]) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--datum-space-4);
   }
@@ -2500,7 +2501,7 @@
 
   /* Why a single line's text was refused (#1300): under the field, in its
      column, 4px under it as in DATUM's field. */
-  .af-text-property:not([data-multiline]) > .af-text-error {
+  .af-text-property:not([data-multiline], [data-stacked]) > .af-text-error {
     grid-column: -2 / -1;
     margin-block-start: var(--datum-space-4);
   }
