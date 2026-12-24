@@ -158,7 +158,7 @@ export function markingShown(marking: Marking<unknown>, id: string, revision: nu
   return marking.made === null || (revision >= marking.revision && revision < marking.made);
 }
 
-/** A Goal's support mark (UT7): none, undeveloped, or to be supported by contract. GSN makes the two marks exclusive (Table 1:4-1). */
+/** A Goal's or a Strategy's support mark (UT7): none, undeveloped, or, a Goal's only, to be supported by contract. GSN makes the two marks exclusive (Table 1:4-1). */
 export type Support = 'none' | 'undeveloped' | 'contract';
 
 export function supportOf(details: Pick<ElementDetails, 'undeveloped' | 'supportedByContract'>): Support {
@@ -172,18 +172,18 @@ type SupportDetails = Pick<
 >;
 
 /**
- * Whether the Support choice is shown (UT7, R1): on a Goal of the module,
+ * Whether the Support choice is shown (UT7, R1): on a Strategy, or a Goal of the module,
  * not an away one, whose declaration is free for a mark (not AF-EDIT-021),
  * and that has no support of its own; on a supported one only while a mark
  * is out of date (EP3), so it can be cleared.
  */
 export function supportShown(details: SupportDetails): boolean {
-  if (details.kind !== 'goal' || details.acpDescription || details.away !== null) return false;
+  if ((details.kind !== 'goal' && details.kind !== 'strategy') || details.acpDescription || details.away !== null) return false;
   if (details.undevelopedRefusal === 'AF-EDIT-021') return false;
   return !details.supported || details.undeveloped || details.supportedByContract;
 }
 
-/** Whether the Goal's mark is out of date: it is supported (AF-GSN-010, AF-GSN-020). */
+/** Whether the mark is out of date: it is supported (AF-GSN-010, AF-GSN-020). */
 export function supportStale(details: Pick<ElementDetails, 'supported' | 'undeveloped' | 'supportedByContract'>): boolean {
   return details.supported && (details.undeveloped || details.supportedByContract);
 }
@@ -193,8 +193,9 @@ export function supportStale(details: Pick<ElementDetails, 'supported' | 'undeve
  * or, where a mark is out of date, a warning that it is (whose problem's
  * repair, or None, clears it).
  */
-export function supportTip(stale: boolean): { tone: 'info' | 'warning'; label: MessageKey; text: MessageKey } {
-  return stale ? { tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' } : { tone: 'info', label: 'supportAbout', text: 'supportTip' };
+export function supportTip(stale: boolean, strategy = false): { tone: 'info' | 'warning'; label: MessageKey; text: MessageKey } {
+  if (stale) return { tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' };
+  return { tone: 'info', label: 'supportAbout', text: strategy ? 'supportTipStrategy' : 'supportTip' };
 }
 
 /**
@@ -1888,7 +1889,7 @@ function ElementSection({
   };
   const supportValue = held && held.id === details.id ? held.value : support;
   const stale = supportStale(details);
-  const tip = supportTip(stale);
+  const tip = supportTip(stale, details.kind === 'strategy');
 
   // Public (UT8, R2): set and cleared as from the node's menu (W67). The
   // first public mark of a module narrows it, the last shares it again
@@ -2293,7 +2294,7 @@ function ElementSection({
               </div>
             )
           )}
-          {/* Support (UT7, R1): only a Goal of the module, with no support
+          {/* Support (UT7, R1): only a Strategy, or a Goal of the module, with no support
               of its own, or with a mark out of date, which is cleared here. */}
           {supportRow && (
             <div className="af-text-property" data-testid="element-support" {...markFocus}>
@@ -2309,7 +2310,8 @@ function ElementSection({
                   options={[
                     { value: 'none', label: t('supportNone'), unavailable: reasons.none },
                     { value: 'undeveloped', label: t('undeveloped'), unavailable: reasons.undeveloped },
-                    { value: 'contract', label: t('supportByContract'), unavailable: reasons.contract },
+                    // Only a goal's support comes by contract (GSN v3 Table 1:4-1).
+                    ...(details.kind === 'goal' ? [{ value: 'contract' as const, label: t('supportByContract'), unavailable: reasons.contract }] : []),
                   ]}
                 />
                 {/* At the choice; F6 reaches its Undo. */}

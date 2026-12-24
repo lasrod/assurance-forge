@@ -358,9 +358,12 @@ fn add_away_with(
     }
     let package = plan.package.clone();
     let mut made: Option<String> = None;
-    // W11.
+    // W11, also where the away goal takes a held place.
     let developed = plan.developed(document);
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        for step in developed {
+            tx.apply(step)?;
+        }
         // W3: the place a Strategy holds for its first Goal becomes the
         // away goal, as it becomes a Goal added there.
         if let (
@@ -433,9 +436,6 @@ fn add_away_with(
             }
             // `place` refuses the rest.
             (Parent::Canvas | Parent::Strategy { .. }, _) => {}
-        }
-        for step in developed {
-            tx.apply(step)?;
         }
         made = Some(away.as_str().to_owned());
         Ok(())

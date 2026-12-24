@@ -3628,7 +3628,7 @@ mod tests {
     #[test]
     fn codes_are_numbered_in_order_and_two_are_not_used_again() {
         let codes: Vec<&str> = Code::ALL.iter().map(|code| code.as_str()).collect();
-        let numbers: Vec<String> = (1..=30)
+        let numbers: Vec<String> = (1..=31)
             .filter(|number| ![7, 11].contains(number))
             .map(|number| format!("AF-VIEW-{number:03}"))
             .collect();

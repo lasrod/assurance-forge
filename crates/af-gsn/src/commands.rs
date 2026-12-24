@@ -1428,6 +1428,10 @@ pub fn add_in(
     let mut made: Option<String> = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = plan.package.clone();
+        // W11, also where the Goal takes a held place.
+        for step in developed {
+            tx.apply(step)?;
+        }
         // W3: the place a Strategy holds for its first Goal becomes that Goal.
         if let Parent::Strategy {
             placeholder: Some((claim, tag)),
@@ -1501,10 +1505,6 @@ pub fn add_in(
                     node.clone(),
                 ))?;
             }
-        }
-        // W11.
-        for step in developed {
-            tx.apply(step)?;
         }
         made = Some(element.as_str().to_owned());
         Ok(())

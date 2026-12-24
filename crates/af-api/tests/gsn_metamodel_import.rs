@@ -3,13 +3,13 @@
 //! context as MX7, a Solution's support as E3 (decided by the maintainer on
 //! 13 December 2026), the GSN attributes carried by the mapping record's
 //! attribute table, the case written as XMI that reads back strictly, and refused,
-//! with nothing made, for a Strategy marked undeveloped (gap row 15), a GSN
-//! attribute the table does not map, and anything the case would draw
+//! with nothing made, for a GSN attribute the table does not map, and anything the case would draw
 //! otherwise than the file. The file open is never changed.
 
 use af_api::Core;
 use af_api::contract::{
-    ImportClass, ImportQuestions, ImportRefusal, ImportResult, NodeKind, OpenResult, WriteResult,
+    EditResult, ImportClass, ImportQuestions, ImportRefusal, ImportResult, NodeKind, OpenResult,
+    WriteResult,
 };
 use af_layout::Style;
 
@@ -249,25 +249,26 @@ fn a_strategy_is_folded_into_the_inference_above_it() {
 }
 
 #[test]
-fn a_file_with_an_undeveloped_strategy_is_refused_naming_it() {
-    let mut core = opened("sacm/gsn-metamodel-attributes.xmi");
-    let before = core.diagram().expect("diagram");
-    let ImportQuestions::Asked { refused, .. } = core.import_questions() else {
-        panic!("no questions");
-    };
-    assert!(
-        refused
-            .iter()
-            .any(|one| one.code == "AF-IMPORT-001" && one.element == "S2"),
-        "{refused:?}"
-    );
-    let found = refusals(core.import_gsn_metamodel());
-    assert!(
-        found.contains(&("AF-IMPORT-001".to_owned(), "S2".to_owned(), None)),
-        "{found:?}"
-    );
-    // Refused, the file open is as it was.
-    assert_eq!(core.diagram().expect("diagram"), before);
+fn an_undeveloped_strategy_is_imported_with_its_mark() {
+    // R39: the attribute becomes the tag, and the Strategy, with nothing
+    // below it, holds the place of its first Goal (W39, #1636).
+    let core = opened_bytes(&variant(
+        "</argumentPackage>",
+        r#"<argumentElement xsi:type="gsn_:Strategy" xmi:id="S90" undeveloped="true"><name content="S90"/></argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r90" assertionDeclaration="asserted" source="G1" target="S90"><name content="r90"/></argumentElement>
+  </argumentPackage>"#,
+    ));
+    let xmi = written(core.import_gsn_metamodel());
+    assert!(xmi.contains("assuranceForge.gsn.undeveloped"));
+    let mut imported = reopened(&xmi);
+    let strategy = imported.element("S90").expect("S90 drawn");
+    assert_eq!(strategy.kind, NodeKind::Strategy);
+    assert!(strategy.undeveloped);
+    assert_eq!(strategy.undeveloped_refusal, None);
+    let revision = imported.revision();
+    let cleared = imported.set_undeveloped("S90", false, revision);
+    assert!(matches!(cleared, EditResult::Applied { .. }), "{cleared:?}");
+    assert!(!imported.element("S90").expect("S90 drawn").undeveloped);
 }
 
 #[test]

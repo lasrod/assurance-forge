@@ -104,8 +104,10 @@ describe('the Support choice (UT7, R1)', () => {
     expect(supportShown(goal())).toBe(true);
     expect(supportShown(goal({ undeveloped: true }))).toBe(true);
     expect(supportShown(goal({ supportedByContract: true }))).toBe(true);
-    // Not on another kind, an ACP's description, an away goal, or a goal whose declaration is something else.
-    expect(supportShown(goal({ kind: 'strategy' }))).toBe(false);
+    // On a strategy too; not on another kind, an ACP's description, an away goal, or a goal whose declaration is something else.
+    expect(supportShown(goal({ kind: 'strategy' }))).toBe(true);
+    expect(supportShown(goal({ kind: 'strategy', supported: true }))).toBe(false);
+    expect(supportShown(goal({ kind: 'solution' }))).toBe(false);
     expect(supportShown(goal({ acpDescription: true }))).toBe(false);
     expect(supportShown(goal({ away: {} as Goal['away'] }))).toBe(false);
     expect(supportShown(goal({ undevelopedRefusal: 'AF-EDIT-021' }))).toBe(false);
@@ -122,7 +124,7 @@ describe('the Support choice (UT7, R1)', () => {
     expect(supportStale(staleContract)).toBe(true);
     // None clears either mark; the other mark is not offered on a supported goal.
     expect(supportReasons(staleUndeveloped, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'A supported Goal is not to be supported by contract.' });
-    expect(supportReasons(staleContract, en)).toEqual({ none: undefined, undeveloped: 'A supported Goal is not undeveloped.', contract: undefined });
+    expect(supportReasons(staleContract, en)).toEqual({ none: undefined, undeveloped: 'A supported element is not undeveloped.', contract: undefined });
   });
 
   it('makes By contract unavailable on a counter goal and in a contract module, saying why', () => {
@@ -142,13 +144,14 @@ describe('the Support choice (UT7, R1)', () => {
 
   it('says what the marks mean behind the (?), and warns of a mark out of date', () => {
     expect(supportTip(false)).toEqual({ tone: 'info', label: 'supportAbout', text: 'supportTip' });
+    expect(supportTip(false, true).text).toBe('supportTipStrategy');
     expect(supportTip(true)).toEqual({ tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' });
     expect(en('supportTip')).toBe('Undeveloped: support is still to come. By contract: it comes from another module.');
   });
 
   it('gives each refusal its reason, short, and another in its own words', () => {
-    expect(undevelopedReason('AF-EDIT-022', en)).toBe('A supported Goal is not undeveloped.');
-    expect(undevelopedReason('AF-EDIT-022', ja)).toBe('支持されているゴールは未展開ではありません。');
+    expect(undevelopedReason('AF-EDIT-022', en)).toBe('A supported element is not undeveloped.');
+    expect(undevelopedReason('AF-EDIT-022', ja)).toBe('支持されている要素は未展開ではありません。');
     expect(undevelopedReason('AF-EDIT-020', en)).toBe(en('AF-EDIT-020'));
     expect(undevelopedReason('AF-EDIT-999', en)).toBe('AF-EDIT-999');
     expect(contractReason('AF-EDIT-077', en)).toBe('A supported Goal is not to be supported by contract.');

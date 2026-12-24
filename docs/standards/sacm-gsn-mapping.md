@@ -469,10 +469,9 @@ file after the user has decided each Context, choice and away context, once
 libSACM offers LIB-EDIT-016 (discarding a declared subclass; in sacm 0.7.0 as
 `edit::DiscardPreservedContent`) and reads preserved content by value
 ([libSACM#170](https://github.com/lasrod/libSACM/issues/170), in sacm
-0.7.1, taken on 10 December 2026). The import
-refuses a file with a Strategy marked undeveloped (v2.2's
-`Strategy.undeveloped`), which SACM 2.3 cannot hold (gap row 15), until the
-user decides how it is carried. It is not written
+0.7.1, taken on 10 December 2026). A Strategy marked undeveloped (v2.2's
+`Strategy.undeveloped`) refused the file until 24 December 2026; its mark is
+now carried by R39's tag (#1636). It is not written
 back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
 ([GSN Metamodel files plan](../roadmap/gsn-metamodel-files.md) GM1 b, then c).
 
@@ -613,7 +612,7 @@ maintainer's decisions of 13 December 2026 on #1176:
 - **Each class with a SACM class** loses its subclass and the attributes
   held with it (`DiscardPreservedContent`, LIB-EDIT-016), each attribute
   first carried by the attribute table: `undeveloped` of a Goal as
-  `needsSupport`, `toBeSupportedByContract` as `needsSupport` and R29's tag
+  `needsSupport` and of a Strategy as R39's tag, `toBeSupportedByContract` as `needsSupport` and R29's tag
   (both set, R29's alone, as GF-1 reads them), `uninstantiated` as
   `isAbstract`, `isPublic` by W67, a line's `isMany` or `isOptional` as R18's
   tag on the element at its lower end. **A SupportedBy whose premise is a
@@ -645,8 +644,8 @@ maintainer's decisions of 13 December 2026 on #1176:
   file's, in another module; else refused. It then shows the cited
   Context's identifier and text (R25), its own kept and not drawn
   (accepted by the maintainer on 13 December 2026).
-- **Refused** (AF-IMPORT-001 to 006, [the plan's table](../roadmap/gsn-metamodel-files.md#the-imports-codes-gf-2)):
-  an undeveloped Strategy; any other attribute the table does not map, or
+- **Refused** (AF-IMPORT-002 to 006, [the plan's table](../roadmap/gsn-metamodel-files.md#the-imports-codes-gf-2)):
+  any attribute the table does not map, or
   that is no boolean, or a line both many and optional; content kept that
   the import does not carry; a choice that is not one Goal above and Goals
   below; an away context citing nothing it can carry; an away element that
@@ -672,7 +671,7 @@ you lose them.**
 
 | GSN attribute | SACM |
 |---|---|
-| `undeveloped` | `assertionDeclaration = needsSupport` |
+| `undeveloped` | Of a Goal: `assertionDeclaration = needsSupport` (R3, W26). Of a Strategy, which has no declaration: *no SACM feature*, a `TaggedValue` `assuranceForge.gsn.undeveloped` = `true` (R39, W113) |
 | `uninstantiated` | `isAbstract = true` |
 | `toBeSupportedByContract` | `needsSupport` + TaggedValue `assuranceForge.gsn.supportedByContract` = `true`: the declaration is the one slot the undeveloped mark takes too, which this decorator excludes (GSN v3 Table 1:4-1), and the tag says which of the two it is. Read by R29, written by W70 (modular plan MX18, decided 3 December 2026; built 6 December 2026, M9) |
 | `isPublic` | A citation of the element (`isCitation`, `citedElement`) held in an `ArgumentPackageInterface` that `implements` the element's argument package, not a `TaggedValue`: SACM 2.3 §11.6 says an interface "cites only a subset of those claims that are intended to be mapped / used … by other ArgumentPackages", which is what GSN's public means (v3 §2:9.6.2). Read by R26, written by W67 (modular plan MX16, decided 3 December 2026; built 5 December 2026, M7) |
@@ -838,6 +837,7 @@ E10) carries only its own code.
 | R36 | In a case, an element whose `isAbstract` is false and whose `abstractForm` names an element of a pattern package (R35), the element not itself in one | An **instance** of that element (W81): Element Properties names the pattern by its name and version, read from the pattern package as R33 reads a pattern file's (TP3, TP4), and the element by its identifier as the pattern's diagram draws it (T1, else its SACM id), which it shows in that diagram, read only. A token the pattern package's parameters declare (R34), left in a text of an instance the view draws, is AF-GSN-033 ([The copy and its instances](#the-copy-and-its-instances)). An `abstractForm` naming an element of the case's own, or of another file (an `href`, which libSACM keeps unresolved, ADR 0040), makes no instance: it is drawn by the other rules and kept | Decided (pattern templates plan, direction item 2, TP12, TP14, the checks; 4 December 2026); built 8 December 2026 (T5). The identifier shown, the link into the pattern's diagram, and an abstract element naming a form being no instance (SACM-ABS-001 reports it), are the builder's choice, proposed with T5 | SACM 2.3 §8.2: `abstractForm` is "an optional reference to another abstract SACMElement to which this concrete SACMElement conforms". `crates/af-gsn/tests/pattern_instances.rs`; through the contract, `crates/af-api/tests/pattern_instances.rs` |
 | R37 | An `ArgumentReasoning` that the other rules draw as a Strategy (R1, E1), not a citation, whose `TaggedValue`s `assuranceForge.gsn.role` all say `Choice` | A **choice**: GSN's solid diamond in the Strategy's place (E14), with no identifier or name drawn. Its label is its statement, in the language shown (T3). A label that is "m of n" or "m out of n", m a whole number from 1 and no more than n where n is one too, says the bound `upperBound` = m (a single number); where the label is in several languages, each value in that form must give the same m, a value in another form, such as a translation, saying nothing. Any other label, a parameter among them, and no label, say no bound: from one to all of the alternatives. The bound tags, `upperBound` and `lowerBound`, must agree with the label: with a bound, exactly one `upperBound` of m and any `lowerBound` m too; with none, neither. Otherwise code AF-VIEW-025, the diamond drawn with its label and the tags kept. A role tag `Choice` on an element the other rules do not draw as a Strategy, or with another role tag beside it, is not drawn as a choice, code AF-VIEW-024: it is drawn by the other rules, the tag kept. A choice under a Strategy, or a Strategy under a choice, is read as the file has it; the editor makes neither (W83). The problem list reports a choice as it reports a Strategy: at an end of a relationship (AF-GSN-007, with no fold offered) and supporting nothing (AF-GSN-008); AF-GSN-009 does not count it, as it shows no identifier | Decided (3 December 2026, pattern plan PT10 b); built 9 December 2026 (G5); Use pattern… builds a choice's alternatives chosen, as W86 says (T9, 9 December 2026). Reading lower = upper = m as the label too, and refusing a role tag that disagrees, are the builder's choice, proposed with G5 | GSN v3 Table 1:3-1, Figure 1:3-1, §2:8.1.5, §2:8.1.7 ([above](#choice--no-sacm-equivalent)); SACM 2.3 §11.13; SACM 2.4 beta 1 §15.1.1, §15.1.3. `crates/af-gsn/tests/choice.rs`, `testdata/sacm/pattern-choice.sacm.xmi` |
 | R38 | A node the view draws that is the `Claim` an assurance claim point E11 draws names, or that a `SupportedBy`, `InContextOf` or neutral line runs down to from one, to any depth; and an `ArgumentPackage` holding at least one top goal (a Goal the view draws that no such line reaches, that challenges nothing and that is not an away goal, as W36 reads one), every one of which such a `Claim` is | A **confidence argument**, of each ACP whose `Claim` it is or is under (the view's `confidence`, with the relationship and the Claim of each ACP, in the order of the view's ACPs); and a **confidence module** (`view::confidence_modules`). Derived, nothing stored: every other node is of the risk argument only (a node under both, through a second parent, is part of both), and removing or linking an ACP changes which are at once. Shown in Element Properties ("Confidence argument for ACP1", 「ACP1 の確信論証」), on the Case Explorer's row as its kind ("Confidence argument", 「確信論証」), and in `element` over MCP as `confidence_for`, each ACP as `acps` and `acp_of` give one. An ACP's description (R17) is text, not a node, and is none: `acp_of` already says whose it is. A challenge is not followed: it runs up, to what it challenges (E5). The C++ application's `assuranceForge.argumentPackage.purpose` tag on a package is kept, as any tagged value is, and not read: a package so tagged is a confidence module only when its top goals say so | Decided by the user on 5 December 2026 (ACP plan A11, accepted as a set); built 9 December 2026 (G8). What is under a Claim (down lines, not challenges), the word on the row, a description left out, and `confidence_for` are the builder's choice, **proposed** with G8 | GSN v3 §1:5.1.1: "An Assurance Claim Point (ACP) can be used in GSN to indicate that a confidence argument is associated with an assertion in a risk argument. For each ACP there should exist a corresponding confidence argument"; the standard has no notation that marks an argument as risk or confidence (§1:5.3.1 and §2:10.1.1 send the reader to SCSC-159), and SACM 2.3 has no kind of argument (§11.2). `Assertion.metaClaim` (gap row 5) already says which: another SACM tool reads it with no key of ours. `crates/af-gsn/tests/acps.rs` (`a11_*`), `crates/af-api/tests/core.rs`, `crates/af-api/tests/agent.rs`, `ui/e2e/acps.spec.ts` |
+| R39 | An `ArgumentReasoning` drawn as a Strategy, with one or more `TaggedValue`s `assuranceForge.gsn.undeveloped`, every value `true` | A Strategy with the undeveloped decorator, the hollow diamond. A tag on anything else, a Goal among them, whose mark is its declaration (R3), or a value that is not `true`, is kept as the file has it and not drawn, code AF-VIEW-031 | Decided by the maintainer on 24 December 2026 (#1636), replacing "no mark" of 26 November 2026 | GSN v3 Table 1:2-1 (page 18) puts the decorator on goals and strategies; GSN Metamodel v2.2 Figure 2 gives `Strategy` an `undeveloped` of its own. SACM 2.3 §11: an `ArgumentReasoning` is no `Assertion`, so it has no `assertionDeclaration` (gap row 15); §8.12: a `TaggedValue` "can be attached to any element in SACM" as "a simple extension mechanism". SACM 2.4 beta 1 has `needsDevelopment` on every element, which would take its place. `crates/af-gsn/tests/repair.rs` |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -1662,6 +1662,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-028 | A GSN Metamodel Context, which has no SACM 2.3 class (mapping table, `[N]`): kept as preserved content, drawn neutral with its text (GSN Metamodel files plan GM3, GF-1) |
 | AF-VIEW-029 | A GSN Metamodel Choice, which has no SACM 2.3 class (`[G]`): drawn neutral with its text, not as the choice R37 reads (GM3, GF-1) |
 | AF-VIEW-030 | A GSN Metamodel AwayContext, whose SACM class is contested (`[G]`): drawn neutral with its text (GM3, GF-1) |
+| AF-VIEW-031 | An undeveloped tag that is not drawn: its element is not drawn as a Strategy, or a value of the tag is not `true`. The tag is kept as the file has it (R39) |
 
 ## Writing GSN as SACM
 
@@ -2182,7 +2183,8 @@ milestone 2, step 5.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise; AF-EDIT-067 for an away goal, W62): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. Marking a Goal undeveloped also deletes its to-be-supported-by-contract tags (W70), drawn or not: the two marks exclude each other, and a tag left would make R29 read the other. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
+| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise; AF-EDIT-067 for an away goal, W62): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. Marking a Goal undeveloped also deletes its to-be-supported-by-contract tags (W70), drawn or not: the two marks exclude each other, and a tag left would make R29 read the other. A Strategy is marked by a tag (W113) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
+| W113 | The undeveloped mark of a Strategy | The tag R39 reads. Marking: `SetContent` `true` on the first `TaggedValue` with the key, any other deleted, or `CreateTaggedValue`. Clearing: `DeleteElement` of every one. A Strategy that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark left on a supported Strategy (AF-GSN-010) is cleared. A Goal added, connected or moved under a marked Strategy clears the mark in the same batch, as W11 does a Goal's; context does not. Refused in a contract module (AF-EDIT-079), and while XMI metadata names a tag that goes (AF-EDIT-089) | Decided by the maintainer on 24 December 2026 (#1636), replacing "no mark" of 26 November 2026 | R39; GSN well-formedness: an undeveloped element has no `SupportedBy` children |
 
 **Which elements may be undeveloped.** GSN v3 Table 1:2-1 (page 18): the
 undeveloped decorator "indicates that a line of argument has not been
@@ -2222,10 +2224,11 @@ A Goal's mark therefore has a SACM 2.3 carrier, `needsSupport` on its Claim
 on the inference the Strategy is the `reasoning` of, says something else in
 SACM: that the inference from the premises to the conclusion needs support,
 not that the Strategy is undeveloped. No tool was found that reads it so, and
-writing it would invent a mapping. A Strategy offers no mark, and one in a
-file is not read from anything. The gap is row 15 of
-[`sacm-gsn-metamodel-gaps.md`](sacm-gsn-metamodel-gaps.md), with row 3
-(defeat on a Strategy), whose remedy would carry it too.
+writing it would invent a mapping. **Decided by the maintainer on 24 December
+2026** (#1636): a tag of our own, `assuranceForge.gsn.undeveloped` (R39,
+W113), until SACM 2.4, whose beta has `needsDevelopment` on every element, is
+final. Another tool keeps the tag and does not know what it means. The gap is
+row 15 of [`sacm-gsn-metamodel-gaps.md`](sacm-gsn-metamodel-gaps.md).
 
 ### The uninstantiated mark
 
@@ -2629,8 +2632,8 @@ was refused. Nothing changes.
 | AF-EDIT-018 | The place is the node itself, or under it (W22, W48) |
 | AF-EDIT-019 | The node is there already (W22, W48) |
 | AF-EDIT-020 | The place is in another argument package (W22, W48, W96): a line between two modules is made only by W105 |
-| AF-EDIT-021 | Only a Goal is marked undeveloped (W26) |
-| AF-EDIT-022 | The Goal is supported: an undeveloped element has no support (W26) |
+| AF-EDIT-021 | Only a Goal (W26) or a Strategy (W113) is marked undeveloped |
+| AF-EDIT-022 | The element is supported: an undeveloped element has no support (W26, W113) |
 | AF-EDIT-023 | The element is not joined in a way a repair mends (W28) |
 | AF-EDIT-024 | The Strategy supports no Goal, so there is no line to move it by (W21) |
 | AF-EDIT-025 | The element keeps a support line where GSN has context, and the Goal is undeveloped (W21) |

@@ -1,5 +1,5 @@
-// The undeveloped mark of a Goal, set and cleared from Element Properties and
-// from the Goal's menu; and the repair, from the Problems panel, of an
+// The undeveloped mark of a Goal or a Strategy, set and cleared from Element
+// Properties and from its menu; and the repair, from the Problems panel, of an
 // element the file joins by a support line where GSN has context.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -78,7 +78,7 @@ test('a stale mark is cleared in Element Properties, and a supported goal then h
   await expect(status(page)).toHaveText('Undeveloped mark of cl_sub_2 cleared.');
   // Supported, and no mark: nothing to choose, so no row (EP2).
   await expect(mark(page)).toHaveCount(0);
-  await expect(page.getByTestId('element-properties')).not.toContainText('A supported Goal is not undeveloped.');
+  await expect(page.getByTestId('element-properties')).not.toContainText('A supported element is not undeveloped.');
 
   // One undo step, and the row is back to clear it.
   await page.locator('.af-canvas-host').focus();
@@ -90,7 +90,7 @@ test('a stale mark is cleared in Element Properties, and a supported goal then h
 
 test('a goal with no support is marked from its menu and from Element Properties; other elements have no mark', async ({ page }) => {
   await opened(page);
-  // Not a Goal: no Support choice.
+  // A supported Strategy, and what takes no support: no Support choice.
   for (const id of ['ar_1', 'ev_1', 'cl_assumption_1']) {
     await select(page, id);
     await expect(page.getByTestId('element-identifier')).toHaveValue(id);
@@ -123,6 +123,39 @@ test('a goal with no support is marked from its menu and from Element Properties
   await expect.poll(async () => (await hook(page))?.revision).toBe(5);
   expect(await marked(page, goal)).toBe(true);
   await expect(status(page)).toHaveText('G1 marked as undeveloped.');
+});
+
+// W113, #1636.
+test('a strategy with no goal under it is marked from its menu and from Element Properties, and a goal added under it clears the mark', async ({ page }) => {
+  await opened(page);
+  await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Add Strategy' }).click();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  const strategy = (await hook(page)).selected!;
+  await (await menuOf(page, strategy)).getByRole('menuitem', { name: 'Mark as undeveloped' }).click();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
+  expect(await marked(page, strategy)).toBe(true);
+  await expect(status(page)).toHaveText('S1 marked as undeveloped.');
+  await expect(page.getByTestId('element-type')).toHaveText('Strategy, undeveloped');
+  await expect(option(page, 'Undeveloped')).toBeChecked();
+  // Only a goal's support comes by contract.
+  await expect(mark(page).getByRole('radio')).toHaveCount(2);
+  await mark(page).getByRole('button', { name: 'About Support' }).click();
+  await expect(await toggletipSaid(page.getByTestId('element-support-tip'))).toHaveText('Undeveloped: support is still to come.');
+  await page.keyboard.press('Escape');
+  await option(page, 'None').check();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(4);
+  expect(await marked(page, strategy)).toBe(false);
+  await option(page, 'Undeveloped').check();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(5);
+  await page.screenshot({ path: 'test-results/undeveloped-strategy.png' });
+  await (await menuOf(page, strategy)).getByRole('menuitem', { name: 'Add Goal' }).click();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(6);
+  // The diagram is laid out again: it follows the revision.
+  await expect.poll(async () => marked(page, strategy)).toBe(false);
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(7);
+  await expect.poll(async () => marked(page, strategy)).toBe(true);
 });
 
 test('the problem of an assumption joined by a support line offers its repair, which is one undo step', async ({ page }) => {

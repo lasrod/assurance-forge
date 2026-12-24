@@ -1,13 +1,15 @@
 //! Setting the undeveloped mark and repairing a join GSN does not allow,
-//! against the writing rules W26 and W27 of
+//! against the writing rules W26, W27 and W113 of
 //! `docs/standards/sacm-gsn-mapping.md`.
 
 use std::collections::BTreeSet;
 
+use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Refusal, TextSet, repair_join, repairable, set_undeveloped, undeveloped_change,
+    AddError, Refusal, Target, TextSet, add, connect_node, move_node, repair_join, repairable,
+    set_undeveloped, undeveloped_change,
 };
-use af_gsn::view::{EdgeKind, NodeKind, view};
+use af_gsn::view::{Code, EdgeKind, NodeKind, UNDEVELOPED_KEY, view};
 use af_gsn::wellformed::{self, Rule};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -169,7 +171,7 @@ fn w26_only_a_goal_with_no_support_is_marked() {
         Some(Refusal::GoalSupported)
     );
     // The declaration of an Assumption or a Justification says what it is.
-    for id in ["a", "j", "s"] {
+    for id in ["a", "j"] {
         assert_eq!(
             refusal(mark(&mut document, id, true)),
             Some(Refusal::NotAGoal),
@@ -200,6 +202,195 @@ fn w26_only_a_goal_with_no_support_is_marked() {
         undeveloped_change(&document, &shown, "leaf", true),
         Ok(true)
     );
+}
+
+/// The contents of the undeveloped tags of `id`, in document order.
+fn tags(document: &Document, id: &str) -> Vec<String> {
+    let Some(element) = document.get(id) else {
+        return Vec::new();
+    };
+    element
+        .tagged_values()
+        .filter(|tag| {
+            tag.key()
+                .and_then(|key| key.values().first())
+                .and_then(|value| value.content())
+                == Some(UNDEVELOPED_KEY)
+        })
+        .map(|tag| {
+            tag.content()
+                .and_then(|content| content.values().first())
+                .and_then(|value| value.content())
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// A Strategy added under `leaf`, holding the place of its first Goal, and
+/// marked undeveloped.
+fn marked_strategy(document: &mut Document) -> String {
+    let shown = view(document, "en");
+    let added = add(
+        document,
+        &shown,
+        Target::Node("leaf"),
+        ElementKind::Strategy,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(
+        mark(document, &added.element, true),
+        Ok(TextSet::Changed(_))
+    ));
+    assert_eq!(undeveloped(document, &added.element), Some(true));
+    added.element
+}
+
+fn tagged(id: &str, tag: &str, value: &str) -> String {
+    format!(
+        r#"<taggedValue xmi:id="{tag}_{id}"><key><value content="{UNDEVELOPED_KEY}"/></key><content><value content="{value}"/></content></taggedValue>"#
+    )
+}
+
+fn strategy(id: &str, tags: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="{id}"><name content="{id}"/>{tags}</argumentElement>"#
+    )
+}
+
+#[test]
+fn w113_a_strategy_with_no_support_is_marked_undeveloped_and_cleared() {
+    let mut document = argument();
+    let id = marked_strategy(&mut document);
+    assert_eq!(tags(&document, &id), ["true"]);
+    assert!(sacm::validation::validate(&document).is_empty());
+    let written = xmi::write(&document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(undeveloped(&read(written.as_bytes()), &id), Some(true));
+    // Left without support on purpose, it is not reported as such.
+    let unsupported = |document: &Document| {
+        wellformed::check(document, &view(document, "en"))
+            .iter()
+            .any(|finding| {
+                finding.rule == Rule::StrategyUnsupported && finding.nodes == [id.clone()]
+            })
+    };
+    assert!(!unsupported(&document));
+    assert!(matches!(
+        mark(&mut document, &id, true),
+        Ok(TextSet::Unchanged)
+    ));
+    assert!(matches!(
+        mark(&mut document, &id, false),
+        Ok(TextSet::Changed(_))
+    ));
+    assert_eq!(undeveloped(&document, &id), Some(false));
+    assert_eq!(tags(&document, &id), [""; 0]);
+    assert!(unsupported(&document));
+}
+
+#[test]
+fn w113_a_supported_strategy_is_not_marked_and_its_stale_mark_is_cleared() {
+    let mut document = argument();
+    assert_eq!(
+        refusal(mark(&mut document, "s", true)),
+        Some(Refusal::GoalSupported)
+    );
+    let mut stale = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "sub", ""),
+            strategy("s", &tagged("s", "t", "true")),
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g" reasoning="s"><name content="i"/></argumentElement>"#.to_owned(),
+        ]
+        .concat(),
+    );
+    assert_eq!(undeveloped(&stale, "s"), Some(true));
+    let reported = wellformed::check(&stale, &view(&stale, "en"))
+        .iter()
+        .any(|finding| finding.rule == Rule::UndevelopedSupported && finding.nodes == ["s"]);
+    assert!(reported);
+    assert!(matches!(
+        mark(&mut stale, "s", false),
+        Ok(TextSet::Changed(_))
+    ));
+    assert_eq!(undeveloped(&stale, "s"), Some(false));
+}
+
+#[test]
+fn w11_a_goal_added_connected_or_moved_under_an_undeveloped_strategy_develops_it() {
+    let start = {
+        let mut document = argument();
+        let id = marked_strategy(&mut document);
+        (document, id)
+    };
+    // Context does not develop it.
+    let (mut document, id) = start.clone();
+    let shown = view(&document, "en");
+    add(
+        &mut document,
+        &shown,
+        Target::Node(&id),
+        ElementKind::Context,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(undeveloped(&document, &id), Some(true));
+    // A Goal added does.
+    let shown = view(&document, "en");
+    add(&mut document, &shown, Target::Node(&id), ElementKind::Goal)
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(undeveloped(&document, &id), Some(false));
+    assert_eq!(tags(&document, &id), [""; 0]);
+    // So does one connected, or moved, there.
+    let (mut document, id) = start.clone();
+    let shown = view(&document, "en");
+    connect_node(&mut document, &shown, "todo", &id).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(line(&document, &id, "todo"), Some(EdgeKind::SupportedBy));
+    assert_eq!(undeveloped(&document, &id), Some(false));
+    let (mut document, id) = start;
+    let shown = view(&document, "en");
+    move_node(&mut document, &shown, "todo", Target::Node(&id))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(line(&document, &id, "todo"), Some(EdgeKind::SupportedBy));
+    assert_eq!(undeveloped(&document, &id), Some(false));
+    assert!(sacm::validation::validate(&document).is_empty());
+}
+
+#[test]
+fn r39_an_undeveloped_tag_that_marks_nothing_is_said_and_kept() {
+    let mut document = case(
+        &[
+            strategy("no", &tagged("no", "t", "false")),
+            strategy(
+                "two",
+                &[tagged("two", "t", "true"), tagged("two", "u", "no")].concat(),
+            ),
+            format!(
+                r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/>{}</argumentElement>"#,
+                tagged("g", "t", "true")
+            ),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    for id in ["no", "two", "g"] {
+        assert_eq!(undeveloped(&document, id), Some(false), "{id}");
+        assert!(
+            shown
+                .findings
+                .iter()
+                .any(|finding| finding.code == Code::UndevelopedMarkNotDrawn
+                    && finding.element == id),
+            "{id}"
+        );
+    }
+    // Marking leaves one tag, which says so.
+    assert!(matches!(
+        mark(&mut document, "two", true),
+        Ok(TextSet::Changed(_))
+    ));
+    assert_eq!(tags(&document, "two"), ["true"]);
+    assert_eq!(undeveloped(&document, "two"), Some(true));
 }
 
 #[test]

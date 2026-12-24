@@ -744,7 +744,7 @@ export function App({
     setPropertiesSaid(null);
   }, [opened]);
   /**
-   * The undeveloped mark of a Goal set or cleared; the view keeps the Goal
+   * The undeveloped mark of a Goal or a Strategy set or cleared; the view keeps it
    * in place. `atControl`: a popup at the control says what it replaced.
    */
   const setUndeveloped = useCallback(
@@ -1122,7 +1122,7 @@ export function App({
               setAddMenu((open) => (open && open.parent === parent && open.revision === answer.revision && open.moduleMove === 'checking' ? { ...open, moduleMove: answered } : open));
             });
         }
-        // A Goal's menu also sets or clears its undeveloped mark, where it
+        // A Goal's or a Strategy's menu also sets or clears its undeveloped mark, where it
         // can be; any GSN element's its uninstantiated mark (W54), saying
         // why when it cannot be.
         void core.element(parent).then(
@@ -1134,7 +1134,7 @@ export function App({
               ...menu,
               moduleMove,
               undeveloped:
-                details && about === 'goal' && details.undevelopedRefusal === null
+                details && (about === 'goal' || about === 'strategy') && details.undevelopedRefusal === null
                   ? { marked: details.undeveloped, identifier: details.identifier, contract: details.supportedByContract }
                   : null,
               contract: about === 'goal' ? contractOffered(details) : null,
