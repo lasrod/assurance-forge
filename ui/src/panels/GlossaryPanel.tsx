@@ -33,7 +33,7 @@ import { applyShortcut } from '../shell/shortcuts';
 import { TextProperty } from '../properties/TextProperty';
 import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
 import { LanguageSwitch } from '../languages/LanguageSwitch';
-import { LanguageViewContext, tagOf, type LanguageView } from '../languages/languageView';
+import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
 import { FIELDS_OF } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
