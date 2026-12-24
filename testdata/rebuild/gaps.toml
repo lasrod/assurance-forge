@@ -10,11 +10,12 @@
 # `issue` (RB7). A sample added later lists what it finds as
 # `proposed-deliberate` or `proposed-gap`, with `why` it is proposed, until
 # the user rules: the test accepts it and prints it, and `cargo xtask
-# rebuild` ends with a list of what is not ruled yet. Every `deliberate` and
-# `gap` below was decided by the maintainer on 17 December 2026 (#1328): each
+# rebuild` ends with a list of what is not ruled yet. The first seven
+# samples' were decided by the maintainer on 17 December 2026 (#1328): each
 # as proposed, but a node with more than one description, a gap to show and
 # edit, and an away solution under an away goal of a contract module,
-# deliberate (#1363). Everything proposed since waits on the user.
+# deliberate (#1363). Those of the samples added by #1601 were decided on
+# 24 December 2026, each as proposed.
 #
 # REBUILD-NO-COMMAND: no command the interface issues makes it.
 # REBUILD-NOT-PLANNED: the harness does not plan it yet.
@@ -62,7 +63,8 @@ why = "Rename refuses an interface (AF-EDIT-060): Make Public makes an interface
 sample = "architecture.sacm.xmi"
 construct = "interface name api_platform"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As api_vehicle, api_sensors and api_braking above, whose ruling (#1328) is for each by name: found once Public in (W107, #1361) makes this interface, which has no name so that MX5 names the module by its package"
 
 [[gap]]
@@ -731,21 +733,24 @@ why = "A line from a node of one module to a node of another that its own module
 sample = "oasc-ja.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expressions, which the Glossary shows and changes alike (L1), but for a source, which only a Term has"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "descriptions of lines"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "glossary TP_Standards"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # safety-case-sanitized-strict.sacm.xmi (found since)
@@ -754,7 +759,8 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "descriptions of lines"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 # assurance-forge-braking-example.sacm.xmi
@@ -763,14 +769,16 @@ why = "Element Properties shows a line's description, and no edit writes or remo
 sample = "assurance-forge-braking-example.sacm.xmi"
 construct = "interface name api_hazards"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 [[gap]]
 sample = "assurance-forge-braking-example.sacm.xmi"
 construct = "interface name api_fmea"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 # open-autonomy-safety-case.updated.v2.sacm.xmi
@@ -779,28 +787,32 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
 construct = "glossary TP_Standards"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "A case has one glossary the editor makes; a second terminology package, which the Glossary lists and adds terms to, cannot be added"
 
 [[gap]]
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expressions, which the Glossary shows and changes alike (L1), but for a source, which only a Term has"
 
 [[gap]]
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
 construct = "descriptions of lines"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
 construct = "glossary TP_CoreTerms"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # sacm_example_core_argument.sacm.xmi
@@ -809,14 +821,16 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "sacm_example_core_argument.sacm.xmi"
 construct = "undeveloped cl_sub_2"
 code = "AF-EDIT-022"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W26: a Goal with support is not marked undeveloped; the sample holds a stale mark, which the problem list reports. As ruled for modular-large.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "sacm_example_core_argument.sacm.xmi"
 construct = "line inf_2 cl_sub_1>cl_assumption_1"
 code = "REBUILD-LINE"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W6: an Assumption is joined as context, as GSN v3 Table 1:4-2 lists it; the file joins it by a support line, which the problem list offers to repair"
 
 # sample.sacm.xmi
@@ -825,42 +839,48 @@ why = "W6: an Assumption is joined as context, as GSN v3 Table 1:4-2 lists it; t
 sample = "sample.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expressions, which the Glossary shows and changes alike (L1), but for a source, which only a Term has"
 
 [[gap]]
 sample = "sample.sacm.xmi"
 construct = "node EV1"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "sample.sacm.xmi"
 construct = "node EV2"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "sample.sacm.xmi"
 construct = "node S1"
 code = "AF-EDIT-006"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "sample.sacm.xmi"
 construct = "node S2"
 code = "AF-EDIT-006"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "sample.sacm.xmi"
 construct = "glossary TP1"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # cse.sacm.xmi
@@ -869,14 +889,16 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "cse.sacm.xmi"
 construct = "node Sn4"
 code = "AF-EDIT-003"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "GSN v3 Table 1:4-2 lists no line from a Strategy to a Solution; the sample holds one on purpose, for the register to read"
 
 [[gap]]
 sample = "cse.sacm.xmi"
 construct = "node Sn9"
 code = "AF-EDIT-006"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
 
 # description-kept.sacm.xmi
@@ -885,14 +907,16 @@ why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with not
 sample = "description-kept.sacm.xmi"
 construct = "descriptions of lines"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "description-kept.sacm.xmi"
 construct = "line I2 G3>A1"
 code = "REBUILD-LINE"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W6: an Assumption is joined as context, as GSN v3 Table 1:4-2 lists it; the file joins it by a support line, which the problem list offers to repair"
 
 # evidence.sacm.xmi
@@ -901,42 +925,48 @@ why = "W6: an Assumption is joined as context, as GSN v3 Table 1:4-2 lists it; t
 sample = "evidence.sacm.xmi"
 construct = "node X1"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "evidence.sacm.xmi"
 construct = "term location Sn8 RES_rig"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A text that is a term (an ExpressionLangString) is shown (L8) and left out of editing in the terminology plan (docs/roadmap/milestone-3-terminology.md, out of scope)"
 
 [[gap]]
 sample = "evidence.sacm.xmi"
 construct = "term name CE2 ART_rig"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A text that is a term (an ExpressionLangString) is shown (L8) and left out of editing in the terminology plan (docs/roadmap/milestone-3-terminology.md, out of scope)"
 
 [[gap]]
 sample = "evidence.sacm.xmi"
 construct = "location Sn6 RES_review"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A second location on one piece of evidence is left out of scope in the evidence plan (docs/roadmap/milestone-3-evidence.md): each one a file holds is read, shown and changed, and the editor gives only the first (W45)"
 
 [[gap]]
 sample = "evidence.sacm.xmi"
 construct = "node Sn9"
 code = "AF-EDIT-006"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "evidence.sacm.xmi"
 construct = "glossary tp_evidence"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # gallery-roots-and-cycle.sacm.xmi
@@ -945,14 +975,16 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "gallery-roots-and-cycle.sacm.xmi"
 construct = "line i5 Cc>Ca"
 code = "AF-EDIT-018"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A cycle: a claim would support itself, directly or through others. The sample holds it for the layout to survive"
 
 [[gap]]
 sample = "gallery-roots-and-cycle.sacm.xmi"
 construct = "line i6 Gs>Gs"
 code = "AF-EDIT-018"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A cycle: a claim would support itself, directly or through others. The sample holds it for the layout to survive"
 
 # languages.sacm.xmi
@@ -961,28 +993,32 @@ why = "A cycle: a claim would support itself, directly or through others. The sa
 sample = "languages.sacm.xmi"
 construct = "language fr"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "LG2: a case is edited in English and one second language; a text in a third is kept and shown, not written"
 
 [[gap]]
 sample = "languages.sacm.xmi"
 construct = "statement@fr G2"
 code = "AF-EDIT-127"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "LG2: a case is edited in English and one second language; a text in a third is kept and shown, not written"
 
 [[gap]]
 sample = "languages.sacm.xmi"
 construct = "artifact name Sn1 ART_wet"
 code = "AF-EDIT-127"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "LG2: a case is edited in English and one second language; a text in a third is kept and shown, not written"
 
 [[gap]]
 sample = "languages.sacm.xmi"
 construct = "statement@en G2"
 code = "REBUILD-TEXT"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Two values read as one language (a text with no language, or a second English one, is read as English, #1307): an edit writes one text in each language"
 
 # links.sacm.xmi
@@ -991,14 +1027,16 @@ why = "Two values read as one language (a text with no language, or a second Eng
 sample = "links.sacm.xmi"
 construct = "location Sn2 RES_idn"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A second location on one piece of evidence is left out of scope in the evidence plan (docs/roadmap/milestone-3-evidence.md): each one a file holds is read, shown and changed, and the editor gives only the first (W45)"
 
 [[gap]]
 sample = "links.sacm.xmi"
 construct = "location Sn2 RES_path"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A second location on one piece of evidence is left out of scope in the evidence plan (docs/roadmap/milestone-3-evidence.md): each one a file holds is read, shown and changed, and the editor gives only the first (W45)"
 
 # marks-on-shared-lines.sacm.xmi
@@ -1007,21 +1045,24 @@ why = "A second location on one piece of evidence is left out of scope in the ev
 sample = "marks-on-shared-lines.sacm.xmi"
 construct = "uninstantiated Sn4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "marks-on-shared-lines.sacm.xmi"
 construct = "multiplicity E2 G3>Sn4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "marks-on-shared-lines.sacm.xmi"
 construct = "multiplicity label Sn4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 # removal-described.sacm.xmi
@@ -1030,14 +1071,16 @@ why = "Pattern notation in a case, not a pattern file: edited in a pattern edito
 sample = "removal-described.sacm.xmi"
 construct = "descriptions of lines"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "removal-described.sacm.xmi"
 construct = "declaration I2"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "GSN declares no line assumed; an edit declares a line defeated or clears its declaration (DF6)"
 
 # review-packets.sacm.xmi
@@ -1046,7 +1089,8 @@ why = "GSN declares no line assumed; an edit declares a line defeated or clears 
 sample = "review-packets.sacm.xmi"
 construct = "glossary tp_packets"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # untagged.sacm.xmi
@@ -1055,7 +1099,8 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "untagged.sacm.xmi"
 construct = "statement@en G2"
 code = "REBUILD-TEXT"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Two values read as one language (a text with no language, or a second English one, is read as English, #1307): an edit writes one text in each language"
 
 # contract.sacm.xmi
@@ -1064,21 +1109,24 @@ why = "Two values read as one language (a text with no language, or a second Eng
 sample = "contract.sacm.xmi"
 construct = "node ref_contract"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As architecture.sacm.xmi's, ruled deliberate (#1328): Add Module Reference names an argument package only (W68); adding a contract reference from the editor is planned apart (#1189)"
 
 [[gap]]
 sample = "contract.sacm.xmi"
 construct = "interface name api_vehicle"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 [[gap]]
 sample = "contract.sacm.xmi"
 construct = "interface name api_braking"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 # modular.sacm.xmi
@@ -1087,42 +1135,48 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 sample = "modular.sacm.xmi"
 construct = "node cites_own"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular.sacm.xmi"
 construct = "node declared_otherwise"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular.sacm.xmi"
 construct = "node names_nothing"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular.sacm.xmi"
 construct = "node other_file"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular.sacm.xmi"
 construct = "node reference_cites_goal"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11); every add makes one of GSN's six kinds. As ruled for defeat.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular.sacm.xmi"
 construct = "interface name api_braking"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 # modular-contract.sacm.xmi
@@ -1131,7 +1185,8 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 sample = "modular-contract.sacm.xmi"
 construct = "uninstantiated G4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 # modular-public.sacm.xmi
@@ -1140,28 +1195,32 @@ why = "Pattern notation in a case, not a pattern file: edited in a pattern edito
 sample = "modular-public.sacm.xmi"
 construct = "interface pkg_vehicle publishes BA1"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W67, MX7: an away element is not made public (AF-EDIT-070); the sample's interface lists one as a dependency (GSN v3 1:4.6.3 item 6)"
 
 [[gap]]
 sample = "modular-public.sacm.xmi"
 construct = "interface name api_braking"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 [[gap]]
 sample = "modular-public.sacm.xmi"
 construct = "node away_unpublished"
 code = "AF-EDIT-073"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W60, W66: an away element cites only what the module publishes; the sample cites what is not published on purpose (AF-GSN-016). As ruled for contract-table.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "modular-public.sacm.xmi"
 construct = "node away_solution_unpublished"
 code = "AF-EDIT-073"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W60, W66: an away element cites only what the module publishes; the sample cites what is not published on purpose (AF-GSN-016). As ruled for contract-table.sacm.xmi (#1328)"
 
 # modular-references.sacm.xmi
@@ -1170,14 +1229,16 @@ why = "W60, W66: an away element cites only what the module publishes; the sampl
 sample = "modular-references.sacm.xmi"
 construct = "node ref_contract"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As architecture.sacm.xmi's, ruled deliberate (#1328): Add Module Reference names an argument package only (W68); adding a contract reference from the editor is planned apart (#1189)"
 
 [[gap]]
 sample = "modular-references.sacm.xmi"
 construct = "contract module contract_brakes"
 code = "AF-EDIT-083"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A contract module relates modules that have an interface; the sample's relates the two packages themselves, neither with one"
 
 # nested-modules.sacm.xmi
@@ -1186,21 +1247,24 @@ why = "A contract module relates modules that have an interface; the sample's re
 sample = "nested-modules.sacm.xmi"
 construct = "interface name api_vehicle"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 [[gap]]
 sample = "nested-modules.sacm.xmi"
 construct = "interface name api_braking"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 [[gap]]
 sample = "nested-modules.sacm.xmi"
 construct = "interface name api_system"
 code = "AF-EDIT-060"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "As the interfaces' names of the first seven samples, each ruled deliberate (#1328): Make Public makes an interface with no name so that MX5 names the module by its package (W67)"
 
 # terms.sacm.xmi
@@ -1209,28 +1273,32 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 sample = "terms.sacm.xmi"
 construct = "glossary tp_standards"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "A case has one glossary the editor makes; a second terminology package, which the Glossary lists and adds terms to, cannot be added"
 
 [[gap]]
 sample = "terms.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expressions, which the Glossary shows and changes alike (L1), but for a source, which only a Term has"
 
 [[gap]]
 sample = "terms.sacm.xmi"
 construct = "term text G3"
 code = "REBUILD-NO-COMMAND"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A text that is a term (an ExpressionLangString) is shown (L8) and left out of editing in the terminology plan (docs/roadmap/milestone-3-terminology.md, out of scope)"
 
 [[gap]]
 sample = "terms.sacm.xmi"
 construct = "glossary tp_core"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-acps.sacm.xmi
@@ -1239,105 +1307,120 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated G3"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated G4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated Sn1"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated ACP2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated Sn5"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated ACP3"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "uninstantiated Sn6"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity I1 S1>G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity label G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity X2 G2>C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity label C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity I2 G2>G4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern-acps.sacm.xmi"
 construct = "multiplicity E1 G3>Sn1"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 # pattern.sacm.xmi
@@ -1346,77 +1429,88 @@ why = "Pattern notation in a case, not a pattern file: edited in a pattern edito
 sample = "pattern.sacm.xmi"
 construct = "uninstantiated G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "uninstantiated C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "uninstantiated G3"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "uninstantiated G4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "uninstantiated Sn1"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity I1 S1>G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity label G2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity X2 G2>C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity label C2"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity I2 G2>G4"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 [[gap]]
 sample = "pattern.sacm.xmi"
 construct = "multiplicity E1 G3>Sn1"
 code = "AF-EDIT-069"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 # pattern-choice-ball.sacm.xmi
@@ -1425,7 +1519,8 @@ why = "Pattern notation in a case, not a pattern file: edited in a pattern edito
 sample = "pattern-choice-ball.sacm.xmi"
 construct = "glossary tp_pattern"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-choice-nested.sacm.xmi
@@ -1434,14 +1529,16 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "pattern-choice-nested.sacm.xmi"
 construct = "uninstantiated Ch2"
 code = "AF-EDIT-114"
-ruling = "proposed-deliberate"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "E14: GSN marks a diamond with nothing, so a choice's uninstantiated mark is not drawn and cannot be set; the file marks one whose label holds a parameter"
 
 [[gap]]
 sample = "pattern-choice-nested.sacm.xmi"
 construct = "glossary tp_pattern"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-file.sacm.xmi
@@ -1450,7 +1547,8 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "pattern-file.sacm.xmi"
 construct = "glossary tp_pattern"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-hazards.sacm.xmi
@@ -1459,7 +1557,8 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "pattern-hazards.sacm.xmi"
 construct = "glossary tp_pattern"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-use.sacm.xmi
@@ -1468,5 +1567,6 @@ why = "The first term or category makes the terminology package, named by the in
 sample = "pattern-use.sacm.xmi"
 construct = "glossary tp_pattern"
 code = "REBUILD-GLOSSARY"
-ruling = "proposed-gap"
+ruling = "gap"
+issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
