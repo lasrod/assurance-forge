@@ -721,6 +721,32 @@ describe('a proposal open', () => {
     expect(around.x + around.width).toBeGreaterThan(label.x + label.width);
   });
 
+  it("marks an ACP's description with a problem beside its square, away from its label, and is pointed at there", () => {
+    const at = { scale: 1, offsetX: 0, offsetY: 0 };
+    const text = { ...diagram.nodes[0]!.text[0]!, size: 11, width: 30 };
+    const acp = (claim: string, of: string | null, x: number, baseline: number) => ({ claim, package: of, square: { x: 400, y: 400, width: 10, height: 10 }, label: { ...text, text: claim, x, baseline } });
+    const marks = new Map<string, 'warning'>([['ACP1', 'warning'], ['ACP2', 'warning']]);
+    const on = (each: ReturnType<typeof acp>): Diagram => ({ ...diagram, edges: [{ ...edge('E1', [{ x: 405, y: 300 }], { x: 405, y: 500 }), acps: [each] }] });
+    // The mark is 16 px across, and 2 px from the square.
+    for (const [x, baseline, where] of [
+      [414, 409, { x: 390, y: 405 }], // the label on the right
+      [366, 409, { x: 420, y: 405 }], // on the left
+      [390, 392, { x: 405, y: 420 }], // above
+      [390, 425, { x: 405, y: 390 }], // below
+    ] as const) {
+      const shown = on(acp('ACP1', null, x, baseline));
+      expect(hitProblemMark(shown, at, where.x, where.y, marks)).toMatchObject({ id: 'ACP1', at: where });
+      const fills = (problems: typeof marks) => {
+        const drawing = recorder();
+        draw(drawing.context, shown, at, palette, families, { width: 800, height: 600, dpr: 1 }, { selected: null, hovered: null, problems });
+        return drawing.fills.length;
+      };
+      expect(fills(marks)).toBe(fills(new Map()) + 2);
+    }
+    // One that opens a confidence argument is marked there, on its goal.
+    expect(hitProblemMark(on(acp('ACP2', 'confidence', 414, 409)), at, 390, 405, marks)).toBeNull();
+  });
+
   it('says in the overview how far an ACP’s description is reviewed, and that it has something to resolve', () => {
     const at = { scale: 0.3, offsetX: 0, offsetY: 0 };
     const acp = (claim: string, x: number, of: string | null) => ({ claim, package: of, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });

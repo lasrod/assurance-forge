@@ -402,9 +402,50 @@ function strokeToMark(a: Point, b: Point, at: Point, half: number): number {
   return Math.min(disc, triangle);
 }
 
+/** Where a problem mark is drawn: of the node `id`, or of the ACP whose description `id` is. */
+export interface ProblemPlace {
+  id: string;
+  /** Apart for each copy of a shared leaf (#996), and for each line a description is on. */
+  key: string;
+  /** Its centre, in CSS px of the canvas. */
+  at: Point;
+}
+
 /**
- * The node whose problem mark is under the canvas point, with a margin of
- * 2 px, or null. The mark is over its node, so it is asked first.
+ * Where the problem marks are: on each node with one, and beside the square
+ * of each ACP whose description has one (#1595), on the side its label is
+ * not. `squareOf` is the square as it is drawn, in CSS px.
+ */
+function problemPlaces(
+  diagram: Diagram,
+  viewport: Viewport,
+  problems: ReadonlyMap<string, ProblemMarkSeverity>,
+  squareOf: (acp: AcpMark, viewport: Viewport) => Rect = drawnSquare,
+): ProblemPlace[] {
+  const half = problemMarkSize(viewport.scale) / 2;
+  const nodes = diagram.nodes.filter((node) => problems.has(node.id)).map((node) => ({ id: node.id, key: drawnKey(node), at: problemMarkCentre(node, viewport, diagram.edges) }));
+  const described = new Set(describedAcps(diagram));
+  const acps = diagram.edges.flatMap((edge) =>
+    edge.acps
+      .filter((acp) => described.has(acp) && problems.has(acp.claim))
+      .map((acp) => {
+        const square = squareOf(acp, viewport);
+        const [x, y, beside] = [square.x + square.width / 2, square.y + square.height / 2, square.width / 2 + half + PROBLEM_MARK_CLEAR];
+        const at = { left: { x: x + beside, y }, right: { x: x - beside, y }, above: { x, y: y + beside }, below: { x, y: y - beside } }[labelSide(acp)];
+        return { id: acp.claim, key: `${acp.claim} ${edgeKey(edge)}`, at };
+      }),
+  );
+  return [...nodes, ...acps];
+}
+
+/** An ACP's square as the diagram draws it, in CSS px of the canvas. */
+function drawnSquare({ square }: AcpMark, { scale, offsetX, offsetY }: Viewport): Rect {
+  return { x: square.x * scale + offsetX, y: square.y * scale + offsetY, width: square.width * scale, height: square.height * scale };
+}
+
+/**
+ * The problem mark under the canvas point, with a margin of 2 px, or null.
+ * The mark is over its node, so it is asked first.
  */
 export function hitProblemMark(
   diagram: Diagram,
@@ -412,16 +453,11 @@ export function hitProblemMark(
   x: number,
   y: number,
   problems: ReadonlyMap<string, ProblemMarkSeverity> | null | undefined,
-): DiagramNode | null {
+): ProblemPlace | null {
   if (!problems || problems.size === 0) return null;
   const reach = problemMarkSize(viewport.scale) / 2 + 2;
   // The last drawn is on top: asked first.
-  for (const node of [...diagram.nodes].reverse()) {
-    if (!problems.has(node.id)) continue;
-    const centre = problemMarkCentre(node, viewport, diagram.edges);
-    if (Math.abs(x - centre.x) <= reach && Math.abs(y - centre.y) <= reach) return node;
-  }
-  return null;
+  return problemPlaces(diagram, viewport, problems).reverse().find(({ at }) => Math.abs(x - at.x) <= reach && Math.abs(y - at.y) <= reach) ?? null;
 }
 
 /** A use of a term under a canvas point: its node, and the mark under the point. */
@@ -731,14 +767,15 @@ function drawAcps(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
     // The overview draws a description's square larger: its label is as much farther off.
     const off = marks.overview?.has(acp.claim) && acp.package === null ? Math.max(0, (OVERVIEW_ACP / scale - square.width) / 2) : 0;
     const side = labelSide(acp);
-    context.fillText(label.text, label.x + (side === 'right' ? off : side === 'left' ? -off : 0), label.baseline - (side === 'above' ? off : 0));
+    context.fillText(label.text, label.x + (side === 'right' ? off : side === 'left' ? -off : 0), label.baseline + (side === 'above' ? -off : side === 'below' ? off : 0));
   }
 }
 
 /** Where an ACP's label is of its square. */
-function labelSide({ square, label }: AcpMark): 'left' | 'right' | 'above' {
+function labelSide({ square, label }: AcpMark): 'left' | 'right' | 'above' | 'below' {
   if (label.x >= square.x + square.width) return 'right';
-  return label.x + label.width <= square.x ? 'left' : 'above';
+  if (label.x + label.width <= square.x) return 'left';
+  return label.baseline > square.y + square.height ? 'below' : 'above';
 }
 
 /**
@@ -1400,24 +1437,9 @@ function drawProblemMarks(
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
   const half = problemMarkSize(viewport.scale) / 2;
-  const marked = diagram.nodes.flatMap((node) => {
-    const severity = problems.get(node.id);
-    return severity ? [{ severity, at: problemMarkCentre(node, viewport, diagram.edges), haloed: marks.selected === node.id || marks.focus === drawnKey(node) }] : [];
-  });
-  // Beside an ACP's description in the overview's pictures, which draw no
-  // label there; the diagram itself has no such mark (#1595).
-  if (marks.overview) {
-    for (const acp of describedAcps(diagram)) {
-      const severity = problems.get(acp.claim);
-      const square = overviewSquare(acp, viewport);
-      if (!severity) continue;
-      // Clear of the label, on the square's other side.
-      const [x, y, beside] = [square.x + square.width / 2, square.y + square.height / 2, square.width / 2 + half + 2];
-      const side = labelSide(acp);
-      marked.push({ severity, at: side === 'above' ? { x, y: y + beside } : { x: x + (side === 'left' ? beside : -beside), y }, haloed: false });
-    }
-  }
-  for (const { severity, at, haloed } of marked) {
+  for (const { id, key, at } of problemPlaces(diagram, viewport, problems, marks.overview ? overviewSquare : drawnSquare)) {
+    const severity = problems.get(id)!;
+    const haloed = marks.selected === id || marks.focus === key;
     const { x, y } = at;
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     context.lineCap = 'round';
