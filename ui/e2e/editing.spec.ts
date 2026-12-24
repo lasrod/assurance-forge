@@ -157,6 +157,7 @@ test('a Strategy is added alone, takes only Goals under it, and develops an unde
     /^Add Context/,
     /^Add$/,
     /^Challenge$/,
+    /^Mark as undeveloped$/,
     /^Select Line/,
     /^Move…/,
     /^Connect Child…/,
