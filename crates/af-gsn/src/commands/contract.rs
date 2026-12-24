@@ -200,13 +200,18 @@ pub fn set_supported_by_contract(
 /// The ids of the element's to-be-supported-by-contract tags (R29), in
 /// document order.
 pub(super) fn contract_tags(element: SacmElement<'_>) -> Vec<ElementId> {
+    tags_with(element, SUPPORTED_BY_CONTRACT_KEY)
+}
+
+/// The ids of the element's tags keyed `key`, in document order.
+pub(super) fn tags_with(element: SacmElement<'_>, key: &str) -> Vec<ElementId> {
     element
         .tagged_values()
         .filter(|tag| {
             tag.key()
                 .and_then(|key| key.values().first())
                 .and_then(|value| value.content())
-                == Some(SUPPORTED_BY_CONTRACT_KEY)
+                == Some(key)
         })
         .map(|tag| tag.id().clone())
         .collect()

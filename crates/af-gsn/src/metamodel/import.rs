@@ -13,7 +13,8 @@
 //!   inference into it, as W39 makes the lines below a Strategy the one
 //!   above it: their ids and names, which GSN does not draw, are not kept.
 //! - **The GSN attributes** are carried by the mapping record's attribute
-//!   table: `undeveloped` as `needsSupport`, `toBeSupportedByContract` as
+//!   table: a Goal's `undeveloped` as `needsSupport`, a Strategy's as its
+//!   tag (R39), `toBeSupportedByContract` as
 //!   `needsSupport` and its tag (R29), `uninstantiated` as `isAbstract`,
 //!   `isPublic` as a citation in an interface (W67), a line's `isMany` or
 //!   `isOptional` as the multiplicity tag of the element at its lower end
@@ -23,8 +24,7 @@
 //!   `axiomatic` (mapping table, "Pure-SACM export"), and each Strategy at
 //!   the ends of `SupportedBy` folded into the inference above it (W39; the
 //!   mapping record, "A Strategy at the ends of SupportedBy").
-//! - **What it refuses** ([`refusals`], then [`import`]): a Strategy marked
-//!   undeveloped, which SACM 2.3 cannot hold (gap row 15); any other GSN
+//! - **What it refuses** ([`refusals`], then [`import`]): a GSN
 //!   attribute the attribute table does not map, and any other content a
 //!   read kept that the import does not carry; a Strategy W39 does not
 //!   fold; and anything the
@@ -50,13 +50,9 @@ use super::{Foreign, NAMESPACES, attributes, gsn_class, in_gsn_direction, is_gsn
 use crate::commands;
 use crate::view::{
     self, CHOICE_ROLE, MULTIPLICITY_KEY, MultiplicityKind, NodeKind, ROLE_KEY,
-    SUPPORTED_BY_CONTRACT_KEY, UPPER_BOUND_KEY, View,
+    SUPPORTED_BY_CONTRACT_KEY, UNDEVELOPED_KEY, UNDEVELOPED_VALUE, UPPER_BOUND_KEY, View,
 };
 
-/// AF-IMPORT-001: a Strategy is marked undeveloped (v2.2 Figure 2), which
-/// SACM 2.3 cannot hold (gap row 15): the file is not imported until the
-/// user decides how that mark is carried (GM5).
-pub const UNDEVELOPED_STRATEGY: &str = "AF-IMPORT-001";
 /// AF-IMPORT-002: an element holds a GSN attribute the attribute table does
 /// not map: not one v2.2 Figure 2 gives its class, not an XML Schema
 /// boolean, or a line both many and optional (GM5).
@@ -99,8 +95,7 @@ fn refused(code: &'static str, element: &str, detail: Option<&str>) -> Refused {
 }
 
 /// The attributes of v2.2 Figure 2 for each GSN class: those the attribute
-/// table maps. A Strategy's `undeveloped` is listed so that it is refused
-/// by its own code.
+/// table maps.
 fn mapped(class: &str) -> &'static [&'static str] {
     match class {
         "Goal" => &[
@@ -146,8 +141,7 @@ fn boolean(value: &str) -> Option<bool> {
     }
 }
 
-/// What refuses the file before the case is made (GM5): a Strategy marked
-/// undeveloped, a GSN attribute the attribute table does not map, and
+/// What refuses the file before the case is made (GM5): a GSN attribute the attribute table does not map, and
 /// content kept that the import does not carry. Empty, the import may still
 /// refuse for what it finds making the case.
 pub fn refusals(document: &Document) -> Vec<Refused> {
@@ -175,9 +169,6 @@ pub fn refusals(document: &Document) -> Vec<Refused> {
             }
             match boolean(attribute.value()) {
                 None => found.push(refused(ATTRIBUTE_NOT_MAPPED, id, Some(name))),
-                Some(true) if class == Some("Strategy") && name == "undeveloped" => {
-                    found.push(refused(UNDEVELOPED_STRATEGY, id, None));
-                }
                 Some(set) => {
                     many |= set && name == "isMany";
                     optional |= set && name == "isOptional";
@@ -692,6 +683,18 @@ fn declare(
                     id.clone(),
                     LangString::new(SUPPORTED_BY_CONTRACT_KEY),
                     LangString::new("true"),
+                ),
+            )?;
+        }
+        // R39: a Strategy has no declaration, so a tag of its own.
+        if class == "Strategy" && attributes.undeveloped {
+            apply(
+                document,
+                id.as_str(),
+                CreateTaggedValue::new(
+                    id.clone(),
+                    LangString::new(UNDEVELOPED_KEY),
+                    LangString::new(UNDEVELOPED_VALUE),
                 ),
             )?;
         }

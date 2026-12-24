@@ -29,9 +29,9 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateAssertedContext, CreateAssertedEvidence,
-    CreateAssertedInference, DeleteElement, EditError, RemoveReference, SetAssertionDeclaration,
+    CreateAssertedInference, DeleteElement, EditError, RemoveReference,
 };
-use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
+use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 
 use super::away::{AwayPlanner, away_join, under_cited};
 use super::move_node::{Strategies, Under, above_drawn};
@@ -1008,7 +1008,11 @@ impl Connector {
                         return Err(Refusal::NoOneInference);
                     }
                 }
-                false
+                super::repair::develops_strategy(
+                    document,
+                    to,
+                    self.role == Role::Support && node.undeveloped,
+                )?
             }
         };
         let element = document.get(to).ok_or(Refusal::NotANode)?;
@@ -1101,7 +1105,7 @@ impl Connector {
         }
         // W11.
         if develops {
-            steps.push(SetAssertionDeclaration::new(to, AssertionDeclaration::Asserted).into());
+            steps.extend(super::repair::developing(document, &to));
         }
         Ok((steps, premises))
     }

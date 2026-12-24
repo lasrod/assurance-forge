@@ -6,16 +6,18 @@
 //! problem that reports the join.
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateAssertedContext, DeleteElement, EditError,
-    RemoveReference, SetAssertionDeclaration,
+    self, BatchError, BatchMutation, CreateAssertedContext, CreateTaggedValue, DeleteElement,
+    EditError, Operation, RemoveReference, SetAssertionDeclaration, SetContent,
 };
 use sacm::model::{
-    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd,
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString,
+    MultiLangString, ReferenceEnd, SacmElement,
 };
 
-use super::named::unnamed;
+use super::contract::tags_with;
+use super::named::{unfreed, unnamed};
 use super::{AddError, Refusal, TextSet, deletable, narrowable, package_of};
-use crate::view::{EdgeKind, NodeKind, View};
+use crate::view::{EdgeKind, NodeKind, UNDEVELOPED_KEY, UNDEVELOPED_VALUE, View};
 
 /// W26: why the undeveloped mark of the node `id` cannot be set to
 /// `undeveloped`, or `Ok` with whether that would change anything.
@@ -23,11 +25,11 @@ use crate::view::{EdgeKind, NodeKind, View};
 /// # Errors
 ///
 /// [`Refusal::NotANode`]; [`Refusal::NotAGoal`] for anything but a Goal
-/// whose declaration is `asserted` or `needsSupport`;
+/// whose declaration is `asserted` or `needsSupport`, or a Strategy;
 /// [`Refusal::AwayRepeats`] for an away goal, whose mark is the cited
-/// goal's (W62); [`Refusal::GoalSupported`] when a supported Goal would be
-/// marked; [`Refusal::NamedByMetadata`] when XMI metadata names a tag
-/// marking it deletes (#799).
+/// goal's (W62); [`Refusal::GoalSupported`] when a supported element would
+/// be marked; [`Refusal::NamedByMetadata`] when XMI metadata names a tag
+/// the change deletes (#799), or a value it drops (#802).
 pub fn undeveloped_change(
     document: &Document,
     view: &View,
@@ -61,7 +63,9 @@ pub fn undeveloped_change(
     if node.kind == NodeKind::Goal && node.defeated {
         return Err(Refusal::Defeated);
     }
-    if node.kind != NodeKind::Goal || !free {
+    // W113: a Strategy has no declaration; its mark is a tag (R39).
+    let strategy = node.kind == NodeKind::Strategy;
+    if !strategy && (node.kind != NodeKind::Goal || !free) {
         return Err(Refusal::NotAGoal);
     }
     if node.undeveloped == undeveloped {
@@ -75,6 +79,10 @@ pub fn undeveloped_change(
     if undeveloped && supported {
         return Err(Refusal::GoalSupported);
     }
+    if strategy {
+        unfreed(document, &strategy_mark(element, undeveloped))?;
+        return Ok(true);
+    }
     // #799: marking it deletes its to-be-supported-by-contract tags, which
     // are not deleted while XMI metadata names one.
     if undeveloped {
@@ -83,11 +91,67 @@ pub fn undeveloped_change(
     Ok(true)
 }
 
+/// W113: what marks the Strategy `element` undeveloped, or clears the mark
+/// (R39): marked, its first tag with the key says `true` and any other goes,
+/// or one is made; cleared, every one goes.
+fn strategy_mark(element: SacmElement<'_>, undeveloped: bool) -> Vec<Operation> {
+    let tags = tags_with(element, UNDEVELOPED_KEY);
+    let deleted = tags.iter().skip(usize::from(undeveloped));
+    let mut steps: Vec<Operation> = deleted
+        .map(|tag| DeleteElement::new(tag.clone()).into())
+        .collect();
+    if undeveloped {
+        steps.push(match tags.first() {
+            Some(tag) => {
+                SetContent::new(tag.clone(), MultiLangString::from(UNDEVELOPED_VALUE)).into()
+            }
+            None => CreateTaggedValue::new(
+                element.id().clone(),
+                LangString::new(UNDEVELOPED_KEY),
+                LangString::new(UNDEVELOPED_VALUE),
+            )
+            .into(),
+        });
+    }
+    steps
+}
+
+/// W11: what develops the element `id`, support added under it: a Goal
+/// declared `asserted`, a Strategy's undeveloped tags deleted (W113).
+pub(super) fn developing(document: &Document, id: &ElementId) -> Vec<Operation> {
+    match document.get(id.as_str()) {
+        Some(element) if element.kind() == SacmKind::ArgumentReasoning => {
+            strategy_mark(element, false)
+        }
+        _ => vec![SetAssertionDeclaration::new(id.clone(), AssertionDeclaration::Asserted).into()],
+    }
+}
+
+/// W11 under the Strategy `id`: whether support added there clears its
+/// undeveloped mark, refused while XMI metadata names a tag that goes
+/// (#799).
+///
+/// # Errors
+///
+/// [`Refusal::NamedByMetadata`] or [`Refusal::Entangled`], as
+/// [`unfreed`] says.
+pub(super) fn develops_strategy(
+    document: &Document,
+    id: &str,
+    undeveloped: bool,
+) -> Result<bool, Refusal> {
+    if undeveloped && let Some(element) = document.get(id) {
+        unfreed(document, &strategy_mark(element, false))?;
+    }
+    Ok(undeveloped)
+}
+
 /// W26: marks the Goal `id` undeveloped, or clears the mark. A Goal
 /// marked undeveloped loses its to-be-supported-by-contract tags (W70),
 /// drawn or not: the two marks share the declaration `needsSupport` and
 /// exclude each other (GSN v3 Table 1:4-1), so the one set replaces the
-/// other, and a stray tag left would make R29 read the other.
+/// other, and a stray tag left would make R29 read the other. W113: a
+/// Strategy is marked by its own tag (R39).
 ///
 /// # Errors
 ///
@@ -104,6 +168,17 @@ pub fn set_undeveloped(
     let held = document
         .get(id)
         .ok_or(AddError::Refused(Refusal::NotANode))?;
+    if held.kind() == SacmKind::ArgumentReasoning {
+        let steps = strategy_mark(held, undeveloped);
+        let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+            for step in steps {
+                tx.apply(step)?;
+            }
+            Ok(())
+        })
+        .map_err(AddError::Edit)?;
+        return Ok(TextSet::Changed(mutation));
+    }
     let element = held.id().clone();
     // Every tag with the key goes, the view's mark or one it does not draw
     // (AF-VIEW-023): kept, a `true` one would make the goal read as to be

@@ -488,7 +488,7 @@ impl Session {
         Ok((moved, record))
     }
 
-    /// Marks the Goal `element` undeveloped, or clears the mark. `None` when
+    /// Marks the Goal or Strategy `element` undeveloped, or clears the mark. `None` when
     /// it was that already.
     ///
     /// # Errors

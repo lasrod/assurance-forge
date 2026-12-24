@@ -344,7 +344,7 @@ pub enum Command {
         from: String,
         to: String,
     },
-    /// Mark the Goal `element` undeveloped, or clear the mark.
+    /// Mark the Goal or Strategy `element` undeveloped, or clear the mark.
     SetUndeveloped {
         element: String,
         /// True marks it; false clears the mark.
