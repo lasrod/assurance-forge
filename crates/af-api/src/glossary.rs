@@ -355,10 +355,15 @@ impl Core {
         package: Option<&str>,
         new_package_name: &str,
         name: &str,
+        language: Option<&str>,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
+        let language = match language.map(|asked| self.written_in(asked)).transpose() {
+            Ok(language) => language,
+            Err(refusal) => return refusal,
+        };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -366,7 +371,7 @@ impl Core {
             package,
             new_package_name,
         };
-        match open.session.add_category(place, name) {
+        match open.session.add_category(place, name, language.as_deref()) {
             Ok((made, record)) => self.changed(&record, Some(made.element)),
             Err(error) => term_refused(&error),
         }

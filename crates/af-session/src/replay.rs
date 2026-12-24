@@ -347,12 +347,13 @@ impl Session {
                 package,
                 new_package_name,
                 name,
+                language,
             } => {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
                 };
-                Some(term(self.add_category(place, name))?.1)
+                Some(term(self.add_category(place, name, language.as_deref()))?.1)
             }
             Command::SetCategoryName {
                 element,

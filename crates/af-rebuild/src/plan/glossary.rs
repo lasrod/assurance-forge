@@ -82,6 +82,7 @@ impl Planner<'_> {
                 package: texts::glossary_of(category),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
                 name: name.clone(),
+                language: None,
             },
             Made::Category(id.clone()),
         );

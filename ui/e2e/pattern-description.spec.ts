@@ -17,7 +17,7 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const topic = (page: Page, name: PatternTopic) => page.getByTestId(`pattern-topic-${name}`);
 const participant = (page: Page) => page.getByTestId('element-participant');
-// The second language's fields, beside the English (LG2): Japanese, in a file that holds it.
+// The second language's fields, in place of the English while the switch is on it (#1570): Japanese, in a file that holds it.
 const topicJa = (page: Page, name: PatternTopic) => page.getByTestId(`pattern-topic-${name}-second`);
 const participantJa = (page: Page) => page.getByTestId('element-participant-second');
 

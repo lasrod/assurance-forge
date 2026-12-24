@@ -9,6 +9,7 @@
 // the values (#972).
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { LabelledRow } from '../properties/LabelledRow';
 import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
 import {
@@ -26,18 +27,19 @@ import {
   Tree,
   type TreeNode,
 } from '../design';
-import type { MessageKey } from '../i18n/messages';
+import { translate, type MessageKey } from '../i18n/messages';
 import { IN_NO_LANGUAGE, caseText, langOf } from '../shared/caseText';
 import { applyShortcut } from '../shell/shortcuts';
 import { TextProperty } from '../properties/TextProperty';
 import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
-import { LANGUAGES_UNKNOWN } from '../languages/languages';
+import { LanguageSwitch } from '../languages/LanguageSwitch';
+import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
+import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
 import { FIELDS_OF } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
 import type { GlossaryAnswer } from '../document/documentState';
 import { actionable, type Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
-import type { LanguageSide } from '../languages/languageView';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -58,7 +60,7 @@ export interface GlossaryActions {
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
   /** `name` in `language`, for the status (#1190). */
   removeTerm: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
-  addCategory: (packageId: string | null, name: string) => Promise<GlossaryAnswer>;
+  addCategory: (packageId: string | null, name: string, language: string) => Promise<GlossaryAnswer>;
   /** The name taking `language` (LG6); `onMade` hears the revision it made. */
   setCategoryName: (id: string, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   removeCategory: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
@@ -157,6 +159,7 @@ export function GlossaryPanel({
   onMade,
   freshness = 'current',
   languages,
+  languageView,
   onUndo = () => {},
   readOnly = null,
 }: {
@@ -192,6 +195,8 @@ export function GlossaryPanel({
   freshness?: Freshness;
   /** The case's two languages and the others it holds (LG2, LG4); English alone when not given. */
   languages?: EditLanguages | null;
+  /** The language its texts are shown in (#1570): a field for each language of each text when not given. */
+  languageView?: LanguageView;
   /** Takes back the edit that made `revision`: a name's language replaced says so with Undo. */
   onUndo?: (revision: number) => unknown;
   /**
@@ -315,18 +320,24 @@ export function GlossaryPanel({
       return;
     }
     const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
-    if (!field) return;
+    if (!field) {
+      // Shown without it, the switch moved meanwhile: not taken later, when the switch is on it again (#1570).
+      if (glossary?.packages.some((entry) => [...entry.terms, ...entry.categories].some((each) => each.id === focus.id))) setFocus(null);
+      return;
+    }
     setFocus(null);
     field.focus();
     field.select();
-  }, [focus, selected, glossary]);
+  }, [focus, selected, glossary, languageView]);
 
   useEffect(() => {
     if (made === null) return;
     setPane('detail');
+    // The switch follows to the language the definition is asked in (#1570).
+    if (made.define !== null && languageView && languageView.on !== made.define) languageView.choose(made.define);
     setFocus({ id: made.term, field: made.define === null ? null : made.define === 'second' ? 'glossary-definition-second' : 'glossary-definition' });
     onMade?.();
-  }, [made, onMade]);
+  }, [made, onMade, languageView]);
 
   const { place, ask } = termPlace(glossary, selected);
   // Asked only where none is selected: a category added is shown in its glossary at once.
@@ -334,8 +345,15 @@ export function GlossaryPanel({
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
-    void actions.addCategory(packageId, freshName(t('glossaryNewCategory'), taken)).then((answer) => {
+    // Named in the language the switch is on, which its name takes (LG6), in
+    // words of that language; where the interface has none, in English, which
+    // the switch then follows to.
+    const tag = languageView ? tagOf(languageView.on, langs) : langs.english;
+    const worded = primary(tag) === 'ja' ? 'ja' : 'en';
+    const language = worded === primary(tag) ? tag : langs.english;
+    void actions.addCategory(packageId, freshName(translate(worded, 'glossaryNewCategory'), taken), language).then((answer) => {
       if (!answer.element) return;
+      if (language !== tag) languageView?.choose('english');
       onSelect(answer.element);
       setPane('detail');
       setFocus({ id: answer.element, field: 'glossary-category-name' });
@@ -379,12 +397,24 @@ export function GlossaryPanel({
       // After the detail is shown: its first field; in a file open read-only, which has none, the way
       // back to the list where the list is no longer shown (#972), else the focus stays in it.
       requestAnimationFrame(() => {
-        // Not the choice of a name's language before it (#1602).
-        const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea');
+        // A glossary's or a category's name in the other language: shown in it first, as Element Properties' (#1454).
+        const held = row?.startsWith('t:') ? null : detail.current?.querySelector<HTMLElement>('[data-testid$="-name-held"][data-side]');
+        if (held && languageView) flushSync(() => languageView.choose(held.dataset.side as LanguageSide));
+        // Not the choice of the language shown, above it.
+        const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea')
+          // A name in neither language has no field: the command that replaces it (#1454).
+          ?? detail.current?.querySelector<HTMLElement>('[data-testid$="-name-replace"]');
         if (field) field.focus();
         else if (list.current?.getClientRects().length === 0) detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
       });
     }
+  };
+
+  /** Back to the list, where it is shown alone: the focus, which was in the detail, on its selected row. */
+  const toList = () => {
+    const alone = list.current?.getClientRects().length === 0;
+    flushSync(() => setPane('list'));
+    if (alone) list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
 
   const select = (value: Row) => {
@@ -464,9 +494,10 @@ export function GlossaryPanel({
           )}
         </div>
         <div className="af-glossary-detail" ref={detail} data-testid="glossary-detail" onKeyDown={(event) => {
-          if (event.key === 'Escape' && pane === 'detail' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setPane('list');
+          // Not from a field, where Escape takes back what is typed; the switch's choices are inputs too.
+          if (event.key === 'Escape' && pane === 'detail' && !(event.target as HTMLElement).matches('input:not([type="radio"]), textarea')) toList();
         }}>
-          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
+          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={toList}>
             {t('glossaryBack')}
           </Button>
           {shownInUse && <InUse uses={shownInUse.uses} t={t} separator={separator} onUse={(use) => {
@@ -479,77 +510,85 @@ export function GlossaryPanel({
               onSelect(use.element);
             }
           }} />}
-          {mode === 'terms' && term ? (
-            <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onManage={() => {
-              onMode('categories');
-              onSelect(term.pkg.id);
-            }} onCategory={(id) => {
-              onMode('categories');
-              onSelect(id);
-            }} />
-          ) : mode === 'categories' && category ? (
-            <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
-              {!editable ? (
-                category.category.name !== null ? (
-                  <ValueRow label={t('glossaryName')} text={category.category.name} lang={langOf(category.category.nameLanguage)} data-testid="glossary-category-name" />
+          <LanguageViewContext.Provider value={languageView ?? null}>
+            {/* Not over a name read only alone, which it would not change. */}
+            {languageView && row !== null && (term !== null && mode === 'terms' || editable) && (pkg === null || pkg.addable) && (
+              <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="glossary-language-switch" />
+            )}
+            {mode === 'terms' && term ? (
+              <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onManage={() => {
+                onMode('categories');
+                onSelect(term.pkg.id);
+              }} onCategory={(id) => {
+                onMode('categories');
+                onSelect(id);
+              }} />
+            ) : mode === 'categories' && category ? (
+              <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
+                {!editable ? (
+                  category.category.name !== null ? (
+                    <ValueRow label={t('glossaryName')} text={category.category.name} lang={langOf(category.category.nameLanguage)} data-testid="glossary-category-name" />
+                  ) : (
+                    // No name: its identifier, said to be one, as Element Properties shows it.
+                    <LabelledRow label={t('propertyId')}>
+                      <p className="af-text-value" data-mono="" data-testid="glossary-category-id">
+                        {category.category.id}
+                      </p>
+                    </LabelledRow>
+                  )
                 ) : (
-                  // No name: its identifier, said to be one, as Element Properties shows it.
-                  <LabelledRow label={t('propertyId')}>
-                    <p className="af-text-value" data-mono="" data-testid="glossary-category-id">
-                      {category.category.id}
-                    </p>
-                  </LabelledRow>
-                )
-              ) : (
-                <NameInLanguages
-                  label={t('glossaryName')}
-                  name={category.category.name}
-                  nameLanguage={category.category.nameLanguage}
-                  languages={langs}
-                  t={t}
-                  revision={glossary?.revision ?? 0}
-                  onCommit={(text, language, onMade) => actions.setCategoryName(category.category.id, text, language, onMade)}
-                  onUndo={onUndo}
-                  hint={t('fieldHint')}
-                  data-testid="glossary-category-name"
-                />
-              )}
-              <LabelledRow label={t('glossaryCategoryUses')}>
-                <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
-              </LabelledRow>
-            </div>
-          ) : pkg ? (
-            // The glossary itself (#1602): its name, and another added beside it.
-            <div className="af-text-properties" key={pkg.id} {...{ [FIELDS_OF]: pkg.id }}>
-              {editable && pkg.addable ? (
-                <NameInLanguages
-                  label={t('glossaryName')}
-                  name={pkg.name}
-                  nameLanguage={pkg.nameLanguage}
-                  languages={langs}
-                  t={t}
-                  revision={glossary?.revision ?? 0}
-                  onCommit={(text, language, onMade) => actions.setGlossaryName(pkg, text, language, onMade)}
-                  onUndo={onUndo}
-                  hint={t('fieldHint')}
-                  data-testid="glossary-package-name"
-                />
-              ) : (
-                <ValueRow label={t('glossaryName')} text={pkg.name ?? t('glossaryPackageUnnamed')} lang={pkg.name === null ? undefined : langOf(pkg.nameLanguage)} data-testid="glossary-package-name" />
-              )}
-              <div className="af-glossary-another">
-                <Button icon={<Plus />} onClick={onAddGlossary} unavailable={held} reason={heldReason} data-testid="glossary-add-package">
-                  {t('glossaryAddPackage')}
-                </Button>
+                  <NameInLanguages
+                    label={t('glossaryName')}
+                    name={category.category.name}
+                    nameLanguage={category.category.nameLanguage}
+                    holds={category.category.id}
+                    languages={langs}
+                    t={t}
+                    revision={glossary?.revision ?? 0}
+                    onCommit={(text, language, onMade) => actions.setCategoryName(category.category.id, text, language, onMade)}
+                    onUndo={onUndo}
+                    hint={t('fieldHint')}
+                    data-testid="glossary-category-name"
+                  />
+                )}
+                <LabelledRow label={t('glossaryCategoryUses')}>
+                  <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
+                </LabelledRow>
               </div>
-            </div>
-          ) : (
-            packages.length > 0 && (
-              <p className="datum-meta af-dock-empty">
-                {t(mode === 'terms' ? (empty ? 'glossaryNone' : 'glossaryChoose') : empty ? 'glossaryNoCategories' : 'glossaryChooseCategory')}
-              </p>
-            )
-          )}
+            ) : pkg ? (
+              // The glossary itself (#1602): its name, and another added beside it.
+              <div className="af-text-properties" key={pkg.id} {...{ [FIELDS_OF]: pkg.id }}>
+                {editable && pkg.addable ? (
+                  <NameInLanguages
+                    label={t('glossaryName')}
+                    name={pkg.name}
+                    nameLanguage={pkg.nameLanguage}
+                    holds={pkg.id}
+                    languages={langs}
+                    t={t}
+                    revision={glossary?.revision ?? 0}
+                    onCommit={(text, language, onMade) => actions.setGlossaryName(pkg, text, language, onMade)}
+                    onUndo={onUndo}
+                    hint={t('fieldHint')}
+                    data-testid="glossary-package-name"
+                  />
+                ) : (
+                  <ValueRow label={t('glossaryName')} text={pkg.name ?? t('glossaryPackageUnnamed')} lang={pkg.name === null ? undefined : langOf(pkg.nameLanguage)} data-testid="glossary-package-name" />
+                )}
+                <div className="af-glossary-another">
+                  <Button icon={<Plus />} onClick={onAddGlossary} unavailable={held} reason={heldReason} data-testid="glossary-add-package">
+                    {t('glossaryAddPackage')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              packages.length > 0 && (
+                <p className="datum-meta af-dock-empty">
+                  {t(mode === 'terms' ? (empty ? 'glossaryNone' : 'glossaryChoose') : empty ? 'glossaryNoCategories' : 'glossaryChooseCategory')}
+                </p>
+              )
+            )}
+          </LanguageViewContext.Provider>
         </div>
       </div>
     </div>
@@ -686,6 +725,7 @@ function TermDetail({
         label={t('glossaryFullName')}
         name={term.name}
         nameLanguage={term.nameLanguage}
+        holds={term.id}
         languages={languages}
         t={t}
         revision={revision}

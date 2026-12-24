@@ -583,6 +583,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("setCaseName", "language"),
     // A glossary's name, as a category's; a new one's is English (#1602).
     ("addGlossary", "language"),
+    ("addCategory", "language"),
     ("setGlossaryName", "language"),
     // A version or a date is in no language: the name alone takes one, and
     // a new name is refused without it (AF-EVID-010, #1362).

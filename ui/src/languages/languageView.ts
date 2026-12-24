@@ -1,8 +1,9 @@
-// The language Element Properties shows and edits its texts in (#1454): one
-// switch, EN | JA, for every text in the panel, in place of a field for each
-// language of each text. A choice of what is seen, never an edit. Fields
-// drawn with no view given (the Glossary, Pattern Properties, a case's name
-// in its dialog) show both languages, as before.
+// The language the case's texts are shown and edited in: one switch, EN | JA,
+// in place of a field for each language of each text, in Element Properties
+// (#1454), Pattern Properties and the Glossary (#1570). It is one choice: the
+// panels' switches move together. A choice of what is seen, never an edit.
+// Fields drawn with no view given show both languages; a name in a dialog
+// has its own choice.
 
 import { createContext, useContext } from 'react';
 import type { EditLanguages } from '../core/Core';

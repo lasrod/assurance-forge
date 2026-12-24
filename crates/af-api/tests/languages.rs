@@ -551,7 +551,7 @@ fn issue_1190_a_proposal_quotes_a_name_renamed_in_the_language_it_is_written() {
     let EditResult::Applied {
         element: Some(category),
         ..
-    } = core.add_category(None, "Glossary", "Hazards")
+    } = core.add_category(None, "Glossary", "Hazards", None)
     else {
         panic!("no category added");
     };
@@ -1602,4 +1602,43 @@ fn a_second_language_tagged_after_another_is_the_step_refused() {
     // One tag, and a text in it, is a proposal.
     let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
     propose(&mut core, serde_json::json!([tag("fr"), write("fr")])).expect("it is taken");
+}
+
+/// A category added takes the language it is named in (W42, LG6; #1570):
+/// English with none said, the case's second language as the case writes
+/// its tag, and no other; a proposal quotes the name in that language.
+#[test]
+fn w42_a_category_is_named_in_the_language_asked() {
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).expect("setup");
+    let mut core = opened(&bytes, "en");
+    let before = written(&mut core);
+    assert_eq!(
+        core.add_category(Some("tp_core"), "Glossary", "Risque", Some("fr")),
+        EditResult::Refused {
+            code: "AF-EDIT-127".to_owned()
+        }
+    );
+    assert_eq!(written(&mut core), before);
+    applied(core.add_category(Some("tp_core"), "Glossary", "手法", Some("ja")));
+    applied(core.add_category(Some("tp_core"), "Glossary", "Method", None));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"<name lang="ja" content="手法""#), "{xmi}");
+    assert!(xmi.contains(r#"<name lang="en" content="Method""#), "{xmi}");
+
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.add_category(Some("tp_core"), "Glossary", "範囲外", Some("ja")));
+    let review = core.review().expect("review");
+    assert_eq!(
+        review.proposals[0].changes[0].text_languages,
+        [Some("ja".to_owned())]
+    );
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"<name lang="ja" content="範囲外""#), "{xmi}");
 }

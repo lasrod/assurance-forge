@@ -354,6 +354,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
                 | "setCaseName"
                 | "setEvidenceArtifact"
                 | "addGlossary"
+                | "addCategory"
                 | "setGlossaryName",
             ) => &["language"],
             Some("setCovers") => &["name", "language", "version"],

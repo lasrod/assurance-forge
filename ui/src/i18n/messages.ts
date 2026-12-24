@@ -1572,7 +1572,7 @@ const en = {
   nameLanguage: 'Name language',
   // The switch of the language Element Properties shows its texts in (#1454).
   languageSwitchAbout: 'About the language',
-  languageSwitchTip: "Texts below are shown and edited in this language. The diagram uses the interface's language, else English, else the language there is.",
+  languageSwitchTip: "Every panel shows and edits texts in this language. The diagram uses the interface's language, else English, else the language there is.",
   languageWrittenIn: 'Written in {language}',
   nameReplaceWithEnglish: 'Replace with an English name',
   nameReplaceWithJapanese: 'Replace with a Japanese name',
@@ -4461,7 +4461,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   languageShownSpoken: '図に表示中',
   nameLanguage: '名前の言語',
   languageSwitchAbout: '言語について',
-  languageSwitchTip: '以下のテキストをこの言語で表示・編集します。図には表示言語のテキスト、なければ英語、それもなければ他の言語のテキストが表示されます。',
+  languageSwitchTip: 'どのパネルでも、テキストをこの言語で表示・編集します。図には表示言語のテキスト、なければ英語、それもなければ他の言語のテキストが表示されます。',
   languageWrittenIn: '{language}で書かれています',
   nameReplaceWithEnglish: '英語の名前に置き換える',
   nameReplaceWithJapanese: '日本語の名前に置き換える',

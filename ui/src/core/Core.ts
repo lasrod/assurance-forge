@@ -652,8 +652,8 @@ export interface Core {
   addGlossary(name: string, language?: string): Promise<EditResult>;
   /** Renames a glossary, the name taking `language` (LG6); without one, keeping its own (W111). */
   setGlossaryName(id: string, name: string, language?: string): Promise<EditResult>;
-  /** Adds a category named `name`, placed as a term is. */
-  addCategory(packageId: string | null, newPackageName: string, name: string): Promise<EditResult>;
+  /** Adds a category named `name` in `language`, one of the two (LG6), or English without one, placed as a term is. */
+  addCategory(packageId: string | null, newPackageName: string, name: string, language?: string): Promise<EditResult>;
   /** Renames a category, the name taking `language` (LG6); without one, keeping its own. */
   setCategoryName(id: string, name: string, language?: string): Promise<EditResult>;
   /** Removes a category: refused (AF-TERM-009) while anything refers to it. */

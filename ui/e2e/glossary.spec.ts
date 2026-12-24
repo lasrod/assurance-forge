@@ -223,7 +223,8 @@ test('added in Japanese, a term is focused in its package opened, or its Japanes
   await page.getByTestId('add-term-definition').press('Control+Enter');
   await expect(item(page, '故障')).toBeFocused();
   await expect(page.getByTestId('glossary-definition-second')).toHaveValue('異常な状態。');
-  await expect(page.getByTestId('glossary-definition')).toHaveValue('');
+  // One field, in the language the switch is on (#1570).
+  await expect(page.getByTestId('glossary-definition')).toHaveCount(0);
   await page.getByTestId('glossary-add').click();
   await page.getByTestId('add-term-text').fill('誤り');
   await page.getByTestId('add-term-text').press('Enter');

@@ -500,7 +500,8 @@ fn w111_a_glossary_is_renamed_and_its_language_kept_unless_chosen() {
 #[test]
 fn w42_a_category_is_added_and_renamed_its_name_once_in_its_package() {
     let mut document = sample("terms.sacm.xmi");
-    let made = add_category(&mut document, place(Some("tp_core")), " Method ").expect("added");
+    let made =
+        add_category(&mut document, place(Some("tp_core")), " Method ", None).expect("added");
     let back = strict(&document);
     let found = glossary(&back, "en");
     let names: Vec<Option<&str>> = found.packages[0]
@@ -510,15 +511,25 @@ fn w42_a_category_is_added_and_renamed_its_name_once_in_its_package() {
         .collect();
     assert_eq!(names, [Some("Scope"), Some("Risk"), Some("Method")]);
     assert_eq!(
-        refusal(add_category(&mut document, place(Some("tp_core")), "Risk")),
+        refusal(add_category(
+            &mut document,
+            place(Some("tp_core")),
+            "Risk",
+            None
+        )),
         Refusal::CategoryNameTaken
     );
     assert_eq!(
-        refusal(add_category(&mut document, place(Some("tp_core")), " ")),
+        refusal(add_category(
+            &mut document,
+            place(Some("tp_core")),
+            " ",
+            None
+        )),
         Refusal::CategoryNameEmpty
     );
     // Another package may have a category of that name.
-    add_category(&mut document, place(Some("tp_standards")), "Risk").expect("added");
+    add_category(&mut document, place(Some("tp_standards")), "Risk", None).expect("added");
     assert!(
         set_category_name(&mut document, &made.element, "Methods", None)
             .expect("set")

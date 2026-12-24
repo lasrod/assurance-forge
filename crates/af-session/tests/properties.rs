@@ -359,6 +359,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             package: None,
             new_package_name: "Glossary".to_owned(),
             name: ["Parts", "Roads"][choices.below(2)].to_owned(),
+            language: None,
         },
         42 => Command::SetTermCategories {
             element: names.kept(&[Sacm::Term, Sacm::Expression], choices),

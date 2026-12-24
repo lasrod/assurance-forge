@@ -181,13 +181,15 @@ impl Session {
         &mut self,
         place: Place<'_>,
         name: &str,
+        language: Option<&str>,
     ) -> Result<(Made, ChangeRecord), TermError> {
         let before = self.document.clone();
-        let made = terms::add_category(&mut self.document, place, name)?;
+        let made = terms::add_category(&mut self.document, place, name, language)?;
         let command = Command::AddCategory {
             package: place.package.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
             name: name.to_owned(),
+            language: language.map(str::to_owned),
         };
         let record = self.made(before, command, &made.mutation)?;
         Ok((made, record))

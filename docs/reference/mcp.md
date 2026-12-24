@@ -2233,6 +2233,7 @@ Rename the glossary `element`, a terminology package of the case (W111), which `
 Add a category named `name`, placed as a term is (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+- `language` (string, optional): The language the name is written in (LG6): English or the case's second language; any other is refused (AF-EDIT-127). Absent, English.
 - `name` (string, required): named in the description above.
 - `newPackageName` (string, required): The name of the terminology package made for it when the file has none.
 - `package` (string, required, may be null): The SACM id of the terminology package to add it to; when null, the file's one, refused when it has several (AF-TERM-008), or a new one when it has none.

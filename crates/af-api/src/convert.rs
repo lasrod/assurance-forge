@@ -1546,8 +1546,7 @@ pub(crate) fn proposal(
                 } => vec![held_name(copy), None, None],
                 Command::UsePattern { .. } => vec![pattern_language, None, None],
                 Command::RemovePattern { element } => vec![held_name(element), None],
-                Command::AddCategory { .. } => vec![en()],
-                Command::AddGlossary { language, .. } => {
+                Command::AddGlossary { language, .. } | Command::AddCategory { language, .. } => {
                     vec![language.as_deref().map_or_else(en, named)]
                 }
                 Command::SetCategoryName {
@@ -1580,10 +1579,11 @@ pub(crate) fn proposal(
             }
             // What it names an element it adds, for a change after it.
             let added = match &step.command {
-                Command::AddTerm { name, .. } | Command::AddCategory { name, .. } => Some(
+                Command::AddTerm { name, .. } => Some(
                     sacm::model::LangString::new(name).with_lang(af_terms::text::DEFAULT_LANGUAGE),
                 ),
-                Command::AddGlossary { name, language } => Some(
+                Command::AddGlossary { name, language }
+                | Command::AddCategory { name, language, .. } => Some(
                     sacm::model::LangString::new(name).with_lang(
                         language
                             .as_deref()
