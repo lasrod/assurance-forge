@@ -41,12 +41,18 @@ const ids = (claims: { row: OutlineRow }[]) => claims.map((claim) => claim.row.i
 describe('the overview', () => {
   it('holds an ACP’s description with the node its line leaves (#1595)', () => {
     const outline = [row('g1', 1), row('g2', 2), row('g3', 2)];
-    const described = { id: 'a', identifier: 'ACP1', from: 'g2', name: null, nameLanguage: null, statement: 'By HAZOP.', statementLanguage: 'en' };
+    const described = { id: 'a', identifier: 'ACP1', from: ['g2'], name: null, nameLanguage: null, statement: 'By HAZOP.', statementLanguage: 'en' };
     const read = new Case(overviewOf([element('g1'), element('g2'), element('g3', 'm', { findings: 1 }), element('a', 'm', { findings: 1 })]), outline, [described]);
     expect(said(read, TO_RESOLVE)).toEqual(['finding a', 'finding g3']);
     expect(read.claim('g2').nodes).toEqual(['g2', 'a']);
     expect(read.claim('g3').nodes).toEqual(['g3']);
     expect(read.claim('g1').counts.never).toBe(4);
+    // On lines from two nodes, it is in the branch of each, once in the case's, and after the first of them.
+    const shared = new Case(read.overview, outline, [{ ...described, from: ['g3', 'g2'] }]);
+    expect(shared.claim('g2').nodes).toEqual(['g2', 'a']);
+    expect(shared.claim('g3').nodes).toEqual(['g3', 'a']);
+    expect(shared.claim('g1').counts.never).toBe(4);
+    expect(said(shared, TO_RESOLVE)).toEqual(['finding a', 'finding g3']);
     // What is left to review may be the description alone.
     const rest = overviewOf([element('g1', 'm', { review: 'reviewed' }), element('g2', 'm', { review: 'reviewed' }), element('g3', 'm', { review: 'reviewed' }), element('a')]);
     expect(new Case(rest, outline, [described]).next()?.nodes).toContain('a');

@@ -707,19 +707,30 @@ fn a_proposal_changes_an_acps_description() {
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
     let mut core = opened(&bytes);
     let outline = core.outline().unwrap_or_else(|| panic!("open"));
-    let described: Vec<(&str, &str, &str)> = outline
+    let described: Vec<(&str, &str, String)> = outline
         .descriptions
         .iter()
         .map(|each| {
             (
                 each.id.as_str(),
                 each.identifier.as_str(),
-                each.from.as_str(),
+                each.from.join(" "),
             )
         })
         .collect();
-    assert_eq!(described, [("ACP1", "ACP1", "G1")]);
+    assert_eq!(described, [("ACP1", "ACP1", "G1".to_owned())]);
     assert!(outline.rows.iter().all(|row| row.id != "ACP1"));
+
+    // One Claim on lines from two nodes is listed once, with both.
+    let xmi = String::from_utf8(bytes).unwrap_or_else(|error| panic!("setup: {error}"));
+    let on_e2 = r#"xmi:id="E2" source="Sn2" target="G3""#;
+    assert!(xmi.contains(on_e2));
+    let shared = xmi.replace(on_e2, &format!(r#"{on_e2} metaClaim="ACP1""#));
+    let outline = opened(shared.as_bytes())
+        .outline()
+        .unwrap_or_else(|| panic!("open"));
+    let from: Vec<_> = outline.descriptions.iter().map(|each| &each.from).collect();
+    assert_eq!(from, [&["G1", "G3"]]);
 
     shown(core.start_proposal(None, None, AT));
     applied(&core.set_text("ACP1", TextField::Statement, "HAZOP report 7, revision 2."));

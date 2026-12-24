@@ -64,9 +64,9 @@ pub struct OutlineDescription {
     pub id: String,
     /// Its GSN identifier, as `ACP1`.
     pub identifier: String,
-    /// The SACM id of the node the line it is on leaves: it is reviewed
-    /// with that node's branch.
-    pub from: String,
+    /// The SACM ids of the nodes the lines it is on leave, each once: it is
+    /// reviewed with the branch of each.
+    pub from: Vec<String>,
     pub name: Option<String>,
     /// What it says, in the interface language where it has it.
     pub statement: Option<String>,

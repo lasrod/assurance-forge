@@ -125,10 +125,10 @@ export class Case {
       }
       above[row.level - 1] = row.id;
     }
-    // A description comes after the node its line leaves.
+    // A description comes after the first node a line of it leaves.
     const described = descriptions.filter((each) => this.elements.has(each.id));
     this.names = new Map<string, Named>([...this.rows, ...described.map((each) => [each.id, each] as const)]);
-    for (const each of described) this.order.set(each.id, (this.order.get(each.from) ?? outline.length) + 0.5);
+    for (const each of described) this.order.set(each.id, Math.min(...each.from.map((node) => this.order.get(node) ?? outline.length)) + 0.5);
   }
 
   /** The case is small enough to show as pictures. */

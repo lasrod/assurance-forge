@@ -1060,10 +1060,10 @@ id: string,
  */
 identifier: string, 
 /**
- * The SACM id of the node the line it is on leaves: it is reviewed
- * with that node's branch.
+ * The SACM ids of the nodes the lines it is on leave, each once: it is
+ * reviewed with the branch of each.
  */
-from: string, name: string | null, 
+from: Array<string>, name: string | null, 
 /**
  * What it says, in the interface language where it has it.
  */

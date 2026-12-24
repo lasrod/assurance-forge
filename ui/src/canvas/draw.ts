@@ -852,10 +852,32 @@ export function copyToShow(
   return copies.find(inView) ?? chosen ?? copies[0];
 }
 
-/** Everything drawn for the node with this id or the edge with this key, or null when it is neither. */
+/**
+ * Everything drawn for the node with this id, the edge with this key, or the
+ * ACP whose Claim has this id (its square and its label); null when it is
+ * none of them.
+ */
 export function boundsOf(diagram: Diagram, id: string): Rect | null {
   const node = drawnNode(diagram, id);
-  return node ? node.bounds : (findEdge(diagram, id)?.bounds ?? null);
+  if (node) return node.bounds;
+  const edge = findEdge(diagram, id);
+  if (edge) return edge.bounds;
+  for (const { acps } of diagram.edges) {
+    const acp = acps.find((each) => each.claim === id);
+    if (acp) return acpBounds(acp);
+  }
+  return null;
+}
+
+function acpBounds({ square, label }: AcpMark): Rect {
+  const x = Math.min(square.x, label.x);
+  const y = Math.min(square.y, label.baseline - label.size);
+  return {
+    x,
+    y,
+    width: Math.max(square.x + square.width, label.x + label.width) - x,
+    height: Math.max(square.y + square.height, label.baseline + label.size * 0.3) - y,
+  };
 }
 
 /** The font families: names and statements, and identifiers. */

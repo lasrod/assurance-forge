@@ -701,6 +701,13 @@ describe('a proposal open', () => {
     const size = { width: 800, height: 600, dpr: 1 };
     const acp = (claim: string, x: number) => ({ claim, package: null, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
     const line = { ...edge('E1', [{ x: 104, y: 180 }], { x: 104, y: 260 }), acps: [acp('ACP1', 100), acp('G1', 140)] };
+    // Found by its Claim, to be brought into view: its square and its label. A Claim drawn as a node is the node.
+    const { square, label } = line.acps[0]!;
+    const found = boundsOf({ ...diagram, edges: [line] }, 'ACP1')!;
+    expect(found.x).toBe(Math.min(square.x, label.x));
+    expect(found.x + found.width).toBe(Math.max(square.x + square.width, label.x + label.width));
+    expect(found.y + found.height).toBeGreaterThanOrEqual(square.y + square.height);
+    expect(boundsOf({ ...diagram, edges: [line] }, 'G1')).toEqual(drawnNode(diagram, 'G1')!.bounds);
     const drawing = recorder();
     draw(drawing.context, { ...diagram, edges: [line] }, at, palette, families, size, {
       selected: null,

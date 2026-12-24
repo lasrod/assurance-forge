@@ -65,11 +65,16 @@ describe('which nodes a review request covers (DL16)', () => {
     expect(requestNodes(ROWS, [], 'G2', 'case')).toEqual(['G1', 'S1', 'G2', 'Sn1', 'C1', 'G3', 'Sn2', 'G9']);
     expect(wholeCase(ROWS)).toHaveLength(8);
     // An ACP's description goes with the node its line leaves.
-    const described = [{ id: 'ACP1', from: 'S1' }, { id: 'ACP2', from: 'G2' }];
+    const described = [{ id: 'ACP1', from: ['S1'] }, { id: 'ACP2', from: ['G2'] }];
     expect(requestNodes(ROWS, described, 'G2', 'element')).toEqual(['G2']);
     expect(requestNodes(ROWS, described, 'G2', 'branch')).toEqual(['G2', 'ACP2', 'Sn1', 'C1']);
     expect(requestNodes(ROWS, described, 'G2', 'case')).toEqual(['G1', 'S1', 'ACP1', 'G2', 'ACP2', 'Sn1', 'C1', 'G3', 'Sn2', 'G9']);
     expect(requestNodes(ROWS, described, 'ACP1', 'branch')).toEqual(['ACP1']);
+    // One on lines from two nodes is in the branch of each, and once in the case.
+    const shared = [{ id: 'ACP3', from: ['G2', 'G3'] }];
+    expect(requestNodes(ROWS, shared, 'G2', 'branch')).toEqual(['G2', 'ACP3', 'Sn1', 'C1']);
+    expect(requestNodes(ROWS, shared, 'G3', 'branch')).toEqual(['G3', 'ACP3', 'C1', 'Sn2']);
+    expect(requestNodes(ROWS, shared, 'G2', 'case')).toEqual(['G1', 'S1', 'G2', 'ACP3', 'Sn1', 'C1', 'G3', 'Sn2', 'G9']);
   });
 });
 

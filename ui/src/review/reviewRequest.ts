@@ -69,12 +69,12 @@ export function requestNodes(rows: readonly Row[], descriptions: readonly Descri
 
 type Described = Pick<OutlineDescription, 'id' | 'from'>;
 
-/** `nodes`, each followed by the ACPs' descriptions on the lines that leave it: they have no row, and are reviewed with it (V14). */
+/** `nodes`, each followed by the ACPs' descriptions on the lines that leave it: they have no row, and are reviewed with it (V14). One on several lines comes once, after the first. */
 export function withDescriptions(nodes: readonly string[], descriptions: readonly Described[]): string[] {
   if (descriptions.length === 0) return [...nodes];
   const on = new Map<string, string[]>();
-  for (const { id, from } of descriptions) on.set(from, [...(on.get(from) ?? []), id]);
-  return nodes.flatMap((node) => [node, ...(on.get(node) ?? [])]);
+  for (const { id, from } of descriptions) for (const node of from) on.set(node, [...(on.get(node) ?? []), id]);
+  return [...new Set(nodes.flatMap((node) => [node, ...(on.get(node) ?? [])]))];
 }
 
 /**

@@ -1942,9 +1942,7 @@ export function App({
   /** A node asked for: in the diagram shown, or else in the whole case, if it draws it. */
   const showNode = (id: string) => {
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
-    // An ACP's Claim is shown by its ACP, not as a node: selected here.
-    const acpClaim = diagram?.diagram.edges.some((edge) => edge.acps.some((acp) => acp.claim === id)) ?? false;
-    if (drawn || (shownPackage === null && !shownArchitecture) || acpClaim) {
+    if (drawn || (shownPackage === null && !shownArchitecture)) {
       selectAndShow(id);
       return;
     }

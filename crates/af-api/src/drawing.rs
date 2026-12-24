@@ -387,13 +387,16 @@ impl Core {
             .collect();
         let mut descriptions: Vec<OutlineDescription> = Vec::new();
         for acp in &view.acps {
-            if let Some(node) = view.descriptions.iter().find(|node| node.id == acp.claim)
-                && !descriptions.iter().any(|each| each.id == node.id)
-            {
+            if let Some(known) = descriptions.iter_mut().find(|each| each.id == acp.claim) {
+                // One Claim may describe the ACPs of several lines.
+                if !known.from.contains(&acp.from) {
+                    known.from.push(acp.from.clone());
+                }
+            } else if let Some(node) = view.descriptions.iter().find(|node| node.id == acp.claim) {
                 descriptions.push(OutlineDescription {
                     id: node.id.clone(),
                     identifier: node.shown_identifier(),
-                    from: acp.from.clone(),
+                    from: vec![acp.from.clone()],
                     name: node.name.clone(),
                     statement: node.statement.clone(),
                     name_language: node.name_language.clone(),
