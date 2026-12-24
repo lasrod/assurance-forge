@@ -110,6 +110,15 @@ fn w109_each_language_is_written_beside_the_other_and_the_last_removes_it() {
 }
 
 #[test]
+fn w109_one_cleared_before_a_further_one_keeps_its_place() {
+    let mut document = strict(CASE);
+    set(&mut document, "I3", TextField::Statement, "", "en").expect("set");
+    // The second is not read as the first.
+    assert_eq!(values(&document, "I3"), [pair("en", "")]);
+    assert!(written(&document).contains("Second."));
+}
+
+#[test]
 fn w109_what_is_refused_leaves_the_document_as_it_was() {
     let mut document = strict(CASE);
     let before = written(&document);
@@ -118,8 +127,6 @@ fn w109_what_is_refused_leaves_the_document_as_it_was() {
         ("I2", TextField::Name, "Name", Refusal::NotANode),
         ("I2", TextField::Identifier, "L1", Refusal::NotANode),
         ("I2", TextField::MultiplicityLabel, "n", Refusal::NotANode),
-        // The second would become the first (#1364).
-        ("I3", TextField::Statement, "", Refusal::DescriptionsFollow),
         // What no line is drawn for.
         ("arg", TextField::Statement, "Text", Refusal::NotANode),
     ] {

@@ -1539,6 +1539,7 @@ A line to or from a node.
 
 - `declaration` (string, may be absent): What the relationship that draws it is declared, other than `asserted`: `assumed`, `axiomatic`, `needsSupport` or `asCited` (SACM 2.3 §11.8); for a defeated one, what the defeat replaced. The diagram does not draw it (AF-VIEW-008); the line's properties show it, and `clearDeclaration` sets it back to `asserted` (#940). Absent when it is `asserted`.
 - `defeated` (boolean, may be absent): The relationship that draws it is defeated (GSN v3 Table 1:6-2; challenges plan DF4, DF10): a challenge of it succeeded, and the diagram crosses its first line. It supports, or gives context to, nothing while the defeat stands. Absent when it is not.
+- `description` (string, may be absent): The description of the relationship that draws it, in the language read, which `setText` with the field `Statement` replaces (#1603). The diagram does not draw it. Absent when it has none.
 - `kind` (string, always): `supportedBy`, `inContextOf`, `challenge` or `neutral`.
 - `multiplicity` ([`Multiplicity`](#multiplicity-type), may be absent): The ball the diagram draws on the line, near its lower end: GSN's multiplicity or optionality (R18, E13). Absent on most lines.
 - `node` ([`NodeRef`](#noderef-type), always)

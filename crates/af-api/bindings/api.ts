@@ -3974,6 +3974,13 @@ texts: Array<string>,
  */
 textLanguages: Array<string | null>, 
 /**
+ * The text a line's description held in the language it is set in
+ * (W109), which the change replaces or, with an empty text, removes:
+ * no diagram shows it. Null where it held none, and for every other
+ * change.
+ */
+replaced: string | null, 
+/**
  * The nodes, lines, terms and other elements it names, in the order of
  * its fields: with an identifier and kind where the case, or the
  * proposal open, draws one as a node. An add names its parent alone

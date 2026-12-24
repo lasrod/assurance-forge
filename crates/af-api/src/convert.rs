@@ -1595,7 +1595,39 @@ pub(crate) fn proposal(
                 }),
                 _ => None,
             };
+            // The relationship of a line, in the case before the proposal or
+            // made by an earlier change of it.
+            let is_line = |id: &str| {
+                std::iter::once(&made_on)
+                    .chain(documents)
+                    .find_map(|document| document.get(id))
+                    .is_some_and(|element| {
+                        element
+                            .kind()
+                            .is_a(sacm::model::AbstractClass::AssertedRelationship)
+                    })
+            };
+            let replaced = match &step.command {
+                Command::SetText {
+                    element,
+                    field: af_gsn::commands::TextField::Statement,
+                    language,
+                    ..
+                } if is_line(element) => {
+                    let values = af_gsn::commands::text_values(
+                        made_on,
+                        element,
+                        af_gsn::commands::TextField::Statement,
+                    );
+                    af_terms::text::written_index(made_on, &values, language)
+                        .and_then(|index| values[index].content())
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned)
+                }
+                _ => None,
+            };
             ProposalChange {
+                replaced,
                 command,
                 kind,
                 field,
@@ -1647,11 +1679,7 @@ pub(crate) fn proposal(
                         field: af_gsn::commands::TextField::Statement,
                         ..
                     } if matches!(step.command, Command::ClearDeclaration { .. })
-                        || made_on.get(relationship).is_some_and(|element| {
-                            element
-                                .kind()
-                                .is_a(sacm::model::AbstractClass::AssertedRelationship)
-                        }) =>
+                        || is_line(relationship) =>
                     {
                         let ends = documents
                             .iter()

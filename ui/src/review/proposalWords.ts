@@ -118,7 +118,13 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t(change.asContext ? 'proposalChangeAddModuleReferenceContext' : 'proposalChangeAddModuleReference', { node: node(a), module: node(b) });
     case 'setText':
       // A line's description (W109): its relationship, then the nodes it is between, as below.
-      if (b && change.field === 'statement') return t('proposalChangeSetLineDescription', { line: heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t) });
+      if (b && change.field === 'statement') {
+        const line = heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t);
+        // No diagram shows the text it had, so it is said here.
+        if (change.replaced === null) return t('proposalChangeSetLineDescription', { line });
+        const replaced = quote(clean(change.replaced), textLanguage(change, 0));
+        return t(texts[0] ? 'proposalChangeReplaceLineDescription' : 'proposalChangeRemoveLineDescription', { line, replaced });
+      }
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'setPatternText':
       // A record with no topic says only that it changes the pattern.

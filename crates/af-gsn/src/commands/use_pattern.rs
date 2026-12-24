@@ -731,6 +731,8 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                             | SacmKind::AssertedContext
                             | SacmKind::AssertedEvidence
                     ) && !relationship.flag(Flag::IsCounter)
+                        // Its descriptions are built (W109), so as a node's.
+                        && !relationship.descriptions().any(names_by_reference)
                 })
         });
     if unbuilt {
@@ -1983,6 +1985,17 @@ pub(super) fn use_in(
                     ))?,
                 };
                 let made = made.created_ids()[0].clone();
+                // Its descriptions (W109), as an instance's: in the case's
+                // languages, the tokens of its upper end replaced.
+                let values = values_at(&upper, &at);
+                for description in relationship.descriptions() {
+                    let Some(content) = description.content() else {
+                        continue;
+                    };
+                    let content = built_text(tx.document(), content, languages, &values, true)
+                        .unwrap_or_else(|| content.clone());
+                    tx.apply(CreateDescription::new(made.clone(), content))?;
+                }
                 // Its assurance claim points (E11), in the pattern's order,
                 // each naming the Claim's instance made for this one (#962).
                 let mut claims: Vec<ElementId> = Vec::new();

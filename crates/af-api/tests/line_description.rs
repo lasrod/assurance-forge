@@ -137,3 +137,61 @@ fn w109_an_agent_proposes_a_lines_description_named_by_its_nodes() {
     applied(&core.undo());
     assert_eq!(written(&mut core), before);
 }
+
+/// What an agent reads of the line `id` below the node `node`.
+fn read_by_agent(core: &mut Core, node: &str, id: &str) -> Option<String> {
+    let asked = serde_json::from_value(serde_json::json!({ "id": node })).expect("asked");
+    let Ok(Answer::Element(element)) = core.answer(Request::Element(asked), context()) else {
+        panic!("not read");
+    };
+    let line = element.below.iter().find(|line| line.relationship == id);
+    line.unwrap_or_else(|| panic!("no {id}"))
+        .description
+        .clone()
+}
+
+#[test]
+fn w109_the_text_a_proposal_replaces_or_removes_is_read_and_said() {
+    let had = "Hardware and software faults together are all the faults.";
+    for text in ["Every fault is one of the two.", ""] {
+        let mut core = opened(DESCRIBED);
+        assert_eq!(read_by_agent(&mut core, "G1", "I1").as_deref(), Some(had));
+        assert_eq!(read_by_agent(&mut core, "G4", "I2"), None);
+        let command = serde_json::json!({
+            "command": "setText", "element": "I1", "field": "Statement",
+            "text": text, "language": "en"
+        });
+        propose(&mut core, &command).expect("filed");
+        let change = &proposal(&core).changes[0];
+        assert_eq!(change.replaced.as_deref(), Some(had));
+        assert_eq!(change.texts, [text]);
+    }
+}
+
+#[test]
+fn w109_a_description_is_held_when_a_premise_was_taken_away_since() {
+    let mut core = opened(DESCRIBED);
+    let command = serde_json::json!({
+        "command": "setText", "element": "I1", "field": "Statement",
+        "text": "Every fault is one of the two.", "language": "en"
+    });
+    propose(&mut core, &command).expect("filed");
+    let filed = proposal(&core);
+    applied(&core.remove("G2", core.revision()));
+    let accepted = core.accept_proposal(&filed.id, None, None, 2.0);
+    refused(&accepted, "AF-REVIEW-013");
+    let held = proposal(&core).held.expect("held");
+    assert_eq!(held.code, "AF-REVIEW-030");
+}
+
+#[test]
+fn w109_a_line_of_a_file_open_read_only_is_not_written() {
+    let mut core = opened(include_bytes!("../../../testdata/sacm/gsn-metamodel.xmi"));
+    let line = "r1";
+    let details = core.relationship(line).expect("a line");
+    assert_eq!(details.description_refusal.as_deref(), Some("AF-EDIT-126"));
+    refused(
+        &core.set_text_in(line, TextField::Statement, "Text.", "en"),
+        "AF-EDIT-126",
+    );
+}

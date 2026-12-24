@@ -22,6 +22,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   theCase: false,
   texts: [],
   textLanguages: [],
+  replaced: null,
   elements,
   created: [],
   patternValues: [],
@@ -83,6 +84,13 @@ describe('a proposal’s changes in words (PP10)', () => {
     const line = [node('I2', null), node('G4'), node('G5'), node('G6')];
     expect(changeWords(change('setText', line, { field: 'statement', texts: ['Why.'] }), en, noTerms)).toBe('Sets the description of G4’s line to G5 and G6');
     expect(changeWords(change('setText', line, { field: 'statement', texts: ['Why.'] }), ja, noTerms)).toBe('G4 から G5、G6 への線の説明を設定');
+    // What it had is on no diagram: a text replaced or removed is said (#1603).
+    expect(changeWords(change('setText', line, { field: 'statement', texts: ['Why.'], replaced: 'Because.' }), en, noTerms)).toBe(
+      'Replaces the description of G4’s line to G5 and G6, which says Because.',
+    );
+    expect(changeWords(change('setText', line, { field: 'statement', texts: [''], replaced: 'Because.' }), en, noTerms)).toBe(
+      'Removes the description of G4’s line to G5 and G6, which says Because.',
+    );
   });
 
   it('names the line whose declaration is cleared as a refusal names it (#940)', () => {

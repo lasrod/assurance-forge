@@ -1064,7 +1064,13 @@ pub fn set_text(
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text, Some(language))?,
         TextField::Statement => {
-            statement_operation(document, element, text, language, Emptied::Refused)?
+            // W109: nothing draws a line's, so its place is kept.
+            let emptied = if draws_line(view, id) {
+                Emptied::KeptEmpty
+            } else {
+                Emptied::Refused
+            };
+            statement_operation(document, element, text, language, emptied)?
         }
         TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
@@ -1233,8 +1239,9 @@ fn name_operation(
 pub(crate) enum Emptied {
     /// A node's statement (W17, W94, W84): refused, AF-EDIT-138.
     Refused,
-    /// A pattern's intent (W77): the description kept, with an empty value
-    /// in the language, so the next is not read as the intent.
+    /// A pattern's intent (W77) or a line's description (W109): the
+    /// description kept, with an empty value in the language, so the next
+    /// is not read as it.
     KeptEmpty,
 }
 

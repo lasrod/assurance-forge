@@ -400,6 +400,7 @@ describe('reviewMarkdown', () => {
       kind: null,
       field: null,
       patternTopic: null,
+      replaced: null,
       artifactField: null,
       multiplicity: null,
       asContext: false,
