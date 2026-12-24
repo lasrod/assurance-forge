@@ -130,6 +130,18 @@ test('Pattern Properties shows every topic and parameter in one language, and ke
   }
 });
 
+test('a pattern’s name and the replacement typed over it are nearer to each other than to the Identifier (#1612)', async ({ page }) => {
+  await opened(page, 'pattern-file.sacm.xmi');
+  await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
+  await radio(page, PATTERN, 'JA').check();
+  await page.getByTestId('pattern-topic-name-replace').click();
+  await expect(page.getByTestId('pattern-topic-name')).toBeFocused();
+  const row = async (id: string) => (await page.locator('.af-text-property').filter({ has: page.getByTestId(id) }).boundingBox())!;
+  const [typed, held, identifier] = [await row('pattern-topic-name'), await row('pattern-topic-name-held'), await row('pattern-topic-identifier')];
+  expect(held.y - (typed.y + typed.height)).toBeCloseTo(8, 0);
+  expect(identifier.y - (held.y + held.height)).toBeCloseTo(16, 0);
+});
+
 test('a parameter declared while the switch is on Japanese takes the focus to its Japanese definition', async ({ page }) => {
   await opened(page, 'pattern-file.sacm.xmi');
   const at = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'G2')!.shape.rect;
