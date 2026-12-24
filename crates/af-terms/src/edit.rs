@@ -304,7 +304,8 @@ pub fn set_term_categories(
 }
 
 /// W42: adds a `Category` named `name` to the package `place` names, chosen
-/// or made as [`add_term`] does.
+/// or made as [`add_term`] does. The name is in `language` when one is
+/// chosen (LG6), else in English (W16).
 ///
 /// # Errors
 ///
@@ -314,6 +315,7 @@ pub fn add_category(
     document: &mut Document,
     place: Place<'_>,
     name: &str,
+    language: Option<&str>,
 ) -> Result<Made, TermError> {
     let name = name.trim();
     if name.is_empty() {
@@ -325,7 +327,7 @@ pub fn add_category(
     {
         return Err(Refusal::CategoryNameTaken.into());
     }
-    let named = new_name(name);
+    let named = LangString::new(name).with_lang(language.unwrap_or(DEFAULT_LANGUAGE));
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {

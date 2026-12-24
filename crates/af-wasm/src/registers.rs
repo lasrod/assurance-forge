@@ -214,20 +214,22 @@ impl WasmCore {
         json(&self.core.set_glossary_name(id, name, language.as_deref()))
     }
 
-    /// Adds a category named `name`, placed as a term is. `EditResult` as
-    /// JSON.
+    /// Adds a category named `name`, in `language` when one is given (LG6),
+    /// placed as a term is. `EditResult` as JSON.
     #[wasm_bindgen(js_name = addCategory)]
     pub fn add_category(
         &mut self,
         package: Option<String>,
         new_package_name: &str,
         name: &str,
+        language: Option<String>,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .add_category(package.as_deref(), new_package_name, name),
-        )
+        json(&self.core.add_category(
+            package.as_deref(),
+            new_package_name,
+            name,
+            language.as_deref(),
+        ))
     }
 
     /// Renames the category `id`, in `language` when given (LG6): English,

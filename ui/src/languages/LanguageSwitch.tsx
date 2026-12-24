@@ -1,5 +1,6 @@
-// The switch of the language Element Properties shows its texts in (#1454),
-// at the top of the panel, where it stays as the panel scrolls.
+// The switch of the language the case's texts are shown in, at the top of
+// Element Properties (#1454), Pattern Properties and the Glossary's detail
+// (#1570), where it stays as they scroll.
 
 import { useEffect, useId, useRef } from 'react';
 import type { EditLanguages } from '../core/Core';
@@ -18,7 +19,7 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-export function LanguageSwitch({ view, languages, t }: { view: LanguageView; languages: EditLanguages; t: T }) {
+export function LanguageSwitch({ view, languages, t, 'data-testid': testId = 'language-switch' }: { view: LanguageView; languages: EditLanguages; t: T; 'data-testid'?: string }) {
   const name = useId();
   const bar = useRef<HTMLDivElement>(null);
   const drawn = switched(languages);
@@ -27,7 +28,8 @@ export function LanguageSwitch({ view, languages, t }: { view: LanguageView; lan
   // covered by the switch as in view and does not scroll to it. Not for a
   // press of the pointer, which would move what is pressed away from under it.
   useEffect(() => {
-    const panel = bar.current?.closest<HTMLElement>('.datum-panel-body');
+    // The fields the switch is over: what is beside them, as the Glossary's list, is never under it.
+    const panel = bar.current?.parentElement;
     if (!drawn || !panel) return;
     let pressed = false;
     const press = () => {
@@ -39,6 +41,7 @@ export function LanguageSwitch({ view, languages, t }: { view: LanguageView; lan
     const clear = (event: FocusEvent) => {
       const at = event.target;
       if (pressed || !bar.current || !(at instanceof HTMLElement) || bar.current.contains(at)) return;
+      if (!(bar.current.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
       const under = bar.current.getBoundingClientRect().bottom - at.getBoundingClientRect().top;
       const scroller = under > 0 ? scrollerOf(bar.current) : null;
       if (scroller) scroller.scrollTop -= under + 4;
@@ -62,13 +65,13 @@ export function LanguageSwitch({ view, languages, t }: { view: LanguageView; lan
     t,
   );
   return (
-    <div className="af-language-switch" ref={bar} data-testid="language-switch">
+    <div className="af-language-switch" ref={bar} data-testid={testId}>
       {/* DATUM's control draws its legend above the choices: the word beside them is ours, and the group keeps its name. */}
       <FieldLabelRow>
         <span className="af-text-label" aria-hidden="true">
           {t('language')}
         </span>
-        <HelpTip label={t('languageSwitchAbout')} text={t('languageSwitchTip')} data-testid="language-switch-tip" />
+        <HelpTip label={t('languageSwitchAbout')} text={t('languageSwitchTip')} data-testid={`${testId}-tip`} />
       </FieldLabelRow>
       <SegmentedControl<LanguageSide>
         legend={t('language')}

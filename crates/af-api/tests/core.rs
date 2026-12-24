@@ -2508,7 +2508,7 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
     let EditResult::Applied {
         element: Some(method),
         ..
-    } = core.add_category(Some("tp_standards"), "Glossary", "Method")
+    } = core.add_category(Some("tp_standards"), "Glossary", "Method", None)
     else {
         panic!("not added");
     };
@@ -2541,7 +2541,7 @@ fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
             core.set_term_text("term_odd", TermField::Text, text),
             core.set_term_text("term_odd", TermField::Definition, text),
             core.set_term_text("term_odd", TermField::Source, text),
-            core.add_category(Some("tp_core"), "Glossary", text),
+            core.add_category(Some("tp_core"), "Glossary", text, None),
             core.set_category_name("cat_scope", text),
         ] {
             assert_eq!(

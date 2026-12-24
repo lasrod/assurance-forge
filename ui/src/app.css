@@ -2361,6 +2361,11 @@
     padding-block-start: 0;
   }
 
+  /* In the Glossary's detail (#1570): across it, over its padding. */
+  .af-glossary-detail > .af-language-switch {
+    margin: calc(-1 * var(--datum-space-4)) calc(-1 * var(--datum-space-12)) var(--datum-space-8);
+  }
+
   /* What takes the focus is scrolled clear of the switch. */
   .af-language-switch ~ * :is(a, button, input, textarea, select, summary, [tabindex]) {
     scroll-margin-block-start: calc(var(--datum-control-height) + 2 * var(--datum-space-8) + var(--datum-space-4));

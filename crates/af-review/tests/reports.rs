@@ -420,6 +420,7 @@ fn every_command() -> Vec<Command> {
             package: None,
             new_package_name: s("Terms"),
             name: s("Parts"),
+            language: None,
         },
         Command::SetCategoryName {
             element: s("c1"),

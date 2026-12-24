@@ -1,5 +1,5 @@
 // The case's languages as the user chooses them: its second language (#1322),
-// the one Element Properties shows its texts in (#1454), and the language of
+// the one its texts are shown in, in every panel (#1454, #1570), and the language of
 // its texts that have none (#1195, #1307).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';

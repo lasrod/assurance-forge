@@ -1,10 +1,10 @@
 // Pattern Properties (pattern templates plan, T2: TP4; R33, W77): the
 // description GSN v3 §1:3.4 asks a pattern to have, shown and set in the
 // pattern editor only (TP19). The name, identifier, version and aliases
-// first, then the topics of the description as prose. The name takes the
-// language it is typed in (LG6), as an element's; the aliases and each topic
-// are a field for English and one for the second language, and the values in
-// other languages read only (LG2, LG7); a field applies as Element
+// first, then the topics of the description as prose. One switch at the top
+// chooses the language they are all shown in (#1570), as Element Properties'
+// (#1454): the name takes it (LG6), the aliases and each topic are a field in
+// it, and the values in other languages are read only (LG2, LG7); a field applies as Element
 // Properties' do (TextProperty), one undo step each.
 //
 // Its parameters (T3: TP5, R34, W79) between the two: each token its texts
@@ -24,6 +24,8 @@ import { PATTERN_TOPICS } from './patternEditor';
 import { TextProperty } from '../properties/TextProperty';
 import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
 import { LANGUAGES_UNKNOWN } from '../languages/languages';
+import { LanguageSwitch } from '../languages/LanguageSwitch';
+import { LanguageViewContext, type LanguageView } from '../languages/languageView';
 import { FIELDS_OF } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
 import { applyShortcut } from '../shell/shortcuts';
@@ -72,6 +74,7 @@ export function PatternProperties({
   onText,
   onUndo = () => {},
   languages,
+  languageView,
   parameters,
 }: {
   pattern: PatternFile;
@@ -82,6 +85,8 @@ export function PatternProperties({
   onUndo?: (revision: number) => unknown;
   /** The file's two languages and the others it holds (LG2, LG4); English alone when not given. */
   languages?: EditLanguages | null;
+  /** The language its texts are shown in (#1570): a field for each language of each text when not given. */
+  languageView?: LanguageView;
   parameters: ParameterActions;
 }) {
   const langs = languages ?? LANGUAGES_UNKNOWN;
@@ -143,15 +148,18 @@ export function PatternProperties({
   };
   return (
     <div {...{ [FIELDS_OF]: 'pattern' }} data-testid="pattern-properties">
-      <Section title={t('sectionPattern')}>
-        <div className="af-text-properties">{HEADING.map((topic) => field(topic, false))}</div>
-      </Section>
-      <Section title={t('sectionPatternParameters')}>
-        <Parameters rows={pattern.parameters} revision={revision} t={t} actions={parameters} languages={langs} />
-      </Section>
-      <Section title={t('sectionPatternDescription')}>
-        <div className="af-text-properties">{DESCRIPTION.map((topic) => field(topic, true))}</div>
-      </Section>
+      <LanguageViewContext.Provider value={languageView ?? null}>
+        {languageView && <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="pattern-language-switch" />}
+        <Section title={t('sectionPattern')}>
+          <div className="af-text-properties">{HEADING.map((topic) => field(topic, false))}</div>
+        </Section>
+        <Section title={t('sectionPatternParameters')}>
+          <Parameters rows={pattern.parameters} revision={revision} t={t} actions={parameters} languages={langs} />
+        </Section>
+        <Section title={t('sectionPatternDescription')}>
+          <div className="af-text-properties">{DESCRIPTION.map((topic) => field(topic, true))}</div>
+        </Section>
+      </LanguageViewContext.Provider>
     </div>
   );
 }
@@ -180,7 +188,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
       if (revision !== defining.from) setDefining(null);
       return;
     }
-    list.current?.querySelector<HTMLTextAreaElement>(`[data-testid="pattern-parameter-${at}"]`)?.focus();
+    list.current?.querySelector<HTMLTextAreaElement>(`textarea:is([data-testid="pattern-parameter-${at}"], [data-testid="pattern-parameter-${at}-second"])`)?.focus();
     setDefining(null);
   }, [rows, revision, defining]);
   useEffect(() => {

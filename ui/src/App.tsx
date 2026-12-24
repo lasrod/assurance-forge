@@ -2582,7 +2582,7 @@ export function App({
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
-    addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
+    addCategory: (packageId, name, language) => doc.addCategory(packageId, t('glossary'), name, language, followEdit),
     setCategoryName: (id, name, language, onMade) => doc.setCategoryName(id, name, followEdit, language, onMade),
     removeCategory: (id, name, language) => doc.removeCategory(id, name, followEdit, language),
     setGlossaryName: async (pkg, name, language, onMade) =>
@@ -3408,6 +3408,7 @@ export function App({
                             onText={(topic, text, language, onMade) => doc.setPatternText(topic, text, followEdit, language, onMade)}
                             onUndo={undoOf}
                             languages={editLanguages}
+                            languageView={languageView}
                             parameters={parameterActions}
                           />
                         ),
@@ -3540,6 +3541,7 @@ export function App({
                       onMade={forgetTermMade}
                       freshness={glossaryFreshness}
                       languages={editLanguages}
+                      languageView={languageView}
                       onUndo={undoOf}
                       readOnly={editReadOnly ?? null}
                     />

@@ -88,16 +88,22 @@ pub(crate) fn set_glossary_name(
         .set_glossary_name(&id, &name, language.as_deref()))
 }
 
+/// Adds a category, its name in `language` when given (LG6); without it, in
+/// English.
 #[tauri::command]
 pub(crate) fn add_category(
     package: Option<String>,
     new_package_name: String,
     name: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?
-        .core
-        .add_category(package.as_deref(), &new_package_name, &name))
+    Ok(lock(&state)?.core.add_category(
+        package.as_deref(),
+        &new_package_name,
+        &name,
+        language.as_deref(),
+    ))
 }
 
 /// Renames a category, in `language` when given (LG6); without it, its

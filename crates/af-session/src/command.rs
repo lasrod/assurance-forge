@@ -573,6 +573,12 @@ pub enum Command {
         /// has none.
         new_package_name: String,
         name: String,
+        /// The language the name is written in (LG6): English or the case's
+        /// second language; any other is refused (AF-EDIT-127). Absent,
+        /// English.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
     },
     /// Rename the category `element` (W42).
     SetCategoryName {
@@ -913,6 +919,10 @@ impl Command {
                 ..
             }
             | Command::AddGlossary {
+                language: Some(language),
+                ..
+            }
+            | Command::AddCategory {
                 language: Some(language),
                 ..
             }

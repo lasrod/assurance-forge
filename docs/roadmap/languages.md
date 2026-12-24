@@ -86,8 +86,10 @@ nothing the page sends is refused with AF-EDIT-127. The code is
 - **Element Properties has one switch** (#1454, decided by the maintainer on
   21 December 2026; built 23 December): EN and the second language, at the top
   of the panel, for every text in it. It replaces the stacked fields and the
-  name's own choice described below, which the Glossary, Pattern Properties and
-  Rename Case… keep. [How it works](#one-switch-in-element-properties-1454-built).
+  name's own choice described below, which the dialogs that ask a name keep.
+  The Glossary and Pattern Properties have the same switch (#1570, decided by
+  the maintainer on 24 December 2026).
+  [How it works](#one-switch-in-element-properties-1454-built).
 - **A description** (and every text held in several languages) is stacked
   fields, never side by side: Description · EN, then Description · JA (the
   second language), in that order whatever the interface language, each its
@@ -257,6 +259,13 @@ seen at once changed.
   replaced stays open as the panel is drawn anew at another width (#1251).
 - **The switch stays in view** as the panel scrolls, and what the keyboard
   focuses is scrolled clear of it, whichever box scrolls (WCAG 2.4.11).
+- **The Glossary and Pattern Properties have it too** (#1570): in the
+  Glossary over the detail of the term, category or glossary selected, in
+  Pattern Properties at the top of the panel. It is one choice, so the
+  switches of two panels seen at once always agree, and a text is in the same
+  language wherever it is edited. A category added is named in the switch's
+  language, in words of it, and a parameter declared takes the focus to its
+  definition in it.
 - **It is drawn** where the case has a second language and an element or a
   package is shown, read only too; not for a line or an empty panel.
 - `ui/src/languages/languageView.ts` holds the rules,

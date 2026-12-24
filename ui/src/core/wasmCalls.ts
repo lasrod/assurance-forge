@@ -402,8 +402,8 @@ export function createWasmCalls(
     removeTerm: async (id) => answered<EditResult>(core.removeTerm(id)),
     addGlossary: async (name, language) => answered<EditResult>(core.addGlossary(name, language)),
     setGlossaryName: async (id, name, language) => answered<EditResult>(core.setGlossaryName(id, name, language)),
-    addCategory: async (packageId, newPackageName, name) =>
-      answered<EditResult>(core.addCategory(packageId ?? undefined, newPackageName, name)),
+    addCategory: async (packageId, newPackageName, name, language) =>
+      answered<EditResult>(core.addCategory(packageId ?? undefined, newPackageName, name, language)),
     setCategoryName: async (id, name, language) => answered<EditResult>(core.setCategoryName(id, name, language)),
     removeCategory: async (id) => answered<EditResult>(core.removeCategory(id)),
     addModule: async (beside, name) => answered<EditResult>(core.addModule(beside ?? undefined, name)),

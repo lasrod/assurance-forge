@@ -7,9 +7,6 @@ import type { DocumentState, EditShown, GlossaryAnswer } from './documentState';
 import { IN_NO_LANGUAGE } from '../shared/caseText';
 import type { Edits } from './edits';
 
-/** The language a name first written is tagged with (W16), as the core's `af_terms::text::DEFAULT_LANGUAGE`. */
-const ENGLISH = 'en';
-
 export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreRef' | 'shown' | 'edit'>) {
   /**
    * A change of the glossary, shown as every edit is, the canvas keeping its
@@ -104,10 +101,10 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
       glossaryEdit((on) => on.setGlossaryName(id, name, language), onShown, retagged ? undefined : { kind: 'glossaryRenamed', name: name.trim(), language: written }, onMade),
     [glossaryEdit],
   );
-  /** Adds a category named `name`, placed as a term is (W42). */
+  /** Adds a category named `name` in `language`, one of the two, placed as a term is (W42, LG6). */
   const addCategory = useCallback(
-    (packageId: string | null, newPackageName: string, name: string, onShown: EditShown) =>
-      glossaryEdit((on) => on.addCategory(packageId, newPackageName, name), onShown, { kind: 'categoryAdded', name, language: name.trim() ? ENGLISH : null }),
+    (packageId: string | null, newPackageName: string, name: string, language: string, onShown: EditShown) =>
+      glossaryEdit((on) => on.addCategory(packageId, newPackageName, name, language), onShown, { kind: 'categoryAdded', name, language }),
     [glossaryEdit],
   );
   /** Renames the category `id` (W42). */

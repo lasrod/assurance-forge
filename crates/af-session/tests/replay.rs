@@ -100,7 +100,7 @@ fn edits(session: &mut Session) {
         package: Some(&glossary),
         new_package_name: "Glossary",
     };
-    let category = match session.add_category(place, "Parts") {
+    let category = match session.add_category(place, "Parts", None) {
         Ok((made, _)) => made.element,
         Err(error) => panic!("{error}"),
     };
