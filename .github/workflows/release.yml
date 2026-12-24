@@ -33,6 +33,7 @@ on:
       - ui/scripts/release.mjs
       - ui/scripts/release.test.mjs
       - ui/scripts/package.mjs
+      - ui/scripts/kept-dmgs.mjs
       # The interface's packages: their licences and the SBOM's npm part.
       - ui/package.json
       - ui/pnpm-lock.yaml

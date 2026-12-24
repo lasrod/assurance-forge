@@ -28,9 +28,10 @@
 // Cargo's target folder, under release/bundle/<format>.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keepOtherDmgs } from './kept-dmgs.mjs';
 import { licences, licencesText } from './licences.mjs';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +102,11 @@ if (exe === '') chmodSync(sidecar, 0o755);
 if (connect) writeFileSync(join(staging, 'THIRD-PARTY-LICENCES.txt'), licencesText(licences()));
 else run('cargo', ['xtask', 'distribution', afMcp, join(staging, 'agents')]);
 
+// Put back as the script ends, so also when the bundler fails.
+if (bundles.split(',').includes('dmg')) {
+  const { productName } = JSON.parse(readFileSync(join(program, 'tauri.conf.json'), 'utf8'));
+  process.on('exit', keepOtherDmgs(join(dirname(afMcp), 'bundle', 'dmg'), productName, join(dirname(afMcp), 'other-dmgs')));
+}
 run(process.execPath, [tauri, 'build', '--ci', '--config', join('packaging', 'packages.conf.json'), '--bundles', ...bundles.split(',')], {
   cwd: program,
 });
