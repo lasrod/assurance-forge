@@ -2467,12 +2467,18 @@
     align-items: first baseline;
   }
 
-  /* Prose, and a line too long to read beside its label (a pattern's
-     identifier, #1610): the control 4px under the label's line, where a (?)'s hit area,
+  /* Prose, and a line that is often too long beside its label (a
+     pattern's identifier, #1610): the control 4px under the label's line, where a (?)'s hit area,
      hung as DATUM's field hangs it, ends. */
   .af-text-property:is([data-multiline], [data-stacked]) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--datum-space-4);
+  }
+
+  /* With the rows' own 4px, the 16px DATUM keeps between fields whose labels
+     are above them: the label is its own field's, not the one's over it. */
+  .af-text-property[data-stacked] {
+    margin-block: var(--datum-space-12);
   }
 
   /* The label at the size of the other labels beside it, (?) or none. */

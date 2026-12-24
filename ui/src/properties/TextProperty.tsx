@@ -52,7 +52,7 @@ export interface TextPropertyProps {
   help?: ReactNode;
   /** An identifier: monospace. */
   mono?: boolean;
-  /** A single line with its label above it, so that a long one is read whole in a side dock (#1610). */
+  /** A single line with its label above it, so that it has a side dock's whole width (#1610). */
   stacked?: boolean;
   /** What is shown while the field is empty, as a term context shows its term's text. */
   placeholder?: string;
