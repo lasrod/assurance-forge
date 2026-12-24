@@ -105,6 +105,58 @@ for the user.
 
 **Checks:** a table of client × system × result, with what was run.
 
+#### Tried on 24 December 2026, in part
+
+With af-mcp of release 0.6.0, in scratch settings folders, without a model:
+Claude Code 2.1.322, Codex CLI 0.180.0, Windows 11 and Ubuntu under WSL.
+"Starts" means that the client started af-mcp and spoke MCP with it; in
+Codex, that it listed af-mcp's 28 tools. The marketplace was a git
+repository on the same computer, cloned on Ubuntu.
+
+| Client | Windows x86_64 | Linux x86_64 | macOS arm64 |
+|---|---|---|---|
+| Claude Code | Starts | Starts | Not tried |
+| Codex CLI | Starts | Starts | Not tried |
+
+**One command reaches the right program.** Both manifests name
+`server/af-mcp`:
+
+- On Windows, the client starts `server/af-mcp.exe`, which lies beside it.
+- On macOS and Linux, `server/af-mcp` is a shell script of a few lines that
+  runs `server/<system>-<processor>/af-mcp`, and says so when there is none.
+
+**What the files must say:**
+
+- Claude Code reads `.claude-plugin/plugin.json` and `.mcp.json`, whose
+  command starts with `${CLAUDE_PLUGIN_ROOT}/`.
+- Codex reads the root `plugin.json` and `mcp.json` only when each names its
+  Agent Plugins `$schema`. The command is then `./server/af-mcp`, with no
+  variable, as that specification requires. Otherwise it took Claude's
+  files, whose variables it does not fill in, and af-mcp did not start.
+- Codex reads Claude's `.claude-plugin/marketplace.json`: one is enough.
+- Both kinds of file can lie side by side; each client took its own.
+- The scripts and programs need their executable bit in git, which a commit
+  made on Windows does not set by itself.
+
+**Size:** the three programs are 56 MB, and add about 19 MB to the
+repository's history with each release.
+
+**A problem found:** when Assurance Forge Connect or the desktop application
+has already set af-mcp up, Claude Code runs the plugin's as well: two
+servers with the same tools.
+
+**Not tried:** macOS, with its unsigned program (the Mac is available from
+29 December); Cowork; the ChatGPT desktop app; VS Code, Cursor and Gemini;
+installing from GitHub itself; an update of the plugin while af-mcp runs;
+a review run to its end.
+
+**AC6, proposed, for the user to decide:** the programs lie in the plugin
+repository, started as above. A `.mcpb` per system, Gemini's release files
+and a launcher that downloads were the other choices: the first two each
+work in one client, and the last would fetch and run a program at start.
+Connect and the desktop application would see the plugin and say that the
+tool is already connected by it, rather than add a second server.
+
 ### 3. The plugin repository (AC2)
 
 - `cargo xtask distribution` writes one folder:
