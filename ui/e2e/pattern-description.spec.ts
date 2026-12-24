@@ -102,7 +102,7 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
   await expect(topic(page, 'name')).toHaveValue('Argument over each command');
   await expect(topic(page, 'identifier')).toHaveValue('argument-over-each-command');
   // Read whole, not cut off at the field's end (#1610, #1612).
-  for (const each of ['name', 'identifier']) expect(await topic(page, each).evaluate((field) => field.scrollWidth <= field.clientWidth), each).toBe(true);
+  for (const each of ['name', 'identifier'] as const) expect(await topic(page, each).evaluate((field) => field.scrollWidth <= field.clientWidth), each).toBe(true);
   // Its label is nearer to it than to the field above.
   const [above, label, field] = await Promise.all([topic(page, 'name'), page.getByTestId('pattern-properties').getByText('Identifier', { exact: true }), topic(page, 'identifier')].map(async (each) => (await each.boundingBox())!));
   expect(label!.y - (above!.y + above!.height)).toBeGreaterThan(2 * (field!.y - (label!.y + label!.height)));
