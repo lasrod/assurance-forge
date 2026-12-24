@@ -33,6 +33,10 @@ test('a tool is connected, the browser opened, and the window closed', async ({ 
   expect(await page.evaluate(() => window.__assuranceForgeAgentToolsAsked)).toEqual(['connect codex -']);
   await page.getByRole('button', { name: 'Install in VS Code' }).click();
   await expect(page.getByTestId('connect-said')).toHaveText('VS Code opened.');
+  // Said of VS Code, and not once another tool is changed.
+  await page.getByRole('button', { name: 'Disconnect Codex' }).click();
+  await expect(page.locator('[data-tool="codex"]').getByTestId('agent-tool-state')).toHaveText('Not connected');
+  await expect(page.getByTestId('connect-said')).toHaveText('');
   await page.getByRole('button', { name: 'Open Assurance Forge' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   expect(await asked(page)).toEqual(['vscode', 'web', 'quit']);

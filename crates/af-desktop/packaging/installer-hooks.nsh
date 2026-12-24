@@ -80,9 +80,7 @@ Var AfSacmDefault
 
 ; After APP_UNASSOCIATE, which has written the backup as the default.
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\af-mcp.exe.old-*"
-  RMDir "$INSTDIR"
-  ClearErrors
+  !insertmacro AF_CLEAR_AF_MCP
   DeleteRegValue SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
   ${If} $AfSacmOther = 1
     ; Put back the default the uninstaller found, or its absence.

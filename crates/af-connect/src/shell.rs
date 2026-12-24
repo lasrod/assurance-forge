@@ -116,14 +116,15 @@ pub fn disconnect(
 }
 
 /// Takes this program's af-mcp out of every tool that starts it, as the
-/// program is uninstalled; the exit code, 1 where one could not be. A
-/// tool that starts another af-mcp, or has the bundle or the plugin, is
-/// left as it is.
+/// program is uninstalled; the exit code, 1 where one could not be. What
+/// starts another af-mcp is left as it is.
 pub fn disconnect_all(server: Option<&AgentServer>) -> i32 {
-    let failed = tools(server.cloned())
-        .into_iter()
-        .filter(|found| matches!(found.state, crate::State::Connected { .. }))
-        .filter(|found| disconnect(server.cloned(), found.tool, found.entry.as_deref()).is_err())
-        .count();
-    i32::from(failed > 0)
+    with_tools(server.cloned(), |places, af_mcp| {
+        let failed = TOOLS
+            .into_iter()
+            .filter(|tool| crate::leave(*tool, places, af_mcp).is_err())
+            .count();
+        i32::from(failed > 0)
+    })
+    .unwrap_or_default()
 }

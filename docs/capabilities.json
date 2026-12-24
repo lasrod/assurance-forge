@@ -384,7 +384,7 @@
       "status": "in-progress",
       "milestone": 1,
       "tests": [
-        "crates/af-desktop/src/agent_setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
+        "crates/af-connect/src/setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
         "crates/af-desktop/tests/packaging.rs::the_linux_desktop_entry_and_mime_type_name_the_sacm_association"
       ],
       "docs": [
@@ -1418,13 +1418,15 @@
     {
       "id": "AF-AI-107",
       "title": "Agent setup in one step",
-      "description": "The MCP dialog shows the setup of each client, Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini CLI and any other, and installs the MCP server in VS Code or Cursor from a button, in the desktop and the web application. The desktop application also connects Claude Desktop, Claude Code and Codex itself, showing what changes in their settings first and keeping a copy. A Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and each release offers the MCP server, the bundle and the plugin for each system, with their checksums and SBOMs. No marketplace lists them yet.",
+      "description": "The MCP dialog shows the setup of each client, Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini CLI and any other, and installs the MCP server in VS Code or Cursor from a button, in the desktop and the web application. The desktop application also connects Claude Desktop, Claude Code and Codex itself, showing what changes in their settings first and keeping a copy; Assurance Forge Connect, a small program of its own, does the same for a user of the web application. A Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and each release offers the MCP server, the bundle and the plugin for each system, with their checksums and SBOMs. No marketplace lists them yet.",
       "status": "in-progress",
       "milestone": 5,
       "tests": [
         "ui/e2e/agent-setup.spec.ts::the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown",
         "ui/e2e/agent-tools.spec.ts::a tool is connected once the user has seen what changes, and disconnected again",
         "crates/af-connect/src/tests.rs::claude_desktop_is_connected_its_settings_copied_and_disconnected",
+        "crates/af-connect-app/tests/disconnect.rs::its_own_af_mcp_goes_and_the_rest_stays",
+        "ui/e2e/agent-setup.spec.ts::from the first release that has it, the browser offers Assurance Forge Connect, the rest under Manual setup (#1621)",
         "ui/e2e/agent-setup.spec.ts::the browser names the program, af-mcp, and says where it comes from",
         "ui/e2e/agent-setup.spec.ts::the desktop offers the bundle and the plugin its package carries, and the shell opens them",
         "ui/e2e/agent-setup.spec.ts::a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown",
@@ -1433,7 +1435,7 @@
         "ui/src/agents/agentSetup.test.ts::builds Cursor’s install link with the name and the base64 of af-mcp’s path as JSON, its UTF-8 kept",
         "ui/e2e/agent-setup.spec.ts::the desktop has its shell open VS Code’s and Cursor’s install link, and says whether it could",
         "ui/e2e/agent-setup.spec.ts::the browser offers VS Code and Cursor a link that installs af-mcp by name",
-        "crates/af-desktop/src/agent_setup.rs::the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them",
+        "crates/af-connect/src/setup.rs::the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them",
         "crates/xtask/src/distribution.rs::the_plugins_zip_holds_the_plugin_at_its_root_af_mcp_runnable",
         "ui/scripts/release.test.mjs::a release missing a file, or with a file SHA256SUMS does not hold, or one it holds not there, is refused",
         "crates/xtask/src/distribution.rs::the_bundles_manifest_fits_the_mcp_bundle_schema_on_each_system",

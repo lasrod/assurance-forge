@@ -474,7 +474,7 @@ Built:
 
 ## af-connect
 
-The user's own AI tools set up to start af-mcp (#1619, DI16): Claude Desktop, Claude Code and Codex found on this computer, how each is set up, and connected or disconnected as the user confirmed. For the desktop; it holds no interface and takes the user's folders as given (`Places`), so the tests make them up. `json.rs` and `codex.rs` change one entry of a settings file and keep the rest, `places.rs` finds the tools, `run.rs` runs Claude Code's own command.
+The user's own AI tools set up to start af-mcp (#1619, DI16): Claude Desktop, Claude Code and Codex found on this computer, how each is set up, and connected or disconnected as the user confirmed. For the desktop; it holds no interface and takes the user's folders as given (`Places`), so the tests make them up. `json.rs` and `codex.rs` change one entry of a settings file and keep the rest, `places.rs` finds the tools, `run.rs` runs Claude Code's own command. `setup.rs` finds af-mcp, the bundle and the plugin in each package and builds the install links, and `shell.rs` is what both desktop programs answer their page with, and what an uninstaller runs (`--disconnect`, DI17).
 
 Built:
 
@@ -482,6 +482,25 @@ Built:
 - the settings copied first and written whole, an entry changed since the user saw it refused
 - Claude Code's own `claude mcp add` and `remove`, no shell, judged by its settings and not its answer, the old entry kept in a file and put back where adding fails, or said to be lost (`tests/claude_code.rs`, a stand-in for `claude`); tried with Claude Code itself on Windows on 24 December 2026
 - our bundle in Claude Desktop and our plugin in Claude Code found, with an entry beside them that runs twice
+- every tool that starts the program's own af-mcp disconnected as it is uninstalled, one that starts another left (`disconnect_all`, `crates/af-connect-app/tests/disconnect.rs`)
+
+## af-window
+
+The main window of both desktop programs, on Tauri: made by the shell with a guard that keeps its webview on the program's own page (`guard.rs`, CS11), and on Windows with the webview's background connections off (`network.rs`, #1225).
+
+Built:
+
+- yes, moved from `af-desktop` when Connect came to need the same (#1621)
+
+## af-connect-app
+
+Assurance Forge Connect (#1621, DI17): a small Tauri program for a user of the web application, whose page may not change another program's settings. It carries af-mcp, and its one window lists the AI tools with Connect, Replace and Disconnect, as the desktop's dialog does and with the same part of the interface (`ui/src/agents/AgentTools.tsx`). It opens no case. Its page is `ui/connect/` and `ui/src/connect/`, built by `pnpm --dir ui build:connect` into `ui/dist-connect`; without a shell, `fakeShell.ts` answers it in a test build.
+
+Built:
+
+- the window and its commands (`agents_server`, `agent_tools`, `connect_agent_tool`, `disconnect_agent_tool`, `open_agent_file`, `open_web_application`, `quit`), none of which takes a path or an address from the page
+- a newer release's bundle opened as its download on GitHub, the address made by the shell
+- its packages for each system (`pnpm --dir ui package --connect`), checked in CI on Windows and Linux and on a release on macOS too; on Windows installed again while an agent runs its af-mcp
 
 ## af-link
 

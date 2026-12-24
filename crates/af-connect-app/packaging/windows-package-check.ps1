@@ -46,6 +46,8 @@ $answer = $init | & $server
 if (-not ($answer -match '"serverInfo":\{"name":"af-mcp"')) { throw 'af-mcp did not answer initialize' }
 [IO.File]::WriteAllText($settings, "model = `"x`"`n`n[mcp_servers.assurance-forge]`ncommand = '$server'`n")
 
+# Once the system has let go of the files it was given (#1230).
+Wait-Released $dir
 # An agent runs af-mcp: its standard input stays open, so it goes on.
 $start = New-Object System.Diagnostics.ProcessStartInfo $server
 $start.UseShellExecute = $false
@@ -62,6 +64,9 @@ try {
   if (-not $agent.HasExited) { $agent.Kill(); $agent.WaitForExit() }
 }
 
+# Its window, as packaged.
+$p = Start-Process -FilePath (Join-Path $dir 'af-connect-app.exe') -ArgumentList '--smoke' -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "af-connect-app --smoke exited with $($p.ExitCode)" }
 Wait-Released $dir
 # As an installer removes the version before it: in place (`_?=`).
 $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
@@ -71,11 +76,18 @@ Install-Connect
 if (Test-Path -LiteralPath "$server.old-1") { throw 'the af-mcp set aside is still there' }
 
 Wait-Released $dir
-# As a user removes it: the uninstaller goes on from a copy of itself.
-Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
-foreach ($i in 1..60) {
-  if (-not (Test-Path -LiteralPath $dir)) { break }
-  Start-Sleep -Milliseconds 500
+# As a user removes it, an agent running af-mcp: the uninstaller goes on
+# from a copy of itself, and leaves no folder.
+$agent = [System.Diagnostics.Process]::Start($start)
+try {
+  Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S'
+  foreach ($i in 1..60) {
+    if (-not (Test-Path -LiteralPath $dir)) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($agent.HasExited) { throw 'the af-mcp an agent ran was ended by the uninstaller' }
+} finally {
+  if (-not $agent.HasExited) { $agent.Kill(); $agent.WaitForExit() }
 }
 if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir; Show-Holders $dir; throw "the uninstaller left $dir" }
 Assert-Connected $false 'uninstalled by the user'

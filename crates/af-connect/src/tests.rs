@@ -211,6 +211,30 @@ fn with_the_bundle_installed_the_older_entry_is_taken_out_and_none_put_in() {
 }
 
 #[test]
+fn as_the_program_goes_its_entry_goes_from_beside_the_bundle_too_and_another_stays() {
+    let user = User::new("leave");
+    user.write(
+        "roaming/Claude/Claude Extensions/local.mcpb.x/manifest.json",
+        r#"{"name":"assurance-forge","version":"0.0.1"}"#,
+    );
+    let entry = |command: &str| {
+        format!(r#"{{"mcpServers":{{"a":{{}},"assurance-forge":{{"command":"{command}"}}}}}}"#)
+    };
+    let file = user.write(
+        "roaming/Claude/claude_desktop_config.json",
+        &entry("/ours/af-mcp"),
+    );
+    let ours = Path::new("/ours/af-mcp");
+    assert_eq!(leave(Tool::ClaudeDesktop, &user.places, ours), Ok(()));
+    assert_eq!(text(&file), r#"{"mcpServers":{"a":{}}}"#);
+    // Another's stays, and a tool that is not here is no failure.
+    user.write("roaming/Claude/claude_desktop_config.json", &entry(OLD));
+    assert_eq!(leave(Tool::ClaudeDesktop, &user.places, ours), Ok(()));
+    assert_eq!(text(&file), entry(OLD));
+    assert_eq!(leave(Tool::Codex, &user.places, ours), Ok(()));
+}
+
+#[test]
 fn of_several_claude_desktop_folders_the_one_written_last_is_used() {
     let user = User::new("several");
     let old = user.write(

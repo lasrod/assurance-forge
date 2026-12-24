@@ -4,7 +4,7 @@
 // application's own (agents/AgentTools.tsx, DI16), and the text to copy its
 // text; no case is here and nothing of one is read.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DatumRoot, HelpTip, Section, SegmentedControl, Status } from '../design';
 import type { AgentFile, AgentServer } from '../core/Core';
 import { translate, type Language, type MessageKey } from '../i18n/messages';
@@ -27,6 +27,21 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
   /** What the last button came to; keyed, so the same words twice are said twice. */
   const [said, setSaid] = useState<{ text: string; failed: boolean; key: number } | null>(null);
   const setups = useRef<HTMLDivElement>(null);
+  // What the footer said of the button before is not said of the tool changed now.
+  const tools = useMemo<ConnectShell['tools']>(
+    () => ({
+      look: () => shell.tools.look(),
+      connect: (...asked) => {
+        setSaid(null);
+        return shell.tools.connect(...asked);
+      },
+      disconnect: (...asked) => {
+        setSaid(null);
+        return shell.tools.disconnect(...asked);
+      },
+    }),
+    [shell],
+  );
   useEffect(() => {
     shell.server().then(setServer, () => setServer(null));
     shell.version().then(setVersion, () => undefined);
@@ -71,7 +86,7 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
         {usable && (
           <>
             <AgentToolList
-              tools={shell.tools}
+              tools={tools}
               server={usable}
               t={t}
               onTools={() => undefined}
@@ -119,9 +134,11 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
           </div>
         )}
         {(server === null || (server && !server.found)) && (
-          <Status tone="error" role="alert" data-testid="connect-missing">
-            {t('connectMissing')}
-          </Status>
+          <div className="af-agents-file">
+            <Status tone="error" role="alert" data-testid="connect-missing">
+              {t('connectMissing')}
+            </Status>
+          </div>
         )}
       </main>
       <footer className="af-connect-actions">

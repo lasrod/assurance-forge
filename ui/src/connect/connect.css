@@ -14,12 +14,14 @@
     --datum-type-control-line-height: 1.25rem;
     --datum-type-metadata-size: 0.75rem;
     --datum-type-metadata-line-height: 1rem;
-    --datum-control-height: 2rem;
+    --datum-control-height: var(--datum-control-min-height-compact);
   }
 
   .af-connect > main {
     padding: var(--datum-space-16);
     overflow-y: auto;
+    /* The focus ring of a control scrolled to stays clear of the footer. */
+    scroll-padding-block: var(--datum-space-8);
   }
 
   .af-connect-title {
@@ -32,8 +34,8 @@
 
   .af-connect-title > h1 {
     margin: 0;
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
   }
 
   .af-connect-title > .datum-meta {
@@ -47,8 +49,8 @@
 
   .af-connect .af-heading-tip > h2 {
     margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
   }
 
   .af-connect .af-agent-tools {
@@ -68,5 +70,10 @@
   .af-connect-said {
     flex: 1 1 12rem;
     min-inline-size: 0;
+  }
+
+  /* No row of its own in a narrow window until it says something. */
+  .af-connect-said:empty {
+    flex-basis: 0;
   }
 }

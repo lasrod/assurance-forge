@@ -12,7 +12,5 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\af-mcp.exe.old-*"
-  RMDir "$INSTDIR"
-  ClearErrors
+  !insertmacro AF_CLEAR_AF_MCP
 !macroend
