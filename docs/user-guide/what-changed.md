@@ -32,11 +32,14 @@ The Overview now shows:
 
 - **Changed**: the brake control unit, 4.2 → 4.3.
 - **Evidence to look at again**: the reports that examined version 4.2. The
-  diagrams mark them, and every goal that rests on them.
+  small diagrams below mark them, and every goal that rests on them. The
+  Diagram view shows the argument itself, without these marks.
 - **Not known**: reports for which the case does not say what they examined.
   They are never shown as unaffected. INV-118 is one: the report says that it
-  tested baseline 4.2, but the case does not. Add that under **Covers** in
-  Element Properties, and it moves to the reports to look at again.
+  tested baseline 4.2, but the case does not. To add that, open INV-118 in the
+  list and choose Sn6. In Element Properties, under **Covers**, choose
+  **Add covered item…**, then Brake control unit, version 4.2. Back in the
+  Overview, INV-118 is among the reports to look at again.
 - **Not affected**: reports on things that are the same in 4.3.
 
 "Look at again" does not mean wrong. Somebody has to read the report.
