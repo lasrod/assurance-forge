@@ -1304,6 +1304,12 @@ claim: string,
  */
 package: string | null, 
 /**
+ * Whether the Claim is the ACP's own description, drawn as no node
+ * (R17): what is said of it is said at the square. False for a goal,
+ * whether this diagram draws it or not.
+ */
+description: boolean, 
+/**
  * The square, centred on the line.
  */
 square: Rect, label: TextLine, };

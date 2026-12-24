@@ -562,6 +562,7 @@ fn acp(edge: &mut DiagramEdge, shaper: &Shaper<'_>, style: Style) {
     edge.acps.push(AcpMark {
         claim: format!("{}-claim", edge.relationship),
         package: None,
+        description: false,
         square,
         label,
     });

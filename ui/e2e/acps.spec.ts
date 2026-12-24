@@ -157,6 +157,18 @@ test('a finding is filed on an ACP’s description, and its row in the Problems 
   const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on ACP1' });
   await row.click();
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+
+  // Its warning mark, beside the square on the side its label is not (#1595): says what is wrong, and chooses it.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G1/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBe('ACP1');
+  const square = await onAcp(page, 'ACP1');
+  const { scale } = (await hook(page)).viewport!;
+  const mark = { x: square.x - 5 * scale - 10, y: square.y };
+  await page.mouse.move(mark.x, mark.y);
+  await expect(page.getByTestId('problem-mark-tip')).toContainText('The study is named, not cited.');
+  await page.mouse.click(mark.x, mark.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option', { selected: true })).toContainText('Finding F1 on ACP1');
 });
 
 test('a proposal that changes an ACP’s description is stepped to on the diagram (#1595)', async ({ page }) => {

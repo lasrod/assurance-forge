@@ -64,6 +64,7 @@ pub(super) fn with_points(mut view: View) -> View {
         .collect();
     for (n, edge) in lines.into_iter().enumerate() {
         view.acps.push(af_gsn::view::Acp {
+            description: false,
             relationship: edge.relationship,
             from: edge.from,
             to: edge.to,

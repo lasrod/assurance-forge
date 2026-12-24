@@ -699,7 +699,7 @@ describe('a proposal open', () => {
   it("outlines the square of an ACP whose description it changes, not of one that names a goal drawn (#1595)", () => {
     const at = { scale: 1, offsetX: 0, offsetY: 0 };
     const size = { width: 800, height: 600, dpr: 1 };
-    const acp = (claim: string, x: number) => ({ claim, package: null, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
+    const acp = (claim: string, x: number) => ({ claim, package: null, description: claim !== 'G1', square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
     const line = { ...edge('E1', [{ x: 104, y: 180 }], { x: 104, y: 260 }), acps: [acp('ACP1', 100), acp('G1', 140)] };
     // Found by its Claim, to be brought into view: its square and its label. A Claim drawn as a node is the node.
     const { square, label } = line.acps[0]!;
@@ -721,9 +721,46 @@ describe('a proposal open', () => {
     expect(around.x + around.width).toBeGreaterThan(label.x + label.width);
   });
 
+  it("marks an ACP's description with a problem beside its square, away from its label, and is pointed at there", () => {
+    const at = { scale: 1, offsetX: 0, offsetY: 0 };
+    const text = { ...diagram.nodes[0]!.text[0]!, size: 11, width: 30 };
+    const acp = (claim: string, of: string | null, x: number, baseline: number) => ({ claim, package: of, description: of === null, square: { x: 400, y: 400, width: 10, height: 10 }, label: { ...text, text: claim, x, baseline } });
+    const marks = new Map<string, 'warning'>([['ACP1', 'warning'], ['ACP2', 'warning']]);
+    const on = (across: boolean, ...acps: ReturnType<typeof acp>[]): Diagram => ({
+      ...diagram,
+      edges: [{ ...edge('E1', across ? [{ x: 300, y: 405 }, { x: 500, y: 405 }] : [{ x: 405, y: 300 }, { x: 405, y: 500 }], across ? { x: 510, y: 405 } : { x: 405, y: 510 }), acps }],
+    });
+    // The mark is 16 px across, and 2 px from the square: beside the line, never on it.
+    for (const [across, x, baseline, where] of [
+      [false, 414, 409, { x: 390, y: 405 }], // the label on the right
+      [false, 366, 409, { x: 420, y: 405 }], // on the left
+      [false, 390, 392, { x: 390, y: 405 }], // above: either side
+      [true, 390, 392, { x: 405, y: 420 }], // above
+      [true, 390, 425, { x: 405, y: 390 }], // below
+      [true, 414, 392, { x: 405, y: 420 }], // at a corner
+      [true, 366, 425, { x: 405, y: 390 }],
+    ] as const) {
+      const shown = on(across, acp('ACP1', null, x, baseline));
+      expect(hitProblemMark(shown, at, where.x, where.y, marks), `${across} ${x} ${baseline}`).toMatchObject({ id: 'ACP1', at: where });
+      const fills = (problems: typeof marks) => {
+        const drawing = recorder();
+        draw(drawing.context, shown, at, palette, families, { width: 800, height: 600, dpr: 1 }, { selected: null, hovered: null, problems });
+        return drawing.fills.length;
+      };
+      expect(fills(marks)).toBe(fills(new Map()) + 2);
+    }
+    // Two close together on a line: a press is the nearer's.
+    const lower = acp('ACP2', null, 414, 421);
+    const two = on(false, acp('ACP1', null, 414, 409), { ...lower, square: { ...lower.square, y: 412 } });
+    expect(hitProblemMark(two, at, 390, 405, marks)?.id).toBe('ACP1');
+    expect(hitProblemMark(two, at, 390, 417, marks)?.id).toBe('ACP2');
+    // One that opens a confidence argument is marked there, on its goal.
+    expect(hitProblemMark(on(false, acp('ACP2', 'confidence', 414, 409)), at, 390, 405, marks)).toBeNull();
+  });
+
   it('says in the overview how far an ACP’s description is reviewed, and that it has something to resolve', () => {
     const at = { scale: 0.3, offsetX: 0, offsetY: 0 };
-    const acp = (claim: string, x: number, of: string | null) => ({ claim, package: of, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
+    const acp = (claim: string, x: number, of: string | null) => ({ claim, package: of, description: of === null, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
     const line = { ...edge('E1', [{ x: 104, y: 180 }], { x: 104, y: 260 }), acps: [acp('ACP1', 100, null), acp('ACP2', 140, 'confidence')] };
     const drawnWith = (review: 'never' | 'partly' | 'reviewed', problems = new Map<string, 'warning'>()) => {
       const drawing = recorder();

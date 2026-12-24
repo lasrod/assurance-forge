@@ -728,6 +728,8 @@ pub struct AcpMark {
     pub claim: String,
     /// Its argument package, when another than the edge's: what it opens.
     pub package: Option<String>,
+    /// Whether the Claim is the ACP's own description, drawn as no node (R17).
+    pub description: bool,
     /// The square, centred on the line.
     pub square: Rect,
     pub label: TextLine,

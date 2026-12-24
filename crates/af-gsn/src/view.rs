@@ -537,6 +537,9 @@ pub struct Acp {
     /// The SACM id of the Claim's argument package when it is another than
     /// the relationship's: what the ACP opens.
     pub package: Option<String>,
+    /// Whether the Claim is the ACP's own description (R17), in
+    /// [`View::descriptions`], rather than a goal, drawn here or not.
+    pub description: bool,
 }
 
 /// A11: a node of a confidence argument, which GSN v3 §1:5.1.1 defines by
@@ -1139,7 +1142,9 @@ fn acps(document: &Document, names: &ModuleNames, builder: &mut Builder) {
         else {
             continue;
         };
+        let description = builder.descriptions.iter().any(|node| node.id == claim);
         builder.acps.push(Acp {
+            description,
             relationship,
             from,
             to,
