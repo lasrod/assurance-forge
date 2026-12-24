@@ -4,7 +4,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 import type { EditLanguages } from '../core/Core';
-import { FieldLabelRow, HelpTip, SegmentedControl } from '../design';
+import { HelpTip, PropertyGrid, SegmentedRow } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { nameOptions } from '../properties/LanguageFields';
 import { switched, tagOf, type LanguageSide, type LanguageView } from './languageView';
@@ -66,20 +66,16 @@ export function LanguageSwitch({ view, languages, t, 'data-testid': testId = 'la
   );
   return (
     <div className="af-language-switch" ref={bar} data-testid={testId}>
-      {/* DATUM's control draws its legend above the choices: the word beside them is ours, and the group keeps its name. */}
-      <FieldLabelRow>
-        <span className="af-text-label" aria-hidden="true">
-          {t('language')}
-        </span>
-        <HelpTip label={t('languageSwitchAbout')} text={t('languageSwitchTip')} data-testid={`${testId}-tip`} />
-      </FieldLabelRow>
-      <SegmentedControl<LanguageSide>
-        legend={t('language')}
-        name={name}
-        options={sides.map((side, at) => ({ value: side, label: named[at].label, accessibleName: named[at].accessibleName }))}
-        value={view.on}
-        onChange={view.choose}
-      />
+      <PropertyGrid>
+        <SegmentedRow<LanguageSide>
+          legend={t('language')}
+          toggletip={<HelpTip label={t('languageSwitchAbout')} text={t('languageSwitchTip')} data-testid={`${testId}-tip`} />}
+          name={name}
+          options={sides.map((side, at) => ({ value: side, label: named[at].label, accessibleName: named[at].accessibleName }))}
+          value={view.on}
+          onChange={view.choose}
+        />
+      </PropertyGrid>
     </div>
   );
 }

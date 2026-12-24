@@ -41,6 +41,7 @@ export {
   RadioGroup,
   RadioList,
   SegmentedControl,
+  SegmentedRow,
   Select,
   Submenu,
   Status,
