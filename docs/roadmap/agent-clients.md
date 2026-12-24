@@ -157,6 +157,13 @@ downloads, which would fetch and run a program at start.
 
 ### 3. The plugin repository (AC2)
 
+**Built in part on 24 December 2026:** `cargo xtask plugin-repository` writes
+the repository for Claude Code and Codex from a release's files, and the
+Release workflow makes it as an artifact. Made from release 0.6.0, it was
+installed in both on Windows and Linux, and af-mcp started. **Left:** the
+repository itself and the push to it, the install lines in the dialog and
+the guide, a build skill, and Gemini's file.
+
 - `cargo xtask distribution` writes one folder:
   - Claude's `.claude-plugin/plugin.json`, `.mcp.json` and `marketplace.json`;
   - Agent Plugins' root `plugin.json`, `mcp.json` and `.agents/plugins/marketplace.json`;

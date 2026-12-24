@@ -168,6 +168,7 @@ review skill; they are made as files, for this system, and published nowhere
 
 ```bash
 cargo build -p af-mcp && cargo xtask distribution target/debug/af-mcp   # into target/distribution
+cargo xtask plugin-repository <a release's files> <new folder>   # the repository Claude Code and Codex install the plugin from
 claude --plugin-dir target/distribution/claude-code/plugins/assurance-forge   # try the plugin for one session
 ```
 
