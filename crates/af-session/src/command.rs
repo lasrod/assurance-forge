@@ -94,7 +94,9 @@ pub enum Command {
         /// For a top-level Goal: the package it went into.
         package: Option<String>,
     },
-    /// Set the identifier, name or statement of the node `element` to `text`.
+    /// Set the identifier, name or statement of the node `element` to `text`;
+    /// or, with `field` `Statement`, the description of the relationship
+    /// `element`, one a line is drawn for, which no diagram draws.
     SetText {
         element: String,
         field: TextField,

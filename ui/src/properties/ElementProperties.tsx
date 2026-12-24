@@ -61,7 +61,8 @@ export type OnText = (
   id: string,
   field: TextField,
   text: string,
-  about: NodeKind,
+  /** The node's kind, which a refusal names; null for a line's description. */
+  about: NodeKind | null,
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
@@ -2454,6 +2455,11 @@ function MultiplicityLabel({
   );
 }
 
+/** Whether a line's description has a field: where it can be written, or there is one to read (W109). */
+function descriptionShown(line: Extract<Details, { type: 'relationship' }>['relationship']): boolean {
+  return line.descriptionRefusal === null || line.descriptionTexts.values.length > 0;
+}
+
 function RelationshipSection({
   selected,
   t,
@@ -2542,11 +2548,11 @@ function RelationshipSection({
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
           GSN is what the user works in, so it starts closed; but open for a line declared other than asserted,
-          whose declaration is shown nowhere else (#940). */}
+          or described, which is shown nowhere else (#940, #1603). */}
       <Section
         key={details.id}
         title={t('sectionRelationship')}
-        defaultOpen={declared || openLine === details.id}
+        defaultOpen={declared || details.descriptionTexts.values.length > 0 || openLine === details.id}
         onOpenChange={(open) => onOpenLine(open ? details.id : null)}
       >
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
@@ -2572,7 +2578,6 @@ function RelationshipSection({
           {details.replaced && <PropertyRow label={t('propertyDeclarationReplaced')} value={declarationWords(details.replaced, t)} data-testid="line-declaration-replaced" />}
           {details.isAbstract && <PropertyRow label={t('propertyLineAbstract')} value={t('propertyYes')} />}
           {details.cited && <PropertyRow label={t('propertyLineCited')} value={t('propertyYes')} />}
-          {details.description && <PropertyRow label={t('propertyLineDescription')} value={details.description} data-testid="line-description" />}
           {details.codes.length > 0 && (
             <PropertyRow label={t('propertyCodes')} value={codeList(details.codes.map((code) => code.code))} mono />
           )}
@@ -2609,6 +2614,24 @@ function RelationshipSection({
             >
               {asking && t('clearDeclarationConsequence', { line: lineName, declaration: declarationWords(declaration, t) })}
             </Consequence>
+          </div>
+        )}
+        {/* What the file says of the line (W109, #1603), drawn nowhere: the fields a node's statement uses. */}
+        {descriptionShown(details) && (
+          <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
+            <TextInLanguages
+              label={t('propertyLineDescription')}
+              texts={details.descriptionTexts}
+              languages={languages}
+              t={t}
+              of={selected.revision}
+              waiting={behind}
+              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
+              hint={t('statementHint', { apply: applyShortcut() })}
+              multiline
+              readOnly={details.descriptionRefusal !== null}
+              data-testid="line-description"
+            />
           </div>
         )}
       </Section>
@@ -2722,8 +2745,8 @@ export function ElementProperties({
         openLine={openLine}
         onOpenLine={setOpenLine}
       />,
-      // A line's one text of the case is its ball's label: the switch is with it alone.
-      Boolean(details.below && labelShown(details.below) !== null),
+      // The switch is with a line's texts of the case: its ball's label, and its description (W109).
+      Boolean(details.below && labelShown(details.below) !== null) || descriptionShown(details.relationship),
     )
   );
 }

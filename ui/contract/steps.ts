@@ -172,6 +172,8 @@ async function edits(core: Core): Promise<void> {
     await did(core.setMultiplicity(line.relationship, ends, null, revision));
     await did(core.setDefeated(line.relationship, ends, true, revision));
     await did(core.clearDeclaration(line.relationship, revision));
+    await did(core.setText(line.relationship, 'statement', 'Why the premise is enough.', 'en'));
+    await core.relationship(line.relationship);
     await did(core.moveToLine(second, { relationship: line.relationship, ...ends }, revision));
     await did(core.repairJoin(first, line.relationship, revision));
     await did(core.removeLine(line.relationship, ends, revision));

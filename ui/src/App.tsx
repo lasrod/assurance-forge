@@ -38,7 +38,7 @@ import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -829,7 +829,7 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );
@@ -2123,6 +2123,8 @@ export function App({
     setGlossaryReveal({ term, focus: from.focus });
     showPanel('glossary');
   };
+  // What a problem marks: the nodes drawn, and the ACPs' descriptions (#1595).
+  const markable = useMemo(() => new Set(diagram ? [...diagram.diagram.nodes.map((node) => node.id), ...describedAcps(diagram.diagram).map((acp) => acp.claim)] : []), [diagram]);
   // The nodes the diagram draws with an error or a warning the panel's
   // filters show, each with its worst: the first in the list, which is in
   // order of severity (PL4). A kind turned off takes its marks away.
@@ -2130,15 +2132,14 @@ export function App({
   const problemMarks = useMemo(() => {
     const marks = new Map<string, ProblemMarkSeverity>();
     if (!listed || !diagram || listed.revision !== diagram.revision) return marks;
-    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
     for (const problem of listed.problems) {
       if (problem.severity === 'info' || !shown(problem, problemFilters)) continue;
       for (const element of problem.elements) {
-        if (drawn.has(element.id) && !marks.has(element.id)) marks.set(element.id, problem.severity);
+        if (markable.has(element.id) && !marks.has(element.id)) marks.set(element.id, problem.severity);
       }
     }
     return marks;
-  }, [listed, diagram, problemFilters]);
+  }, [listed, diagram, markable, problemFilters]);
   /**
    * The errors and warnings the filters hide that would mark a node of the
    * diagram shown, of the revision the marks are of: how many, and whether
@@ -2146,12 +2147,11 @@ export function App({
    */
   const hiddenMarks = useMemo(() => {
     if (!listed || !diagram || listed.revision !== diagram.revision) return { count: 0, error: false };
-    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
     const hidden = listed.problems.filter(
-      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => drawn.has(element.id)),
+      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => markable.has(element.id)),
     );
     return { count: hidden.length, error: hidden.some((problem) => problem.severity === 'error') };
-  }, [listed, diagram, problemFilters]);
+  }, [listed, diagram, markable, problemFilters]);
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])

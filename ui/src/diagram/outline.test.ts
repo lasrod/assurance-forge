@@ -444,7 +444,7 @@ describe('lineName (#1291)', () => {
   });
 
   it('then its ACPs by label and its ball', () => {
-    const acp = (text: string) => ({ claim: text, package: null, square: { x: 0, y: 0, width: 0, height: 0 }, label: label(text) });
+    const acp = (text: string) => ({ claim: text, package: null, description: true, square: { x: 0, y: 0, width: 0, height: 0 }, label: label(text) });
     const ball = (kind: 'many' | 'optional', text: string | null) => ({ kind, centre: { x: 0, y: 0 }, radius: 3, label: text === null ? null : label(text) });
     expect(lineName(edge({ acps: [acp('A1'), acp('A2')], multiplicity: ball('optional', null) }), end, challenged, false)).toBe(
       'Supported by line, Goal G1 to Strategy S1, ACP A1, ACP A2, optional',

@@ -2334,6 +2334,12 @@
     align-items: center;
     margin-block-end: var(--datum-space-8);
   }
+  /* A line's description after the rows of its SACM relationship, or after
+     Clear declaration (#1603): farther from them than from its own label. */
+  .af-properties + .af-text-properties,
+  .af-line-declaration-clear + .af-text-properties {
+    margin-block-start: var(--datum-space-8);
+  }
 
   /* The language of the texts below (#1454): on the fields' columns, and
      kept at the top of the panel as they scroll under it. */

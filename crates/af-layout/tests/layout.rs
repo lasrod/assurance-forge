@@ -2351,6 +2351,7 @@ fn e13_a_label_on_every_line_of_every_sample_covers_no_node_or_claim_point() {
 fn e13_a_label_is_clear_of_an_assurance_claim_point_on_its_line() {
     let mut view = sample_view("pattern.sacm.xmi", "en");
     view.acps.push(af_gsn::view::Acp {
+        description: false,
         relationship: "X2".to_owned(),
         from: "G2".to_owned(),
         to: "C2".to_owned(),
@@ -2523,6 +2524,7 @@ fn e11_two_assurance_claim_points_where_lines_part_keep_clear_of_each_other_and_
         .cloned()
         .unwrap_or_else(|| panic!("setup: no ACP2"));
     view.acps.push(af_gsn::view::Acp {
+        description: false,
         claim: "ACP9".to_owned(),
         label: "ACP9[ElsewhereConfidence]".to_owned(),
         ..first
@@ -4028,6 +4030,7 @@ fn with_a_point_on_every_support_line(mut view: View) -> View {
         .collect();
     for (n, edge) in lines.into_iter().enumerate() {
         view.acps.push(af_gsn::view::Acp {
+            description: false,
             relationship: edge.relationship,
             from: edge.from,
             to: edge.to,

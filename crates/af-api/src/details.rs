@@ -421,14 +421,18 @@ impl Core {
                 .and_then(convert::declaration),
             is_abstract: element.is_abstract(),
             cited: element.is_citation(),
-            description: element
-                .descriptions()
-                .next()
-                .and_then(|description| description.content())
-                .and_then(|content| {
-                    af_terms::text::in_language(document, content.values(), &self.language)
-                })
-                .map(str::to_owned),
+            description_texts: convert::lang_text(
+                document,
+                &commands::text_values(document, id, commands::TextField::Statement),
+                &self.language,
+            ),
+            // Written on the case's view, as its declaration is cleared.
+            description_refusal: if open.read_only {
+                Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
+            } else {
+                (!commands::draws_line(&open.view, id))
+                    .then(|| commands::Refusal::NotANode.code().to_owned())
+            },
             // Cleared on the case's view: a line of a pattern's copy is not;
             // nor any line of a file open read-only (GF-1).
             clear_refusal: if open.read_only {

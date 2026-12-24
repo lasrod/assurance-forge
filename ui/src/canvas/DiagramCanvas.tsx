@@ -47,7 +47,7 @@ import {
   overlaps,
   pan,
   reveal,
-  problemMarkCentre,
+  type ProblemPlace,
   problemMarkSize,
   termBox,
   zoomAbout,
@@ -516,8 +516,8 @@ export function DiagramCanvas({
   // its mark, and the tip is at the one pointed at.
   const problemHovered = useRef<string | null>(null);
   const problemHoveredCopy = useRef<string | null>(null);
-  const pointProblem = (shape: DiagramNode | null) => {
-    const key = shape ? drawnKey(shape) : null;
+  const pointProblem = (shape: ProblemPlace | null) => {
+    const key = shape?.key ?? null;
     if (problemHoveredCopy.current === key) return;
     problemHoveredCopy.current = key;
     problemHovered.current = shape?.id ?? null;
@@ -526,10 +526,9 @@ export function DiagramCanvas({
       return;
     }
     const rect = canvas.current?.getBoundingClientRect();
-    const centre = problemMarkCentre(shape, viewport, diagram.diagram.edges);
     const mark = problemMarkSize(viewport.scale);
     const half = mark / 2;
-    onProblemHover?.({ node: shape.id, box: { x: centre.x - half + (rect?.left ?? 0), y: centre.y - half + (rect?.top ?? 0), width: mark, height: mark } });
+    onProblemHover?.({ node: shape.id, box: { x: shape.at.x - half + (rect?.left ?? 0), y: shape.at.y - half + (rect?.top ?? 0), width: mark, height: mark } });
   };
   useEffect(() => {
     if (problemHovered.current === null) return;

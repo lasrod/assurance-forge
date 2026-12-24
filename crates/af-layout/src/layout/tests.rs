@@ -50,6 +50,7 @@ fn an_acp_keeps_clear_of_a_point_placed_before_it_of_a_ball_and_of_its_own_line(
         acps: vec![AcpMark {
             claim: "C1".to_owned(),
             package: None,
+            description: false,
             square,
             label: label(14.0, 9.0),
         }],

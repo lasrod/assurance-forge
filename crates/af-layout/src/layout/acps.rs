@@ -339,6 +339,7 @@ pub(crate) fn place_acps(
         let mark = AcpMark {
             claim: acp.claim.clone(),
             package: acp.package.clone(),
+            description: acp.description,
             square,
             label,
         };

@@ -2487,6 +2487,17 @@ impl Core {
             })
             .filter(|declared| *declared != sacm::model::AssertionDeclaration::Asserted)
             .map(|declared| declared.as_str().to_owned()),
+            description: af_terms::text::in_language(
+                open.session.document(),
+                &af_gsn::commands::text_values(
+                    open.session.document(),
+                    &edge.relationship,
+                    af_gsn::commands::TextField::Statement,
+                ),
+                &self.language,
+            )
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned),
         };
         let above = open
             .view

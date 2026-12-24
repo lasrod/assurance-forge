@@ -982,15 +982,23 @@ pub fn away_text_refused(view: &View, id: &str) -> Option<Refusal> {
         .then_some(Refusal::AwayRepeats)
 }
 
-/// Sets the identifier, name or statement of the node `id` to `text`, where
+/// W109: whether `view` draws a line for the relationship `id`, whose
+/// description [`set_text`] writes as its [`TextField::Statement`].
+#[must_use]
+pub fn draws_line(view: &View, id: &str) -> bool {
+    view.edges.iter().any(|edge| edge.relationship == id)
+}
+
+/// Sets the identifier, name or statement of the node `id` to `text`, or the
+/// description of the relationship `id` a line is drawn for (W109), where
 /// `view` is the view of `document` as it is, made for `language`. The text
 /// then reads back as `text` by T1 to T3, but for an emptied statement, which
 /// reads back as T3 gives it from what the file still holds.
 ///
 /// # Errors
 ///
-/// [`AddError::Refused`] when `id` is no node of the view, the identifier is
-/// empty or another element's, or the text is an expression's value; and
+/// [`AddError::Refused`] when `id` is no node of the view, and no line's
+/// relationship whose description is set, the identifier is empty or another element's, or the text is an expression's value; and
 /// [`Refusal::DescriptionsFollow`] when the statement's last text would be
 /// cleared while further descriptions follow it (#1364).
 pub fn set_text(
@@ -1007,6 +1015,8 @@ pub fn set_text(
         .iter()
         .chain(&view.descriptions)
         .any(|node| node.id == id)
+        // W109: a line's relationship, whose one text here is its description.
+        && !(field == TextField::Statement && draws_line(view, id))
     {
         return Err(AddError::Refused(Refusal::NotANode));
     }
@@ -1054,7 +1064,13 @@ pub fn set_text(
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text, Some(language))?,
         TextField::Statement => {
-            statement_operation(document, element, text, language, Emptied::Refused)?
+            // W109: nothing draws a line's, so its place is kept.
+            let emptied = if draws_line(view, id) {
+                Emptied::KeptEmpty
+            } else {
+                Emptied::Refused
+            };
+            statement_operation(document, element, text, language, emptied)?
         }
         TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
@@ -1223,8 +1239,9 @@ fn name_operation(
 pub(crate) enum Emptied {
     /// A node's statement (W17, W94, W84): refused, AF-EDIT-138.
     Refused,
-    /// A pattern's intent (W77): the description kept, with an empty value
-    /// in the language, so the next is not read as the intent.
+    /// A pattern's intent (W77) or a line's description (W109): the
+    /// description kept, with an empty value in the language, so the next
+    /// is not read as it.
     KeptEmpty,
 }
 

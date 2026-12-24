@@ -150,6 +150,11 @@ pub struct ProposalChange {
     /// date, a term's text, or a module's name added, which is written
     /// untagged.
     pub text_languages: Vec<Option<String>>,
+    /// The text a line's description held in the language it is set in
+    /// (W109), which the change replaces or, with an empty text, removes:
+    /// no diagram shows it. Null where it held none, and for every other
+    /// change.
+    pub replaced: Option<String>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
     /// proposal open, draws one as a node. An add names its parent alone
