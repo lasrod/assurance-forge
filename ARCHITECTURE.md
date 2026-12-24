@@ -77,7 +77,6 @@ flowchart LR
     problems --> registers
     problems --> terms
     sccg --> gsn
-    sccg --> registers
     sccg --> terms
     sccg --> sacm
     review[af-review<br/>findings, proposals] --> sccg

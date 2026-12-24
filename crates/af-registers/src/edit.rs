@@ -26,6 +26,7 @@
 use std::fmt;
 
 use af_gsn::commands::Named;
+use af_gsn::evidence::{OWNER_KEY, STATUS_KEY, first_text, keyed, tag_text};
 use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
@@ -39,7 +40,6 @@ use sacm::model::{
 };
 
 use crate::covers;
-use crate::evidence::{OWNER_KEY, STATUS_KEY, first_text, keyed, tag_text};
 
 /// Why a location is not given. The document is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1005,6 +1005,14 @@ fn tag_set(
         return Ok(None);
     }
     let Some(text) = wanted else {
+        // A clear takes every value with the key, so none may be a term's.
+        let a_term = keyed(element, key)
+            .filter_map(|tag| tag.content())
+            .flat_map(|content| content.values())
+            .any(|value| value.is_expression_lang_string());
+        if a_term {
+            return Err(Refusal::IsExpression);
+        }
         return Ok(Some(
             keyed(element, key)
                 .map(|tag| DeleteElement::new(tag.id().clone()).into())

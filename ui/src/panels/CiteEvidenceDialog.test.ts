@@ -13,6 +13,8 @@ const row = (id: string, fields: Partial<CitableRow> = {}): CitableRow => ({
   location: null,
   version: null,
   date: null,
+  owner: null,
+  status: null,
   citedBy: [],
   ...fields,
 });
@@ -28,6 +30,9 @@ describe('what Cite existing evidence… lists (#1380, W101)', () => {
     expect(citeFilter(rows, '').map((each) => each.id)).toEqual(['ART_13', 'ART_14', 'RES_13']);
     expect(citeFilter(rows, 'assess').map((each) => each.id)).toEqual(['ART_13', 'RES_13']);
     expect(citeFilter(rows, '2.1').map((each) => each.id)).toEqual(['ART_13']);
+    const told = [row('A', { owner: 'Test team', status: 'Draft' }), row('B', { owner: 'Test team', status: 'Approved' })];
+    expect(citeFilter(told, 'test team').map((each) => each.id)).toEqual(['A', 'B']);
+    expect(citeFilter(told, 'approved').map((each) => each.id)).toEqual(['B']);
     expect(citeFilter(rows, '2026-11').map((each) => each.id)).toEqual(['ART_13']);
     expect(citeFilter(rows, 'sn9').map((each) => each.id)).toEqual(['RES_13']);
     expect(citeFilter(rows, 'ＡＲＴ＿１４').map((each) => each.id)).toEqual(['ART_14']);

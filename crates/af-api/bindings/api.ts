@@ -2803,6 +2803,10 @@ location: string | null,
  */
 version: string | null, date: string | null, 
 /**
+ * An `Artifact`'s owner and approval status, as written (V38).
+ */
+owner: string | null, status: string | null, 
+/**
  * The evidence that cites it directly, in the diagram's order (EV8).
  */
 citedBy: Array<EvidenceNode>, };

@@ -13,7 +13,7 @@ Built:
 
 ## af-gsn
 
-The GSN view of a document: nodes, edges in GSN direction, and a code for each thing it could not draw; the GSN commands, as SACM operations; the well-formedness checks, each with the GSN v3 requirement it enforces. The reading and writing rules are in `docs/standards/sacm-gsn-mapping.md`.
+The GSN view of a document: nodes, edges in GSN direction, and a code for each thing it could not draw; the GSN commands, as SACM operations; what a cited `Artifact`'s owner and approval status read as (`evidence`, V38), for the register and the pre-checks alike; the well-formedness checks, each with the GSN v3 requirement it enforces. The reading and writing rules are in `docs/standards/sacm-gsn-mapping.md`.
 
 Built:
 

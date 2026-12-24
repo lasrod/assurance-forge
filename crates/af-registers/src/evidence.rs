@@ -10,8 +10,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::evidence::tag_text;
+pub use af_gsn::evidence::{OWNER_KEY, STATUS_KEY};
 use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of, module_identifier};
-use sacm::model::{Document, ElementKind as SacmKind, MultiLangString, ReferenceEnd, SacmElement};
+use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// A piece of evidence: a node the view draws as a Solution (V1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,43 +85,6 @@ pub struct ArtifactDates {
     pub status: Option<String>,
     /// What the report examined, each at a version (V37).
     pub covers: Vec<crate::covers::Covered>,
-}
-
-/// The key of the `TaggedValue` of an `Artifact` that holds the person or
-/// team responsible for it, as the C++ application wrote it (V38, #1416).
-pub const OWNER_KEY: &str = "assuranceForge.evidence.owner";
-/// The key of the one that holds its approval status (V38, #1416).
-pub const STATUS_KEY: &str = "assuranceForge.evidence.status";
-
-/// V38: the text of the first `TaggedValue` `key` of `element`, as written:
-/// its first value with one, a term's value for an `ExpressionLangString`
-/// (L8); `None` for none, or for spaces alone.
-pub fn tag_text(document: &Document, element: SacmElement<'_>, key: &str) -> Option<String> {
-    let content = element.tagged_value(key)?.content()?;
-    let at = first_text(document, content)?;
-    af_terms::text::value_text(document, &content.values()[at]).map(str::to_owned)
-}
-
-/// Where in `content` the first value with a text is.
-pub(crate) fn first_text(document: &Document, content: &MultiLangString) -> Option<usize> {
-    content.values().iter().position(|value| {
-        af_terms::text::value_text(document, value).is_some_and(|text| !text.trim().is_empty())
-    })
-}
-
-/// Every `TaggedValue` of `element` with the key `key`, matched as
-/// `SacmElement::tagged_value` matches the first.
-pub(crate) fn keyed<'d>(
-    element: SacmElement<'d>,
-    key: &'static str,
-) -> impl Iterator<Item = SacmElement<'d>> {
-    element.tagged_values().filter(move |tag| {
-        tag.key().is_some_and(|held| {
-            held.values()
-                .iter()
-                .any(|value| value.content() == Some(key))
-        })
-    })
 }
 
 /// A node of the view: its SACM id and GSN identifier.
@@ -195,6 +160,9 @@ pub struct Citable {
     /// An `Artifact`'s version and date, as written (§12.7).
     pub version: Option<String>,
     pub date: Option<String>,
+    /// An `Artifact`'s owner and approval status, as written (V38).
+    pub owner: Option<String>,
+    pub status: Option<String>,
     /// The pieces of evidence that cite it directly, in the view's order
     /// (EV8): Solutions the view draws, away ones left out (V1).
     pub cited_by: Vec<NodeRef>,
@@ -247,6 +215,8 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
                 }),
                 version: element.version().map(str::to_owned),
                 date: element.date().map(str::to_owned),
+                owner: tag_text(document, element, OWNER_KEY),
+                status: tag_text(document, element, STATUS_KEY),
                 cited_by: citers.unwrap_or_default(),
             })
         })

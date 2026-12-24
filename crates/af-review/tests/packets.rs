@@ -575,8 +575,8 @@ fn pk2_evidence_gives_its_location_version_and_date() {
         vr,
         &format!(
             r#"<name content="Validation report VR-04" />{}{}</artifactElement>"#,
-            label("tv_o", af_registers::evidence::OWNER_KEY, "Validation team"),
-            label("tv_s", af_registers::evidence::STATUS_KEY, "Approved")
+            label("tv_o", af_gsn::evidence::OWNER_KEY, "Validation team"),
+            label("tv_s", af_gsn::evidence::STATUS_KEY, "Approved")
         ),
         1,
     );

@@ -9,8 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::evidence::{OWNER_KEY, STATUS_KEY, tag_text};
 use af_gsn::view::{EdgeKind, Node, NodeKind, View};
-use af_registers::evidence::{OWNER_KEY, STATUS_KEY, tag_text};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
 use crate::catalogue::Catalogue;

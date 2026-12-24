@@ -680,6 +680,8 @@ impl Core {
                     location: row.location,
                     version: row.version,
                     date: row.date,
+                    owner: row.owner,
+                    status: row.status,
                     cited_by: row
                         .cited_by
                         .into_iter()

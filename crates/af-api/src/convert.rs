@@ -1724,7 +1724,20 @@ pub(crate) fn proposal(
                     }
                     command => command.ids().into_iter().map(element).collect(),
                 },
-                created: step.created.clone(),
+                created: match &step.command {
+                    // An owner or a status given for the first time makes a
+                    // tagged value, last (W112): that is a label of the
+                    // Artifact, not a new thing to say.
+                    Command::SetEvidenceArtifact {
+                        field: af_session::ArtifactField::Owner | af_session::ArtifactField::Status,
+                        ..
+                    } => {
+                        let mut made = step.created.clone();
+                        made.pop();
+                        made
+                    }
+                    _ => step.created.clone(),
+                },
                 pattern_values: match &step.command {
                     Command::UsePattern { values, .. } | Command::Instantiate { values, .. } => {
                         values.iter().map(value_given).collect()

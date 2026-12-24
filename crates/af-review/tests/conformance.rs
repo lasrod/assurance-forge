@@ -367,8 +367,8 @@ impl<'a> Writer<'a> {
         }
         let mut tags = String::new();
         for (field, key) in [
-            ("owner", af_registers::evidence::OWNER_KEY),
-            ("status", af_registers::evidence::STATUS_KEY),
+            ("owner", af_gsn::evidence::OWNER_KEY),
+            ("status", af_gsn::evidence::STATUS_KEY),
         ] {
             let value = text_of(item, field);
             if !value.is_empty() {

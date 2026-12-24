@@ -18,7 +18,7 @@ import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
 import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
@@ -942,6 +942,7 @@ export function EvidenceSection({
           );
         })}
         {dated.map((pair, index) => {
+          const statusMenu = dated.length > 1 ? t('statusSuggestedNumbered', { n: index + 1 }) : t('statusSuggested');
           const stopArtifact = pair.artifact ? stopOf(pair.artifact, false, pair.sharedWith) : undefined;
           return (
           <Fragment key={`artifact-${artifactKey(pair)}`}>
@@ -1008,18 +1009,22 @@ export function EvidenceSection({
               hint={`${t('fieldHint')} ${t('statusHint')}`}
               action={
                 waiting ? undefined : (
-                  <FieldMenu
-                    label={dated.length > 1 ? t('statusSuggestedNumbered', { n: index + 1 }) : t('statusSuggested')}
-                    onAction={(chosen) => {
-                      const word = STATUS_WORDS.find((each) => each === chosen);
-                      if (word) void setArtifact(pair, 'status')(t(word));
-                    }}
-                  >
-                    {STATUS_WORDS.map((word) => (
-                      <MenuItem key={word} id={word}>
-                        {t(word)}
-                      </MenuItem>
-                    ))}
+                  <FieldMenu label={statusMenu}>
+                    <MenuSection
+                      label={statusMenu}
+                      selection="single"
+                      selected={STATUS_WORDS.filter((word) => t(word) === pair.status)}
+                      onSelectionChange={([chosen]) => {
+                        const word = STATUS_WORDS.find((each) => each === chosen);
+                        if (word) void setArtifact(pair, 'status')(t(word));
+                      }}
+                    >
+                      {STATUS_WORDS.map((word) => (
+                        <MenuItem key={word} id={word}>
+                          {t(word)}
+                        </MenuItem>
+                      ))}
+                    </MenuSection>
                   </FieldMenu>
                 )
               }

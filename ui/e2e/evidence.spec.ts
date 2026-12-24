@@ -412,17 +412,26 @@ test('an owner is typed and a status chosen from the suggestions or typed, and U
   const suggested = page.getByRole('button', { name: 'Suggested statuses' });
   await suggested.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menu', { name: 'Suggested statuses' }).getByRole('menuitem')).toHaveText(['Draft', 'In review', 'Approved', 'Released']);
-  await page.getByRole('menuitem', { name: 'Approved' }).press('Enter');
+  await expect(page.getByRole('menu', { name: 'Suggested statuses' }).getByRole('menuitemradio')).toHaveText(['Draft', 'In review', 'Approved', 'Released']);
+  await page.getByRole('menuitemradio', { name: 'Approved' }).press('Enter');
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(status(page)).toHaveText('Status changed.');
+  await expect(status(page)).toHaveText('Approval status changed.');
   await expect(approval(page)).toHaveValue('Approved');
   await expect(suggested).toBeFocused();
+  // The menu marks the one that stands, and none for words of one's own.
+  const checked = page.getByRole('menuitemradio', { checked: true });
+  await suggested.click();
+  await expect(checked).toHaveText('Approved');
+  await page.keyboard.press('Escape');
   // An organisation's own words are as good.
   await approval(page).fill('Baselined');
   await approval(page).press('Enter');
   await expect.poll(() => revision(page)).toBe(4);
   await expect(approval(page)).toHaveValue('Baselined');
+  await suggested.click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(4);
+  await expect(checked).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // Nothing new is cited: both are of the Artifact it cites.
   await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
   await page.locator('.af-canvas-host').focus();
@@ -430,6 +439,15 @@ test('an owner is typed and a status chosen from the suggestions or typed, and U
   await expect.poll(() => revision(page)).toBe(5);
   await expect(approval(page)).toHaveValue('Approved');
   await expect(owner(page)).toHaveValue('Brake test team');
+  // Cite existing evidence… tells the two apart by them, once a document has one.
+  await choose(page, 'Sn7');
+  await page.getByTestId('cite-existing').click();
+  const listed = page.getByRole('dialog').getByRole('row', { name: /Brake test report, issue 3/ });
+  await expect(listed).toContainText('Approved');
+  // The last column stays in view beside it, and an owner is found by the filter.
+  await expect(page.getByRole('dialog').getByRole('columnheader', { name: 'Cited by' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('dialog').getByRole('textbox').fill('brake test team');
+  await expect(page.getByRole('dialog').locator('tbody tr')).toHaveCount(1);
 });
 
 test('evidence citing no artifact is given one by a status chosen, over a word being typed', async ({ page }) => {
@@ -439,7 +457,7 @@ test('evidence citing no artifact is given one by a status chosen, over a word b
   // Typed and not applied, then the menu: the choice is what stands, in one Artifact.
   await approval(page).fill('Dra');
   await page.getByRole('button', { name: 'Suggested statuses' }).click();
-  await page.getByRole('menuitem', { name: 'In review' }).click();
+  await page.getByRole('menuitemradio', { name: 'In review' }).click();
   await expect(approval(page)).toHaveValue('In review');
   await expect(approval(page)).toHaveCount(1);
   await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
@@ -451,7 +469,7 @@ test('in Japanese, the owner and the statuses suggested are in Japanese', async 
   await table(page, '証拠').locator('tbody tr[data-id="Sn1"]').click();
   await expect(owner(page)).toHaveAccessibleName('責任者');
   await page.getByRole('button', { name: '承認状況の候補' }).click();
-  await page.getByRole('menuitem', { name: '承認済み' }).click();
+  await page.getByRole('menuitemradio', { name: '承認済み' }).click();
   await expect(approval(page)).toHaveValue('承認済み');
   await expect(status(page)).toHaveText('承認状況を変更しました。');
 });

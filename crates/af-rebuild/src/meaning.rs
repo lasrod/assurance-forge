@@ -978,8 +978,8 @@ impl Compare<'_> {
                     construct: format!("extra artifact {} {}", piece.id, extra.artifact),
                     code: EXTRA,
                     detail: format!(
-                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}, {:?}) the sample's does not",
-                        extra.name, extra.version, extra.date
+                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}, {:?}, {:?}, {:?}) the sample's does not",
+                        extra.name, extra.version, extra.date, extra.owner, extra.status
                     ),
                 });
             }

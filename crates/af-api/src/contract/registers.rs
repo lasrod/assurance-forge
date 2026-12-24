@@ -232,6 +232,9 @@ pub struct CitableRow {
     /// An `Artifact`'s version and date, as written (§12.7).
     pub version: Option<String>,
     pub date: Option<String>,
+    /// An `Artifact`'s owner and approval status, as written (V38).
+    pub owner: Option<String>,
+    pub status: Option<String>,
     /// The evidence that cites it directly, in the diagram's order (EV8).
     pub cited_by: Vec<EvidenceNode>,
 }

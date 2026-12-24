@@ -19,6 +19,7 @@
 pub mod architecture;
 pub mod commands;
 pub mod contract_table;
+pub mod evidence;
 pub mod interfaces;
 pub mod metamodel;
 pub mod parameters;

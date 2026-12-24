@@ -947,15 +947,19 @@ fn w112_an_owner_that_is_a_term_is_read_and_not_changed_as_text() {
     let mut document = tagged(&tag("t1", OWNER_KEY, value));
     assert_eq!(control(&document, "Sn1"), (some("Brake team"), None));
     let before = document.clone();
+    for text in ["Test team", ""] {
+        assert_eq!(
+            refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, text)),
+            Refusal::IsExpression,
+            "{text:?}"
+        );
+        assert!(document == before, "the document changed");
+    }
+    // Nor is a term cleared with the text read before it.
+    let beside = format!(r#"<value lang="en" content="Test team"/>{value}"#);
+    let mut document = tagged(&tag("t1", OWNER_KEY, &beside));
     assert_eq!(
-        refusal(set(
-            &mut document,
-            "Sn1",
-            None,
-            ArtifactField::Owner,
-            "Test team"
-        )),
+        refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, "")),
         Refusal::IsExpression
     );
-    assert!(document == before, "the document changed");
 }

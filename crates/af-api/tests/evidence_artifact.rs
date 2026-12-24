@@ -591,3 +591,46 @@ fn issue_1416_an_owner_and_a_status_clear_ev7_and_an_agent_reads_them() {
     }
     assert_eq!(written(&mut core), before);
 }
+
+#[test]
+fn issue_1416_a_proposed_owner_says_a_new_artifact_only_when_it_makes_one() {
+    let mut core = opened();
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    // Sn2 cites an Artifact already; Sn3 cites none.
+    let commands = ["Sn2", "Sn3"]
+        .into_iter()
+        .map(|evidence| {
+            ProposedCommand(
+                serde_json::json!({
+                    "command": "setEvidenceArtifact", "evidence": evidence, "artifact": null,
+                    "newPackageName": "Evidence", "field": "Owner", "text": "Test team"
+                })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            )
+        })
+        .collect();
+    let filed = core.answer(
+        Request::Propose(ProposeRequest {
+            commands,
+            answers: None,
+            state: overview.of.state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let changes = &review.proposals[0].changes;
+    // A first owner is a label of the Artifact cited: nothing made to say.
+    assert_eq!(changes[0].created, Vec::<String>::new());
+    assert_eq!(changes[0].artifact_field, Some(ArtifactField::Owner));
+    assert!(!changes[1].created.is_empty());
+}
