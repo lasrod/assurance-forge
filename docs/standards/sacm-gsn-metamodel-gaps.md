@@ -360,7 +360,7 @@ instead (W46).
   already-open SACM24-82 and SACM24-83.
 
   Two separate submissions, not one. This page argues for *capability* the
-  metamodels lack. [SACM 2.3 specification defects](https://github.com/lasrod/assurance-forge/blob/cpp/docs/sacm/sacm-23-specification-defects.md)
+  metamodels lack. [SACM 2.3 specification defects](sacm-23-specification-defects.md)
   reports seven concrete errors in the published 2.3 text and model — a clause
   printing its neighbour's constraints, four mutually contradictory statements of
   one rule, an OCL expression that does not parse, two clauses that cannot both
