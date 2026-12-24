@@ -29,6 +29,8 @@ export const MEMBERS = {
   // A page pairs with af-mcp by a code (WL5); the desktop runs the link, and shows the bundle's file.
   ...both(['agents.caseChanged', 'agents.codeCopied', 'agents.dispose'], 'function', undefined),
   'agents.openFile': { web: undefined, desktop: 'function' },
+  // The AI tools on this computer, which a web page cannot reach (#1619).
+  'agents.tools': { web: undefined, desktop: 'object' },
 };
 
 const DIALOG = 'asks where to save in a dialog on the desktop, which would wait for a person; the file is the page’s own text or the core’s export, tested in af-api and ui/e2e';

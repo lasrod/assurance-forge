@@ -76,13 +76,12 @@ bar at the top of the screen).
 
 1. Choose **Review ▸ Agents…** and tick **Let my agents reach this
    case**.
-2. Under **Set up your agent**, choose your agent and **Copy** its setup:
-   for Claude Code, Codex and Gemini CLI a command to run in a terminal,
-   for Claude Desktop the bundle to open or a few lines for its
-   configuration; for VS Code and Cursor, **Install in …** opens the
-   client, which asks you before it adds af-mcp. Do it once, then
-   start a new Claude Code session, or restart Claude Desktop, so the agent
-   finds af-mcp.
+2. Under **Set up your agent**, choose **Connect** beside Claude Desktop,
+   Claude Code or Codex. You see what changes before it is done. For VS
+   Code and Cursor, **Install in …** opens the client, which asks you
+   before it adds af-mcp. For any other agent, **Manual setup** has the
+   text to copy. Do it once, then start a new session of your agent, or
+   restart Claude Desktop, so it finds af-mcp.
 3. Right-click an element and choose **Ask an agent to review…**. Choose
    what to review and **Ask**. In the strip that appears, choose **Copy the
    request for your agent**, and paste it into your agent.

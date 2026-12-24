@@ -69,10 +69,15 @@ fn replace_with(
     // One left by an earlier save of this process id, or a link put there.
     let _ = std::fs::remove_file(&temporary);
     let written = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        // The user's alone until it has the old one's permissions, which
+        // may let nobody else read it.
+        #[cfg(unix)]
+        if existing.is_some() {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        let mut file = options.open(&temporary)?;
         write(&mut file)?;
         file.sync_all()?;
         drop(file);
