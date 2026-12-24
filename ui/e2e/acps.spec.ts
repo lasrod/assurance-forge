@@ -207,6 +207,10 @@ test('an ACP’s description chosen in the overview is shown in the module on sc
   await expect(filing).toBeHidden();
 
   await page.getByRole('radio', { name: 'Overview', exact: true }).check();
+  // The names said for a screen reader are the module's own: ACP2 opens another.
+  const never = page.getByTestId('overview').getByText(/^Never reviewed:.*G1/);
+  await expect(never).toBeAttached();
+  await expect(never).not.toContainText('ACP2');
   await page.getByTestId('overview').getByRole('button', { name: /^ACP1/ }).first().click();
   await expect(page.getByTestId('overview')).toHaveCount(0);
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');

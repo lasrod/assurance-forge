@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { palette } from '../canvas/DiagramCanvas';
-import { draw, hitTest, type ChangeMarks, type OverviewMark, type ProblemMarkSeverity } from '../canvas/draw';
+import { describedAcps, draw, hitAcp, hitTest, type ChangeMarks, type OverviewMark, type ProblemMarkSeverity } from '../canvas/draw';
 import type { Diagram, OverviewElement } from '../core/Core';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 
@@ -14,6 +14,10 @@ import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design'
 export const LARGEST = 0.32;
 /** The least: under it the identifiers are hard to read, so a wider picture scrolls. The braking example is whole in a window 1280 px wide, a projector's. */
 const SMALLEST = 0.23;
+
+/** Room above and below the nodes, in CSS px: a problem's mark is on a node's top corner, and an incomplete node's ring hangs under it. */
+const ABOVE = 6;
+const BELOW = 12;
 
 export function marksOf(elements: ReadonlyMap<string, OverviewElement>): {
   overview: ReadonlyMap<string, OverviewMark>;
@@ -54,7 +58,7 @@ export function Picture({
   const scale = width > 0 ? Math.max(SMALLEST, Math.min(LARGEST, width / bounds.width)) : 0;
   const wide = Math.max(width, Math.ceil(bounds.width * scale));
   const scrolls = wide > width;
-  const height = Math.ceil(bounds.height * scale);
+  const height = Math.ceil(bounds.height * scale) + ABOVE + BELOW;
 
   useEffect(() => {
     const element = host.current;
@@ -71,7 +75,7 @@ export function Picture({
     };
   }, []);
 
-  const viewport = useMemo(() => ({ scale, offsetX: (wide - bounds.width * scale) / 2 - bounds.x * scale, offsetY: -bounds.y * scale }), [scale, wide, bounds]);
+  const viewport = useMemo(() => ({ scale, offsetX: (wide - bounds.width * scale) / 2 - bounds.x * scale, offsetY: ABOVE - bounds.y * scale }), [scale, wide, bounds]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -95,7 +99,12 @@ export function Picture({
 
   const at = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    return hitTest(diagram, viewport, event.clientX - box.left, event.clientY - box.top)?.id ?? null;
+    const [x, y] = [event.clientX - box.left, event.clientY - box.top];
+    const node = hitTest(diagram, viewport, x, y);
+    if (node) return node.id;
+    // An ACP's description; one that opens a confidence argument is another module's.
+    const acp = hitAcp(diagram, viewport, x, y);
+    return acp && describedAcps(diagram).includes(acp) ? acp.claim : null;
   };
   return (
     <div ref={host} className="af-overview-picture" {...(scrolls ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}>

@@ -714,8 +714,31 @@ describe('a proposal open', () => {
       hovered: null,
       proposed: { added: new Set(), changed: new Set(['ACP1', 'G1']) },
     });
-    // The square of ACP1, and the node G1 itself.
+    // ACP1, and the node G1 itself.
     expect(drawing.outlines).toHaveLength(2);
+    // Around the label too, which the outline would else run through.
+    const around = drawing.framed.find((each) => each.x < square.x && each.y < square.y && each.x + each.width > square.x + square.width)!;
+    expect(around.x + around.width).toBeGreaterThan(label.x + label.width);
+  });
+
+  it('says in the overview how far an ACP’s description is reviewed, and that it has something to resolve', () => {
+    const at = { scale: 0.3, offsetX: 0, offsetY: 0 };
+    const acp = (claim: string, x: number, of: string | null) => ({ claim, package: of, square: { x, y: 200, width: 8, height: 8 }, label: { ...diagram.nodes[0]!.text[0]!, text: claim } });
+    const line = { ...edge('E1', [{ x: 104, y: 180 }], { x: 104, y: 260 }), acps: [acp('ACP1', 100, null), acp('ACP2', 140, 'confidence')] };
+    const drawnWith = (review: 'never' | 'partly' | 'reviewed', problems = new Map<string, 'warning'>()) => {
+      const drawing = recorder();
+      const overview = new Map(['ACP1', 'ACP2'].map((id) => [id, { review, unfinished: null }]));
+      draw(drawing.context, { ...diagram, nodes: [], edges: [line] }, at, palette, families, { width: 800, height: 600, dpr: 1 }, { selected: null, hovered: null, overview, problems });
+      return drawing;
+    };
+    // One square: ACP2 opens another module, which says it there.
+    expect(drawnWith('never').outlines).toEqual([{ style: palette.line, dash: [2, 2] }]);
+    expect(drawnWith('partly').outlines).toEqual([{ style: palette.line, dash: [] }]);
+    const last = (review: 'partly' | 'reviewed') => drawnWith(review).rects.at(-1)!;
+    expect(last('partly')).toMatchObject({ style: palette.ground, width: 9 });
+    expect(last('reviewed')).toMatchObject({ style: palette.line, width: 9 });
+    const none = drawnWith('never').fills.length;
+    expect(drawnWith('never', new Map([['ACP1', 'warning'], ['ACP2', 'warning']])).fills).toHaveLength(none + 2);
   });
 });
 

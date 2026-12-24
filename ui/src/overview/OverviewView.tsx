@@ -15,6 +15,7 @@ import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item, type Named } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
 import { ChangeGroups, ChangeHead, ChangeKey, OtherSuggestions, type ChangeShown, type Deciding } from './ChangeView';
+import { describedAcps } from '../canvas/draw';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { SteadyFocus } from './SteadyFocus';
 import { usePictures } from './useOverview';
@@ -291,7 +292,7 @@ export function OverviewView({ core, overview, outline, descriptions, packages, 
       );
     }
     // What its fills and outlines say, in words: the rest of its marks are in the lists.
-    const named = (review: 'partly' | 'never') => [...diagram.nodes.map((node) => node.id), ...diagram.edges.flatMap((edge) => edge.acps.map((acp) => acp.claim))].flatMap((id) => (read.elements.get(id)?.review === review ? [read.names.get(id)?.identifier ?? id] : []));
+    const named = (review: 'partly' | 'never') => [...diagram.nodes.map((node) => node.id), ...describedAcps(diagram).map((acp) => acp.claim)].flatMap((id) => (read.elements.get(id)?.review === review ? [read.names.get(id)?.identifier ?? id] : []));
     return (
       <>
         <Picture diagram={diagram} marks={marks} label={t('overviewPicture', { name, reviewed: reviewed(of) })} onShow={onShow} />
