@@ -2991,6 +2991,24 @@ fn made_again(
             theirs.extend(named_by(case, case_view, &named));
         }
         theirs.extend(reach(record, case, case_view, now.document(), &now_view));
+        // A line's description is of all its premises (W109): written for
+        // others than it has now, a premise the user added or took away.
+        if let af_session::Command::SetText {
+            element,
+            field: af_gsn::commands::TextField::Statement,
+            ..
+        } = &step.command
+        {
+            theirs.extend(
+                touched
+                    .iter()
+                    .filter(|line| {
+                        line.strip_prefix(element.as_str())
+                            .is_some_and(|ends| ends.starts_with(' '))
+                    })
+                    .cloned(),
+            );
+        }
     }
     if let Some(met) = theirs.iter().find(|element| touched.contains(*element)) {
         // A line is said by the node it leaves, the one it was drawn for.

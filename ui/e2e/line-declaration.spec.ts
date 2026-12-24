@@ -5,6 +5,7 @@
 // undo step, after which the removal is made. Nothing is drawn for it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { showLanguage } from './language-switch';
 import { consequence } from './patterns';
 
 const SAMPLE = 'removal-described.sacm.xmi';
@@ -110,8 +111,43 @@ test('a refused move names the declared line, in Japanese too', async ({ page })
 test('a described line shows its description, and an asserted one offers no clear', async ({ page }) => {
   await opened(page);
   await selectLine(page, 'I1', 'G3');
-  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
-  await expect(page.getByTestId('line-description')).toHaveText(/Hardware and software faults together are all the faults\./);
+  // Open already: its description is shown nowhere else.
+  await expect(page.getByTestId('line-description')).toHaveValue('Hardware and software faults together are all the faults.');
   await expect(page.getByTestId('line-declaration')).toContainText('Asserted');
   await expect(page.getByTestId('line-declaration-clear')).toHaveCount(0);
+});
+
+test('a line’s description is written in both languages, each in one edit that Undo takes back (W109, #1603)', async ({ page }) => {
+  await opened(page);
+  await selectLine(page, 'I1', 'G3');
+  // Open already: its description is shown nowhere else.
+  const english = page.getByTestId('line-description');
+  await english.fill('Every fault is one of the two.');
+  await english.press('Control+Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toContainText('Description changed');
+  // The line stays selected, its section open and the field focused.
+  await expect(english).toHaveValue('Every fault is one of the two.');
+  await expect(english).toBeFocused();
+
+  await showLanguage(page, 'JA');
+  const japanese = page.getByTestId('line-description-second');
+  await expect(japanese).toHaveValue('ハードウェア故障とソフトウェア故障ですべての故障となる。');
+  await japanese.fill('故障は二つのどちらかである。');
+  await japanese.press('Control+Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+
+  // Out of the field, Undo takes the last one back.
+  await japanese.blur();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(japanese).toHaveValue('ハードウェア故障とソフトウェア故障ですべての故障となる。');
+  await showLanguage(page, 'EN');
+  await expect(english).toHaveValue('Every fault is one of the two.');
+});
+
+test('a line with no description offers the empty field', async ({ page }) => {
+  await opened(page);
+  await selectLine(page, 'I2', 'G6');
+  await expect(page.getByTestId('line-description')).toHaveValue('');
 });

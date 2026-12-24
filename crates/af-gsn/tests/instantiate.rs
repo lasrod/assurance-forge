@@ -1014,3 +1014,41 @@ fn issue_962_notation_in_a_confidence_argument_alone_is_instantiated_from_its_li
         Err("AF-EDIT-124")
     );
 }
+
+#[test]
+fn w109_a_lines_description_is_built_with_each_instance_its_tokens_replaced() {
+    let mut document = sample(POINTS);
+    // X2 is in G2's branch, which each command has its own of.
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateDescription::new(
+            sacm::model::ElementId::from("X2"),
+            sacm::model::LangString::new("Why {command} has it.").with_lang("en"),
+        ),
+    )
+    .expect("setup");
+    let shown = view(&document, "en");
+    let balls = two_commands(2, 3);
+    let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let document = round_trip(&document);
+    let mut built: Vec<Vec<String>> = document
+        .elements()
+        .filter(|element| {
+            element.target().is_some()
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    != Some(used.copy.as_str())
+        })
+        .map(|line| {
+            line.descriptions()
+                .filter_map(|description| description.content())
+                .filter_map(|content| content.values()[0].content().map(str::to_owned))
+                .collect::<Vec<_>>()
+        })
+        .filter(|texts| !texts.is_empty())
+        .collect();
+    built.sort();
+    assert_eq!(
+        built,
+        [["Why open_case has it."], ["Why save_case has it."],]
+    );
+}

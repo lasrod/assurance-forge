@@ -603,6 +603,19 @@ tests = [
 docs = ["docs/standards/sacm-gsn-mapping.md#a-lines-declaration-shown-named-and-cleared"]
 
 [[capability]]
+id = "AF-ENG-124"
+title = "A line's description, edited"
+description = "The description a line's relationship has in the file is written in the line's Element Properties, in English and the case's second language, each edit one undo step; nothing of it is drawn. An agent proposes it as it proposes a statement."
+status = "available"
+milestone = 3
+tests = [
+  "crates/af-gsn/tests/line_description.rs::w109_each_language_is_written_beside_the_other_and_the_last_removes_it",
+  "crates/af-api/tests/line_description.rs::w109_an_agent_proposes_a_lines_description_named_by_its_nodes",
+  "ui/e2e/line-declaration.spec.ts::a line’s description is written in both languages, each in one edit that Undo takes back (W109, #1603)",
+]
+docs = ["docs/standards/sacm-gsn-mapping.md"]
+
+[[capability]]
 id = "AF-PLAT-107"
 title = "Recovery copy"
 description = "While changes are not saved, a copy of the case is kept, and after a crash opening the file offers it back as one change that undo takes back."

@@ -9,7 +9,7 @@ use af_agent::{Answer, Request};
 use af_api::contract::{
     EditResult, ElementKind, ExportScope, ExportTheme, ExportWords, MultiplicityKind, OpenResult,
     PatternBall, PatternFormResult, PatternPreview, PatternUseAsk, PatternValue, SvgExport,
-    TextField,
+    TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::{Fonts, Style};
@@ -1037,4 +1037,43 @@ fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
     // G1, C1, A1, G2, S1; per hazard G3 and S2; C3 once; 3 + 2
     // contributions.
     assert_eq!(core.outline().expect("open").rows.len(), 15);
+}
+
+#[test]
+fn w109_a_line_of_the_kept_copy_is_not_described() {
+    let (mut core, goal) = case();
+    let revision = core.revision();
+    let text = testdata("pattern-use.sacm.xmi");
+    assert!(
+        matches!(
+            core.use_pattern(&text, &ask(Some(&goal)), revision),
+            EditResult::Applied { .. }
+        ),
+        "setup"
+    );
+    let WriteResult::Written { xmi: before, .. } = core.write() else {
+        panic!("setup: written");
+    };
+    let copied: Vec<String> = before
+        .split("xmi:id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+        .filter(|id| {
+            core.relationship(id)
+                .is_some_and(|line| line.description_refusal.as_deref() == Some("AF-EDIT-011"))
+        })
+        .collect();
+    assert!(!copied.is_empty(), "the copy has lines");
+    for id in copied {
+        assert_eq!(
+            core.set_text_in(&id, TextField::Statement, "Text.", "en"),
+            EditResult::Refused {
+                code: "AF-EDIT-011".to_owned()
+            }
+        );
+    }
+    let WriteResult::Written { xmi: after, .. } = core.write() else {
+        panic!("written");
+    };
+    assert_eq!(after, before);
 }

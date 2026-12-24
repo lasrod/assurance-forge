@@ -4785,15 +4785,24 @@ fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
     let line = core.relationship("I2").unwrap_or_else(|| panic!("I2"));
     assert_eq!(line.declaration, Some(Declaration::Assumed));
     assert_eq!(
-        (line.replaced, line.clear_refusal, line.description),
+        (line.replaced, line.clear_refusal, line.description_refusal),
         (None, None, None)
     );
+    assert!(line.description_texts.values.is_empty());
     // I1 is described, and asserted.
     let described = core.relationship("I1").unwrap_or_else(|| panic!("I1"));
     assert_eq!(described.declaration, Some(Declaration::Asserted));
     assert_eq!(
-        described.description.as_deref(),
-        Some("Hardware and software faults together are all the faults.")
+        described
+            .description_texts
+            .values
+            .iter()
+            .map(|value| value.text.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Hardware and software faults together are all the faults.",
+            "ハードウェア故障とソフトウェア故障ですべての故障となる。"
+        ]
     );
 
     let at = core.revision();

@@ -1596,7 +1596,39 @@ pub(crate) fn proposal(
                 }),
                 _ => None,
             };
+            // The relationship of a line, in the case before the proposal or
+            // made by an earlier change of it.
+            let is_line = |id: &str| {
+                std::iter::once(&made_on)
+                    .chain(documents)
+                    .find_map(|document| document.get(id))
+                    .is_some_and(|element| {
+                        element
+                            .kind()
+                            .is_a(sacm::model::AbstractClass::AssertedRelationship)
+                    })
+            };
+            let replaced = match &step.command {
+                Command::SetText {
+                    element,
+                    field: af_gsn::commands::TextField::Statement,
+                    language,
+                    ..
+                } if is_line(element) => {
+                    let values = af_gsn::commands::text_values(
+                        made_on,
+                        element,
+                        af_gsn::commands::TextField::Statement,
+                    );
+                    af_terms::text::written_index(made_on, &values, language)
+                        .and_then(|index| values[index].content())
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned)
+                }
+                _ => None,
+            };
             ProposalChange {
+                replaced,
                 command,
                 kind,
                 field,
@@ -1641,7 +1673,15 @@ pub(crate) fn proposal(
                     // leave (its Strategy, or else its conclusion) and its
                     // premises, as a refusal names it, from the first of
                     // the documents that holds it (#940).
-                    Command::ClearDeclaration { relationship } => {
+                    // A line's description set (W109) is named so too.
+                    Command::ClearDeclaration { relationship }
+                    | Command::SetText {
+                        element: relationship,
+                        field: af_gsn::commands::TextField::Statement,
+                        ..
+                    } if matches!(step.command, Command::ClearDeclaration { .. })
+                        || is_line(relationship) =>
+                    {
                         let ends = documents
                             .iter()
                             .find_map(|document| {

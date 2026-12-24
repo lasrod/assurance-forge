@@ -324,6 +324,11 @@ pub struct Line {
     /// Absent when it is `asserted`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declaration: Option<String>,
+    /// The description of the relationship that draws it, in the language
+    /// read, which `setText` with the field `Statement` replaces (#1603).
+    /// The diagram does not draw it. Absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// GSN's multiplicity or optionality on a line (Pattern Extension, Table
