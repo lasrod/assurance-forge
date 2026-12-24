@@ -61,6 +61,10 @@ nav:
   - Standards:
     - SACM to GSN mapping: standards/sacm-gsn-mapping.md
     - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md
+    - SACM 2.4 Beta 1: standards/sacm-2.4-beta1-impact.md
+    - SACM 2.4 Beta 1 metamodel: standards/sacm-2.4-beta1-metamodel-inventory.md
+    - Defects in SACM 2.3: standards/sacm-23-specification-defects.md
+    - Inconsistencies in SACM 2.4 Beta 1: standards/sacm-24-beta1-specification-defects.md
   - Security:
     - "Installing, configuring and securing Assurance Forge": security/guide.md
     - "OWASP: the plan and the self-assessment": security/owasp.md
