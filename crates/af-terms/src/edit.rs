@@ -1,6 +1,7 @@
 //! Changing the glossary (G2 of `docs/roadmap/milestone-3-terminology.md`;
 //! W40 to W43 of `docs/standards/sacm-gsn-mapping.md`): adding, changing and
-//! removing terms and categories, each as one `sacm::edit::batch`, so every
+//! removing terms and categories, and adding and renaming the glossaries
+//! that hold them (W110, W111; #1602), each as one `sacm::edit::batch`, so every
 //! operation is applied or none is.
 //!
 //! A term added here is a SACM `Term`. A term or a category is not removed
@@ -54,6 +55,10 @@ pub enum Refusal {
     /// names it or what it holds, and would then name nothing: libSACM
     /// refuses the delete (LIB-EDIT-026), so it is refused first (#799).
     NamedByMetadata,
+    /// Another glossary of the case has the name (W110, W111).
+    GlossaryNameTaken,
+    /// A glossary needs a name: it is shown and chosen by it (W110, W111).
+    GlossaryNameEmpty,
     /// It is inside a pattern package of the case, a copy of a pattern
     /// that a use made, which no edit changes (pattern templates plan,
     /// TP14).
@@ -76,6 +81,8 @@ impl Refusal {
             Refusal::TextIsExpression => "AF-TERM-010",
             Refusal::CategoryNameEmpty => "AF-TERM-011",
             Refusal::NamedByMetadata => "AF-TERM-012",
+            Refusal::GlossaryNameTaken => "AF-TERM-013",
+            Refusal::GlossaryNameEmpty => "AF-TERM-014",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -112,7 +119,7 @@ impl From<Refusal> for TermError {
 /// What an add made.
 #[derive(Clone, Debug)]
 pub struct Made {
-    /// The SACM id of the term or category made.
+    /// The SACM id of the term, category or glossary made.
     pub element: String,
     pub mutation: BatchMutation,
 }
@@ -189,7 +196,7 @@ pub fn add_term(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, place.new_package_name)?,
+            None => make_package(tx, new_name(place.new_package_name))?,
         };
         let created = tx.apply(CreateTerm::new(package, name.clone(), text))?;
         let term = created.created_ids()[0].clone();
@@ -323,7 +330,7 @@ pub fn add_category(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, place.new_package_name)?,
+            None => make_package(tx, new_name(place.new_package_name))?,
         };
         let created = tx.apply(CreateCategory::new(package, named.clone()))?;
         made = Some(created.created_ids()[0].as_str().to_owned());
@@ -360,6 +367,72 @@ pub fn set_category_name(
         return Err(Refusal::CategoryNameTaken.into());
     }
     let operation = name_operation(category, name, language)?;
+    apply(document, operation)
+}
+
+/// W110: adds a glossary, an empty `TerminologyPackage`, named `name`,
+/// without the space around it and in `language` (LG6; tagged as W16 tags a
+/// name first written when none is given), where W40 makes the file's
+/// first: in the first `AssuranceCasePackage`, or a root when there is none.
+///
+/// # Errors
+///
+/// AF-TERM-014 for an empty name, AF-TERM-013 for one another glossary of
+/// the case has.
+pub fn add_glossary(
+    document: &mut Document,
+    name: &str,
+    language: Option<&str>,
+) -> Result<Made, TermError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Refusal::GlossaryNameEmpty.into());
+    }
+    if glossary_named(document, None, name) {
+        return Err(Refusal::GlossaryNameTaken.into());
+    }
+    let name = LangString::new(name).with_lang(language.unwrap_or(DEFAULT_LANGUAGE));
+    let mut made = None;
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        made = Some(make_package(tx, name)?.as_str().to_owned());
+        Ok(())
+    })
+    .map_err(TermError::Edit)?;
+    let element = made.ok_or(TermError::Refused(Refusal::NotAPackage))?;
+    Ok(Made { element, mutation })
+}
+
+/// W111: renames the glossary `id`, a `TerminologyPackage`, as W16 sets a
+/// name, without the space around it: in `language` when one is chosen
+/// (LG6), keeping its own when none is. `None` when it was named that
+/// already.
+///
+/// # Errors
+///
+/// AF-TERM-007 when `id` is no `TerminologyPackage`, AF-TERM-014 for an
+/// empty name, AF-TERM-013 for one another glossary of the case has,
+/// AF-TERM-010 for a name that is an `ExpressionLangString`.
+pub fn set_glossary_name(
+    document: &mut Document,
+    id: &str,
+    name: &str,
+    language: Option<&str>,
+) -> Result<Option<BatchMutation>, TermError> {
+    let glossary = document
+        .get(id)
+        .filter(|element| element.kind() == SacmKind::TerminologyPackage)
+        .ok_or(TermError::Refused(Refusal::NotAPackage))?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Refusal::GlossaryNameEmpty.into());
+    }
+    // A file may hold two alike: each keeps its name, and may change only
+    // the language it is in.
+    let kept = glossary.name().and_then(LangString::content).map(str::trim) == Some(name);
+    if !kept && glossary_named(document, Some(id), name) {
+        return Err(Refusal::GlossaryNameTaken.into());
+    }
+    let operation = name_operation(glossary, name, language)?;
     apply(document, operation)
 }
 
@@ -509,16 +582,14 @@ fn package_for(document: &Document, package: Option<&str>) -> Result<Option<Elem
     }
 }
 
-/// Makes the file's first `TerminologyPackage`, named `name` as a new term
-/// is named, in its first `AssuranceCasePackage`, or a root when it has none
-/// (L1).
-fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, BatchError> {
+/// Makes a `TerminologyPackage` named `name` in the file's first
+/// `AssuranceCasePackage`, or a root when it has none (L1, W110).
+fn make_package(tx: &mut edit::Batch<'_>, name: LangString) -> Result<ElementId, BatchError> {
     let case = tx
         .document()
         .roots()
         .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
         .map(|case| case.id().clone());
-    let name = new_name(name);
     let created = tx.apply(match case {
         Some(case) => CreateTerminologyPackage::new(case, name),
         None => CreateTerminologyPackage::root(name),
@@ -561,6 +632,18 @@ fn category_named(document: &Document, package: &str, except: Option<&str>, name
             && Some(element.id().as_str()) != except
             && package_of(element).is_some_and(|of| of.id().as_str() == package)
             && element.name().and_then(LangString::content).map(str::trim) == Some(name)
+    })
+}
+
+/// Whether a glossary other than `except`, of its scope (the case's own, or
+/// one pattern package's; TP5), is named `name`. A new one is the case's.
+fn glossary_named(document: &Document, except: Option<&str>, name: &str) -> bool {
+    let scope = except.and_then(|id| crate::scope::pattern_package_id(document, id));
+    document.elements().any(|element| {
+        element.kind() == SacmKind::TerminologyPackage
+            && Some(element.id().as_str()) != except
+            && element.name().and_then(LangString::content).map(str::trim) == Some(name)
+            && crate::scope::pattern_package_id(document, element.id().as_str()) == scope
     })
 }
 

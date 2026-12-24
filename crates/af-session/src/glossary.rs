@@ -1,5 +1,5 @@
-//! The changes of the glossary: its terms, their categories, and a term as a
-//! node's context.
+//! The changes of the glossary: its terms, their categories, the glossaries
+//! that hold them, and a term as a node's context.
 
 use crate::Session;
 use crate::command::Command;
@@ -123,6 +123,52 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &mutation)?)
+    }
+
+    /// Adds a glossary named `name` (W110).
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::add_glossary`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_glossary(
+        &mut self,
+        name: &str,
+        language: Option<&str>,
+    ) -> Result<(Made, ChangeRecord), TermError> {
+        let before = self.document.clone();
+        let made = terms::add_glossary(&mut self.document, name, language)?;
+        let command = Command::AddGlossary {
+            name: name.to_owned(),
+            language: language.map(str::to_owned),
+        };
+        let record = self.made(before, command, &made.mutation)?;
+        Ok((made, record))
+    }
+
+    /// Renames the glossary `element` (W111). `None` when it was named that
+    /// already.
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::set_glossary_name`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_glossary_name(
+        &mut self,
+        element: &str,
+        name: &str,
+        language: Option<&str>,
+    ) -> Result<Option<ChangeRecord>, TermError> {
+        let before = self.document.clone();
+        let set = terms::set_glossary_name(&mut self.document, element, name, language)?;
+        let command = Command::SetGlossaryName {
+            element: element.to_owned(),
+            name: name.to_owned(),
+            language: language.map(str::to_owned),
+        };
+        Ok(set
+            .map(|mutation| self.made(before, command, &mutation))
+            .transpose()?)
     }
 
     /// Adds a category to the glossary (W42).

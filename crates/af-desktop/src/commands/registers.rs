@@ -64,6 +64,30 @@ pub(crate) fn remove_term(
     Ok(lock(&state)?.core.remove_term(&id))
 }
 
+/// Adds a glossary, in `language` when given (LG6); without it, in English.
+#[tauri::command]
+pub(crate) fn add_glossary(
+    name: String,
+    language: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_glossary(&name, language.as_deref()))
+}
+
+/// Renames a glossary, in `language` when given (LG6); without it, its
+/// language kept.
+#[tauri::command]
+pub(crate) fn set_glossary_name(
+    id: String,
+    name: String,
+    language: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_glossary_name(&id, &name, language.as_deref()))
+}
+
 #[tauri::command]
 pub(crate) fn add_category(
     package: Option<String>,

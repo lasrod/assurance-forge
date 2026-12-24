@@ -191,6 +191,29 @@ impl WasmCore {
         json(&self.core.remove_term(id))
     }
 
+    /// Adds a glossary named `name`, in `language` when one is given (LG6).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = addGlossary)]
+    pub fn add_glossary(
+        &mut self,
+        name: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
+        json(&self.core.add_glossary(name, language.as_deref()))
+    }
+
+    /// Renames the glossary `id`, in `language` when one is given (LG6);
+    /// without it, its language kept. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setGlossaryName)]
+    pub fn set_glossary_name(
+        &mut self,
+        id: &str,
+        name: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_glossary_name(id, name, language.as_deref()))
+    }
+
     /// Adds a category named `name`, placed as a term is. `EditResult` as
     /// JSON.
     #[wasm_bindgen(js_name = addCategory)]

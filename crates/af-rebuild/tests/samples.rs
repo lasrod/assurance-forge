@@ -908,7 +908,7 @@ fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
             terms,
             r#"<name content="CoreTerms" />"#,
             r#"<name content="Core" />"#,
-            "glossary tp_core",
+            "glossary name tp_core",
         ),
         (
             terms,
@@ -1405,4 +1405,27 @@ fn rb4_a_modules_plain_description_is_made_beside_a_term() {
             "{construct}: {constructs:?}"
         );
     }
+}
+
+/// #1602: a term added to another glossary than the sample's is found.
+#[test]
+fn rb4_a_term_in_another_glossary_is_different() {
+    let text = sample_text("terms.sacm.xmi");
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let mut plan = af_rebuild::plan(&document);
+    let mut moved = String::new();
+    for step in &mut plan.steps {
+        if let af_session::Command::AddTerm { package, .. } = &mut step.command
+            && package.as_deref() == Some("tp_core")
+            && moved.is_empty()
+        {
+            *package = Some("tp_standards".to_owned());
+            moved = step.construct.replacen("term ", "term glossary ", 1);
+        }
+    }
+    let found = af_rebuild::rebuild_by(&document, &plan).keys();
+    assert!(
+        found.contains(&(moved.clone(), "REBUILD-GLOSSARY".to_owned())),
+        "{moved}: {found:?}"
+    );
 }

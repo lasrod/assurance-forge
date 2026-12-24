@@ -1,7 +1,7 @@
 // The Glossary tab of the bottom dock (milestone 3, step 1, G2): the case's
 // terms, grouped by package, and its categories, with the selected one's
 // details beside them. Terms and categories are added, changed and removed
-// here, each one command. What is removed while something still uses it is
+// here, and glossaries added and renamed (#1602), each one command. What is removed while something still uses it is
 // refused, and the refusal names what uses it (L9). The list and the detail
 // are side by side; in a narrow dock, one at a time. In a file open
 // read-only (a GSN Metamodel file, GF-1), nothing is added, changed or
@@ -62,6 +62,8 @@ export interface GlossaryActions {
   /** The name taking `language` (LG6); `onMade` hears the revision it made. */
   setCategoryName: (id: string, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   removeCategory: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
+  /** A glossary renamed, as `pkg` shows it (W111); the name taking `language` (LG6). */
+  setGlossaryName: (pkg: GlossaryPackage, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   uses: (id: string) => Promise<GlossaryUses | null>;
   /** Shows the node with this SACM id, as the Problems panel does. */
   showNode: (id: string) => void;
@@ -115,15 +117,16 @@ export function termLabelLanguage(term: GlossaryTerm): string | null | undefined
 }
 
 /**
- * Where an add goes (L1): the package selected, the selected element's, or
- * the file's one; null when the file has none, or several and none chosen,
- * which `ask` then lists to choose from.
+ * Where an add goes (L1): the glossary selected, the selected element's, or
+ * the file's one; null when the file has none, or several and none chosen.
+ * `ask` lists the glossaries wherever there are several, so that an add says
+ * which it goes to (#1602).
  */
 export function termPlace(glossary: Glossary | null, selected: string | null): { place: GlossaryPackage | null; ask: GlossaryPackage[] | null } {
   const addable = (glossary?.packages ?? []).filter((pkg) => pkg.addable);
   const holds = (pkg: GlossaryPackage) => [pkg, ...pkg.terms, ...pkg.categories].some((each) => each.id === selected);
   const place = (selected === null ? undefined : addable.find(holds)) ?? (addable.length === 1 ? addable[0]! : null);
-  return { place, ask: place === null && addable.length > 1 ? addable : null };
+  return { place, ask: addable.length > 1 ? addable : null };
 }
 
 /** A term to show in the Glossary tab, once. */
@@ -132,7 +135,7 @@ export interface GlossaryReveal {
   focus: boolean;
 }
 
-/** A term just added, and the side its definition is still to be written in, or null when it was given one (#1586). */
+/** A term just added, and the side its definition is still to be written in, or null when it was given one (#1586); or a glossary just added, with null. */
 export interface TermMade {
   term: string;
   define: LanguageSide | null;
@@ -149,6 +152,7 @@ export function GlossaryPanel({
   reveal = null,
   onRevealed,
   onAddTerm,
+  onAddGlossary,
   made = null,
   onMade,
   freshness = 'current',
@@ -173,6 +177,8 @@ export function GlossaryPanel({
   onRevealed?: () => void;
   /** Asks for a new term, in a dialog drawn outside the panel (#1243). */
   onAddTerm: () => void;
+  /** Asks for a new glossary's name, in a dialog drawn outside the panel (W110). */
+  onAddGlossary: () => void;
   /** The term just added, selected already: its row focused, or its definition where that is still to be written. */
   made?: TermMade | null;
   /** The term just added has been taken up: it is not shown again. */
@@ -276,16 +282,18 @@ export function GlossaryPanel({
   }, [reveal, holder, glossary, onRevealed]);
   // Once its row is there: in view, and focused when asked.
   const focusHolder = focusRow ? packages.find((entry) => entry.terms.some((each) => each.id === focusRow)) : undefined;
+  // A glossary just added is a row of its own (#1602).
+  const focusValue = focusRow && `${packages.some((entry) => entry.id === focusRow) ? 'p' : 't'}:${focusRow}`;
   useEffect(() => {
-    if (!focusRow) return;
-    const shown = list.current?.querySelector<HTMLElement>(`[data-value="t:${CSS.escape(focusRow)}"]`);
+    if (!focusRow || !focusValue) return;
+    const shown = list.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(focusValue)}"]`);
     if (!shown && focusHolder && closed.has(focusHolder.id)) return;
     setFocusRow(null);
     if (shown && shown.getClientRects().length > 0) {
       shown.scrollIntoView?.({ block: 'nearest' });
       shown.focus();
     } else detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
-  }, [focusRow, focusHolder, closed, pane]);
+  }, [focusRow, focusValue, focusHolder, closed, pane]);
 
   // A removal refused because something uses it: shown by its subject until
   // the selection or the revision changes.
@@ -299,7 +307,7 @@ export function GlossaryPanel({
     // Added with its definition (#1586), nothing waits to be typed: its row,
     // in its package opened, once the glossary holds it.
     if (focus.field === null) {
-      const holds = glossary?.packages.find((entry) => entry.terms.some((each) => each.id === focus.id));
+      const holds = glossary?.packages.find((entry) => entry.id === focus.id || entry.terms.some((each) => each.id === focus.id));
       if (!holds) return;
       setFocus(null);
       setClosed((before) => (before.has(holds.id) ? new Set([...before].filter((id) => id !== holds.id)) : before));
@@ -320,7 +328,9 @@ export function GlossaryPanel({
     onMade?.();
   }, [made, onMade]);
 
-  const { place, ask: places } = termPlace(glossary, selected);
+  const { place, ask } = termPlace(glossary, selected);
+  // Asked only where none is selected: a category added is shown in its glossary at once.
+  const places = place === null ? ask : null;
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -369,7 +379,8 @@ export function GlossaryPanel({
       // After the detail is shown: its first field; in a file open read-only, which has none, the way
       // back to the list where the list is no longer shown (#972), else the focus stays in it.
       requestAnimationFrame(() => {
-        const field = detail.current?.querySelector<HTMLElement>('input, textarea');
+        // Not the choice of a name's language before it (#1602).
+        const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea');
         if (field) field.focus();
         else if (list.current?.getClientRects().length === 0) detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
       });
@@ -439,7 +450,7 @@ export function GlossaryPanel({
           onDoubleClick={() => selected && setPane('detail')}
           data-testid="glossary-list"
         >
-          {empty ? (
+          {packages.length === 0 ? (
             <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryNone' : 'glossaryNoCategories')}</p>
           ) : (
             <Tree
@@ -507,8 +518,37 @@ export function GlossaryPanel({
                 <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
               </LabelledRow>
             </div>
+          ) : pkg ? (
+            // The glossary itself (#1602): its name, and another added beside it.
+            <div className="af-text-properties" key={pkg.id} {...{ [FIELDS_OF]: pkg.id }}>
+              {editable && pkg.addable ? (
+                <NameInLanguages
+                  label={t('glossaryName')}
+                  name={pkg.name}
+                  nameLanguage={pkg.nameLanguage}
+                  languages={langs}
+                  t={t}
+                  revision={glossary?.revision ?? 0}
+                  onCommit={(text, language, onMade) => actions.setGlossaryName(pkg, text, language, onMade)}
+                  onUndo={onUndo}
+                  hint={t('fieldHint')}
+                  data-testid="glossary-package-name"
+                />
+              ) : (
+                <ValueRow label={t('glossaryName')} text={pkg.name ?? t('glossaryPackageUnnamed')} lang={pkg.name === null ? undefined : langOf(pkg.nameLanguage)} data-testid="glossary-package-name" />
+              )}
+              <div className="af-glossary-another">
+                <Button icon={<Plus />} onClick={onAddGlossary} unavailable={held} reason={heldReason} data-testid="glossary-add-package">
+                  {t('glossaryAddPackage')}
+                </Button>
+              </div>
+            </div>
           ) : (
-            !empty && <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryChoose' : 'glossaryChooseCategory')}</p>
+            packages.length > 0 && (
+              <p className="datum-meta af-dock-empty">
+                {t(mode === 'terms' ? (empty ? 'glossaryNone' : 'glossaryChoose') : empty ? 'glossaryNoCategories' : 'glossaryChooseCategory')}
+              </p>
+            )
           )}
         </div>
       </div>

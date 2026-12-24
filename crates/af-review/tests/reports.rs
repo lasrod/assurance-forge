@@ -612,11 +612,20 @@ fn every_command() -> Vec<Command> {
             language: Some(s("en")),
             version: Some(s("4.2")),
         },
+        Command::AddGlossary {
+            name: s("Standards"),
+            language: Some(s("en")),
+        },
+        Command::SetGlossaryName {
+            element: s("TP1"),
+            name: s("Core terms"),
+            language: None,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 61;
+const RUNNABLE: usize = 63;
 
 /// The place of `command` among them; Undo, Redo, Restore, Relink and
 /// Accept have none. No `_` arm: a new command must be placed.
@@ -683,6 +692,8 @@ fn listed(command: &Command) -> usize {
         Command::StopCiting { .. } => 58,
         Command::MoveToModule { .. } => 59,
         Command::SetCovers { .. } => 60,
+        Command::AddGlossary { .. } => 61,
+        Command::SetGlossaryName { .. } => 62,
         Command::Restore
         | Command::Relink { .. }
         | Command::Accept { .. }

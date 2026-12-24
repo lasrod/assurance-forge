@@ -304,6 +304,10 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('parameterRemoved', { token: state.token }) };
     case 'patternUsed':
       return nameWords(t, 'usePatternUsed', state.name, state.language);
+    case 'glossaryAdded':
+      return nameWords(t, 'glossaryAdded', state.name, state.language);
+    case 'glossaryRenamed':
+      return nameWords(t, 'glossaryRenamed', state.name, state.language);
     case 'categoryAdded':
       return nameWords(t, 'categoryAdded', state.name, state.language);
     case 'categoryRemoved':

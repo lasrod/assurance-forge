@@ -57,7 +57,7 @@ test('a module of modules opens its architecture view, and New Module… on its 
   // New Module… on its row: inside it, named in the dialog's title.
   await row(page, /^System (Modules|Argument and modules)$/).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Case Explorer: System' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…', 'New Glossary…', 'Rename Module…', /^Remove Module/]);
   await menu.getByRole('menuitem', { name: 'New Module…' }).click();
   await expect(dialog(page).getByRole('heading')).toHaveText('New module in System');
   await dialog(page).getByTestId('module-name').fill('Steering');

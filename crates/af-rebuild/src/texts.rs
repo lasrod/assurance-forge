@@ -196,6 +196,14 @@ pub fn glossaries(document: &Document) -> Vec<SacmElement<'_>> {
         .collect()
 }
 
+/// The terminology package that holds `element`, a term or a category: the
+/// glossary the Glossary lists it in.
+pub fn glossary_of(element: SacmElement<'_>) -> Option<String> {
+    std::iter::successors(element.parent(), |at| at.parent())
+        .find(|at| at.kind() == ElementKind::TerminologyPackage)
+        .map(|package| package.id().as_str().to_owned())
+}
+
 /// Whether `element` is a term to the editor (L1): a `Term` or an
 /// `Expression`.
 pub fn is_term(element: &SacmElement<'_>) -> bool {

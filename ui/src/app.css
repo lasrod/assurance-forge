@@ -1850,6 +1850,12 @@
     margin-block-start: 0.2em;
   }
 
+  /* Another glossary, under the one shown (#1602): a command, at its own width. */
+  .af-glossary-another {
+    grid-column: 2;
+    padding-block-start: var(--datum-space-8);
+  }
+
   .af-glossary-add {
     display: grid;
     gap: var(--datum-space-12);

@@ -43,7 +43,7 @@ import { behindSelection, citedName, ElementProperties, type EvidenceShown, type
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
 import { ContractModuleDialog, contractMenuReason } from './modules/ContractModuleDialog';
-import { ENGLISH_ONLY, type LanguageAction, type LanguageSource } from './languages/languages';
+import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource } from './languages/languages';
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
@@ -185,7 +185,7 @@ import { useMoving } from './diagram/useMoving';
 import {
   REMOVE, OPEN_ADDRESS, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
   MOVE_TO_MODULE, JOIN_SUPPORT, JOIN_CONTEXT, SELECT_LINE, UNDEVELOPED, NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES,
-  RENAME_MODULE, RENAME_CASE, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
+  RENAME_MODULE, RENAME_CASE, NEW_GLOSSARY, RENAME_GLOSSARY, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
   MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE, type AddMenu,
 } from './diagram/menuItems';
 import { selectionMenuItems } from './diagram/selectionMenuItems';
@@ -443,10 +443,11 @@ export function App({
     },
     [diagram, viewport],
   );
-  // A term or category named in a change, from the glossary shown (PP10);
+  // A term, a category or a glossary named in a change, from the glossary shown (PP10);
   // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
+      if (held.id === id) return held.name === null ? null : { name: held.name, language: held.nameLanguage };
       const term = held.terms.find((each) => each.id === id);
       // As the Glossary lists it (#1586).
       if (term) return { name: termLabel(term), language: termLabelLanguage(term) ?? null };
@@ -1830,8 +1831,14 @@ export function App({
   // File ▸ Second language… (#1322), and the texts with no language (#1307).
   const { languageView, secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, languagesOf, isNew: () => madeNew.current === opened, followEdit, t, doc });
   chooseLanguageRef.current = languageView.choose;
+  // A glossary added (#1602): its row in the Glossary tab, focused, where its terms are added.
+  const showGlossaryMade = (id: string) => {
+    setGlossarySelected(id);
+    setTermMade({ term: id, define: null });
+    showPanelRef.current('glossary');
+  };
   // The Case Explorer: its tree, menu and dialogs.
-  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuCopy, menuInside, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, t, doc });
+  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuGlossary, menuCopy, menuInside, askGlossary, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, onGlossaryMade: showGlossaryMade, t, doc });
   // Element Properties with nothing selected (#1358): the module, contract
   // module or case whose diagram is open, the case in the whole case's
   // views; none in a pattern file, whose description is Pattern
@@ -2578,6 +2585,8 @@ export function App({
     addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
     setCategoryName: (id, name, language, onMade) => doc.setCategoryName(id, name, followEdit, language, onMade),
     removeCategory: (id, name, language) => doc.removeCategory(id, name, followEdit, language),
+    setGlossaryName: async (pkg, name, language, onMade) =>
+      (await doc.setGlossaryName(pkg.id, name, language, { written: nameWrittenIn(pkg.nameLanguage, language), retagged: name.trim() === pkg.name }, followEdit, onMade)).outcome,
     uses: doc.glossaryUses,
     showNode,
   };
@@ -3235,6 +3244,9 @@ export function App({
                           <MenuItem id={NEW_CONTRACT_MODULE} unavailable={fileReadOnly !== null || contractReason !== null} reason={editReadOnly ?? (contractReason ? t(contractReason) : undefined)}>
                             {t('newContractModule')}
                           </MenuItem>
+                          <MenuItem id={NEW_GLOSSARY} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                            {t('newGlossary')}
+                          </MenuItem>
                           {menuModule && (
                             <MenuItem id={RENAME_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
                               {t(menuContract ? 'renameContractModule' : 'renameModule')}
@@ -3243,6 +3255,11 @@ export function App({
                           {menuCase && (
                             <MenuItem id={RENAME_CASE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
                               {t('renameCase')}
+                            </MenuItem>
+                          )}
+                          {menuGlossary && (
+                            <MenuItem id={RENAME_GLOSSARY} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                              {t('renameGlossary')}
                             </MenuItem>
                           )}
                           {menuModule && <MenuSeparator />}
@@ -3518,6 +3535,7 @@ export function App({
                         termOpenings.current += 1;
                         setAddingTerm(true);
                       }}
+                      onAddGlossary={askGlossary}
                       made={termMade}
                       onMade={forgetTermMade}
                       freshness={glossaryFreshness}

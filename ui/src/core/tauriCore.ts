@@ -207,6 +207,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     setTermText: (id, field, text, language) => invoke<EditResult>('set_term_text', { id, field, text, language }),
     setTermCategories: (id, categories) => invoke<EditResult>('set_term_categories', { id, categories }),
     removeTerm: (id) => invoke<EditResult>('remove_term', { id }),
+    addGlossary: (name, language) => invoke<EditResult>('add_glossary', { name, language }),
+    setGlossaryName: (id, name, language) => invoke<EditResult>('set_glossary_name', { id, name, language }),
     addCategory: (packageId, newPackageName, name) => invoke<EditResult>('add_category', { package: packageId, newPackageName, name }),
     setCategoryName: (id, name, language) => invoke<EditResult>('set_category_name', { id, name, language }),
     removeCategory: (id) => invoke<EditResult>('remove_category', { id }),

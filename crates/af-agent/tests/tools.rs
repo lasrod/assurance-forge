@@ -349,7 +349,13 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             .and_then(serde_json::Value::as_str)
         {
             Some("usePattern") => &["pattern", "copy"],
-            Some("setCategoryName" | "setCaseName" | "setEvidenceArtifact") => &["language"],
+            Some(
+                "setCategoryName"
+                | "setCaseName"
+                | "setEvidenceArtifact"
+                | "addGlossary"
+                | "setGlossaryName",
+            ) => &["language"],
             Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
@@ -415,6 +421,9 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("setCaseName", &["element", "name"][..], "case_overview"),
+        // A glossary added and renamed (W110, W111, #1602).
+        ("addGlossary", &["name"][..], "terminology package"),
+        ("setGlossaryName", &["element", "name"][..], "case_overview"),
         // A node moved into another module (W105, #1359).
         ("moveToModule", &["element", "module"][..], "AF-EDIT-141"),
         // A module's, a contract module's or the case's description (#1358).

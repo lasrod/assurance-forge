@@ -170,7 +170,7 @@ test('Enter with something missing moves the focus to the action, which says wha
   await text.fill('fault');
   await text.press('Enter');
   await expect(add).toBeFocused();
-  await expect(add).toHaveAccessibleDescription('パッケージを選択');
+  await expect(add).toHaveAccessibleDescription('用語集を選択');
   await expect(dialog(page)).toBeVisible();
   expect(await revision(page)).toBe(1);
 });

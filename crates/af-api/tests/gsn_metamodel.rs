@@ -141,6 +141,9 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
     assert!(refused(core.set_undeveloped("G3", true, revision)));
     let case = core.packages()[0].id.clone();
     assert!(refused(core.set_case_name(&case, "Named", None, revision)));
+    // Nor is a glossary added or renamed (#1602).
+    assert!(refused(core.add_glossary("Terms", None)));
+    assert!(refused(core.set_glossary_name("tp", "Terms", None)));
     assert!(refused(core.start_proposal(None, None, 1.0)));
     assert!(refused(core.undo()));
     // The details panel offers no edit: each refusal names the same code.

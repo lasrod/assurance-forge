@@ -89,6 +89,17 @@ fn edits(session: &mut Session) {
     if let Err(error) = session.set_term_text(&term, TermField::Definition, "Stops it.", "en") {
         panic!("{error}");
     }
+    let glossary = match session.add_glossary("Standards", Some("en")) {
+        Ok((made, _)) => made.element,
+        Err(error) => panic!("{error}"),
+    };
+    if let Err(error) = session.set_glossary_name(&glossary, "Norms", None) {
+        panic!("{error}");
+    }
+    let place = Place {
+        package: Some(&glossary),
+        new_package_name: "Glossary",
+    };
     let category = match session.add_category(place, "Parts") {
         Ok((made, _)) => made.element,
         Err(error) => panic!("{error}"),
@@ -108,7 +119,7 @@ fn a_list_made_again_on_an_equal_document_gives_the_same_document_and_ids() {
     let mut made = Session::unbounded(original.clone(), 0);
     edits(&mut made);
     let steps = made.steps();
-    assert_eq!(steps.len(), 15, "every edit is a step: {steps:#?}");
+    assert_eq!(steps.len(), 17, "every edit is a step: {steps:#?}");
 
     let again = Session::replayed(original, 0, &steps, "en").unwrap_or_else(|replayed| {
         panic!("{replayed:?}");

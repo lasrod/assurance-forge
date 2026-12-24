@@ -33,7 +33,7 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-012 (#799), AF-EVID-009 (W53);
+    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-014 (W110), AF-EVID-009 (W53);
     // and AF-EDIT-089, what XMI metadata names (#799); AF-EDIT-094 to 105, a pattern's use (T4);
     // AF-EDIT-106 to 108, its copy's removal (T5).
     const codes = [
@@ -41,7 +41,7 @@ describe('the add menu', () => {
       'AF-EDIT-089',
       // AF-EDIT-099, a ball under a solid ball, retired by T7.
       ...Array.from({ length: 15 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`).filter((code) => code !== 'AF-EDIT-099'),
-      ...Array.from({ length: 12 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
+      ...Array.from({ length: 14 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 10 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];
     for (const code of codes) {

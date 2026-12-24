@@ -985,6 +985,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-131",
         "The case's name cannot be empty: it is what its exports are titled by.",
     ),
+    // A glossary added or renamed (W110, W111, #1602).
+    (
+        "AF-TERM-007",
+        "The element named is no glossary: a terminology package of the case, which case_overview lists among the packages with its id. A term or a category is added to one of those, and setGlossaryName renames one of those.",
+    ),
+    (
+        "AF-TERM-013",
+        "Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it.",
+    ),
+    (
+        "AF-TERM-014",
+        "A glossary's name cannot be empty: it is shown and chosen by it.",
+    ),
     // A statement's text moved to another language, or removed (#1307).
     (
         "AF-EDIT-134",

@@ -556,6 +556,8 @@ pub fn run(args: Args) -> i32 {
             commands::registers::set_term_text,
             commands::registers::set_term_categories,
             commands::registers::remove_term,
+            commands::registers::add_glossary,
+            commands::registers::set_glossary_name,
             commands::registers::add_category,
             commands::registers::set_category_name,
             commands::registers::remove_category,

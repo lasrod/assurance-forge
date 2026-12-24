@@ -231,6 +231,11 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeTermCategories', 'proposalChangeTermGeneric', a);
     case 'removeTerm':
       return named('proposalChangeRemoveTerm', 'proposalChangeTermGeneric', a);
+    case 'addGlossary':
+      return t('proposalChangeAddGlossary');
+    case 'setGlossaryName':
+      // By the name it has, else its id: the case may have several (W111).
+      return t('proposalChangeRenameGlossary', { glossary: term(a) ?? clean(a?.id ?? '') });
     case 'addCategory':
       return t('proposalChangeAddCategory');
     case 'setCategoryName':

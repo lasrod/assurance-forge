@@ -353,6 +353,7 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::SetTermText { element, .. }
         | C::RemoveTerm { element }
         | C::SetCategoryName { element, .. }
+        | C::SetGlossaryName { element, .. }
         | C::RemoveCategory { element }
         | C::RemoveResource { resource: element }
         | C::RemoveArtifact { artifact: element }
@@ -430,6 +431,7 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::AddContractModule { .. }
         | C::AddTerm { .. }
         | C::AddCategory { .. }
+        | C::AddGlossary { .. }
         | C::SetPatternText { .. }
         | C::DeclareParameter { .. }
         // A text's language, of the whole case: no node's support or

@@ -88,6 +88,22 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
     (id: string, token: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'parameterRemoved', token }),
     [glossaryEdit],
   );
+  /** Adds a glossary named `name` in `language`, one of the two (W110, #1602). Answers the glossary made. */
+  const addGlossary = useCallback(
+    (name: string, language: string, onShown: EditShown) =>
+      glossaryEdit((on) => on.addGlossary(name, language), onShown, { kind: 'glossaryAdded', name: name.trim(), language }),
+    [glossaryEdit],
+  );
+  /**
+   * Renames the glossary `id` in `language` (W111, LG6), which leaves the
+   * name in `written`; `retagged` when its language alone changes, which
+   * the status then says as any change of the glossary.
+   */
+  const setGlossaryName = useCallback(
+    (id: string, name: string, language: string, { written, retagged }: { written: string | null; retagged: boolean }, onShown: EditShown, onMade?: (revision: number) => void) =>
+      glossaryEdit((on) => on.setGlossaryName(id, name, language), onShown, retagged ? undefined : { kind: 'glossaryRenamed', name: name.trim(), language: written }, onMade),
+    [glossaryEdit],
+  );
   /** Adds a category named `name`, placed as a term is (W42). */
   const addCategory = useCallback(
     (packageId: string | null, newPackageName: string, name: string, onShown: EditShown) =>
@@ -124,6 +140,8 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
     removeTerm,
     declareParameter,
     removeParameter,
+    addGlossary,
+    setGlossaryName,
     addCategory,
     setCategoryName,
     removeCategory,

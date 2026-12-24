@@ -26,8 +26,8 @@ export function addTermMissing(text: string, unchosen: boolean, checking: boolea
 }
 
 /**
- * Asks for a new term and its definition, and the package it goes in when
- * the file has several and none is chosen (L1). The definition is in the
+ * Asks for a new term and its definition, and the glossary it goes in when
+ * the file has several, the one selected chosen already (L1, #1602). The definition is in the
  * language the language switch is on, which its label names in a case of two
  * (#1454); it may be left for later. A refusal is shown on the field,
  * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
@@ -47,7 +47,7 @@ export function AddTermDialog({
   open: boolean;
   t: T;
   place: GlossaryPackage | null;
-  /** The packages to choose from, or null when there is no question. */
+  /** The glossaries to choose from, or null when there is no question. */
   ask: GlossaryPackage[] | null;
   /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
   checking: boolean;
@@ -75,8 +75,8 @@ export function AddTermDialog({
     setBusy(false);
   }, [open]);
   const written = tagOf(side, languages);
-  const packageId = ask ? picked : (place?.id ?? null);
-  const missing = addTermMissing(text, ask !== null && picked === null, checking);
+  const packageId = picked ?? place?.id ?? null;
+  const missing = addTermMissing(text, ask !== null && packageId === null, checking);
   const { field, action } = useRefusalFocus(busy, refusal);
   const add = () => {
     if (missing !== null || busy) return;
@@ -148,7 +148,7 @@ export function AddTermDialog({
             <ListBox
               label={t('glossaryPackage')}
               items={ask.map((entry) => ({ value: entry.id, label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed') }))}
-              value={picked}
+              value={packageId}
               onChange={setPicked}
             />
           </div>

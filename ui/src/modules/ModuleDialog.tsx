@@ -1,6 +1,7 @@
 // The name of a module (W57, W58): asked for when one is added from the Case
-// Explorer, and when one is renamed; and the case's own (W93), which is the
-// case's text, so its language is chosen before it as any name's is (LG6).
+// Explorer, and when one is renamed; and the case's own (W93) and a
+// glossary's (W110, W111), which are the case's text, so the language is
+// chosen before the name as any name's is (LG6).
 // Without a name its button is unavailable
 // and says so (UT4). A refusal is shown on the field, which takes the focus,
 // and the dialog stays.
@@ -21,12 +22,14 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * What the dialog asks for: a new module's name, beside `beside` or inside
  * the argument package `inside` (MX21 a), or another for the module, or the
  * contract module (W73), `id`; or another for the case, whose package is
- * `id`, held in `language` (W93).
+ * `id`, held in `language` (W93); or a new glossary's, `id` null, or
+ * another for the glossary `id` (W110, W111).
  */
 export type ModuleAsk =
   | { mode: 'add'; beside: string | null; inside?: { id: string; name: string | null; language: string | null | undefined }; name: string }
   | { mode: 'rename'; id: string; name: string; contract?: boolean }
-  | { mode: 'case'; id: string; name: string; language: string | null | undefined };
+  | { mode: 'case'; id: string; name: string; language: string | null | undefined }
+  | { mode: 'glossary'; id: string | null; name: string; language: string | null | undefined };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
 export function isModule(item: Package): boolean {
@@ -47,10 +50,11 @@ export function freshModuleName(base: string, packages: readonly Package[]): str
   return `${base} ${n}`;
 }
 
-/** The dialog's title: a new module, one inside a module (MX21 a), or a module, a contract module or the case renamed. The name it quotes is in its language (#1190); an id in its place is no case text. */
+/** The dialog's title: a new module, one inside a module (MX21 a), or a module, a contract module or the case renamed, or a glossary added or renamed. The name it quotes is in its language (#1190); an id in its place is no case text. */
 export function moduleDialogTitle(ask: ModuleAsk | null, t: T): ReactNode {
   if (ask?.mode === 'rename') return t(ask.contract ? 'contractModuleRenameTitle' : 'moduleRenameTitle');
   if (ask?.mode === 'case') return t('caseRenameTitle');
+  if (ask?.mode === 'glossary') return t(ask.id === null ? 'glossaryAddTitle' : 'glossaryRenameTitle');
   if (ask?.inside) {
     const { id, name, language } = ask.inside;
     return name === null ? t('moduleAddInsideTitle', { name: id }) : quoting(t('moduleAddInsideTitle', { name: slot(0) }), [{ text: name, language }]);
@@ -61,10 +65,10 @@ export function moduleDialogTitle(ask: ModuleAsk | null, t: T): ReactNode {
 interface ModuleDialogProps {
   ask: ModuleAsk | null;
   t: T;
-  /** The case's languages, for the case's own name (LG6); null until the core says. */
+  /** The case's languages, for the case's own name and a glossary's (LG6); null until the core says. */
   languages?: EditLanguages | null;
   onCancel: () => void;
-  /** Adds or renames it, the case in `language`; answers why it was not, in words, or null. */
+  /** Adds or renames it, the case or a glossary in `language`; answers why it was not, in words, or null. */
   onDone: (ask: ModuleAsk, name: string, language: string) => Promise<string | null>;
 }
 
@@ -79,7 +83,7 @@ export function ModuleDialog(props: ModuleDialogProps) {
 function ModuleDialogBody({ ask, t, languages, onCancel, onDone }: ModuleDialogProps) {
   const [name, setName] = useState(ask?.name ?? '');
   const spoken = languages ?? ENGLISH_ONLY;
-  const choice = ask?.mode === 'case' ? nameChoice(ask.name, ask.language, spoken) : null;
+  const choice = ask?.mode === 'case' || ask?.mode === 'glossary' ? nameChoice(ask.name, ask.language, spoken) : null;
   const [chosen, setChosen] = useState<string | null>(null);
   const language = chosen ?? choice?.choice ?? '';
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -94,7 +98,7 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone }: ModuleDialogP
       setRefusal(why);
     });
   };
-  const adding = ask === null || ask.mode === 'add';
+  const adding = ask === null || ask.mode === 'add' || (ask.mode === 'glossary' && ask.id === null);
   return (
     <Dialog
       title={moduleDialogTitle(ask, t)}

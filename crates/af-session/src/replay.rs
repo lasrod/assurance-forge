@@ -335,6 +335,14 @@ impl Session {
                 categories,
             } => term(self.set_term_categories(element, categories))?,
             Command::RemoveTerm { element } => Some(term(self.remove_term(element))?),
+            Command::AddGlossary { name, language } => {
+                Some(term(self.add_glossary(name, language.as_deref()))?.1)
+            }
+            Command::SetGlossaryName {
+                element,
+                name,
+                language,
+            } => term(self.set_glossary_name(element, name, language.as_deref()))?,
             Command::AddCategory {
                 package,
                 new_package_name,

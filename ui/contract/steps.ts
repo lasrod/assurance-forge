@@ -190,6 +190,8 @@ async function edits(core: Core): Promise<void> {
     await did(core.removeCategory(category));
     await did(core.removeTerm(term));
   }
+  const standards = await did(core.addGlossary('Standards', 'en'));
+  if (standards !== null) await did(core.setGlossaryName(standards, 'Standards cited', 'en'));
 
   await did(core.setEvidenceLocation(solution, null, 'Evidence', 'reports/test.pdf#3', 'en'));
   await core.evidence();

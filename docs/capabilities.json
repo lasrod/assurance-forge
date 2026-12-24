@@ -917,14 +917,18 @@
     {
       "id": "AF-ENG-010",
       "title": "Glossary",
-      "description": "The Glossary tab lists the case's terms and categories, which are added, changed and removed there.",
+      "description": "The Glossary tab lists the case's glossaries with their terms and categories, which are added, changed and removed there. Another glossary is added, and each is renamed, there or in the Case Explorer.",
       "status": "available",
       "milestone": 3,
       "tests": [
         "crates/af-terms/tests/glossary.rs::l1_l2_every_term_and_expression_of_every_package_grouped_by_package",
         "crates/af-terms/tests/edit.rs::w40_a_term_is_added_to_the_package_chosen_as_a_term",
         "crates/af-terms/tests/edit.rs::w43_a_term_or_a_category_is_removed_only_when_nothing_refers_to_it",
-        "ui/e2e/glossary.spec.ts::a term is added to the package chosen, changed, and taken back one step at a time"
+        "crates/af-terms/tests/edit.rs::w110_a_glossary_is_added_empty_beside_the_others_and_takes_terms",
+        "crates/af-terms/tests/edit.rs::w111_a_glossary_is_renamed_and_its_language_kept_unless_chosen",
+        "ui/e2e/glossary.spec.ts::a term is added to the package chosen, changed, and taken back one step at a time",
+        "ui/e2e/glossaries.spec.ts::another glossary is added from the Glossary tab, and a term goes in the one said",
+        "ui/e2e/glossaries.spec.ts::a glossary is renamed where the Glossary tab shows it, and one undo takes it back"
       ],
       "docs": [
         "docs/roadmap/milestone-3-terminology.md"

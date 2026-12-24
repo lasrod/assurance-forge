@@ -1846,7 +1846,7 @@ Something done as asked that may be a slip: its code and arguments.
 
 ## 4. The commands `propose` takes
 
-`propose` takes 61 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
+`propose` takes 63 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
 
 Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
 
@@ -2210,6 +2210,23 @@ Remove the term `element` (W43).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
+
+### `addGlossary`
+
+Add a glossary, an empty terminology package, named `name`, beside those the case has (W110). Its terms and categories are then added with `addTerm` and `addCategory`, naming it as their package.
+
+- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+- `language` (string, optional): The language the name is written in (LG6): English or the case's second language; any other is refused (AF-EDIT-127). Absent, English.
+- `name` (string, required): Its name, held without the space around it. An empty one (AF-TERM-014) and one another glossary of the case has (AF-TERM-013) are refused.
+
+### `setGlossaryName`
+
+Rename the glossary `element`, a terminology package of the case (W111), which `case_overview` lists among the packages. Any other element is refused (AF-TERM-007).
+
+- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+- `element` (string, required): named in the description above.
+- `language` (string, optional): The language the name is written in (LG6): English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has (W16).
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-TERM-014), one another glossary of the case has (AF-TERM-013), and a name held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `addCategory`
 
@@ -2586,7 +2603,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 403 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
+The 406 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
 
 ### AF-MCP (49)
 
@@ -2939,6 +2956,14 @@ The 403 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REG-002 | The evidence has no location: it cites no resource with a location, and no other document. |
 | AF-REG-003 | Nothing in this file cites the resource; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeResource removes it, and such a file then names nothing. Reported only for a resource of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it. |
 | AF-REG-005 | Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Reported only for an artifact of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it. |
+
+### AF-TERM (3)
+
+| Code | Meaning |
+|---|---|
+| AF-TERM-007 | The element named is no glossary: a terminology package of the case, which case\_overview lists among the packages with its id. A term or a category is added to one of those, and setGlossaryName renames one of those. |
+| AF-TERM-013 | Another glossary of the case has that name, and a glossary is shown and chosen by its name. Give another name, or add the terms to the glossary that has it. |
+| AF-TERM-014 | A glossary's name cannot be empty: it is shown and chosen by it. |
 
 ### AF-EVID (23)
 

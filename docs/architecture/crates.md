@@ -88,7 +88,7 @@ The case's terminology: how a SACM text reads in the interface language, else in
 Built:
 
 - the glossary, the texts and the matching (milestone 3, step 1, G1)
-- editing terms and categories (G2)
+- editing terms and categories (G2), and the glossaries that hold them, added and renamed (`add_glossary`, `set_glossary_name`, W110, W111, AF-TERM-013, 014; #1602)
 - reading one term (`term`), for the glossary and a term context (G5)
 - its problems (`problems`, step 4, G1)
 - a pattern's tokens and parameters (`tokens`, `is_parameter`, `Term::parameter`, R34; pattern templates plan, T3)
