@@ -62,7 +62,7 @@ export interface GlossaryActions {
   /** The name taking `language` (LG6); `onMade` hears the revision it made. */
   setCategoryName: (id: string, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   removeCategory: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
-  /** A glossary renamed, as `pkg` shows it (W110); the name taking `language` (LG6). */
+  /** A glossary renamed, as `pkg` shows it (W111); the name taking `language` (LG6). */
   setGlossaryName: (pkg: GlossaryPackage, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   uses: (id: string) => Promise<GlossaryUses | null>;
   /** Shows the node with this SACM id, as the Problems panel does. */
@@ -177,7 +177,7 @@ export function GlossaryPanel({
   onRevealed?: () => void;
   /** Asks for a new term, in a dialog drawn outside the panel (#1243). */
   onAddTerm: () => void;
-  /** Asks for a new glossary's name, in a dialog drawn outside the panel (W109). */
+  /** Asks for a new glossary's name, in a dialog drawn outside the panel (W110). */
   onAddGlossary: () => void;
   /** The term just added, selected already: its row focused, or its definition where that is still to be written. */
   made?: TermMade | null;

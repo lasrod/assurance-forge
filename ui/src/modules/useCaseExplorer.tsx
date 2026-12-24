@@ -1,4 +1,4 @@
-// The Case Explorer (W57 to W59, W71, W93, W109, W110; #1304, #1309): the file's packages as
+// The Case Explorer (W57 to W59, W71, W93, W110, W111; #1304, #1309): the file's packages as
 // its tree, what a row shows, its menu, and the dialogs that name a module or a glossary.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -54,7 +54,7 @@ export function useCaseExplorer({
   fileReadOnly: MessageKey | null;
   contractReason: MessageKey | null;
   followEdit: ReturnType<typeof useViewport>['followEdit'];
-  /** A glossary was added (W109): it is shown in the Glossary tab. */
+  /** A glossary was added (W110): it is shown in the Glossary tab. */
   onGlossaryMade: (id: string) => void;
   t: T;
   doc: CaseDocument;
@@ -170,7 +170,7 @@ export function useCaseExplorer({
   /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
   const menuCase =
     packages.find((item) => item.id === explorerMenuRow && item.theCase) ?? null;
-  /** A glossary of the case's own, renamed (W110); a pattern's copy's is read only (TP14). */
+  /** A glossary of the case's own, renamed (W111); a pattern's copy's is read only (TP14). */
   const menuGlossary = packages.find((item) => item.id === explorerMenuRow && isGlossary(item)) ?? null;
   /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
   const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
@@ -181,7 +181,7 @@ export function useCaseExplorer({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
-  /** Asks for a new glossary's name (W109), from the menu and from the Glossary tab. */
+  /** Asks for a new glossary's name (W110), from the menu and from the Glossary tab. */
   const askGlossary = () => {
     if (fileReadOnly !== null) return;
     setModuleAsk({ mode: 'glossary', id: null, name: '', language: null });

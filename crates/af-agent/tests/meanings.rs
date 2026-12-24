@@ -214,7 +214,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         // The case's own name refused (W93, #1235).
         "AF-EDIT-130",
         "AF-EDIT-131",
-        // A glossary added or renamed (W109, W110, #1602).
+        // A glossary added or renamed (W110, W111, #1602).
         "AF-TERM-007",
         "AF-TERM-013",
         "AF-TERM-014",

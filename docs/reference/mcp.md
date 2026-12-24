@@ -2212,7 +2212,7 @@ Remove the term `element` (W43).
 
 ### `addGlossary`
 
-Add a glossary, an empty terminology package, named `name`, beside those the case has (W109). Its terms and categories are then added with `addTerm` and `addCategory`, naming it as their package.
+Add a glossary, an empty terminology package, named `name`, beside those the case has (W110). Its terms and categories are then added with `addTerm` and `addCategory`, naming it as their package.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `language` (string, optional): The language the name is written in (LG6): English or the case's second language; any other is refused (AF-EDIT-127). Absent, English.
@@ -2220,7 +2220,7 @@ Add a glossary, an empty terminology package, named `name`, beside those the cas
 
 ### `setGlossaryName`
 
-Rename the glossary `element`, a terminology package of the case (W110), which `case_overview` lists among the packages. Any other element is refused (AF-TERM-007).
+Rename the glossary `element`, a terminology package of the case (W111), which `case_overview` lists among the packages. Any other element is refused (AF-TERM-007).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.

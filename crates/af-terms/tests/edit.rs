@@ -1,5 +1,5 @@
 //! Changing the glossary of the terms sample (`testdata/sacm/terms.sacm.xmi`):
-//! W40 to W43, W109 and W110 of `docs/standards/sacm-gsn-mapping.md`, and L9 of
+//! W40 to W43, W110 and W111 of `docs/standards/sacm-gsn-mapping.md`, and L9 of
 //! `docs/roadmap/milestone-3-terminology.md`. Each change is checked to
 //! write strictly, read back as made and leave the file valid.
 
@@ -381,7 +381,7 @@ fn glossary_names(document: &Document) -> Vec<(String, Option<String>)> {
 }
 
 #[test]
-fn w109_a_glossary_is_added_empty_beside_the_others_and_takes_terms() {
+fn w110_a_glossary_is_added_empty_beside_the_others_and_takes_terms() {
     let mut document = sample("terms.sacm.xmi");
     let before = glossary_names(&document);
     let made = add_glossary(&mut document, " 規格 ", Some("ja")).expect("added");
@@ -417,7 +417,7 @@ fn w109_a_glossary_is_added_empty_beside_the_others_and_takes_terms() {
 }
 
 #[test]
-fn w109_w110_a_glossary_name_is_given_and_no_others() {
+fn w110_w111_a_glossary_name_is_given_and_no_others() {
     let mut document = sample("terms.sacm.xmi");
     let names = glossary_names(&document);
     let (first, second) = (names[0].0.clone(), names[1].0.clone());
@@ -457,7 +457,7 @@ fn w109_w110_a_glossary_name_is_given_and_no_others() {
 }
 
 #[test]
-fn w110_of_two_glossaries_a_file_names_alike_each_keeps_its_name_or_moves_its_language() {
+fn w111_of_two_glossaries_a_file_names_alike_each_keeps_its_name_or_moves_its_language() {
     let path = format!(
         "{}/../../testdata/sacm/terms.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
@@ -478,7 +478,7 @@ fn w110_of_two_glossaries_a_file_names_alike_each_keeps_its_name_or_moves_its_la
 }
 
 #[test]
-fn w110_a_glossary_is_renamed_and_its_language_kept_unless_chosen() {
+fn w111_a_glossary_is_renamed_and_its_language_kept_unless_chosen() {
     let mut document = sample("terms.sacm.xmi");
     let held = glossary_names(&document)[0].1.clone();
     let change = set_glossary_name(&mut document, "tp_core", " Core words ", None)

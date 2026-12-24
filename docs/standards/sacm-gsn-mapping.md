@@ -1750,7 +1750,7 @@ other languages the file holds are read and kept, never written (LG2). An
 agent's command without a language is not read (AF-MCP-011): `language` is
 a required argument of each, as it was before LG7, but `setCategoryName`'s,
 `setGlossaryName`'s and `setCaseName`'s, whose absence keeps the name's own
-(W42, W110, W93), and `addGlossary`'s, whose absence is English (W109). Over a link the
+(W42, W111, W93), and `addGlossary`'s, whose absence is English (W110). Over a link the
 interface language is the person's; on a file, the language af-mcp reads
 the case in (MF22). Files already mislabelled are read as they are and
 not repaired (LG8).
@@ -2566,8 +2566,8 @@ recorded here with the other writing rules. The fixtures are
 | W41 | A term's name, text, definition, source or categories | The name by `SetName`, as W16, in the language chosen (LG6). The text by `SetValue`, without the space around it, refused as W40 refuses one (AF-TERM-001, AF-TERM-002). The definition by W17, in its first `description`: the value in the language chosen, else a new one beside the others (LG1); with no description, `CreateDescription`, its value tagged with the language. The source by `SetExternalReference` (removed when empty), a `Term`'s only (AF-TERM-004). The categories by `SetReferences(category)`, in the order given, each once, each a `Category` (AF-TERM-006). A name or a definition that is an `ExpressionLangString` is refused (AF-TERM-010), as W15 to W17 refuse one | Decided | L2: a term's definition is its description (the C++ application's AF-ENG-010). W16 and W17: the same rules as a node's name and statement, so a definition in two languages keeps the other, and one in one language keeps it when another is written (LG1; `crates/af-api/tests/languages.rs`, `lg1_a_definition_in_japanese_keeps_the_english`). §10.9: `category:Category[0..*]` of every `ExpressionElement` |
 | W42 | A new category, or a category's name | `CreateCategory`, placed as W40 places a term; `SetName` as W16: in the language chosen when one is given (LG6), else its `lang` kept. The name is written without the space around it, and must not be empty (AF-TERM-011) or the name of another category of the same package (AF-TERM-003) | Decided | §10.8. A category is shown and chosen by its name: two of one package named alike could not be told apart. In two packages, they are two categories |
 | W43 | Removing a term or a category | `DeleteElement`, with what it holds (its description among them). Refused while anything outside it refers to it or to what it holds (AF-TERM-009), by any reference libSACM indexes (`Document::referrers`): an `ExpressionLangString`, an `ArtifactReference`'s `referencedArtifactElement`, a `category`, an `Expression`'s `element`, a `Term`'s `origin`, a group's member, a citation. The refusal names each, by the nearest element that is not a description, note, constraint or tagged value: a node by its identifier, a term by its name | Decided | L9, decided by the user on 28 November 2026: "Never silently change an argument". A statement, context or group naming a term that is gone says something else; removing the references with it would change the argument unasked |
-| W109 | Another glossary, from the Glossary tab or the Case Explorer (#1602) | `CreateTerminologyPackage`, empty, where W40 makes the file's first: in the first `AssuranceCasePackage`, or a root when the file has none. Its name is the name given without the space around it, in the language chosen, English or the case's second (LG6; another refused, AF-EDIT-127), tagged `en` when none is chosen, as W16 tags a name first written. Refused for an empty name (AF-TERM-014) and for the name of another `TerminologyPackage` of the case (AF-TERM-013), a pattern copy's (TP14) not counted. One `sacm::edit::batch`, one undo step | Decided by the maintainer on 24 December 2026 (#1602): that another can be added. Proposed: that a name is given once in the case | SACM 2.3 §10.4: a `TerminologyPackage` goes in an `AssuranceCasePackage`, and nothing limits how many. The Glossary lists each and an add chooses one by its name (L1), so two named alike could not be told apart, as two categories of one package (W42). The file format allows two alike, and such a file is read as it is |
-| W110 | A glossary's name (#1602) | `SetName` of the `TerminologyPackage`, as W16 sets a name: the text without the space around it, in the language chosen (LG6), English, the case's second or the one the name has, and its `lang` kept when none is chosen. A name is one `LangString`, so writing it in another language replaces it, as every name's. Refused for any other element, an interface or a binding among them (AF-TERM-007), a pattern's copy's (AF-EDIT-103), a name that is an `ExpressionLangString` (AF-TERM-010), and the names W109 refuses, but not the name it already has: of two a file names alike, each may keep it and change its language. Nothing else changes: its terms and categories, and what refers to them, stay | Decided by the maintainer on 24 December 2026 (#1602): that it can be renamed. Proposed: that a name is given once in the case | SACM 2.3 §8.6: every element has a name. No GSN symbol draws it; a term is referred to by its id, never by its package's name |
+| W110 | Another glossary, from the Glossary tab or the Case Explorer (#1602) | `CreateTerminologyPackage`, empty, where W40 makes the file's first: in the first `AssuranceCasePackage`, or a root when the file has none. Its name is the name given without the space around it, in the language chosen, English or the case's second (LG6; another refused, AF-EDIT-127), tagged `en` when none is chosen, as W16 tags a name first written. Refused for an empty name (AF-TERM-014) and for the name of another `TerminologyPackage` of the case (AF-TERM-013), a pattern copy's (TP14) not counted. One `sacm::edit::batch`, one undo step | Decided by the maintainer on 24 December 2026 (#1602): that another can be added, that it goes at the end of the case's own package, and that a name is given once in the case | SACM 2.3 §10.4: a `TerminologyPackage` goes in an `AssuranceCasePackage`, and nothing limits how many. The Glossary lists each and an add chooses one by its name (L1), so two named alike could not be told apart, as two categories of one package (W42). The file format allows two alike, and such a file is read as it is |
+| W111 | A glossary's name (#1602) | `SetName` of the `TerminologyPackage`, as W16 sets a name: the text without the space around it, in the language chosen (LG6), English, the case's second or the one the name has, and its `lang` kept when none is chosen. A name is one `LangString`, so writing it in another language replaces it, as every name's. Refused for any other element, an interface or a binding among them (AF-TERM-007), a pattern's copy's (AF-EDIT-103), a name that is an `ExpressionLangString` (AF-TERM-010), and the names W110 refuses, but not the name it already has: of two a file names alike, each may keep it and change its language. Nothing else changes: its terms and categories, and what refers to them, stay | Decided by the maintainer on 24 December 2026 (#1602): that it can be renamed, and that a name is given once in the case | SACM 2.3 §8.6: every element has a name. No GSN symbol draws it; a term is referred to by its id, never by its package's name |
 
 ### Giving evidence a location, a version and a date
 
@@ -2729,7 +2729,7 @@ was refused. Nothing changes.
 | AF-EDIT-143 | Moved, the node would change the top goals of a module with no interface that a module or contract reference names, so the reference would stand for other goals (W105, V16) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
-(W40 to W43, W109, W110). Nothing changes.
+(W40 to W43, W110, W111). Nothing changes.
 
 | Code | Meaning |
 |---|---|
@@ -2739,14 +2739,14 @@ was refused. Nothing changes.
 | AF-TERM-004 | Only a `Term` has a source: an `Expression` has none (W41) |
 | AF-TERM-005 | There is no term with that id |
 | AF-TERM-006 | There is no category with that id (W41, W42) |
-| AF-TERM-007 | The package is no `TerminologyPackage` (W40, W110) |
+| AF-TERM-007 | The package is no `TerminologyPackage` (W40, W111) |
 | AF-TERM-008 | The file has several terminology packages and none was chosen (W40) |
 | AF-TERM-009 | Something refers to it, or to what it holds (W43) |
-| AF-TERM-010 | The name or definition is an `ExpressionLangString` (W41, W110) |
+| AF-TERM-010 | The name or definition is an `ExpressionLangString` (W41, W111) |
 | AF-TERM-011 | A category's name is empty (W42) |
 | AF-TERM-012 | XMI metadata in the file names the term or category, or what it holds, which would then name nothing: it is not removed (W43; #799) |
-| AF-TERM-013 | Another glossary of the case has that name (W109, W110) |
-| AF-TERM-014 | A glossary's name is empty (W109, W110) |
+| AF-TERM-013 | Another glossary of the case has that name (W110, W111) |
+| AF-TERM-014 | A glossary's name is empty (W110, W111) |
 
 `af-registers` sends its own codes for a location that was not given,
 changed or cleared (W45, W46), for a `Resource` not removed (W52), and

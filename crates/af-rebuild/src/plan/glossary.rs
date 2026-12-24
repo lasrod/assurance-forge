@@ -1,4 +1,4 @@
-//! The glossary's part of the plan (W40 to W42, W79, W109, W110): the
+//! The glossary's part of the plan (W40 to W42, W79, W110, W111): the
 //! glossaries, each by its name, then their categories, then
 //! its terms, each with its name, definition, source and categories, before
 //! the arguments, whose term contexts name them (T4). A pattern's
@@ -12,7 +12,7 @@ use super::{Made, Planner, Why};
 use crate::texts::{self, ENGLISH};
 
 /// The name the first terminology package is made with, for a first term or
-/// by Add Glossary: the interface's word (`glossary`, W40, W109).
+/// by Add Glossary: the interface's word (`glossary`, W40, W110).
 pub const GLOSSARY_PACKAGE: &str = "Glossary";
 
 impl Planner<'_> {

@@ -1,4 +1,4 @@
-// The case's glossaries (W109, W110 of the mapping record, #1602): one
+// The case's glossaries (W110, W111 of the mapping record, #1602): one
 // renamed from its row in the Glossary tab and in the Case Explorer, another
 // added, and a new term saying which it goes to. Each change is one undo
 // step, and all of it is done from the keyboard.

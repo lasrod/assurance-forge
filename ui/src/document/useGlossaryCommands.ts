@@ -88,14 +88,14 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
     (id: string, token: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'parameterRemoved', token }),
     [glossaryEdit],
   );
-  /** Adds a glossary named `name` in `language`, one of the two (W109, #1602). Answers the glossary made. */
+  /** Adds a glossary named `name` in `language`, one of the two (W110, #1602). Answers the glossary made. */
   const addGlossary = useCallback(
     (name: string, language: string, onShown: EditShown) =>
       glossaryEdit((on) => on.addGlossary(name, language), onShown, { kind: 'glossaryAdded', name: name.trim(), language }),
     [glossaryEdit],
   );
   /**
-   * Renames the glossary `id` in `language` (W110, LG6), which leaves the
+   * Renames the glossary `id` in `language` (W111, LG6), which leaves the
    * name in `written`; `retagged` when its language alone changes, which
    * the status then says as any change of the glossary.
    */

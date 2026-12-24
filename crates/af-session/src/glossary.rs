@@ -125,7 +125,7 @@ impl Session {
         Ok(self.made(before, command, &mutation)?)
     }
 
-    /// Adds a glossary named `name` (W109).
+    /// Adds a glossary named `name` (W110).
     ///
     /// # Errors
     ///
@@ -146,7 +146,7 @@ impl Session {
         Ok((made, record))
     }
 
-    /// Renames the glossary `element` (W110). `None` when it was named that
+    /// Renames the glossary `element` (W111). `None` when it was named that
     /// already.
     ///
     /// # Errors

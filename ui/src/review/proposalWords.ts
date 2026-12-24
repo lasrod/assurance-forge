@@ -226,7 +226,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'addGlossary':
       return t('proposalChangeAddGlossary');
     case 'setGlossaryName':
-      // By the name it has, else its id: the case may have several (W110).
+      // By the name it has, else its id: the case may have several (W111).
       return t('proposalChangeRenameGlossary', { glossary: term(a) ?? clean(a?.id ?? '') });
     case 'addCategory':
       return t('proposalChangeAddCategory');

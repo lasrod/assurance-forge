@@ -421,7 +421,7 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("setCaseName", &["element", "name"][..], "case_overview"),
-        // A glossary added and renamed (W109, W110, #1602).
+        // A glossary added and renamed (W110, W111, #1602).
         ("addGlossary", &["name"][..], "terminology package"),
         ("setGlossaryName", &["element", "name"][..], "case_overview"),
         // A node moved into another module (W105, #1359).

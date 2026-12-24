@@ -572,7 +572,7 @@ impl JsonSchema for ProposedCommand {
 /// command's and a field's name: `usePattern` takes a pattern's file text
 /// or a copy the case holds, one or the other (T8; TP15); a category's name,
 /// a glossary's, the case's and an Artifact's keep their language when none
-/// is named (W42, W110, W93, W100; LG6), though a new Artifact's name needs one
+/// is named (W42, W111, W93, W100; LG6), though a new Artifact's name needs one
 /// (AF-EVID-010), and an Artifact's version and date take none;
 /// a connection says its line only where the node takes either (W47, W96;
 /// #1324); and a new term needs neither a full name nor a definition.

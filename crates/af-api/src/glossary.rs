@@ -293,7 +293,7 @@ impl Core {
         }
     }
 
-    /// Adds a glossary named `name` (W109), an empty terminology package, in
+    /// Adds a glossary named `name` (W110), an empty terminology package, in
     /// `language` when one is given (LG6): English or the case's second
     /// language, else `AF-EDIT-127`; with none, English. The glossary is the
     /// element answered.
@@ -314,7 +314,7 @@ impl Core {
         }
     }
 
-    /// Renames the glossary `id` (W110), a terminology package of the case,
+    /// Renames the glossary `id` (W111), a terminology package of the case,
     /// in `language` when one is given (LG6): English, the case's second
     /// language, or the one the name has (empty for none; else
     /// `AF-EDIT-127`), which the name then takes; with none, its own kept.

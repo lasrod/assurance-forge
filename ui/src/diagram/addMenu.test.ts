@@ -33,7 +33,7 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-014 (W109), AF-EVID-009 (W53);
+    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-014 (W110), AF-EVID-009 (W53);
     // and AF-EDIT-089, what XMI metadata names (#799); AF-EDIT-094 to 105, a pattern's use (T4);
     // AF-EDIT-106 to 108, its copy's removal (T5).
     const codes = [

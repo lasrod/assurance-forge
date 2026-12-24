@@ -1,5 +1,5 @@
 //! The case's glossaries, its terminology packages, added and renamed
-//! through the core (W109, W110, #1602): by a person, from the Glossary and
+//! through the core (W110, W111, #1602): by a person, from the Glossary and
 //! the Case Explorer, and by an agent's proposal.
 
 use af_agent::{Answer, Refusal, Request};

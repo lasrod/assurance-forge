@@ -1,6 +1,6 @@
 // The name of a module (W57, W58): asked for when one is added from the Case
 // Explorer, and when one is renamed; and the case's own (W93) and a
-// glossary's (W109, W110), which are the case's text, so the language is
+// glossary's (W110, W111), which are the case's text, so the language is
 // chosen before the name as any name's is (LG6).
 // Without a name its button is unavailable
 // and says so (UT4). A refusal is shown on the field, which takes the focus,
@@ -23,7 +23,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * the argument package `inside` (MX21 a), or another for the module, or the
  * contract module (W73), `id`; or another for the case, whose package is
  * `id`, held in `language` (W93); or a new glossary's, `id` null, or
- * another for the glossary `id` (W109, W110).
+ * another for the glossary `id` (W110, W111).
  */
 export type ModuleAsk =
   | { mode: 'add'; beside: string | null; inside?: { id: string; name: string | null; language: string | null | undefined }; name: string }

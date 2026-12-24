@@ -1,7 +1,7 @@
 //! Changing the glossary (G2 of `docs/roadmap/milestone-3-terminology.md`;
 //! W40 to W43 of `docs/standards/sacm-gsn-mapping.md`): adding, changing and
 //! removing terms and categories, and adding and renaming the glossaries
-//! that hold them (W109, W110; #1602), each as one `sacm::edit::batch`, so every
+//! that hold them (W110, W111; #1602), each as one `sacm::edit::batch`, so every
 //! operation is applied or none is.
 //!
 //! A term added here is a SACM `Term`. A term or a category is not removed
@@ -55,9 +55,9 @@ pub enum Refusal {
     /// names it or what it holds, and would then name nothing: libSACM
     /// refuses the delete (LIB-EDIT-026), so it is refused first (#799).
     NamedByMetadata,
-    /// Another glossary of the case has the name (W109, W110).
+    /// Another glossary of the case has the name (W110, W111).
     GlossaryNameTaken,
-    /// A glossary needs a name: it is shown and chosen by it (W109, W110).
+    /// A glossary needs a name: it is shown and chosen by it (W110, W111).
     GlossaryNameEmpty,
     /// It is inside a pattern package of the case, a copy of a pattern
     /// that a use made, which no edit changes (pattern templates plan,
@@ -370,7 +370,7 @@ pub fn set_category_name(
     apply(document, operation)
 }
 
-/// W109: adds a glossary, an empty `TerminologyPackage`, named `name`,
+/// W110: adds a glossary, an empty `TerminologyPackage`, named `name`,
 /// without the space around it and in `language` (LG6; tagged as W16 tags a
 /// name first written when none is given), where W40 makes the file's
 /// first: in the first `AssuranceCasePackage`, or a root when there is none.
@@ -402,7 +402,7 @@ pub fn add_glossary(
     Ok(Made { element, mutation })
 }
 
-/// W110: renames the glossary `id`, a `TerminologyPackage`, as W16 sets a
+/// W111: renames the glossary `id`, a `TerminologyPackage`, as W16 sets a
 /// name, without the space around it: in `language` when one is chosen
 /// (LG6), keeping its own when none is. `None` when it was named that
 /// already.
@@ -583,7 +583,7 @@ fn package_for(document: &Document, package: Option<&str>) -> Result<Option<Elem
 }
 
 /// Makes a `TerminologyPackage` named `name` in the file's first
-/// `AssuranceCasePackage`, or a root when it has none (L1, W109).
+/// `AssuranceCasePackage`, or a root when it has none (L1, W110).
 fn make_package(tx: &mut edit::Batch<'_>, name: LangString) -> Result<ElementId, BatchError> {
     let case = tx
         .document()

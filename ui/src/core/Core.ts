@@ -646,11 +646,11 @@ export interface Core {
   removeTerm(id: string): Promise<EditResult>;
   /**
    * Adds a glossary, an empty terminology package, named `name` in
-   * `language`, one of the two, or English without one (W109, #1602).
+   * `language`, one of the two, or English without one (W110, #1602).
    * Refused with AF-TERM-013 for a name another glossary has.
    */
   addGlossary(name: string, language?: string): Promise<EditResult>;
-  /** Renames a glossary, the name taking `language` (LG6); without one, keeping its own (W110). */
+  /** Renames a glossary, the name taking `language` (LG6); without one, keeping its own (W111). */
   setGlossaryName(id: string, name: string, language?: string): Promise<EditResult>;
   /** Adds a category named `name`, placed as a term is. */
   addCategory(packageId: string | null, newPackageName: string, name: string): Promise<EditResult>;

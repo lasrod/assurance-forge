@@ -529,7 +529,7 @@ pub enum Command {
     /// Remove the term `element` (W43).
     RemoveTerm { element: String },
     /// Add a glossary, an empty terminology package, named `name`, beside
-    /// those the case has (W109). Its terms and categories are then added
+    /// those the case has (W110). Its terms and categories are then added
     /// with `addTerm` and `addCategory`, naming it as their package.
     AddGlossary {
         /// Its name, held without the space around it. An empty one
@@ -544,7 +544,7 @@ pub enum Command {
         language: Option<String>,
     },
     /// Rename the glossary `element`, a terminology package of the case
-    /// (W110), which `case_overview` lists among the packages. Any other
+    /// (W111), which `case_overview` lists among the packages. Any other
     /// element is refused (AF-TERM-007).
     SetGlossaryName {
         element: String,

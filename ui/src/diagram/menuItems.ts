@@ -48,7 +48,7 @@ export const WHOLE_CASE = 'whole-case';
 export const CASE_MODULES = 'case-modules';
 export const RENAME_MODULE = 'rename-module';
 export const RENAME_CASE = 'rename-case';
-/** The Case Explorer's items that add a glossary and rename one (W109, W110). */
+/** The Case Explorer's items that add a glossary and rename one (W110, W111). */
 export const NEW_GLOSSARY = 'new-glossary';
 export const RENAME_GLOSSARY = 'rename-glossary';
 export const REMOVE_MODULE = 'remove-module';
