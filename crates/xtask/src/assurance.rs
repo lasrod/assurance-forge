@@ -495,7 +495,10 @@ fn why(report: &ReportImpact) -> String {
 fn goals(report: &ReportImpact, view: &View) -> String {
     view.nodes
         .iter()
-        .filter(|node| node.kind == NodeKind::Goal && report.rests.contains(&node.id))
+        .filter(|node| {
+            // An away goal is the Goal it cites, which is listed itself.
+            node.kind == NodeKind::Goal && node.away.is_none() && report.rests.contains(&node.id)
+        })
         .map(|node| node.identifier.as_str())
         .collect::<Vec<_>>()
         .join(", ")

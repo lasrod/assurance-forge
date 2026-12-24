@@ -451,8 +451,8 @@ own Worker, and the deploy verifies the site's attestation against the
 workflow, the ref and the commit before it deploys it. The daily deploy of
 `main` runs unattended, when `main` changed and its checks passed; each
 release's is approved by the maintainer. `daily.assurance-forge.com` is live
-since 12 December 2026; `app.assurance-forge.com` serves a placeholder until
-the next published release is approved. How the host itself answers (its TLS
+since 12 December 2026, and `app.assurance-forge.com` serves the published
+release since 0.5.0, of 22 December 2026. How the host itself answers (its TLS
 versions and certificate, plain HTTP, `TRACE`, a folder) was read from the
 live `daily.` on 13 December 2026 ([ASVS, the live host](asvs-5-l2.md#the-live-host-13-december-2026)).
 

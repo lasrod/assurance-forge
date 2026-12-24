@@ -746,6 +746,13 @@ code it argues about changes with it, and claims shown as undeveloped are
 honest evidence of what 1.0 does not yet show. Whether an agent builds it
 over MCP (#657) is still the user's to say.
 
+On 24 December 2026 the maintainer asked for the case in modules, with the
+contexts and the glossary it lacked: G1 is the top module, and G1.1 to G1.8 a
+module each, cited from it by an away goal. The threats and decisions it names
+are terms of its glossary. Four claims stay undeveloped: the system's webview on
+macOS and Linux (G1.1.3.4), and three that wait for the release (G1.7.4, G1.8.4
+and G1.8.5).
+
 ### SD22. Remediation time frames
 
 Decided: for what ships, a **critical** finding is fixed within 14 days, a
