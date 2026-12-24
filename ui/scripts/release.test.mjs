@@ -96,6 +96,7 @@ test('a tag releases only the version the workspace and tauri.conf.json both hav
   // A dry run takes what the branch has, a development version too.
   assert.equal(releaseVersion({ tag: null, ...dev }), '0.4.0-dev');
   assert.throws(() => releaseVersion({ tag: null, cargoToml: cargoToml('0.4.0-dev'), tauriConf: tauriConf('0.4.0') }), /tauri.conf.json/);
+  assert.throws(() => releaseVersion({ tag: null, ...dev, connectConf: tauriConf('0.4.0') }), /af-connect-app\/tauri.conf.json/);
   assert.ok(isDevelopment('0.4.0-dev') && !isDevelopment('0.4.0-alpha.1') && !isDevelopment('0.4.0'));
 });
 
@@ -104,6 +105,7 @@ test("the repository's own versions agree", () => {
     tag: null,
     cargoToml: readFileSync(join(root, 'Cargo.toml'), 'utf8'),
     tauriConf: readFileSync(join(root, 'crates/af-desktop/tauri.conf.json'), 'utf8'),
+    connectConf: readFileSync(join(root, 'crates/af-connect-app/tauri.conf.json'), 'utf8'),
   });
   parseVersion(version);
 });
@@ -480,10 +482,12 @@ test('a build with other tools than the pinned ones is refused, and so is a pin 
 // #1321, step 1 of docs/roadmap/agent-clients.md: af-mcp, the bundle and the
 // plugin's zip on the release, for each system and processor, each with its
 // SBOM, as the package is.
-test("a release holds for each system its package, af-mcp, the bundle and the plugin's zip, each with its SBOM", () => {
+test("a release holds for each system its package, Connect's, af-mcp, the bundle and the plugin's zip, each with its SBOM", () => {
   assert.deepEqual(releaseFiles({ version: '0.4.0', system: 'windows', target: 'x86_64-pc-windows-msvc' }), [
     'assurance-forge-0.4.0-windows-x86_64-setup.exe',
     'assurance-forge-0.4.0-windows-x86_64-setup.exe.cdx.json',
+    'assurance-forge-0.4.0-windows-x86_64-connect-setup.exe',
+    'assurance-forge-0.4.0-windows-x86_64-connect-setup.exe.cdx.json',
     'assurance-forge-0.4.0-windows-x86_64-af-mcp.exe',
     'assurance-forge-0.4.0-windows-x86_64-af-mcp.exe.cdx.json',
     'assurance-forge-0.4.0-windows-x86_64.mcpb',
@@ -494,6 +498,7 @@ test("a release holds for each system its package, af-mcp, the bundle and the pl
   ]);
   assert.deepEqual(releaseFiles({ version: '0.4.0-alpha.3', system: 'macos', target: 'aarch64-apple-darwin' }).filter((name) => !name.endsWith('.cdx.json')), [
     'assurance-forge-0.4.0-alpha.3-macos-aarch64.dmg',
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64-connect.dmg',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64-af-mcp',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64.mcpb',
     'assurance-forge-0.4.0-alpha.3-macos-aarch64-claude-code.zip',

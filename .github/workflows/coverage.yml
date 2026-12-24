@@ -49,7 +49,7 @@ jobs:
       - run: cargo llvm-cov clean --workspace
       # Every test runs even when one fails, so the figures of the rest are
       # still reported (and the job still fails).
-      - run: cargo llvm-cov --no-report --no-fail-fast --workspace --exclude af-desktop
+      - run: cargo llvm-cov --no-report --no-fail-fast --workspace --exclude af-desktop --exclude af-connect-app --exclude af-window
       - name: Reports
         if: success() || failure()
         run: |

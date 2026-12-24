@@ -286,6 +286,15 @@ the settings held, keys too, so delete it once all works.
 **Replace** takes the place of an older Assurance Forge server and keeps
 the folders an af-mcp was allowed. **Connect** allows no folder.
 
+For the web application, **Assurance Forge Connect** does the same: a small
+program with that list and af-mcp, offered in **Review ▸ Agents…** in the
+browser and on each release (`…-connect-setup.exe`, `…-connect.dmg`,
+`…-connect.deb`). Install a newer one to update af-mcp for every tool. On
+Windows, uninstalling it, or the desktop application, disconnects the tools
+it had connected; on macOS and Linux, choose **Disconnect** for each before
+you remove it. The desktop application has the same list, so you do not need
+both; on Linux, installing one removes the other.
+
 By hand, or for another client: **Manual setup** there shows each with
 its **Copy**, and af-mcp's full path filled in:
 
@@ -339,8 +348,11 @@ could also give: prefer **For this session**.
 The browser cannot start af-mcp: your agent does. In the web application,
 open **Review ▸ Agents…**:
 
-1. Under **Set up your agent**, choose your agent and download the file it
-   offers for your system, from the release's page on GitHub. For Claude
+1. Under **Set up your agent**, choose **Download Assurance Forge Connect**
+   and install it. It lists Claude Desktop, Claude Code and Codex, each with
+   **Connect**, and VS Code and Cursor with **Install in …**. For another
+   agent, or to do it by hand, **Manual setup** has the file for your agent
+   and system, from the release's page on GitHub. For Claude
    Desktop that is the bundle: open it, and Claude Desktop asks before it
    installs af-mcp. For any other client it is af-mcp alone: keep it where
    it can stay, on macOS and Linux make it executable (`chmod +x`), and give
@@ -353,7 +365,8 @@ open **Review ▸ Agents…**:
 3. If the dialog says no af-mcp has answered, your agent has not paired
    with the code. An agent that has no `pair` tool runs the MCP server of the
    earlier C++ application, which was registered as `assurance-forge` too.
-   Remove it, then set the agent up again as in step 1: in Claude Desktop,
+   Assurance Forge Connect finds it and offers **Replace**. By hand, remove
+   it, then set the agent up again as in step 1: in Claude Desktop,
    delete `assurance-forge` from `claude_desktop_config.json` (**Settings ▸
    Developer ▸ Edit Config**) and restart it; in Claude Code,
    `claude mcp remove assurance-forge`.

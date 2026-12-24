@@ -296,6 +296,22 @@ for (const [platform, system, bundle, program] of [
   });
 }
 
+test('from the first release that has it, the browser offers Assurance Forge Connect, the rest under Manual setup (#1621)', async ({ page }) => {
+  await onPlatform(page, 'Win32');
+  await opened(page, '&lang=en&agentsRelease=0.7.0');
+  // Opened here, not by agentsDialog, which opens Manual setup too.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await dialog.getByRole('link', { name: 'Download Assurance Forge Connect for Windows', exact: true }).click();
+  expect(await page.evaluate(() => window.__opened)).toEqual(['https://github.com/lasrod/assurance-forge/releases/download/0.7.0/assurance-forge-0.7.0-windows-x86_64-connect-setup.exe']);
+  await expect(dialog.getByTestId('agents-connect-asked')).toHaveText('Asked your browser to download it.');
+  const manual = dialog.getByRole('button', { name: 'Manual setup', exact: true });
+  await expect(manual).toHaveAttribute('aria-expanded', 'false');
+  await manual.click();
+  await expect(dialog.getByRole('link', { name: 'Download af-mcp for Windows', exact: true })).toBeVisible();
+});
+
 test('a browser that does not say its system is asked for it, and Linux gets af-mcp in place of a bundle (#1465)', async ({ page }) => {
   await onPlatform(page, 'FreeBSD amd64');
   await opened(page, '&lang=en&agentsRelease=0.5.0');

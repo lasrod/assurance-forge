@@ -1,0 +1,16 @@
+[package]
+name = "af-window"
+description = "A Tauri window whose webview stays on the application's own page and connects nowhere: for af-desktop and af-connect-app."
+version.workspace = true
+edition.workspace = true
+# Tauri's, as af-desktop's.
+rust-version = "1.90"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+
+[lints]
+workspace = true

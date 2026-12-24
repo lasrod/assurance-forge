@@ -131,6 +131,7 @@ downloads linuxdeploy as it builds):
 
 ```bash
 pnpm --dir ui build && pnpm --dir ui package   # --bundles <list> for other formats
+pnpm --dir ui build:connect && pnpm --dir ui package --connect   # Assurance Forge Connect (DI17)
 ```
 
 The icons are made from the brand mark, the shield in `assets/brand/`

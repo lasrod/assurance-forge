@@ -47,12 +47,12 @@ pub fn allowed(url: &Url, own: &Url) -> bool {
         && url.port_or_known_default() == own.port_or_known_default()
 }
 
-/// The line logged for a refusal: what was refused (`navigation`,
+/// The line logged for a refusal by `program`: what was refused (`navigation`,
 /// `window`) and where to, by scheme and host alone; the rest of an
 /// address may be the user's.
-pub fn refused_line(what: &str, url: &Url) -> String {
+pub fn refused_line(program: &str, what: &str, url: &Url) -> String {
     format!(
-        "af-desktop {what}-refused scheme={} host={}",
+        "{program} {what}-refused scheme={} host={}",
         url.scheme(),
         url.host_str().unwrap_or("")
     )
@@ -149,11 +149,15 @@ mod tests {
     #[test]
     fn a_refusal_is_logged_by_scheme_and_host_alone() {
         assert_eq!(
-            refused_line("navigation", &url("https://example.org/private/path?q=1")),
+            refused_line(
+                "af-desktop",
+                "navigation",
+                &url("https://example.org/private/path?q=1")
+            ),
             "af-desktop navigation-refused scheme=https host=example.org"
         );
         assert_eq!(
-            refused_line("window", &url("javascript:alert(1)")),
+            refused_line("af-desktop", "window", &url("javascript:alert(1)")),
             "af-desktop window-refused scheme=javascript host="
         );
     }

@@ -1244,6 +1244,11 @@
     overflow-wrap: anywhere;
   }
 
+  /* Its (?) stays beside a download's long name. */
+  .af-agents-file > a {
+    max-inline-size: calc(100% - var(--datum-space-32));
+  }
+
   .af-agents-setup-text {
     flex: 1;
     min-inline-size: 0;

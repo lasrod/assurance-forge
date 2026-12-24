@@ -11,11 +11,14 @@
 ;     copy, which the uninstaller then puts back;
 ;   - write the backup over whatever the default is at uninstall, even
 ;     when another program has taken `.sacm` since.
-; These hooks undo exactly that and nothing more. Only a string (REG_SZ)
+; The hooks on `.sacm` undo exactly that and nothing more. Only a string (REG_SZ)
 ; default is kept as it is; a default of another type is not handled.
 ;
 ; The association's name must match `bundle.fileAssociations[].name` in
 ; tauri.conf.json; `cargo test -p af-desktop --test packaging` checks it.
+
+; af-mcp in use, and the AI tools that start it (#1621): af-mcp.nsh.
+!include "${__FILEDIR__}\af-mcp.nsh"
 
 !define AF_SACM_KEY "Software\Classes\.sacm"
 !define AF_SACM_CLASS "SACM assurance case"
@@ -32,6 +35,7 @@ Var AfSacmDefault
 ; install has saved the user's default as the backup: keep it. A backup that
 ; is missing or names our own class is never the user's, and becomes "".
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro AF_FREE_AF_MCP
   StrCpy $AfSacmBackupKept 0
   ClearErrors
   ReadRegStr $AfSacmValue SHCTX "${AF_SACM_KEY}" ""
@@ -59,6 +63,7 @@ Var AfSacmDefault
 ; longer our class, the user or another program has set it since, and the
 ; uninstaller must leave it as it is.
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro AF_DISCONNECT_TOOLS
   StrCpy $AfSacmOther 0
   StrCpy $AfSacmHadDefault 0
   ClearErrors
@@ -75,6 +80,7 @@ Var AfSacmDefault
 
 ; After APP_UNASSOCIATE, which has written the backup as the default.
 !macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro AF_CLEAR_AF_MCP
   DeleteRegValue SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
   ${If} $AfSacmOther = 1
     ; Put back the default the uninstaller found, or its absence.

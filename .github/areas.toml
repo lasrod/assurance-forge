@@ -50,9 +50,9 @@ website = [
 # locked dependencies, the bundle, the plugin, the icons and the notices they
 # carry, and what makes them.
 packages = [
-  "crates/af-desktop/", "crates/af-mcp/", "crates/af-link/", "crates/xtask/",
+  "crates/af-desktop/", "crates/af-connect-app/", "crates/af-window/", "crates/af-mcp/", "crates/af-link/", "crates/xtask/",
   "Cargo.toml", "Cargo.lock", "assets/", "distribution/", "LICENSE.md", "THIRD-PARTY-NOTICES.md",
-  "ui/scripts/package.mjs", "ui/scripts/icons.mjs", "ui/public/favicon.ico", "ui/public/favicon.svg",
+  "ui/scripts/package.mjs", "ui/scripts/kept-dmgs.mjs", "ui/scripts/kept-dmgs.test.mjs", "ui/scripts/licences.mjs", "ui/scripts/icons.mjs", "ui/public/favicon.ico", "ui/public/favicon.svg",
   "ui/package.json", "ui/pnpm-lock.yaml", "rust-toolchain.toml", ".node-version", ".github/workflows/ci.yml",
 ]
 # The security assurance case (SR14) and what its evidence locates: the pages,

@@ -13,7 +13,7 @@ export const packages = {
   'react-dom': [''],
   '@assurance-forge/': ['design/'],
   'lucide-react': ['design/'],
-  '@tauri-apps/': ['core/tauriCore.ts'],
+  '@tauri-apps/': ['core/tauriCore.ts', 'connect/main.tsx'],
 };
 
 /** What each folder under the features may import, beside itself. */

@@ -127,7 +127,7 @@ function command(client: CommandClient, word: string): string {
   }
 }
 
-/** `text` as encodeURIComponent writes it; the desktop's shell writes the same (agent_setup.rs). */
+/** `text` as encodeURIComponent writes it; the desktop's shell writes the same (af-connect, setup.rs). */
 function uriComponent(text: string): string {
   return encodeURIComponent(text);
 }
@@ -176,18 +176,28 @@ export const AGENT_SYSTEMS: readonly AgentSystem[] = ['windows', 'macos', 'linux
 /** What a release calls each system and its processor; Windows on Arm runs the x64 program. */
 const SYSTEM_FILES: Record<AgentSystem, string> = { windows: 'windows-x86_64', macos: 'macos-aarch64', linux: 'linux-x86_64' };
 
-/** What the browser downloads from a release (#1465): the bundle Claude Desktop opens, or af-mcp alone. */
-export type AgentDownload = 'bundle' | 'program';
+/** What the browser downloads from a release (#1465): Assurance Forge Connect (#1621), the bundle Claude Desktop opens, or af-mcp alone. */
+export type AgentDownload = 'connect' | 'bundle' | 'program';
+
+/** Connect's installer on each system, after the system's name. */
+const CONNECT_FILES: Record<AgentSystem, string> = { windows: '-connect-setup.exe', macos: '-connect.dmg', linux: '-connect.deb' };
+
+/** Whether the release `tag` has Assurance Forge Connect: 0.7.0 is the first (`hasConnect`, deploy/web/site.mjs). */
+function hasConnect(tag: string): boolean {
+  const [, major, minor] = /^(\d+)\.(\d+)\./.exec(tag) ?? [];
+  return Number(major) > 0 || Number(minor) >= 7;
+}
 
 /**
  * The address of `kind` for `system` in the release `release`, as the
- * Release workflow names its files; null without a release, and for the
- * bundle on Linux, which has no Claude Desktop. deploy/web/site.mjs stamps
+ * Release workflow names its files; null without a release, for the
+ * bundle on Linux, which has no Claude Desktop, and for Connect in a
+ * release before it. deploy/web/site.mjs stamps
  * the daily build with a release only if it has each of these.
  */
 export function agentFile(kind: AgentDownload, system: AgentSystem, release: string): string | null {
-  if (!release || (kind === 'bundle' && system === 'linux')) return null;
-  const end = kind === 'bundle' ? '.mcpb' : system === 'windows' ? '-af-mcp.exe' : '-af-mcp';
+  if (!release || (kind === 'bundle' && system === 'linux') || (kind === 'connect' && !hasConnect(release))) return null;
+  const end = kind === 'connect' ? CONNECT_FILES[system] : kind === 'bundle' ? '.mcpb' : system === 'windows' ? '-af-mcp.exe' : '-af-mcp';
   const tag = encodeURIComponent(release);
   return `${RELEASES}/download/${tag}/assurance-forge-${tag}-${SYSTEM_FILES[system]}${end}`;
 }

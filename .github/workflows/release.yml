@@ -33,11 +33,15 @@ on:
       - ui/scripts/release.mjs
       - ui/scripts/release.test.mjs
       - ui/scripts/package.mjs
+      - ui/scripts/kept-dmgs.mjs
       # The interface's packages: their licences and the SBOM's npm part.
       - ui/package.json
       - ui/pnpm-lock.yaml
+      - ui/scripts/licences.mjs
       - crates/af-desktop/packaging/**
       - crates/af-desktop/tauri.conf.json
+      - crates/af-connect-app/packaging/**
+      - crates/af-connect-app/tauri.conf.json
       # What makes the bundle and the plugin's zip (`cargo xtask distribution`).
       - crates/xtask/src/main.rs
       - crates/xtask/src/distribution.rs
@@ -192,6 +196,7 @@ jobs:
           AF_BUILD_CHANNEL: ${{ github.event_name == 'push' && 'release' || '' }}
         run: |
           pnpm --dir ui build
+          pnpm --dir ui build:connect
           node -e '
             const built = JSON.parse(require("node:fs").readFileSync("ui/dist/version.json", "utf8"));
             console.log(built);
@@ -208,7 +213,9 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: ${{ matrix.system == 'macos' && '-' || '' }}
           BUNDLES: ${{ matrix.system == 'linux' && '--bundles deb' || '' }}
-        run: pnpm --dir ui package $BUNDLES
+        run: |
+          pnpm --dir ui package $BUNDLES
+          pnpm --dir ui package --connect $BUNDLES
       - name: Named for the release
         shell: bash
         run: |
@@ -226,12 +233,20 @@ jobs:
             printf '%s' "$found"
           }
           case "$SYSTEM" in
-            windows) file="$base-setup.exe"; cp "$(one 'target/release/bundle/nsis/*-setup.exe')" "$out/$file" ;;
-            macos) file="$base.dmg"; cp "$(one 'target/release/bundle/dmg/*.dmg')" "$out/$file" ;;
+            windows)
+              file="$base-setup.exe"; cp "$(one 'target/release/bundle/nsis/*Forge_*-setup.exe')" "$out/$file"
+              connect="$base-connect-setup.exe"; cp "$(one 'target/release/bundle/nsis/*Connect_*-setup.exe')" "$out/$connect"
+              ;;
+            macos)
+              file="$base.dmg"; cp "$(one 'target/release/bundle/dmg/*Forge_*.dmg')" "$out/$file"
+              connect="$base-connect.dmg"; cp "$(one 'target/release/bundle/dmg/*Connect_*.dmg')" "$out/$connect"
+              ;;
             linux)
               file="$base.deb"
+              connect="$base-connect.deb"
               # apt's order: the pre-release after a tilde, before the release.
-              node ui/scripts/release.mjs deb-version "$(one 'target/release/bundle/deb/*.deb')" "$VERSION" "$out/$file"
+              node ui/scripts/release.mjs deb-version "$(one 'target/release/bundle/deb/*Forge_*.deb')" "$VERSION" "$out/$file"
+              node ui/scripts/release.mjs deb-version "$(one 'target/release/bundle/deb/*Connect_*.deb')" "$VERSION" "$out/$connect"
               release=${VERSION%%-*}
               if [ "$release" != "$VERSION" ]; then
                 dpkg --compare-versions "$DEBIAN_VERSION" lt "$release" ||
@@ -243,6 +258,7 @@ jobs:
               ;;
           esac
           echo "PACKAGE=$file" >> "$GITHUB_ENV"
+          echo "CONNECT=$connect" >> "$GITHUB_ENV"
           ls -l "$out"
       # For an agent's client without the desktop application (#1321): af-mcp
       # as the package carries it, the bundle the package carries (made again
@@ -274,15 +290,20 @@ jobs:
       - name: Installed, checked and uninstalled (Windows)
         if: matrix.system == 'windows'
         shell: pwsh
-        run: ./crates/af-desktop/packaging/windows-package-check.ps1 -Installer (Join-Path $env:RUNNER_TEMP "release/$env:PACKAGE")
+        run: |
+          ./crates/af-desktop/packaging/windows-package-check.ps1 -Installer (Join-Path $env:RUNNER_TEMP "release/$env:PACKAGE")
+          ./crates/af-connect-app/packaging/windows-package-check.ps1 -Installer (Join-Path $env:RUNNER_TEMP "release/$env:CONNECT")
       - name: Mounted and checked (macOS)
         if: matrix.system == 'macos'
-        run: ./crates/af-desktop/packaging/macos-dmg-check.sh "$RUNNER_TEMP/release/$PACKAGE"
+        run: |
+          ./crates/af-desktop/packaging/macos-dmg-check.sh "$RUNNER_TEMP/release/$PACKAGE"
+          ./crates/af-desktop/packaging/macos-dmg-check.sh "$RUNNER_TEMP/release/$CONNECT" connect
       - name: Installed, checked, opening a .sacm file, and purged (Linux)
         if: matrix.system == 'linux'
         run: |
           dpkg-deb --field "$RUNNER_TEMP/release/$PACKAGE" Version
           ./crates/af-desktop/packaging/linux-package-cycle.sh deb "$RUNNER_TEMP/release/$PACKAGE"
+          ./crates/af-desktop/packaging/linux-package-cycle.sh connect "$RUNNER_TEMP/release/$CONNECT" "$RUNNER_TEMP/release/$PACKAGE"
       # The SBOM: af-desktop and af-mcp for this system's target, with the
       # feature the package is built with (cargo-cyclonedx), and the
       # interface's production packages (syft over the lockfile, kept to
@@ -304,6 +325,9 @@ jobs:
           node ui/scripts/release.mjs sbom --package "$PACKAGE" --version "$VERSION" \
             --rust crates/af-desktop/release-sbom.json --rust crates/af-mcp/release-sbom.json \
             --npm "$work/ui.cdx.json" --licences "$out/ui-licences-$SYSTEM.json" --out "$out/$PACKAGE.cdx.json"
+          node ui/scripts/release.mjs sbom --package "$CONNECT" --version "$VERSION" \
+            --rust crates/af-connect-app/release-sbom.json --rust crates/af-mcp/release-sbom.json \
+            --npm "$work/ui.cdx.json" --licences "$out/ui-licences-$SYSTEM.json" --out "$out/$CONNECT.cdx.json"
           for file in "$AF_MCP" "$BUNDLE" "$PLUGIN"; do
             node ui/scripts/release.mjs sbom --package "$file" --version "$VERSION" \
               --rust crates/af-mcp/release-sbom.json --out "$out/$file.cdx.json"
@@ -329,6 +353,7 @@ jobs:
           if [ -n "$TAG" ]; then tag=(--tag "$TAG"); fi
           node ui/scripts/release.mjs manifest --system "$SYSTEM" --version "$VERSION" --commit "$COMMIT" "${tag[@]}" \
             --out "$out/manifest-$SYSTEM.json" "$out/$PACKAGE" "$out/$PACKAGE.cdx.json" \
+            "$out/$CONNECT" "$out/$CONNECT.cdx.json" \
             "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json" \
             "$out/$AF_MCP_LICENCES"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

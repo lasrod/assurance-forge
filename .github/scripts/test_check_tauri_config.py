@@ -124,6 +124,12 @@ class LinuxPackages(unittest.TestCase):
         gate.check_config({"build": {"frontendDist": gate.FRONTEND_DIST}, "app": {"windows": [{"label": "main", "create": False}]}}, problems)
         self.assertFalse(any("set create to false" in p for p in problems), problems)
 
+    def test_connect_claims_no_file_and_loads_its_own_page(self) -> None:
+        problems: list[str] = []
+        gate.check_config({"build": {"frontendDist": gate.FRONTEND_DIST}, "bundle": {"fileAssociations": [{"ext": ["sacm"]}]}}, problems, gate.CONNECT)
+        self.assertTrue(any("only the application opens any" in p for p in problems), problems)
+        self.assertTrue(any("ui/dist-connect" in p for p in problems), problems)
+
     def test_the_repository_configuration_passes(self) -> None:
         for name in (gate.CONFIG, gate.PACKAGES):
             config = json.loads((gate.DESKTOP / name).read_text(encoding="utf-8"))

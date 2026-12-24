@@ -31,6 +31,8 @@
     "linux": {
       "deb": {
         "section": "devel",
+        "conflicts": ["assurance-forge-connect"],
+        "replaces": ["assurance-forge-connect"],
         "desktopTemplate": "packaging/linux/assurance-forge.desktop",
         "files": {
           "/usr/share/mime/packages/assurance-forge.xml": "packaging/linux/assurance-forge.xml"

@@ -53,7 +53,7 @@ the diagram, the register or the properties, many times a session.
 - `crates/af-api/tests/links.rs`: the marks on their lines, a wrapped
   address on each line, what a case holds.
 - `crates/af-desktop/tests/address.rs`: the shell's refusals, and the
-  product's fixed list (CS12); `guard`'s tests in `src/guard.rs`: the
+  product's fixed list (CS12); `guard`'s tests in `crates/af-window/src/guard.rs`: the
   navigations let through and refused (CS11);
   `ui/src/panels/GuidelinesPanel.links.test.tsx`: the licence through the shell on
   the desktop, a new tab in the browser;

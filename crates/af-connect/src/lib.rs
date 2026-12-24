@@ -20,6 +20,8 @@ mod codex;
 mod json;
 mod places;
 mod run;
+pub mod setup;
+pub mod shell;
 
 pub use places::Places;
 
@@ -300,6 +302,30 @@ pub fn disconnect(
         State::Connected { .. } => apply(tool, places, af_mcp, settings, None, seen),
         State::Unreadable => Err(Refused::Unreadable),
         _ => Err(Refused::Nothing),
+    }
+}
+
+/// Takes `af_mcp` out of `tool` as its program goes: also from beside our
+/// bundle or plugin, where [`disconnect`] has nothing to offer. An entry
+/// that starts another program stays, as does a file that does not read.
+///
+/// # Errors
+///
+/// [`Refused`], when the entry is there and could not be taken out.
+pub fn leave(tool: Tool, places: &Places, af_mcp: &Path) -> Result<(), Refused> {
+    let Some(settings) = Settings::of(tool, places) else {
+        return Ok(());
+    };
+    let ours = settings
+        .text
+        .as_ref()
+        .ok()
+        .and_then(|(_, entry)| entry.as_ref())
+        .filter(|entry| same_program(&entry.command, af_mcp))
+        .map(Entry::word);
+    match ours {
+        Some(seen) => apply(tool, places, af_mcp, settings, None, Some(&seen)).map(drop),
+        None => Ok(()),
     }
 }
 

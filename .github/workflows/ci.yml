@@ -67,7 +67,7 @@ jobs:
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # fmt, clippy, the documentation's links and the tests of every crate but af-desktop, which needs
+      # fmt, clippy, the documentation's links and the tests of every crate but those built with Tauri, which need
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
       - run: cargo xtask check core
@@ -79,10 +79,10 @@ jobs:
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
 
   # The workspace builds on the Rust it declares (#1436): rust-version in
-  # Cargo.toml, 1.88, for every crate but af-desktop, whose own is Tauri's,
-  # in crates/af-desktop/Cargo.toml. Each version is read from the manifest,
+  # Cargo.toml, 1.88, for every crate but af-desktop, af-connect-app
+  # and af-window, whose own is Tauri's, in crates/af-desktop/Cargo.toml. Each version is read from the manifest,
   # so raising one moves this job with it. A check, not a test: the Rust job
-  # tests on stable. af-desktop needs WebKitGTK on Linux, so it is checked on
+  # tests on stable. Those need WebKitGTK on Linux, so they are checked on
   # Windows, as the desktop job builds it.
   rust-version:
     name: Rust version (${{ matrix.crates }})
@@ -123,11 +123,11 @@ jobs:
       - shell: bash
         run: cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."
       - if: matrix.crates == 'workspace'
-        run: cargo check --workspace --exclude af-desktop --all-targets
+        run: cargo check --workspace --exclude af-desktop --exclude af-connect-app --exclude af-window --all-targets
       - if: matrix.crates == 'workspace'
         run: cargo check -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
       - if: matrix.crates == 'af-desktop'
-        run: cargo check -p af-desktop --all-targets
+        run: cargo check -p af-desktop -p af-connect-app -p af-window --all-targets
 
   # The SCCG catalogue built in is the attested release file for the tag
   # the submodule points at (G7 of docs/roadmap/sccg-0.12.md, SG1):
@@ -518,21 +518,29 @@ jobs:
       - name: Placeholder page
         shell: bash
         run: |
-          mkdir -p ui/dist
-          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
+          mkdir -p ui/dist ui/dist-connect
+          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' | tee ui/dist/index.html > ui/dist-connect/index.html
       - run: pnpm --dir ui package
       - name: The .sacm association through install and uninstall
         shell: pwsh
         run: |
-          $installer = Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Select-Object -First 1
+          $installer = Get-ChildItem 'target/release/bundle/nsis/Assurance Forge_*-setup.exe' | Select-Object -First 1
           if (-not $installer) { throw 'no installer' }
           ./crates/af-desktop/packaging/association-cycle.ps1 -Installer $installer.FullName
       - name: Installed, checked and uninstalled
         shell: pwsh
         run: |
-          $installer = Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Select-Object -First 1
+          $installer = Get-ChildItem 'target/release/bundle/nsis/Assurance Forge_*-setup.exe' | Select-Object -First 1
           if (-not $installer) { throw 'no installer' }
           ./crates/af-desktop/packaging/windows-package-check.ps1 -Installer $installer.FullName
+      # Assurance Forge Connect (#1621), updated while its af-mcp runs too.
+      - run: pnpm --dir ui package --connect
+      - name: Connect installed, updated, checked and uninstalled
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'target/release/bundle/nsis/Assurance Forge Connect_*-setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'no installer of Connect' }
+          ./crates/af-connect-app/packaging/windows-package-check.ps1 -Installer $installer.FullName
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-package-windows
@@ -586,14 +594,22 @@ jobs:
       - run: pnpm --dir ui icons --check
       - name: Placeholder page
         run: |
-          mkdir -p ui/dist
-          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
+          mkdir -p ui/dist ui/dist-connect
+          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' | tee ui/dist/index.html > ui/dist-connect/index.html
       - run: pnpm --dir ui package
       - name: The .deb installed, checked, opening a .sacm file, and purged
         run: |
-          deb=$(ls target/release/bundle/deb/*.deb | head -n 1)
+          deb=$(ls target/release/bundle/deb/*Forge_*.deb | head -n 1)
           test -n "$deb"
           ./crates/af-desktop/packaging/linux-package-cycle.sh deb "$deb"
+      # Assurance Forge Connect (#1621), which the application's package takes the place of.
+      - run: pnpm --dir ui package --connect --bundles deb
+      - name: The .deb of Connect installed, checked, and gone as the application comes
+        run: |
+          connect=$(ls target/release/bundle/deb/*Connect_*.deb | head -n 1)
+          deb=$(ls target/release/bundle/deb/*Forge_*.deb | head -n 1)
+          test -n "$connect"
+          ./crates/af-desktop/packaging/linux-package-cycle.sh connect "$connect" "$deb"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-package-linux

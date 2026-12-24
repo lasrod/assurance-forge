@@ -1,0 +1,79 @@
+@layer app {
+  /* One column that scrolls, its two buttons always in view. */
+  .af-connect {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    block-size: 100%;
+    background: var(--datum-surface-canvas);
+  }
+
+  /* A window with one short list, not the workbench: DATUM's own compact
+     sizes, on every root, so its dialog and tips have them too. */
+  [data-datum] {
+    --datum-type-control-size: 0.875rem;
+    --datum-type-control-line-height: 1.25rem;
+    --datum-type-metadata-size: 0.75rem;
+    --datum-type-metadata-line-height: 1rem;
+    --datum-control-height: var(--datum-control-min-height-compact);
+  }
+
+  .af-connect > main {
+    padding: var(--datum-space-16);
+    overflow-y: auto;
+    /* The focus ring of a control scrolled to stays clear of the footer. */
+    scroll-padding-block: var(--datum-space-8);
+  }
+
+  .af-connect-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+    margin-block-end: var(--datum-space-16);
+  }
+
+  .af-connect-title > h1 {
+    margin: 0;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
+  }
+
+  .af-connect-title > .datum-meta {
+    margin-inline-start: auto;
+  }
+
+  .af-connect-mark {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+
+  .af-connect .af-heading-tip > h2 {
+    margin: 0;
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+  }
+
+  .af-connect .af-agent-tools {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  .af-connect-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
+    padding: var(--datum-space-12) var(--datum-space-16);
+    border-block-start: 1px solid var(--datum-line-divider);
+  }
+
+  .af-connect-said {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+
+  /* No row of its own in a narrow window until it says something. */
+  .af-connect-said:empty {
+    flex-basis: 0;
+  }
+}

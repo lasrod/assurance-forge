@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Assurance Forge",
+    "homepage": "https://github.com/lasrod/assurance-forge",
+    "category": "DeveloperTool",
+    "shortDescription": "Connects your AI tools to Assurance Forge.",
+    "externalBin": [
+      "../../target/packages/af-mcp"
+    ],
+    "resources": {
+      "../../LICENSE.md": "LICENSE.md",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../../target/packages/THIRD-PARTY-LICENCES.txt": "THIRD-PARTY-LICENCES.txt"
+    },
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": null,
+      "timestampUrl": null,
+      "signCommand": null,
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "packaging/installer-hooks.nsh"
+      }
+    },
+    "macOS": {
+      "signingIdentity": null,
+      "providerShortName": null,
+      "entitlements": null
+    },
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "conflicts": ["assurance-forge"]
+      }
+    }
+  }
+}
