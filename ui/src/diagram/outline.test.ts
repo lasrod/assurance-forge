@@ -197,9 +197,17 @@ describe('packageTree', () => {
         { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [], nameLanguage: null, description: null },
       ],
       (item) => `<${item.kind}>`,
+      'Public elements',
     );
     expect(nodes[0]).toMatchObject({ label: { props: { title: 'Braking', children: 'Braking' } }, meta: { props: { children: '<AssuranceCasePackage>' } } });
     expect(nodes[0]?.children?.[0]).toMatchObject({ label: { props: { children: 'arg' } }, meta: { props: { children: '<ArgumentPackage>' } } });
+  });
+
+  it('calls an argument interface without a name by what it holds, not by its id (#1643)', () => {
+    const row = { id: 'argument_package_2_interface', level: 1, kind: 'ArgumentPackageInterface', name: null, elements: 1, removalRefusal: null, opens: false, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: 'argument_package_2', publishes: ['claim_3'], nameLanguage: null, description: null };
+    const { nodes } = packageTree([row, { ...row, id: 'named', name: 'BrakingInterface' }], (item) => item.kind, 'Public elements');
+    expect(nodes.map((node) => node.textValue)).toEqual(['Public elements', 'BrakingInterface']);
+    expect(nodes[0]?.value).toBe('argument_package_2_interface');
   });
 });
 
@@ -271,6 +279,7 @@ describe('the language of a row text', () => {
         { ...base, id: 'p2', name: null, nameLanguage: null },
       ],
       (item) => item.kind,
+      'Public elements',
     );
     expect(html(nodes[0]?.label)).toContain('lang="de">Bremsen</span>');
     expect(html(nodes[1]?.label)).not.toContain('lang');

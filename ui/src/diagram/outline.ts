@@ -285,10 +285,15 @@ export function nodeOf(value: string): string {
   return value.startsWith(' ') ? value.slice(value.lastIndexOf(' ') + 1) : value;
 }
 
-/** The file's packages: each by its name, with its kind in words after it. */
-export function packageTree(packages: readonly Package[], kind: (item: Package) => string): Built {
+/**
+ * The file's packages: each by its name, with its kind in words after it. An
+ * argument interface is made without a name when a node is made public, and
+ * nothing in the interface names one: it is called by `interfaceWords`, what
+ * it holds, not by its SACM id (#1643). Any other is named by its id.
+ */
+export function packageTree(packages: readonly Package[], kind: (item: Package) => string, interfaceWords: string): Built {
   return nest(packages, (item) => {
-    const label = item.name || item.id;
+    const label = item.name || (item.kind === 'ArgumentPackageInterface' ? interfaceWords : item.id);
     return { label: named(label, item.name ? item.nameLanguage : undefined), textValue: label, meta: trailing(kind(item)) };
   });
 }
@@ -302,8 +307,8 @@ export const PATTERNS_ROW = ':patterns';
  * only. A pattern package says its version after its name, which tells two
  * copies of one pattern apart.
  */
-export function explorerTree(packages: readonly Package[], kind: (item: Package) => string, words: { patterns: string; version: (version: string) => string }): Built {
-  const own = packageTree(packages.filter((item) => !item.pattern), kind);
+export function explorerTree(packages: readonly Package[], kind: (item: Package) => string, words: { patterns: string; interface: string; version: (version: string) => string }): Built {
+  const own = packageTree(packages.filter((item) => !item.pattern), kind, words.interface);
   const copies = packages.filter((item) => item.pattern);
   if (copies.length === 0) return own;
   const held = nest(copies, (item) => {
