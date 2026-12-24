@@ -512,14 +512,7 @@ pub fn rebuild_by(sample: &Document, plan: &Plan) -> Report {
     let failed = replay.failed.clone();
     let map = replay.map.clone();
     for difference in meaning::compare(sample, &rebuilt, &map) {
-        // A location or an Artifact's name that is a term (L8) is reported as
-        // that, which what it is rebuilt as follows from.
-        let as_a_term = difference
-            .construct
-            .strip_prefix("artifact ")
-            .map(|rest| format!("term name {rest}"))
-            .unwrap_or_else(|| format!("term {}", difference.construct));
-        if known.contains(&difference.construct) || known.contains(&as_a_term) {
+        if known.contains(&difference.construct) {
             continue;
         }
         // A consequence of a construct not made: reported there.

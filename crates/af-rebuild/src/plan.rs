@@ -6,7 +6,7 @@
 //! file, its description. Each command names the sample's own ids;
 //! the replay gives each the id the rebuilt case made for it.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use af_gsn::commands::{AcpKind, TextField};
 use af_gsn::pattern::PatternTopic;
@@ -239,6 +239,39 @@ pub fn plan(document: &Document) -> Plan {
     planner.pattern_topics();
     planner.pattern_copies();
     planner.plan
+}
+
+/// Which piece of evidence makes each Resource, by the piece's index in
+/// `wanted`, which holds each piece's Resources, the one it would sooner
+/// make first: a piece makes one at most (W45), and as many Resources are
+/// made as can be (a maximum matching, by augmenting paths).
+fn makers(wanted: &[Vec<String>]) -> HashMap<String, usize> {
+    fn give(
+        piece: usize,
+        wanted: &[Vec<String>],
+        makers: &mut HashMap<String, usize>,
+        tried: &mut HashSet<String>,
+    ) -> bool {
+        for resource in &wanted[piece] {
+            if !tried.insert(resource.clone()) {
+                continue;
+            }
+            let free = match makers.get(resource).copied() {
+                None => true,
+                Some(other) => give(other, wanted, makers, tried),
+            };
+            if free {
+                makers.insert(resource.clone(), piece);
+                return true;
+            }
+        }
+        false
+    }
+    let mut makers = HashMap::new();
+    for piece in 0..wanted.len() {
+        give(piece, wanted, &mut makers, &mut HashSet::new());
+    }
+    makers
 }
 
 fn edge_key(edge: &Edge) -> (String, String, String) {
@@ -816,7 +849,23 @@ impl Planner<'_> {
             return;
         }
         self.drawn.insert(edge_key(edge));
-        for alternative in self.lines_from(&choice.id) {
+        let alternatives = self.lines_from(&choice.id);
+        // Add Choice takes the lines its Goal has when it is made; an away
+        // element, or a node made in its own module, is joined later.
+        let later = |edge: &Edge| {
+            self.node(&edge.to)
+                .is_some_and(|child| child.away.is_some() || child.module != node.module)
+        };
+        if alternatives.iter().any(later) {
+            self.unplanned(
+                format!("node {}", choice.id),
+                Why::NotPlanned,
+                "a choice with an alternative of another module, which would have to be made before it",
+            );
+            self.skip_below(&choice.id);
+            return;
+        }
+        for alternative in alternatives {
             self.below_node(node, &alternative);
         }
         self.plan.steps.push(Step {
@@ -1311,6 +1360,8 @@ impl Planner<'_> {
             draws: edge.map(edge_key),
             line: None,
         });
+        // Its participant text is its own (W78).
+        self.participant(&node.id);
         let node = node.clone();
         self.visit(&node);
     }
@@ -1441,9 +1492,10 @@ impl Planner<'_> {
             if !seen.insert(edge.relationship.as_str()) {
                 continue;
             }
-            if texts::every_description(relationship)
-                .iter()
-                .any(|texts| !texts.is_empty())
+            if texts::any_description_names_a_term(relationship)
+                || texts::every_description(relationship)
+                    .iter()
+                    .any(|texts| !texts.is_empty())
             {
                 described += 1;
             }
@@ -1587,6 +1639,11 @@ impl Planner<'_> {
                     line: line.clone(),
                 });
                 // A label the view does not draw (AF-VIEW-018) is no ball's.
+                if multiplicity.label.is_some()
+                    && texts::multiplicity_label_names_a_term(self.document, &edge.to)
+                {
+                    self.a_term(format!("term multiplicity label {}", edge.to));
+                }
                 let labels = multiplicity
                     .label
                     .as_ref()
@@ -1671,27 +1728,35 @@ impl Planner<'_> {
         // (L8), or no text. A later citer has nothing to cite.
         let mut unmade: HashSet<String> = HashSet::new();
         // A location makes a Resource only for evidence that cites none
-        // (W45): of several, a piece makes one, the one fewest others cite,
-        // and cites those the others made, once every piece's own is.
+        // (W45): of several, a piece makes one, shared out so that as many
+        // as can be are made (`makers`), and cites those the others made,
+        // once every piece's own is.
         let mut later: Vec<(String, String)> = Vec::new();
         let mut covering: HashSet<String> = HashSet::new();
         let mut inputs: HashSet<String> = HashSet::new();
-        for piece in evidence {
-            if self
-                .node(&piece.id)
-                .is_none_or(|node| node.away.is_some() || node.reference.is_some())
-            {
-                continue;
-            }
-            let mut cites: Vec<String> = Vec::new();
-            let own = piece
-                .locations
+        let evidence: Vec<_> = evidence
+            .into_iter()
+            .filter(|piece| {
+                self.node(&piece.id)
+                    .is_some_and(|node| node.away.is_none() && node.reference.is_none())
+            })
+            .collect();
+        let makers = makers(
+            &evidence
                 .iter()
-                .filter(|location| !made.contains(&location.resource))
-                .filter(|location| !unmade.contains(&location.resource))
-                .filter(|location| !texts::location(self.document, &location.resource).is_empty())
-                .min_by_key(|location| location.shared_with.len())
-                .map(|location| location.resource.clone());
+                .map(|piece| {
+                    let mut own: Vec<_> = piece
+                        .locations
+                        .iter()
+                        .filter(|at| !texts::location(self.document, &at.resource).is_empty())
+                        .collect();
+                    own.sort_by_key(|at| at.shared_with.len());
+                    own.into_iter().map(|at| at.resource.clone()).collect()
+                })
+                .collect::<Vec<Vec<String>>>(),
+        );
+        for (index, piece) in evidence.into_iter().enumerate() {
+            let mut cites: Vec<String> = Vec::new();
             for location in &piece.locations {
                 if made.contains(&location.resource) {
                     cites.push(location.resource.clone());
@@ -1716,7 +1781,7 @@ impl Planner<'_> {
                     );
                 }
                 let texts = texts::location(self.document, &location.resource);
-                if !texts.is_empty() && own.as_ref() != Some(&location.resource) {
+                if !texts.is_empty() && makers.get(&location.resource) != Some(&index) {
                     later.push((piece.id.clone(), location.resource.clone()));
                     continue;
                 }
@@ -1851,6 +1916,13 @@ impl Planner<'_> {
             }
             for artifact in &piece.artifacts {
                 if made.contains(&artifact.artifact) && covering.insert(artifact.artifact.clone()) {
+                    if af_registers::covers::covers_unread(self.document, &artifact.artifact) {
+                        self.unplanned(
+                            format!("covers {} unread", artifact.artifact),
+                            Why::NoCommand,
+                            "a report covering something in another file, or no Artifact: what a report covers is set as an input of this file (W106)",
+                        );
+                    }
                     self.covers(&artifact.artifact, &artifact.covers, &mut inputs);
                 }
             }
@@ -1958,7 +2030,7 @@ mod tests {
 
     use af_gsn::view::{Edge, EdgeKind, View};
 
-    use super::{Plan, Planner};
+    use super::{Plan, Planner, makers};
 
     fn edge(from: &str, to: &str, kind: EdgeKind, relationship: &str) -> Edge {
         Edge {
@@ -1970,6 +2042,19 @@ mod tests {
             multiplicity: None,
             defeated: false,
         }
+    }
+
+    #[test]
+    fn as_many_resources_as_can_be_have_a_piece_that_makes_them() {
+        // W45: the first piece makes R2, for the second can make R1 alone;
+        // the fourth makes nothing, for R3 has its maker.
+        let wanted: Vec<Vec<String>> = [vec!["R1", "R2"], vec!["R1"], vec!["R2", "R3"], vec!["R3"]]
+            .into_iter()
+            .map(|of| of.into_iter().map(str::to_owned).collect())
+            .collect();
+        let makers = makers(&wanted);
+        let of = |resource: &str| makers.get(resource).copied();
+        assert_eq!((of("R1"), of("R2"), of("R3")), (Some(1), Some(0), Some(2)));
     }
 
     #[test]

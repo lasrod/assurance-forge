@@ -991,6 +991,219 @@ fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
     }
 }
 
+/// `sample` with each text of `changes` replaced, its last occurrence.
+fn changed(sample: &str, changes: &[(&str, &str)]) -> sacm::model::Document {
+    let mut text = sample_text(sample);
+    for (from, to) in changes {
+        let at = text.rfind(from).unwrap_or_else(|| panic!("setup: {from}"));
+        text.replace_range(at..at + from.len(), to);
+    }
+    af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+fn constructs(report: &af_rebuild::Report) -> Vec<&str> {
+    report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .collect()
+}
+
+const BALL: &str = "pattern-choice-ball.sacm.xmi";
+const AWAY_G3: &str = r#"xmi:id="G3" isCitation="true" citedElement="BG1" assertionDeclaration="asCited"><taggedValue xmi:id="tv_p"><key><value content="assuranceForge.pattern.participant" /></key><content><value lang="en" content="The other means." /></content></taggedValue></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="G3x" isAbstract="true">"#;
+const OTHER_MODULE: &str = r#"</argumentPackage>
+  <argumentPackage xmi:id="pkg_b"><name content="B" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1"><name content="BG1" /></argumentElement>
+    <argumentPackage xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_b" implements="pkg_b">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited" />
+    </argumentPackage>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+#[test]
+fn rb3_a_choice_with_an_away_alternative_is_said_to_be_the_harnesss_limit() {
+    let document = changed(
+        BALL,
+        &[
+            (r#"xmi:id="G3" isAbstract="true">"#, AWAY_G3),
+            (
+                "</argumentPackage>\n</sacm:AssuranceCasePackage>",
+                OTHER_MODULE,
+            ),
+        ],
+    );
+    let report = af_rebuild::rebuild(&document);
+    let choice = report
+        .issues
+        .iter()
+        .find(|issue| issue.construct == "node Ch1");
+    assert_eq!(
+        choice.map(|issue| issue.kind),
+        Some(af_rebuild::Kind::NotPlanned),
+        "{:?}",
+        report.issues
+    );
+    assert!(
+        !report
+            .issues
+            .iter()
+            .any(|issue| issue.kind == af_rebuild::Kind::Refused),
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
+fn rb4_an_away_elements_participant_text_is_its_own() {
+    // W78: on the away goal, not on what it cites.
+    let document = changed(
+        BALL,
+        &[
+            (r#"xmi:id="G3" isAbstract="true">"#, AWAY_G3),
+            (
+                "</argumentPackage>\n</sacm:AssuranceCasePackage>",
+                OTHER_MODULE,
+            ),
+            (
+                r#"source="G2 G3" target="G1" reasoning="Ch1""#,
+                r#"source="G2 G3" target="G1""#,
+            ),
+        ],
+    );
+    let plan = af_rebuild::plan(&document);
+    let at = |step: &af_rebuild::plan::Step| step.construct == "participant@en G3";
+    assert!(plan.steps.iter().any(at), "{:?}", plan.steps);
+    let whole = af_rebuild::rebuild(&document);
+    assert!(
+        !constructs(&whole)
+            .iter()
+            .any(|c| c.starts_with("participant")),
+        "{:?}",
+        whole.issues
+    );
+    let mut without = plan.clone();
+    without.steps.retain(|step| !at(step));
+    let report = af_rebuild::rebuild_by(&document, &without);
+    assert!(
+        constructs(&report).contains(&"participant G3"),
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
+fn rb4_a_patterns_text_that_is_a_term_is_reported_not_read_as_empty() {
+    // L8, in the texts a pattern has: a topic and a ball's label.
+    let term = r#"<value xmi:type="sacm:ExpressionLangString" expression="term_hazard" />"#;
+    let document = changed(
+        BALL,
+        &[
+            (r#"<value content="1.0" />"#, term),
+            (r#"<value lang="en" content="one per hazard" />"#, term),
+        ],
+    );
+    let report = af_rebuild::rebuild(&document);
+    for construct in ["term pattern Version", "term multiplicity label Ch1"] {
+        assert!(
+            constructs(&report).contains(&construct),
+            "{construct}: {:?}",
+            report.issues
+        );
+    }
+}
+
+#[test]
+fn rb4_the_version_of_an_artifact_named_by_a_term_is_compared() {
+    let document = changed(
+        "evidence.sacm.xmi",
+        &[(r#"xmi:id="ART_rig""#, r#"xmi:id="ART_rig" version="7""#)],
+    );
+    let plan = af_rebuild::plan(&document);
+    let mut without = plan.clone();
+    without
+        .steps
+        .iter_mut()
+        .filter(|step| step.construct == "artifact version CE2 ART_rig")
+        .for_each(|step| {
+            if let af_session::Command::SetEvidenceArtifact { text, .. } = &mut step.command {
+                "8".clone_into(text);
+            }
+        });
+    let differs = |plan| {
+        constructs(&af_rebuild::rebuild_by(&document, plan)).contains(&"artifact CE2 ART_rig")
+    };
+    assert!(!differs(&plan));
+    assert!(differs(&without));
+}
+
+#[test]
+fn rb4_a_line_drawn_rightly_is_not_taken_by_one_of_another_kind() {
+    // G1 has G2 as support and as context; only the context is rebuilt.
+    let with = |lines: &str| {
+        case(&format!(
+            "  <argumentPackage xmi:id=\"pkg_1\">\n{}\n{}\n{lines}\n  </argumentPackage>",
+            element("Claim", "G1"),
+            element("Claim", "G2"),
+        ))
+    };
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="G2" target="G1" />"#;
+    let support = r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" />"#;
+    let sample = with(&format!("{support}{context}"));
+    let found: Vec<String> =
+        af_rebuild::meaning::compare(&sample, &with(context), &itself(&sample))
+            .into_iter()
+            .map(|difference| difference.construct)
+            .filter(|construct| construct.contains("line "))
+            .collect();
+    assert_eq!(found, ["line I1 G1>G2"]);
+}
+
+#[test]
+fn rb4_an_artifact_that_is_evidence_and_covered_stays_one() {
+    // The braking example's FMEA, cited as evidence, made an input that the
+    // test report covers: SetCovers makes an input of its own.
+    let sample = "assurance-forge-braking-example.sacm.xmi";
+    let document = changed(
+        sample,
+        &[
+            (
+                r#"source="ART_TT" target="IN_PEDAL""#,
+                r#"source="ART_TT" target="ART_FMEA""#,
+            ),
+            (
+                r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_PEDAL""#,
+                r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FAR" source="ART_FMEA"><target href="other.xmi#IN" /><taggedValue xmi:id="tv_far"><key><value content="assuranceForge.dependsOn" /></key><content><value content="true" /></content></taggedValue></artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="COV_FMEA_PEDAL""#,
+            ),
+        ],
+    );
+    let id = "ART_FMEA";
+    let fmea = document.get(id).unwrap_or_else(|| panic!("setup: {id}"));
+    assert!(fmea.version().is_some(), "setup: the FMEA has a version");
+    let keyed = xmi_with_key(&document, id);
+    let report = af_rebuild::rebuild(&keyed);
+    for construct in ["covers ART_TT evidence ART_FMEA", "covers ART_FMEA unread"] {
+        assert!(
+            constructs(&report).contains(&construct),
+            "{construct}: {:?}",
+            report.issues
+        );
+    }
+}
+
+/// `document` with the Artifact `id` an input, by the key it is named by.
+fn xmi_with_key(document: &sacm::model::Document, id: &str) -> sacm::model::Document {
+    let text = sacm::xmi::write(document, &sacm::xmi::WriteOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let open = text
+        .find(&format!("xmi:id=\"{id}\""))
+        .and_then(|at| text[at..].find("</artifactElement>").map(|end| at + end))
+        .unwrap_or_else(|| panic!("setup: {id}"));
+    let key = r#"<taggedValue xmi:id="tv_key"><key><value content="assuranceForge.input" /></key><content><value content="fmea" /></content></taggedValue>"#;
+    let text = format!("{}{key}{}", &text[..open], &text[open..]);
+    af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
 #[test]
 fn rb4_a_resource_another_piece_makes_is_cited_not_reported() {
     // Sn1 cites R1 and R2, and a location makes one Resource (W45): Sn1

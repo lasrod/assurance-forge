@@ -215,6 +215,27 @@ fn by_language(content: Option<&MultiLangString>) -> Texts {
     texts
 }
 
+fn holds_a_term(content: Option<&MultiLangString>) -> bool {
+    content
+        .map(MultiLangString::values)
+        .unwrap_or_default()
+        .iter()
+        .any(|value| value.expression().is_some())
+}
+
+/// Whether a value of the tagged value `key` of `element` names a term
+/// (L8), which [`tag`] leaves out.
+pub fn tag_names_a_term(element: SacmElement<'_>, key: &str) -> bool {
+    holds_a_term(element.tagged_value(key).and_then(|tag| tag.content()))
+}
+
+/// [`tag_names_a_term`] of the participant text of the element `id`.
+pub fn participant_names_a_term(document: &Document, id: &str) -> bool {
+    document
+        .get(id)
+        .is_some_and(|element| tag_names_a_term(element, af_gsn::pattern::PATTERN_PARTICIPANT_KEY))
+}
+
 /// The content of the tagged value `key` of `element`, by language.
 pub fn tag(element: SacmElement<'_>, key: &str) -> Texts {
     by_language(element.tagged_value(key).and_then(|tag| tag.content()))
@@ -231,15 +252,23 @@ pub fn participant(document: &Document, id: &str) -> Texts {
 /// The label of the ball on the line into the node `id`, by language: its
 /// implementation constraint its label tag names (R18).
 pub fn multiplicity_label(document: &Document, id: &str) -> Texts {
-    let Some(element) = document.get(id) else {
-        return Texts::new();
-    };
+    by_language(label_content(document, id))
+}
+
+/// Whether a value of that label names a term (L8), which
+/// [`multiplicity_label`] leaves out.
+pub fn multiplicity_label_names_a_term(document: &Document, id: &str) -> bool {
+    holds_a_term(label_content(document, id))
+}
+
+fn label_content<'d>(document: &'d Document, id: &str) -> Option<&'d MultiLangString> {
+    let element = document.get(id)?;
     let named: Vec<String> = tag(element, "assuranceForge.gsn.multiplicity.label")
         .into_values()
         .flatten()
         .collect();
-    let constraint = element
+    element
         .implementation_constraints()
-        .find(|constraint| named.iter().any(|named| named == constraint.id().as_str()));
-    by_language(constraint.and_then(|constraint| constraint.content()))
+        .find(|constraint| named.iter().any(|named| named == constraint.id().as_str()))?
+        .content()
 }

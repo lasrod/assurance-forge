@@ -7,7 +7,7 @@ use af_gsn::commands::TextField;
 use af_gsn::pattern::{Carrier, PatternTopic};
 use af_session::Command;
 
-use super::{Made, Planner};
+use super::{Made, Planner, Why};
 use crate::texts::{self, ENGLISH};
 
 impl Planner<'_> {
@@ -22,6 +22,9 @@ impl Planner<'_> {
                 Carrier::Name | Carrier::Description => continue,
                 Carrier::Text(key) | Carrier::Translated(key) => key,
             };
+            if texts::tag_names_a_term(root, key) {
+                self.a_term(format!("term pattern {topic:?}"));
+            }
             for (language, mut values) in texts::tag(root, key) {
                 let one = matches!(topic.carrier(), Carrier::Text(_));
                 self.step(
@@ -38,7 +41,19 @@ impl Planner<'_> {
         }
     }
 
+    /// A text of the pattern's that is a term (L8), not written as text.
+    pub(super) fn a_term(&mut self, construct: String) {
+        self.unplanned(
+            construct,
+            Why::NoCommand,
+            "a text that is a term (an ExpressionLangString, L8): every edit writes a plain text",
+        );
+    }
+
     pub(super) fn participant(&mut self, id: &str) {
+        if texts::participant_names_a_term(self.document, id) {
+            self.a_term(format!("term participant {id}"));
+        }
         for (language, mut values) in texts::participant(self.document, id) {
             self.step(
                 format!("participant@{} {id}", texts::language_key(&language)),

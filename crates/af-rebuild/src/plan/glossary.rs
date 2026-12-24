@@ -118,7 +118,7 @@ impl Planner<'_> {
         }
         if texts::names_a_term(term) {
             self.unplanned(
-                format!("term text {id}"),
+                format!("term in term {id}"),
                 Why::NoCommand,
                 "a term's name or definition that is itself a term (an ExpressionLangString, L8): no edit makes one",
             );
