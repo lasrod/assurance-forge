@@ -319,12 +319,18 @@ fn apply(
         return Err(Refused::Changed);
     }
     let args = kept(old.as_ref());
+    // Disconnect asks nothing where the entry is only ours, which Connect
+    // writes again: so it leaves no copy the user was not told of.
+    let only_ours = program.is_none()
+        && old.as_ref().is_some_and(|old| {
+            same_program(&old.command, af_mcp) && old.args.is_empty() && old.more().is_empty()
+        });
     // A path that is not text would be written as another.
     let program = program
         .map(|program| program.to_str().ok_or(Refused::Nothing))
         .transpose()?;
     let copy = if tool == Tool::ClaudeCode {
-        claude_code(places, &file, old.as_ref(), program, &args)?
+        claude_code(places, &file, old.as_ref(), program, &args, !only_ours)?
     } else {
         let after = match (tool, program) {
             (Tool::Codex, Some(program)) => codex::set(&before, NAME, program, &args)?,
@@ -332,7 +338,7 @@ fn apply(
             (_, Some(program)) => json::set(&before, NAME, &json_entry(program, &args))?,
             (_, None) => json::remove(&before, NAME)?,
         };
-        write(&file, &before, &after)?
+        write(&file, &before, &after, !only_ours)?
     };
     // Read back: what is said is what the file holds.
     let now = look(tool, places, af_mcp);
@@ -359,9 +365,13 @@ fn claude_code(
     old: Option<&Entry>,
     program: Option<&str>,
     args: &[String],
+    keep: bool,
 ) -> Result<Option<PathBuf>, Refused> {
     let claude = places.claude_code().ok_or(Refused::Command)?;
-    let copy = old.map(|old| entry_kept(file, old)).transpose()?;
+    let copy = old
+        .filter(|_| keep)
+        .map(|old| entry_kept(file, old))
+        .transpose()?;
     if old.is_some() {
         run::remove(&claude, places);
     }
@@ -530,10 +540,10 @@ fn read(file: &Path) -> Result<String, Refused> {
     std::fs::read_to_string(file).map_err(|_| Refused::Unreadable)
 }
 
-/// `after` in place of `before`, copied beside it first; the copy's path,
-/// none where there was no file. Refused when the file changed meanwhile.
-fn write(file: &Path, before: &str, after: &str) -> Result<Option<PathBuf>, Refused> {
-    let copy = if file.exists() {
+/// `after` in place of `before`, copied beside it first where it is to be
+/// kept; the copy's path, none where there was no file. Refused when the file changed meanwhile.
+fn write(file: &Path, before: &str, after: &str, keep: bool) -> Result<Option<PathBuf>, Refused> {
+    let copy = if keep && file.exists() {
         Some(copied(file, before)?)
     } else {
         None

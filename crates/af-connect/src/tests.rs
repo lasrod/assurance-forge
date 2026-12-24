@@ -103,8 +103,13 @@ fn claude_desktop_is_connected_its_settings_copied_and_disconnected() {
         .disconnect_seen(Tool::ClaudeDesktop)
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(text(&file), before);
-    // The first copy is not written over.
-    assert_ne!(done.copy.as_deref(), Some(&*copy));
+    // Only ours went, unasked: no copy is left that the user was not told of.
+    assert_eq!(done.copy, None);
+    // One left before is not written over.
+    let done = user
+        .connect(Tool::ClaudeDesktop, None)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(done.copy.is_some_and(|second| second != copy));
 }
 
 #[test]

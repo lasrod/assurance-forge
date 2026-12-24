@@ -326,7 +326,7 @@ export type AgentTool = {
   /** A word for the entry there now, another once any of it changes; null where there is none. */
   entry: string | null;
   /** What else the entry holds, by name alone (`env`): it goes with the entry. */
-  more: string[];
+  more: readonly string[];
 } & (
   | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
   | { state: 'connected'; args: string[] }

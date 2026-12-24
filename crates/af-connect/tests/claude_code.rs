@@ -126,6 +126,7 @@ fn connects_replaces_and_disconnects() {
         done.now.entry.as_deref(),
     )
     .unwrap_or_else(|e| panic!("disconnect: {e:?}"));
+    assert_eq!(copies(&user), 1, "of the one replaced alone");
     assert_eq!(user.servers(), json!({}));
 }
 
