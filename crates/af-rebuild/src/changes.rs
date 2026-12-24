@@ -24,7 +24,7 @@ use af_gsn::view::{self, Edge, EdgeKind, MultiplicityKind, Node, NodeKind, View}
 use af_registers::edit::ArtifactField;
 use af_registers::evidence;
 use af_session::{ChangeRecord, Command, RunError, Session};
-use sacm::model::Document;
+use sacm::model::{Document, ElementKind as Sacm, SacmElement};
 
 use crate::meaning::{self, Difference};
 use crate::texts::{self, ENGLISH};
@@ -174,6 +174,8 @@ struct Changer<'a> {
     case: &'a Document,
     drawn: View,
     same: HashMap<String, String>,
+    /// How many elements of each kind the case holds.
+    held: BTreeMap<String, usize>,
     found: Changed,
 }
 
@@ -185,6 +187,7 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         case,
         drawn: view::view(case, ENGLISH),
         same: crate::gestures::itself(case),
+        held: counted(case),
         found: Changed::default(),
     };
     let mine = |index: usize| index % parts.max(1) == part;
@@ -229,57 +232,104 @@ fn names(construct: &str, ids: &BTreeSet<String>) -> bool {
         .any(|word| ids.contains(word))
 }
 
+/// How many elements of each kind `document` holds: what the comparison has
+/// no words for, an element nothing draws, is seen here.
+fn counted(document: &Document) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for element in document.elements() {
+        *counts.entry(format!("{:?}", element.kind())).or_default() += 1;
+    }
+    counts
+}
+
 type Accepts<'f> = &'f dyn Fn(&Difference) -> bool;
-/// The edits back, by the case as the edit left it and its change record.
-type Back<'f> = &'f dyn Fn(&Document, &ChangeRecord) -> Vec<Command>;
+
+/// An edit, the edits back, and what each is held to.
+struct Edit<'f> {
+    kind: &'static str,
+    on: &'f str,
+    there: &'f Command,
+    /// What has to differ once it is made: each accepts one difference.
+    does: &'f [Accepts<'f>],
+    /// What else may differ, by the mapping record.
+    with_it: Accepts<'f>,
+    /// The edits back, by the case as the edit left it and its record.
+    back: &'f dyn Fn(&Document, &ChangeRecord) -> Vec<Command>,
+    /// What the edits back do not give again, by the mapping record.
+    taken: Accepts<'f>,
+    /// The kinds of element the case may then hold another number of.
+    uneven: &'f [&'f str],
+}
 
 impl Changer<'_> {
     fn differences(&self, now: &Document) -> Vec<Difference> {
         meaning::compare(self.case, now, &self.same)
     }
 
-    /// Makes `there`, holds that only what `allowed` accepts changed, then
-    /// makes the edits `back` gives, and holds that the case is as it was
-    /// but for what `taken` accepts.
-    fn there_and_back(
-        &mut self,
-        edit: &'static str,
-        on: &str,
-        there: &Command,
-        allowed: &dyn Fn(&Difference, &ChangeRecord) -> bool,
-        back: Back<'_>,
-        taken: Accepts<'_>,
-    ) {
+    /// Makes the edit and holds that it did what it is for and nothing else,
+    /// then makes the edits back and holds that the case is as it was.
+    fn there_and_back(&mut self, edit: &Edit<'_>) {
+        let (kind, on) = (edit.kind, edit.on);
         let mut session = Session::unbounded(self.case.clone(), 1);
-        let record = match session.run(there, ENGLISH) {
+        let record = match session.run(edit.there, ENGLISH) {
             Err(error) => {
-                *self.found.refused.entry((edit, code(error))).or_default() += 1;
+                *self.found.refused.entry((kind, code(error))).or_default() += 1;
                 return;
             }
-            Ok(None) => return,
+            Ok(None) => {
+                self.broken(kind, on, Held::Alone, vec!["changes nothing".to_owned()]);
+                return;
+            }
             Ok(Some(record)) => record,
         };
-        *self.found.made.entry(edit).or_default() += 1;
-        let other = self.differences(session.document());
-        self.judge(edit, on, Held::Alone, other, &|d| allowed(d, &record));
-        for command in back(session.document(), &record) {
+        *self.found.made.entry(kind).or_default() += 1;
+        let differences = self.differences(session.document());
+        for (at, does) in edit.does.iter().enumerate() {
+            if !differences.iter().any(does) {
+                let what = vec![format!("does not do what it is for ({at})")];
+                self.broken(kind, on, Held::Alone, what);
+            }
+        }
+        self.judge(kind, on, Held::Alone, differences, &|d| {
+            edit.does.iter().any(|does| does(d)) || (edit.with_it)(d)
+        });
+        for command in (edit.back)(session.document(), &record) {
             if let Err(error) = session.run(&command, ENGLISH) {
                 let code = code(error);
                 // Back from the top level by Connect, as a line is drawn.
-                let kind = if edit == "top" { "line" } else { edit };
+                let listed = if kind == "top" { "line" } else { kind };
                 if ONE_WAY
                     .iter()
-                    .any(|(listed, known, _)| (*listed, *known) == (kind, &code))
+                    .any(|(kind, known, _)| (*kind, *known) == (listed, &code))
                 {
                     *self.found.one_way.entry((kind, code)).or_default() += 1;
                 } else {
-                    self.broken(edit, on, Held::Back, vec![format!("refused {code}")]);
+                    self.broken(kind, on, Held::Back, vec![format!("refused {code}")]);
                 }
                 return;
             }
         }
         let left = self.differences(session.document());
-        self.judge(edit, on, Held::Back, left, taken);
+        self.judge(kind, on, Held::Back, left, edit.taken);
+        let now = counted(session.document());
+        let uneven: Vec<String> = self
+            .held
+            .keys()
+            .chain(now.keys())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter(|of| self.held.get(*of) != now.get(*of) && !edit.uneven.contains(&of.as_str()))
+            .map(|of| {
+                format!(
+                    "elements of kind {of}: {:?}, then {:?}",
+                    self.held.get(of),
+                    now.get(of)
+                )
+            })
+            .collect();
+        if !uneven.is_empty() {
+            self.broken(kind, on, Held::Back, uneven);
+        }
     }
 
     fn broken(&mut self, edit: &'static str, on: &str, held: Held, what: Vec<String>) {
@@ -337,6 +387,9 @@ impl Changer<'_> {
             language: language.to_owned(),
         };
         let shown = self.shown_by(&id);
+        let tagged = texts::tag(element, "assuranceForge.gsn.identifier")
+            .values()
+            .any(|held| !held.is_empty());
         let mut edits = vec![(
             TextField::Identifier,
             "identifier".to_owned(),
@@ -359,22 +412,31 @@ impl Changer<'_> {
             ));
         }
         for (field, word, was, language) in edits {
-            self.there_and_back(
-                "text",
-                &format!("{word} {id}"),
-                &set(field, TEXT, &language),
-                &|d, _| {
-                    let what = d.construct.split(' ').next().unwrap_or_default();
+            let what = |d: &Difference| d.construct.split(' ').next().map(str::to_owned);
+            self.there_and_back(&Edit {
+                kind: "text",
+                on: &format!("{word} {id}"),
+                there: &set(field, TEXT, &language),
+                does: &[&|d| d.construct == format!("{word} {id}")],
+                with_it: &|d| {
+                    let what = what(d).unwrap_or_default();
+                    // The away elements citing it show its texts (R20).
                     (what == word && names(&d.construct, &shown))
                         // A choice's bounds are read from its label (W84).
-                        || (what == "choice" && names(&d.construct, &shown))
+                        || d.construct == format!("choice bound {id}")
                         // Evidence that shares a location names the others by
                         // their identifiers (EV8).
                         || (what == "citers" && field == TextField::Identifier)
                 },
-                &|_, _| vec![set(field, &was, &language)],
-                &|_| false,
-            );
+                back: &|_, _| vec![set(field, &was, &language)],
+                taken: &|_| false,
+                uneven: if field == TextField::Identifier && !tagged {
+                    // Read from elsewhere until it is written (T1, W15).
+                    &["TaggedValue"]
+                } else {
+                    &[]
+                },
+            });
         }
     }
 
@@ -411,21 +473,28 @@ impl Changer<'_> {
             let construct = format!("{word} {id}");
             // Undeveloped and supported by contract exclude each other (W26).
             let excluded = |d: &Difference| word == "undeveloped" && d.construct == contract;
-            self.there_and_back(
-                "mark",
-                &construct,
-                &set(!is),
-                &|d, _| {
+            self.there_and_back(&Edit {
+                kind: "mark",
+                on: &construct,
+                there: &set(!is),
+                does: &[&|d| {
                     d.construct == construct
-                        || excluded(d)
+                        || (word == "public" && d.construct.ends_with(&publishes))
+                }],
+                with_it: &|d| {
+                    excluded(d)
                         // The first public mark makes the interface (W67).
-                        || (word == "public"
-                            && (d.construct.ends_with(&publishes)
-                                || d.construct.starts_with("interface name ")))
+                        || (word == "public" && d.construct.starts_with("interface name "))
                 },
-                &|_, _| vec![set(is)],
-                &excluded,
-            );
+                back: &|_, _| vec![set(is)],
+                taken: &excluded,
+                // The tag of the mark excluded.
+                uneven: if node.supported_by_contract {
+                    &["TaggedValue"]
+                } else {
+                    &[]
+                },
+            });
         }
     }
 
@@ -444,35 +513,52 @@ impl Changer<'_> {
         // (W11, W18).
         let develops = format!("undeveloped {}", node.id);
         for kind in [KINDS[index % 3], KINDS[3 + index % 3]] {
-            self.there_and_back(
-                "add",
-                &format!("{kind:?} under {}", node.id),
-                &Command::Add {
+            let word = format!("extra {kind:?} ");
+            self.there_and_back(&Edit {
+                kind: "add",
+                on: &format!("{kind:?} under {}", node.id),
+                there: &Command::Add {
                     parent: Some(node.id.clone()),
                     kind,
                     package: None,
                 },
-                &|d, record| extra(d, record) || d.construct == develops,
-                &|now, record| removal_of(now, record),
-                &|d| d.construct == develops,
-            );
+                does: &[&|d| d.construct.starts_with(&word), &|d| {
+                    d.construct.starts_with(&format!("extra line {}>", node.id))
+                }],
+                with_it: &|d| d.construct == develops,
+                back: &removal_of,
+                taken: &|d| d.construct == develops,
+                uneven: &[],
+            });
         }
     }
 
     /// A counter goal, and its removal.
     fn challenge(&mut self, node: &Node) {
-        self.there_and_back(
-            "challenge",
-            &format!("node {}", node.id),
-            &Command::Challenge {
+        // A challenge of a Strategy is of its inference (W29).
+        let at = self
+            .drawn
+            .edges
+            .iter()
+            .find(|edge| node.kind == NodeKind::Strategy && edge.to == node.id)
+            .map_or(&node.id, |edge| &edge.relationship);
+        let end = format!(">{at}");
+        self.there_and_back(&Edit {
+            kind: "challenge",
+            on: &format!("node {}", node.id),
+            there: &Command::Challenge {
                 at: node.id.clone(),
                 line: None,
                 kind: ElementKind::Goal,
             },
-            &|d, record| extra(d, record),
-            &|now, record| removal_of(now, record),
-            &|_| false,
-        );
+            does: &[&|d| d.construct.starts_with("extra Goal "), &|d| {
+                d.construct.starts_with("extra line ") && d.construct.ends_with(&end)
+            }],
+            with_it: &|_| false,
+            back: &removal_of,
+            taken: &|_| false,
+            uneven: &[],
+        });
     }
 
     /// The nodes drawn under `id`, itself first, the ACP descriptions on
@@ -569,19 +655,16 @@ impl Changer<'_> {
         ];
         let drawn = self.drawn.clone();
         let on_line = OnLine::of(&drawn, &line);
-        self.there_and_back(
-            "parent",
-            &format!("{was} to {other}"),
-            &to(&other),
-            &|d, _| {
-                d.construct == was
-                    || d.construct == now
-                    || d.construct == developed[0]
-                    || on_line.takes(d)
-            },
-            &|_, _| vec![to(&line.from)],
-            &|d| developed.contains(&d.construct) || (d.construct != was && on_line.takes(d)),
-        );
+        self.there_and_back(&Edit {
+            kind: "parent",
+            on: &format!("{was} to {other}"),
+            there: &to(&other),
+            does: &[&|d| d.construct == was, &|d| d.construct == now],
+            with_it: &|d| d.construct == developed[0] || on_line.takes(d),
+            back: &|_, _| vec![to(&line.from)],
+            taken: &|d| developed.contains(&d.construct) || on_line.takes(d) || on_line.lost(d),
+            uneven: &on_line.uneven,
+        });
     }
 
     /// The node at the top level, and under its parent again.
@@ -594,23 +677,25 @@ impl Changer<'_> {
         let developed = format!("undeveloped {}", line.from);
         let drawn = self.drawn.clone();
         let on_line = OnLine::of(&drawn, &line);
-        self.there_and_back(
-            "top",
-            &was,
-            &Command::Move {
+        self.there_and_back(&Edit {
+            kind: "top",
+            on: &was,
+            there: &Command::Move {
                 element: id.clone(),
                 to: None,
             },
-            &|d, _| on_line.takes(d),
-            &|_, _| {
+            does: &[&|d| d.construct == was],
+            with_it: &|d| on_line.takes(d),
+            back: &|_, _| {
                 vec![Command::Connect {
                     element: id.clone(),
                     to: line.from.clone(),
                     as_context: Some(line.kind == EdgeKind::InContextOf),
                 }]
             },
-            &|d| d.construct == developed || (d.construct != was && on_line.takes(d)),
-        );
+            taken: &|d| d.construct == developed || on_line.takes(d) || on_line.lost(d),
+            uneven: &on_line.uneven,
+        });
     }
 
     /// The node in two other modules, and in its own again.
@@ -645,14 +730,16 @@ impl Changer<'_> {
                 element: node.id.clone(),
                 module: module.to_owned(),
             };
-            self.there_and_back(
-                "module",
-                &format!("node {} from {own} to {module}", node.id),
-                &to(&module),
-                &|d, _| d.construct.starts_with("module ") && names(&d.construct, &under),
-                &|_, _| vec![to(&own)],
-                &|d| d.construct.starts_with("module ") && names(&d.construct, &there),
-            );
+            self.there_and_back(&Edit {
+                kind: "module",
+                on: &format!("node {} from {own} to {module}", node.id),
+                there: &to(&module),
+                does: &[&|d| d.construct == format!("module {}", node.id)],
+                with_it: &|d| d.construct.starts_with("module ") && names(&d.construct, &under),
+                back: &|_, _| vec![to(&own)],
+                taken: &|d| d.construct.starts_with("module ") && names(&d.construct, &there),
+                uneven: &[],
+            });
         }
     }
 
@@ -676,7 +763,6 @@ impl Changer<'_> {
         };
         let mut gone: BTreeSet<String> = listed.nodes.iter().cloned().collect();
         gone.extend(listed.interfaces.iter().cloned());
-        gone.extend(listed.acps.iter().map(|(_, claim)| claim.clone()));
         let mut session = Session::unbounded(self.case.clone(), 1);
         if let Err(error) = session.run(
             &Command::Remove {
@@ -696,32 +782,91 @@ impl Changer<'_> {
             .chain(&now.descriptions)
             .map(|node| node.id.as_str())
             .collect();
-        let untold: Vec<String> = self
-            .drawn
-            .nodes
+        let mut untold = Vec::new();
+        let mut told = |what: &str, was: BTreeSet<String>, listed: BTreeSet<String>| {
+            untold.extend(
+                was.difference(&listed)
+                    .map(|id| format!("{what} {id} goes, not listed")),
+            );
+            untold.extend(
+                listed
+                    .difference(&was)
+                    .map(|id| format!("{what} {id} listed, stays")),
+            );
+        };
+        told(
+            "node",
+            self.drawn
+                .nodes
+                .iter()
+                .chain(&self.drawn.descriptions)
+                .filter(|node| !still.contains(node.id.as_str()))
+                .map(|node| node.id.clone())
+                .collect(),
+            listed.nodes.iter().cloned().collect(),
+        );
+        // An ACP whose line and Claim both go is said by the nodes.
+        let acp = |relationship: &str, claim: &str| format!("{relationship} {claim}");
+        let left: BTreeSet<String> = now
+            .acps
             .iter()
-            .chain(&self.drawn.descriptions)
-            .filter(|node| still.contains(node.id.as_str()) == listed.nodes.contains(&node.id))
-            .map(|node| {
-                if listed.nodes.contains(&node.id) {
-                    format!("{} listed, and stays", node.id)
-                } else {
-                    format!("{} goes, and is not listed", node.id)
-                }
-            })
+            .map(|of| acp(&of.relationship, &of.claim))
             .collect();
+        told(
+            "acp",
+            self.drawn
+                .acps
+                .iter()
+                .filter(|of| {
+                    !left.contains(&acp(&of.relationship, &of.claim))
+                        && !(of.description && listed.nodes.contains(&of.claim))
+                        && (session.document().get(&of.relationship).is_some()
+                            || session.document().get(&of.claim).is_some())
+                })
+                .map(|of| acp(&of.relationship, &of.claim))
+                .collect(),
+            listed
+                .acps
+                .iter()
+                .map(|(relationship, claim)| acp(relationship, claim))
+                .collect(),
+        );
+        let went = |of: &dyn Fn(SacmElement<'_>) -> bool| -> BTreeSet<String> {
+            self.case
+                .elements()
+                .filter(|element| of(*element))
+                .map(|element| element.id().as_str().to_owned())
+                .filter(|id| session.document().get(id).is_none())
+                .collect()
+        };
+        let interface = |element: SacmElement<'_>| element.kind() == Sacm::ArgumentPackageInterface;
+        told(
+            "interface",
+            went(&interface),
+            listed.interfaces.iter().cloned().collect(),
+        );
+        told(
+            "publication",
+            went(&|element| element.is_citation() && element.parent().is_some_and(interface)),
+            listed
+                .publications
+                .iter()
+                .map(|(_, citation)| citation.clone())
+                .collect(),
+        );
         if !untold.is_empty() {
             self.broken("remove", &id, Held::Told, untold);
         }
         let differences = self.differences(session.document());
         // An interface publishes what an away element that went cites (R26).
-        gone.extend(
-            self.drawn
-                .nodes
-                .iter()
-                .filter(|node| listed.nodes.contains(&node.id))
-                .filter_map(|node| node.away.as_ref().map(|away| away.cites.clone())),
-        );
+        let cited: BTreeSet<String> = self
+            .drawn
+            .nodes
+            .iter()
+            .filter(|node| listed.nodes.contains(&node.id))
+            .filter_map(|node| node.away.as_ref().map(|away| away.cites.clone()))
+            .collect();
+        let acps: BTreeSet<String> = listed.acps.iter().map(|(_, claim)| claim.clone()).collect();
         // The one line left to an element draws its ball (R18).
         let left: Vec<String> = self
             .drawn
@@ -732,6 +877,8 @@ impl Changer<'_> {
             .collect();
         self.judge("remove", &id, Held::Alone, differences, &|d| {
             names(&d.construct, &gone)
+                || (d.construct.starts_with("interface ") && names(&d.construct, &cited))
+                || (d.construct.starts_with("acp ") && names(&d.construct, &acps))
                 // Evidence that shared a location with it (EV8).
                 || d.construct.starts_with("citers ")
                 || (d.construct.starts_with("multiplicity ")
@@ -772,7 +919,22 @@ impl Changer<'_> {
                 }
             }
         }
-        if let Ok(targets) = commands::connect_targets(self.case, &self.drawn, id) {
+        let targets = match commands::connect_targets(self.case, &self.drawn, id) {
+            Ok(targets) => targets,
+            Err(refusal) => {
+                let Some(other) = self.drawn.nodes.iter().find(|other| other.id != *id) else {
+                    return;
+                };
+                let command = Command::Connect {
+                    element: id.clone(),
+                    to: other.id.clone(),
+                    as_context: None,
+                };
+                self.told("connect", id, Some(refusal), &command);
+                return;
+            }
+        };
+        {
             for (_, target) in targets
                 .nodes
                 .into_iter()
@@ -821,27 +983,33 @@ impl Changer<'_> {
             });
         let drawn = self.drawn.clone();
         let on_line = OnLine::of(&drawn, edge);
-        self.there_and_back(
-            "line",
-            &was,
-            &Command::RemoveLine {
+        self.there_and_back(&Edit {
+            kind: "line",
+            on: &was,
+            there: &Command::RemoveLine {
                 relationship: edge.relationship.clone(),
                 from: edge.from.clone(),
                 to: edge.to.clone(),
             },
-            &|d, _| on_line.takes(d),
-            &|_, _| {
+            does: &[&|d| d.construct == was],
+            with_it: &|d| on_line.takes(d),
+            back: &|_, _| {
                 vec![Command::Connect {
                     element: edge.to.clone(),
                     to: edge.from.clone(),
                     as_context: Some(edge.kind == EdgeKind::InContextOf),
                 }]
             },
-            &|d| (repaired || d.construct != was) && on_line.takes(d),
-        );
+            taken: &|d| (repaired && d.construct == was) || on_line.takes(d) || on_line.lost(d),
+            uneven: &on_line.uneven,
+        });
     }
 
     fn ball(&mut self, edge: &Edge) {
+        // An element under several lines draws none, whatever it holds (R18).
+        if self.one_line(&edge.to).is_none() {
+            return;
+        }
         let was = edge.multiplicity.as_ref().map(|ball| ball.kind);
         let set = |multiplicity| Command::SetMultiplicity {
             relationship: edge.relationship.clone(),
@@ -863,14 +1031,17 @@ impl Changer<'_> {
             format!("uninstantiated {}", edge.to),
             format!("multiplicity label {}", edge.to),
         ];
-        self.there_and_back(
-            "ball",
-            &construct,
-            &set(Some(now)),
-            &|d, _| d.construct == construct || with_it.contains(&d.construct),
-            &|_, _| vec![set(was)],
-            &|d| with_it.contains(&d.construct),
-        );
+        self.there_and_back(&Edit {
+            kind: "ball",
+            on: &construct,
+            there: &set(Some(now)),
+            does: &[&|d| d.construct == construct],
+            with_it: &|d| with_it.contains(&d.construct),
+            back: &|_, _| vec![set(was)],
+            taken: &|d| with_it.contains(&d.construct),
+            // Its label is a constraint (W55).
+            uneven: &["TaggedValue", "ImplementationConstraint"],
+        });
     }
 
     /// An ACP described on the line, and removed.
@@ -879,20 +1050,25 @@ impl Changer<'_> {
             return;
         }
         let relationship = edge.relationship.clone();
-        self.there_and_back(
-            "acp",
-            &format!("line {relationship} {}>{}", edge.from, edge.to),
-            &Command::AddAcp {
+        let on_it = format!("extra acp {}>{} ", edge.from, edge.to);
+        self.there_and_back(&Edit {
+            kind: "acp",
+            on: &format!("line {relationship} {}>{}", edge.from, edge.to),
+            there: &Command::AddAcp {
                 relationship: relationship.clone(),
                 from: edge.from.clone(),
                 to: edge.to.clone(),
                 kind: AcpKind::Description,
                 package_name: "Confidence".to_owned(),
             },
-            &|d, record| extra(d, record),
-            &|now, record| {
-                let drawn = view::view(now, ENGLISH);
-                drawn
+            does: &[
+                &|d| d.construct.starts_with(&on_it),
+                // Its description, a Claim of its own (R17).
+                &|d| d.construct.starts_with("extra Goal "),
+            ],
+            with_it: &|_| false,
+            back: &|now, record| {
+                view::view(now, ENGLISH)
                     .acps
                     .iter()
                     .filter(|acp| record.created.contains(&acp.claim))
@@ -903,8 +1079,9 @@ impl Changer<'_> {
                     })
                     .collect()
             },
-            &|_| false,
-        );
+            taken: &|_| false,
+            uneven: &[],
+        });
     }
 
     /// Each location and attribute of a piece of evidence.
@@ -925,14 +1102,16 @@ impl Changer<'_> {
                 language: language.clone(),
             };
             let end = format!(" {}", location.resource);
-            self.there_and_back(
-                "evidence",
-                &format!("location {} {}", piece.id, location.resource),
-                &set("https://example.org/changed"),
-                &|d, _| d.construct.starts_with("location ") && d.construct.ends_with(&end),
-                &|_, _| vec![set(was)],
-                &|_| false,
-            );
+            self.there_and_back(&Edit {
+                kind: "evidence",
+                on: &format!("location {} {}", piece.id, location.resource),
+                there: &set("https://example.org/changed"),
+                does: &[&|d| d.construct == format!("location {} {}", piece.id, location.resource)],
+                with_it: &|d| d.construct.starts_with("location ") && d.construct.ends_with(&end),
+                back: &|_, _| vec![set(was)],
+                taken: &|_| false,
+                uneven: &[],
+            });
         }
         for artifact in &piece.artifacts {
             let end = format!(" {}", artifact.artifact);
@@ -950,32 +1129,27 @@ impl Changer<'_> {
                     text: text.to_owned(),
                     language: None,
                 };
-                self.there_and_back(
-                    "evidence",
-                    &format!("{field:?} {} {}", piece.id, artifact.artifact),
-                    &set(now),
-                    &|d, _| {
-                        // What covers it reads its version too (W106).
+                self.there_and_back(&Edit {
+                    kind: "evidence",
+                    on: &format!("{field:?} {} {}", piece.id, artifact.artifact),
+                    there: &set(now),
+                    does: &[&|d| {
+                        d.construct == format!("artifact {} {}", piece.id, artifact.artifact)
+                    }],
+                    with_it: &|d| {
+                        // Evidence citing it too, and what covers it, which
+                        // reads its version (W106).
                         (d.construct.starts_with("artifact ") && d.construct.ends_with(&end))
-                            || d.construct.starts_with("covers ")
+                            || (d.construct.starts_with("covers ")
+                                && field == ArtifactField::Version)
                     },
-                    &|_, _| vec![set(was.as_deref().unwrap_or_default())],
-                    &|_| false,
-                );
+                    back: &|_, _| vec![set(was.as_deref().unwrap_or_default())],
+                    taken: &|_| false,
+                    uneven: &[],
+                });
             }
         }
     }
-}
-
-/// Whether a difference is of what the edit of `record` made: an element or
-/// a line the case did not have.
-fn extra(difference: &Difference, record: &ChangeRecord) -> bool {
-    difference.construct.starts_with("extra ")
-        && (!difference.construct.starts_with("extra line ")
-            || record
-                .created
-                .iter()
-                .any(|id| difference.construct.contains(id.as_str())))
 }
 
 /// The removal of the node the edit of `record` made.
@@ -992,32 +1166,60 @@ fn removal_of(now: &Document, record: &ChangeRecord) -> Vec<Command> {
 }
 
 /// What a line that goes takes with it: its ACPs with their descriptions,
-/// its ball with its label, its own description and its challenges' ends
-/// (W23, W37); and the ball the element it reached draws on the one line
-/// left (R18).
+/// its ball with its label, its own description and its defeat (W23, W37);
+/// and the ball the element it reached draws on the one line left (R18).
+/// Never another line of the same relationship.
 struct OnLine {
-    own: BTreeSet<String>,
+    relationship: String,
+    acps: BTreeSet<String>,
     ends: [String; 2],
+    /// The kinds of element there may then be another number of: a line
+    /// drawn again is a relationship of its own, or a source of the one
+    /// there is (W24), without what the old one held.
+    uneven: Vec<&'static str>,
 }
 
 impl OnLine {
     fn of(drawn: &View, line: &Edge) -> Self {
+        let acps: BTreeSet<String> = drawn
+            .acps
+            .iter()
+            .filter(|acp| acp.relationship == line.relationship)
+            .map(|acp| acp.claim.clone())
+            .collect();
+        let mut uneven = vec![
+            "AssertedInference",
+            "AssertedEvidence",
+            "AssertedContext",
+            "Description",
+            "TaggedValue",
+        ];
+        if !acps.is_empty() {
+            uneven.push("Claim");
+        }
+        if line.multiplicity.is_some() {
+            uneven.push("ImplementationConstraint");
+        }
         Self {
-            own: drawn
-                .acps
-                .iter()
-                .filter(|acp| acp.relationship == line.relationship)
-                .map(|acp| acp.claim.clone())
-                .chain([line.relationship.clone()])
-                .collect(),
+            relationship: line.relationship.clone(),
+            acps,
             ends: [format!(" {}", line.to), format!(">{}", line.to)],
+            uneven,
         }
     }
 
+    /// Whether the difference is of what goes with the line.
     fn takes(&self, difference: &Difference) -> bool {
         let construct = &difference.construct;
-        names(construct, &self.own)
+        ((construct.starts_with("acp ") || construct.starts_with("node "))
+            && names(construct, &self.acps))
             || (construct.starts_with("multiplicity ")
                 && self.ends.iter().any(|end| construct.ends_with(end)))
+    }
+
+    /// Whether the difference is of what the line drawn again is without.
+    fn lost(&self, difference: &Difference) -> bool {
+        difference.construct == format!("line description {}", self.relationship)
+            || difference.construct == format!("defeated {}", self.relationship)
     }
 }

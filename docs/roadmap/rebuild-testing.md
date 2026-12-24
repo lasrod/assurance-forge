@@ -143,7 +143,9 @@ nothing of the edit. Three things are held, by meaning (RB4):
 - **Alone:** the edit changed what it names, and what the mapping record says
   changes with it, and nothing else.
 - **Back:** the opposite edit gives the case there was, but for what the
-  record says the first one took, such as a line's ACP or description.
+  record says the first one took, such as a line's ACP or description. The
+  elements of each kind are counted too, as an element nothing draws would
+  be left in the file unseen.
 - **Told:** what a removal lists beforehand is what goes, and a place offered
   for a move or a connection takes the node, or refuses it with the code said
   beforehand.
@@ -158,8 +160,10 @@ nothing of the edit. Three things are held, by meaning (RB4):
 | Each location, version, date, owner and status of evidence | The one it had |
 | Each node removed | Not made again: judged by what was listed |
 
-`ONE_WAY` lists the edits whose opposite the editor refuses, each with its
-reason. Pull requests leave out the largest sample, whose 246 nodes take most
+`ONE_WAY` says why the editor refuses the opposite of some edits, and the
+test's `NO_WAY_BACK` how many there are in each sample. The cases the editor
+made itself (RB8) are changed as well, one with a public goal among them.
+Pull requests leave out the largest sample, whose 246 nodes take most
 of the time; the nightly takes it too. For a person to read, one sample or
 all:
 

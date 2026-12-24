@@ -907,7 +907,7 @@ impl Compare<'_> {
                         .get(&at.artifact)
                         .and_then(|element| element.name())
                         .is_some_and(|name| name.expression().is_some());
-                if Some(&a) != b.as_ref() && !a_term {
+                if Some(&a) != b.as_ref() && !(a_term && b.is_none()) {
                     found.push(Difference {
                         construct: format!("artifact {} {}", piece.id, at.artifact),
                         code: EVIDENCE,
