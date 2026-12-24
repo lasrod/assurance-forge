@@ -1,8 +1,8 @@
 //! What `ui/e2e/rebuild.spec.ts` asks of the core rebuild (step 2 of
 //! `docs/roadmap/rebuild-testing.md`), each answered on standard output:
 //!
-//! - `gestures samples`: the samples rebuilt, each with the kinds of the
-//!   commands that make it, as JSON;
+//! - `gestures samples`: the samples rebuilt, each with whether it is a
+//!   pattern file and the kinds of the commands that make it, as JSON;
 //! - `gestures script <sample>`: the script that makes it
 //!   (`af_rebuild::gestures`), as JSON;
 //! - `gestures same <expected> <saved>`: what differs by meaning, a line
@@ -58,9 +58,9 @@ fn read(path: &str) -> Result<Document, String> {
 }
 
 fn samples() -> Result<String, String> {
-    let mut kinds = BTreeMap::new();
+    let mut takes = BTreeMap::new();
     for sample in af_rebuild::SAMPLES {
-        kinds.insert(*sample, gestures::kinds(&read(&in_testdata(sample))?));
+        takes.insert(*sample, gestures::takes(&read(&in_testdata(sample))?));
     }
-    serde_json::to_string(&kinds).map_err(|error| error.to_string())
+    serde_json::to_string(&takes).map_err(|error| error.to_string())
 }

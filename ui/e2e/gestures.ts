@@ -5,8 +5,9 @@
 // core, so a gesture that makes an element of another id, or another number
 // of undo steps, has issued something else than the command, and fails here.
 //
-// A command with no gesture is in NO_GESTURE with why: a sample that needs
-// it is not driven, and rebuild.spec.ts fails on one that is in neither.
+// A command a case offers no gesture for is in NOT_IN_A_CASE with why: a case
+// that needs it is not driven, and rebuild.spec.ts fails on a command with no
+// gesture at all.
 
 import { expect, type Locator, type Page } from '@playwright/test';
 import { clickable, middle, toPage, zoomInOn, type Point, type Rect } from './canvasPoint';
@@ -39,15 +40,12 @@ export interface Script {
   rebuilt: string;
 }
 
-const PATTERN_ALONE = 'a case offers only to take it away (W65): it is made in a pattern file, whose editor is not driven yet';
+const PATTERN_ALONE = 'a case offers only to take it away (W65): it is made in a pattern file';
 
-/** The commands of the plan with no gesture yet, each with why. */
-export const NO_GESTURE: Record<string, string> = {
-  addChoice: PATTERN_ALONE,
+/** The commands of the plan the pattern editor alone has a gesture for, each with why. */
+export const NOT_IN_A_CASE: Record<string, string> = {
   setMultiplicity: PATTERN_ALONE,
   setUninstantiated: PATTERN_ALONE,
-  declareParameter: 'the pattern editor is not driven yet, and declares a parameter only once a text uses it, which the plan does after',
-  setPatternText: 'the pattern editor is not driven yet',
 };
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -60,7 +58,7 @@ const FIRST = ['Goal', 'Strategy', 'Solution', 'Context'];
 const PRESSED = 6;
 
 /** The commands that make what the Glossary tab lists, each with the kind of its row. */
-const GLOSSARY: Record<string, 'p' | 't' | 'c'> = { addGlossary: 'p', addTerm: 't', addCategory: 'c' };
+const GLOSSARY: Record<string, 'p' | 't' | 'c'> = { addGlossary: 'p', addTerm: 't', declareParameter: 't', addCategory: 'c' };
 
 export class Gestures {
   /** The module each node made is in, to show it before it is pressed. */
@@ -75,11 +73,12 @@ export class Gestures {
     private readonly script: Script,
   ) {}
 
-  /** From the welcome page: the empty case the script starts from, its second language chosen. */
+  /** From the welcome page: the empty case or pattern the script starts from, its second language chosen. */
   async start(): Promise<void> {
     const { page } = this;
-    if (this.script.pattern) throw new Error('a pattern file: not driven yet');
-    await page.getByTestId('welcome').getByRole('button', { name: 'New case', exact: true }).click();
+    await page.getByTestId('welcome').getByRole('button', { name: this.script.pattern ? 'New pattern…' : 'New case', exact: true }).click();
+    // With the name, identifier and version the dialog is filled with; Pattern Properties sets the pattern's own.
+    if (this.script.pattern) await this.dialog().getByTestId('pattern-confirm').click();
     // The first diagram waits for the measured faces.
     await page.waitForFunction(() => window.__assuranceForge?.diagram?.diagram.nodes.length === 1 && window.__assuranceForge.viewport !== null, undefined, { timeout: wait(15_000) });
     this.moduleOf.set(this.script.goal, this.script.module);
@@ -237,7 +236,8 @@ export class Gestures {
 
   private async nodePoint(id: string): Promise<Point> {
     await this.showNode(id);
-    const bounds = (await hook(this.page)).diagram!.diagram.nodes.find((node) => node.id === id)?.bounds;
+    // The shape: a choice's bounds hold its label too, beside the diamond.
+    const bounds = (await hook(this.page)).diagram!.diagram.nodes.find((node) => node.id === id)?.shape.rect;
     if (!bounds) throw new Error(`${id} is not a node drawn`);
     const at = middle(bounds);
     const points = [at, { x: bounds.x + bounds.width / 4, y: at.y }, { x: bounds.x + (3 * bounds.width) / 4, y: at.y }, { x: at.x, y: bounds.y + bounds.height / 4 }];
@@ -299,8 +299,16 @@ export class Gestures {
     return menu;
   }
 
+  /** Shows Element Properties or Pattern Properties, tabs of one panel in a pattern file. */
+  private async tab(name: 'Element' | 'Pattern'): Promise<void> {
+    if (!this.script.pattern) return;
+    const tab = this.page.getByRole('tab', { name, exact: true });
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  }
+
   /** Selects the node, the ACP's description or the line `id`, so that Element Properties shows it. */
   private async select(id: string): Promise<void> {
+    await this.tab('Element');
     const { page } = this;
     const selected = async () => (await hook(page)).selected?.split(' ')[0] === id;
     if (await selected()) return;
@@ -337,7 +345,13 @@ export class Gestures {
     if (this.script.second === null) return '';
     const second = this.isSecond(language);
     const code = (second ? this.script.second : 'en').split('-')[0]!.toUpperCase();
-    if (!(await languageRadio(this.page, code).isChecked())) await showLanguage(this.page, code);
+    // One choice, on a switch in each panel: Element Properties', or in a pattern whose other tab is shown, that tab's or the Glossary's.
+    if (!this.script.pattern) {
+      if (!(await languageRadio(this.page, code).isChecked())) await showLanguage(this.page, code);
+      return second ? '-second' : '';
+    }
+    const radio = this.page.locator('[data-testid$="language-switch"]:visible').first().getByRole('radio', { name: new RegExp(`^${code}\\b`) });
+    if (!(await radio.isChecked())) await radio.check();
     return second ? '-second' : '';
   }
 
@@ -386,7 +400,8 @@ export class Gestures {
     await this.option(this.page.getByTestId('second-language-choice'), new RegExp(`^${name}`));
     await this.page.getByTestId('second-language-confirm').click();
     await expect(this.dialog()).toBeHidden();
-    await expect(this.page.getByTestId('language-switch')).toBeVisible();
+    // Element Properties shows the switch with a node; a pattern opens with none selected.
+    if (!this.script.pattern) await expect(this.page.getByTestId('language-switch')).toBeVisible();
   }
 
   /** An item of the menu of `row` in the Case Explorer. */
@@ -425,8 +440,11 @@ export class Gestures {
       else if (field === 'Statement') {
         const line = (await hook(this.page)).selected?.includes(' ') ?? false;
         if (line) await this.openSection('SACM relationship');
-        await this.typeIn(line ? 'line-description' : 'element-statement', text, language, changed);
-      } else throw new Error(`no gesture for a text of ${String(field)}`);
+        const choice = (await hook(this.page)).diagram!.diagram.nodes.some((node) => node.id === element && node.kind === 'choice');
+        await this.typeIn(line ? 'line-description' : choice ? 'element-choice-label' : 'element-statement', text, language, changed);
+      } else if (field === 'MultiplicityLabel') await this.typeIn('element-multiplicity-label', text, language, changed);
+      else if (field === 'Participant') await this.typeIn('element-participant', text, language, changed);
+      else throw new Error(`no gesture for a text of ${String(field)}`);
     },
 
     add: async ({ parent, kind, package: into }) => {
@@ -645,6 +663,36 @@ export class Gestures {
       await row.click();
       await this.dialog().getByTestId('cite-confirm').click();
       await expect(this.dialog()).toBeHidden();
+    },
+
+    setUninstantiated: async ({ element, uninstantiated }) => {
+      const menu = await this.nodeMenu(String(element));
+      await menu.getByRole('menuitem', { name: uninstantiated ? 'Mark as uninstantiated' : 'Clear the uninstantiated mark', exact: true }).click();
+    },
+    setMultiplicity: async ({ relationship, from, to, multiplicity }) => {
+      const words: Record<string, string> = { many: 'Many (solid ball)', optional: 'Optional (hollow ball)' };
+      const menu = await this.lineMenu(String(relationship), String(from), String(to));
+      await menu.getByRole('menuitem', { name: 'Multiplicity', exact: true }).click();
+      await this.page.getByRole('menuitemradio', { name: words[String(multiplicity)] ?? 'None', exact: true }).click();
+    },
+    addChoice: async ({ element }) => {
+      const menu = await this.nodeMenu(String(element));
+      await menu.getByRole('menuitem', { name: 'Add choice', exact: true }).click();
+    },
+    setPatternText: async ({ topic, text, language }, changed) => {
+      await this.tab('Pattern');
+      const name = String(topic);
+      const testId = `pattern-topic-${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+      if (name === 'Name') await this.typeName(testId, text, language, changed);
+      // An identifier and a version are in no language.
+      else if (name === 'Identifier' || name === 'Version') await this.type(this.page.getByTestId(testId), String(text), changed);
+      else await this.typeIn(testId, text, language, changed);
+    },
+    // Offered once a text uses the token (W79): the plan by hand declares it after them.
+    declareParameter: async ({ token }) => {
+      await this.tab('Pattern');
+      const row = this.page.getByTestId('pattern-parameters').locator('[data-testid^="pattern-parameter-row-"]').filter({ has: this.page.getByText(String(token), { exact: true }) });
+      await row.getByRole('button', { name: 'Declare', exact: true }).click();
     },
 
     addGlossary: async ({ name }) => {

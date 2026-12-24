@@ -86,15 +86,16 @@ sample that is neither rebuilt nor left out with a reason.
 
 ### 2. The same edits as gestures
 
-Built in part on 24 December 2026: every sample whose commands each have a
-gesture is made by hand and compared; the pattern editor is not driven yet.
+Built on 24 December 2026: every sample is made by hand and compared, but
+those listed below; the pattern files in the pattern editor.
 
 Each command of the plan is turned into its gesture: a menu item, a click on
 the canvas, a field typed in Element Properties or the Glossary tab, the Case
-Explorer's menu, a dialog. The case starts from the welcome page's New case.
-Saved, it is compared by meaning with the case step 1's commands made; a
-difference is an interface defect. Then undo gives the new case and redo the
-same case, and what was saved, opened and saved again, is the same file.
+Explorer's menu, a dialog. The case starts from the welcome page's New case,
+a pattern file from its New pattern… Saved, it is compared by meaning with
+the case step 1's commands made; a difference is an interface defect. Then
+undo gives the new case and redo the same case, and what was saved, opened
+and saved again, is the same file.
 
 - `af_rebuild::gestures` makes the script of a sample: its commands by the
   ids of the rebuilt case, whether each changed anything, and what each made.
@@ -102,9 +103,9 @@ same case, and what was saved, opened and saved again, is the same file.
 - `ui/e2e/gestures.ts` makes a command's gesture and fails when it takes
   another number of undo steps than the command, or makes an element of
   another id. `ui/e2e/rebuild.spec.ts` runs a sample.
-- A command with no gesture is in `NO_GESTURE` with why, and a sample left
-  out for another reason in `NOT_DRIVEN`; a test fails on a command in
-  neither, and on one listed that needs no listing.
+- A command a case offers no gesture for is in `NOT_IN_A_CASE` with why, and
+  a sample left out for another reason in `NOT_DRIVEN`; a test fails on a
+  command with no gesture at all, and on one listed that needs no listing.
 - On each pull request `assurance-forge-example`, the welcome page's example,
   in Chromium: two modules, two languages, challenges, ACPs, no gap. In
   [the nightly](../testing/nightly.md) every sample driven.
@@ -117,11 +118,11 @@ gestures follow the interface:
 | A module's second top Goal | The canvas offers none beside a top Goal (#1453, MB2): it is added under that Goal and moved to the top level, two undo steps |
 | A category and its name | The Glossary tab adds it under a name of its own, typed over: two undo steps |
 | A term's categories | One undo step each |
+| A pattern's parameters | Declared after its texts: Pattern Properties offers Declare once a text uses the token (W79) |
 | Undo all | Undo keeps 100 edits (`af_session::HISTORY`): a longer case is undone and redone by up to so many at a time as it is built |
 
 | Not driven yet | Why |
 |---|---|
-| The pattern files | The pattern editor's gestures are not written; it declares a parameter only once a text uses it, which the plan does after |
 | The cases with a multiplicity or an uninstantiated mark: `defeat`, `marks-on-shared-lines`, `modular-contract`, `multiplicity`, `pattern`, `pattern-acps` | A case offers only to take either away (W65); step 1 makes them by the same commands in a case, which no gesture does |
 | `evidence` | Its Goal has as context a term its statement does not use, and Element Properties offers a term's Add as context only on a node whose statement uses it |
 | A drag | Each command has a menu item, which is used |
