@@ -22,6 +22,19 @@ pub fn entry(text: &str, name: &str) -> Result<Option<Value>, Unexpected> {
     }
 }
 
+/// Whether the plugin `name`, of any marketplace, is on:
+/// `[plugins."<name>@<marketplace>"]`, unless its `enabled` is false.
+pub fn plugin(text: &str, name: &str) -> bool {
+    parse(text)
+        .ok()
+        .and_then(|settings| settings.get("plugins")?.as_object().cloned())
+        .is_some_and(|plugins| {
+            plugins.iter().any(|(plugin, set)| {
+                plugin.split('@').next() == Some(name) && set["enabled"] != false
+            })
+        })
+}
+
 /// `text` with the server `name` starting `command` with `args`, and
 /// nothing else of an earlier one.
 pub fn set(text: &str, name: &str, command: &str, args: &[String]) -> Result<String, Unexpected> {
