@@ -52,7 +52,7 @@ claim be false, as stated, in its context and under its assumptions? Undercuttin
 follow, does what supports the claim (through its Strategy) show it, and is every part of the sources the \
 user named (a hazard analysis, requirements) argued among its premises? Undermining: does the evidence show \
 what is claimed, for this system, configuration and scope? element on a Solution gives what it cites, \
-with its location, version and date; read the file it cites with cited_file, and judge what it says, not what \
+with its location, version, date, owner and approval status; read the file it cites with cited_file, and judge what it says, not what \
 it might say. Where it cannot be read (a format Assurance Forge does not read, AF-MCP-044, which you may read with \
 your own tools where you have them and the user allows it; a web address; a file outside the allowed folders; the user did not allow it, AF-MCP-045, which stops nothing), say \
 plainly in the finding that you could not read it. Levy each doubt against the aspect it is about (GSN \

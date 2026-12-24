@@ -1494,8 +1494,8 @@ pub(crate) fn proposal(
                     ]
                 }
                 // A name as a node's is written (LG6), in the Artifact named
-                // or the only one cited, or a new one; a version and a date
-                // in none.
+                // or the only one cited, or a new one; the other
+                // fields in none.
                 Command::SetEvidenceArtifact {
                     evidence,
                     artifact,
@@ -1610,6 +1610,8 @@ pub(crate) fn proposal(
                     af_session::ArtifactField::Name => crate::contract::ArtifactField::Name,
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
                     af_session::ArtifactField::Date => crate::contract::ArtifactField::Date,
+                    af_session::ArtifactField::Owner => crate::contract::ArtifactField::Owner,
+                    af_session::ArtifactField::Status => crate::contract::ArtifactField::Status,
                 }),
                 _ => None,
             };

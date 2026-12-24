@@ -158,7 +158,7 @@ pub(crate) fn set_evidence_location(
     })
 }
 
-/// Sets an evidence's Artifact's name, version or date; a name in
+/// Sets an evidence's Artifact's name, version, date, owner or status; a name in
 /// `language`, checked as a node's name is (LG6), or without it keeping its
 /// own (#1362).
 #[tauri::command]

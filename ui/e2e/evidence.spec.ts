@@ -395,6 +395,67 @@ test('in Japanese, the version is labelled and said in Japanese', async ({ page 
   await expect(version(page)).toHaveValue('第3版');
 });
 
+// Who is responsible for what the evidence cites, and whether it is approved (W112, #1416).
+const owner = (page: Page) => page.getByTestId('element-owner');
+const approval = (page: Page) => page.getByTestId('element-status');
+
+test('an owner is typed and a status chosen from the suggestions or typed, and Undo takes one back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  await expect(owner(page)).toHaveAccessibleName('Owner');
+  await expect(approval(page)).toHaveAccessibleName('Status');
+  await owner(page).fill('Brake test team');
+  await owner(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Owner changed.');
+  // The usual statuses, by keyboard; the choice is written as it reads.
+  const suggested = page.getByRole('button', { name: 'Suggested statuses' });
+  await suggested.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Suggested statuses' }).getByRole('menuitem')).toHaveText(['Draft', 'In review', 'Approved', 'Released']);
+  await page.getByRole('menuitem', { name: 'Approved' }).press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(status(page)).toHaveText('Status changed.');
+  await expect(approval(page)).toHaveValue('Approved');
+  await expect(suggested).toBeFocused();
+  // An organisation's own words are as good.
+  await approval(page).fill('Baselined');
+  await approval(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(approval(page)).toHaveValue('Baselined');
+  // Nothing new is cited: both are of the Artifact it cites.
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(approval(page)).toHaveValue('Approved');
+  await expect(owner(page)).toHaveValue('Brake test team');
+});
+
+test('evidence citing no artifact is given one by a status chosen, over a word being typed', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn7');
+  await expect(page.getByTestId('element-cites')).toHaveText('Cites nothing');
+  // Typed and not applied, then the menu: the choice is what stands, in one Artifact.
+  await approval(page).fill('Dra');
+  await page.getByRole('button', { name: 'Suggested statuses' }).click();
+  await page.getByRole('menuitem', { name: 'In review' }).click();
+  await expect(approval(page)).toHaveValue('In review');
+  await expect(approval(page)).toHaveCount(1);
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
+});
+
+test('in Japanese, the owner and the statuses suggested are in Japanese', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
+  await table(page, '証拠').locator('tbody tr[data-id="Sn1"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await table(page, '証拠').locator('tbody tr[data-id="Sn1"]').click();
+  await expect(owner(page)).toHaveAccessibleName('責任者');
+  await page.getByRole('button', { name: '承認状況の候補' }).click();
+  await page.getByRole('menuitem', { name: '承認済み' }).click();
+  await expect(approval(page)).toHaveValue('承認済み');
+  await expect(status(page)).toHaveText('承認状況を変更しました。');
+});
+
 // The name of what the evidence cites (#1362): the Artifact's own, which a
 // name typed makes as a version does (W53), read back in what it cites.
 const artifactName = (page: Page) => page.getByTestId('element-artifact-name');

@@ -196,6 +196,8 @@ async function edits(core: Core): Promise<void> {
   await did(core.setEvidenceLocation(solution, null, 'Evidence', 'reports/test.pdf#3', 'en'));
   await core.evidence();
   await did(core.setEvidenceArtifact(solution, null, 'Evidence', 'version', '1.2', undefined));
+  await did(core.setEvidenceArtifact(solution, null, 'Evidence', 'owner', 'Test team', undefined));
+  await did(core.setEvidenceArtifact(solution, null, 'Evidence', 'status', 'Approved', undefined));
   const held = (await core.citableEvidence())?.rows ?? [];
   const [cited, resource] = ['Artifact', 'Resource'].map((of) => held.find((each) => each.class === of)?.id ?? '');
   await did(core.setCovers(cited, 'system', 'The system', 'en', '4.3'));

@@ -2589,6 +2589,11 @@ name: string | null,
  */
 nameLanguage: string | null, version: string | null, date: string | null, 
 /**
+ * The person or team responsible for it, and its approval status, as
+ * written (V38, #1416): null for none.
+ */
+owner: string | null, status: string | null, 
+/**
  * What the report examined, each at a version (V37, #1489).
  */
 covers: Array<CoveredInput>, };
@@ -2802,7 +2807,7 @@ version: string | null, date: string | null,
  */
 citedBy: Array<EvidenceNode>, };
 
-export type ArtifactField = "name" | "version" | "date";
+export type ArtifactField = "name" | "version" | "date" | "owner" | "status";
 
 export type CseRegister = { revision: number, 
 /**
@@ -3936,8 +3941,8 @@ field: TextField | null,
  */
 patternTopic: PatternTopic | null, 
 /**
- * What a `setEvidenceArtifact` sets: the name, the version or the
- * date (W53).
+ * What a `setEvidenceArtifact` sets: the name, the version, the date
+ * (W53), the owner or the status (W112).
  */
 artifactField: ArtifactField | null, 
 /**

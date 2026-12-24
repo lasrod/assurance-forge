@@ -500,6 +500,8 @@ impl Core {
                             name_language: artifact.name_language,
                             version: artifact.version,
                             date: artifact.date,
+                            owner: artifact.owner,
+                            status: artifact.status,
                             covers: artifact
                                 .covers
                                 .into_iter()
@@ -595,7 +597,8 @@ impl Core {
         }
     }
 
-    /// Sets `field`, the name, the version or the date, of the `Artifact`
+    /// Sets `field`, the name, the version, the date, the owner or the
+    /// status (W112), of the `Artifact`
     /// `artifact` the evidence `evidence` cites, or with none named of the
     /// only one it cites, or of a new one, which holds that alone, placed in
     /// an artifact package named `new_package_name` when the file has none
@@ -605,8 +608,8 @@ impl Core {
     /// A name is written in `language`, checked as a node's name is
     /// (LG6; else `AF-EDIT-127`): one of the case's two, or the one the
     /// name has. With none, the name keeps its own, and a new one is
-    /// English, as the page writes until it offers the two (LG2). A
-    /// version or a date is in no language, and `language` is not used.
+    /// English, as the page writes until it offers the two (LG2). The other
+    /// fields are in no language, and `language` is not used.
     pub fn set_evidence_artifact(
         &mut self,
         evidence: &str,
@@ -623,6 +626,8 @@ impl Core {
             contract::ArtifactField::Name => af_registers::edit::ArtifactField::Name,
             contract::ArtifactField::Version => af_registers::edit::ArtifactField::Version,
             contract::ArtifactField::Date => af_registers::edit::ArtifactField::Date,
+            contract::ArtifactField::Owner => af_registers::edit::ArtifactField::Owner,
+            contract::ArtifactField::Status => af_registers::edit::ArtifactField::Status,
         };
         let language = match (field, language) {
             (af_registers::edit::ArtifactField::Name, Some(asked)) => {

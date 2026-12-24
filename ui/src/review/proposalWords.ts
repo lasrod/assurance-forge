@@ -327,6 +327,8 @@ const ARTIFACT_WORDS: Record<ArtifactField, { set: MessageKey; made: MessageKey 
   name: { set: 'proposalChangeArtifactName', made: 'proposalChangeNewArtifactName' },
   version: { set: 'proposalChangeVersion', made: 'proposalChangeNewVersion' },
   date: { set: 'proposalChangeDate', made: 'proposalChangeNewDate' },
+  owner: { set: 'proposalChangeOwner', made: 'proposalChangeNewOwner' },
+  status: { set: 'proposalChangeStatus', made: 'proposalChangeNewStatus' },
 };
 
 /** The most characters of a pattern's name or identifier, and of its version, said in a change's words. */

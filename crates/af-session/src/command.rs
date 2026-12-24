@@ -621,10 +621,13 @@ pub enum Command {
     /// Remove the `Artifact` `artifact`, which nothing cites, with what it
     /// holds (W103, #1380).
     RemoveArtifact { artifact: String },
-    /// Set the name, the version or the date of the `Artifact` `artifact`
-    /// the evidence `evidence` cites, or of the only one it cites, or of a
+    /// Set the name, the version, the date, the owner (the person or team
+    /// responsible for it) or the approval status (any words, such as Draft,
+    /// In review, Approved or Released) of the `Artifact` `artifact` the
+    /// evidence `evidence` cites, or of the only one it cites, or of a
     /// new one when it cites none, which then holds that alone; an empty
-    /// text clears it, and never removes the `Artifact` (W53). The name
+    /// text clears it, and never removes the `Artifact` (W53, W112). Give
+    /// an owner or a status only as the document says it. The name
     /// says which document is cited ("Brake test report"), and is never
     /// the Solution's own name copied.
     SetEvidenceArtifact {
@@ -642,8 +645,8 @@ pub enum Command {
         /// that has text keeps the language it has (W16). A name written
         /// where there was none, a new Artifact's or one with no text, is
         /// refused without a language or with an empty one (AF-EVID-010):
-        /// give the language it is written in. Not used for a version or a
-        /// date.
+        /// give the language it is written in. Not used for the other
+        /// fields.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(with = "String")]
         language: Option<String>,

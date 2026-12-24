@@ -221,6 +221,7 @@ name = "af-review"
 version = "0.6.0"
 dependencies = [
  "af-gsn",
+ "af-registers",
  "af-sccg",
  "af-session",
  "af-terms",
@@ -237,6 +238,7 @@ name = "af-sccg"
 version = "0.6.0"
 dependencies = [
  "af-gsn",
+ "af-registers",
  "af-terms",
  "sacm",
  "serde",

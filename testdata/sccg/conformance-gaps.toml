@@ -39,15 +39,6 @@ item = "INHERITED_CONTEXT of CA1"
 lane = "out-of-scope"
 reason = "With no claim point (E11), CA1 has no `from` end to inherit Sn3's context through"
 
-# Defects: no lane plans them.
-
-[[gap]]
-case = "ev7-one-attribute-carried"
-item = "check-evidence-control-attributes"
-lane = "defect"
-issue = 1416
-reason = "An evidence item's owner has no SACM carrier (V18), so a recorded owner still makes an EV.7 candidate"
-
 # Out of scope.
 
 [[gap]]

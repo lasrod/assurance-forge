@@ -151,6 +151,10 @@ pub struct EvidenceArtifact {
     pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
+    /// The person or team responsible for it, and its approval status, as
+    /// written (V38, #1416): null for none.
+    pub owner: Option<String>,
+    pub status: Option<String>,
     /// What the report examined, each at a version (V37, #1489).
     pub covers: Vec<CoveredInput>,
 }
@@ -233,7 +237,8 @@ pub struct CitableRow {
 }
 
 /// An attribute of the `Artifact` a piece of evidence cites that Element
-/// Properties sets (W53; the name, #1362).
+/// Properties sets (W53; the name, #1362; the owner and the status, W112,
+/// #1416).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +246,8 @@ pub enum ArtifactField {
     Name,
     Version,
     Date,
+    Owner,
+    Status,
 }
 
 /// The CSE register (CA-2, CA-3 of `docs/roadmap/cse-assessment.md`): each

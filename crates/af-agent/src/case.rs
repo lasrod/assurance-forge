@@ -547,8 +547,8 @@ pub struct Cites {
     /// Each `Resource` with a location, in the order cited, with its
     /// location (W45). One with no location is not listed.
     pub resources: Vec<CitedResource>,
-    /// Each `Artifact`, once, in the order first cited, with its version
-    /// and date (W53).
+    /// Each `Artifact`, once, in the order first cited, with its version,
+    /// date (W53), owner and status (W112).
     pub artifacts: Vec<CitedArtifact>,
 }
 
@@ -563,8 +563,8 @@ pub struct CitedResource {
     pub location: String,
 }
 
-/// An `Artifact` a piece of evidence cites, with its name, version and
-/// date.
+/// An `Artifact` a piece of evidence cites, with its name, version, date,
+/// owner and approval status.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CitedArtifact {
     /// The SACM id of the `Artifact`.
@@ -577,6 +577,14 @@ pub struct CitedArtifact {
     /// Its date, as the case holds it, in no set form (SACM gives a date
     /// none); null when it has none.
     pub date: Option<String>,
+    /// The person or team responsible for it, as the case holds it. Absent
+    /// when the case does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// Its approval status, in the case's own words, such as "Approved".
+    /// Absent when the case does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
     /// What the report examined, each at a version, as `setCovers` records
     /// it (W106). Absent when the case does not say, which is not that it
     /// examined nothing.

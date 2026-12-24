@@ -2599,6 +2599,8 @@ impl Core {
                         name: artifact.name,
                         version: artifact.version,
                         date: artifact.date,
+                        owner: artifact.owner,
+                        status: artifact.status,
                         covers: artifact
                             .covers
                             .into_iter()

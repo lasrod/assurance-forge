@@ -15,7 +15,8 @@
 //! A name, a version and a date are an `Artifact`'s (§8.6, §12.7): set,
 //! changed or cleared in the one the evidence cites, or given to a new one
 //! it cites, and never removed with it (W53, the name W53 as #1362 extends
-//! it).
+//! it). An owner and a status have no feature of their own in SACM: each is a
+//! `TaggedValue` of the same `Artifact` (W112, #1416).
 //!
 //! An `Artifact` or a `Resource` the file holds already is cited by a
 //! further piece of evidence as it is, nothing about it changed (W101,
@@ -30,7 +31,7 @@ use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
     CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, RemoveReference,
-    SetDate, SetLocation, SetName, SetVersion,
+    SetDate, SetLocation, SetName, SetTaggedValue, SetVersion,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -38,6 +39,7 @@ use sacm::model::{
 };
 
 use crate::covers;
+use crate::evidence::{OWNER_KEY, STATUS_KEY, first_text, keyed, tag_text};
 
 /// Why a location is not given. The document is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -803,6 +805,24 @@ pub enum ArtifactField {
     Version,
     /// `date: date[0..1]`, "the date on which the artifact was created".
     Date,
+    /// The person or team responsible for the artifact: a `TaggedValue`
+    /// (§8.12), as SACM has no feature for it (W112, #1416).
+    Owner,
+    /// Its approval status, in any words ("Approved"): a `TaggedValue`, as
+    /// its owner (W112, #1416).
+    Status,
+}
+
+impl ArtifactField {
+    /// The key of the `TaggedValue` that holds it; `None` for a feature of
+    /// the `Artifact` itself.
+    fn key(self) -> Option<&'static str> {
+        match self {
+            ArtifactField::Name | ArtifactField::Version | ArtifactField::Date => None,
+            ArtifactField::Owner => Some(OWNER_KEY),
+            ArtifactField::Status => Some(STATUS_KEY),
+        }
+    }
 }
 
 /// Which `Artifact` is set, and where a new one goes.
@@ -816,7 +836,7 @@ pub struct ArtifactPlace<'a> {
     pub new_package_name: &'a str,
 }
 
-/// What a version or a date set changed.
+/// What an attribute set changed.
 #[derive(Clone, Debug)]
 pub struct Dated {
     /// The SACM id of the `Artifact` set: the one named or cited, or the one
@@ -831,14 +851,16 @@ pub struct Dated {
 /// A name is written in `language` as W16 writes a node's (LG6,
 /// [`af_terms::text::renamed`]): with one given the name takes it (empty
 /// for none), with none it keeps its own, and a name written where there
-/// was none is refused with none (AF-EVID-010). `language` is not used for a version or a
-/// date, which are in no language (§12.7: `String`).
+/// was none is refused with none (AF-EVID-010). `language` is not used for
+/// the others, which are in no language (§12.7: `String`; W112).
 ///
 /// - **An `Artifact` named** (`place.artifact`), or none named and the
 ///   evidence cites exactly one: `SetName`, `SetVersion` or `SetDate`; an
 ///   empty text removes the version or the date, and leaves the name with
 ///   no text. The `Artifact` stays, cited, whatever is cleared (EV9), and
 ///   one several pieces of evidence cite is changed for all of them (EV8).
+/// - **An owner or a status** (W112): the content of its `TaggedValue`,
+///   made when there is none; an empty text removes the `TaggedValue`.
 /// - **None named**, and the evidence cites none: a new `Artifact` holding
 ///   that one attribute, its name empty (W12) unless the name is what is
 ///   set, in the `ArtifactPackage` holding the first `Resource` the
@@ -854,8 +876,9 @@ pub struct Dated {
 /// AF-EVID-001 when `evidence` is no Solution of `view`, or an away one
 /// (V1); AF-EVID-008 for
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
-/// several; AF-EVID-003 for a name held as an `ExpressionLangString`, whose
-/// text is its term's (L8); AF-EVID-010 for a name written where there was
+/// several; AF-EVID-003 for a name, an owner or a status held as an
+/// `ExpressionLangString`, whose text is its term's (L8); AF-EVID-005 for an
+/// owner or a status cleared that something in the file refers to; AF-EVID-010 for a name written where there was
 /// none, on a new `Artifact` or one whose name has no text, with no
 /// `language` named or an empty one; and libSACM's refusal of a character a file
 /// cannot hold.
@@ -894,6 +917,12 @@ pub fn set_artifact(
     };
     let id = element.id().clone();
     let wanted = (!text.is_empty()).then_some(text);
+    if let Some(key) = field.key() {
+        let Some(operations) = tag_set(document, element, key, wanted)? else {
+            return Ok(None);
+        };
+        return applied(document, &id, operations).map(Some);
+    }
     let operation: Operation = match field {
         ArtifactField::Name => {
             let name = element.name().cloned().unwrap_or_default();
@@ -916,7 +945,7 @@ pub fn set_artifact(
             };
             SetName::new(id.clone(), name).into()
         }
-        ArtifactField::Version | ArtifactField::Date => {
+        _ => {
             let now = match field {
                 ArtifactField::Date => element.date(),
                 _ => element.version(),
@@ -932,14 +961,70 @@ pub fn set_artifact(
             }
         }
     };
+    applied(document, &id, vec![operation]).map(Some)
+}
+
+/// `operations`, on the `Artifact` `id`, as one change. One that would
+/// remove something the file refers to is AF-EVID-005.
+fn applied(
+    document: &mut Document,
+    id: &ElementId,
+    operations: Vec<Operation>,
+) -> Result<Dated, LocationError> {
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(operation)?;
+        for operation in operations {
+            tx.apply(operation)?;
+        }
         Ok(())
+    })
+    .map_err(|error| {
+        if cites(error.error()) {
+            LocationError::Refused(Refusal::Referred)
+        } else {
+            LocationError::from(error)
+        }
     })?;
-    Ok(Some(Dated {
+    Ok(Dated {
         artifact: id.as_str().to_owned(),
         mutation,
-    }))
+    })
+}
+
+/// W112: what makes the `TaggedValue` `key` of `element` read as `wanted`,
+/// or be gone for `None`; `None` when it does already. Of one written in
+/// several languages, the value read is changed, and the others stay as
+/// they are; removing it removes every `TaggedValue` with the key, so that
+/// none is then read in its place.
+fn tag_set(
+    document: &Document,
+    element: SacmElement<'_>,
+    key: &'static str,
+    wanted: Option<&str>,
+) -> Result<Option<Vec<Operation>>, Refusal> {
+    if tag_text(document, element, key).as_deref() == wanted {
+        return Ok(None);
+    }
+    let Some(text) = wanted else {
+        return Ok(Some(
+            keyed(element, key)
+                .map(|tag| DeleteElement::new(tag.id().clone()).into())
+                .collect(),
+        ));
+    };
+    let mut content = element
+        .tagged_value(key)
+        .and_then(|tag| tag.content())
+        .cloned()
+        .unwrap_or_default();
+    let at = first_text(document, &content).unwrap_or(0);
+    match content.values_mut().get_mut(at) {
+        Some(value) if value.is_expression_lang_string() => return Err(Refusal::IsExpression),
+        Some(value) => value.set_content(Some(text.to_owned())),
+        None => content = MultiLangString::from(text),
+    }
+    Ok(Some(vec![
+        SetTaggedValue::new(element.id().clone(), key, content).into(),
+    ]))
 }
 
 /// The reference `evidence`, when the view draws it as a Solution (EV1).
@@ -1020,7 +1105,7 @@ fn first_artifact(
     // A name is written as W16 writes one where there was none (W12).
     let name = match field {
         ArtifactField::Name => text::renamed(&LangString::default(), text, language),
-        ArtifactField::Version | ArtifactField::Date => None,
+        _ => None,
     };
     let package = package_beside(document, evidence, SacmKind::Resource);
     let mut made = None;
@@ -1031,12 +1116,15 @@ fn first_artifact(
         };
         let create = CreateArtifact::new(package, name.clone().unwrap_or_default());
         let create = match field {
-            ArtifactField::Name => create,
+            ArtifactField::Name | ArtifactField::Owner | ArtifactField::Status => create,
             ArtifactField::Version => create.with_version(text),
             ArtifactField::Date => create.with_date(text),
         };
         let created = tx.apply(create)?;
         let artifact = created.created_ids()[0].clone();
+        if let Some(key) = field.key() {
+            tx.apply(SetTaggedValue::new(artifact.clone(), key, text))?;
+        }
         tx.apply(AddReference::new(
             evidence,
             ReferenceEnd::ReferencedArtifactElement,

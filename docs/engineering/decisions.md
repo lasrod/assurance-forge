@@ -87,8 +87,8 @@ in progress, or one of which a part waits.
 | R1 to R38 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | E1 to E14 | [What is drawn differently](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | T1 to T4 | [Names and terms in what is drawn](../standards/sacm-gsn-mapping.md) | each in its row | built |
-| V1 to V37 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
-| W1 to W111 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| V1 to V38 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| W1 to W112 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
 
 ## Security
 

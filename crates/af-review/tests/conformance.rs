@@ -42,8 +42,8 @@
 //!   and the counter inference that makes it a counter claim;
 //! - an evidence item as a `Resource` with its location, `cited_section`
 //!   its fragment (the only carrier Forge reads, V17), and an `Artifact`
-//!   with its version and date; `owner`, `status` and `artifact_type` have
-//!   no carrier (V18, V26);
+//!   with its version and date, its `owner` and `status` tagged values
+//!   (V38); `artifact_type` has no carrier (V26);
 //! - an assurance claim point on a relationship as its `metaClaim`; one on
 //!   an element has no carrier (Forge draws an ACP only on a line, E11), and
 //!   a `GSN Confidence Argument` is a Claim tagged as an ACP's description
@@ -365,10 +365,24 @@ impl<'a> Writer<'a> {
                 let _ = write!(attributes, r#" {field}="{}""#, escaped(value));
             }
         }
-        if !attributes.is_empty() {
+        let mut tags = String::new();
+        for (field, key) in [
+            ("owner", af_registers::evidence::OWNER_KEY),
+            ("status", af_registers::evidence::STATUS_KEY),
+        ] {
+            let value = text_of(item, field);
+            if !value.is_empty() {
+                let _ = write!(
+                    tags,
+                    r#"<taggedValue xmi:id="{field}_{id}"><content><value content="{}"/></content><key><value content="{key}"/></key></taggedValue>"#,
+                    escaped(value)
+                );
+            }
+        }
+        if !attributes.is_empty() || !tags.is_empty() {
             let _ = write!(
                 self.artifacts,
-                r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A_{id}"{attributes}><name content="A_{id}"/></artifactElement>"#
+                r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A_{id}"{attributes}><name content="A_{id}"/>{tags}</artifactElement>"#
             );
             cited.push(format!("A_{id}"));
         }

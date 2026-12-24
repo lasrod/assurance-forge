@@ -1299,7 +1299,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // as propose's refusal names it.
     (
         "AF-EVID-001",
-        "The element is not a node drawn as a Solution, so it has no location, artifact name, version or date; or it is an away solution, whose evidence is that of the solution it cites, given there.",
+        "The element is not a node drawn as a Solution, so it has no location, artifact name, version, date, owner or status; or it is an away solution, whose evidence is that of the solution it cites, given there.",
     ),
     (
         "AF-EVID-002",
@@ -1307,7 +1307,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-003",
-        "The location's value, or the artifact's name, is a term's expression, so it is not changed as text.",
+        "The location's value, or the artifact's name, owner or status, is a term's expression, so it is not changed as text.",
     ),
     (
         "AF-EVID-004",
@@ -1315,7 +1315,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-005",
-        "Something in the case refers to the location, or to a value a clear would remove, so it is not cleared.",
+        "Something in the case refers to the location, or to a value a clear would remove, or to the artifact's owner or status, so it is not cleared.",
     ),
     (
         "AF-EVID-006",
@@ -1327,11 +1327,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-008",
-        "The artifact named is not one the Solution cites directly, so its name, version and date are not changed here.",
+        "The artifact named is not one the Solution cites directly, so its name, version, date, owner and status are not changed here.",
     ),
     (
         "AF-EVID-009",
-        "The Solution cites several artifacts: name the one whose name, version or date is set.",
+        "The Solution cites several artifacts: name the one whose name, version, date, owner or status is set.",
     ),
     (
         "AF-EVID-010",

@@ -165,16 +165,16 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
   it('has a name, a version and a date for each Artifact cited, in order, and three empty for a new one where none is (W53, #1362)', () => {
     const sn1 = row('Sn1', {
       artifacts: [
-        { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: null, covers: [] },
-        { artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026', covers: [] },
+        { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: null, owner: null, status: null, covers: [] },
+        { artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026', owner: null, status: null, covers: [] },
       ],
     });
-    const x1 = row('X1', { artifacts: [{ artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026', covers: [] }] });
+    const x1 = row('X1', { artifacts: [{ artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026', owner: null, status: null, covers: [] }] });
     expect(artifactFields(sn1, [sn1, x1])).toEqual([
-      { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: '', sharedWith: [] },
-      { artifact: 'a2', name: null, nameLanguage: null, version: '', date: 'spring 2026', sharedWith: [{ id: 'X1', identifier: 'X1' }] },
+      { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: '', owner: '', status: '', sharedWith: [] },
+      { artifact: 'a2', name: null, nameLanguage: null, version: '', date: 'spring 2026', owner: '', status: '', sharedWith: [{ id: 'X1', identifier: 'X1' }] },
     ]);
-    expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, name: null, nameLanguage: null, version: '', date: '', sharedWith: [] }]);
+    expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, name: null, nameLanguage: null, version: '', date: '', owner: '', status: '', sharedWith: [] }]);
   });
 });
 

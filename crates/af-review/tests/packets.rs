@@ -556,7 +556,7 @@ fn pk2_evidence_gives_its_location_version_and_date() {
     );
     assert_eq!(field(&sn1, "EVIDENCE_ITEM", "version"), "C");
     assert_eq!(field(&sn1, "EVIDENCE_ITEM", "date"), "2026-05-02");
-    // No carrier for these: left out, as an optional field may be.
+    // Not said, or no carrier: left out, as an optional field may be.
     let data = package(&sn1, "EVIDENCE_ITEM")
         .data
         .as_ref()
@@ -564,6 +564,25 @@ fn pk2_evidence_gives_its_location_version_and_date() {
     for absent in ["artifact_type", "owner", "status", "cited_section"] {
         assert!(!data.contains_key(absent), "{absent}");
     }
+    // An owner and a status, once the Artifact says them (V38, #1416).
+    let vr = r#"<name content="Validation report VR-04" /></artifactElement>"#;
+    let label = |id: &str, key: &str, text: &str| {
+        format!(
+            r#"<taggedValue xmi:id="{id}"><key><value content="{key}"/></key><content><value content="{text}"/></content></taggedValue>"#
+        )
+    };
+    let said = SAMPLE.replacen(
+        vr,
+        &format!(
+            r#"<name content="Validation report VR-04" />{}{}</artifactElement>"#,
+            label("tv_o", af_registers::evidence::OWNER_KEY, "Validation team"),
+            label("tv_s", af_registers::evidence::STATUS_KEY, "Approved")
+        ),
+        1,
+    );
+    let said = Held::new(parse(&said), "en").built("Sn1");
+    assert_eq!(field(&said, "EVIDENCE_ITEM", "owner"), "Validation team");
+    assert_eq!(field(&said, "EVIDENCE_ITEM", "status"), "Approved");
     // Evidence citing a whole report gives what it has: no location.
     let sn2 = held.built("Sn2");
     let data = package(&sn2, "EVIDENCE_ITEM")
