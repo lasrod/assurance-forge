@@ -37,8 +37,8 @@ function Parts({ parts, link }: { parts: readonly Part[]; link: (href: string) =
         );
       case 'link':
         return (
-          <ExternalLink key={at} href={part.href} {...link(part.href)}>
-            {/#\d+$/.test(part.text) ? part.text : <span lang="en">{part.text}</span>}
+          <ExternalLink key={at} href={part.href} textLanguage={/#\d+$/.test(part.text) ? undefined : 'en'} {...link(part.href)}>
+            {part.text}
           </ExternalLink>
         );
       case 'code':

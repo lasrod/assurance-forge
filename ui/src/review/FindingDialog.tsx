@@ -223,20 +223,6 @@ export function FindingDialog({
   useEffect(() => {
     if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
   }, [refusal]);
-  // The one chosen is brought into sight in the list, which alone scrolls:
-  // when the dialog opens, when a kind of doubt chooses it, and when a search
-  // is cleared. While searching, what is found stays in sight instead.
-  const picker = useRef<HTMLDivElement>(null);
-  const searching = query.trim() !== '';
-  useEffect(() => {
-    if (chosen === null || searching) return;
-    const row = picker.current?.querySelector('input:checked')?.closest('.datum-radio');
-    const list = row?.closest('.datum-scroll-area');
-    if (!row || !list) return;
-    const [at, seen] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
-    if (at.top < seen.top) list.scrollTop -= seen.top - at.top;
-    else if (at.bottom > seen.bottom) list.scrollTop += at.bottom - seen.bottom;
-  }, [chosen, searching]);
   const earlierId = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
@@ -346,7 +332,7 @@ export function FindingDialog({
               <HelpTip label={t('reviewSeveralEarlierAbout')} text={t('reviewSeveralEarlierTip')} data-testid="finding-earlier-tip" />
             </p>
           )}
-          <div ref={picker} data-testid="finding-picker">
+          <div data-testid="finding-picker">
             <RadioList
               className="af-finding-picker"
               label={t('reviewGuidelinesOf', { profile: profile.displayName })}

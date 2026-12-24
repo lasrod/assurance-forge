@@ -210,9 +210,7 @@
   .af-whats-new-release li > strong:first-child {
     font-weight: var(--datum-font-weight-semibold);
   }
-  /* A link's hidden words stay with it: WebKit scrolled to them, not to the link, and left the focus out of sight. */
   .af-whats-new-release a {
-    position: relative;
     color: var(--datum-text-secondary);
   }
 
@@ -2347,18 +2345,28 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--datum-space-4) var(--datum-space-8);
     padding: var(--datum-space-8) var(--datum-space-12);
     border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
     background: var(--datum-surface-panel);
   }
 
-  .af-language-switch > .af-field-label-row {
-    min-inline-size: var(--datum-property-label-width, 7rem);
-    padding-block-start: 0;
+  /* Beside its label in a narrow panel too, where DATUM's grid stacks: on
+     the fields' columns, and one line high, as the scroll margin below
+     takes it to be, until DATUM can keep it there
+     (lasrod/datum-ui#361). */
+  @container (max-width: 19.5rem) {
+    .af-language-switch > .datum-property-grid {
+      grid-template-columns: minmax(var(--datum-property-label-width, 7rem), min-content) minmax(0, 1fr);
+      column-gap: var(--datum-space-8);
+    }
+
+    .af-language-switch > .datum-property-grid > .datum-property-row > :first-child {
+      grid-column: 1;
+    }
+
+    .af-language-switch > .datum-property-grid > .datum-property-row > :last-child {
+      grid-column: 2;
+    }
   }
 
   /* In the Glossary's detail (#1570): across it, over its padding. */

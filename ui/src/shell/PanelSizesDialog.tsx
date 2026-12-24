@@ -56,6 +56,7 @@ export function PanelSizesDialog({ open, t, measure, layout, onLayoutChange, onC
             larger: (name) => t('panelLarger', { name }),
             smallest: t('panelSmallest'),
             largest: t('panelLargest'),
+            fitsContent: t('panelFitsContent'),
             size: (rem) => t('splitterValue', { rem }),
           }}
         />

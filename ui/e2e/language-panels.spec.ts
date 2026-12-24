@@ -52,6 +52,18 @@ test('a term’s definition is one field, in the language the switch is on, and 
   expect(await revision(page)).toBe(2);
 });
 
+test('in the narrow Properties panel the switch stays beside its label, on the edge of the fields below it', async ({ page }) => {
+  await opened(page, 'pattern-file.sacm.xmi');
+  await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
+  const group = (await page.getByTestId(PATTERN).locator('.datum-segmented').boundingBox())!;
+  const label = (await page.getByTestId(PATTERN).getByText('Language', { exact: true }).boundingBox())!;
+  const version = (await page.getByRole('textbox', { name: 'Version' }).boundingBox())!;
+  expect(label.y).toBeGreaterThan(group.y);
+  expect(label.y + label.height).toBeLessThan(group.y + group.height);
+  // The input is inside its field's 1px border.
+  expect(Math.abs(group.x - version.x)).toBeLessThanOrEqual(1);
+});
+
 test('the Glossary and Element Properties show the same language', async ({ page }) => {
   await glossary(page);
   await item(page, 'ODD').click();
