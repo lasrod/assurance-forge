@@ -170,6 +170,8 @@ jobs:
       - run: pnpm --dir ui install --frozen-lockfile
       - run: pnpm --dir ui exec playwright install chromium
       - run: pnpm --dir ui wasm
+      # Step 3 of the same plan, with the large sample CI leaves out.
+      - run: cargo test --release -p af-rebuild --test changes
       - run: cargo build -p af-rebuild --example gestures
       - run: pnpm --dir ui build:e2e
       - run: pnpm --dir ui exec playwright test rebuild --project chromium

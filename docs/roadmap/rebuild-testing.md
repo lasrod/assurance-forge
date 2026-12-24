@@ -131,12 +131,55 @@ Found by it: a module that drew another module's top Goal offered no Goal of
 its own on its empty canvas (#1624, fixed), so `architecture` and
 `safety-case-sanitized-strict` could not be made.
 
-### 3. Changing, not only building (later)
+### 3. Changing, not only building
 
-On each rebuilt case, for each element: remove it and undo, change its
-text, take a line away and put it back, move it under another parent. The
-same checks after each. A fixed seed, and a cap per sample, keep it within
-the nightly's time.
+Built on 24 December 2026 in the core (`af_rebuild::changes`), over each
+sample as its file has it. Each element is changed by one edit and changed
+back by the opposite edit, made as a user would make it. Undo is not used: it
+returns to a kept copy of the case (S4 of
+[what must hold after any edit](../testing/properties.md)) and so shows
+nothing of the edit. Three things are held, by meaning (RB4):
+
+- **Alone:** the edit changed what it names, and what the mapping record says
+  changes with it, and nothing else.
+- **Back:** the opposite edit gives the case there was, but for what the
+  record says the first one took, such as a line's ACP or description. The
+  elements of each kind are counted too, as an element nothing draws would
+  be left in the file unseen.
+- **Told:** what a removal lists beforehand is what goes, and a place offered
+  for a move or a connection takes the node, or refuses it with the code said
+  beforehand.
+
+| Changed | And back |
+|---|---|
+| Identifier, name, and statement in each language | The text it had |
+| Undeveloped, public and defeated marks; a ball | The mark or ball it had |
+| Two elements added under each node, a counter goal, an ACP on each line | Removed |
+| The node moved to another parent, to the top level, to two other modules | Moved or connected back |
+| Each line removed | Drawn again by Connect |
+| Each location, version, date, owner and status of evidence | The one it had |
+| Each node removed | Not made again: judged by what was listed |
+
+`ONE_WAY` says why the editor refuses the opposite of some edits, and the
+test's `NO_WAY_BACK` how many there are in each sample. The cases the editor
+made itself (RB8) are changed as well, one with a public goal among them.
+Pull requests leave out the largest sample, whose 246 nodes take most
+of the time; the nightly takes it too. For a person to read, one sample or
+all:
+
+```bash
+cargo run --release -p af-rebuild --example changes -- modular.sacm.xmi
+```
+
+The first run made some 11,000 edits and asked for 15,000 places in the 49
+samples. No edit changed anything the record does not name. It found one
+limit nobody had ruled on: a line removed in a contract module cannot be drawn
+again (#1629).
+
+Not covered: the glossary, a module's name and description, a pattern's
+texts, the lines of a challenge, and whether an edit raises a problem it
+should not. The interface's own gestures for these edits are the other browser
+tests' to check.
 
 ### 4. Friction (later)
 

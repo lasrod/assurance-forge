@@ -56,6 +56,13 @@ pnpm --dir ui build:e2e
 cd ui && AF_E2E_REBUILD=modular.sacm.xmi npx playwright test rebuild --project=chromium
 ```
 
+The same job first changes each element of every sample and changes it back
+(step 3 of the plan), with the largest sample CI leaves out:
+
+```bash
+cargo test --release -p af-rebuild --test changes
+```
+
 ## On the maintainer's machine
 
 Before a release, in about half an hour and about 0.35 USD of Claude usage:
