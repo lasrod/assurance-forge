@@ -34,8 +34,9 @@ Open your case in Assurance Forge, choose Review ▸ Agents… and turn on
 - "Review the selected node in Assurance Forge."
 - "Challenge this goal."
 
-Assurance Forge asks you before an agent reads the case and before it files
-anything. What it files waits in the review for you to decide.
+Assurance Forge asks you before an agent reads the case or files anything,
+until you allow it always. What it files waits in the review for you to
+decide.
 
 ## What it holds
 
