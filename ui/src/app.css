@@ -2318,10 +2318,6 @@
 
   /* The texts of the selected element that are edited: label beside field
      for a single line, label over field for prose, which needs the width. */
-  /* A line's description under the rows of its SACM relationship (#1603): spaced from them as a row is. */
-  .af-properties + .af-text-properties {
-    margin-block-start: var(--datum-space-4);
-  }
   .af-text-properties {
     display: grid;
     /* The label column is the property grids' own, whatever its labels, so
@@ -2331,6 +2327,12 @@
     gap: var(--datum-space-4) var(--datum-space-8);
     align-items: center;
     margin-block-end: var(--datum-space-8);
+  }
+  /* A line's description after the rows of its SACM relationship, or after
+     Clear declaration (#1603): farther from them than from its own label. */
+  .af-properties + .af-text-properties,
+  .af-line-declaration-clear + .af-text-properties {
+    margin-block-start: var(--datum-space-8);
   }
 
   /* The language of the texts below (#1454): on the fields' columns, and

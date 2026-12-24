@@ -2548,11 +2548,11 @@ function RelationshipSection({
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
           GSN is what the user works in, so it starts closed; but open for a line declared other than asserted,
-          whose declaration is shown nowhere else (#940). */}
+          or described, which is shown nowhere else (#940, #1603). */}
       <Section
         key={details.id}
         title={t('sectionRelationship')}
-        defaultOpen={declared || openLine === details.id}
+        defaultOpen={declared || details.descriptionTexts.values.length > 0 || openLine === details.id}
         onOpenChange={(open) => onOpenLine(open ? details.id : null)}
       >
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
@@ -2582,24 +2582,6 @@ function RelationshipSection({
             <PropertyRow label={t('propertyCodes')} value={codeList(details.codes.map((code) => code.code))} mono />
           )}
         </PropertyGrid>
-        {/* What the file says of the line (W109, #1603), drawn nowhere: the fields a node's statement uses. */}
-        {descriptionShown(details) && (
-          <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
-            <TextInLanguages
-              label={t('propertyLineDescription')}
-              texts={details.descriptionTexts}
-              languages={languages}
-              t={t}
-              of={selected.revision}
-              waiting={behind}
-              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
-              hint={t('statementHint', { apply: applyShortcut() })}
-              multiline
-              readOnly={details.descriptionRefusal !== null}
-              data-testid="line-description"
-            />
-          </div>
-        )}
         {clearOffered && (
           <div className="af-line-declaration-clear">
             <Button
@@ -2632,6 +2614,24 @@ function RelationshipSection({
             >
               {asking && t('clearDeclarationConsequence', { line: lineName, declaration: declarationWords(declaration, t) })}
             </Consequence>
+          </div>
+        )}
+        {/* What the file says of the line (W109, #1603), drawn nowhere: the fields a node's statement uses. */}
+        {descriptionShown(details) && (
+          <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
+            <TextInLanguages
+              label={t('propertyLineDescription')}
+              texts={details.descriptionTexts}
+              languages={languages}
+              t={t}
+              of={selected.revision}
+              waiting={behind}
+              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
+              hint={t('statementHint', { apply: applyShortcut() })}
+              multiline
+              readOnly={details.descriptionRefusal !== null}
+              data-testid="line-description"
+            />
           </div>
         )}
       </Section>

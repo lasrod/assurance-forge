@@ -111,7 +111,7 @@ test('a refused move names the declared line, in Japanese too', async ({ page })
 test('a described line shows its description, and an asserted one offers no clear', async ({ page }) => {
   await opened(page);
   await selectLine(page, 'I1', 'G3');
-  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
+  // Open already: its description is shown nowhere else.
   await expect(page.getByTestId('line-description')).toHaveValue('Hardware and software faults together are all the faults.');
   await expect(page.getByTestId('line-declaration')).toContainText('Asserted');
   await expect(page.getByTestId('line-declaration-clear')).toHaveCount(0);
@@ -120,7 +120,7 @@ test('a described line shows its description, and an asserted one offers no clea
 test('a line’s description is written in both languages, each in one edit that Undo takes back (W109, #1603)', async ({ page }) => {
   await opened(page);
   await selectLine(page, 'I1', 'G3');
-  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
+  // Open already: its description is shown nowhere else.
   const english = page.getByTestId('line-description');
   await english.fill('Every fault is one of the two.');
   await english.press('Control+Enter');
