@@ -2468,7 +2468,7 @@
   }
 
   /* Prose, and a line that is often too long beside its label (a
-     pattern's identifier, #1610): the control 4px under the label's line, where a (?)'s hit area,
+     pattern's name and identifier, #1610, #1612): the control 4px under the label's line, where a (?)'s hit area,
      hung as DATUM's field hangs it, ends. */
   .af-text-property:is([data-multiline], [data-stacked]) {
     grid-template-columns: minmax(0, 1fr);
@@ -2476,9 +2476,10 @@
   }
 
   /* With the rows' own 4px, the 16px DATUM keeps between fields whose labels
-     are above them: the label is its own field's, not the one's over it. */
+     are above them: the label is its own field's, not the one's over it.
+     Under it alone: such rows come first in their section. */
   .af-text-property[data-stacked] {
-    margin-block: var(--datum-space-12);
+    margin-block-end: var(--datum-space-12);
   }
 
   /* The label at the size of the other labels beside it, (?) or none. */
@@ -2548,7 +2549,7 @@
      field columns as the fields beside it: with their gap, as a subgrid of a
      narrower one starts its second column half the difference to the left.
      The label on the value's first line, when either wraps (#1272). */
-  .af-text-property:not([data-multiline]) > .af-language-row {
+  .af-text-property:not([data-multiline], [data-stacked]) > .af-language-row {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
@@ -2557,7 +2558,7 @@
   }
 
   /* Its command under the value it is about, not under the label (#1454). */
-  .af-text-property:not([data-multiline]) > .af-language-row > .datum-field-action {
+  .af-text-property:not([data-multiline], [data-stacked]) > .af-language-row > .datum-field-action {
     grid-column: -2 / -1;
     justify-self: start;
     margin-inline-start: calc(var(--datum-space-8) + var(--datum-stroke-structural));

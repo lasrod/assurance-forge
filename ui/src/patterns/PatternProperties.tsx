@@ -106,6 +106,7 @@ export function PatternProperties({
           name={pattern.name}
           nameLanguage={pattern.nameLanguage}
           holds={holds}
+          stacked
           languages={langs}
           t={t}
           revision={revision}

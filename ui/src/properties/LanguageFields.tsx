@@ -528,6 +528,7 @@ function OtherRow({
   row,
   copy,
   multiline,
+  stacked = false,
   mono,
   status,
   help,
@@ -541,6 +542,8 @@ function OtherRow({
   row: Pick<LanguageRow, 'lang' | 'text'>;
   copy: LanguageCopy;
   multiline: boolean;
+  /** Its label above it, as the field's (`TextProperty`). */
+  stacked?: boolean;
   /** As the editable field's: an identifier-like text in the monospace face. */
   mono?: boolean;
   status?: ReactNode;
@@ -563,7 +566,7 @@ function OtherRow({
     };
   }, [onGone]);
   return (
-    <div className="af-text-property" ref={at} data-multiline={multiline ? '' : undefined}>
+    <div className="af-text-property" ref={at} data-multiline={multiline ? '' : undefined} data-stacked={stacked ? '' : undefined}>
       <ReadOnlyField
         label={label}
         language={row.lang}
@@ -662,6 +665,8 @@ export interface NameInLanguagesProps {
   labelAction?: ReactNode;
   /** The same command as an item of the name's menu, where it has one (#1454): its words, and what it does. */
   menuCommand?: { label: string; onChoose: () => void };
+  /** Under the switch, its label above it, so that it has a side dock's whole width (#1612). */
+  stacked?: boolean;
   'data-testid': string;
 }
 
@@ -706,6 +711,7 @@ function SwitchedName({
   help,
   labelAction,
   menuCommand,
+  stacked,
   'data-testid': testId,
 }: NameInLanguagesProps) {
   const view = useLanguageView()!;
@@ -864,6 +870,7 @@ function SwitchedName({
           placeholder={placeholder}
           describedBy={here ? undefined : replacesId}
           help={help}
+          stacked={stacked}
           {...(two ? { language: here ? (own ?? to) : to, languageCopy: copy } : {})}
           action={here ? action : undefined}
           data-testid={testId}
@@ -880,6 +887,7 @@ function SwitchedName({
           row={{ lang: own, text: name ?? '' }}
           copy={copy}
           multiline={false}
+          stacked={stacked}
           help={fieldShown ? undefined : help}
           action={action}
           after={
