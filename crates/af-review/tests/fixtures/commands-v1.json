@@ -559,5 +559,21 @@
     "language": "en",
     "name": "Brake control unit",
     "version": "4.2"
+  },
+  {
+    "command": "addGlossary",
+    "created": [
+      "new61"
+    ],
+    "language": "en",
+    "name": "Standards"
+  },
+  {
+    "command": "setGlossaryName",
+    "created": [
+      "new62"
+    ],
+    "element": "TP1",
+    "name": "Core terms"
   }
 ]

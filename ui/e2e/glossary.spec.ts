@@ -91,7 +91,7 @@ test('with several packages and none chosen, the add asks which', async ({ page 
   // The list is labelled, with no sentence above it (DG2); how a term is
   // matched is behind its (?) (DG1).
   await expect(dialog.locator('.datum-meta, .datum-field-message')).toHaveCount(0);
-  await expect(dialog.getByRole('listbox', { name: 'Package' })).toBeVisible();
+  await expect(dialog.getByRole('listbox', { name: 'Glossary' })).toBeVisible();
   const matched = dialog.getByTestId('add-term-text-tip');
   await matched.getByRole('button', { name: 'About Term' }).click();
   await expect(await toggletipSaid(matched)).toHaveText('Matched as written, capitals too.');
@@ -99,7 +99,7 @@ test('with several packages and none chosen, the add asks which', async ({ page 
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('add-term-text').fill('fault');
   await expect(dialog.getByTestId('add-term-confirm')).toHaveAttribute('aria-disabled', 'true');
-  await expect(dialog.getByTestId('add-term-confirm')).toHaveAccessibleDescription('Choose a package');
+  await expect(dialog.getByTestId('add-term-confirm')).toHaveAccessibleDescription('Choose a glossary');
   await dialog.getByRole('option', { name: 'CoreTerms' }).click();
   await dialog.getByTestId('add-term-confirm').click();
   await expect.poll(() => revision(page)).toBe(2);
@@ -176,7 +176,7 @@ test('categories are set on a term, added, renamed, and kept while a term names 
   const name = page.getByTestId('glossary-category-name');
   await name.fill('Scope');
   await name.press('Enter');
-  await expect(status(page)).toHaveText('Nothing changed. Another category of this package has that name.');
+  await expect(status(page)).toHaveText('Nothing changed. Another category of this glossary has that name.');
   // Nothing names it: removed.
   await item(page, 'Method').click();
   await page.getByTestId('glossary-remove').click();

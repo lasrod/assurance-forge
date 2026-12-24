@@ -1,4 +1,5 @@
-//! The glossary's part of the plan (W40 to W42, W79): its categories, then
+//! The glossary's part of the plan (W40 to W42, W79, W109, W110): the
+//! glossaries, each by its name, then their categories, then
 //! its terms, each with its name, definition, source and categories, before
 //! the arguments, whose term contexts name them (T4). A pattern's
 //! parameters are declared, as Pattern Properties declares them (R34).
@@ -10,8 +11,8 @@ use sacm::model::{ElementKind as SacmKind, ReferenceEnd, SacmElement};
 use super::{Made, Planner, Why};
 use crate::texts::{self, ENGLISH};
 
-/// The name a terminology package made for a first term takes: the
-/// interface's word (`glossary`, W40).
+/// The name the first terminology package is made with, for a first term or
+/// by Add Glossary: the interface's word (`glossary`, W40, W109).
 pub const GLOSSARY_PACKAGE: &str = "Glossary";
 
 impl Planner<'_> {
@@ -19,11 +20,29 @@ impl Planner<'_> {
     /// (TP14), in document order.
     pub(super) fn glossary(&mut self) {
         let packages = crate::texts::glossaries(self.document);
-        for package in packages.iter().skip(1) {
-            self.unplanned(
-                format!("glossary {}", package.id().as_str()),
-                Why::NoCommand,
-                "a second terminology package: an add makes one only where the file has none (W40), so its terms go into the first",
+        for (at, package) in packages.iter().enumerate() {
+            let id = package.id().as_str().to_owned();
+            let (language, name) =
+                texts::name(*package).unwrap_or_else(|| (ENGLISH.to_owned(), String::new()));
+            // The first is made as the interface names one, then renamed;
+            // another is asked for by its name.
+            let made_as = if at == 0 { GLOSSARY_PACKAGE } else { &name };
+            self.step(
+                format!("glossary {id}"),
+                Command::AddGlossary {
+                    name: made_as.to_owned(),
+                    language: None,
+                },
+                Made::Glossary(id.clone()),
+            );
+            self.step(
+                format!("glossary name {id}"),
+                Command::SetGlossaryName {
+                    element: id,
+                    name,
+                    language: Some(language),
+                },
+                Made::Nothing,
             );
         }
         let held: Vec<SacmElement<'_>> = self
@@ -60,7 +79,7 @@ impl Planner<'_> {
         self.step(
             format!("category {id}"),
             Command::AddCategory {
-                package: None,
+                package: texts::glossary_of(category),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
                 name: name.clone(),
             },
@@ -89,7 +108,7 @@ impl Planner<'_> {
         } else {
             // As the interface adds one: its text first, its name after.
             Command::AddTerm {
-                package: None,
+                package: texts::glossary_of(term),
                 new_package_name: GLOSSARY_PACKAGE.to_owned(),
                 name: String::new(),
                 text,

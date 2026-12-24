@@ -1,5 +1,5 @@
-// The Case Explorer (W57 to W59, W71, W93; #1304, #1309): the file's packages as
-// its tree, what a row shows, its menu, and the dialogs that name a module.
+// The Case Explorer (W57 to W59, W71, W93, W109, W110; #1304, #1309): the file's packages as
+// its tree, what a row shows, its menu, and the dialogs that name a module or a glossary.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useViewport } from '../canvas/useViewport';
@@ -9,11 +9,12 @@ import { chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from '../languages/languages';
 import { freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { packageNamed } from '../shell/statusWords';
+import { freshName } from '../panels/GlossaryPanel';
 import { useContextMenu } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { explorerTree, opensOnModules } from '../diagram/outline';
 import { packageKind } from '../i18n/packages';
-import { NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES, RENAME_MODULE, RENAME_CASE, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE } from '../diagram/menuItems';
+import { NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES, RENAME_MODULE, RENAME_CASE, NEW_GLOSSARY, RENAME_GLOSSARY, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE } from '../diagram/menuItems';
 import type { CaseDocument } from '../document/useDocument';
 import type { EditShown } from '../document/documentState';
 
@@ -21,6 +22,11 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** The Case Explorer's row for the file itself, above its packages. */
 export const FILE_ROW = ':file';
+
+/** A glossary of the case's own: a terminology package, not a pattern's copy's (TP14). */
+function isGlossary(item: Package): boolean {
+  return item.kind === 'TerminologyPackage' && !item.pattern;
+}
 
 export function useCaseExplorer({
   opened,
@@ -36,6 +42,7 @@ export function useCaseExplorer({
   fileReadOnly,
   contractReason,
   followEdit,
+  onGlossaryMade,
   t,
   doc,
 }: Pick<CaseDocument, 'opened' | 'packages' | 'fileName' | 'diagram'> & {
@@ -48,10 +55,13 @@ export function useCaseExplorer({
   fileReadOnly: MessageKey | null;
   contractReason: MessageKey | null;
   followEdit: ReturnType<typeof useViewport>['followEdit'];
+  /** A glossary was added (W109): it is shown in the Glossary tab. */
+  onGlossaryMade: (id: string) => void;
   t: T;
   doc: CaseDocument;
 }) {
   const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, setCaseName: setCaseNameWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
+  const { addGlossary: addGlossaryWith, setGlossaryName: setGlossaryNameWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants } = doc;
   // The Case Explorer: the file, and its packages under it, the pattern
   // packages under Patterns (TP14).
@@ -161,6 +171,8 @@ export function useCaseExplorer({
   /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
   const menuCase =
     packages.find((item) => item.id === explorerMenuRow && item.theCase) ?? null;
+  /** A glossary of the case's own, renamed (W110); a pattern's copy's is read only (TP14). */
+  const menuGlossary = packages.find((item) => item.id === explorerMenuRow && isGlossary(item)) ?? null;
   /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
   const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
   /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
@@ -170,6 +182,11 @@ export function useCaseExplorer({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
+  /** Asks for a new glossary's name (W109), from the menu and from the Glossary tab. */
+  const askGlossary = () => {
+    if (fileReadOnly !== null) return;
+    setModuleAsk({ mode: 'glossary', id: null, name: freshName(t('glossary'), packages.filter(isGlossary).map((item) => item.name)), language: null });
+  };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -204,6 +221,8 @@ export function useCaseExplorer({
     else if (id === RENAME_MODULE && menuModule)
       setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
     else if (id === RENAME_CASE && menuCase) setModuleAsk({ mode: 'case', id: menuCase.id, name: menuCase.name ?? '', language: menuCase.nameLanguage });
+    else if (id === NEW_GLOSSARY) askGlossary();
+    else if (id === RENAME_GLOSSARY && menuGlossary) setModuleAsk({ mode: 'glossary', id: menuGlossary.id, name: menuGlossary.name ?? '', language: menuGlossary.nameLanguage });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
     else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
@@ -230,6 +249,16 @@ export function useCaseExplorer({
   /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
   const moduleDone = async (ask: ModuleAsk, name: string, language: string): Promise<string | null> => {
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
+    if (ask.mode === 'glossary') {
+      const answer =
+        ask.id === null
+          ? await addGlossaryWith(name, language, shownAfter)
+          : await setGlossaryNameWith(ask.id, name, language, { written: nameWrittenIn(ask.language, language), retagged: name.trim() === ask.name }, shownAfter);
+      if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
+      setModuleAsk(null);
+      if (ask.id === null && answer.element) onGlossaryMade(answer.element);
+      return null;
+    }
     const answer =
       ask.mode === 'rename'
         ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
@@ -258,8 +287,10 @@ export function useCaseExplorer({
     menuModule,
     menuContract,
     menuCase,
+    menuGlossary,
     menuCopy,
     menuInside,
+    askGlossary,
     chooseExplorerMenu,
     moduleAsk,
     setModuleAsk,

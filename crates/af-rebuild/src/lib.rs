@@ -100,6 +100,8 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
         "setTermCategories",
         "set_term_categories",
     ),
+    ("addGlossary", "addGlossary", "add_glossary"),
+    ("setGlossaryName", "setGlossaryName", "set_glossary_name"),
     ("addCategory", "addCategory", "add_category"),
     ("setCategoryName", "setCategoryName", "set_category_name"),
     ("addTermContext", "addTermContext", "add_term_context"),
@@ -614,6 +616,7 @@ impl Replay {
             | Made::Description(id)
             | Made::Resource(id)
             | Made::Artifact(id)
+            | Made::Glossary(id)
             | Made::Term(id)
             | Made::Category(id) => Some(id.clone()),
         };
@@ -748,6 +751,7 @@ impl Replay {
             Made::Interface(id) => (id, of_kind(&[SacmKind::ArgumentPackageInterface])),
             Made::Resource(id) => (id, of_kind(&[SacmKind::Resource])),
             Made::Artifact(id) => (id, of_kind(&[SacmKind::Artifact])),
+            Made::Glossary(id) => (id, of_kind(&[SacmKind::TerminologyPackage])),
             Made::Term(id) => (id, of_kind(&[SacmKind::Term])),
             Made::Category(id) => (id, of_kind(&[SacmKind::Category])),
         };

@@ -528,6 +528,39 @@ pub enum Command {
     },
     /// Remove the term `element` (W43).
     RemoveTerm { element: String },
+    /// Add a glossary, an empty terminology package, named `name`, beside
+    /// those the case has (W109). Its terms and categories are then added
+    /// with `addTerm` and `addCategory`, naming it as their package.
+    AddGlossary {
+        /// Its name, held without the space around it. An empty one
+        /// (AF-TERM-014) and one another glossary of the case has
+        /// (AF-TERM-013) are refused.
+        name: String,
+        /// The language the name is written in (LG6): English or the case's
+        /// second language; any other is refused (AF-EDIT-127). Absent,
+        /// English.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
+    },
+    /// Rename the glossary `element`, a terminology package of the case
+    /// (W110), which `case_overview` lists among the packages. Any other
+    /// element is refused (AF-TERM-007).
+    SetGlossaryName {
+        element: String,
+        /// The new name, held without the space around it. Among the
+        /// refusals: an empty name (AF-TERM-014), one another glossary of
+        /// the case has (AF-TERM-013), and a name held as an
+        /// `ExpressionLangString` (AF-TERM-010).
+        name: String,
+        /// The language the name is written in (LG6): English, the case's
+        /// second language, or the one the name has (empty for a name with
+        /// none); any other is refused (AF-EDIT-127). The name takes it.
+        /// Absent, the name keeps the language it has (W16).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
+    },
     /// Add a category named `name`, placed as a term is (W42).
     AddCategory {
         /// The SACM id of the terminology package to add it to; when null,
@@ -832,7 +865,8 @@ impl Command {
     /// `setPatternText`'s but for the identifier and the version,
     /// `setTermText`'s for a name or a definition, `addTerm`'s when it names
     /// one, `setEvidenceLocation`'s,
-    /// and `setCategoryName`'s and `setCaseName`'s when they name one. `None` for a command that
+    /// and `addGlossary`'s, `setGlossaryName`'s, `setCategoryName`'s and
+    /// `setCaseName`'s when they name one. `None` for a command that
     /// writes in no language, or reads in one (`usePattern`,
     /// `instantiate`).
     pub fn written_language_mut(&mut self) -> Option<&mut String> {
@@ -876,6 +910,14 @@ impl Command {
                 language: Some(language),
                 ..
             }
+            | Command::AddGlossary {
+                language: Some(language),
+                ..
+            }
+            | Command::SetGlossaryName {
+                language: Some(language),
+                ..
+            }
             | Command::SetCaseName {
                 language: Some(language),
                 ..
@@ -900,6 +942,7 @@ impl Command {
                 ..
             }
             | Command::SetCategoryName { element, .. }
+            | Command::SetGlossaryName { element, .. }
             | Command::SetCaseName { element, .. } => document.get(element),
             // The pattern's name is its first root's (W77).
             Command::SetPatternText {
@@ -966,6 +1009,7 @@ impl Command {
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
+            | Command::SetGlossaryName { element, .. }
             | Command::RemoveCategory { element }
             | Command::RemoveResource { resource: element }
             | Command::RemoveArtifact { artifact: element }
@@ -1088,6 +1132,7 @@ impl Command {
                 .collect(),
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
+            | Command::AddGlossary { .. }
             | Command::TagUntagged { .. }
             | Command::Restore
             | Command::Relink { .. }

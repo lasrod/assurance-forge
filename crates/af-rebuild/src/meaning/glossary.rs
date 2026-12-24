@@ -1,7 +1,7 @@
 //! The glossary and a pattern's description compared by meaning: each
 //! category's name; each term's text, name, definition, source and
-//! categories, and whether it is a pattern's parameter (R34); the name of
-//! the first terminology package, which the Glossary shows; and each topic
+//! categories, whether it is a pattern's parameter (R34), and the glossary
+//! that holds it; each terminology package's name; and each topic
 //! of a pattern's description (R33) by language.
 
 use std::collections::BTreeSet;
@@ -15,27 +15,25 @@ use crate::texts;
 impl Compare<'_> {
     pub(super) fn glossary(&mut self) {
         let (sample, rebuilt) = (self.sample, self.rebuilt);
-        let (packages, made) = (texts::glossaries(sample), texts::glossaries(rebuilt));
-        if let (Some(a), Some(b)) = (packages.first(), made.first()) {
-            let id = a.id().as_str();
-            let (an, bn) = (
-                texts::name_alike(texts::name(*a)),
-                texts::name_alike(texts::name(*b)),
-            );
-            if an != bn {
+        for package in texts::glossaries(sample) {
+            let id = package.id().as_str();
+            let Some(other) = mapped(self.map, id).and_then(|id| rebuilt.get(id)) else {
                 self.differ(
                     format!("glossary {id}"),
+                    NOT_MADE,
+                    "the terminology package is not in the rebuilt case".to_owned(),
+                );
+                continue;
+            };
+            let name = |element| texts::name_alike(texts::name(element));
+            let (a, b) = (name(package), name(other));
+            if a != b {
+                self.differ(
+                    format!("glossary name {id}"),
                     GLOSSARY,
-                    format!("terminology package named {an:?} rebuilt as {bn:?}"),
+                    format!("terminology package named {a:?} rebuilt as {b:?}"),
                 );
             }
-        } else if let Some(a) = packages.first() {
-            // One holding nothing: nothing is added to make it.
-            self.differ(
-                format!("glossary {}", a.id().as_str()),
-                NOT_MADE,
-                "the terminology package is not in the rebuilt case".to_owned(),
-            );
         }
         for element in sample.elements().filter(|e| own_entry(sample, *e)) {
             let id = element.id().as_str().to_owned();
@@ -59,6 +57,15 @@ impl Compare<'_> {
                     format!("{word} name {id}"),
                     GLOSSARY,
                     format!("name {a:?} rebuilt as {b:?}"),
+                );
+            }
+            // The glossary that lists it.
+            let held = texts::glossary_of(element).map(|id| self.to_rebuilt(&id));
+            if held != texts::glossary_of(other) {
+                self.differ(
+                    format!("{word} glossary {id}"),
+                    GLOSSARY,
+                    "in another glossary".to_owned(),
                 );
             }
             if word == "category" {
@@ -128,7 +135,10 @@ impl Compare<'_> {
         let made = made_for_the_sample(self.map);
         let extra: Vec<String> = rebuilt
             .elements()
-            .filter(|element| own_entry(rebuilt, *element))
+            .filter(|element| {
+                own_entry(rebuilt, *element) || element.kind() == SacmKind::TerminologyPackage
+            })
+            .filter(|element| af_terms::scope::pattern_package_of(rebuilt, *element).is_none())
             .filter(|element| !made.contains(element.id().as_str()))
             .map(|element| format!("{:?} {}", element.kind(), element.id().as_str()))
             .collect();

@@ -50,6 +50,8 @@ pub enum Made {
     Description(String),
     Resource(String),
     Artifact(String),
+    /// A glossary: a terminology package.
+    Glossary(String),
     /// A term of the glossary, or a pattern's parameter.
     Term(String),
     Category(String),

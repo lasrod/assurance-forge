@@ -204,7 +204,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             .unwrap_or_else(|| (other.clone(), element.clone(), other.clone()))
     };
     let modules = [Sacm::ArgumentPackage, Sacm::AssuranceCasePackage];
-    match choices.below(67) {
+    match choices.below(69) {
         0..=3 => Command::Add {
             parent: (!choices.chance(8)).then_some(element),
             kind,
@@ -465,6 +465,15 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
         },
         65 => Command::RemovePattern {
             element: names.kept(&modules, choices),
+        },
+        66 => Command::AddGlossary {
+            name: ["Glossary", "Standards"][choices.below(2)].to_owned(),
+            language: flag.then_some(language),
+        },
+        67 => Command::SetGlossaryName {
+            element: names.kept(&[Sacm::TerminologyPackage], choices),
+            name: text,
+            language: None,
         },
         _ => Command::TagUntagged { language },
     }

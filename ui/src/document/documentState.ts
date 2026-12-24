@@ -166,6 +166,9 @@ export type Said =
   | { kind: 'parameterRemoved'; token: string }
   /** A pattern used in the case (W80, W81): its name. */
   | { kind: 'patternUsed'; name: string; language?: string | null }
+  /** A glossary added, or renamed (W109, W110, #1602): its name, the case's text, in its language. */
+  | { kind: 'glossaryAdded'; name: string; language: string | null }
+  | { kind: 'glossaryRenamed'; name: string; language: string | null }
   | { kind: 'categoryAdded'; name: string; language?: string | null }
   | { kind: 'categoryRemoved'; name: string; language?: string | null }
   /** A term's text or categories, or a category's name, changed. */

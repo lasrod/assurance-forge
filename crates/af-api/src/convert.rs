@@ -1311,6 +1311,8 @@ pub(crate) fn proposal(
                 Command::RemovePattern { element } => copy_names(documents, element, None),
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
+                | Command::AddGlossary { name, .. }
+                | Command::SetGlossaryName { name, .. }
                 | Command::AddModule { name, .. }
                 | Command::AddModuleInside { name, .. }
                 | Command::AddContractModule { name, .. }
@@ -1544,7 +1546,15 @@ pub(crate) fn proposal(
                 Command::UsePattern { .. } => vec![pattern_language, None, None],
                 Command::RemovePattern { element } => vec![held_name(element), None],
                 Command::AddCategory { .. } => vec![en()],
+                Command::AddGlossary { language, .. } => {
+                    vec![language.as_deref().map_or_else(en, named)]
+                }
                 Command::SetCategoryName {
+                    element,
+                    name,
+                    language,
+                }
+                | Command::SetGlossaryName {
                     element,
                     name,
                     language,
@@ -1571,6 +1581,13 @@ pub(crate) fn proposal(
             let added = match &step.command {
                 Command::AddTerm { name, .. } | Command::AddCategory { name, .. } => Some(
                     sacm::model::LangString::new(name).with_lang(af_terms::text::DEFAULT_LANGUAGE),
+                ),
+                Command::AddGlossary { name, language } => Some(
+                    sacm::model::LangString::new(name).with_lang(
+                        language
+                            .as_deref()
+                            .unwrap_or(af_terms::text::DEFAULT_LANGUAGE),
+                    ),
                 ),
                 Command::AddModule { name, .. }
                 | Command::AddModuleInside { name, .. }

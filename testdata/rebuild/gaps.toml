@@ -745,14 +745,6 @@ ruling = "gap"
 issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "glossary TP_Standards"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
-
 # safety-case-sanitized-strict.sacm.xmi (found since)
 
 [[gap]]
@@ -785,14 +777,6 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 
 [[gap]]
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
-construct = "glossary TP_Standards"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1602
-why = "A case has one glossary the editor makes; a second terminology package, which the Glossary lists and adds terms to, cannot be added"
-
-[[gap]]
-sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
@@ -806,14 +790,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1603
 why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
-
-[[gap]]
-sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
-construct = "glossary TP_CoreTerms"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # sacm_example_core_argument.sacm.xmi
 
@@ -874,14 +850,6 @@ code = "AF-EDIT-006"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
-
-[[gap]]
-sample = "sample.sacm.xmi"
-construct = "glossary TP1"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # cse.sacm.xmi
 
@@ -960,14 +928,6 @@ code = "AF-EDIT-006"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
-
-[[gap]]
-sample = "evidence.sacm.xmi"
-construct = "glossary tp_evidence"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # gallery-roots-and-cycle.sacm.xmi
 
@@ -1082,16 +1042,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "GSN declares no line assumed; an edit declares a line defeated or clears its declaration (DF6)"
-
-# review-packets.sacm.xmi
-
-[[gap]]
-sample = "review-packets.sacm.xmi"
-construct = "glossary tp_packets"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # untagged.sacm.xmi
 
@@ -1271,14 +1221,6 @@ why = "As the interfaces' names of the first seven samples, each ruled deliberat
 
 [[gap]]
 sample = "terms.sacm.xmi"
-construct = "glossary tp_standards"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1602
-why = "A case has one glossary the editor makes; a second terminology package, which the Glossary lists and adds terms to, cannot be added"
-
-[[gap]]
-sample = "terms.sacm.xmi"
 construct = "terms held as an Expression"
 code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
@@ -1292,14 +1234,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "A text that is a term (an ExpressionLangString) is shown (L8) and left out of editing in the terminology plan (docs/roadmap/milestone-3-terminology.md, out of scope)"
-
-[[gap]]
-sample = "terms.sacm.xmi"
-construct = "glossary tp_core"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # pattern-acps.sacm.xmi
 
@@ -1513,16 +1447,6 @@ ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
-# pattern-choice-ball.sacm.xmi
-
-[[gap]]
-sample = "pattern-choice-ball.sacm.xmi"
-construct = "glossary tp_pattern"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
-
 # pattern-choice-nested.sacm.xmi
 
 [[gap]]
@@ -1532,41 +1456,3 @@ code = "AF-EDIT-114"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "E14: GSN marks a diamond with nothing, so a choice's uninstantiated mark is not drawn and cannot be set; the file marks one whose label holds a parameter"
-
-[[gap]]
-sample = "pattern-choice-nested.sacm.xmi"
-construct = "glossary tp_pattern"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
-
-# pattern-file.sacm.xmi
-
-[[gap]]
-sample = "pattern-file.sacm.xmi"
-construct = "glossary tp_pattern"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
-
-# pattern-hazards.sacm.xmi
-
-[[gap]]
-sample = "pattern-hazards.sacm.xmi"
-construct = "glossary tp_pattern"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
-
-# pattern-use.sacm.xmi
-
-[[gap]]
-sample = "pattern-use.sacm.xmi"
-construct = "glossary tp_pattern"
-code = "REBUILD-GLOSSARY"
-ruling = "gap"
-issue = 1602
-why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"

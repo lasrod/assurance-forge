@@ -223,6 +223,11 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeTermCategories', 'proposalChangeTermGeneric', a);
     case 'removeTerm':
       return named('proposalChangeRemoveTerm', 'proposalChangeTermGeneric', a);
+    case 'addGlossary':
+      return t('proposalChangeAddGlossary');
+    case 'setGlossaryName':
+      // The words quote its new name (W110), as the case's.
+      return t('proposalChangeRenameGlossary');
     case 'addCategory':
       return t('proposalChangeAddCategory');
     case 'setCategoryName':

@@ -465,6 +465,9 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     // The case itself (W93): its new name is quoted after the words.
     expect(changeWords(change('setCaseName', [pkg('case')], { texts: ['Braking'] }), en, noTerms)).toBe('Renames the case');
     expect(changeWords(change('setCaseName', [pkg('case')], { texts: ['制動'] }), ja, noTerms)).toBe('ケース名を変更');
+    // A glossary added and renamed (#1602), its name quoted after.
+    expect(changeWords(change('addGlossary', [], { texts: ['Standards'] }), en, noTerms)).toBe('Adds a glossary');
+    expect(changeWords(change('setGlossaryName', [pkg('tp')], { texts: ['規格'] }), ja, noTerms)).toBe('用語集名を変更');
     const named = proposal('P1', [change('setCaseName', [pkg('case')], { texts: ['制動'], textLanguages: ['ja'] })]);
     expect(proposalLines(named, en, noTerms)).toEqual([{ parts: ['Renames the case'], quotes: [{ text: '制動', language: 'ja' }] }]);
     // A module's, a contract module's or the case's description (W102): the text quoted in its language.

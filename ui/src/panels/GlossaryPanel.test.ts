@@ -39,9 +39,9 @@ describe('where a new term or category goes (L1)', () => {
   const glossary = (...packages: GlossaryPackage[]) => ({ packages }) as unknown as Glossary;
   const a = pkg('a', ['t1']);
   const b = pkg('b', ['t2']);
-  it('is the package selected, or the selected term’s', () => {
-    expect(termPlace(glossary(a, b), 'b')).toEqual({ place: b, ask: null });
-    expect(termPlace(glossary(a, b), 't1')).toEqual({ place: a, ask: null });
+  it('is the glossary selected, or the selected term’s, said among the several (#1602)', () => {
+    expect(termPlace(glossary(a, b), 'b')).toEqual({ place: b, ask: [a, b] });
+    expect(termPlace(glossary(a, b), 't1')).toEqual({ place: a, ask: [a, b] });
   });
   it('is asked where several can take it and none is chosen, a package that cannot take one being none', () => {
     const used = pkg('used', ['t9'], false);

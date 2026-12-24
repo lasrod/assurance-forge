@@ -1,11 +1,12 @@
 //! Changing the glossary of the terms sample (`testdata/sacm/terms.sacm.xmi`):
-//! W40 to W43 of `docs/standards/sacm-gsn-mapping.md`, and L9 of
+//! W40 to W43, W109 and W110 of `docs/standards/sacm-gsn-mapping.md`, and L9 of
 //! `docs/roadmap/milestone-3-terminology.md`. Each change is checked to
 //! write strictly, read back as made and leave the file valid.
 
 use af_terms::edit::{
-    Place, Refusal, TermError, TermField, Use, add_category, add_term, remove_category,
-    remove_term, set_category_name, set_term_categories, set_term_text, uses,
+    Place, Refusal, TermError, TermField, Use, add_category, add_glossary, add_term,
+    remove_category, remove_term, set_category_name, set_glossary_name, set_term_categories,
+    set_term_text, uses,
 };
 use af_terms::{Glossary, TermKind, glossary};
 use sacm::model::{Document, ElementKind, ReferenceEnd};
@@ -361,6 +362,117 @@ fn w41_a_terms_categories_are_set_in_order_each_once() {
             &["cat_other".to_owned()]
         )),
         Refusal::NotACategory
+    );
+}
+
+/// Each glossary's name and its language, in document order.
+fn glossary_names(document: &Document) -> Vec<(String, Option<String>)> {
+    document
+        .elements()
+        .filter(|element| element.kind() == ElementKind::TerminologyPackage)
+        .map(|element| {
+            let name = element.name().cloned().unwrap_or_default();
+            (
+                name.content().unwrap_or_default().to_owned(),
+                name.lang().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn w109_a_glossary_is_added_empty_beside_the_others_and_takes_terms() {
+    let mut document = sample("terms.sacm.xmi");
+    let before = glossary_names(&document);
+    let made = add_glossary(&mut document, " 規格 ", Some("ja")).expect("added");
+    let mut expected = before.clone();
+    expected.push(("規格".to_owned(), Some("ja".to_owned())));
+    let back = strict(&document);
+    assert_eq!(glossary_names(&back), expected);
+    let element = back.get(made.element.as_str()).expect("made");
+    assert_eq!(
+        element.parent().map(|parent| parent.kind()),
+        Some(ElementKind::AssuranceCasePackage)
+    );
+    assert_eq!(element.children().count(), 0);
+    // A term goes in it, by its id.
+    let term = add_term(&mut document, place(Some(&made.element)), "", "SOTIF", None)
+        .expect("a term in it");
+    let found = glossary(&strict(&document), "en");
+    let held = found
+        .packages
+        .iter()
+        .find(|package| package.id == made.element)
+        .expect("listed");
+    assert_eq!(
+        held.terms.iter().map(|t| &t.id).collect::<Vec<_>>(),
+        [&term.element]
+    );
+    // With no language chosen, English, as W40 names the first (W16).
+    add_glossary(&mut document, "Standards of the plant", None).expect("added");
+    assert_eq!(
+        glossary_names(&document).last(),
+        Some(&("Standards of the plant".to_owned(), Some("en".to_owned())))
+    );
+}
+
+#[test]
+fn w109_w110_a_glossary_name_is_given_and_no_others() {
+    let mut document = sample("terms.sacm.xmi");
+    let names = glossary_names(&document);
+    let (first, second) = (names[0].0.clone(), names[1].0.clone());
+    let before = strict(&document);
+    assert_eq!(
+        refusal(add_glossary(&mut document, "  ", None)),
+        Refusal::GlossaryNameEmpty
+    );
+    assert_eq!(
+        refusal(add_glossary(&mut document, &format!(" {second} "), None)),
+        Refusal::GlossaryNameTaken
+    );
+    assert_eq!(
+        refusal(set_glossary_name(&mut document, "tp_core", " ", None)),
+        Refusal::GlossaryNameEmpty
+    );
+    assert_eq!(
+        refusal(set_glossary_name(&mut document, "tp_core", &second, None)),
+        Refusal::GlossaryNameTaken
+    );
+    for not in ["cat_scope", "G1", "nothing"] {
+        assert_eq!(
+            refusal(set_glossary_name(&mut document, not, "Terms", None)),
+            Refusal::NotAPackage,
+            "{not}"
+        );
+    }
+    assert!(strict(&document) == before, "a refusal changes nothing");
+    // Its own name is not another's.
+    assert!(
+        set_glossary_name(&mut document, "tp_core", &first, None)
+            .expect("kept")
+            .is_none()
+    );
+    assert_eq!(Refusal::GlossaryNameTaken.code(), "AF-TERM-013");
+    assert_eq!(Refusal::GlossaryNameEmpty.code(), "AF-TERM-014");
+}
+
+#[test]
+fn w110_a_glossary_is_renamed_and_its_language_kept_unless_chosen() {
+    let mut document = sample("terms.sacm.xmi");
+    let held = glossary_names(&document)[0].1.clone();
+    let change = set_glossary_name(&mut document, "tp_core", " Core words ", None)
+        .expect("set")
+        .expect("changed");
+    assert_eq!(change.changed_ids().len(), 1);
+    assert_eq!(
+        glossary_names(&strict(&document))[0],
+        ("Core words".to_owned(), held)
+    );
+    set_glossary_name(&mut document, "tp_core", "基本用語", Some("ja")).expect("set");
+    set_glossary_name(&mut document, "tp_core", "基礎用語", None).expect("set");
+    assert_eq!(
+        glossary_names(&strict(&document))[0],
+        ("基礎用語".to_owned(), Some("ja".to_owned()))
     );
 }
 

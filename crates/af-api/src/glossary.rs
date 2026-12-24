@@ -293,6 +293,61 @@ impl Core {
         }
     }
 
+    /// Adds a glossary named `name` (W109), an empty terminology package, in
+    /// `language` when one is given (LG6): English or the case's second
+    /// language, else `AF-EDIT-127`; with none, English. The glossary is the
+    /// element answered.
+    pub fn add_glossary(&mut self, name: &str, language: Option<&str>) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let language = match language.map(|asked| self.written_in(asked)).transpose() {
+            Ok(language) => language,
+            Err(refusal) => return refusal,
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_glossary(name, language.as_deref()) {
+            Ok((made, record)) => self.changed(&record, Some(made.element)),
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Renames the glossary `id` (W110), a terminology package of the case,
+    /// in `language` when one is given (LG6): English, the case's second
+    /// language, or the one the name has (empty for none; else
+    /// `AF-EDIT-127`), which the name then takes; with none, its own kept.
+    /// `Unchanged` when it was named that.
+    pub fn set_glossary_name(
+        &mut self,
+        id: &str,
+        name: &str,
+        language: Option<&str>,
+    ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let language = match language {
+            None => None,
+            Some(asked) => match self.name_written_in(self.name_language(id), asked) {
+                Ok(language) => Some(language),
+                Err(refusal) => return refusal,
+            },
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .session
+            .set_glossary_name(id, name, language.as_deref())
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(error) => term_refused(&error),
+        }
+    }
+
     /// Adds a category named `name`, placed as [`Core::add_term`] places a
     /// term (W42). The category is the element answered.
     pub fn add_category(

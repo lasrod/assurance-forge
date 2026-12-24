@@ -113,6 +113,8 @@ const FORWARDED: Record<Forwarded, true> = {
   setTermText: true,
   setTermCategories: true,
   removeTerm: true,
+  addGlossary: true,
+  setGlossaryName: true,
   addCategory: true,
   setCategoryName: true,
   removeCategory: true,
