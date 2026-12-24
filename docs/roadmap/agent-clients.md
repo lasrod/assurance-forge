@@ -69,6 +69,7 @@ Three facts shape the plan:
 | AC3 | **Decided by the user on 15 December 2026.** How af-mcp reaches each system from a plugin is chosen after a short trial (step 2), from: the binaries in the plugin repository, one per system and processor; `mcpServers` naming the release's `.mcpb` (Claude); Gemini's release files; a small launcher. The trial runs on Windows, macOS and Linux, in Claude Code, Codex and Cowork, and includes an unsigned binary on macOS | No vendor documents a per-system binary in a Claude or Codex plugin. Guessing would ship a plugin that installs and then fails to start |
 | AC4 | **Decided by the user on 15 December 2026.** **Local only.** af-mcp is not hosted, and no tunnel is offered. ChatGPT on the web, plain ChatGPT chat and plain Claude chat reach only remote servers, so they are not supported; the guide points their users to Codex or Cowork on the same desktop application | A remote server, or OpenAI's tunnel, sends the case through a third party: against "no data leaves the machine without the user's explicit consent" and RA1 |
 | AC5 | **Decided by the user on 15 December 2026.** Listings: the **Claude directory** (a plugin bundle; it reaches Claude Code and Cowork) and the **MCP Registry** (`server.json`, the `.mcpb` from the release with its SHA-256). Cursor's marketplace if it is cheap. OpenAI's directory only once OpenAI approves Assurance Forge as a partner for "Desktop only" plugins: asking is the maintainer's step, through an OpenAI representative | The Claude directory and the Registry are open to any public repository. OpenAI's is not, for a local server |
+| AC6 | **Decided by the user on 24 December 2026**, after [the trial](#2-the-trial-ac3). The plugin repository carries af-mcp for each system, and one command, `server/af-mcp`, starts the right one: `af-mcp.exe` beside it on Windows, a short script that picks the program elsewhere. Connect and the desktop application recognise the plugin, and say the tool is connected by it rather than add a second server | One plugin and one install line for every system, started the same way in Claude Code and Codex. Two servers with the same tools would confuse the agent and its user |
 
 ## Steps
 
@@ -105,6 +106,55 @@ for the user.
 
 **Checks:** a table of client × system × result, with what was run.
 
+#### Tried on 24 December 2026, in part
+
+With af-mcp of release 0.6.0, in scratch settings folders, without a model:
+Claude Code 2.1.322, Codex CLI 0.180.0, Windows 11 and Ubuntu under WSL.
+"Starts" means that the client started af-mcp and spoke MCP with it; in
+Codex, that it listed af-mcp's 28 tools. The marketplace was a git
+repository on the same computer, cloned on Ubuntu.
+
+| Client | Windows x86_64 | Linux x86_64 | macOS arm64 |
+|---|---|---|---|
+| Claude Code | Starts | Starts | Not tried |
+| Codex CLI | Starts | Starts | Not tried |
+
+**One command reaches the right program.** Both manifests name
+`server/af-mcp`:
+
+- On Windows, the client starts `server/af-mcp.exe`, which lies beside it.
+- On macOS and Linux, `server/af-mcp` is a shell script of a few lines that
+  runs `server/<system>-<processor>/af-mcp`, and says so when there is none.
+
+**What the files must say:**
+
+- Claude Code reads `.claude-plugin/plugin.json` and `.mcp.json`, whose
+  command starts with `${CLAUDE_PLUGIN_ROOT}/`.
+- Codex reads the root `plugin.json` and `mcp.json` only when each names its
+  Agent Plugins `$schema`. The command is then `./server/af-mcp`, with no
+  variable, as that specification requires. Otherwise it took Claude's
+  files, whose variables it does not fill in, and af-mcp did not start.
+- Codex reads Claude's `.claude-plugin/marketplace.json`: one is enough.
+- Both kinds of file can lie side by side; each client took its own.
+- The scripts and programs need their executable bit in git, which a commit
+  made on Windows does not set by itself.
+
+**Size:** the three programs are 56 MB, and add about 19 MB to the
+repository's history with each release.
+
+**A problem found:** when Assurance Forge Connect or the desktop application
+has already set af-mcp up, Claude Code runs the plugin's as well: two
+servers with the same tools.
+
+**Not tried:** macOS, with its unsigned program (the Mac is available from
+29 December); Cowork; the ChatGPT desktop app; VS Code, Cursor and Gemini;
+installing from GitHub itself; an update of the plugin while af-mcp runs;
+a review run to its end.
+
+The result is AC6, above. The other choices were a `.mcpb` per system and
+Gemini's release files, which each work in one client, and a launcher that
+downloads, which would fetch and run a program at start.
+
 ### 3. The plugin repository (AC2)
 
 - `cargo xtask distribution` writes one folder:
@@ -112,7 +162,7 @@ for the user.
   - Agent Plugins' root `plugin.json`, `mcp.json` and `.agents/plugins/marketplace.json`;
   - `gemini-extension.json`;
   - one `skills/` (review, challenge, build) and Claude's `agents/`;
-  - af-mcp as AC6 says.
+  - af-mcp for each system, and `server/af-mcp`, as AC6 says.
 - No top-level `bin/`: Cowork and Claude chat refuse a plugin that has one.
 - Every option has a default, since Cowork does not prompt. The case folder
   defaults to none, which means "only the case open in Assurance Forge".
