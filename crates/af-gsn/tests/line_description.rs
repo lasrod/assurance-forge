@@ -1,4 +1,4 @@
-//! The description of a line's relationship set (W109, #1603), as a node's
+//! The description of a line's relationship set (W111, #1603), as a node's
 //! statement is written (W17, LG1): made, written into, added beside the
 //! others, and removed with its last value. What the view draws is as it
 //! was, and each change is written and read back strictly.
@@ -70,7 +70,7 @@ fn pair(lang: &str, text: &str) -> (String, String) {
 }
 
 #[test]
-fn w109_a_lines_description_is_made_and_nothing_drawn_changes() {
+fn w111_a_lines_description_is_made_and_nothing_drawn_changes() {
     let mut document = strict(CASE);
     let before = view(&document, "en");
     let made = set(
@@ -96,7 +96,7 @@ fn w109_a_lines_description_is_made_and_nothing_drawn_changes() {
 }
 
 #[test]
-fn w109_each_language_is_written_beside_the_other_and_the_last_removes_it() {
+fn w111_each_language_is_written_beside_the_other_and_the_last_removes_it() {
     let mut document = strict(CASE);
     set(&mut document, "I2", TextField::Statement, "根拠。", "ja").expect("set");
     assert_eq!(
@@ -110,7 +110,7 @@ fn w109_each_language_is_written_beside_the_other_and_the_last_removes_it() {
 }
 
 #[test]
-fn w109_what_is_refused_leaves_the_document_as_it_was() {
+fn w111_what_is_refused_leaves_the_document_as_it_was() {
     let mut document = strict(CASE);
     let before = written(&document);
     for (id, field, text, refusal) in [

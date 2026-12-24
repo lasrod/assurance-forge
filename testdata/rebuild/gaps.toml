@@ -739,14 +739,6 @@ why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expre
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "descriptions of lines"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1603
-why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
 construct = "glossary TP_Standards"
 code = "REBUILD-GLOSSARY"
 ruling = "gap"
@@ -754,14 +746,6 @@ issue = 1602
 why = "The first term or category makes the terminology package, named by the interface's word, Glossary; the Glossary shows its name, and nothing renames it"
 
 # safety-case-sanitized-strict.sacm.xmi (found since)
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "descriptions of lines"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1603
-why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 # assurance-forge-braking-example.sacm.xmi
 
@@ -798,14 +782,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W40: a term the Glossary adds is always a SACM Term; the file's are Expressions, which the Glossary shows and changes alike (L1), but for a source, which only a Term has"
-
-[[gap]]
-sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
-construct = "descriptions of lines"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1603
-why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "open-autonomy-safety-case.updated.v2.sacm.xmi"
@@ -902,14 +878,6 @@ decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "W8: a module's canvas adds a Goal only; a Strategy or a Solution with nothing above it cannot start an argument. As ruled for oasc-ja.sacm.xmi (#1328)"
 
 # description-kept.sacm.xmi
-
-[[gap]]
-sample = "description-kept.sacm.xmi"
-construct = "descriptions of lines"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1603
-why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "description-kept.sacm.xmi"
@@ -1066,14 +1034,6 @@ decision = "Decided by the maintainer on 24 December 2026 (#1328), as proposed"
 why = "Pattern notation in a case, not a pattern file: edited in a pattern editor only (decided on 4 December 2026, W65). As ruled for multiplicity.sacm.xmi (#1328)"
 
 # removal-described.sacm.xmi
-
-[[gap]]
-sample = "removal-described.sacm.xmi"
-construct = "descriptions of lines"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1603
-why = "Element Properties shows a line's description, and no edit writes or removes one; no decision on it is recorded. One entry for the sample, however many lines have one"
 
 [[gap]]
 sample = "removal-described.sacm.xmi"

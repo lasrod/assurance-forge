@@ -46,7 +46,7 @@ Built:
 - a line removed, or its node moved to the top level, taking the ball on it and its label (W37, W21, W55; G4)
 - the document of a new case (`new_case`, W51)
 - the case's own name set, the text and its language (`set_case_name`, W93, AF-EDIT-130, 131)
-- the description of a module, a contract module or the case set as a statement is (`set_package_description`, W102, AF-EDIT-139)
+- the description of a module, a contract module or the case set as a statement is (`set_package_description`, W102, AF-EDIT-139), and a line's (`set_text`, W111)
 - a statement's text said to be in another language, or removed, one edit each (`set_statement_language`, `remove_statement_text`, W94, AF-EDIT-134, 135; #1307)
 - a node's further descriptions, those after the statement the diagram draws, added, written per language and removed, one edit each (`add_description`, `set_description_text`, `remove_description`, W97 to W99, AF-EDIT-136, 137; #1364)
 - a module added beside another, renamed, and removed when it holds nothing and nothing refers to or into it, with why not (`add_module`, `rename_module`, `remove_module`, `module_removal`, W57 to W59, AF-EDIT-058 to 063; modular plan, M2)

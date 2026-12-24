@@ -1860,7 +1860,7 @@ Add an element of `kind` under the node `parent`, or at the top level when it is
 
 ### `setText`
 
-Set the identifier, name or statement of the node `element` to `text`.
+Set the identifier, name or statement of the node `element` to `text`; or, with `field` `Statement`, the description of the relationship `element`, one a line is drawn for, which no diagram draws.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
