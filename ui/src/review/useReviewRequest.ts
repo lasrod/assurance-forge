@@ -6,7 +6,7 @@ import type { AskReviewFor } from './AskReviewDialog';
 import type { Agents, Core, RequestKind, Review, ReviewAsk, ReviewScope } from '../core/Core';
 import type { RequestedMarks } from '../canvas/draw';
 import type { MessageKey } from '../i18n/messages';
-import { activityOf, checkingNode, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, wholeCase } from './reviewRequest';
+import { activityOf, checkingNode, pickedUp, requestNodes, requestProgress, requestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 import { reviewRefusal } from './FindingDialog';
 import type { CaseDocument } from '../document/useDocument';
@@ -22,7 +22,7 @@ export function useReviewRequest(
     outline,
     diagram,
     selected,
-    described,
+    descriptions,
     fileName,
     agents,
     now,
@@ -31,12 +31,10 @@ export function useReviewRequest(
     t,
     doc,
     onAsked,
-  }: Pick<CaseDocument, 'opened' | 'outline' | 'diagram' | 'fileName'> & {
+  }: Pick<CaseDocument, 'opened' | 'outline' | 'descriptions' | 'diagram' | 'fileName'> & {
     caseOpen: boolean;
     review: Review | null;
     selected: string | null;
-    /** The ACPs' descriptions (`descriptionNames`). */
-    described: ReadonlyMap<string, string>;
     agents: Agents | null;
     now: number;
     /** The user's name for reviews; null for none. */
@@ -79,7 +77,7 @@ export function useReviewRequest(
     [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
   );
   // A node, or an ACP's description, which is reviewed as one (V14).
-  const selectedNode = selected !== null && (diagram?.diagram.nodes.some((node) => node.id === selected) || described.has(selected)) ? selected : null;
+  const selectedNode = selected !== null && (diagram?.diagram.nodes.some((node) => node.id === selected) || descriptions.some((each) => each.id === selected)) ? selected : null;
   useEffect(() => {
     const link = core?.agents;
     if (!link || !reach) return;
@@ -87,13 +85,13 @@ export function useReviewRequest(
   }, [core, reach, request, selectedNode, fileName]);
   /** Ask an agent to review… or, with `challenge`, Ask an agent to challenge… (CR3 of the challenge round), about the node `id`. */
   const start = (id: string, kind: RequestKind = 'review') => {
-    setAsking({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length }, kind);
+    setAsking({ node: id, name: nodeName(id), under: requestNodes(outline, descriptions, id, 'branch').length - 1, whole: requestNodes(outline, descriptions, id, 'case').length }, kind);
   };
   const ask = async (scope: ReviewScope) => {
     if (!about) return;
     const asked = askingKind;
     setAsking(null);
-    const nodes = requestNodes(outline, about.node, scope);
+    const nodes = requestNodes(outline, descriptions, about.node, scope);
     const at = Date.now();
     const result = await doc.changeReview((on) => (asked === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
     if (result.result === 'refused') {

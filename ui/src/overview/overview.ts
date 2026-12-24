@@ -2,8 +2,8 @@
 // the outline. A derived view: nothing here is kept, no rule about the
 // argument is made here, and nothing adds up to a figure for the whole.
 
-import type { Overview, OverviewCounts, OverviewElement, OutlineRow } from '../core/Core';
-import { nodesUnder } from '../review/reviewRequest';
+import type { Overview, OverviewCounts, OverviewElement, OutlineDescription, OutlineRow } from '../core/Core';
+import { requestNodes } from '../review/reviewRequest';
 
 /** What an element is listed for, in the order it is listed. */
 export const TO_RESOLVE = ['error', 'warning', 'finding', 'unanswered'] as const;
@@ -12,9 +12,12 @@ export const NOT_FINISHED = ['undeveloped', 'byContract', 'noSupport', 'uninstan
 export const NOT_JUDGED = ['notJudged'] as const;
 export type Concern = (typeof TO_RESOLVE)[number] | (typeof NOT_FINISHED)[number] | (typeof NOT_JUDGED)[number];
 
+/** What a list says of an element. */
+export type Named = Pick<OutlineRow, 'id' | 'identifier' | 'name' | 'nameLanguage' | 'statement' | 'statementLanguage'>;
+
 export interface Item {
   concern: Concern;
-  row: OutlineRow;
+  row: Named;
 }
 
 /** The most nodes a picture shows: with more, its identifiers are too small to read. */
@@ -98,6 +101,8 @@ export interface Claim {
 export class Case {
   readonly rows: ReadonlyMap<string, OutlineRow>;
   readonly elements: ReadonlyMap<string, OverviewElement>;
+  /** What each element is called: its row, or an ACP's description, which has none. */
+  readonly names: ReadonlyMap<string, Named>;
   private readonly parents = new Map<string, string>();
   private readonly order = new Map<string, number>();
   private readonly claims = new Map<string, Claim>();
@@ -105,6 +110,7 @@ export class Case {
   constructor(
     readonly overview: Overview,
     private readonly outline: readonly OutlineRow[],
+    private readonly descriptions: readonly OutlineDescription[] = [],
   ) {
     this.elements = new Map(overview.elements.map((element) => [element.id, element]));
     // Of both: the outline may be a revision ahead of the figures.
@@ -119,6 +125,10 @@ export class Case {
       }
       above[row.level - 1] = row.id;
     }
+    // A description comes after the first node a line of it leaves.
+    const described = descriptions.filter((each) => this.elements.has(each.id));
+    this.names = new Map<string, Named>([...this.rows, ...described.map((each) => [each.id, each] as const)]);
+    for (const each of described) this.order.set(each.id, Math.min(...each.from.map((node) => this.order.get(node) ?? outline.length)) + 0.5);
   }
 
   /** The case is small enough to show as pictures. */
@@ -135,7 +145,7 @@ export class Case {
     const rank = (item: Item) => which.indexOf(item.concern) * (this.order.size + 1) + (this.order.get(item.row.id) ?? this.order.size);
     return this.overview.elements
       .flatMap((element) => {
-        const row = this.rows.get(element.id);
+        const row = this.names.get(element.id);
         return row
           ? concerns(element)
               .filter((concern) => which.includes(concern))
@@ -149,7 +159,7 @@ export class Case {
     const kept = this.claims.get(id);
     if (kept) return kept;
     const module = this.elements.get(id)?.module;
-    const nodes = [id, ...nodesUnder(this.outline, id)].filter((node) => this.rows.has(node) && this.elements.get(node)?.module === module);
+    const nodes = requestNodes(this.outline, this.descriptions, id, 'branch').filter((node) => this.names.has(node) && this.elements.get(node)?.module === module);
     const claim = { row: this.rows.get(id)!, nodes, counts: countsOf(nodes.map((node) => this.elements.get(node)!)) };
     this.claims.set(id, claim);
     return claim;

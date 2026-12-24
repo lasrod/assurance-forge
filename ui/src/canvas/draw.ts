@@ -728,8 +728,17 @@ function drawAcps(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
     if (label.size * scale < SMALLEST_TEXT_PX) continue;
     context.fillStyle = palette.secondary;
     context.font = `${label.weight} ${label.size}px ${families.identifier}`;
-    context.fillText(label.text, label.x, label.baseline);
+    // The overview draws a description's square larger: its label is as much farther off.
+    const off = marks.overview?.has(acp.claim) && acp.package === null ? Math.max(0, (OVERVIEW_ACP / scale - square.width) / 2) : 0;
+    const side = labelSide(acp);
+    context.fillText(label.text, label.x + (side === 'right' ? off : side === 'left' ? -off : 0), label.baseline - (side === 'above' ? off : 0));
   }
+}
+
+/** Where an ACP's label is of its square. */
+function labelSide({ square, label }: AcpMark): 'left' | 'right' | 'above' {
+  if (label.x >= square.x + square.width) return 'right';
+  return label.x + label.width <= square.x ? 'left' : 'above';
 }
 
 /**
@@ -852,10 +861,38 @@ export function copyToShow(
   return copies.find(inView) ?? chosen ?? copies[0];
 }
 
-/** Everything drawn for the node with this id or the edge with this key, or null when it is neither. */
+/**
+ * Everything drawn for the node with this id, the edge with this key, or the
+ * ACP whose Claim has this id (its square and its label); null when it is
+ * none of them.
+ */
 export function boundsOf(diagram: Diagram, id: string): Rect | null {
   const node = drawnNode(diagram, id);
-  return node ? node.bounds : (findEdge(diagram, id)?.bounds ?? null);
+  if (node) return node.bounds;
+  const edge = findEdge(diagram, id);
+  if (edge) return edge.bounds;
+  for (const { acps } of diagram.edges) {
+    const acp = acps.find((each) => each.claim === id);
+    if (acp) return acpBounds(acp);
+  }
+  return null;
+}
+
+/** The ACPs that are a description (R17): no node is drawn for their Claim, so what is said of it is said at the square. */
+export function describedAcps(diagram: Diagram): AcpMark[] {
+  const nodes = new Set(diagram.nodes.map((node) => node.id));
+  return diagram.edges.flatMap((edge) => edge.acps).filter((acp) => acp.package === null && !nodes.has(acp.claim));
+}
+
+function acpBounds({ square, label }: AcpMark): Rect {
+  const x = Math.min(square.x, label.x);
+  const y = Math.min(square.y, label.baseline - label.size);
+  return {
+    x,
+    y,
+    width: Math.max(square.x + square.width, label.x + label.width) - x,
+    height: Math.max(square.y + square.height, label.baseline + label.size * 0.3) - y,
+  };
 }
 
 /** The font families: names and statements, and identifiers. */
@@ -1023,7 +1060,21 @@ function drawUnknownMarks(
 /** Half the size of the overview's mark for what is not finished, in CSS px whatever the zoom. */
 const UNFINISHED_HALF = 5;
 
-/** What is not finished, on the lower edge of each node (#1488): told apart by shape, not by colour alone. */
+/** The least an ACP's square is drawn in the overview's pictures, in CSS px: its outline tells its review apart. */
+const OVERVIEW_ACP = 9;
+
+/** An ACP's square in the overview's pictures, in CSS px of the canvas. */
+function overviewSquare({ square }: AcpMark, viewport: Viewport): Rect {
+  const side = Math.max(OVERVIEW_ACP, square.width * viewport.scale);
+  return {
+    x: (square.x + square.width / 2) * viewport.scale + viewport.offsetX - side / 2,
+    y: (square.y + square.height / 2) * viewport.scale + viewport.offsetY - side / 2,
+    width: side,
+    height: side,
+  };
+}
+
+/** What is not finished, on the lower edge of each node (#1488), and how far each ACP's description is reviewed, as a node's fill and outline say it: told apart by shape, not by colour alone. */
 function drawOverviewMarks(
   context: CanvasRenderingContext2D,
   diagram: Diagram,
@@ -1034,6 +1085,18 @@ function drawOverviewMarks(
 ) {
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  for (const acp of describedAcps(diagram)) {
+    const review = overview.get(acp.claim)?.review;
+    if (!review) continue;
+    const { x, y, width, height } = overviewSquare(acp, viewport);
+    context.fillStyle = review === 'reviewed' ? palette.line : palette.ground;
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = palette.line;
+    context.lineWidth = 1;
+    context.setLineDash(review === 'never' ? [2, 2] : []);
+    context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+  }
+  context.setLineDash([]);
   for (const node of diagram.nodes) {
     const unfinished = overview.get(node.id)?.unfinished;
     if (!unfinished) continue;
@@ -1098,6 +1161,17 @@ function drawProposedMarks(
     context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
     context.strokeRect(x, y, width, height);
   }
+  // An ACP's description: its square is marked, with the label while it is
+  // drawn, which starts nearer to the square than the outline is.
+  const squares = describedAcps(diagram).filter((acp) => overlaps(acpBounds(acp), visible));
+  const aroundAcp = (acp: AcpMark) => snap.around(acp.label.size * scale < SMALLEST_TEXT_PX ? acp.square : acpBounds(acp), 0, PROPOSED_GAP, 2);
+  for (const acp of squares) {
+    const added = proposed.added.has(acp.claim);
+    if (!added && !proposed.changed.has(acp.claim)) continue;
+    const { x, y, width, height } = aroundAcp(acp);
+    context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
+    context.strokeRect(x, y, width, height);
+  }
   // Those it is built on: their changes as theirs, dotted and fainter.
   if (proposed.theirs && proposed.theirs.size > 0) {
     context.globalAlpha = 0.6;
@@ -1106,6 +1180,11 @@ function drawProposedMarks(
       if (!proposed.theirs.has(node.id) || proposed.added.has(node.id) || proposed.changed.has(node.id)) continue;
       if (!overlaps(node.bounds, visible)) continue;
       const { x, y, width, height } = around(node);
+      context.strokeRect(x, y, width, height);
+    }
+    for (const acp of squares) {
+      if (!proposed.theirs.has(acp.claim) || proposed.added.has(acp.claim) || proposed.changed.has(acp.claim)) continue;
+      const { x, y, width, height } = aroundAcp(acp);
       context.strokeRect(x, y, width, height);
     }
   }
@@ -1321,10 +1400,25 @@ function drawProblemMarks(
   context.save();
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
   const half = problemMarkSize(viewport.scale) / 2;
-  for (const node of diagram.nodes) {
+  const marked = diagram.nodes.flatMap((node) => {
     const severity = problems.get(node.id);
-    if (!severity) continue;
-    const { x, y } = problemMarkCentre(node, viewport, diagram.edges);
+    return severity ? [{ severity, at: problemMarkCentre(node, viewport, diagram.edges), haloed: marks.selected === node.id || marks.focus === drawnKey(node) }] : [];
+  });
+  // Beside an ACP's description in the overview's pictures, which draw no
+  // label there; the diagram itself has no such mark (#1595).
+  if (marks.overview) {
+    for (const acp of describedAcps(diagram)) {
+      const severity = problems.get(acp.claim);
+      const square = overviewSquare(acp, viewport);
+      if (!severity) continue;
+      // Clear of the label, on the square's other side.
+      const [x, y, beside] = [square.x + square.width / 2, square.y + square.height / 2, square.width / 2 + half + 2];
+      const side = labelSide(acp);
+      marked.push({ severity, at: side === 'above' ? { x, y: y + beside } : { x: x + (side === 'left' ? beside : -beside), y }, haloed: false });
+    }
+  }
+  for (const { severity, at, haloed } of marked) {
+    const { x, y } = at;
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     context.lineCap = 'round';
     // Forced colours: an outline of the shape, since the fills are the system's.
@@ -1335,7 +1429,7 @@ function drawProblemMarks(
       context.stroke();
     };
     const halo = () => {
-      if (marks.selected === node.id || marks.focus === drawnKey(node)) drawBadgeHalo(context, palette, palette.forced ? 1 : 0);
+      if (haloed) drawBadgeHalo(context, palette, palette.forced ? 1 : 0);
     };
     const glyph = half > 6 ? 1.75 : 1.25;
     if (severity === 'error') {

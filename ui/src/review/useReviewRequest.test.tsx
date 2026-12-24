@@ -27,7 +27,7 @@ let hook: ReturnType<typeof useReviewRequest>;
 
 function Page({ review, caseOpen, on, selected }: { review: Review | null; caseOpen: boolean; on: boolean; selected: string | null }) {
   hook = useReviewRequest(core, {
-    opened: 1, caseOpen, review, outline: [], diagram: null, selected, described: new Map([['_a', 'ACP1']]), fileName: 'case.sacm',
+    opened: 1, caseOpen, review, outline: [], diagram: null, selected, descriptions: [{ id: '_a', identifier: 'ACP1', from: ['g1'], name: null, nameLanguage: null, statement: null, statementLanguage: null }], fileName: 'case.sacm',
     agents: { on, listening: true } as Agents, now: 2, named: null, nodeName: (id) => id,
     t: (key, values) => translate('en', key, values), doc, onAsked: () => undefined,
   });

@@ -1410,11 +1410,12 @@ function ReviewSection({
             {/* The role's name is read before it, as aria-label on a span
                 with no role is not (#1298); the space is a no-break one,
                 which WebKit keeps at the end of a hidden span (#1294). */}
-            <span className="af-visually-hidden">{`${t('sccgRole')}:\u00A0`}</span>
+            {/* Shown on an ACP's description, whose role is not its type, on a line of its own. */}
+            <span className={details.acpDescription ? undefined : 'af-visually-hidden'}>{`${t('sccgRole')}:\u00A0`}</span>
             <span data-testid="element-sccg-role" title={t('sccgRole')}>
               {roleText(sccg.role, t)}
             </span>
-            {' · '}
+            {details.acpDescription ? <br /> : ' · '}
             <span lang="en" data-testid="element-sccg-profile" title={t('sccgProfile')}>
               {profile.displayName}
             </span>

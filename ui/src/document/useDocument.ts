@@ -20,6 +20,8 @@ import type {
   NodeKind,
   ImportRefusal,
   OpenedFile,
+  Outline,
+  OutlineDescription,
   OutlineRow,
   Package,
   Problems,
@@ -78,7 +80,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const said = useKnownCause(state);
   const [diagram, setDiagram] = useState<DiagramAt | null>(null);
   // What the left panels show: the argument's tree and the file's packages.
-  const [outline, setOutline] = useState<OutlineRow[]>([]);
+  const [outline, setRows] = useState<OutlineRow[]>([]);
+  // The ACPs' descriptions, which have no row (R17).
+  const [descriptions, setDescriptions] = useState<OutlineDescription[]>([]);
+  const setOutline = useCallback((read: Outline | null) => {
+    setRows(read?.rows ?? []);
+    setDescriptions(read?.descriptions ?? []);
+  }, []);
   const [packages, setPackages] = useState<Package[]>([]);
   // The problem list of the revision on screen; null while nothing is open.
   const [problems, setProblems] = useState<Problems | null>(null);
@@ -169,7 +177,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     coreAhead.current.clear();
     followed.current = [];
     setDiagram(null);
-    setOutline([]);
+    setOutline(null);
     setPackages([]);
     setProblems(null);
     problemsAsked.current += 1;
@@ -182,7 +190,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setHistory(null);
     setRecovery(null);
     setReportWaiting(false);
-  }, []);
+  }, [setOutline]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
     (request: number, error?: unknown) => {
@@ -247,9 +255,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     }
     if (request !== latest.current) return;
     showRelayout(next);
-    if (rows && rows.revision === shown.current) setOutline(rows.rows);
+    if (rows && rows.revision === shown.current) setOutline(rows);
     readProblems(core, request);
-  }, [core, showRelayout, readProblems]);
+  }, [core, showRelayout, readProblems, setOutline]);
   /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
@@ -316,7 +324,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         }
         setState(result.result === 'refused' && result.code === OPEN_CANCELLED ? { kind: 'openCancelled', name } : { kind: 'result', result });
         setDiagram(next);
-        setOutline(rows?.rows ?? []);
+        setOutline(rows);
         setPackages(held);
         setHistory(past);
         setReviewStale(false);
@@ -337,7 +345,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         unreadable(request, error);
       }
     },
-    [clear, readProblems, refreshRecent, unreadable, offerNext],
+    [clear, readProblems, refreshRecent, unreadable, offerNext, setOutline],
   );
   const open = useCallback(
     async (name: string, bytes: Uint8Array, request: number) => {
@@ -453,7 +461,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           if (!current) return;
           showRelayout(next);
           // The tree's names follow the language, as the nodes' do.
-          if (rows && rows.revision === shown.current) setOutline(rows.rows);
+          if (rows && rows.revision === shown.current) setOutline(rows);
           // So does a pattern's description, read with the history (R33):
           // only over the history of the same revision, so an edit's newer
           // history, set while this was read, is never put back.
@@ -473,7 +481,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return () => {
       current = false;
     };
-  }, [core, language, showRelayout]);
+  }, [core, language, showRelayout, setOutline]);
 
   // View ▸ Draw shared elements once (#996): given to the core before a
   // file named at start opens, as the language is, and the diagram laid out
@@ -896,7 +904,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       onShown(diagramRef.current, next, anchor, added);
       // As every answer: shown only if no older a layout than the one shown.
       setDiagram((current) => newerDiagram(current, next, shown.current));
-      if (rows && rows.revision === shown.current) setOutline(rows.rows);
+      if (rows && rows.revision === shown.current) setOutline(rows);
       setPackages(held);
       setHistory(past);
       if (missed.current) {
@@ -905,7 +913,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           ([again, outlineAgain]) => {
             if (request !== latest.current) return;
             showRelayout(again);
-            if (outlineAgain && outlineAgain.revision === shown.current) setOutline(outlineAgain.rows);
+            if (outlineAgain && outlineAgain.revision === shown.current) setOutline(outlineAgain);
           },
           () => undefined,
         );
@@ -933,7 +941,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') say({ kind: 'textChanged', field: what });
       return 'applied';
     },
-    [showRelayout, readProblems, refreshRecent],
+    [showRelayout, readProblems, refreshRecent, setOutline],
   );
   /**
    * `runEdit`, kept among the edits in flight until it is answered: a save
@@ -1493,6 +1501,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     changeReview,
     diagram,
     outline,
+    descriptions,
     packages,
     problems,
     /** Whether the problem list is being made again: its last answer is kept, and is not to be acted on (RS10). */

@@ -50,6 +50,30 @@ pub struct Outline {
     /// The document's revision.
     pub revision: u32,
     pub rows: Vec<OutlineRow>,
+    /// The ACPs' descriptions (R17), which have no row, in the order of
+    /// their lines: each is reviewed as a node is (V14).
+    pub descriptions: Vec<OutlineDescription>,
+}
+
+/// An ACP's description: a confidence argument written as text.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct OutlineDescription {
+    /// Its SACM id.
+    pub id: String,
+    /// Its GSN identifier, as `ACP1`.
+    pub identifier: String,
+    /// The SACM ids of the nodes the lines it is on leave, each once: it is
+    /// reviewed with the branch of each.
+    pub from: Vec<String>,
+    pub name: Option<String>,
+    /// What it says, in the interface language where it has it.
+    pub statement: Option<String>,
+    /// The `lang` of `name`, as a row's.
+    pub name_language: Option<String>,
+    /// The `lang` of `statement`, as a row's.
+    pub statement_language: Option<String>,
 }
 
 /// One node of the outline. A row's parent is the nearest row before it with

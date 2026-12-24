@@ -2,7 +2,8 @@
 //! outline, and the faces and sizes it is drawn with.
 
 use crate::contract::{
-    self, CseLine, DiagramAt, DiagramAtRef, Outline, OutlineRelation, OutlineRow,
+    self, CseLine, DiagramAt, DiagramAtRef, Outline, OutlineDescription, OutlineRelation,
+    OutlineRow,
 };
 use crate::exporting::{mark_links, mark_terms, named_part};
 use crate::{Core, convert, count};
@@ -384,10 +385,30 @@ impl Core {
                 }
             })
             .collect();
+        let mut descriptions: Vec<OutlineDescription> = Vec::new();
+        for acp in &view.acps {
+            if let Some(known) = descriptions.iter_mut().find(|each| each.id == acp.claim) {
+                // One Claim may describe the ACPs of several lines.
+                if !known.from.contains(&acp.from) {
+                    known.from.push(acp.from.clone());
+                }
+            } else if let Some(node) = view.descriptions.iter().find(|node| node.id == acp.claim) {
+                descriptions.push(OutlineDescription {
+                    id: node.id.clone(),
+                    identifier: node.shown_identifier(),
+                    from: vec![acp.from.clone()],
+                    name: node.name.clone(),
+                    statement: node.statement.clone(),
+                    name_language: node.name_language.clone(),
+                    statement_language: node.statement_language.clone(),
+                });
+            }
+        }
         Some((
             Outline {
                 revision: self.revision,
                 rows,
+                descriptions,
             },
             edges,
         ))

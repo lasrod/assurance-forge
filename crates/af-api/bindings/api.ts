@@ -1043,7 +1043,39 @@ export type Outline = {
 /**
  * The document's revision.
  */
-revision: number, rows: Array<OutlineRow>, };
+revision: number, rows: Array<OutlineRow>, 
+/**
+ * The ACPs' descriptions (R17), which have no row, in the order of
+ * their lines: each is reviewed as a node is (V14).
+ */
+descriptions: Array<OutlineDescription>, };
+
+export type OutlineDescription = { 
+/**
+ * Its SACM id.
+ */
+id: string, 
+/**
+ * Its GSN identifier, as `ACP1`.
+ */
+identifier: string, 
+/**
+ * The SACM ids of the nodes the lines it is on leave, each once: it is
+ * reviewed with the branch of each.
+ */
+from: Array<string>, name: string | null, 
+/**
+ * What it says, in the interface language where it has it.
+ */
+statement: string | null, 
+/**
+ * The `lang` of `name`, as a row's.
+ */
+nameLanguage: string | null, 
+/**
+ * The `lang` of `statement`, as a row's.
+ */
+statementLanguage: string | null, };
 
 export type OutlineRow = { 
 /**

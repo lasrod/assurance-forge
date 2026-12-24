@@ -159,6 +159,64 @@ test('a finding is filed on an ACP’s description, and its row in the Problems 
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
 });
 
+test('a proposal that changes an ACP’s description is stepped to on the diagram (#1595)', async ({ page }) => {
+  await opened(page);
+  const described = await onAcp(page, 'ACP1');
+  await page.mouse.click(described.x, described.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  // The role is said to be one: the type is another.
+  await expect(page.getByTestId('element-review')).toContainText(/SCCG role:\s*Justification/);
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toBeVisible();
+  await page.getByTestId('element-statement').fill('HAZOP report 7, revision 2.');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByTestId('proposal-step-next')).toBeVisible();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /G1/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBe('ACP1');
+  // Out of view, it is brought into it.
+  const inView = async () => {
+    const at = await onAcp(page, 'ACP1');
+    const box = (await canvas(page).boundingBox())!;
+    return at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height;
+  };
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(230, 170);
+    expect(await inView()).toBe(false);
+  }).toPass();
+  await page.getByTestId('proposal-step-next').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  await expect.poll(inView).toBe(true);
+});
+
+test('an ACP’s description chosen in the overview is shown in the module on screen (#1595)', async ({ page }) => {
+  await opened(page);
+  await explorer(page).getByRole('treeitem', { name: /^MainArgument/ }).click();
+  await expect.poll(() => shown(page)).toBe('argpkg_main');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  const described = await onAcp(page, 'ACP1');
+  await page.mouse.click(described.x, described.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New finding…' }).click();
+  const filing = page.getByRole('dialog', { name: 'File a finding on ACP1' });
+  await filing.getByRole('radio', { name: /^SU\.3/ }).check({ force: true });
+  await filing.getByTestId('finding-problem').fill('The study is named, not cited.');
+  await filing.getByTestId('finding-file').click();
+  await expect(filing).toBeHidden();
+
+  await page.getByRole('radio', { name: 'Overview', exact: true }).check();
+  // The names said for a screen reader are the module's own: ACP2 opens another.
+  const never = page.getByTestId('overview').getByText(/^Never reviewed:.*G1/);
+  await expect(never).toBeAttached();
+  await expect(never).not.toContainText('ACP2');
+  await page.getByTestId('overview').getByRole('button', { name: /^ACP1/ }).first().click();
+  await expect(page.getByTestId('overview')).toHaveCount(0);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  expect(await shown(page)).toBe('argpkg_main');
+});
+
 test('a click on the line beside an ACP selects the line', async ({ page }) => {
   await opened(page);
   const square = await onAcp(page, 'ACP2');

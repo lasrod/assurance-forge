@@ -52,8 +52,8 @@ pub use details::{
 pub use diagram::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramAt, DiagramAtRef, DiagramEdge,
     DiagramNode, EdgeKind, Head, Legend, LegendEntry, LegendGroup, LegendSymbol, LineStyle,
-    LinkMark, MultiplicityKind, MultiplicityMark, Outline, OutlineRelation, OutlineRow, Package,
-    Point, Rect, Shape, TermMark, TextLine, TextRole,
+    LinkMark, MultiplicityKind, MultiplicityMark, Outline, OutlineDescription, OutlineRelation,
+    OutlineRow, Package, Point, Rect, Shape, TermMark, TextLine, TextRole,
 };
 pub use edits::{EditResult, History, Rebasing};
 pub use exports::{
@@ -188,6 +188,7 @@ pub fn typescript() -> String {
         OverviewIncomplete::decl(&cfg),
         OverviewReview::decl(&cfg),
         Outline::decl(&cfg),
+        OutlineDescription::decl(&cfg),
         OutlineRow::decl(&cfg),
         OutlineRelation::decl(&cfg),
         Package::decl(&cfg),
