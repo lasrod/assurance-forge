@@ -5,7 +5,7 @@
 // Glossary (L6): the keyboard's way to them, where the canvas underlines them.
 // Each can be added as a Context of the element (L7), or shows the Context it
 // is already. A Solution's locations are given, changed and cleared here
-// (EV10 of the evidence plan; W45, W46). A Goal's support marks are one
+// (EV10 of the evidence plan; W45, W46). The support marks of a Goal or a Strategy are one
 // choice, and a node's public mark a checkbox (UT7, UT8 of the UI text
 // plan); an away element reads as a citation of the element it repeats (R3).
 // A node of a pattern's copy in the case reads as the pattern has it, read
@@ -77,7 +77,7 @@ export interface MarkOutcome {
 }
 
 /**
- * Marks the Goal `id` undeveloped, or clears the mark, as asked at
+ * Marks the Goal or Strategy `id` undeveloped, or clears the mark, as asked at
  * `revision`, and answers what the core made of it. `atControl`: what it
  * replaced is said at the control too, so the status line, which shows it,
  * leaves saying it to the popup (#990).
@@ -199,7 +199,7 @@ export function supportTip(stale: boolean, strategy = false): { tone: 'info' | '
 }
 
 /**
- * Why Undeveloped cannot be chosen, or cleared (UT4): a supported Goal is not
+ * Why Undeveloped cannot be chosen, or cleared (UT4): a supported element is not
  * undeveloped (AF-EDIT-022); a contract module's goal is not marked there
  * (AF-EDIT-079).
  */
@@ -2719,7 +2719,7 @@ export function ElementProperties({
   selected: string | null;
   t: T;
   onText: OnText;
-  /** How a Goal's support marks and a node's public mark are set, and where they are offered. */
+  /** How the support marks of a Goal or a Strategy and a node's public mark are set, and where they are offered. */
   marks: MarksShown;
   onUndo: OnUndo;
   /** Shows the diagram of the package `pkg` with the element `cites` selected: "Edit in {module}". */
