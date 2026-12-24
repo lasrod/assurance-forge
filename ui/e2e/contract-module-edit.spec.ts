@@ -252,3 +252,48 @@ test('in a case of fewer than two modules, New Contract Module… is unavailable
   await expect(page.locator('.datum-tooltip').filter({ hasText: 'A contract needs two modules to relate' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'New contract module' })).toHaveCount(0);
 });
+
+test('a line removed in a contract module is drawn again with Connect to Parent… (#1629)', async ({ page }) => {
+  await opened(page);
+  await row(page, /^BrakingContract/).click();
+  await expect.poll(() => shown(page)).toBe('contract_braking');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  const joined = async () =>
+    (await hook(page)).diagram!.diagram.edges.map((edge) => `${edge.from} ${edge.kind} ${edge.to}`).sort();
+  const before = await joined();
+  expect(before).toContain('away_required supportedBy away_provided');
+  for (const [child, line] of [
+    ['away_provided', 'away_required supportedBy away_provided'],
+    ['away_context', 'away_provided inContextOf away_context'],
+  ] as const) {
+    const at = (await revision(page))!;
+    const state = await hook(page);
+    const edge = state.diagram!.diagram.edges.find((candidate) => candidate.to === child)!;
+    const [a, b] = edge.points.slice(-2);
+    const box = (await canvas(page).boundingBox())!;
+    const view = state.viewport!;
+    await page.mouse.click(box.x + ((a!.x + b!.x) / 2) * view.scale + view.offsetX, box.y + ((a!.y + b!.y) / 2) * view.scale + view.offsetY, { button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Remove Line' }).click();
+    await expect.poll(() => revision(page)).toBe(at + 1);
+    expect(await joined()).toEqual(before.filter((other) => other !== line));
+
+    // It stands alone: its first parent, and only the away goals are offered.
+    await (await menuOf(page, child)).getByRole('menuitem', { name: 'Connect to Parent…' }).click();
+    await page.locator('.af-move-banner').getByRole('button', { name: 'Choose from list…' }).click();
+    const offered = dialog(page).getByRole('grid').locator('tbody [role="row"]');
+    await expect(offered).toHaveCount(child === 'away_provided' ? 1 : 2);
+    await page.screenshot({ path: test.info().outputPath(`contract-connect-${child}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    // By a click in the diagram.
+    if (!(await page.locator('.af-move-banner').isVisible())) await (await menuOf(page, child)).getByRole('menuitem', { name: 'Connect to Parent…' }).click();
+    const parent = line.split(' ')[0]!;
+    const now = await hook(page);
+    const bounds = now.diagram!.diagram.nodes.find((node) => node.id === parent)!.bounds;
+    const shownAt = now.viewport!;
+    await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * shownAt.scale + shownAt.offsetX, box.y + (bounds.y + bounds.height / 2) * shownAt.scale + shownAt.offsetY);
+    await expect.poll(() => revision(page)).toBe(at + 2);
+    expect(await joined()).toEqual(before);
+  }
+  await page.screenshot({ path: test.info().outputPath('contract-connect-again.png') });
+});

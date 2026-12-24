@@ -952,7 +952,8 @@ fn w74_what_a_contract_module_may_not_hold_is_refused_and_nothing_changes() {
         commands::supported_by_contract_change(&document, &whole, &top, true),
         Err(Refusal::AwayRepeats)
     );
-    // What stays refused there (AF-EDIT-079): a move and a connection.
+    // What stays refused there (AF-EDIT-079): a move, and a connection of
+    // an element that has its line.
     assert_eq!(
         commands::move_targets(&document, &whole, &context).err(),
         Some(Refusal::InContractModule)
@@ -965,6 +966,198 @@ fn w74_what_a_contract_module_may_not_hold_is_refused_and_nothing_changes() {
     assert_eq!(Refusal::ContractOwnElement.code(), "AF-EDIT-080");
     assert_eq!(Refusal::ReferenceInContract.code(), "AF-EDIT-081");
     assert_eq!(Refusal::DecoratorInContract.code(), "AF-EDIT-082");
+}
+
+/// Removes the line from `from` to `to`.
+fn unjoin(document: &mut Document, from: &str, to: &str) {
+    let whole = view(document, "en");
+    let relationship = whole
+        .edges
+        .iter()
+        .find(|edge| edge.from == from && edge.to == to)
+        .map(|edge| edge.relationship.clone())
+        .unwrap_or_else(|| panic!("a line from {from} to {to}"));
+    let line = Line {
+        relationship: &relationship,
+        from,
+        to,
+    };
+    commands::remove_line(document, &whole, line).expect("the line removed");
+}
+
+/// The lines of the view: their kind, and what they join.
+fn lines(document: &Document) -> Vec<(view::EdgeKind, String, String)> {
+    let mut lines: Vec<_> = view(document, "en")
+        .edges
+        .iter()
+        .map(|edge| (edge.kind, edge.from.clone(), edge.to.clone()))
+        .collect();
+    lines.sort_by(|a, b| (&a.1, &a.2).cmp(&(&b.1, &b.2)));
+    lines
+}
+
+#[test]
+fn w47_a_line_removed_in_a_contract_module_is_drawn_again() {
+    // #1629: each line W72 makes there, removed (W51) and connected again,
+    // is the relationship the add made, in the contract module.
+    let (original, k, [top, below, assumption, context]) = built();
+    for (parent, child, kind) in [
+        (&top, &below, SacmKind::AssertedInference),
+        (&top, &assumption, SacmKind::AssertedContext),
+        (&below, &context, SacmKind::AssertedContext),
+    ] {
+        let mut document = original.clone();
+        unjoin(&mut document, parent, child);
+        assert_ne!(lines(&document), lines(&original), "setup");
+        let whole = view(&document, "en");
+        let targets = commands::connect_targets(&document, &whole, child).expect("connectable");
+        let place = targets
+            .nodes
+            .iter()
+            .find(|target| target.node == *parent)
+            .expect("listed");
+        assert_eq!(place.refusal, None);
+        // One line each, so nothing is asked; and nothing is developed.
+        assert_eq!(
+            (place.support, place.context, place.develops),
+            (
+                kind == SacmKind::AssertedInference,
+                kind == SacmKind::AssertedContext,
+                false
+            )
+        );
+        commands::connect_node(&mut document, &whole, child, parent).expect("connected");
+        assert_eq!(lines(&document), lines(&original));
+        let edge = view(&document, "en")
+            .edges
+            .iter()
+            .find(|edge| edge.to == **child)
+            .expect("the line")
+            .relationship
+            .clone();
+        let relationship = document.get(&edge).expect("made");
+        assert_eq!(relationship.kind(), kind);
+        assert_eq!(
+            relationship.parent().map(|parent| parent.id().as_str()),
+            Some(k.as_str())
+        );
+        // MX3: the away goal above keeps its declaration.
+        assert_eq!(
+            document
+                .get(parent)
+                .and_then(|element| element.assertion_declaration()),
+            Some(AssertionDeclaration::AsCited)
+        );
+        round_trip(&document);
+    }
+}
+
+#[test]
+fn w48_where_an_away_element_of_a_contract_module_is_not_connected() {
+    let (mut document, k, [top, below, assumption, context]) = built();
+    unjoin(&mut document, &top, &below);
+    let whole = view(&document, "en");
+    let before = written(&document);
+    let targets = commands::connect_targets(&document, &whole, &below).expect("connectable");
+    let refusal = |id: &str| {
+        targets
+            .nodes
+            .iter()
+            .find(|target| target.node == id)
+            .unwrap_or_else(|| panic!("{id} is listed"))
+            .refusal
+    };
+    assert_eq!(refusal(&top), None);
+    // Itself and what is under it; what is under the goal it repeats; an
+    // away element that is no goal; and an element of another module.
+    assert_eq!(refusal(&below), Some(Refusal::UnderItself));
+    assert_eq!(refusal(&context), Some(Refusal::UnderItself));
+    assert_eq!(refusal("BC1"), Some(Refusal::UnderItself));
+    assert_eq!(refusal(&assumption), Some(Refusal::UnderAway));
+    assert_eq!(refusal("G1"), Some(Refusal::OtherPackage));
+    // Every place is made or refused as it is answered, and a refusal
+    // changes nothing.
+    for target in &targets.nodes {
+        let mut tried = document.clone();
+        let made = commands::connect_node(&mut tried, &whole, &below, &target.node);
+        match target.refusal {
+            Some(refusal) => {
+                assert_eq!(refused(made), refusal, "{}", target.node);
+                assert_eq!(written(&tried), before, "{}", target.node);
+            }
+            None => assert!(made.is_ok(), "{}: {made:?}", target.node),
+        }
+    }
+    // An away goal as context, which W72 does not add there.
+    assert_eq!(
+        refused(commands::connect_node_as(
+            &mut document,
+            &whole,
+            &below,
+            &top,
+            Some(true)
+        )),
+        Refusal::UnderAway
+    );
+    // Joined again, it is given no second parent, and not from the
+    // parent's side (W96).
+    let other = away(&mut document, &k, ElementKind::Goal, "G1", false);
+    let whole = view(&document, "en");
+    commands::connect_node(&mut document, &whole, &below, &top).expect("connected");
+    let whole = view(&document, "en");
+    assert_eq!(
+        refused(commands::connect_node(
+            &mut document,
+            &whole,
+            &below,
+            &other
+        )),
+        Refusal::InContractModule
+    );
+    assert_eq!(
+        commands::connect_children(&document, &whole, &top).err(),
+        Some(Refusal::UnderAway)
+    );
+}
+
+#[test]
+fn w48_a_contract_modules_own_and_unfit_elements_are_not_connected() {
+    // A file's own goal, an away solution, and another contract module.
+    let text = CASE.replace(
+        "</sacm:AssuranceCasePackage>",
+        r#"  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k1" participantPackage="api_vehicle api_braking"><name content="K1"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="own"><name content="own"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="k1_BG1" isCitation="true" citedElement="api_BG1" assertionDeclaration="asCited"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="k1_BSn1" isCitation="true" citedElement="api_BSn1"><name content=""/></argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k2" participantPackage="api_vehicle api_braking"><name content="K2"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="k2_G2" isCitation="true" citedElement="api_G2" assertionDeclaration="asCited"><name content=""/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let document = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .expect("read")
+        .document()
+        .clone();
+    let whole = view(&document, "en");
+    assert_eq!(
+        commands::connect_targets(&document, &whole, "own").err(),
+        Some(Refusal::InContractModule)
+    );
+    assert_eq!(
+        commands::connect_targets(&document, &whole, "k1_BSn1").err(),
+        Some(Refusal::UnderAway)
+    );
+    let targets = commands::connect_targets(&document, &whole, "k1_BG1").expect("connectable");
+    let refusal = |id: &str| {
+        targets
+            .nodes
+            .iter()
+            .find(|target| target.node == id)
+            .and_then(|target| target.refusal)
+    };
+    assert_eq!(refusal("own"), Some(Refusal::ContractOwnElement));
+    assert_eq!(refusal("k2_G2"), Some(Refusal::OtherPackage));
 }
 
 /// A contract module whose file left it a goal of its own, marked public

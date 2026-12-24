@@ -27,10 +27,8 @@ const LARGE: &str = "safety-case-sanitized-strict.sacm.xmi";
 /// many: `ONE_WAY` says why. Another number is an edit that lost its way
 /// back, or was given one.
 const NO_WAY_BACK: &[(&str, &str, &str, usize)] = &[
-    ("architecture.sacm.xmi", "line", "AF-EDIT-079", 2),
     ("architecture.sacm.xmi", "parent", "AF-EDIT-020", 1),
-    ("contract-table.sacm.xmi", "line", "AF-EDIT-079", 5),
-    ("contract.sacm.xmi", "line", "AF-EDIT-079", 3),
+    ("contract-table.sacm.xmi", "line", "AF-EDIT-066", 1),
     ("cse.sacm.xmi", "line", "AF-EDIT-003", 1),
     ("cse.sacm.xmi", "parent", "AF-EDIT-003", 1),
     ("defeat.sacm.xmi", "line", "AF-EDIT-002", 1),
@@ -43,7 +41,6 @@ const NO_WAY_BACK: &[(&str, &str, &str, usize)] = &[
         2,
     ),
     ("gallery-roots-and-cycle.sacm.xmi", "top", "AF-EDIT-018", 2),
-    ("modular-large.sacm.xmi", "line", "AF-EDIT-079", 2),
     ("modular-large.sacm.xmi", "mark", "AF-EDIT-022", 1),
     ("modular-public.sacm.xmi", "mark", "AF-EDIT-070", 1),
     ("modular.sacm.xmi", "line", "AF-EDIT-002", 5),
@@ -83,7 +80,6 @@ const NO_WAY_BACK: &[(&str, &str, &str, usize)] = &[
         "AF-EDIT-020",
         7,
     ),
-    ("editor-made: contract module", "line", "AF-EDIT-079", 2),
 ];
 
 fn sample(name: &str) -> Document {

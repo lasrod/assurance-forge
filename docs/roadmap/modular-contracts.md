@@ -221,7 +221,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       mark a file left there being cleared (CA7, W74). It is renamed, and
       removed when empty and named by no contract reference, from its row
       (W73). AF-EDIT-079 is kept for what K2 does not edit there: a move, a
-      connection, a repair, a renumbering, a Strategy folded, an ACP linked,
+      connection (but, since #1629, an away element's first parent), a repair, a renumbering, a Strategy folded, an ACP linked,
       and the undeveloped, uninstantiated and multiplicity marks. The
       session command `addContractModule` reaches `propose`; each code has
       its meaning in `af_agent::meanings`. **The evidence trace follows a

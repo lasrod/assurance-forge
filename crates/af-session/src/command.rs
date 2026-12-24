@@ -307,7 +307,10 @@ pub enum Command {
     /// either, an away goal or a module reference joined to nothing: true
     /// for context, false for support, where `to` allows both (refused with
     /// AF-EDIT-049 when absent there); where `to` allows one, that one. It
-    /// is read there alone, and recorded only where read.
+    /// is read there alone, and recorded only where read. In a contract
+    /// module, only an away element joined to nothing, under an away goal
+    /// there: an away goal in support, an away context, assumption or
+    /// justification as context.
     Connect {
         element: String,
         to: String,
