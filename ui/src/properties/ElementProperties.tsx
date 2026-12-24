@@ -61,7 +61,8 @@ export type OnText = (
   id: string,
   field: TextField,
   text: string,
-  about: NodeKind,
+  /** The node's kind, which a refusal names; null for a line's description. */
+  about: NodeKind | null,
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
@@ -2572,11 +2573,28 @@ function RelationshipSection({
           {details.replaced && <PropertyRow label={t('propertyDeclarationReplaced')} value={declarationWords(details.replaced, t)} data-testid="line-declaration-replaced" />}
           {details.isAbstract && <PropertyRow label={t('propertyLineAbstract')} value={t('propertyYes')} />}
           {details.cited && <PropertyRow label={t('propertyLineCited')} value={t('propertyYes')} />}
-          {details.description && <PropertyRow label={t('propertyLineDescription')} value={details.description} data-testid="line-description" />}
           {details.codes.length > 0 && (
             <PropertyRow label={t('propertyCodes')} value={codeList(details.codes.map((code) => code.code))} mono />
           )}
         </PropertyGrid>
+        {/* What the file says of the line (W109, #1603), drawn nowhere: the fields a node's statement uses. */}
+        {(details.descriptionRefusal === null || details.descriptionTexts.values.length > 0) && (
+          <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
+            <TextInLanguages
+              label={t('propertyLineDescription')}
+              texts={details.descriptionTexts}
+              languages={languages}
+              t={t}
+              of={selected.revision}
+              waiting={behind}
+              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
+              hint={t('statementHint', { apply: applyShortcut() })}
+              multiline
+              readOnly={details.descriptionRefusal !== null}
+              data-testid="line-description"
+            />
+          </div>
+        )}
         {clearOffered && (
           <div className="af-line-declaration-clear">
             <Button

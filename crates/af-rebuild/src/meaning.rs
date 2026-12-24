@@ -455,6 +455,23 @@ impl Compare<'_> {
                     detail: format!("defeated: {} rebuilt as {}", edge.defeated, r.defeated),
                 });
             }
+            let described = |document: &Document, edge: &Edge| {
+                document
+                    .get(&edge.relationship)
+                    .map(|line| texts::alike(texts::statement(line)))
+                    .unwrap_or_default()
+            };
+            let descriptions = (described(self.sample, edge), described(self.rebuilt, r));
+            if descriptions.0 != descriptions.1 {
+                found.push(Difference {
+                    construct: format!("line description {}", edge.relationship),
+                    code: TEXT,
+                    detail: format!(
+                        "description {:?} rebuilt as {:?}",
+                        descriptions.0, descriptions.1
+                    ),
+                });
+            }
             let label = |document: &Document, edge: &Edge| {
                 let shown = edge.multiplicity.as_ref().and_then(|m| m.label.as_ref());
                 shown.map(|_| texts::alike(texts::multiplicity_label(document, &edge.to)))

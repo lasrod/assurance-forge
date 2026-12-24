@@ -862,9 +862,17 @@ isAbstract: boolean,
  */
 cited: boolean, 
 /**
- * Its description, in the interface language; null when it has none.
+ * Its description, in each language the file holds it in (W109), as a
+ * node's `statement_texts`; no values when it has none. In its
+ * properties only: GSN draws none.
  */
-description: string | null, 
+descriptionTexts: LangText, 
+/**
+ * Why its description cannot be written: `AF-EDIT-126` in a file open
+ * read-only, `AF-EDIT-011` for a line of a pattern's copy; null when it
+ * can be.
+ */
+descriptionRefusal: string | null, 
 /**
  * Why its declaration cannot be cleared, set back to `asserted` (W89):
  * `AF-EDIT-116` for one declared `defeated`, `AF-EDIT-121` for one

@@ -21,7 +21,7 @@ function line(kind: 'many' | 'optional', below: Partial<ElementDetails> | null):
   return {
     type: 'relationship',
     revision: 4,
-    relationship: { id: 'i1', class: 'AssertedInference', kind: 'supportedBy', name: null, target: null, otherTargets: [], sources: [], reasoning: null, declaration: 'asserted', replaced: null, clearRefusal: null, isAbstract: false, cited: false, description: null, codes: [] },
+    relationship: { id: 'i1', class: 'AssertedInference', kind: 'supportedBy', name: null, target: null, otherTargets: [], sources: [], reasoning: null, declaration: 'asserted', replaced: null, clearRefusal: null, isAbstract: false, cited: false, descriptionTexts: { values: [] }, descriptionRefusal: null, codes: [] },
     edge: { relationship: 'i1', from: 'g1', to: 'g2', toRelationship: false, multiplicity: { kind, centre: { x: 0, y: 0 }, radius: 4, label: null } },
     below: below && { id: 'g2', identifier: 'G2', kind: 'goal', uninstantiated: true, multiplicity: kind, multiplicityLabel: null, multiplicityLabelTexts: null, multiplicityLabelRefusal: null, editRefusal: null, ...below },
   } as unknown as Details;

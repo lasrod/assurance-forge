@@ -384,8 +384,14 @@ pub struct RelationshipDetails {
     pub is_abstract: bool,
     /// It is a citation of a relationship elsewhere (E9).
     pub cited: bool,
-    /// Its description, in the interface language; null when it has none.
-    pub description: Option<String>,
+    /// Its description, in each language the file holds it in (W109), as a
+    /// node's `statement_texts`; no values when it has none. In its
+    /// properties only: GSN draws none.
+    pub description_texts: LangText,
+    /// Why its description cannot be written: `AF-EDIT-126` in a file open
+    /// read-only, `AF-EDIT-011` for a line of a pattern's copy; null when it
+    /// can be.
+    pub description_refusal: Option<String>,
     /// Why its declaration cannot be cleared, set back to `asserted` (W89):
     /// `AF-EDIT-116` for one declared `defeated`, `AF-EDIT-121` for one
     /// declared `asCited` or a citation, `AF-EDIT-015` when it would hide

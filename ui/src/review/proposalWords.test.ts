@@ -79,6 +79,12 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('challenge', [node('G2')], { kind: 'solution' }), en, noTerms)).toBe('Challenges G2 with a new Solution');
   });
 
+  it('names the line whose description is set by its nodes (W109, #1603)', () => {
+    const line = [node('I2', null), node('G4'), node('G5'), node('G6')];
+    expect(changeWords(change('setText', line, { field: 'statement', texts: ['Why.'] }), en, noTerms)).toBe('Sets the description of G4’s line to G5 and G6');
+    expect(changeWords(change('setText', line, { field: 'statement', texts: ['Why.'] }), ja, noTerms)).toBe('G4 から G5、G6 への線の説明を設定');
+  });
+
   it('names the line whose declaration is cleared as a refusal names it (#940)', () => {
     const line = [node('I2', null), node('G4'), node('G5'), node('G6')];
     expect(changeWords(change('clearDeclaration', line), en, noTerms)).toBe('Clears the declaration of G4’s line to G5 and G6: it is asserted');

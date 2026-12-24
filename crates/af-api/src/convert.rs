@@ -1640,7 +1640,19 @@ pub(crate) fn proposal(
                     // leave (its Strategy, or else its conclusion) and its
                     // premises, as a refusal names it, from the first of
                     // the documents that holds it (#940).
-                    Command::ClearDeclaration { relationship } => {
+                    // A line's description set (W109) is named so too.
+                    Command::ClearDeclaration { relationship }
+                    | Command::SetText {
+                        element: relationship,
+                        field: af_gsn::commands::TextField::Statement,
+                        ..
+                    } if matches!(step.command, Command::ClearDeclaration { .. })
+                        || made_on.get(relationship).is_some_and(|element| {
+                            element
+                                .kind()
+                                .is_a(sacm::model::AbstractClass::AssertedRelationship)
+                        }) =>
+                    {
                         let ends = documents
                             .iter()
                             .find_map(|document| {

@@ -1477,24 +1477,52 @@ impl Planner<'_> {
         }
     }
 
-    /// What a line's relationship says beside its ends, which Element
-    /// Properties shows and no command writes: its descriptions, counted
-    /// once for the sample, and a declaration other than asserted and
+    /// What a line's relationship says beside its ends: its description, set
+    /// in the line's Element Properties (W109) on each of its lines, which
+    /// are each a relationship of their own in the case rebuilt (W24). No
+    /// command writes one naming a term, or a further one, counted once for
+    /// the sample, or a declaration other than asserted and
     /// defeated, which Mark as defeated sets.
     fn line_texts(&mut self) {
         let mut seen = HashSet::new();
         let mut described = 0;
         let mut declared = Vec::new();
-        for edge in &self.view.edges {
+        let edges = self.view.edges.clone();
+        for edge in &edges {
             let Some(relationship) = self.document.get(&edge.relationship) else {
                 continue;
             };
+            for (language, mut values) in texts::statement(relationship) {
+                self.plan.steps.push(Step {
+                    construct: format!(
+                        "line description@{} {} {}>{}",
+                        texts::language_key(&language),
+                        edge.relationship,
+                        edge.from,
+                        edge.to
+                    ),
+                    command: Command::SetText {
+                        element: edge.relationship.clone(),
+                        field: TextField::Statement,
+                        text: values.remove(0),
+                        language,
+                    },
+                    makes: Made::Nothing,
+                    draws: None,
+                    line: Some((
+                        edge.relationship.clone(),
+                        edge.from.clone(),
+                        edge.to.clone(),
+                    )),
+                });
+            }
             if !seen.insert(edge.relationship.as_str()) {
                 continue;
             }
             if texts::any_description_names_a_term(relationship)
                 || texts::every_description(relationship)
                     .iter()
+                    .skip(1)
                     .any(|texts| !texts.is_empty())
             {
                 described += 1;
@@ -1509,7 +1537,7 @@ impl Planner<'_> {
                 "descriptions of lines".to_owned(),
                 Why::NoCommand,
                 format!(
-                    "lines whose relationship has a description, which no command writes: {described}"
+                    "lines whose relationship has a further description, or one naming a term, which no command writes: {described}"
                 ),
             );
         }
