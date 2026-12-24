@@ -25,7 +25,7 @@ beside them, with af-mcp alone (below); the web application's (?) on
 af-mcp has a link to the release (#1321).
 Publishing them, as plugins for Claude Code, Cowork, Codex, VS Code and
 the other clients, with af-mcp kept local, is planned in
-[Agent clients](../roadmap/agent-clients.md) (#1321, AC1 to AC5).
+[Agent clients](../roadmap/agent-clients.md) (#1321, AC1 to AC6).
 
 The desktop packages (#793) carry all three: `pnpm --dir ui package` has the
 Tauri bundler put af-mcp beside the application and the bundle and the
