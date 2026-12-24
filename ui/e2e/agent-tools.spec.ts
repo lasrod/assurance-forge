@@ -201,3 +201,19 @@ for (const lang of ['en', 'ja']) {
     expect(await findings()).toEqual([]);
   });
 }
+
+test('a tool our plugin connects says so, offers no second server, and tells where the plugin is changed', async ({ page }) => {
+  const plugin = { state: 'package', version: null, older: false, also: null } as const;
+  const dialog = await opened(page, [{ ...code, ...plugin }, { ...codex, ...plugin }]);
+  for (const [tool, client, where] of [
+    ['claudeCode', 'Claude Code', 'in Claude Code, with /plugin'],
+    ['codex', 'Codex', 'in a terminal, with codex plugin'],
+  ] as const) {
+    const row = dialog.locator(`[data-tool="${tool}"]`);
+    await expect(row).toContainText('Connected by the plugin');
+    await expect(row).toHaveAttribute('data-action', '');
+    await row.getByRole('button', { name: `About ${client}` }).click();
+    await expect(page.getByText(where)).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});

@@ -22,6 +22,30 @@ pub fn entry(text: &str, name: &str) -> Result<Option<Value>, Unexpected> {
     }
 }
 
+/// Whether the plugin `name`, of any marketplace, starts its server of the
+/// same name: `[plugins."<name>@<marketplace>"]`, on unless its `enabled`,
+/// or without one that of `[plugins._default]`, is false, and its server
+/// not switched off in its `mcp_servers` (tried in Codex 0.180).
+pub fn plugin(text: &str, name: &str) -> bool {
+    let Some(plugins) = parse(text)
+        .ok()
+        .and_then(|settings| settings.get("plugins")?.as_object().cloned())
+    else {
+        return false;
+    };
+    let default = plugins
+        .get("_default")
+        .map_or(&Value::Null, |set| &set["enabled"]);
+    plugins.iter().any(|(plugin, set)| {
+        let on = Some(&set["enabled"])
+            .filter(|on| on.is_boolean())
+            .unwrap_or(default);
+        plugin.split('@').next() == Some(name)
+            && *on != false
+            && set[SERVERS][name]["enabled"] != false
+    })
+}
+
 /// `text` with the server `name` starting `command` with `args`, and
 /// nothing else of an earlier one.
 pub fn set(text: &str, name: &str, command: &str, args: &[String]) -> Result<String, Unexpected> {

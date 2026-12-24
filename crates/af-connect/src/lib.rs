@@ -63,9 +63,11 @@ pub enum State {
     /// Our name starts another program: `command` is it and its arguments,
     /// an older server's or an af-mcp elsewhere.
     Other { command: String },
-    /// Claude Desktop has our bundle installed, or Claude Code our plugin,
-    /// of `version` where it says one, `older` than this application.
-    /// `also` is what an entry of its settings starts beside it: both run.
+    /// Claude Desktop has our bundle installed, or Claude Code or Codex our
+    /// plugin, of `version` where it says one, `older` than this
+    /// application. `also` is what an entry of its settings starts beside
+    /// it: both run. Codex runs the entry alone, and is then not in this
+    /// state.
     Package {
         version: Option<String>,
         older: bool,
@@ -172,11 +174,8 @@ impl Settings {
     }
 
     fn found(&self, tool: Tool, places: &Places, af_mcp: &Path) -> Found {
-        let entry = self
-            .text
-            .as_ref()
-            .ok()
-            .and_then(|(_, entry)| entry.as_ref());
+        let read = self.text.as_ref().ok();
+        let entry = read.and_then(|(_, entry)| entry.as_ref());
         let leaves = if tool == Tool::ClaudeCode {
             entry.is_some()
         } else {
@@ -184,11 +183,9 @@ impl Settings {
         };
         Found {
             tool,
-            state: if self.text.is_ok() {
-                state(tool, places, &self.file, entry, af_mcp)
-            } else {
-                State::Unreadable
-            },
+            state: read.map_or(State::Unreadable, |(text, _)| {
+                state(tool, places, &self.file, text, entry, af_mcp)
+            }),
             settings: Some(self.file.to_string_lossy().into_owned()),
             copy: leaves
                 .then(|| next_copy(&self.file))
@@ -217,12 +214,22 @@ pub fn look(tool: Tool, places: &Places, af_mcp: &Path) -> Found {
     )
 }
 
-/// How `tool` is set up, with `entry` under our name in its settings.
-fn state(tool: Tool, places: &Places, file: &Path, entry: Option<&Entry>, af_mcp: &Path) -> State {
+/// How `tool` is set up, with `entry` under our name in its settings, the
+/// `text` of `file`.
+fn state(
+    tool: Tool,
+    places: &Places,
+    file: &Path,
+    text: &str,
+    entry: Option<&Entry>,
+    af_mcp: &Path,
+) -> State {
     let package = match tool {
         Tool::ClaudeDesktop => file.parent().and_then(places::bundle).map(Some),
         Tool::ClaudeCode => places.plugin().then_some(None),
-        Tool::Codex => None,
+        // An entry under the plugin's name takes its server's place (seen
+        // in Codex 0.180 on 24 December 2026, not documented).
+        Tool::Codex => (entry.is_none() && codex::plugin(text, NAME)).then_some(None),
     };
     if let Some(version) = package {
         return State::Package {
