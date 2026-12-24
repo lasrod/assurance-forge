@@ -1429,3 +1429,69 @@ fn rb4_a_term_in_another_glossary_is_different() {
         "{moved}: {found:?}"
     );
 }
+
+/// What the browser harness is given (step 2, `ui/e2e/rebuild.spec.ts`):
+/// the steps with the ids they make, refused ones said to be, and a
+/// comparison that finds a case the same as itself and tells one that is not.
+#[test]
+fn step_2_the_script_of_a_sample_and_the_comparison_of_what_it_saves() {
+    use af_rebuild::gestures::{ScriptOutcome, differences, script};
+
+    let sample = af_rebuild::read(sample_text("evidence.sacm.xmi").as_bytes())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let script = script(&sample).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(script.second.as_deref(), Some("ja"));
+    let ran = |is: fn(&ScriptOutcome) -> bool| {
+        script.steps.iter().filter(|step| is(&step.outcome)).count()
+    };
+    assert!(ran(|outcome| matches!(outcome, ScriptOutcome::Refused { .. })) > 0);
+    assert!(ran(|outcome| matches!(outcome, ScriptOutcome::Blocked { .. })) > 0);
+    assert!(ran(|outcome| matches!(outcome, ScriptOutcome::Ran { changed: true })) > 0);
+
+    let read =
+        |text: &str| af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let rebuilt = read(&script.rebuilt);
+    // What a step says it made is in the case made.
+    for made in script.steps.iter().filter_map(|step| step.made.as_ref()) {
+        assert!(rebuilt.get(made).is_some(), "{made} is not in the case");
+    }
+    assert_eq!(differences(&rebuilt, &rebuilt), Vec::<String>::new());
+    let reworded = script
+        .rebuilt
+        .replace("Loss of braking is mitigated.", "Loss of braking is rare.");
+    assert_eq!(differences(&rebuilt, &read(&reworded)).len(), 1);
+    assert!(!differences(&rebuilt, &read(&script.started)).is_empty());
+}
+
+/// The plan as a user makes it by hand, a second top goal of a module moved
+/// there, makes the case the plan of step 1 makes: the same gaps, and no
+/// other.
+#[test]
+fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
+    use af_rebuild::gestures::by_hand;
+
+    let mut moved = 0;
+    for sample in af_rebuild::SAMPLES {
+        let document = af_rebuild::read(sample_text(sample).as_bytes())
+            .unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let plan = af_rebuild::plan(&document);
+        let hand = by_hand(plan.clone());
+        if hand.steps == plan.steps {
+            continue;
+        }
+        moved += 1;
+        let named = |report: af_rebuild::Report| -> Vec<(String, String)> {
+            report
+                .issues
+                .into_iter()
+                .map(|issue| (issue.construct, issue.code))
+                .collect()
+        };
+        assert_eq!(
+            named(af_rebuild::rebuild_by(&document, &hand)),
+            named(af_rebuild::rebuild_by(&document, &plan)),
+            "{sample}"
+        );
+    }
+    assert!(moved > 0, "no sample has a second top goal");
+}

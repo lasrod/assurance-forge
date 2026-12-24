@@ -20,6 +20,7 @@ use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 pub mod editor_made;
 pub mod gaps;
+pub mod gestures;
 mod markdown;
 pub mod meaning;
 pub mod plan;
@@ -42,6 +43,7 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
         "set_description_text",
     ),
     ("connect", "connectNode", "connect_node"),
+    ("move", "moveNode", "move_node"),
     ("moveToModule", "moveToModule", "move_to_module"),
     ("remove", "remove", "remove"),
     ("addModule", "addModule", "add_module"),
@@ -345,6 +347,29 @@ fn node_made(new: &[(String, af_gsn::view::NodeKind)], created: &[String]) -> Op
         .map(|(id, _)| id.clone())
 }
 
+/// A step as it was run: what the interface is to do for it
+/// ([`gestures`]).
+struct Logged {
+    construct: String,
+    /// The command as run, by the rebuilt case's ids; as the plan has it
+    /// where it was not run.
+    command: Command,
+    outcome: Outcome,
+    /// The rebuilt case's id of what the step made.
+    made: Option<String>,
+}
+
+enum Outcome {
+    /// Run, with whether it changed the case: a text set to what it was
+    /// already is no undo step.
+    Ran {
+        changed: bool,
+    },
+    Refused(String),
+    /// Not run: what it names was not made.
+    Blocked(String),
+}
+
 struct Replay {
     session: Session,
     map: HashMap<String, String>,
@@ -362,6 +387,7 @@ struct Replay {
     /// [`line_key`]: the lines of one inference are each their own in the
     /// case rebuilt (W24), so the relationship's id alone does not say which.
     lines: HashMap<String, String>,
+    log: Vec<Logged>,
 }
 
 /// The first line of each relationship `view` draws, by its ends.
@@ -396,22 +422,86 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
 /// that the comparison misses it.
 pub fn rebuild_by(sample: &Document, plan: &Plan) -> Report {
     let sample_view = view::view(sample, texts::ENGLISH);
+    let (mut replay, rebuilt) = replayed(&sample_view, plan);
+    let known: BTreeSet<String> = replay
+        .issues
+        .iter()
+        .map(|issue| issue.construct.clone())
+        .chain(
+            replay
+                .blocked
+                .iter()
+                .map(|blocked| blocked.construct.clone()),
+        )
+        .collect();
+    let failed = replay.failed.clone();
+    let map = replay.map.clone();
+    for difference in meaning::compare(sample, &rebuilt, &map) {
+        if known.contains(&difference.construct) {
+            continue;
+        }
+        // A consequence of a construct not made: reported there.
+        if consequence(&difference.construct, &failed) {
+            continue;
+        }
+        replay.issues.push(Issue {
+            construct: difference.construct,
+            code: difference.code.to_owned(),
+            kind: Kind::Different,
+            detail: difference.detail,
+        });
+    }
+    let made = sample_view
+        .nodes
+        .iter()
+        .filter(|node| map.contains_key(&node.id))
+        .count();
+    Report {
+        steps: plan.steps.len(),
+        ran: replay.ran,
+        nodes: sample_view.nodes.len(),
+        made,
+        issues: replay.issues,
+        blocked: replay.blocked,
+        commands: replay.commands.into_iter().collect(),
+    }
+}
+
+/// The new case, or the new pattern, the steps of `plan` start from.
+fn started(plan: &Plan) -> af_gsn::commands::NewCase {
     // A pattern file is made from File ▸ New Pattern, a case from New case.
     let new = if plan.pattern {
         af_gsn::commands::new_pattern(NEW_PATTERN_NAME, NEW_MODULE_NAME, NEW_PATTERN)
     } else {
         af_gsn::commands::new_case(NEW_CASE_NAME, NEW_MODULE_NAME)
     };
-    let new = match new {
+    let mut new = match new {
         Ok(new) => new,
         Err(error) => panic!("a new case is always made: {error}"),
     };
-    let package = new
-        .document
+    // Written and read again, as the interface opens one: the ids given to
+    // what is made after are then those it gives.
+    new.document = match gestures::written(&new.document).and_then(|text| read(text.as_bytes())) {
+        Ok(document) => document,
+        Err(error) => panic!("a new case is always written: {error}"),
+    };
+    new
+}
+
+/// The one argument package of the new case `document`.
+fn first_module(document: &Document) -> String {
+    document
         .elements()
         .find(|element| element.kind() == SacmKind::ArgumentPackage)
         .map(|element| element.id().as_str().to_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The replay of `plan`, for the sample `sample_view` is of, and the case
+/// rebuilt, saved and read again.
+fn replayed(sample_view: &View, plan: &Plan) -> (Replay, Document) {
+    let new = started(plan);
+    let package = first_module(&new.document);
     let root = new
         .document
         .roots()
@@ -439,8 +529,9 @@ pub fn rebuild_by(sample: &Document, plan: &Plan) -> Report {
         blocked: Vec::new(),
         ran: 0,
         commands: std::collections::BTreeMap::new(),
-        first_lines: first_lines(&sample_view),
+        first_lines: first_lines(sample_view),
         lines: HashMap::new(),
+        log: Vec::new(),
     };
     for unplanned in &plan.unplanned {
         replay.issues.push(Issue {
@@ -500,48 +591,7 @@ pub fn rebuild_by(sample: &Document, plan: &Plan) -> Report {
             replay.session.document().clone()
         }
     };
-    let known: BTreeSet<String> = replay
-        .issues
-        .iter()
-        .map(|issue| issue.construct.clone())
-        .chain(
-            replay
-                .blocked
-                .iter()
-                .map(|blocked| blocked.construct.clone()),
-        )
-        .collect();
-    let failed = replay.failed.clone();
-    let map = replay.map.clone();
-    for difference in meaning::compare(sample, &rebuilt, &map) {
-        if known.contains(&difference.construct) {
-            continue;
-        }
-        // A consequence of a construct not made: reported there.
-        if consequence(&difference.construct, &failed) {
-            continue;
-        }
-        replay.issues.push(Issue {
-            construct: difference.construct,
-            code: difference.code.to_owned(),
-            kind: Kind::Different,
-            detail: difference.detail,
-        });
-    }
-    let made = sample_view
-        .nodes
-        .iter()
-        .filter(|node| map.contains_key(&node.id))
-        .count();
-    Report {
-        steps: plan.steps.len(),
-        ran: replay.ran,
-        nodes: sample_view.nodes.len(),
-        made,
-        issues: replay.issues,
-        blocked: replay.blocked,
-        commands: replay.commands.into_iter().collect(),
-    }
+    (replay, rebuilt)
 }
 
 impl Replay {
@@ -642,11 +692,7 @@ impl Replay {
         if let Some(line) = &step.line
             && let Err(by) = self.resolve(line)
         {
-            self.blocked.push(Blocked {
-                construct: step.construct.clone(),
-                by: by.clone(),
-            });
-            self.fail(step, &by);
+            self.blocked(step, &by);
             return;
         }
         if let Some(missing) = step
@@ -656,11 +702,7 @@ impl Replay {
             .find(|id| !self.map.contains_key(id))
         {
             let by = self.blocker(&missing);
-            self.blocked.push(Blocked {
-                construct: step.construct.clone(),
-                by: by.clone(),
-            });
-            self.fail(step, &by);
+            self.blocked(step, &by);
             return;
         }
         let mut command = step.command.with_ids(&self.map);
@@ -680,7 +722,7 @@ impl Replay {
             }
             Ok(None) => {}
             Err(asked) => {
-                self.refused(step, af_terms::text::LANGUAGE_NOT_EDITED, &asked);
+                self.refused(step, command, af_terms::text::LANGUAGE_NOT_EDITED, &asked);
                 return;
             }
         }
@@ -693,16 +735,47 @@ impl Replay {
             Ok(record) => {
                 self.ran += 1;
                 *self.commands.entry(kind).or_default() += 1;
+                let changed = record.is_some();
                 let created = record.map(|record| record.created).unwrap_or_default();
-                self.made(step, &before, &created);
+                let made = self.made(step, &before, &created);
+                self.log.push(Logged {
+                    construct: step.construct.clone(),
+                    command,
+                    outcome: Outcome::Ran { changed },
+                    made,
+                });
             }
-            Err(RunError::Refused(code)) => self.refused(step, code, ""),
-            Err(RunError::Edit(error)) => self.refused(step, "REBUILD-LIBSACM", &error),
-            Err(RunError::NotRunnable) => self.refused(step, "REBUILD-NOT-RUNNABLE", ""),
+            Err(RunError::Refused(code)) => self.refused(step, command, code, ""),
+            Err(RunError::Edit(error)) => {
+                self.refused(step, command, "REBUILD-LIBSACM", &error);
+            }
+            Err(RunError::NotRunnable) => {
+                self.refused(step, command, "REBUILD-NOT-RUNNABLE", "");
+            }
         }
     }
 
-    fn refused(&mut self, step: &Step, code: &str, detail: &str) {
+    fn blocked(&mut self, step: &Step, by: &str) {
+        self.blocked.push(Blocked {
+            construct: step.construct.clone(),
+            by: by.to_owned(),
+        });
+        self.log.push(Logged {
+            construct: step.construct.clone(),
+            command: step.command.clone(),
+            outcome: Outcome::Blocked(by.to_owned()),
+            made: None,
+        });
+        self.fail(step, by);
+    }
+
+    fn refused(&mut self, step: &Step, command: Command, code: &str, detail: &str) {
+        self.log.push(Logged {
+            construct: step.construct.clone(),
+            command,
+            outcome: Outcome::Refused(code.to_owned()),
+            made: None,
+        });
         self.issues.push(Issue {
             construct: step.construct.clone(),
             code: code.to_owned(),
@@ -721,8 +794,13 @@ impl Replay {
         self.fail(step, &construct);
     }
 
-    /// Gives the sample's id the step made the rebuilt case's.
-    fn made(&mut self, step: &Step, before: &BTreeSet<String>, created: &[String]) {
+    /// Gives the sample's id the step made the rebuilt case's, and answers it.
+    fn made(
+        &mut self,
+        step: &Step,
+        before: &BTreeSet<String>,
+        created: &[String],
+    ) -> Option<String> {
         let document = self.session.document();
         let of_kind = |kinds: &[SacmKind]| {
             created
@@ -735,7 +813,7 @@ impl Replay {
                 .cloned()
         };
         let (sample, rebuilt) = match &step.makes {
-            Made::Nothing => return,
+            Made::Nothing => return None,
             Made::Node(id) | Made::Description(id) => {
                 let now = drawn(&view::view(document, texts::ENGLISH));
                 let new: Vec<(String, af_gsn::view::NodeKind)> = now
@@ -757,7 +835,8 @@ impl Replay {
         };
         match rebuilt {
             Some(rebuilt) => {
-                self.map.insert(sample.clone(), rebuilt);
+                self.map.insert(sample.clone(), rebuilt.clone());
+                Some(rebuilt)
             }
             None => {
                 self.issues.push(Issue {
@@ -771,6 +850,7 @@ impl Replay {
                 });
                 let construct = step.construct.clone();
                 self.fail(step, &construct);
+                None
             }
         }
     }
@@ -860,6 +940,7 @@ mod tests {
                 ("K1".to_owned(), ("CG1".to_owned(), "I1".to_owned())),
             ]),
             lines: HashMap::new(),
+            log: Vec::new(),
         };
         let line = |relationship: &str, from: &str, to: &str| {
             (relationship.to_owned(), from.to_owned(), to.to_owned())
@@ -887,6 +968,7 @@ mod tests {
             commands: std::collections::BTreeMap::new(),
             first_lines: HashMap::new(),
             lines: HashMap::new(),
+            log: Vec::new(),
         };
         let step = Step {
             construct: "node Sn3".to_owned(),
