@@ -457,6 +457,21 @@ test('a file the import refuses says why, a row each, and stays open', async ({ 
   const table = dialog.getByRole('grid', { name: 'Why the file is not imported' });
   await expect(table.getByRole('row').filter({ hasText: 'AF-IMPORT-002' })).toContainText('S2');
   await expect(dialog.getByTestId('import-confirm')).toHaveCount(0);
+  // The element's link stands on the line of its reason and its code (#1638).
+  const middles = await table
+    .getByRole('row')
+    .filter({ hasText: 'AF-IMPORT-002' })
+    .evaluate((row) =>
+      [...row.querySelectorAll('.datum-table-cell-text')].map((cell) => {
+        const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const line = range.getClientRects()[0]!;
+        return line.top + line.height / 2;
+      }),
+    );
+  expect(middles).toHaveLength(3);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1.5);
   mkdirSync(SHOTS_GF2, { recursive: true });
   await page.screenshot({ path: `${SHOTS_GF2}/import-refused.png` });
   // Enter on a row shows its element in the diagram.

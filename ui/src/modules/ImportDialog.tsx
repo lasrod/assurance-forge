@@ -63,9 +63,10 @@ function columnsOf(t: T, onShow: (id: string) => void): TableColumn<Row>[] {
       header: t('importElement'),
       width: '6rem',
       // An element is shown in the diagram, as Enter on its row shows it (decisions/0046 of DATUM).
+      // Inline, as a reference in a cell is: the other form is a control high, below its row (#1638).
       cell: (row) =>
         row.refusal.element ? (
-          <ReferenceLink mono tabIndex={-1} onClick={() => onShow(row.refusal.element)} aria-label={t('importShowLabel', { id: row.refusal.element })}>
+          <ReferenceLink inline mono tabIndex={-1} onClick={() => onShow(row.refusal.element)} aria-label={t('importShowLabel', { id: row.refusal.element })}>
             {row.refusal.element}
           </ReferenceLink>
         ) : (
