@@ -23,6 +23,11 @@ af-mcp built before, and checked as they are made. No marketplace lists
 them: they reach users inside the desktop packages, and on each release
 beside them, with af-mcp alone (below); the web application's (?) on
 af-mcp has a link to the release (#1321).
+The repository that Claude Code and Codex will install the plugin from is
+made too, by `cargo xtask plugin-repository` from a release's files
+(`xtask::plugin_repository`): one plugin with af-mcp for each system,
+started by one command (AC6). The Release workflow makes it, starts af-mcp
+from it on Linux, and keeps it as an artifact; it is not published yet.
 Publishing them, as plugins for Claude Code, Cowork, Codex, VS Code and
 the other clients, with af-mcp kept local, is planned in
 [Agent clients](../roadmap/agent-clients.md) (#1321, AC1 to AC6).
