@@ -6,7 +6,10 @@
 # certificate, #793), and unmounted. The Release workflow runs it on the
 # .dmg it releases.
 #
-#   macos-dmg-check.sh <package.dmg>
+#   macos-dmg-check.sh <package.dmg> [connect]
+#
+# `connect`: the image is Assurance Forge Connect's (#1621), which has
+# af-mcp and the licence texts, and neither the bundle nor the plugin.
 
 set -euo pipefail
 if [ -z "${GITHUB_ACTIONS:-}" ]; then
@@ -15,6 +18,8 @@ if [ -z "${GITHUB_ACTIONS:-}" ]; then
 fi
 
 dmg=${1:?a .dmg}
+product='Assurance Forge'
+if [ "${2:-}" = connect ]; then product='Assurance Forge Connect'; fi
 workspace=${GITHUB_WORKSPACE:?}
 mount="${RUNNER_TEMP:?}/af-dmg"
 init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
@@ -38,19 +43,27 @@ mkdir -p "$mount"
 hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
 trap 'hdiutil detach "$mount" -force > /dev/null || true' EXIT
 
-app="$mount/Assurance Forge.app"
-[ -d "$app" ] || fail "the image holds no Assurance Forge.app: $(ls "$mount")"
-ls -l "$mount" "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Resources/agents"
-for program in "$app/Contents/MacOS/af-mcp" "$app/Contents/Resources/agents/claude-code/plugins/assurance-forge/server/af-mcp"; do
+app="$mount/$product.app"
+[ -d "$app" ] || fail "the image holds no $product.app: $(ls "$mount")"
+ls -l "$mount" "$app/Contents/MacOS" "$app/Contents/Resources"
+resources="$app/Contents/Resources"
+programs=("$app/Contents/MacOS/af-mcp")
+files=("$resources/LICENSE.md" "$resources/THIRD-PARTY-NOTICES.md")
+if [ "${2:-}" = connect ]; then
+  files+=("$resources/THIRD-PARTY-LICENCES.txt")
+else
+  ls -l "$resources/agents"
+  programs+=("$resources/agents/claude-code/plugins/assurance-forge/server/af-mcp")
+  files+=("$resources/agents/claude-code/.claude-plugin/marketplace.json")
+  compgen -G "$resources/agents/*.mcpb" > /dev/null || fail 'no bundle in Contents/Resources/agents'
+fi
+for program in "${programs[@]}"; do
   [ -x "$program" ] || fail "$program is not there or not executable"
 done
-for file in "$app/Contents/Resources/agents/claude-code/.claude-plugin/marketplace.json" \
-  "$app/Contents/Resources/LICENSE.md" "$app/Contents/Resources/THIRD-PARTY-NOTICES.md"; do
+for file in "${files[@]}"; do
   [ -f "$file" ] || fail "$file is not there"
 done
-compgen -G "$app/Contents/Resources/agents/*.mcpb" > /dev/null || fail 'no bundle in Contents/Resources/agents'
-answers "$app/Contents/MacOS/af-mcp"
-answers "$app/Contents/Resources/agents/claude-code/plugins/assurance-forge/server/af-mcp"
+for program in "${programs[@]}"; do answers "$program"; done
 
 # Signed ad hoc as a whole, so the bundle is sealed: Gatekeeper then offers
 # Open Anyway, where an unsealed one on Apple silicon is called damaged.

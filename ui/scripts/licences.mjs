@@ -3,8 +3,8 @@
 // built, so the list is the build's own and never drifts. The interface's
 // npm packages (`pnpm licenses list --prod`) and the Rust crates compiled
 // into its WebAssembly (`cargo tree` of af-wasm and af-export-wasm), and,
-// apart, the crates only the desktop application and af-mcp beside it are
-// built from. The workspace's own crates are the application, under its own
+// apart, the crates only the desktop application, Assurance Forge Connect and
+// af-mcp beside them are built from. The workspace's own crates are the application, under its own
 // licence. Each component's licence text is read from its package, and each
 // text is kept once, however many components share it.
 
@@ -111,7 +111,7 @@ function crates(ids, metadata) {
 export function licences() {
   const metadata = crateMetadata();
   const inInterface = crateIds(['af-wasm', 'af-export-wasm'], 'wasm32-unknown-unknown');
-  const inDesktop = crateIds(['af-desktop', 'af-mcp']);
+  const inDesktop = crateIds(['af-desktop', 'af-connect-app', 'af-mcp']);
   for (const id of inInterface) inDesktop.delete(id);
   const texts = [];
   const textAt = new Map();
@@ -132,4 +132,14 @@ export function licences() {
   const desktopList = crates(inDesktop, metadata).map(entry).sort(byName);
   const read = (name) => readFileSync(join(root, name), 'utf8').replace(/\r\n/g, '\n').trim();
   return { application: read('LICENSE.md'), notices: read('THIRD-PARTY-NOTICES.md'), texts, interface: interfaceList, desktop: desktopList };
+}
+
+/**
+ * The same as one text, for a package whose window does not show them
+ * (Assurance Forge Connect, #1621): each component with its licence, then
+ * each licence text once, numbered as the components name it.
+ */
+export function licencesText({ texts, interface: page, desktop }) {
+  const lines = [...page, ...desktop].map(({ name, version, licence, text }) => `${name} ${version}: ${licence || 'no licence named'}${text < 0 ? '' : ` [${text + 1}]`}`);
+  return `What this program is built from, each with its licence. The number names the text below.\n\n${lines.join('\n')}\n${texts.map((text, at) => `\n${'='.repeat(72)}\n[${at + 1}]\n\n${text}\n`).join('')}`;
 }

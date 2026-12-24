@@ -1,9 +1,10 @@
 """Checks that the desktop shell's Tauri configuration stays as locked down as it is.
 
 Run by .github/workflows/security.yml, and locally with
-`python .github/scripts/check_tauri_config.py`. It reads
-crates/af-desktop/tauri.conf.json and every file under
-crates/af-desktop/capabilities, and fails, naming each problem, when:
+`python .github/scripts/check_tauri_config.py`. For each of the two desktop
+programs, the application (crates/af-desktop) and Assurance Forge Connect
+(crates/af-connect-app, #1621), it reads tauri.conf.json and every file
+under capabilities, and fails, naming each problem, when:
 
 - the Content Security Policy is missing, allows eval or a remote source,
   allows any source the shell does not use today (each directive's sources
@@ -19,11 +20,12 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   permission beyond `core:default`;
 - the page is given the global Tauri object, the asset protocol, or a
   window that loads a remote URL;
-- the built interface is anything but ui/dist, or the development URL
-  anything but the local development server;
+- the built interface is anything but ui/dist (Connect's: ui/dist-connect),
+  or the development URL anything but the local development server;
 - the application claims files other than its own, by extension (`.sacm`
   alone) or by type (a MIME type or a macOS type of its own alone): `.xmi`
-  and `.xml` are other tools' files too (UML models and the rest);
+  and `.xml` are other tools' files too (UML models and the rest). Connect
+  claims none;
 - another Tauri configuration (a platform's, JSON5 or TOML) or a capability
   in a form this check does not read is there, since Tauri would merge or
   load it unchecked;
@@ -58,6 +60,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "crates" / "af-desktop"
+CONNECT = ROOT / "crates" / "af-connect-app"
 
 # Each directive the CSP has, with every source it may name. A fetch
 # directive not listed falls back to default-src, which is 'self' alone;
@@ -101,6 +104,11 @@ PERMISSIONS = {"core:default"}
 WINDOWS = {"main"}
 DEV_URL = "http://localhost:5183"
 FRONTEND_DIST = "../../ui/dist"
+# Each program's folder, with the built page it embeds and its development server.
+PROGRAMS = {
+    DESKTOP: (FRONTEND_DIST, DEV_URL),
+    CONNECT: ("../../ui/dist-connect", "http://localhost:5184"),
+}
 CONFIG = "tauri.conf.json"
 # Merged over CONFIG when the packages are made (#793, DI11): the bundler's
 # settings alone.
@@ -156,7 +164,8 @@ def check_csp(csp: object, problems: list[str]) -> None:
                 problems.append(f"the CSP's {name} allows {source}, which the shell does not use today")
 
 
-def check_config(config: dict, problems: list[str]) -> None:
+def check_config(config: dict, problems: list[str], program: Path = DESKTOP) -> None:
+    frontend_dist, own_dev_url = PROGRAMS[program]
     app = table(config.get("app"))
     security = table(app.get("security"))
     check_csp(security.get("csp"), problems)
@@ -171,7 +180,7 @@ def check_config(config: dict, problems: list[str]) -> None:
     if table(security.get("assetProtocol")).get("enable"):
         problems.append("app.security.assetProtocol must stay off: the page reaches no file but through the core")
     if security.get("capabilities"):
-        problems.append("capabilities must be files under crates/af-desktop/capabilities, not inline in app.security")
+        problems.append("capabilities must be files under the program's capabilities folder, not inline in app.security")
     if app.get("withGlobalTauri"):
         problems.append("app.withGlobalTauri must stay off: it hands window.__TAURI__ to any script in the page")
     windows = [table(window) for window in app.get("windows") or []]
@@ -190,16 +199,15 @@ def check_config(config: dict, problems: list[str]) -> None:
     if labels - WINDOWS:
         problems.append(f"windows {sorted(map(str, labels - WINDOWS))} are not the main window: give each its capability first")
     build = table(config.get("build"))
-    if build.get("frontendDist") != FRONTEND_DIST:
-        problems.append(f"build.frontendDist is {build.get('frontendDist')}; a release loads the built interface, {FRONTEND_DIST}, and nothing remote")
+    if build.get("frontendDist") != frontend_dist:
+        problems.append(f"build.frontendDist is {build.get('frontendDist')}; a release loads the built interface, {frontend_dist}, and nothing remote")
     dev_url = build.get("devUrl")
-    if dev_url is not None and dev_url != DEV_URL:
-        problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {DEV_URL}")
-    for association in table(config.get("bundle")).get("fileAssociations") or []:
-        check_association(table(association), problems)
+    if dev_url is not None and dev_url != own_dev_url:
+        problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {own_dev_url}")
+    check_associations(table(config.get("bundle")), problems, program)
     # The packages' configuration is merged over this one: what this sets for
     # Linux is in the packages too unless they set it again.
-    check_linux(CONFIG, table(config.get("bundle")), DESKTOP, problems)
+    check_linux(CONFIG, table(config.get("bundle")), program, problems)
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
@@ -225,17 +233,16 @@ def check_cargo(where: str, manifest: dict, problems: list[str]) -> None:
             problems.append(f"{where} turns debug assertions on in the release profile; Tauri's devtools come with them")
 
 
-def check_packages(packages: dict, problems: list[str]) -> None:
+def check_packages(packages: dict, problems: list[str], program: Path = DESKTOP) -> None:
     """The packages' configuration sets the bundler alone."""
     where = PACKAGES.as_posix()
     for key in sorted(set(packages) - PACKAGES_KEYS):
         problems.append(f"{where} sets {key}; it may set the bundler alone, and {CONFIG} the rest")
     bundle = table(packages.get("bundle"))
-    for association in bundle.get("fileAssociations") or []:
-        check_association(table(association), problems)
+    check_associations(bundle, problems, program)
     if bundle.get("createUpdaterArtifacts"):
         problems.append(f"{where} makes updater artifacts; the application has no updater")
-    check_linux(where, bundle, DESKTOP, problems)
+    check_linux(where, bundle, program, problems)
 
 
 # Files that set which application opens a type, wherever they lie: a
@@ -339,6 +346,15 @@ def names(value: object) -> list[str]:
     return [str(value)]
 
 
+def check_associations(bundle: dict, problems: list[str], program: Path) -> None:
+    """The application claims its own files alone; Connect, which opens none, claims none."""
+    associations = bundle.get("fileAssociations") or []
+    if associations and program != DESKTOP:
+        problems.append("bundle.fileAssociations claims files; only the application opens any")
+    for association in associations:
+        check_association(table(association), problems)
+
+
 def check_association(association: dict, problems: list[str]) -> None:
     """One file association claims the application's own files alone."""
     where = "bundle.fileAssociations"
@@ -376,7 +392,7 @@ def capabilities_in(path: Path, problems: list[str]) -> list[dict]:
 
 
 def check_capability(path: Path, capability: dict, problems: list[str]) -> None:
-    name = f"{path.relative_to(DESKTOP).as_posix()} ({capability.get('identifier')})"
+    name = f"{path.relative_to(ROOT).as_posix()} ({capability.get('identifier')})"
     if "remote" in capability:
         problems.append(f"{name} grants remote URLs; no remote page may call the shell's commands")
     windows = set(map(str, capability.get("windows") or []))
@@ -392,44 +408,55 @@ def check_capability(path: Path, capability: dict, problems: list[str]) -> None:
             problems.append(f"{name} gives {identifier} a scope")
 
 
-def main() -> int:
-    problems: list[str] = []
+def check_program(program: Path, problems: list[str]) -> int:
+    """One program's configuration; how many capabilities it holds."""
     # Tauri merges a platform's configuration over this one, and reads
     # JSON5 and TOML too: only the one file checked here may exist.
-    for path in sorted(DESKTOP.iterdir()):
+    for path in sorted(program.iterdir()):
         lowered = path.name.lower()
         if path.is_file() and lowered != CONFIG and (lowered.startswith("tauri.") or lowered == "tauri.toml"):
             problems.append(f"{path.name}: Tauri would read it beside {CONFIG}, unchecked; put the setting in {CONFIG}")
-    config = json.loads((DESKTOP / CONFIG).read_text(encoding="utf-8"))
-    check_config(table(config), problems)
-    # Cargo joins the features every crate of the workspace asks for, and
-    # reads the profiles from its root.
-    for path in (ROOT / "Cargo.toml", *sorted(DESKTOP.parent.glob("*/Cargo.toml"))):
-        check_cargo(path.relative_to(ROOT).as_posix(), tomllib.loads(path.read_text(encoding="utf-8")), problems)
-    packages_path = DESKTOP / PACKAGES
+    config = json.loads((program / CONFIG).read_text(encoding="utf-8"))
+    check_config(table(config), problems, program)
+    packages_path = program / PACKAGES
     if packages_path.is_file():
-        check_packages(table(json.loads(packages_path.read_text(encoding="utf-8"))), problems)
+        check_packages(table(json.loads(packages_path.read_text(encoding="utf-8"))), problems, program)
     else:
         problems.append(f"{PACKAGES.as_posix()} is missing: the packages are made from it")
     # Tauri loads every file under capabilities/, in any folder, as JSON,
     # JSON5 or TOML: each must be JSON, read here.
-    files = sorted(path for path in (DESKTOP / "capabilities").rglob("*") if path.is_file())
+    files = sorted(path for path in (program / "capabilities").rglob("*") if path.is_file())
     capabilities = 0
     for path in files:
         if path.suffix != ".json":
-            problems.append(f"{path.relative_to(DESKTOP).as_posix()}: a capability must be JSON, which this check reads")
+            problems.append(f"{path.relative_to(ROOT).as_posix()}: a capability must be JSON, which this check reads")
             continue
         for capability in capabilities_in(path, problems):
             capabilities += 1
             check_capability(path, capability, problems)
     if capabilities == 0:
-        problems.append("crates/af-desktop/capabilities holds no capability")
+        problems.append(f"{program.relative_to(ROOT).as_posix()}/capabilities holds no capability")
+    return capabilities
+
+
+def main() -> int:
+    problems: list[str] = []
+    # Cargo joins the features every crate of the workspace asks for, and
+    # reads the profiles from its root.
+    for path in (ROOT / "Cargo.toml", *sorted(DESKTOP.parent.glob("*/Cargo.toml"))):
+        check_cargo(path.relative_to(ROOT).as_posix(), tomllib.loads(path.read_text(encoding="utf-8")), problems)
+    capabilities = 0
+    for program in PROGRAMS:
+        # A problem says whose it is.
+        own: list[str] = []
+        capabilities += check_program(program, own)
+        problems.extend(f"{program.name}: {problem}" for problem in own)
     for problem in problems:
         print(f"::error title=Tauri configuration::{problem}")
     if problems:
         print(f"{len(problems)} problem(s) in the Tauri configuration")
         return 1
-    print(f"Tauri configuration: the CSP and {capabilities} capability(ies) as locked down as expected")
+    print(f"Tauri configuration: each program's CSP, and {capabilities} capability(ies), as locked down as expected")
     return 0
 
 

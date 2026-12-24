@@ -200,7 +200,7 @@ describe('Codex, Cursor and Gemini CLI, and the install links (#1321)', () => {
     expect(setupForms('gemini', windows)).toEqual([{ text: setupText('gemini', windows) }]);
   });
 
-  // The same cases as crates/af-desktop/src/agent_setup.rs: the desktop's shell builds the same link.
+  // The same cases as crates/af-connect/src/setup.rs: the desktop's shell builds the same link.
   it('builds VS Code’s install link from the name and af-mcp’s path alone, as JSON URI-encoded', () => {
     expect(installLink('vscode', windows)).toBe(
       'vscode:mcp/install?%7B%22name%22%3A%22assurance-forge%22%2C%22command%22%3A%22C%3A%5C%5CProgram%20Files%5C%5CAssurance%20Forge%5C%5Caf-mcp.exe%22%7D',

@@ -127,7 +127,7 @@ function command(client: CommandClient, word: string): string {
   }
 }
 
-/** `text` as encodeURIComponent writes it; the desktop's shell writes the same (agent_setup.rs). */
+/** `text` as encodeURIComponent writes it; the desktop's shell writes the same (af-connect, setup.rs). */
 function uriComponent(text: string): string {
   return encodeURIComponent(text);
 }

@@ -118,9 +118,17 @@ tests_use = ["xtask"]
 layer = "shell"
 uses = ["af-files"]
 
+[crate.af-window]
+layer = "shell"
+uses = []
+
+[crate.af-connect-app]
+layer = "shell"
+uses = ["af-connect", "af-window"]
+
 [crate.af-desktop]
 layer = "shell"
-uses = ["af-agent", "af-api", "af-connect", "af-export", "af-files", "af-layout", "af-link", "af-review", "af-sccg", "af-weblink"]
+uses = ["af-agent", "af-api", "af-connect", "af-export", "af-files", "af-layout", "af-link", "af-review", "af-sccg", "af-weblink", "af-window"]
 
 [crate.af-wasm]
 layer = "shell"

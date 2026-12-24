@@ -5,6 +5,7 @@
 #
 #   linux-package-cycle.sh deb <package.deb>
 #   linux-package-cycle.sh appimage <package.AppImage>
+#   linux-package-cycle.sh connect <connect.deb> <package.deb>
 #
 # deb: installed with apt; af-mcp, the bundle, the plugin, the notices, the
 # desktop entry and the MIME type looked for where the application and the
@@ -16,6 +17,11 @@
 # appimage: unpacked and looked through the same way, then started through
 # its runtime, which mounts it, where the application must say that its
 # place does not last (DI10).
+#
+# connect: Assurance Forge Connect's .deb (#1621) installed with apt and
+# looked through, af-mcp asked to initialize, and the program started
+# headless; then the application's .deb installed over it, which takes its
+# place, as both put af-mcp in /usr/bin; then purged.
 
 set -euo pipefail
 if [ -z "${GITHUB_ACTIONS:-}" ]; then
@@ -173,10 +179,42 @@ appimage() {
   echo "the AppImage holds what it should and runs from its mount"
 }
 
+connect() {
+  local connect=$scratch/connect.deb deb=$scratch/$package.deb name=assurance-forge-connect
+  local resources='/usr/lib/Assurance Forge Connect' log=$scratch/connect.log file
+  cp "$1" "$connect"
+  cp "$2" "$deb"
+  echo "-- $(basename "$1"): $(stat -c %s "$1") bytes"
+  dpkg-deb --info "$connect"
+  dpkg-deb --contents "$connect"
+  nothing_installed 'before'
+
+  sudo apt-get install -y --no-install-recommends "$connect"
+  for file in /usr/bin/af-connect-app /usr/bin/af-mcp; do
+    [ -x "$file" ] || fail "$file is not there or not executable"
+  done
+  for file in LICENSE.md THIRD-PARTY-NOTICES.md THIRD-PARTY-LICENCES.txt; do
+    [ -f "$resources/$file" ] || fail "$resources/$file is not there"
+  done
+  answers /usr/bin/af-mcp
+  xvfb-run -a /usr/bin/af-connect-app --smoke > "$log" 2>&1 || { cat "$log"; fail 'af-connect-app --smoke failed'; }
+  cat "$log"
+  grep -qxF 'af-connect-app smoke window=true' "$log" || fail 'af-connect-app had no window'
+  grep -qF ' temporary=none path=/usr/bin/af-mcp' "$log" || fail 'af-connect-app does not find its af-mcp'
+
+  sudo apt-get install -y --no-install-recommends "$deb"
+  if [ -e /usr/bin/af-connect-app ]; then fail 'the application did not take the place of Connect'; fi
+  answers /usr/bin/af-mcp
+  sudo apt-get purge -y "$package" "$name"
+  nothing_installed 'after the purge'
+  echo 'the .deb of Connect installs, runs, and gives way to the application'
+}
+
 rm -rf "$scratch"
 mkdir -p "$scratch"
 case "${1:-}" in
   deb) deb "${2:?a .deb}" ;;
   appimage) appimage "${2:?an AppImage}" ;;
-  *) fail "usage: $0 deb <package.deb> | appimage <package.AppImage>" ;;
+  connect) connect "${2:?a .deb of Connect}" "${3:?the .deb of the application}" ;;
+  *) fail "usage: $0 deb <package.deb> | appimage <package.AppImage> | connect <connect.deb> <package.deb>" ;;
 esac

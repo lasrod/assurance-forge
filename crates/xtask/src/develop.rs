@@ -539,18 +539,29 @@ impl Scope {
     }
 }
 
+/// The crates built with Tauri: the desktop programs and their window.
+const DESKTOP: [&str; 3] = ["af-connect-app", "af-desktop", "af-window"];
+
 /// The commands of a part, each as its words. `xtask` is this program.
 fn commands(part: &str, scope: &Scope) -> Vec<Vec<String>> {
     let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
     match part {
         "core" => {
             let mut all = vec![words("cargo fmt --all -- --check")];
-            // af-desktop is a part of its own: on Linux it needs WebKitGTK.
+            // What is built with Tauri is a part of its own: on Linux it needs WebKitGTK.
             let only = match scope {
-                Scope::Workspace => words("--workspace --exclude af-desktop"),
+                Scope::Workspace => {
+                    let mut all = words("--workspace");
+                    all.extend(
+                        DESKTOP
+                            .iter()
+                            .flat_map(|name| words(&format!("--exclude {name}"))),
+                    );
+                    all
+                }
                 Scope::Crates(names) => names
                     .iter()
-                    .filter(|&name| name != "af-desktop")
+                    .filter(|&name| !DESKTOP.contains(&name.as_str()))
                     .flat_map(|name| ["-p".to_owned(), name.clone()])
                     .collect(),
             };
@@ -584,12 +595,23 @@ fn commands(part: &str, scope: &Scope) -> Vec<Vec<String>> {
             words("cargo test -p af-api --test security_case"),
             words("cargo test -p xtask --tests"),
         ],
-        "desktop" if !scope.holds("af-desktop") => Vec::new(),
-        "desktop" => vec![
-            words("cargo clippy -p af-desktop --all-targets -- -D warnings"),
-            words("cargo doc --no-deps --document-private-items -p af-desktop"),
-            words("cargo test -p af-desktop"),
-        ],
+        "desktop" => {
+            let only: String = DESKTOP
+                .iter()
+                .filter(|name| scope.holds(name))
+                .map(|name| format!(" -p {name}"))
+                .collect();
+            if only.is_empty() {
+                return Vec::new();
+            }
+            vec![
+                words(&format!("cargo clippy{only} --all-targets -- -D warnings")),
+                words(&format!(
+                    "cargo doc --no-deps --document-private-items{only}"
+                )),
+                words(&format!("cargo test{only}")),
+            ]
+        }
         "ui" => vec![words("pnpm --dir ui wasm"), words("pnpm --dir ui check")],
         "website" => vec![
             words("node --test ui/website/website.test.mjs"),

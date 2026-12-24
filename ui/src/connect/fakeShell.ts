@@ -1,5 +1,5 @@
 // A stand-in for the shell of Assurance Forge Connect, for the browser tests
-// (e2e/connect.spec.ts): only a build made with `--mode e2e` has it. The
+// (e2e/connect-app.spec.ts): only a build made with `--mode e2e` has it. The
 // tools are the desktop's stand-in's (core/fakeAgents.ts); a test sets what
 // they are before the page loads and reads what was asked.
 

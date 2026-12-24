@@ -9,8 +9,8 @@
 //   pnpm --dir ui build:connect && pnpm --dir ui package --connect [--bundles <list>]
 //
 //   --connect   Assurance Forge Connect (#1621, crates/af-connect-app) in
-//               place of the application: af-mcp beside it, and neither
-//               the bundle nor the plugin.
+//               place of the application: af-mcp beside it, the licence
+//               texts, and neither the bundle nor the plugin.
 //   --bundles   the formats, comma separated; by default nsis on Windows,
 //               app,dmg on macOS, deb,appimage on Linux. The AppImage needs
 //               a square PNG among the icons, which the bundler stops
@@ -28,9 +28,10 @@
 // Cargo's target folder, under release/bundle/<format>.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { licences, licencesText } from './licences.mjs';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(ui, '..');
@@ -96,7 +97,9 @@ mkdirSync(staging, { recursive: true });
 const sidecar = join(staging, `af-mcp-${triple}${exe}`);
 copyFileSync(afMcp, sidecar);
 if (exe === '') chmodSync(sidecar, 0o755);
-if (!connect) run('cargo', ['xtask', 'distribution', afMcp, join(staging, 'agents')]);
+// The application shows its licences in Help; Connect carries them as a file.
+if (connect) writeFileSync(join(staging, 'THIRD-PARTY-LICENCES.txt'), licencesText(licences()));
+else run('cargo', ['xtask', 'distribution', afMcp, join(staging, 'agents')]);
 
 run(process.execPath, [tauri, 'build', '--ci', '--config', join('packaging', 'packages.conf.json'), '--bundles', ...bundles.split(',')], {
   cwd: program,

@@ -299,12 +299,16 @@ for (const [platform, system, bundle, program] of [
 test('from the first release that has it, the browser offers Assurance Forge Connect, the rest under Manual setup (#1621)', async ({ page }) => {
   await onPlatform(page, 'Win32');
   await opened(page, '&lang=en&agentsRelease=0.7.0');
-  const dialog = await agentsDialog(page);
+  // Opened here, not by agentsDialog, which opens Manual setup too.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('link', { name: 'Download Assurance Forge Connect for Windows', exact: true }).click();
   expect(await page.evaluate(() => window.__opened)).toEqual(['https://github.com/lasrod/assurance-forge/releases/download/0.7.0/assurance-forge-0.7.0-windows-x86_64-connect-setup.exe']);
   await expect(dialog.getByTestId('agents-connect-asked')).toHaveText('Asked your browser to download it.');
-  await expect(dialog.getByRole('radiogroup', { name: 'Your agent' })).toBeHidden();
-  await dialog.getByRole('button', { name: 'Manual setup' }).click();
+  const manual = dialog.getByRole('button', { name: 'Manual setup', exact: true });
+  await expect(manual).toHaveAttribute('aria-expanded', 'false');
+  await manual.click();
   await expect(dialog.getByRole('link', { name: 'Download af-mcp for Windows', exact: true })).toBeVisible();
 });
 

@@ -12,7 +12,8 @@
     ],
     "resources": {
       "../../LICENSE.md": "LICENSE.md",
-      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../../target/packages/THIRD-PARTY-LICENCES.txt": "THIRD-PARTY-LICENCES.txt"
     },
     "windows": {
       "certificateThumbprint": null,
@@ -31,7 +32,8 @@
     },
     "linux": {
       "deb": {
-        "section": "devel"
+        "section": "devel",
+        "conflicts": ["assurance-forge"]
       }
     }
   }

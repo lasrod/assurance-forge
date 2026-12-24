@@ -100,17 +100,17 @@ export function workspaceRepository(cargoToml) {
  * What a tag, or a dry run, would release, or throws with every reason it
  * may not. `tag` is null for a dry run, which takes the workspace's version.
  */
-export function releaseVersion({ tag, cargoToml, tauriConf }) {
+export function releaseVersion({ tag, cargoToml, tauriConf, connectConf = tauriConf }) {
   const problems = [];
   const workspace = workspaceVersion(cargoToml);
-  const tauri = JSON.parse(tauriConf).version;
   try {
     parseVersion(workspace);
   } catch (error) {
     problems.push(`the workspace version: ${error.message}`);
   }
-  if (tauri !== workspace) {
-    problems.push(`crates/af-desktop/tauri.conf.json has version ${tauri}, the workspace ${workspace}: the packages take tauri.conf.json's`);
+  for (const [name, conf] of [['af-desktop', tauriConf], ['af-connect-app', connectConf]]) {
+    const { version } = JSON.parse(conf);
+    if (version !== workspace) problems.push(`crates/${name}/tauri.conf.json has version ${version}, the workspace ${workspace}: the packages take tauri.conf.json's`);
   }
   if (tag !== null) {
     try {
@@ -533,7 +533,7 @@ const PACKAGE_SUFFIX = { windows: '-setup.exe', macos: '.dmg', linux: '.deb' };
 /**
  * Every file a release holds for one system's build, `target` the Rust
  * target it was built for (its processor is the triple's first part): the
- * package; af-mcp alone, the Claude Desktop bundle and the Claude Code
+ * package; Assurance Forge Connect's (#1621); af-mcp alone, the Claude Desktop bundle and the Claude Code
  * plugin's zip, for an agent's client without the desktop application
  * (#1321, step 1 of docs/roadmap/agent-clients.md); each one's SBOM; and
  * the licence texts that go with af-mcp alone, which the others hold (#1510).
@@ -546,7 +546,7 @@ export function releaseFiles({ version, system, target }) {
   const processor = /^([^-]+)-/.exec(target ?? '')?.[1];
   if (!processor) throw new Error(`${system}: "${target}" is not a target triple`);
   const base = `${SLUG}-${version}-${system}-${processor}`;
-  const files = [`${base}${suffix}`, `${base}-af-mcp${system === 'windows' ? '.exe' : ''}`, `${base}.mcpb`, `${base}-claude-code.zip`];
+  const files = [`${base}${suffix}`, `${base}-connect${suffix}`, `${base}-af-mcp${system === 'windows' ? '.exe' : ''}`, `${base}.mcpb`, `${base}-claude-code.zip`];
   return [...files.flatMap((file) => [file, `${file}.cdx.json`]), `${base}-af-mcp-licences.txt`];
 }
 
@@ -682,10 +682,10 @@ function check(args) {
   if (!opts['dry-run'] === !opts.tag) fail('check: give --tag <tag> or --dry-run');
   const tag = opts.tag ?? null;
   const cargoToml = readFileSync(join(root, 'Cargo.toml'), 'utf8');
-  const tauriConf = readFileSync(join(root, 'crates', 'af-desktop', 'tauri.conf.json'), 'utf8');
+  const conf = (name) => readFileSync(join(root, 'crates', name, 'tauri.conf.json'), 'utf8');
   let version;
   try {
-    version = releaseVersion({ tag, cargoToml, tauriConf });
+    version = releaseVersion({ tag, cargoToml, tauriConf: conf('af-desktop'), connectConf: conf('af-connect-app') });
   } catch (error) {
     fail(error.message);
   }
