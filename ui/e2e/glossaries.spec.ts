@@ -54,10 +54,10 @@ test('another glossary is added from the Glossary tab, and a term goes in the on
   const add = page.getByTestId('glossary-add-package');
   await add.focus();
   await page.keyboard.press('Enter');
-  const asked = dialog(page, 'Add a glossary');
+  const asked = dialog(page, 'New glossary');
   const name = asked.getByTestId('module-name');
   await expect(name).toBeFocused();
-  await expect(name).toHaveValue('Glossary');
+  await expect(name).toHaveValue('');
   await name.fill('Standards');
   await name.press('Enter');
   await expect(asked).toContainText('Another glossary has that name.');
@@ -136,8 +136,8 @@ test('in Japanese, a new glossary is named in the language chosen', async ({ pag
   await opened(page, 'terms.sacm.xmi', 'ja', '用語集');
   await item(page, 'Standards').click();
   await page.getByTestId('glossary-add-package').click();
-  const asked = dialog(page, '用語集を追加');
-  await expect(asked.getByTestId('module-name')).toHaveValue('用語集');
+  const asked = dialog(page, '新しい用語集');
+  await expect(asked.getByTestId('module-name')).toHaveValue('');
   await expect(asked.getByRole('radio', { name: '日本語' })).toBeChecked();
   await asked.getByTestId('module-name').fill('道路規則');
   await asked.getByTestId('module-name').press('Enter');

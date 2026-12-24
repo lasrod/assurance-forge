@@ -457,6 +457,27 @@ fn w109_w110_a_glossary_name_is_given_and_no_others() {
 }
 
 #[test]
+fn w110_of_two_glossaries_a_file_names_alike_each_keeps_its_name_or_moves_its_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let mut document = read(text.replace("\"Standards\"", "\"CoreTerms\"").as_bytes());
+    let names = glossary_names(&document);
+    assert_eq!(names[0].0, names[1].0, "two alike");
+    assert!(
+        set_glossary_name(&mut document, "tp_core", "CoreTerms", None)
+            .expect("its own name")
+            .is_none()
+    );
+    set_glossary_name(&mut document, "tp_core", "CoreTerms", Some("ja")).expect("its language");
+    let after = glossary_names(&strict(&document));
+    assert_eq!(after[0], ("CoreTerms".to_owned(), Some("ja".to_owned())));
+    assert_eq!(after[1], names[1]);
+}
+
+#[test]
 fn w110_a_glossary_is_renamed_and_its_language_kept_unless_chosen() {
     let mut document = sample("terms.sacm.xmi");
     let held = glossary_names(&document)[0].1.clone();

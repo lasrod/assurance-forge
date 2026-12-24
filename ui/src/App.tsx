@@ -443,10 +443,11 @@ export function App({
     },
     [diagram, viewport],
   );
-  // A term or category named in a change, from the glossary shown (PP10);
+  // A term, a category or a glossary named in a change, from the glossary shown (PP10);
   // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
+      if (held.id === id) return held.name === null ? null : { name: held.name, language: held.nameLanguage };
       const term = held.terms.find((each) => each.id === id);
       // As the Glossary lists it (#1586).
       if (term) return { name: termLabel(term), language: termLabelLanguage(term) ?? null };

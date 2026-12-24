@@ -426,7 +426,10 @@ pub fn set_glossary_name(
     if name.is_empty() {
         return Err(Refusal::GlossaryNameEmpty.into());
     }
-    if glossary_named(document, Some(id), name) {
+    // A file may hold two alike: each keeps its name, and may change only
+    // the language it is in.
+    let kept = glossary.name().and_then(LangString::content).map(str::trim) == Some(name);
+    if !kept && glossary_named(document, Some(id), name) {
         return Err(Refusal::GlossaryNameTaken.into());
     }
     let operation = name_operation(glossary, name, language)?;

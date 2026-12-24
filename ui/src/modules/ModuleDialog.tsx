@@ -83,9 +83,7 @@ export function ModuleDialog(props: ModuleDialogProps) {
 function ModuleDialogBody({ ask, t, languages, onCancel, onDone }: ModuleDialogProps) {
   const [name, setName] = useState(ask?.name ?? '');
   const spoken = languages ?? ENGLISH_ONLY;
-  // A new glossary's name is not written yet: the one filled in is a suggestion.
-  const suggested = ask?.mode === 'glossary' && ask.id === null;
-  const choice = ask?.mode === 'case' || ask?.mode === 'glossary' ? nameChoice(suggested ? '' : ask.name, ask.language, spoken) : null;
+  const choice = ask?.mode === 'case' || ask?.mode === 'glossary' ? nameChoice(ask.name, ask.language, spoken) : null;
   const [chosen, setChosen] = useState<string | null>(null);
   const language = chosen ?? choice?.choice ?? '';
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -100,7 +98,7 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone }: ModuleDialogP
       setRefusal(why);
     });
   };
-  const adding = ask === null || ask.mode === 'add' || suggested;
+  const adding = ask === null || ask.mode === 'add' || (ask.mode === 'glossary' && ask.id === null);
   return (
     <Dialog
       title={moduleDialogTitle(ask, t)}

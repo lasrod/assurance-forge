@@ -9,7 +9,6 @@ import { chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from '../languages/languages';
 import { freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { packageNamed } from '../shell/statusWords';
-import { freshName } from '../panels/GlossaryPanel';
 import { useContextMenu } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { explorerTree, opensOnModules } from '../diagram/outline';
@@ -185,7 +184,7 @@ export function useCaseExplorer({
   /** Asks for a new glossary's name (W109), from the menu and from the Glossary tab. */
   const askGlossary = () => {
     if (fileReadOnly !== null) return;
-    setModuleAsk({ mode: 'glossary', id: null, name: freshName(t('glossary'), packages.filter(isGlossary).map((item) => item.name)), language: null });
+    setModuleAsk({ mode: 'glossary', id: null, name: '', language: null });
   };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
