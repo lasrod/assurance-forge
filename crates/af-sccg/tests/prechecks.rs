@@ -1439,3 +1439,48 @@ fn ev10_reads_the_statement_alone_or_the_name_when_there_is_none() {
         ["Sn1"]
     );
 }
+
+#[test]
+fn ev7_is_silent_once_the_artifact_cited_gives_any_one_attribute() {
+    // Issue #1416: an owner or a status carries as a version or a date does.
+    let case = |attributes: &str, tags: &str| {
+        parse(&format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="e"><name content="E"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1"{attributes}><name content="Report"/>{tags}</artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#
+        ))
+    };
+    let tag = |key: &str, text: &str| {
+        format!(
+            r#"<taggedValue xmi:id="t1"><key><value content="{key}"/></key><content><value content="{text}"/></content></taggedValue>"#
+        )
+    };
+    let fires = |document: &Document| {
+        candidates(document)
+            .iter()
+            .any(|(check, _)| check == "check-evidence-control-attributes")
+    };
+    assert!(fires(&case("", "")));
+    assert!(!fires(&case(r#" version="2""#, "")));
+    assert!(!fires(&case(r#" date="2026-12-03""#, "")));
+    assert!(!fires(&case(
+        "",
+        &tag("assuranceForge.evidence.owner", "Test team")
+    )));
+    assert!(!fires(&case(
+        "",
+        &tag("assuranceForge.evidence.status", "Draft")
+    )));
+    // Spaces alone say nothing, nor does a label Forge does not read.
+    assert!(fires(&case("", &tag("assuranceForge.evidence.owner", " "))));
+    assert!(fires(&case("", &tag("vendor.owner", "Test team"))));
+}

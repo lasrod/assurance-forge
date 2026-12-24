@@ -39,12 +39,12 @@ export function citableName(row: CitableRow): { text: string; language: string |
   return { text: row.id, language: undefined, location: false };
 }
 
-/** The rows whose name, location, version, date, id or citers hold `text`; all of them when it is blank. */
+/** The rows whose name, location, version, date, owner, status, id or citers hold `text`; all of them when it is blank. */
 export function citeFilter(rows: readonly CitableRow[], text: string): readonly CitableRow[] {
   const wanted = folded(text.trim());
   if (!wanted) return rows;
   return rows.filter((row) =>
-    [row.name ?? '', row.location ?? '', row.version ?? '', row.date ?? '', row.id, ...row.citedBy.map((node) => node.identifier)].some((held) =>
+    [row.name ?? '', row.location ?? '', row.version ?? '', row.date ?? '', row.owner ?? '', row.status ?? '', row.id, ...row.citedBy.map((node) => node.identifier)].some((held) =>
       folded(held).includes(wanted),
     ),
   );
@@ -72,7 +72,8 @@ export function citedByText(row: CitableRow, t: T): string {
   return more === null ? identifiers : identifiers + t('sharedWithMoreBefore') + more;
 }
 
-function columnsOf(t: T, evidence: string): TableColumn<CitableRow>[] {
+/** The columns; the status's only where a row has one (#1416). An owner is found by the filter: a column of it would push Cited by out of the dialog. */
+function columnsOf(t: T, evidence: string, rows: readonly CitableRow[]): TableColumn<CitableRow>[] {
   const name = (row: CitableRow): ReactNode => {
     const text = row.name?.trim();
     if (text) return caseText(text, row.nameLanguage);
@@ -93,6 +94,9 @@ function columnsOf(t: T, evidence: string): TableColumn<CitableRow>[] {
       </>
     );
   };
+  const approval: TableColumn<CitableRow>[] = rows.some((row) => row.status)
+    ? [{ id: 'status', header: t('propertyStatus'), share: 1, minWidth: '6rem', cell: (row) => row.status?.trim() || none('citeNoValue'), truncate: true }]
+    : [];
   return [
     {
       id: 'kind',
@@ -105,6 +109,7 @@ function columnsOf(t: T, evidence: string): TableColumn<CitableRow>[] {
     { id: 'name', header: t('citeNameOrLocation'), share: 5, minWidth: '12rem', cell: name, rowHeader: true },
     { id: 'version', header: t('propertyVersion'), share: 1, minWidth: '5rem', cell: (row) => row.version?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
     { id: 'date', header: t('propertyDate'), share: 1, minWidth: '6.5rem', cell: (row) => row.date?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
+    ...approval,
     { id: 'citers', header: t('citeCitedBy'), share: 2, minWidth: '6rem', cell: citers },
   ];
 }
@@ -149,7 +154,7 @@ function CiteEvidenceDialogBody({
     setUnavailable(null);
   };
   const [busy, setBusy] = useState(false);
-  const columns = useMemo(() => columnsOf(t, evidence), [t, evidence]);
+  const columns = useMemo(() => columnsOf(t, evidence, rows), [t, evidence, rows]);
   const cited = chosen !== null && citedBy(chosen, evidence);
   const missing = chosen === null || cited;
   const why =

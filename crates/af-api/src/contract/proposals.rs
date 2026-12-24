@@ -118,8 +118,8 @@ pub struct ProposalChange {
     /// The topic of the pattern's description a `setPatternText` sets
     /// (W77).
     pub pattern_topic: Option<PatternTopic>,
-    /// What a `setEvidenceArtifact` sets: the name, the version or the
-    /// date (W53).
+    /// What a `setEvidenceArtifact` sets: the name, the version, the date
+    /// (W53), the owner or the status (W112).
     pub artifact_field: Option<ArtifactField>,
     /// The ball a `setMultiplicity` sets; null for one it removes (W55).
     pub multiplicity: Option<MultiplicityKind>,

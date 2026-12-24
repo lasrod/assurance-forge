@@ -41,7 +41,7 @@ agent, over MCP, in milestone 5; copying is the user's own act); merging
 findings from several passes, and a review "incomplete" when a pass did not
 run (milestone 5); `withheld` (nothing to withhold until an agent reads the
 case); a carrier for `EVIDENCE_BASIS`, `STANDARD_LINKS`, an element's
-`status`, `tags` or `notes`, or evidence's `artifact_type`, `owner` or
+`status`, `tags` or `notes`, or evidence's `artifact_type` or
 `cited_section` (none is decided in the mapping record); and a packet for a
 line, an ACP or a node with no profile (V14).
 

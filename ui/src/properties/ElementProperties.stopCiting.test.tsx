@@ -29,8 +29,8 @@ const row = {
     { resource: 'RES_path', text: 'reports/run.pdf' },
   ],
   artifacts: [
-    { artifact: 'ART_report', name: '試験報告書', nameLanguage: 'ja', version: null, date: null },
-    { artifact: 'ART_bare', name: null, nameLanguage: null, version: '2', date: null },
+    { artifact: 'ART_report', name: '試験報告書', nameLanguage: 'ja', version: null, date: null, owner: null, status: null },
+    { artifact: 'ART_bare', name: null, nameLanguage: null, version: '2', date: null, owner: null, status: null },
   ],
 } as unknown as EvidenceRow;
 

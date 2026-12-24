@@ -1878,8 +1878,20 @@ impl Planner<'_> {
                         "an Artifact's name that is a term (an ExpressionLangString, L8): every edit writes a plain text",
                     );
                 }
+                for (key, word) in [
+                    (af_gsn::evidence::OWNER_KEY, "owner"),
+                    (af_gsn::evidence::STATUS_KEY, "status"),
+                ] {
+                    if element.is_some_and(|element| texts::tag_names_a_term(element, key)) {
+                        self.unplanned(
+                            format!("term {word} {} {}", piece.id, artifact.artifact),
+                            Why::NoCommand,
+                            "an Artifact's owner or status that is a term (an ExpressionLangString, L8): every edit writes a plain text",
+                        );
+                    }
+                }
                 // Its name in the language it is read as, as a node's
-                // (#1362); then its version and its date, in no language.
+                // (#1362); then the others, in no language.
                 // Each as the edit holds it, without the space around it: a
                 // field of spaces alone is none, as typed it sets nothing.
                 let name = element.and_then(texts::name);
@@ -1900,6 +1912,16 @@ impl Planner<'_> {
                         artifact.date.clone().map(|text| (trimmed(text), None)),
                         "date",
                     ),
+                    (
+                        ArtifactField::Owner,
+                        artifact.owner.clone().map(|text| (trimmed(text), None)),
+                        "owner",
+                    ),
+                    (
+                        ArtifactField::Status,
+                        artifact.status.clone().map(|text| (trimmed(text), None)),
+                        "status",
+                    ),
                 ];
                 if fields
                     .iter()
@@ -1910,7 +1932,7 @@ impl Planner<'_> {
                         self.unplanned(
                             format!("artifact {} {}", piece.id, artifact.artifact),
                             Why::NoCommand,
-                            "a citation of an Artifact with no name, version or date: one is made only as one of them is set (W53)",
+                            "a citation of an Artifact with no name, version, date, owner or status: one is made only as one of them is set (W53, W112)",
                         );
                     }
                     continue;

@@ -1494,8 +1494,8 @@ pub(crate) fn proposal(
                     ]
                 }
                 // A name as a node's is written (LG6), in the Artifact named
-                // or the only one cited, or a new one; a version and a date
-                // in none.
+                // or the only one cited, or a new one; the other
+                // fields in none.
                 Command::SetEvidenceArtifact {
                     evidence,
                     artifact,
@@ -1610,6 +1610,8 @@ pub(crate) fn proposal(
                     af_session::ArtifactField::Name => crate::contract::ArtifactField::Name,
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
                     af_session::ArtifactField::Date => crate::contract::ArtifactField::Date,
+                    af_session::ArtifactField::Owner => crate::contract::ArtifactField::Owner,
+                    af_session::ArtifactField::Status => crate::contract::ArtifactField::Status,
                 }),
                 _ => None,
             };
@@ -1722,7 +1724,20 @@ pub(crate) fn proposal(
                     }
                     command => command.ids().into_iter().map(element).collect(),
                 },
-                created: step.created.clone(),
+                created: match &step.command {
+                    // An owner or a status given for the first time makes a
+                    // tagged value, last (W112): that is a label of the
+                    // Artifact, not a new thing to say.
+                    Command::SetEvidenceArtifact {
+                        field: af_session::ArtifactField::Owner | af_session::ArtifactField::Status,
+                        ..
+                    } => {
+                        let mut made = step.created.clone();
+                        made.pop();
+                        made
+                    }
+                    _ => step.created.clone(),
+                },
                 pattern_values: match &step.command {
                     Command::UsePattern { values, .. } | Command::Instantiate { values, .. } => {
                         values.iter().map(value_given).collect()

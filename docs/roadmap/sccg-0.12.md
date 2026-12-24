@@ -285,7 +285,8 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      - Conformance: 122 of 137 items passed on 0.12.0, with 15 gaps; 132
        of 140 pass on 0.12.2, with 8. Every `sccg` gap is gone. Three are
        now L2a's (evidence of several parents, AF-REVIEW-019), three L7's,
-       one a defect (#1416), one out of scope (CAE).
+       one a defect (#1416, closed on 24 December 2026), one out of
+       scope (CAE).
      - The eval's candidate is any 0.12.x release (`--expect-sccg`
        `0.11.0,0.12.x`).
 2. **After L1, in parallel:**

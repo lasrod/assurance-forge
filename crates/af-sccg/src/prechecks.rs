@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::evidence::{OWNER_KEY, STATUS_KEY, tag_text};
 use af_gsn::view::{EdgeKind, Node, NodeKind, View};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
@@ -127,7 +128,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 // EV.7: its item carries none of the five, read or stated.
                 // Evidence citing nothing has an item with none of them.
                 let has_location = !item.locations.is_empty();
-                if !has_location && !item.version && !item.date && !says(&control) {
+                if !has_location && !item.attributed() && !says(&control) {
                     candidate(CONTROL_ATTRIBUTES, &node.id, CONTROL_FIELDS.to_vec(), None);
                 }
                 // EV.8: a location on a branch, which moves whatever else
@@ -267,28 +268,33 @@ fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str
 
 /// What a piece of evidence gives of what it cites, as a review packet's
 /// `EVIDENCE_ITEM` sends it (PK2): its locations (a cited `Resource`'s, and
-/// its `href`s), and a cited `Artifact`'s version and date, the first given.
+/// its `href`s), and a cited `Artifact`'s version, date, owner and status,
+/// the first given of each.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cited {
     pub locations: Vec<String>,
     pub version: Option<String>,
     pub date: Option<String>,
+    pub owner: Option<String>,
+    pub status: Option<String>,
 }
 
-/// What `node`, a piece of evidence of `document`, cites (V4, V18).
+/// What `node`, a piece of evidence of `document`, cites (V4, V18, V38).
 pub fn cited(document: &Document, node: &Node) -> Cited {
     let item = EvidenceItem::read(document, node);
     Cited {
         locations: item.locations,
         version: item.version_text,
         date: item.date_text,
+        owner: item.owner,
+        status: item.status,
     }
 }
 
 /// What a piece of evidence says of what it cites (V17 to V19): every
 /// language's name and statement, its locations and other documents; and
-/// whether a cited Artifact gives a version
-/// or a date.
+/// whether a cited Artifact gives a version,
+/// a date, an owner or a status.
 struct EvidenceItem {
     /// Its name and statement, in lower case, each language's apart.
     text: String,
@@ -306,9 +312,17 @@ struct EvidenceItem {
     date: bool,
     version_text: Option<String>,
     date_text: Option<String>,
+    owner: Option<String>,
+    status: Option<String>,
 }
 
 impl EvidenceItem {
+    /// Whether a cited `Artifact` gives one of its version, date, owner and
+    /// status (V18).
+    fn attributed(&self) -> bool {
+        self.version || self.date || self.owner.is_some() || self.status.is_some()
+    }
+
     fn read(document: &Document, node: &Node) -> Self {
         let mut texts: Vec<String> = Vec::new();
         let mut written: Vec<String> = Vec::new();
@@ -316,6 +330,7 @@ impl EvidenceItem {
         let mut resources: Vec<Vec<String>> = Vec::new();
         let (mut version, mut date) = (false, false);
         let (mut version_text, mut date_text): (Option<String>, Option<String>) = (None, None);
+        let (mut owner, mut status): (Option<String>, Option<String>) = (None, None);
         if let Some(element) = document.get(&node.id) {
             let named = element
                 .name()
@@ -381,6 +396,8 @@ impl EvidenceItem {
                             date = true;
                             date_text.get_or_insert(text);
                         }
+                        owner = owner.or_else(|| tag_text(document, target, OWNER_KEY));
+                        status = status.or_else(|| tag_text(document, target, STATUS_KEY));
                     }
                     _ => {}
                 }
@@ -395,6 +412,8 @@ impl EvidenceItem {
             date,
             version_text,
             date_text,
+            owner,
+            status,
         }
     }
 }

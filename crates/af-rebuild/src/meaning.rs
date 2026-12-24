@@ -868,13 +868,15 @@ impl Compare<'_> {
                 });
             }
             let mut paired = BTreeSet::new();
-            // Its name by the language it is read as (#1362), its version
-            // and its date.
+            // Its name by the language it is read as (#1362), its version,
+            // its date, its owner and its status.
             for at in &piece.artifacts {
                 let a = (
                     Self::name_of(self.sample, &at.artifact),
                     at.version.clone(),
                     at.date.clone(),
+                    at.owner.clone(),
+                    at.status.clone(),
                 );
                 let b = mapped(self.map, &at.artifact).and_then(|artifact| {
                     other
@@ -890,12 +892,16 @@ impl Compare<'_> {
                         Self::name_of(self.rebuilt, &b.artifact),
                         b.version.clone(),
                         b.date.clone(),
+                        b.owner.clone(),
+                        b.status.clone(),
                     )
                 });
                 // One named by a term alone is not made: the plan reports
                 // the term (L8), and a version or a date is compared.
                 let a_term = a.1.is_none()
                     && a.2.is_none()
+                    && a.3.is_none()
+                    && a.4.is_none()
                     && self
                         .sample
                         .get(&at.artifact)
@@ -905,7 +911,9 @@ impl Compare<'_> {
                     found.push(Difference {
                         construct: format!("artifact {} {}", piece.id, at.artifact),
                         code: EVIDENCE,
-                        detail: format!("name, version and date {a:?} rebuilt as {b:?}"),
+                        detail: format!(
+                            "name, version, date, owner and status {a:?} rebuilt as {b:?}"
+                        ),
                     });
                 }
             }
@@ -970,8 +978,8 @@ impl Compare<'_> {
                     construct: format!("extra artifact {} {}", piece.id, extra.artifact),
                     code: EXTRA,
                     detail: format!(
-                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}, {:?}) the sample's does not",
-                        extra.name, extra.version, extra.date
+                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}, {:?}, {:?}, {:?}) the sample's does not",
+                        extra.name, extra.version, extra.date, extra.owner, extra.status
                     ),
                 });
             }

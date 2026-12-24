@@ -322,8 +322,12 @@ not say. Read on 29 and 30 November 2026.
   nowhere to keep one. libSACM follows the text.
 - **Evidence has no assessment fields.** Owner, maturity, controlled
   environment and review notes, which evidence registers keep, have no SACM
-  2.3 feature; an `Artifact`'s `Property` (§12.8) holds a name only. They wait
-  for the assessments of milestone 3 (M3).
+  2.3 feature; an `Artifact`'s `Property` (§12.8) holds a name only. An owner
+  could be a `Participant` (§12.1), but only a relationship's free-text name
+  would say so. Assurance Forge keeps the owner and the approval status as
+  tagged values of its own (V38, W112, #1416), which another tool can show and
+  not understand; an `owner` and a `status` on `Artifact` would close it. The
+  others wait for the assessments of milestone 3 (M3).
 
 One finding is libSACM's, not the standard's: libSACM 0.5.0 keeps a
 location's value ids by position and has no operation that removes one value

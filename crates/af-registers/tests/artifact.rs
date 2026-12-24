@@ -1,6 +1,6 @@
-//! Giving evidence an Artifact's name, version and date, against
-//! `testdata/sacm/evidence.sacm.xmi`: W53 of
-//! `docs/standards/sacm-gsn-mapping.md` (issues #671 and #1362). Each change is checked
+//! Giving evidence an Artifact's name, version, date, owner and status,
+//! against `testdata/sacm/evidence.sacm.xmi`: W53 and W112 of
+//! `docs/standards/sacm-gsn-mapping.md` (issues #671, #1362 and #1416). Each change is checked
 //! to write strictly, read back as made and leave the file valid, and the
 //! register to read it back.
 
@@ -8,7 +8,7 @@ use af_gsn::view::view;
 use af_registers::edit::{
     ArtifactField, ArtifactPlace, Dated, LocationError, Refusal, set_artifact,
 };
-use af_registers::evidence::{ArtifactDates, evidence};
+use af_registers::evidence::{ArtifactDates, OWNER_KEY, STATUS_KEY, evidence};
 use sacm::edit::{self, AddReference};
 use sacm::model::{Document, ElementKind, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -126,6 +126,8 @@ fn dated(artifact: &str, version: Option<&str>, date: Option<&str>) -> ArtifactD
         name_language: None,
         version: version.map(str::to_owned),
         date: date.map(str::to_owned),
+        owner: None,
+        status: None,
         covers: Vec::new(),
     }
 }
@@ -769,4 +771,195 @@ fn a_name_the_evidence_cannot_set_is_refused_as_a_version_is() {
     );
     assert!(matches!(result, Err(LocationError::Edit(_))), "{result:?}");
     assert!(document == before, "the document changed");
+}
+
+/// The owner and the status the row of `id` reads, of its first Artifact.
+fn control(document: &Document, id: &str) -> (Option<String>, Option<String>) {
+    let artifact = cited(document, id).swap_remove(0);
+    (artifact.owner, artifact.status)
+}
+
+/// A case whose one Solution cites `A1`, which holds `tags`.
+fn tagged(tags: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="e"><name content="E"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1"><name content="Report"/>{tags}</artifactElement>
+  </artifactPackage>
+  <terminologyPackage xmi:id="t"><name content="T"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="T1" value="Brake team"><name content="Brake team"/></terminologyElement>
+  </terminologyPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    read(text.as_bytes())
+}
+
+fn tag(id: &str, key: &str, values: &str) -> String {
+    format!(
+        r#"<taggedValue xmi:id="{id}"><key><value content="{key}"/></key><content>{values}</content></taggedValue>"#
+    )
+}
+
+#[test]
+fn w112_an_owner_and_a_status_are_labels_of_the_artifact_each_cleared_alone() {
+    let mut document = sample();
+    let before = document.clone();
+    assert_eq!(control(&document, "Sn1"), (None, None));
+    let set_owner = made(set(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Owner,
+        "  Brake test team ",
+    ));
+    assert_eq!(set_owner.artifact, "ART_report");
+    made(set(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Status,
+        "Approved",
+    ));
+    assert_eq!(
+        control(&document, "Sn1"),
+        (some("Brake test team"), some("Approved"))
+    );
+    // The key the C++ application wrote an owner under, so its files read.
+    assert_eq!(OWNER_KEY, "assuranceForge.evidence.owner");
+    strict(&document);
+    // The same again changes nothing; another replaces it, in one label.
+    assert!(matches!(
+        set(
+            &mut document,
+            "Sn1",
+            None,
+            ArtifactField::Status,
+            "Approved"
+        ),
+        Ok(None)
+    ));
+    made(set(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Status,
+        "Released",
+    ));
+    let labels = document
+        .get("ART_report")
+        .map(|artifact| artifact.tagged_values().count());
+    assert_eq!(labels, Some(2));
+    // Cleared, the label goes, and with both gone nothing is left of them.
+    made(set(&mut document, "Sn1", None, ArtifactField::Owner, " "));
+    assert_eq!(control(&document, "Sn1"), (None, some("Released")));
+    made(set(&mut document, "Sn1", None, ArtifactField::Status, ""));
+    assert!(matches!(
+        set(&mut document, "Sn1", None, ArtifactField::Status, ""),
+        Ok(None)
+    ));
+    assert!(document == before, "something was left behind");
+}
+
+#[test]
+fn w112_a_first_owner_is_a_new_artifact_holding_it_alone() {
+    let mut document = sample();
+    let first = made(set(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Owner,
+        "Brake test team",
+    ));
+    let artifact = cited(&document, "Sn2").swap_remove(0);
+    assert_eq!(artifact.artifact, first.artifact);
+    assert_eq!(
+        (artifact.name, artifact.version, artifact.date),
+        (None, None, None)
+    );
+    assert_eq!(
+        (artifact.owner, artifact.status),
+        (some("Brake test team"), None)
+    );
+    strict(&document);
+}
+
+#[test]
+fn w112_the_value_read_is_the_one_changed_and_other_languages_stay() {
+    let values =
+        r#"<value lang="en" content="Brake team"/><value lang="ja" content="ブレーキ班"/>"#;
+    let mut document = tagged(&tag("t1", OWNER_KEY, values));
+    assert_eq!(control(&document, "Sn1"), (some("Brake team"), None));
+    made(set(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Owner,
+        "Test team",
+    ));
+    let held: Vec<(Option<String>, Option<String>)> = document
+        .get("t1")
+        .and_then(|tag| tag.content())
+        .into_iter()
+        .flat_map(|content| content.values())
+        .map(|value| {
+            (
+                value.lang().map(str::to_owned),
+                value.content().map(str::to_owned),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            (some("en"), some("Test team")),
+            (some("ja"), some("ブレーキ班"))
+        ]
+    );
+    strict(&document);
+}
+
+#[test]
+fn w112_spaces_alone_are_no_status_and_a_clear_leaves_none_to_be_read() {
+    let blank = tagged(&tag("t1", STATUS_KEY, r#"<value content="  "/>"#));
+    assert_eq!(control(&blank, "Sn1"), (None, None));
+    // Two labels with one key: the first is read, and a clear takes both.
+    let mut document = tagged(&format!(
+        "{}{}",
+        tag("t1", STATUS_KEY, r#"<value content="Draft"/>"#),
+        tag("t2", STATUS_KEY, r#"<value content="Approved"/>"#)
+    ));
+    assert_eq!(control(&document, "Sn1"), (None, some("Draft")));
+    made(set(&mut document, "Sn1", None, ArtifactField::Status, ""));
+    assert_eq!(control(&document, "Sn1"), (None, None));
+    assert!(!document.contains("t1") && !document.contains("t2"));
+}
+
+#[test]
+fn w112_an_owner_that_is_a_term_is_read_and_not_changed_as_text() {
+    let value = r#"<value xmi:type="sacm:ExpressionLangString" expression="T1"/>"#;
+    let mut document = tagged(&tag("t1", OWNER_KEY, value));
+    assert_eq!(control(&document, "Sn1"), (some("Brake team"), None));
+    let before = document.clone();
+    for text in ["Test team", ""] {
+        assert_eq!(
+            refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, text)),
+            Refusal::IsExpression,
+            "{text:?}"
+        );
+        assert!(document == before, "the document changed");
+    }
+    // Nor is a term cleared with the text read before it.
+    let beside = format!(r#"<value lang="en" content="Test team"/>{value}"#);
+    let mut document = tagged(&tag("t1", OWNER_KEY, &beside));
+    assert_eq!(
+        refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, "")),
+        Refusal::IsExpression
+    );
 }

@@ -215,6 +215,13 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords({ ...made, artifactField: 'date' }, ja, noTerms)).toBe('エビデンス Sn7 に新しいアーティファクトを日付付きで追加');
   });
 
+  it('says the owner and the approval status of what the evidence cites (#1416)', () => {
+    const owner = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'owner', texts: ['Test team'] });
+    expect(changeWords(owner, en, noTerms)).toBe('Sets the owner of what the evidence Sn2 cites');
+    expect(changeWords({ ...owner, artifactField: 'status' }, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの承認状況を設定');
+    expect(changeWords({ ...owner, artifactField: 'status', created: ['ART_new'] }, en, noTerms)).toBe('Gives the evidence Sn2 a new artifact, with an approval status');
+  });
+
   it('says the name of what the evidence cites is set, or makes the artifact (#1362)', () => {
     const named = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'name', texts: ['Independent Assessment 13'] });
     expect(changeWords(named, en, noTerms)).toBe('Sets the name of what the evidence Sn2 cites');

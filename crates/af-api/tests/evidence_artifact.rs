@@ -78,6 +78,8 @@ fn ev7_clears_once_the_artifact_cited_has_a_version_and_undo_brings_it_back() {
             name_language: None,
             version: Some("rev C".to_owned()),
             date: None,
+            owner: None,
+            status: None,
             covers: Vec::new(),
         }]
     );
@@ -268,6 +270,8 @@ fn an_agent_reads_the_ids_a_solution_cites_to_name_one() {
                 name: Some("Brake test report, issue 3".to_owned()),
                 version: None,
                 date: None,
+                owner: None,
+                status: None,
                 covers: Vec::new(),
             }],
         })
@@ -308,6 +312,8 @@ fn issue_1362_a_name_makes_the_artifact_and_reads_back_as_cited() {
             name_language: Some("en".to_owned()),
             version: None,
             date: None,
+            owner: None,
+            status: None,
             covers: Vec::new(),
         }]
     );
@@ -545,4 +551,86 @@ fn issue_1362_a_new_artifact_name_with_no_language_is_refused() {
         applied(core.undo());
     }
     assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn issue_1416_an_owner_and_a_status_clear_ev7_and_an_agent_reads_them() {
+    let mut core = opened();
+    let before = written(&mut core);
+    let ev7 = "check-evidence-control-attributes".to_owned();
+    assert!(candidates(&mut core, "Sn2").contains(&ev7));
+    for (field, text) in [
+        (ArtifactField::Owner, "Brake test team"),
+        (ArtifactField::Status, "Approved"),
+    ] {
+        applied(core.set_evidence_artifact("Sn2", None, "Evidence", field, text, None));
+    }
+    let held = artifacts(&core, "Sn2").swap_remove(0);
+    assert_eq!(held.owner.as_deref(), Some("Brake test team"));
+    assert_eq!(held.status.as_deref(), Some("Approved"));
+    assert!(!candidates(&mut core, "Sn2").contains(&ev7));
+    let element = match core.answer(
+        Request::Element(af_agent::ElementRequest {
+            id: "Sn2".to_owned(),
+        }),
+        context(),
+    ) {
+        Ok(Answer::Element(element)) => element,
+        other => panic!("{other:?}"),
+    };
+    let cited = element
+        .evidence
+        .unwrap_or_else(|| panic!("no evidence"))
+        .artifacts
+        .swap_remove(0);
+    assert_eq!(cited.owner.as_deref(), Some("Brake test team"));
+    assert_eq!(cited.status.as_deref(), Some("Approved"));
+    // Each is one undo step, and undone the file is as it was.
+    for _ in 0..2 {
+        applied(core.undo());
+    }
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn issue_1416_a_proposed_owner_says_a_new_artifact_only_when_it_makes_one() {
+    let mut core = opened();
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    // Sn2 cites an Artifact already; Sn3 cites none.
+    let commands = ["Sn2", "Sn3"]
+        .into_iter()
+        .map(|evidence| {
+            ProposedCommand(
+                serde_json::json!({
+                    "command": "setEvidenceArtifact", "evidence": evidence, "artifact": null,
+                    "newPackageName": "Evidence", "field": "Owner", "text": "Test team"
+                })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            )
+        })
+        .collect();
+    let filed = core.answer(
+        Request::Propose(ProposeRequest {
+            commands,
+            answers: None,
+            state: overview.of.state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let changes = &review.proposals[0].changes;
+    // A first owner is a label of the Artifact cited: nothing made to say.
+    assert_eq!(changes[0].created, Vec::<String>::new());
+    assert_eq!(changes[0].artifact_field, Some(ArtifactField::Owner));
+    assert!(!changes[1].created.is_empty());
 }

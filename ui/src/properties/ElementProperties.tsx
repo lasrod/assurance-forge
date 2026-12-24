@@ -18,7 +18,7 @@ import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
 import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
@@ -664,7 +664,10 @@ export function fieldKey(held: string | null, made: string | null): string {
   return held === null || held === made ? 'new' : held;
 }
 
-/** The name, version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
+/** The approval statuses offered for an Artifact: SCCG's own examples (EV.7), written in the interface's language. */
+const STATUS_WORDS = ['statusDraft', 'statusInReview', 'statusApproved', 'statusReleased'] as const;
+
+/** The name, version, date, owner and status of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
 export interface ArtifactFields {
   artifact: string | null;
   /** Its name (null for none or an empty one) and the name's `lang` (null for none), as a node's (LG6). */
@@ -672,23 +675,28 @@ export interface ArtifactFields {
   nameLanguage: string | null;
   version: string;
   date: string;
+  /** The person or team responsible for it, and its approval status (V38, #1416). */
+  owner: string;
+  status: string;
   sharedWith: Citer[];
 }
 
 /**
- * The name, version and date of each `Artifact` a row cites, in the order
- * cited, each set in its own `Artifact` (W53; the name, #1362); with none
- * cited, the three empty, any of which gives a new one. Under each, the
+ * The name, version, date, owner and status of each `Artifact` a row cites,
+ * in the order cited, each set in its own `Artifact` (W53; the name, #1362;
+ * the owner and the status, W112); with none cited, all empty, any of which gives a new one. Under each, the
  * identifiers of the other rows citing that `Artifact` (EV8).
  */
 export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): ArtifactFields[] {
-  if (row.artifacts.length === 0) return [{ artifact: null, name: null, nameLanguage: null, version: '', date: '', sharedWith: [] }];
+  if (row.artifacts.length === 0) return [{ artifact: null, name: null, nameLanguage: null, version: '', date: '', owner: '', status: '', sharedWith: [] }];
   return row.artifacts.map((artifact) => ({
     artifact: artifact.artifact,
     name: artifact.name,
     nameLanguage: artifact.nameLanguage,
     version: artifact.version ?? '',
     date: artifact.date ?? '',
+    owner: artifact.owner ?? '',
+    status: artifact.status ?? '',
     sharedWith: rows
       .filter((other) => other.id !== row.id && other.artifacts.some((cited) => cited.artifact === artifact.artifact))
       .map((other) => ({ id: other.id, identifier: other.identifier })),
@@ -934,6 +942,7 @@ export function EvidenceSection({
           );
         })}
         {dated.map((pair, index) => {
+          const statusMenu = dated.length > 1 ? t('statusSuggestedNumbered', { n: index + 1 }) : t('statusSuggested');
           const stopArtifact = pair.artifact ? stopOf(pair.artifact, false, pair.sharedWith) : undefined;
           return (
           <Fragment key={`artifact-${artifactKey(pair)}`}>
@@ -978,6 +987,48 @@ export function EvidenceSection({
               placeholder={t('datePlaceholder')}
               mono
               data-testid="element-date"
+            />
+            <TextProperty
+              label={dated.length > 1 ? t('ownerNumbered', { n: index + 1 }) : t('propertyOwner')}
+              value={pair.owner}
+              of={revision}
+              holds={pair.artifact ?? ''}
+              waiting={waiting}
+              onCommit={(text) => setArtifact(pair, 'owner')(text)}
+              hint={`${t('fieldHint')} ${t('ownerHint')}`}
+              data-testid="element-owner"
+            />
+            {/* Any words, as an organisation has its own; its menu gives the usual ones (#1416). */}
+            <TextProperty
+              label={dated.length > 1 ? t('statusNumbered', { n: index + 1 }) : t('propertyStatus')}
+              value={pair.status}
+              of={revision}
+              holds={pair.artifact ?? ''}
+              waiting={waiting}
+              onCommit={(text) => setArtifact(pair, 'status')(text)}
+              hint={`${t('fieldHint')} ${t('statusHint')}`}
+              action={
+                waiting ? undefined : (
+                  <FieldMenu label={statusMenu}>
+                    <MenuSection
+                      label={statusMenu}
+                      selection="single"
+                      selected={STATUS_WORDS.filter((word) => t(word) === pair.status)}
+                      onSelectionChange={([chosen]) => {
+                        const word = STATUS_WORDS.find((each) => each === chosen);
+                        if (word) void setArtifact(pair, 'status')(t(word));
+                      }}
+                    >
+                      {STATUS_WORDS.map((word) => (
+                        <MenuItem key={word} id={word}>
+                          {t(word)}
+                        </MenuItem>
+                      ))}
+                    </MenuSection>
+                  </FieldMenu>
+                )
+              }
+              data-testid="element-status"
             />
             {pair.sharedWith.length > 0 && <SharedWith citers={pair.sharedWith} onShow={onShowEvidence} t={t} data-testid="artifact-shared" />}
             {/* What the report examined, after what it is (#1489); nothing to say of one not made yet. */}

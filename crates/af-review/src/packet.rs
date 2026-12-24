@@ -1087,7 +1087,7 @@ impl<'a> Builder<'a> {
         fields([("strategy_elements", Value::Array(elements))])
     }
 
-    /// Evidence's own: the node and what it cites (V4, V18). Not
+    /// Evidence's own: the node and what it cites (V4, V18, V38). Not
     /// implemented for any other node: its evidence is `EVIDENCE_PATH`'s.
     fn evidence_item(&self) -> Built {
         if self.role != Role::Evidence {
@@ -1107,6 +1107,12 @@ impl<'a> Builder<'a> {
         }
         if let Some(date) = found.date {
             map.insert("date".to_owned(), json!(date));
+        }
+        if let Some(owner) = found.owner {
+            map.insert("owner".to_owned(), json!(owner));
+        }
+        if let Some(status) = found.status {
+            map.insert("status".to_owned(), json!(status));
         }
         Built::Fields(map)
     }

@@ -100,11 +100,13 @@ export function packageNamed(item: Package): { name: string; language: string | 
   return name ? { name, language: item.nameLanguage } : { name: item.id, language: undefined };
 }
 
-/** What the status says of an Artifact's name, version or date set (W53; the name, #1362): for its evidence, or for every evidence citing it. */
+/** What the status says of an Artifact's name, version, date, owner or status set (W53; the name, #1362): for its evidence, or for every evidence citing it. */
 const ARTIFACT_CHANGED: Record<ArtifactField, { one: MessageKey; shared: MessageKey }> = {
   name: { one: 'artifactNameChanged', shared: 'artifactNameChangedFor' },
   version: { one: 'versionChanged', shared: 'versionChangedFor' },
   date: { one: 'dateChanged', shared: 'dateChangedFor' },
+  owner: { one: 'ownerChanged', shared: 'ownerChangedFor' },
+  status: { one: 'approvalStatusChanged', shared: 'approvalStatusChangedFor' },
 };
 
 /** What the status line says of `state`. */

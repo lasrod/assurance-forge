@@ -10,6 +10,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::evidence::tag_text;
+pub use af_gsn::evidence::{OWNER_KEY, STATUS_KEY};
 use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of, module_identifier};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
@@ -77,6 +79,10 @@ pub struct ArtifactDates {
     pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
+    /// The person or team responsible for it, and its approval status, as
+    /// written (V38); `None` for none or one of spaces alone.
+    pub owner: Option<String>,
+    pub status: Option<String>,
     /// What the report examined, each at a version (V37).
     pub covers: Vec<crate::covers::Covered>,
 }
@@ -154,6 +160,9 @@ pub struct Citable {
     /// An `Artifact`'s version and date, as written (§12.7).
     pub version: Option<String>,
     pub date: Option<String>,
+    /// An `Artifact`'s owner and approval status, as written (V38).
+    pub owner: Option<String>,
+    pub status: Option<String>,
     /// The pieces of evidence that cite it directly, in the view's order
     /// (EV8): Solutions the view draws, away ones left out (V1).
     pub cited_by: Vec<NodeRef>,
@@ -206,6 +215,8 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
                 }),
                 version: element.version().map(str::to_owned),
                 date: element.date().map(str::to_owned),
+                owner: tag_text(document, element, OWNER_KEY),
+                status: tag_text(document, element, STATUS_KEY),
                 cited_by: citers.unwrap_or_default(),
             })
         })
@@ -432,6 +443,8 @@ fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<Art
             name_language: name_language(document, artifact),
             version: artifact.version().map(str::to_owned),
             date: artifact.date().map(str::to_owned),
+            owner: tag_text(document, artifact, OWNER_KEY),
+            status: tag_text(document, artifact, STATUS_KEY),
             covers: crate::covers::covers(document, artifact.id().as_str()),
         })
         .collect()

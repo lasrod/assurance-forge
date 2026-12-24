@@ -573,7 +573,7 @@ impl JsonSchema for ProposedCommand {
 /// or a copy the case holds, one or the other (T8; TP15); a category's name,
 /// a glossary's, the case's and an Artifact's keep their language when none
 /// is named (W42, W111, W93, W100; LG6), though a new Artifact's name needs one
-/// (AF-EVID-010), and an Artifact's version and date take none;
+/// (AF-EVID-010), and an Artifact's other fields take none;
 /// a connection says its line only where the node takes either (W47, W96;
 /// #1324); and a new term needs neither a full name nor a definition.
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -585,7 +585,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("addGlossary", "language"),
     ("addCategory", "language"),
     ("setGlossaryName", "language"),
-    // A version or a date is in no language: the name alone takes one, and
+    // Of an Artifact's fields the name alone is in a language, and
     // a new name is refused without it (AF-EVID-010, #1362).
     ("setEvidenceArtifact", "language"),
     // A key the case has an input for keeps its name, and no version stops

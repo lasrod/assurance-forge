@@ -95,8 +95,9 @@ impl Session {
             .transpose()?)
     }
 
-    /// Sets the name, the version or the date of the `Artifact` the
-    /// evidence `evidence` cites (W53), a name in `language` (LG6). `None`
+    /// Sets the name, the version, the date, the owner or the status of the
+    /// `Artifact` the evidence `evidence` cites (W53, W112), a name in
+    /// `language` (LG6). `None`
     /// when it was that already: nothing is recorded.
     ///
     /// # Errors
@@ -113,7 +114,7 @@ impl Session {
         language: Option<&str>,
     ) -> Result<Option<ChangeRecord>, LocationError> {
         let before = self.document.clone();
-        // A version or a date is in no language.
+        // Only a name is in a language.
         let language = language.filter(|_| field == registers::ArtifactField::Name);
         let set = registers::set_artifact(
             &mut self.document,
