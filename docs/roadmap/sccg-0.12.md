@@ -1,6 +1,9 @@
 # SCCG 0.12.0: contract 4.0.0 (#1397)
 
-Status: **decided**, 18 December 2026. SCCG 0.12.0 was released that day
+Status: **done**, 24 December 2026, on SCCG 0.12.2, with the review-quality
+gate dropped as a condition (L9, below): there is no sign that reviews got
+worse, and that they are as good as on 0.11.0 is not proven. Decided on 18
+December 2026; the page is as planned from here. SCCG 0.12.0 was released that day
 (tag commit b6ab371c), with contract `schema_version` 4.0.0. Forge builds in
 0.11.0 (contract 3.1.0) from `external/safety-case-core-guidelines` and
 refuses any major but 3 (`crates/af-sccg/src/catalogue.rs:18,373`). The
@@ -462,7 +465,8 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      refuses such a file by its unknown field rather than drop them. The
      recovery copy is version 19, as an earlier build would drop them
      without a word. The refusals are AF-REVIEW-068 to 074;
-   - L6d (S–M): the result export, if wanted.
+   - L6d (S–M): the result export, if wanted. Not built: nobody has asked
+     for it.
 4. **L7, the Confidence Argument (M–L)**, after L2 and D4.
    - Built 23 December 2026: an ACP's description has the role
      `justification` and the type `GSN Confidence Argument` (V14), so it has
@@ -473,8 +477,7 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
    - A review request of the whole case, or of a branch, takes the
      descriptions on its lines, and the Review tab and the Overview count
      them (#1595).
-   - Left (#1595): a mark on the diagram for an open finding on a
-     description.
+   - An open finding on a description is marked on the diagram (#1595).
    - The three conformance gaps stay: that case's ACP is on an element,
      which SACM 2.3 has no carrier for (E11).
 5. **L9, the review-quality eval on main (L–XL)**, independent (D8): does
@@ -537,7 +540,7 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
       with the per-finding ones on 90.2 % of the sample, below the 92.7 %
       at which two per-finding judges agree. Estimated at 160 to 180 USD
       and 5.5 to 6 hours (110 to 120 USD and 3 hours batched). The
-      deciding run waits for L6c.
+      deciding run was not made (below).
 
    Decided by the maintainer on 18 December 2026 (#1397):
    - **The bar.** 0.12 is as good as 0.11 only if, at 90 % confidence, it
@@ -561,6 +564,26 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      checks by the maintainer, each with its diagram; D5's changed
      readings scored apart; a night task of its own after the nightly, two
      sessions at once, a cost cap per session.
+
+   **The gate was dropped as a condition by the maintainer on 24 December
+   2026.** The deciding run was not made: it would cost 160 to 180 USD
+   notional, and by the simulation even two identical versions would seldom
+   pass M3, half the time only at about 35 runs a side ([the review
+   eval](../testing/review-eval.md#the-deciding-run)). What stands in its
+   place is the targeted tests on the 106 nodes with a known answer:
+
+   | | 0.11.0 | 0.12.2, each guideline assessed (L6c) |
+   |---|---|---|
+   | Runs | 2 | 1 |
+   | Planted defects found, citing a guideline the key accepts | 97 of 98 | 48 of 49 |
+   | The same, citing the key's own guideline | 89 of 98 | 44 of 49 |
+   | Findings per run | 388 | 314 |
+   | Findings per run on clean nodes | 45 | 38 |
+
+   - **Read as:** no sign of harm. D1, D2 and D5 stand.
+   - **Not shown:** that 0.12 is as good as 0.11. The newest reviews are one
+     run, and nobody has judged whether their findings are right. That is
+     #1614, in small parts, and holds up nothing.
 
 ## 4. Decisions for the maintainer
 

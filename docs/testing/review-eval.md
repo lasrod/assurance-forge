@@ -536,6 +536,13 @@ them, the judged measures are marked unreliable.
 
 ## The deciding run
 
+**Not made, and no longer a condition**: on 24 December 2026 the maintainer
+dropped the gate it would have decided, as it would most likely be
+inconclusive at a cost of 160 to 180 USD notional ([the plan's
+L9](../roadmap/sccg-0.12.md#3-lanes) says what stands in its place). Judging
+the reviews already made goes on in small parts (#1614). The run is described
+here as it was planned, and its options work.
+
 The planned deciding run, 5 runs of every node with every finding judged
 one session at a time, came to about 480 USD notional and 14 hours. On 19
 December 2026 the maintainer decided four savings (#1397, "a cheaper
@@ -820,7 +827,7 @@ once:
 - The other way to bring the default down is more judging at once
   (`--concurrency` on judge-findings.mjs): it saves hours, not dollars.
 
-Not started: the deciding run waits until SCCG 0.12's lane L6c is merged.
+Not started, and since 24 December 2026 not planned.
 
 ## The report reader
 
