@@ -9,6 +9,7 @@ are run there by hand before a release.
 |---|---|---|
 | [ZAP's baseline](#the-zap-baseline) of the web build | GitHub, [`nightly.yml`](https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/nightly.yml) | each night at about 03:17 in Japan |
 | `verify`'s captures, timings and layout gallery, with the generated cases | GitHub, the same workflow | each night |
+| [The samples made by hand](#the-samples-made-by-hand), each command as its gesture | GitHub, the same workflow | each night |
 | The timings checked against [the budgets](#the-budget-row) | the maintainer's machine, `run.ps1 -BeforeRelease` | before a release |
 | [A real agent's review](#the-real-agent-run) | the maintainer's machine, the same run | before a release |
 
@@ -24,7 +25,7 @@ Decided by the user:
 
 ## On GitHub
 
-The workflow has two jobs, and a third that reports. On a failure it opens an
+The workflow has three jobs, and a fourth that reports. On a failure it opens an
 issue labelled `nightly`, or comments on the one open; the first green run
 after a failure says so there. It never closes an issue: close it once the
 cause is understood.
@@ -32,12 +33,28 @@ cause is understood.
 The run's page shows ZAP's report and the timings beside their budgets, and
 keeps two artifacts for 14 days: `zap` (`zap.html`) and `verify`
 (`index.html` with the screenshots, `report.md`, the gallery, and traces of
-what failed). The timings are **for information**: a shared runner is another
+what failed), and `gestures` (the traces and saved files) when a sample made
+by hand failed. The timings are **for information**: a shared runner is another
 machine each night, so a figure over its budget does not fail the run. One
 not measured does.
 
 Start it by hand with `gh workflow run nightly.yml`. A pull request that
 changes the workflow or ZAP's rules runs it too, and opens no issue.
+
+### The samples made by hand
+
+`ui/e2e/rebuild.spec.ts` with `AF_E2E_REBUILD=all`, in Chromium: each sample
+made from an empty case by the gestures a user makes, saved, and compared by
+meaning with the case the core's commands make
+([the rebuild plan](../roadmap/rebuild-testing.md), step 2). CI makes one
+small sample on each pull request. A failure names the command, and the
+gesture that did not do what it does; one sample by itself:
+
+```bash
+cargo build -p af-rebuild --example gestures   # AF_GESTURES_BIN when the target is elsewhere
+pnpm --dir ui build:e2e
+cd ui && AF_E2E_REBUILD=modular.sacm.xmi npx playwright test rebuild --project=chromium
+```
 
 ## On the maintainer's machine
 

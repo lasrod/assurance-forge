@@ -84,15 +84,49 @@ sample that is neither rebuilt nor left out with a reason.
 | A pattern's copy or use inside a case (TP14) | Reported as not planned; none of the rebuilt samples is made by it |
 | The name of a package of evidence, and the description of an interface or an Artifact | Not compared |
 
-### 2. The same edits as gestures (later)
+### 2. The same edits as gestures
 
-Each command of the plan turned into its gesture: a menu item, a drag, a
-field typed in Element Properties, the Case Explorer's menu. Saved, the
-file is compared with step 1's result, which must be the same; a
-difference is an interface defect. After each step: undo all gives the
-empty case, redo all the same case, save and open again change nothing,
-and the edits made raise no problem they should not. One small sample on
-each pull request in Chromium; all samples in the nightly.
+Built in part on 24 December 2026: every sample whose commands each have a
+gesture is made by hand and compared; the pattern editor is not driven yet.
+
+Each command of the plan is turned into its gesture: a menu item, a click on
+the canvas, a field typed in Element Properties or the Glossary tab, the Case
+Explorer's menu, a dialog. The case starts from the welcome page's New case.
+Saved, it is compared by meaning with the case step 1's commands made; a
+difference is an interface defect. Then undo gives the new case and redo the
+same case, and what was saved, opened and saved again, is the same file.
+
+- `af_rebuild::gestures` makes the script of a sample: its commands by the
+  ids of the rebuilt case, whether each changed anything, and what each made.
+  The example `gestures` answers it as JSON and compares two files.
+- `ui/e2e/gestures.ts` makes a command's gesture and fails when it takes
+  another number of undo steps than the command, or makes an element of
+  another id. `ui/e2e/rebuild.spec.ts` runs a sample.
+- A command with no gesture is in `NO_GESTURE` with why, and a sample left
+  out for another reason in `NOT_DRIVEN`; a test fails on a command in
+  neither, and on one listed that needs no listing.
+- On each pull request `assurance-forge-example`, the welcome page's example,
+  in Chromium: two modules, two languages, challenges, ACPs, no gap. In
+  [the nightly](../testing/nightly.md) every sample driven.
+
+Where the interface asks for something else than the plan's command, the
+gestures follow the interface:
+
+| Command | By hand |
+|---|---|
+| A module's second top Goal | The canvas offers none beside a top Goal (#1453, MB2): it is added under that Goal and moved to the top level, two undo steps |
+| A category and its name | The Glossary tab adds it under a name of its own, typed over: two undo steps |
+| A term's categories | One undo step each |
+| Undo all | Undo keeps 100 edits (`af_session::HISTORY`): a longer case is undone and redone by up to so many at a time as it is built |
+
+| Not driven yet | Why |
+|---|---|
+| The pattern files | The pattern editor's gestures are not written; it declares a parameter only once a text uses it, which the plan does after |
+| The cases with a multiplicity or an uninstantiated mark: `defeat`, `marks-on-shared-lines`, `modular-contract`, `multiplicity`, `pattern`, `pattern-acps` | A case offers only to take either away (W65); step 1 makes them by the same commands in a case, which no gesture does |
+| `architecture`, `safety-case-sanitized-strict` | An interface defect: the empty canvas of a module (Environment, PKG_005) offers no Goal when it draws a top Goal of another module, whose context it holds, though it has none of its own |
+| `evidence` | Its Goal has as context a term its statement does not use, and Element Properties offers a term's Add as context only on a node whose statement uses it |
+| A drag | Each command has a menu item, which is used |
+| Whether an edit raises a problem it should not | Not checked |
 
 ### 3. Changing, not only building (later)
 

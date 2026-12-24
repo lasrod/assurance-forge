@@ -47,6 +47,14 @@ af-rebuild` fails on a gap not listed there, or listed and gone:
 cargo xtask rebuild [<sample>...]
 ```
 
+The browser makes them by hand as well, each command as its gesture (one
+sample unless `AF_E2E_REBUILD` names others, or `all`):
+
+```bash
+cargo build -p af-rebuild --example gestures && pnpm --dir ui build:e2e
+cd ui && AF_E2E_REBUILD=all npx playwright test rebuild --project=chromium
+```
+
 ## The interface, whole
 
 CI runs the browser tests in Chromium on a pull request and in all three
