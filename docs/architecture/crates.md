@@ -472,6 +472,17 @@ Built:
 
 - yes
 
+## af-connect
+
+The user's own AI tools set up to start af-mcp (#1619, DI16): Claude Desktop, Claude Code and Codex found on this computer, how each is set up, and connected or disconnected as the user confirmed. For the desktop; it holds no interface and takes the user's folders as given (`Places`), so the tests make them up. `json.rs` and `codex.rs` change one entry of a settings file and keep the rest, `places.rs` finds the tools, `run.rs` runs Claude Code's own command.
+
+Built:
+
+- one entry added, replaced and taken out of a JSON and a TOML settings file, every other byte, comment and line end kept, and a file not as expected left alone
+- the settings copied first and written whole, an entry changed since the user saw it refused
+- Claude Code's own `claude mcp add` and `remove`, no shell, judged by its settings and not its answer, the old entry kept in a file and put back where adding fails, or said to be lost (`tests/claude_code.rs`, a stand-in for `claude`); tried with Claude Code itself on Windows on 24 December 2026
+- our bundle in Claude Desktop and our plugin in Claude Code found, with an entry beside them that runs twice
+
 ## af-link
 
 The link between af-mcp and the open desktop application (milestone 5, step 2, DL1 to DL4): the instance record in a folder of the user's own, a named pipe for its owner and SYSTEM alone (Windows, `D:P(A;;GA;;;OW)(A;;GA;;;SY)`, the first of its name, remote clients rejected) or a socket in a folder of mode 700 (Unix: the records' folder, or `/tmp/assurance-forge-<uid>`, checked as the user's alone, when a long home folder would make its path longer than `sun_path` holds, #1204), a 256-bit token compared in constant time, one JSON line per call and per reply (`af_agent::link`'s messages since step 3, WL1), and `find`, which counts a record only when its endpoint answers with its instance and removes one nothing listens at. Through `interprocess` (pinned), so no unsafe code; a connection that has not greeted in 5 s, or whose greeting runs past 1 KiB, closed, at most 16 at once and one more closed unread, each let in or refused told to the application (`Limits`, `Event`, SR5); on Windows the record given its owner and SYSTEM alone before the token is written into it (SR5); the token compared by `subtle` (SD11); for both shells, a panic caught where a command runs, and one outside that handed to the shell's log, with where it began (no folder of the build machine's) and its message only when Rust hands it over as fixed text (a `panic!` or `assert!` with a literal and nothing to format, an `unwrap` of `None`, an overflow), never one formatted as the program ran, nor an `expect`'s, which may quote the case (`panics`, V16.3.4, #920); the security event log's form, for the desktop's log file and af-mcp's stderr alike: its codes, a line of JSON with every control and direction character escaped, the UTC time (`log`, SD13).
@@ -500,6 +511,7 @@ Built:
 - `review_request` over a real pipe, once granted, a request replaced since refused, withdrawn, and dropped with the case (DL16, DL17)
 - an open's phases sent to the page by the ticket it gave, and its Cancel run on the main thread, read by the open between its phases (`opening`, `cancel_open`, P7), checked through Tauri's mock runtime
 - af-mcp beside the application, for the MCP dialog's setup (`agents_server`, step 4, DI8)
+- the user's AI tools connected and disconnected from that dialog (`agent_tools`, `connect_agent_tool`, `disconnect_agent_tool`, `af-connect`, DI16, #1619)
 - the packages from the Tauri bundler (`pnpm --dir ui package`, DI11), with af-mcp beside the application and the bundle and the plugin in its resources, found in each package's layout and opened by the shell (`agent_setup`, `open_agent_file`), and a place that does not last said (DI10): the Windows package built and installed for the user, the dialog checked in it and af-mcp started from it ([Distribution](distribution.md))
 - the Linux `.deb` built, installed with apt and purged in CI, started under xvfb where it finds af-mcp, the bundle and the plugin (DI15), and a `.sacm` file opened in it through the system's association (DI14)
 - the AppImage, made by default since the icons are square (#563), started from its mount and saying its place does not last (DI10, DI13)

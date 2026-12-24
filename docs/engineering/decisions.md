@@ -21,7 +21,7 @@ in progress, or one of which a part waits.
 | SG1 to SG10 | [An agent's save](../architecture/agent-save.md) | 11 December 2026 | built |
 | MF1 to MF27 | [Agents over MCP on a file](../architecture/agents-on-a-file.md) | each in its row | built |
 | DL1 to DL23 | [Agents over MCP on the desktop](../architecture/agents-on-the-desktop.md) | each in its row | built |
-| DI1 to DI15 | [The packages, the bundle and the plugin](../architecture/distribution.md) | 7 and 8 December 2026 | built |
+| DI1 to DI16 | [The packages, the bundle and the plugin](../architecture/distribution.md) | 7, 8 and 24 December 2026 | built |
 | JF1 to JF6 | [The Japanese faces fetched when needed](../architecture/japanese-faces.md) | 12 December 2026 | built |
 | NC1 to NC6 | [A case with no file](../architecture/new-case.md) | each in its row | built |
 | FI1 to FI16 | [Findings](../architecture/review-findings.md) | each in its row | built |

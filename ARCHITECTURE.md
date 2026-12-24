@@ -53,6 +53,8 @@ flowchart LR
     mcp --> agent[af-agent<br/>tools, schemas, codes]
     api --> agent
     desktop --> files[af-files<br/>written whole]
+    desktop --> connect[af-connect<br/>the user's AI tools set up]
+    connect --> files
     mcp --> files
     mcp -.->|"pipe or socket, token (step 2)"| link[af-link<br/>the link to the application]
     desktop -.-> link
@@ -121,6 +123,7 @@ a shell too: the agent's, with no interface.
 | [`af-export-wasm`](docs/architecture/crates.md#af-export-wasm) | The browser's export, loaded when first used |
 | [`af-mcp`](docs/architecture/crates.md#af-mcp) | The MCP server the user's agent launches |
 | [`af-files`](docs/architecture/crates.md#af-files) | A file written whole or not at all |
+| [`af-connect`](docs/architecture/crates.md#af-connect) | The user's AI tools set up to start af-mcp |
 | [`af-link`](docs/architecture/crates.md#af-link) | The link between af-mcp and the open desktop application |
 | [`af-desktop`](docs/architecture/crates.md#af-desktop) | The desktop shell, on Tauri |
 | [`xtask`](docs/architecture/crates.md#xtask) | Checks and generators for the repository |
@@ -189,7 +192,7 @@ The code cites a decision by its code, such as DL6.
 |---|---|
 | Every crate down to `af-api` is pure: no file system, network, threads or clock. Those arrive through traits the shells implement. | `cargo xtask architecture`, against [the boundaries](docs/architecture/boundaries.md), and CI's build of these crates for `wasm32-unknown-unknown` |
 | The application calls no AI provider and stores no API key: a model is reached only by the user's own agent over MCP ([plan](docs/roadmap/review-and-agents.md), RA1). | Review; no crate does network I/O but the shells |
-| Only `af-desktop`, `af-mcp`, `af-files`, `af-link` and `af-wasm` touch the outside world. `xtask`, a tool for the repository and not part of the application, reads its files; the website's command (`ui/website/`), another, fetches IBM Plex from npm and writes `docs/af/`. | The first rule: each crate's layer and what it uses are in `docs/architecture/boundaries.toml` |
+| Only `af-desktop`, `af-mcp`, `af-files`, `af-connect`, `af-link` and `af-wasm` touch the outside world. `xtask`, a tool for the repository and not part of the application, reads its files; the website's command (`ui/website/`), another, fetches IBM Plex from npm and writes `docs/af/`. | The first rule: each crate's layer and what it uses are in `docs/architecture/boundaries.toml` |
 | Every feature works in the desktop and the web application. The interface talks to the core through one interface with two implementations, Tauri commands (`ui/src/core/tauriCore.ts`) and `af-wasm` in a Web Worker (`ui/src/core/wasmCore.ts`). The exceptions, each decided by the user because a browser cannot reach the user's files, and each refused in the browser with a code of its own before anything is asked: an agent's `save` and `save_review` (AF-MCP-035; question 4 of #1045, DL21), and an agent's read of the file a Solution or Context cites (AF-MCP-037; question 3 of #1025, DL22). | Both implement `ui/src/core/Core.ts`, which the type check enforces; the same steps run on both real cores and every answer is compared ([docs/testing/contract.md](docs/testing/contract.md)), where they differ listed in `ui/contract/differences.mjs`; the interface tests drive the web build only |
 | Each part of the interface imports only what stands below it: DATUM through `ui/src/design/`, the core through `ui/src/core/`. | The lint rule `af/boundaries` ([the boundaries](docs/architecture/boundaries.md)) |
 | Layout decisions are made in `af-layout`. The interface draws the render model and does not place, size or route anything. | Review |

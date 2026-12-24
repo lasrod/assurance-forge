@@ -52,7 +52,12 @@ async function opened(page: Page, query: string, server?: AgentServer | null) {
 async function agentsDialog(page: Page, menu = 'Review', item = 'Agents…', title = 'Agents (MCP)') {
   await page.getByRole('menuitem', { name: menu, exact: true }).click();
   await page.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item }).click();
-  return page.getByRole('dialog', { name: title });
+  const dialog = page.getByRole('dialog', { name: title });
+  await expect(dialog).toBeVisible();
+  // The desktop that connects the tools itself (#1619, agent-tools.spec.ts) has the text to copy under Set up by hand.
+  const byHand = dialog.getByTestId('agents-by-hand').getByRole('button').first();
+  if (await byHand.count()) await byHand.click();
+  return dialog;
 }
 
 const copied = (page: Page) => page.evaluate(() => window.__copied ?? []);
@@ -427,18 +432,17 @@ test('the desktop has its shell open VS Code’s and Cursor’s install link, an
   const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
   await clients.getByRole('radio', { name: 'Codex', exact: true }).check();
   await expect(dialog.getByTestId('agents-setup-text')).toHaveText(`codex mcp add assurance-forge -- "${WINDOWS}"`);
+  // In the list of tools, whichever client's text is shown (#1619), and not twice.
   await expect(dialog.getByTestId('agents-install')).toHaveCount(0);
-  await clients.getByRole('radio', { name: 'VS Code', exact: true }).check();
   await dialog.getByRole('button', { name: 'Install in VS Code' }).click();
   await expect.poll(() => opens(page)).toEqual(['vscode']);
   await expect(page.getByTestId('status')).toHaveText('VS Code opened.');
-  const tip = dialog.getByTestId('agents-install-tip');
+  const tip = dialog.getByTestId('agents-install-tip').first();
   await tip.getByRole('button', { name: 'About installing in VS Code' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
     'Opens VS Code, which asks you before it adds af-mcp as assurance-forge. Where VS Code is not installed, nothing opens.',
   );
   await page.keyboard.press('Escape');
-  await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
   await dialog.getByRole('button', { name: 'Install in Cursor' }).click();
   await expect.poll(() => opens(page)).toEqual(['vscode', 'cursor']);
   await expect(page.getByTestId('status')).toHaveText('Cursor opened.');
@@ -565,7 +569,6 @@ test('the setup is in Japanese, the clients by their own names', async ({ page }
   await dialog.getByRole('button', { name: 'Claude Code の設定をコピー' }).click();
   await expect(page.getByTestId('status')).toHaveText('Claude Code の設定をコピーしました。');
   // The install link, named in Japanese, the client by its own name (#1321).
-  await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
   await dialog.getByRole('button', { name: 'Cursor にインストール' }).click();
   await expect(page.getByTestId('status')).toHaveText('Cursor を開きました。');
 });

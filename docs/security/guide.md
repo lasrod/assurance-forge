@@ -276,8 +276,18 @@ the application), and never follows a link out of the folder. So allow
 your home folder, a whole drive, or a folder of keys, configuration or
 other projects.
 
-How each client is set up. The application's **Review ▸ Agents…** shows
-each with its **Copy**, and af-mcp's full path filled in:
+The desktop application sets up Claude Desktop, Claude Code and Codex for
+you: **Review ▸ Agents…** lists each with **Connect**, and shows what
+changes before it does it. It changes the `assurance-forge` entry of that
+tool's settings and nothing else. Claude Desktop's and Codex's settings are
+copied first, beside the file, as `<file>.before-assurance-forge-1`; of Claude
+Code's, only an entry that is replaced or removed. The copy holds whatever
+the settings held, keys too, so delete it once all works.
+**Replace** takes the place of an older Assurance Forge server and keeps
+the folders an af-mcp was allowed. **Connect** allows no folder.
+
+By hand, or for another client: **Manual setup** there shows each with
+its **Copy**, and af-mcp's full path filled in:
 
 | Client | Setup | The folder |
 |---|---|---|
@@ -368,7 +378,8 @@ agents off, it works on them as when the application is closed. Only
 removing the folder from af-mcp's setup, or af-mcp from the client, ends
 that.
 
-To stop an agent from starting af-mcp at all, remove it from the client:
+To stop an agent from starting af-mcp at all, choose **Disconnect** beside it
+in **Review ▸ Agents…** on the desktop, or remove it from the client:
 `claude mcp remove -s user assurance-forge` in Claude Code, uninstall the
 plugin or the extension, or delete the `assurance-forge` entry from the
 client's configuration.

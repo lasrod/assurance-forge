@@ -7,7 +7,7 @@
 // web link's does (`AgentSide`): what the core answers or refuses is real.
 
 import type { AgentFiled, AgentNeed, AgentSaved, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentsLink, AgentsPairing } from './Core';
+import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentsLink, AgentsPairing } from './Core';
 import type { WorkerAgents } from './webAgents';
 
 /** What the core answered a scripted agent's call: its answer, or its refusal's code and arguments. */
@@ -65,9 +65,42 @@ declare global {
     __assuranceForgeAgentsServer?: AgentServer | null;
     /** The files the page asked the shell to open (DI11), in order. */
     __assuranceForgeAgentsOpened?: AgentFile[];
+    /** The AI tools as the shell finds them (#1619), set before the page loads or changed by the test; three not connected when unset. */
+    __assuranceForgeAgentTools?: AgentTool[];
+    /** What the page asked of the tools, in order: `connect codex`, with what it saw. */
+    __assuranceForgeAgentToolsAsked?: string[];
+    /** The shell cannot say how the tools are set up. */
+    __assuranceForgeAgentToolsUnread?: boolean;
+    /** The code the shell refuses the next change with. */
+    __assuranceForgeAgentToolsRefuse?: string;
     /** Set before the page loads: the shell could not open a file. */
     __assuranceForgeAgentsOpenFails?: boolean;
   }
+}
+
+/** The tools of a Windows user, none connected. */
+function fakeTools(): AgentTool[] {
+  const runs = String.raw`"C:\Program Files\Assurance Forge\af-mcp.exe"`;
+  const home = String.raw`C:\Users\you`;
+  const desktop = String.raw`${home}\AppData\Roaming\Claude\claude_desktop_config.json`;
+  const codex = String.raw`${home}\.codex\config.toml`;
+  return [
+    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: null, more: [] },
+    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: null, more: [] },
+    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: null, more: [] },
+  ];
+}
+
+/** `what` recorded, and `tool` changed as the shell would, unless the test has it refused. */
+function changeTool(what: string, tool: AgentTool['tool'], change: (found: AgentTool) => AgentTool) {
+  (window.__assuranceForgeAgentToolsAsked ??= []).push(what);
+  const refuse = window.__assuranceForgeAgentToolsRefuse;
+  if (refuse) {
+    window.__assuranceForgeAgentToolsRefuse = undefined;
+    // As Tauri rejects: with the command's own text.
+    throw refuse;
+  }
+  window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? change(each) : each));
 }
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
@@ -181,6 +214,20 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     openFile: async (which) => {
       if (window.__assuranceForgeAgentsOpenFails) throw new Error('agent-file-unopened');
       (window.__assuranceForgeAgentsOpened ??= []).push(which);
+    },
+    tools: {
+      look: async () => {
+        if (window.__assuranceForgeAgentToolsUnread) throw new Error('unread');
+        return structuredClone((window.__assuranceForgeAgentTools ??= fakeTools()));
+      },
+      connect: async (tool, seen) => {
+        changeTool(`connect ${tool} ${seen ?? '-'}`, tool, (found) =>
+          found.state === 'package' ? { ...found, also: null, entry: null } : { tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
+        );
+      },
+      disconnect: async (tool, seen) => {
+        changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, (found) => ({ tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: null, more: [], state: 'notConnected' }));
+      },
     },
     set: async (on, always) => {
       await slow('set');

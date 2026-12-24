@@ -66,6 +66,8 @@ describe('the messages of a pattern file (#838)', () => {
     'caseRenameTitle',
     'explorerMenu',
     'agentsSetupOtherTip',
+    // What an agent asks before, on any file open (#1619).
+    'agentToolConfirmText',
     // The guidelines' own name (#1488).
     'overviewReviewTip',
     // The cap's (?) speaks of cases in general: how an agent's findings
