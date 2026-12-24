@@ -384,7 +384,7 @@ pub struct RelationshipDetails {
     pub is_abstract: bool,
     /// It is a citation of a relationship elsewhere (E9).
     pub cited: bool,
-    /// Its description, in each language the file holds it in (W111), as a
+    /// Its description, in each language the file holds it in (W109), as a
     /// node's `statement_texts`; no values when it has none. In its
     /// properties only: GSN draws none.
     pub description_texts: LangText,

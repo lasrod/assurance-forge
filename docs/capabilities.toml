@@ -609,9 +609,9 @@ description = "The description a line's relationship has in the file is written 
 status = "available"
 milestone = 3
 tests = [
-  "crates/af-gsn/tests/line_description.rs::w111_each_language_is_written_beside_the_other_and_the_last_removes_it",
-  "crates/af-api/tests/line_description.rs::w111_an_agent_proposes_a_lines_description_named_by_its_nodes",
-  "ui/e2e/line-declaration.spec.ts::a line’s description is written in both languages, each in one edit that Undo takes back (W111, #1603)",
+  "crates/af-gsn/tests/line_description.rs::w109_each_language_is_written_beside_the_other_and_the_last_removes_it",
+  "crates/af-api/tests/line_description.rs::w109_an_agent_proposes_a_lines_description_named_by_its_nodes",
+  "ui/e2e/line-declaration.spec.ts::a line’s description is written in both languages, each in one edit that Undo takes back (W109, #1603)",
 ]
 docs = ["docs/standards/sacm-gsn-mapping.md"]
 

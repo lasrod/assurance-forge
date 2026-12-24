@@ -117,7 +117,7 @@ test('a described line shows its description, and an asserted one offers no clea
   await expect(page.getByTestId('line-declaration-clear')).toHaveCount(0);
 });
 
-test('a line’s description is written in both languages, each in one edit that Undo takes back (W111, #1603)', async ({ page }) => {
+test('a line’s description is written in both languages, each in one edit that Undo takes back (W109, #1603)', async ({ page }) => {
   await opened(page);
   await selectLine(page, 'I1', 'G3');
   await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();

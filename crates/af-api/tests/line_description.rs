@@ -1,4 +1,4 @@
-//! A line's description through the core (W111, #1603): read in the line's
+//! A line's description through the core (W109, #1603): read in the line's
 //! details, set by a person in one undo step and by an agent's proposal,
 //! which names the line by its nodes, and refused in a pattern's copy and
 //! in a language that is not one of the case's.
@@ -97,7 +97,7 @@ fn description(core: &Core, id: &str) -> Vec<(Option<String>, String)> {
 }
 
 #[test]
-fn w111_a_lines_description_is_written_in_one_undo_step() {
+fn w109_a_lines_description_is_written_in_one_undo_step() {
     let mut core = opened(DESCRIBED);
     let before = written(&mut core);
     assert!(description(&core, "I2").is_empty());
@@ -116,7 +116,7 @@ fn w111_a_lines_description_is_written_in_one_undo_step() {
 }
 
 #[test]
-fn w111_an_agent_proposes_a_lines_description_named_by_its_nodes() {
+fn w109_an_agent_proposes_a_lines_description_named_by_its_nodes() {
     let mut core = opened(DESCRIBED);
     let before = written(&mut core);
     let command = serde_json::json!({

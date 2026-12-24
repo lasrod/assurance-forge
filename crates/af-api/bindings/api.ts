@@ -862,7 +862,7 @@ isAbstract: boolean,
  */
 cited: boolean, 
 /**
- * Its description, in each language the file holds it in (W111), as a
+ * Its description, in each language the file holds it in (W109), as a
  * node's `statement_texts`; no values when it has none. In its
  * properties only: GSN draws none.
  */

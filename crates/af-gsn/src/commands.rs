@@ -982,7 +982,7 @@ pub fn away_text_refused(view: &View, id: &str) -> Option<Refusal> {
         .then_some(Refusal::AwayRepeats)
 }
 
-/// W111: whether `view` draws a line for the relationship `id`, whose
+/// W109: whether `view` draws a line for the relationship `id`, whose
 /// description [`set_text`] writes as its [`TextField::Statement`].
 #[must_use]
 pub fn draws_line(view: &View, id: &str) -> bool {
@@ -990,7 +990,7 @@ pub fn draws_line(view: &View, id: &str) -> bool {
 }
 
 /// Sets the identifier, name or statement of the node `id` to `text`, or the
-/// description of the relationship `id` a line is drawn for (W111), where
+/// description of the relationship `id` a line is drawn for (W109), where
 /// `view` is the view of `document` as it is, made for `language`. The text
 /// then reads back as `text` by T1 to T3, but for an emptied statement, which
 /// reads back as T3 gives it from what the file still holds.
@@ -1015,7 +1015,7 @@ pub fn set_text(
         .iter()
         .chain(&view.descriptions)
         .any(|node| node.id == id)
-        // W111: a line's relationship, whose one text here is its description.
+        // W109: a line's relationship, whose one text here is its description.
         && !(field == TextField::Statement && draws_line(view, id))
     {
         return Err(AddError::Refused(Refusal::NotANode));

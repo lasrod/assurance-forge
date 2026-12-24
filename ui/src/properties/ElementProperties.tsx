@@ -2455,7 +2455,7 @@ function MultiplicityLabel({
   );
 }
 
-/** Whether a line's description has a field: where it can be written, or there is one to read (W111). */
+/** Whether a line's description has a field: where it can be written, or there is one to read (W109). */
 function descriptionShown(line: Extract<Details, { type: 'relationship' }>['relationship']): boolean {
   return line.descriptionRefusal === null || line.descriptionTexts.values.length > 0;
 }
@@ -2582,7 +2582,7 @@ function RelationshipSection({
             <PropertyRow label={t('propertyCodes')} value={codeList(details.codes.map((code) => code.code))} mono />
           )}
         </PropertyGrid>
-        {/* What the file says of the line (W111, #1603), drawn nowhere: the fields a node's statement uses. */}
+        {/* What the file says of the line (W109, #1603), drawn nowhere: the fields a node's statement uses. */}
         {descriptionShown(details) && (
           <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
             <TextInLanguages
@@ -2745,7 +2745,7 @@ export function ElementProperties({
         openLine={openLine}
         onOpenLine={setOpenLine}
       />,
-      // The switch is with a line's texts of the case: its ball's label, and its description (W111).
+      // The switch is with a line's texts of the case: its ball's label, and its description (W109).
       Boolean(details.below && labelShown(details.below) !== null) || descriptionShown(details.relationship),
     )
   );

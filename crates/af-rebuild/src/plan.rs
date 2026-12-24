@@ -1478,7 +1478,7 @@ impl Planner<'_> {
     }
 
     /// What a line's relationship says beside its ends: its description, set
-    /// in the line's Element Properties (W111) on each of its lines, which
+    /// in the line's Element Properties (W109) on each of its lines, which
     /// are each a relationship of their own in the case rebuilt (W24). No
     /// command writes one naming a term, or a further one, counted once for
     /// the sample, or a declaration other than asserted and

@@ -1640,7 +1640,7 @@ pub(crate) fn proposal(
                     // leave (its Strategy, or else its conclusion) and its
                     // premises, as a refusal names it, from the first of
                     // the documents that holds it (#940).
-                    // A line's description set (W111) is named so too.
+                    // A line's description set (W109) is named so too.
                     Command::ClearDeclaration { relationship }
                     | Command::SetText {
                         element: relationship,

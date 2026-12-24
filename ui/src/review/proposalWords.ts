@@ -117,7 +117,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // The node it goes under, then the module it names (W68).
       return t(change.asContext ? 'proposalChangeAddModuleReferenceContext' : 'proposalChangeAddModuleReference', { node: node(a), module: node(b) });
     case 'setText':
-      // A line's description (W111): its relationship, then the nodes it is between, as below.
+      // A line's description (W109): its relationship, then the nodes it is between, as below.
       if (b && change.field === 'statement') return t('proposalChangeSetLineDescription', { line: heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t) });
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'setPatternText':
