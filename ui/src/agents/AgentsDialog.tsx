@@ -514,7 +514,7 @@ export function AgentsDialog({
             </Button>
             <HelpTip
               label={t(file === 'bundle' ? 'agentsBundleAbout' : 'agentsPluginAbout')}
-              text={t(file === 'bundle' ? 'agentsBundleTip' : 'agentsPluginTip')}
+              text={t(file === 'bundle' ? (connects ? 'agentsBundleOrConnectTip' : 'agentsBundleTip') : 'agentsPluginTip')}
               data-testid="agents-file-tip"
             />
           </p>
@@ -548,8 +548,8 @@ export function AgentsDialog({
       <div className="af-heading-tip">
         <h3>{t('agentsSetup')}</h3>
         {web && <HelpTip label={t('agentsSetupWebAbout')} text={t(download ? 'agentsSetupWebTip' : 'agentsSetupWebNamedTip')} data-testid="agents-setup-web-tip" />}
-        {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
         {connects && <HelpTip label={t('agentToolsAbout')} text={t('agentToolsTip')} data-testid="agent-tools-tip" />}
+        {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
         {web && releaseLink && (
           <ExternalLink href={releasePage} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(releasePage)}>
             {release ? t('agentsSetupWebReleaseOf', { version: release }) : t('agentsSetupWebRelease')}
@@ -803,6 +803,7 @@ export function AgentsDialog({
             </li>
             <li>{called}</li>
           </ol>
+          <h3>{t('agentsSettings')}</h3>
           {settings}
         </>
       ) : (
@@ -811,6 +812,7 @@ export function AgentsDialog({
           {stateLine}
           {setup}
           {called}
+          <h3>{t('agentsSettings')}</h3>
           {settings}
         </>
       )}

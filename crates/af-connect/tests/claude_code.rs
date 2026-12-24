@@ -14,7 +14,8 @@ fn main() {
         std::process::exit(claude(&args[1..]));
     }
     connects_replaces_and_disconnects();
-    puts_the_old_server_back_when_adding_fails();
+    puts_the_old_server_back();
+    says_when_the_old_server_is_lost();
     println!("test result: ok. claude_code");
 }
 
@@ -34,10 +35,16 @@ fn claude(args: &[String]) -> i32 {
             if servers.get(name).is_some() || Path::new("add-fails").exists() {
                 return 1;
             }
+            if Path::new("add-does-nothing").exists() {
+                return 0;
+            }
             servers[*name] = json!({"type": "stdio", "command": command, "args": rest, "env": {}});
             true
         }
         ["add-json", "-s", "user", name, entry] => {
+            if Path::new("add-json-fails").exists() {
+                return 1;
+            }
             servers[*name] = serde_json::from_str(entry).unwrap_or_default();
             true
         }
@@ -50,7 +57,7 @@ fn claude(args: &[String]) -> i32 {
     if !done || std::fs::write(file, settings.to_string()).is_err() {
         return 1;
     }
-    0
+    i32::from(words.first() == Some(&"remove") && Path::new("remove-says-no").exists())
 }
 
 struct User {
@@ -97,34 +104,74 @@ fn connects_replaces_and_disconnects() {
     let done = connect(Tool::ClaudeCode, &user.places, old, None)
         .unwrap_or_else(|e| panic!("connect: {e:?}"));
     assert_eq!(done.now.state, State::Connected { args: vec![] });
-    // Claude Code's own command made the change: no copy is made or promised.
-    assert_eq!((done.copy, done.now.copy), (None, None));
+    // Nothing went: nothing is kept.
+    assert_eq!(done.copy, None);
 
-    // From another place it is another server, replaced as it was shown.
-    let State::Other { command } = look(Tool::ClaudeCode, &user.places, new).state else {
-        panic!("another server");
-    };
-    connect(Tool::ClaudeCode, &user.places, new, Some(&command))
+    // From another place it is another server, replaced as it was shown,
+    // and what it was is kept.
+    let seen = look(Tool::ClaudeCode, &user.places, new);
+    assert!(matches!(seen.state, State::Other { .. }), "{seen:?}");
+    let done = connect(Tool::ClaudeCode, &user.places, new, seen.entry.as_deref())
         .unwrap_or_else(|e| panic!("replace: {e:?}"));
     assert_eq!(user.servers()[NAME]["command"], "/second place/af-mcp");
+    assert_eq!(done.copy, seen.copy);
+    let kept =
+        std::fs::read_to_string(done.copy.unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(kept.contains("/first place/af-mcp"), "{kept}");
 
-    disconnect(Tool::ClaudeCode, &user.places, new).unwrap_or_else(|e| panic!("disconnect: {e:?}"));
+    disconnect(
+        Tool::ClaudeCode,
+        &user.places,
+        new,
+        done.now.entry.as_deref(),
+    )
+    .unwrap_or_else(|e| panic!("disconnect: {e:?}"));
     assert_eq!(user.servers(), json!({}));
 }
 
-fn puts_the_old_server_back_when_adding_fails() {
-    let servers =
-        json!({ NAME: {"type": "stdio", "command": "old", "args": ["-x"], "env": {"A": "1"}} });
-    let user = User::new("back", &json!({"mcpServers": servers.clone()}));
-    std::fs::write(user.root.join("add-fails"), "").unwrap_or_else(|e| panic!("{e}"));
+fn old_server() -> Value {
+    json!({ NAME: {"type": "stdio", "command": "old", "args": ["-x"], "env": {"A": "1"}} })
+}
+
+/// Replaced while `claude` does as `faults` name: what came of it.
+fn replaced(user: &User, faults: &[&str]) -> Result<(), Refused> {
+    for fault in faults {
+        std::fs::write(user.root.join(fault), "").unwrap_or_else(|e| panic!("{e}"));
+    }
+    let new = Path::new("/new/af-mcp");
+    let seen = look(Tool::ClaudeCode, &user.places, new).entry;
+    connect(Tool::ClaudeCode, &user.places, new, seen.as_deref()).map(|_| ())
+}
+
+fn copies(user: &User) -> usize {
+    std::fs::read_dir(&user.root)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .flatten()
+        .filter(|file| file.file_name().to_string_lossy().contains(".before-"))
+        .count()
+}
+
+fn puts_the_old_server_back() {
+    for faults in [
+        &["add-fails"][..],
+        &["add-does-nothing"],
+        &["remove-says-no", "add-fails"],
+    ] {
+        let user = User::new("back", &json!({ "mcpServers": old_server() }));
+        assert_eq!(replaced(&user, faults), Err(Refused::Command), "{faults:?}");
+        assert_eq!(user.servers(), old_server(), "{faults:?}");
+        assert_eq!(copies(&user), 0, "{faults:?}");
+    }
+    // It took the entry out and answered that it did not: it is replaced.
+    let user = User::new("says-no", &json!({ "mcpServers": old_server() }));
+    assert_eq!(replaced(&user, &["remove-says-no"]), Ok(()));
+}
+
+fn says_when_the_old_server_is_lost() {
+    let user = User::new("lost", &json!({ "mcpServers": old_server() }));
     assert_eq!(
-        connect(
-            Tool::ClaudeCode,
-            &user.places,
-            Path::new("/new/af-mcp"),
-            Some("old -x")
-        ),
-        Err(Refused::Command)
+        replaced(&user, &["add-fails", "add-json-fails"]),
+        Err(Refused::Lost)
     );
-    assert_eq!(user.servers(), servers);
+    assert_eq!(copies(&user), 1, "what it held is kept");
 }

@@ -1341,6 +1341,11 @@
     justify-self: start;
   }
 
+  /* An action's result has its line from the start, so nothing moves. */
+  .af-agent-tools > li:not([data-action='']) .af-agent-tool-came {
+    min-block-size: 1lh;
+  }
+
   .af-agent-tool-state,
   .af-agent-tool-install {
     display: flex;
@@ -1353,8 +1358,10 @@
     outline-offset: var(--datum-optical-offset-2);
   }
 
+  /* The section's own inset is for a docked panel; the dialog has one. */
   .af-agents-by-hand {
     margin-block-start: var(--datum-space-12);
+    margin-inline: calc(-1 * var(--datum-space-12));
   }
 
   /* What a tool's settings change to, before it is done: paths wrap, never cut. */
@@ -1367,7 +1374,10 @@
     overflow-wrap: anywhere;
   }
 
-  .af-agent-tool-confirm pre {
+  /* DATUM's code never wraps, for code that is copied; this is read and
+     agreed to, so all of it is in view. */
+  .af-agent-tool-confirm pre > code {
+    inline-size: auto;
     white-space: pre-wrap;
   }
 

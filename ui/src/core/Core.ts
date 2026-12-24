@@ -319,10 +319,14 @@ export type AgentTool = {
   tool: AgentToolName;
   /** Its settings file, where the tool was found. */
   settings: string | null;
-  /** The copy of the settings that a change leaves; none for Claude Code, whose own command makes the change. */
+  /** What a change leaves beside the settings: a copy of the file, or for Claude Code the entry that goes. */
   copy: string | null;
   /** The command it would start once connected, with the arguments an af-mcp was given before. */
   runs: string;
+  /** A word for the entry there now, another once any of it changes; null where there is none. */
+  entry: string | null;
+  /** What else the entry holds, by name alone (`env`): it goes with the entry. */
+  more: string[];
 } & (
   | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
   | { state: 'connected'; args: string[] }
@@ -333,9 +337,9 @@ export type AgentTool = {
 /** The desktop's shell connects the AI tools; each change refused with a code. */
 export interface AgentTools {
   look(): Promise<AgentTool[]>;
-  /** `seen` is the command the user was shown that it replaces: refused where another is there now. */
+  /** `seen` is the tool's `entry` as the user was shown it: refused where it is another by now. */
   connect(tool: AgentToolName, seen: string | null): Promise<unknown>;
-  disconnect(tool: AgentToolName): Promise<unknown>;
+  disconnect(tool: AgentToolName, seen: string | null): Promise<unknown>;
 }
 
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */

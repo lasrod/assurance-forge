@@ -42,6 +42,19 @@ impl User {
     fn connect(&self, tool: Tool, seen: Option<&str>) -> Result<Done, Refused> {
         connect(tool, &self.places, &self.af_mcp, seen)
     }
+
+    fn word(&self, tool: Tool) -> Option<String> {
+        look(tool, &self.places, &self.af_mcp).entry
+    }
+
+    /// Connected in place of what is there now.
+    fn connect_seen(&self, tool: Tool) -> Result<Done, Refused> {
+        self.connect(tool, self.word(tool).as_deref())
+    }
+
+    fn disconnect_seen(&self, tool: Tool) -> Result<Done, Refused> {
+        disconnect(tool, &self.places, &self.af_mcp, self.word(tool).as_deref())
+    }
 }
 
 impl Drop for User {
@@ -86,7 +99,8 @@ fn claude_desktop_is_connected_its_settings_copied_and_disconnected() {
         user.connect(Tool::ClaudeDesktop, None),
         Err(Refused::Nothing)
     );
-    let done = disconnect(Tool::ClaudeDesktop, &user.places, &user.af_mcp)
+    let done = user
+        .disconnect_seen(Tool::ClaudeDesktop)
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(text(&file), before);
     // The first copy is not written over.
@@ -124,14 +138,11 @@ fn an_older_server_is_replaced_only_as_the_user_was_shown_it() {
     }
     // Another's server is not Disconnect's to take out.
     assert_eq!(
-        disconnect(Tool::ClaudeDesktop, &user.places, &user.af_mcp),
+        user.disconnect_seen(Tool::ClaudeDesktop),
         Err(Refused::Nothing)
     );
     assert_eq!(text(&file), before);
-    assert!(
-        user.connect(Tool::ClaudeDesktop, Some(&format!("{OLD} --project p")))
-            .is_ok()
-    );
+    assert!(user.connect_seen(Tool::ClaudeDesktop).is_ok());
     assert!(!text(&file).contains("--project"));
 }
 
@@ -149,10 +160,7 @@ fn the_folders_an_af_mcp_was_allowed_stay_allowed() {
         shown.runs
     );
     let done = user
-        .connect(
-            Tool::ClaudeDesktop,
-            Some("/old/af-mcp --allow \"/my cases\""),
-        )
+        .connect_seen(Tool::ClaudeDesktop)
         .unwrap_or_else(|e| panic!("{e:?}"));
     // The copy is the one the user was told of.
     assert_eq!(done.copy, shown.copy);
@@ -181,7 +189,7 @@ fn with_the_bundle_installed_the_older_entry_is_taken_out_and_none_put_in() {
     };
     assert_eq!(user.state(Tool::ClaudeDesktop), bundle(Some(OLD)));
     let done = user
-        .connect(Tool::ClaudeDesktop, Some(OLD))
+        .connect_seen(Tool::ClaudeDesktop)
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(done.now.state, bundle(None));
     assert_eq!(text(&file), r#"{"mcpServers":{"a":{}}}"#);
@@ -189,6 +197,12 @@ fn with_the_bundle_installed_the_older_entry_is_taken_out_and_none_put_in() {
         user.connect(Tool::ClaudeDesktop, None),
         Err(Refused::Nothing)
     );
+    // Switched off, it starts nothing: the tool is connected as any.
+    user.write(
+        "roaming/Claude/Claude Extensions Settings/local.mcpb.x.json",
+        r#"{"isEnabled":false}"#,
+    );
+    assert_eq!(user.state(Tool::ClaudeDesktop), State::NotConnected);
 }
 
 #[test]
@@ -236,7 +250,7 @@ fn codex_is_connected_and_disconnected_with_its_comments_kept() {
     let file = user.write("home/.codex/config.toml", before);
     assert!(user.connect(Tool::Codex, None).is_ok());
     assert_eq!(user.state(Tool::Codex), CONNECTED);
-    assert!(disconnect(Tool::Codex, &user.places, &user.af_mcp).is_ok());
+    assert!(user.disconnect_seen(Tool::Codex).is_ok());
     assert_eq!(text(&file), before);
 }
 
@@ -289,4 +303,25 @@ fn claude_code_with_our_plugin_on_is_connected_by_it() {
 fn a_version_is_older_by_its_numbers() {
     assert!(older("0.0.9") && older("0.0.9-alpha.1"));
     assert!(!older(env!("CARGO_PKG_VERSION")) && !older("999.0.0") && !older("dev"));
+}
+
+#[test]
+fn an_entry_that_changed_in_what_the_user_was_not_shown_is_not_replaced() {
+    let user = User::new("word");
+    let with = |key: &str| {
+        format!(
+            r#"{{"mcpServers":{{"assurance-forge":{{"command":"{OLD}","env":{{"KEY":"{key}"}},"cwd":""}}}}}}"#
+        )
+    };
+    user.write(DESKTOP, &with("one"));
+    let seen = look(Tool::ClaudeDesktop, &user.places, &user.af_mcp);
+    // By name, never what it holds.
+    assert_eq!(seen.more, ["cwd", "env"]);
+    assert!(!format!("{seen:?}").contains("one"));
+    let file = user.write(DESKTOP, &with("two"));
+    assert_eq!(
+        user.connect(Tool::ClaudeDesktop, seen.entry.as_deref()),
+        Err(Refused::Changed)
+    );
+    assert_eq!(text(&file), with("two"));
 }

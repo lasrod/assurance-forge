@@ -12,9 +12,9 @@ const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const RUNS = String.raw`"C:\Program Files\Assurance Forge\af-mcp.exe"`;
 const DESKTOP = String.raw`C:\Users\you\AppData\Roaming\Claude\claude_desktop_config.json`;
 const OLD = String.raw`C:\old\assurance-forge-mcp.exe --project D:\cases`;
-const desktop = { tool: 'claudeDesktop', settings: DESKTOP, copy: `${DESKTOP}.before-assurance-forge-1`, runs: RUNS } as const;
-const code = { tool: 'claudeCode', settings: String.raw`C:\Users\you\.claude.json`, copy: null, runs: RUNS } as const;
-const codex = { tool: 'codex', settings: String.raw`C:\Users\you\.codex\config.toml`, copy: null, runs: RUNS } as const;
+const desktop = { tool: 'claudeDesktop', settings: DESKTOP, copy: `${DESKTOP}.before-assurance-forge-1`, runs: RUNS, entry: null, more: [] } as const;
+const code = { tool: 'claudeCode', settings: String.raw`C:\Users\you\.claude.json`, copy: null, runs: RUNS, entry: null, more: [] } as const;
+const codex = { tool: 'codex', settings: String.raw`C:\Users\you\.codex\config.toml`, copy: null, runs: RUNS, entry: null, more: [] } as const;
 
 async function opened(page: Page, tools?: AgentTool[], lang = 'en') {
   if (tools) await page.addInitScript((tools) => void (window.__assuranceForgeAgentTools = tools), tools);
@@ -54,23 +54,25 @@ test('a tool is connected once the user has seen what changes, and disconnected 
 
   await row.getByRole('button', { name: 'Disconnect Claude Desktop' }).click();
   await expect(row.getByTestId('agent-tool-state')).toHaveText('Not connected');
-  await expect(row.getByTestId('agent-tool-came')).toHaveText('Restart Claude Desktop to end it.');
+  await expect(row.getByTestId('agent-tool-came')).toHaveText('Restart Claude Desktop to disconnect it.');
   await expect(row.locator('strong')).toBeFocused();
 });
 
 test('Claude Code is connected by its own commands, shown as they are run', async ({ page }) => {
-  const dialog = await opened(page, [{ ...code, state: 'other', command: OLD }]);
+  const dialog = await opened(page, [{ ...code, state: 'other', command: OLD, entry: 'w1', more: ['env'], copy: `${code.settings}.before-assurance-forge-1` }]);
   await dialog.getByRole('button', { name: 'Replace the server in Claude Code…' }).click();
   const confirm = page.getByRole('dialog', { name: 'Replace the Assurance Forge server in Claude Code?' });
   await expect(confirm.getByTestId('agent-tool-goes')).toContainText(OLD);
-  await expect(confirm.getByTestId('agent-tool-copy')).toHaveCount(0);
+  // What else goes, by name; and where the old entry is kept.
+  await expect(confirm.getByTestId('agent-tool-more')).toContainText('env');
+  await expect(confirm.getByTestId('agent-tool-copy')).toContainText(`${code.settings}.before-assurance-forge-1`);
   await expect(confirm.getByTestId('agent-tool-commands')).toContainText(
     `claude mcp remove -s user assurance-forge\nclaude mcp add -s user assurance-forge -- ${RUNS}`,
   );
   await confirm.getByRole('button', { name: 'Replace', exact: true }).click();
-  await expect(dialog.getByTestId('agent-tool-came')).toHaveText('New Claude Code sessions use it.');
+  await expect(dialog.getByTestId('agent-tool-came')).toHaveText('New sessions of Claude Code use it.');
   // The shell is told what the user saw, to refuse where it is another by now.
-  expect(await asked(page)).toEqual([`connect claudeCode ${OLD}`]);
+  expect(await asked(page)).toEqual(['connect claudeCode w1']);
 });
 
 test('with the bundle and an entry, only the entry goes; and an older bundle is updated from this application’s', async ({ page }) => {
@@ -86,7 +88,7 @@ test('with the bundle and an entry, only the entry goes; and an older bundle is 
   await row.getByRole('button', { name: 'Update the bundle in Claude Desktop' }).click();
   expect(await page.evaluate(() => window.__assuranceForgeAgentsOpened)).toEqual(['bundle']);
   // By hand, no second server is offered.
-  await dialog.getByRole('button', { name: 'Set up by hand', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Manual setup', exact: true }).click();
   await dialog.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toHaveCount(0);
 });
@@ -99,6 +101,11 @@ test('a change that is refused is said beside its button, which stays', async ({
   await page.getByTestId('agent-tool-confirm').click();
   await expect(dialog.getByTestId('agent-tool-came')).toContainText(`Not done: ${codex.settings} could not be written.`);
   await expect(connect).toBeFocused();
+  // An older server lost on the way is said to be, with where its entry is.
+  await page.evaluate(() => void (window.__assuranceForgeAgentToolsRefuse = 'agent-tool-lost'));
+  await connect.click();
+  await page.getByTestId('agent-tool-confirm').click();
+  await expect(dialog.getByTestId('agent-tool-came')).toContainText('The old entry is in');
   await expect(dialog.getByTestId('agent-tool-state')).toHaveText('Not connected');
 });
 
@@ -108,7 +115,7 @@ test('a tool the application cannot connect opens its text to copy; arguments of
     { ...codex, state: 'connected', args: ['--allow', 'D:\\cases'], runs: `${RUNS} --allow D:\\cases` },
     { ...desktop, state: 'unreadable' },
   ]);
-  await dialog.locator('[data-tool="claudeDesktop"]').getByRole('button', { name: 'Set up Claude Desktop by hand' }).click();
+  await dialog.locator('[data-tool="claudeDesktop"]').getByRole('button', { name: 'Set up by hand: Claude Desktop' }).click();
   await expect(dialog.getByTestId('agents-setup-text')).toBeFocused();
   await expect(dialog.getByTestId('agents-setup-text')).toContainText('mcpServers');
   const tip = dialog.locator('[data-tool="claudeDesktop"]').getByTestId('agent-tool-tip');
@@ -131,6 +138,39 @@ test('coming back to the window reads the tools again, and a button in use never
   }, codex);
   await expect(dialog.getByTestId('agent-tool-state')).toHaveText('Connected');
   await expect(dialog.getByTestId('agent-tool').locator('strong')).toBeFocused();
+});
+
+test('a question answered no after the tool was set up elsewhere leaves focus on the name, and an old result goes', async ({ page }) => {
+  const dialog = await opened(page, [{ ...codex, state: 'notConnected' }]);
+  const row = dialog.getByTestId('agent-tool');
+  await dialog.getByRole('button', { name: 'Connect Codex…' }).click();
+  const elsewhere = (tool: AgentTool) =>
+    page.evaluate((tool) => {
+      window.__assuranceForgeAgentTools = [tool];
+      window.dispatchEvent(new Event('focus'));
+    }, tool);
+  await elsewhere({ ...codex, state: 'connected', args: [] });
+  await expect(row).toHaveAttribute('data-state', 'connected');
+  await page.getByTestId('agent-tool-cancel').click();
+  // Not on Disconnect, which asks nothing.
+  await expect(row.locator('strong')).toBeFocused();
+  await row.getByRole('button', { name: 'Disconnect Codex' }).click();
+  await expect(row.getByTestId('agent-tool-came')).toHaveText('Sessions already open keep it.');
+  await elsewhere({ ...codex, state: 'connected', args: [] });
+  await expect(row).toHaveAttribute('data-state', 'connected');
+  await expect(row.getByTestId('agent-tool-came')).toHaveText('');
+});
+
+test('tools that could not be read are said, and read again when asked', async ({ page }) => {
+  await page.addInitScript(() => void (window.__assuranceForgeAgentToolsUnread = true));
+  await page.goto('/?sample=prechecks.sacm.xmi&lang=en&agents=fake');
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Agents…' }).click();
+  await expect(page.getByTestId('agent-tools-unread')).toContainText('Could not check your tools.');
+  await page.evaluate(() => void (window.__assuranceForgeAgentToolsUnread = false));
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('agent-tool')).toHaveCount(3);
 });
 
 for (const lang of ['en', 'ja']) {
@@ -157,6 +197,7 @@ for (const lang of ['en', 'ja']) {
     expect(await findings()).toEqual([]);
     await dialog.locator('[data-tool="claudeCode"]').getByTestId('agent-tool-act').click();
     await inside('agent-tool-plan');
+    await inside('agent-tool-commands');
     expect(await findings()).toEqual([]);
   });
 }

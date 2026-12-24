@@ -69,6 +69,8 @@ declare global {
     __assuranceForgeAgentTools?: AgentTool[];
     /** What the page asked of the tools, in order: `connect codex`, with what it saw. */
     __assuranceForgeAgentToolsAsked?: string[];
+    /** The shell cannot say how the tools are set up. */
+    __assuranceForgeAgentToolsUnread?: boolean;
     /** The code the shell refuses the next change with. */
     __assuranceForgeAgentToolsRefuse?: string;
     /** Set before the page loads: the shell could not open a file. */
@@ -83,9 +85,9 @@ function fakeTools(): AgentTool[] {
   const desktop = String.raw`${home}\AppData\Roaming\Claude\claude_desktop_config.json`;
   const codex = String.raw`${home}\.codex\config.toml`;
   return [
-    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs },
-    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs },
-    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs },
+    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: null, more: [] },
+    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: null, more: [] },
+    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: null, more: [] },
   ];
 }
 
@@ -214,14 +216,17 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       (window.__assuranceForgeAgentsOpened ??= []).push(which);
     },
     tools: {
-      look: async () => structuredClone((window.__assuranceForgeAgentTools ??= fakeTools())),
+      look: async () => {
+        if (window.__assuranceForgeAgentToolsUnread) throw new Error('unread');
+        return structuredClone((window.__assuranceForgeAgentTools ??= fakeTools()));
+      },
       connect: async (tool, seen) => {
         changeTool(`connect ${tool} ${seen ?? '-'}`, tool, (found) =>
-          found.state === 'package' ? { ...found, also: null } : { tool, settings: found.settings, copy: found.copy, runs: found.runs, state: 'connected', args: [] },
+          found.state === 'package' ? { ...found, also: null, entry: null } : { tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
         );
       },
-      disconnect: async (tool) => {
-        changeTool(`disconnect ${tool}`, tool, (found) => ({ tool, settings: found.settings, copy: found.copy, runs: found.runs, state: 'notConnected' }));
+      disconnect: async (tool, seen) => {
+        changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, (found) => ({ tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: null, more: [], state: 'notConnected' }));
       },
     },
     set: async (on, always) => {

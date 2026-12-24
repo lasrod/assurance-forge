@@ -365,7 +365,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       tools: {
         look: () => invoke<AgentTool[]>('agent_tools'),
         connect: (tool, seen) => invoke('connect_agent_tool', { tool, seen }),
-        disconnect: (tool) => invoke('disconnect_agent_tool', { tool }),
+        disconnect: (tool, seen) => invoke('disconnect_agent_tool', { tool, seen }),
       },
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer, library) => invoke<Agents>('answer_agent', { id, answer, library }),

@@ -144,6 +144,7 @@ function ConfirmTool({ tool, asked, t, onConfirm, onClose }: { tool: AgentTool; 
       <PropertyGrid data-values="text" data-testid="agent-tool-plan">
         <PropertyRow label={t('agentToolChanges')} value={tool.settings} mono data-testid="agent-tool-settings" />
         {asked !== 'connect' && <PropertyRow label={t(asked === 'replace' ? 'agentToolReplaces' : 'agentToolRemoves')} value={goes(tool)} mono data-testid="agent-tool-goes" />}
+        {tool.more.length > 0 && <PropertyRow label={t('agentToolMore')} value={tool.more.join(t('listSeparator'))} mono data-testid="agent-tool-more" />}
         {adds && <PropertyRow label={t('agentToolRuns')} value={tool.runs} mono data-testid="agent-tool-runs" />}
         {tool.copy && <PropertyRow label={t('agentToolCopy')} value={tool.copy} mono data-testid="agent-tool-copy" />}
       </PropertyGrid>
@@ -161,6 +162,8 @@ const FAILED: Record<string, MessageKey> = {
   'agent-tool-unwritten': 'agentToolFailedUnwritten',
   'agent-tool-command': 'agentToolFailedCommand',
   'agent-tool-unreadable': 'agentToolFailedUnreadable',
+  'agent-tool-lost': 'agentToolFailedLost',
+  'agent-tool-not-kept': 'agentToolFailedNotKept',
 };
 
 export function AgentToolList({
@@ -181,6 +184,9 @@ export function AgentToolList({
   onByHand: (tool: AgentToolName) => void;
 }) {
   const [tools, setTools] = useState<AgentTool[] | null>(null);
+  /** The tools could not be read, and none were before. */
+  const [unread, setUnread] = useState(false);
+  const shown = useRef<AgentTool[]>([]);
   const [asked, setAsked] = useState<{ tool: AgentTool; action: Asked } | null>(null);
   const [busy, setBusy] = useState<AgentToolName | null>(null);
   /** What the last action on each tool came to, beside it; keyed, so the same words twice are said twice. */
@@ -194,11 +200,18 @@ export function AgentToolList({
   useEffect(() => {
     told.current = onTools;
   });
-  const read = useCallback(async () => {
+  const read = useCallback(async (after?: AgentToolName) => {
     reads.current += 1;
     const mine = reads.current;
-    const found = await link.look().catch(() => [] as AgentTool[]);
+    const found = await link.look().catch(() => null);
     if (mine !== reads.current) return;
+    // Not read: what was read last stays, else it says so.
+    setUnread(found === null);
+    if (found === null) return;
+    // What an action came to goes once the tool is set up another way since, elsewhere.
+    const others = found.filter((each) => each.tool !== after && shown.current.some((was) => was.tool === each.tool && was.state !== each.state));
+    if (others.length > 0) setCame((last) => Object.fromEntries(Object.entries(last).filter(([tool]) => !others.some((each) => each.tool === tool))));
+    shown.current = found;
     // A button in use that would become another: its tool's name takes the focus, so the next press does not do what
     // the button did not say.
     const row = document.activeElement?.closest<HTMLElement>('[data-tool]');
@@ -229,9 +242,9 @@ export function AgentToolList({
   const act = (tool: AgentTool, action: Asked) => {
     const client = NAMES[tool.tool];
     setBusy(tool.tool);
+    setCame((last) => ({ ...last, [tool.tool]: undefined }));
     const say = (text: string, failed: boolean) => setCame((last) => ({ ...last, [tool.tool]: { text, failed, key: (last[tool.tool]?.key ?? 0) + 1 } }));
-    const seen = tool.state === 'other' ? tool.command : tool.state === 'package' ? tool.also : null;
-    const run = action === 'disconnect' ? link.disconnect(tool.tool) : link.connect(tool.tool, seen);
+    const run = action === 'disconnect' ? link.disconnect(tool.tool, tool.entry) : link.connect(tool.tool, tool.entry);
     void run
       .then(
         () => {
@@ -243,27 +256,41 @@ export function AgentToolList({
         },
         (error: unknown) => {
           const code = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
-          say(t(FAILED[code] ?? 'agentToolFailedChanged', { client, file: tool.settings ?? '' }), true);
+          say(t(FAILED[code] ?? 'agentToolFailed', { client, file: tool.settings ?? '', copy: tool.copy ?? '' }), true);
         },
       )
       // As the settings are now, whatever came of it.
-      .then(read)
+      .then(() => read(tool.tool))
       .finally(() => setBusy(null));
+  };
+  // Read again behind the question, the button that asked it may do another thing by now: the name takes the focus.
+  const closed = (question: { tool: AgentTool; action: Asked }) => {
+    setAsked(null);
+    const now = shown.current.find((each) => each.tool === question.tool.tool);
+    if (!now || toolAction(now, !!server.bundle) !== question.action) setFocusName(question.tool.tool);
   };
   const press = (tool: AgentTool, action: ToolAction) => {
     if (action === 'update') onOpenFile('bundle');
     else if (action === 'byHand') onByHand(tool.tool);
     // Nothing of the user's own goes with it, and Connect brings it back: no question.
-    else if (action === 'disconnect' && tool.state === 'connected' && tool.args.length === 0) act(tool, 'disconnect');
+    else if (action === 'disconnect' && tool.state === 'connected' && tool.args.length === 0 && tool.more.length === 0) act(tool, 'disconnect');
     else setAsked({ tool, action });
   };
 
   return (
     <>
-      <ul className="af-agent-tools" ref={list} data-testid="agent-tools" aria-label={t('agentsSetup')} aria-busy={tools === null}>
-        {tools === null && (
+      <ul className="af-agent-tools" ref={list} data-testid="agent-tools" aria-label={t('agentsSetup')} aria-busy={tools === null && !unread}>
+        {tools === null && !unread && (
           <li className="datum-meta" data-testid="agent-tools-checking">
             {t('agentToolChecking')}
+          </li>
+        )}
+        {tools === null && unread && (
+          <li data-testid="agent-tools-unread">
+            <Status tone="error" role="alert">
+              {t('agentToolsUnread')}
+            </Status>
+            <Button onClick={() => void read()}>{t('agentToolsAgain')}</Button>
           </li>
         )}
         {tools?.map((tool) => {
@@ -296,11 +323,15 @@ export function AgentToolList({
                   {tip && <HelpTip label={t('agentToolAbout', { client })} text={tip} data-testid="agent-tool-tip" />}
                 </span>
                 <span className="af-agent-tool-came" role="status" data-testid="agent-tool-came">
-                  {result && (result.failed ? <Status key={result.key} tone="error">{result.text}</Status> : <span key={result.key}>{result.text}</span>)}
+                  {result && (
+                    <Status key={result.key} tone={result.failed ? 'error' : 'success'}>
+                      {result.text}
+                    </Status>
+                  )}
                 </span>
               </span>
               {action && (
-                <Button loading={busy === tool.tool} unavailable={busy !== null && busy !== tool.tool} aria-label={t(ACTION_LABEL[action], { client })} data-testid="agent-tool-act" onClick={() => press(tool, action)}>
+                <Button loading={busy === tool.tool} unavailable={busy !== null && busy !== tool.tool} reason={busy ? t('agentToolBusy', { client: NAMES[busy] }) : undefined} aria-label={t(ACTION_LABEL[action], { client })} data-testid="agent-tool-act" onClick={() => press(tool, action)}>
                   {t(ACTION[action])}
                 </Button>
               )}
@@ -311,19 +342,19 @@ export function AgentToolList({
           const client = which === 'vscode' ? 'VS Code' : 'Cursor';
           return (
             <li key={which} data-testid="agent-tool-install" data-client={which}>
-              <strong className="af-agent-tool-text">{client}</strong>
-              <span className="af-agent-tool-install">
-                <Button data-testid="agents-install-open" onClick={() => onOpenFile(which)}>
-                  {t('agentsInstall', { client })}
-                </Button>
+              <span className="af-agent-tool-text af-agent-tool-install">
+                <strong>{client}</strong>
                 <HelpTip label={t('agentsInstallAbout', { client })} text={t('agentsInstallTip', { client })} data-testid="agents-install-tip" />
               </span>
+              <Button data-testid="agents-install-open" onClick={() => onOpenFile(which)}>
+                {t('agentsInstall', { client })}
+              </Button>
             </li>
           );
         })}
       </ul>
       {asked && (
-        <ConfirmTool tool={asked.tool} asked={asked.action} t={t} onConfirm={() => act(asked.tool, asked.action)} onClose={() => setAsked(null)} />
+        <ConfirmTool tool={asked.tool} asked={asked.action} t={t} onConfirm={() => act(asked.tool, asked.action)} onClose={() => closed(asked)} />
       )}
     </>
   );

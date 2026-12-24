@@ -1,7 +1,7 @@
 //! Claude Code's own commands, which change its settings while its sessions
 //! run. No shell: the program and its arguments, as a list.
 
-use crate::{Entry, NAME, Places, Refused};
+use crate::{NAME, Places};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -9,33 +9,32 @@ use std::time::{Duration, Instant};
 /// How long one command may take before it is stopped.
 const LONGEST: Duration = Duration::from_secs(30);
 
-/// Has Claude Code, at `claude`, start `program` with `args` for this user,
-/// in place of `old`; or takes `old` out where there is no program. Where
-/// adding fails once the old one is out, the old one is put back.
-pub(crate) fn claude_code(
-    claude: &Path,
-    places: &Places,
-    old: Option<&Entry>,
-    program: Option<&str>,
-    args: &[String],
-) -> Result<(), Refused> {
-    let run = |arguments: &[&str]| run(claude, places, arguments);
-    if old.is_some() {
-        run(&["mcp", "remove", "-s", "user", NAME])?;
-    }
-    let Some(program) = program else {
-        return Ok(());
-    };
-    let mut add = vec!["mcp", "add", "-s", "user", NAME, "--", program];
-    add.extend(args.iter().map(String::as_str));
-    run(&add).inspect_err(|_| {
-        if let Some(json) = old.and_then(|old| old.json.as_ref()) {
-            let _ = run(&["mcp", "add-json", "-s", "user", NAME, &json.to_string()]);
-        }
-    })
+/// Takes our entry out of the user's settings.
+pub(crate) fn remove(claude: &Path, places: &Places) {
+    run(claude, places, &["mcp", "remove", "-s", "user", NAME]);
 }
 
-fn run(claude: &Path, places: &Places, arguments: &[&str]) -> Result<(), Refused> {
+/// Has Claude Code start `program` with `args`, for this user.
+pub(crate) fn add(claude: &Path, places: &Places, program: &str, args: &[String]) {
+    let mut add = vec!["mcp", "add", "-s", "user", NAME, "--", program];
+    add.extend(args.iter().map(String::as_str));
+    run(claude, places, &add);
+}
+
+/// Puts back an entry as it was.
+pub(crate) fn add_json(claude: &Path, places: &Places, entry: &serde_json::Value) {
+    let entry = entry.to_string();
+    run(
+        claude,
+        places,
+        &["mcp", "add-json", "-s", "user", NAME, &entry],
+    );
+}
+
+/// Runs it, and waits for it to end. What it came to is read from the
+/// settings: one that failed may have changed them, and one that did not may
+/// not have.
+fn run(claude: &Path, places: &Places, arguments: &[&str]) {
     let mut command = Command::new(claude);
     command
         .args(arguments)
@@ -50,18 +49,16 @@ fn run(claude: &Path, places: &Places, arguments: &[&str]) -> Result<(), Refused
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command.spawn().map_err(|_| Refused::Command)?;
+    let Ok(mut child) = command.spawn() else {
+        return;
+    };
     let until = Instant::now() + LONGEST;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(50)),
-            Ok(Some(_)) => return Err(Refused::Command),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(Refused::Command);
-            }
+    while matches!(child.try_wait(), Ok(None)) {
+        if Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
         }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }

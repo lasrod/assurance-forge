@@ -1418,11 +1418,13 @@
     {
       "id": "AF-AI-107",
       "title": "Agent setup in one step",
-      "description": "The MCP dialog shows the setup of each client, Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini CLI and any other, and installs the MCP server in VS Code or Cursor from a button, in the desktop and the web application. A Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and each release offers the MCP server, the bundle and the plugin for each system, with their checksums and SBOMs. No marketplace lists them yet.",
+      "description": "The MCP dialog shows the setup of each client, Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini CLI and any other, and installs the MCP server in VS Code or Cursor from a button, in the desktop and the web application. The desktop application also connects Claude Desktop, Claude Code and Codex itself, showing what changes in their settings first and keeping a copy. A Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and each release offers the MCP server, the bundle and the plugin for each system, with their checksums and SBOMs. No marketplace lists them yet.",
       "status": "in-progress",
       "milestone": 5,
       "tests": [
         "ui/e2e/agent-setup.spec.ts::the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown",
+        "ui/e2e/agent-tools.spec.ts::a tool is connected once the user has seen what changes, and disconnected again",
+        "crates/af-connect/src/tests.rs::claude_desktop_is_connected_its_settings_copied_and_disconnected",
         "ui/e2e/agent-setup.spec.ts::the browser names the program, af-mcp, and says where it comes from",
         "ui/e2e/agent-setup.spec.ts::the desktop offers the bundle and the plugin its package carries, and the shell opens them",
         "ui/e2e/agent-setup.spec.ts::a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown",

@@ -75,7 +75,9 @@ fn with_tools<T>(
     let _one = TOOLS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    Some(act(&places, std::path::Path::new(&server.path)))
+    // A path that is not text was given another here: not af-mcp's.
+    let af_mcp = std::path::Path::new(&server.path);
+    af_mcp.is_file().then(|| act(&places, af_mcp))
 }
 
 /// How each AI tool on this computer that can be connected is set up
@@ -94,9 +96,8 @@ pub(crate) fn agent_tools(app: tauri::AppHandle) -> Vec<af_connect::Found> {
 }
 
 /// Has `tool` start this application's af-mcp, as the user confirmed
-/// (#1619, DI16). `seen` is the command they were shown that it replaces,
-/// only compared with what is there now: never run, and never a file to
-/// open. The page names the tool alone; the shell finds its settings and
+/// (#1619, DI16). `seen` is the word the shell gave for the entry they were
+/// shown, only compared with that of the one there now. The page names the tool alone; the shell finds its settings and
 /// af-mcp itself.
 #[tauri::command(async)]
 pub(crate) fn connect_agent_tool(
@@ -116,9 +117,10 @@ pub(crate) fn connect_agent_tool(
 pub(crate) fn disconnect_agent_tool(
     app: tauri::AppHandle,
     tool: af_connect::Tool,
+    seen: Option<String>,
 ) -> Result<af_connect::Done, String> {
     with_tools(&app, |places, af_mcp| {
-        af_connect::disconnect(tool, places, af_mcp)
+        af_connect::disconnect(tool, places, af_mcp, seen.as_deref())
     })
     .unwrap_or(Err(af_connect::Refused::Nothing))
     .map_err(|refused| refused.code().to_owned())

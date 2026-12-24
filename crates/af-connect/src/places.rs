@@ -167,6 +167,14 @@ pub(crate) fn bundle(folder: &Path) -> Option<String> {
     named(&folder.join("Claude Extensions"), "")
         .into_iter()
         .filter_map(|extension| {
+            // Switched off in Claude Desktop, it starts nothing. Seen in its
+            // folder on Windows, not documented.
+            let settings = folder
+                .join("Claude Extensions Settings")
+                .join(format!("{}.json", extension.file_name()?.to_string_lossy()));
+            if manifest(&settings).is_some_and(|settings| settings["isEnabled"] == false) {
+                return None;
+            }
             let manifest = manifest(&extension.join("manifest.json"))?;
             (manifest.get("name")?.as_str()? == NAME)
                 .then(|| manifest.get("version")?.as_str().map(str::to_owned))?
