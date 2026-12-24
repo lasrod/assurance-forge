@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use af_gsn::commands::PatternNamed;
 use af_gsn::view::{self, View};
 use af_session::{Command, RunError, Session};
 use sacm::model::{Document, ElementKind as SacmKind};
@@ -91,10 +92,25 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
         "set_evidence_artifact",
     ),
     ("citeEvidence", "citeEvidence", "cite_evidence"),
+    ("setCovers", "setCovers", "set_covers"),
+    ("addTerm", "addTerm", "add_term"),
+    ("setTermText", "setTermText", "set_term_text"),
+    (
+        "setTermCategories",
+        "setTermCategories",
+        "set_term_categories",
+    ),
+    ("addCategory", "addCategory", "add_category"),
+    ("setCategoryName", "setCategoryName", "set_category_name"),
+    ("addTermContext", "addTermContext", "add_term_context"),
+    ("addChoice", "addChoice", "add_choice"),
+    ("setPatternText", "setPatternText", "set_pattern_text"),
+    ("declareParameter", "declareParameter", "declare_parameter"),
 ];
 
-/// The samples rebuilt, in `testdata/sacm/`: those that between them hold
-/// every construct the samples use (step 1 of the plan).
+/// The samples rebuilt, in `testdata/sacm/`: the seven of the plan's step 1,
+/// which between them hold most of what the samples use, then every other
+/// but those of [`LEFT_OUT`].
 pub const SAMPLES: &[&str] = &[
     "architecture.sacm.xmi",
     "modular-large.sacm.xmi",
@@ -103,12 +119,82 @@ pub const SAMPLES: &[&str] = &[
     "defeat.sacm.xmi",
     "oasc-ja.sacm.xmi",
     "safety-case-sanitized-strict.sacm.xmi",
+    // The examples, and cases with a core argument.
+    "assurance-forge-braking-example.sacm.xmi",
+    "assurance-forge-example.sacm.xmi",
+    "open-autonomy-safety-case.updated.v2.sacm.xmi",
+    "sacm_example_core_argument.sacm.xmi",
+    "sample.sacm.xmi",
+    "acps.sacm.xmi",
+    "challenges.sacm.xmi",
+    "cse.sacm.xmi",
+    "description-kept.sacm.xmi",
+    "evidence.sacm.xmi",
+    "gallery-attachments.sacm.xmi",
+    "gallery-japanese.sacm.xmi",
+    "gallery-long-text.sacm.xmi",
+    "gallery-roots-and-cycle.sacm.xmi",
+    "gallery-shared-support.sacm.xmi",
+    "languages-en.sacm.xmi",
+    "languages.sacm.xmi",
+    "links.sacm.xmi",
+    "marks-in-a-wide-fan.sacm.xmi",
+    "marks-on-shared-lines.sacm.xmi",
+    "no-problems.sacm.xmi",
+    "prechecks.sacm.xmi",
+    "removal-described.sacm.xmi",
+    "review-packets.sacm.xmi",
+    "shared-leaves.sacm.xmi",
+    "untagged.sacm.xmi",
+    // Modules.
+    "contract.sacm.xmi",
+    "modular.sacm.xmi",
+    "modular-contract.sacm.xmi",
+    "modular-public.sacm.xmi",
+    "modular-references.sacm.xmi",
+    "modules-numbered-per-module.sacm.xmi",
+    "nested-modules.sacm.xmi",
+    // The glossary.
+    "terms.sacm.xmi",
+    // Pattern notation in a case, then the pattern files.
+    "pattern.sacm.xmi",
+    "pattern-choice.sacm.xmi",
+    "pattern-choice-ball.sacm.xmi",
+    "pattern-choice-nested.sacm.xmi",
+    "pattern-file.sacm.xmi",
+    "pattern-hazards.sacm.xmi",
+    "pattern-use.sacm.xmi",
 ];
+
+/// The SACM samples of `testdata/sacm/` not rebuilt, each with why. A test
+/// fails on a sample in neither list.
+pub const LEFT_OUT: &[(&str, &str)] = &[
+    ("contract-checks.sacm.xmi", FAULTS),
+    ("cross-module-checks.sacm.xmi", FAULTS),
+    ("defeated-problems.sacm.xmi", FAULTS),
+    ("export-reading.sacm.xmi", FAULTS),
+    ("modular-checks.sacm.xmi", FAULTS),
+    ("modular-contract-checks.sacm.xmi", FAULTS),
+    ("nested-modules-mixed.sacm.xmi", FAULTS),
+    ("problems-registers.sacm.xmi", FAULTS),
+    ("public-problems.sacm.xmi", FAULTS),
+    ("linked-case.sacm.xmi", LINKED),
+    ("linked-steering.sacm.xmi", LINKED),
+];
+
+const FAULTS: &str = "holds faults on purpose, which the editor refuses or a check reports";
+const LINKED: &str = "linked files are not rebuilt yet";
 
 /// The names the new case is made with, the interface's English words
 /// (NC1): the plan renames both.
 pub const NEW_CASE_NAME: &str = "New assurance case";
 pub const NEW_MODULE_NAME: &str = "Main argument";
+/// What the New Pattern dialog is filled with, in English (TP3).
+pub const NEW_PATTERN_NAME: &str = "New pattern";
+pub const NEW_PATTERN: PatternNamed<'_> = PatternNamed {
+    identifier: "new-pattern",
+    version: "0.1",
+};
 
 /// The kind of `command`, as it serializes (`addAway`).
 pub fn command_kind(command: &Command) -> String {
@@ -289,7 +375,7 @@ fn first_lines(view: &View) -> HashMap<String, (String, String)> {
 /// Rebuilds `sample` from an empty case by the interface's commands and
 /// compares the result with it (RB2 to RB5).
 pub fn rebuild(sample: &Document) -> Report {
-    rebuild_with(sample)
+    rebuild_by(sample, &plan(sample))
 }
 
 /// Reads a sample's bytes as the interface opens a file.
@@ -303,10 +389,17 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
         .map_err(|error| format!("{error:?}"))
 }
 
-fn rebuild_with(sample: &Document) -> Report {
-    let plan = plan(sample);
+/// [`rebuild`] by the steps of `plan` alone: a test leaves one out, to see
+/// that the comparison misses it.
+pub fn rebuild_by(sample: &Document, plan: &Plan) -> Report {
     let sample_view = view::view(sample, texts::ENGLISH);
-    let new = match af_gsn::commands::new_case(NEW_CASE_NAME, NEW_MODULE_NAME) {
+    // A pattern file is made from File ▸ New Pattern, a case from New case.
+    let new = if plan.pattern {
+        af_gsn::commands::new_pattern(NEW_PATTERN_NAME, NEW_MODULE_NAME, NEW_PATTERN)
+    } else {
+        af_gsn::commands::new_case(NEW_CASE_NAME, NEW_MODULE_NAME)
+    };
+    let new = match new {
         Ok(new) => new,
         Err(error) => panic!("a new case is always made: {error}"),
     };
@@ -418,7 +511,14 @@ fn rebuild_with(sample: &Document) -> Report {
     let failed = replay.failed.clone();
     let map = replay.map.clone();
     for difference in meaning::compare(sample, &rebuilt, &map) {
-        if known.contains(&difference.construct) {
+        // A location or an Artifact's name that is a term (L8) is reported as
+        // that, which what it is rebuilt as follows from.
+        let as_a_term = difference
+            .construct
+            .strip_prefix("artifact ")
+            .map(|rest| format!("term name {rest}"))
+            .unwrap_or_else(|| format!("term {}", difference.construct));
+        if known.contains(&difference.construct) || known.contains(&as_a_term) {
             continue;
         }
         // A consequence of a construct not made: reported there.
@@ -519,7 +619,9 @@ impl Replay {
             | Made::Interface(id)
             | Made::Description(id)
             | Made::Resource(id)
-            | Made::Artifact(id) => Some(id.clone()),
+            | Made::Artifact(id)
+            | Made::Term(id)
+            | Made::Category(id) => Some(id.clone()),
         };
         let line = step
             .draws
@@ -652,6 +754,8 @@ impl Replay {
             Made::Interface(id) => (id, of_kind(&[SacmKind::ArgumentPackageInterface])),
             Made::Resource(id) => (id, of_kind(&[SacmKind::Resource])),
             Made::Artifact(id) => (id, of_kind(&[SacmKind::Artifact])),
+            Made::Term(id) => (id, of_kind(&[SacmKind::Term])),
+            Made::Category(id) => (id, of_kind(&[SacmKind::Category])),
         };
         match rebuilt {
             Some(rebuilt) => {

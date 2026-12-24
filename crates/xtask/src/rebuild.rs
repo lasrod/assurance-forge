@@ -67,5 +67,18 @@ pub fn report(root: &Path, samples: &[String]) -> (String, Vec<String>) {
             Err(error) => problems.push(format!("{}: {error}", path.display())),
         }
     }
+    // What waits on the user, said in every report (RB6).
+    let names: Vec<&str> = named
+        .iter()
+        .filter_map(|sample| Path::new(sample).file_name()?.to_str())
+        .collect();
+    let unruled = af_rebuild::gaps::unruled(&gaps, &names);
+    if !unruled.is_empty() {
+        out.push_str(&format!("## Not ruled yet ({})\n\n", unruled.len()));
+        for line in unruled {
+            out.push_str(&format!("- {line}\n"));
+        }
+        out.push('\n');
+    }
     (out, problems)
 }

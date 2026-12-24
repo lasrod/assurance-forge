@@ -42,6 +42,9 @@ fn rb6_each_sample_holds_the_gaps_listed_and_no_other() {
         let report = af_rebuild::rebuild(&document);
         problems.extend(af_rebuild::gaps::check(sample, &report, &gaps));
     }
+    // Printed with `--nocapture`, and by `cargo xtask rebuild`.
+    let unruled = af_rebuild::gaps::unruled(&gaps, af_rebuild::SAMPLES);
+    println!("Not ruled yet ({}):\n{}", unruled.len(), unruled.join("\n"));
     for gap in &gaps {
         if !af_rebuild::SAMPLES.contains(&gap.sample.as_str()) {
             problems.push(format!("{}: listed, and not a sample rebuilt", gap.sample));
@@ -496,10 +499,9 @@ fn rb4_a_shared_resource_no_step_makes_is_reported_for_each_citer_not_cited() {
     assert_eq!(
         issues,
         [
-            // Sn1's location, not made, differs as a term location does.
-            ("location Sn1 R1", af_rebuild::Kind::Different),
             ("location Sn2 R1", af_rebuild::Kind::NoCommand),
-            ("term location Sn1 R1", af_rebuild::Kind::NotPlanned),
+            // Sn1's location, a term, is reported once, as that.
+            ("term location Sn1 R1", af_rebuild::Kind::NoCommand),
         ],
         "{:?}",
         report.issues
@@ -783,12 +785,13 @@ fn rb3_a_contract_module_waits_for_an_interface_a_challenge_made() {
 }
 
 #[test]
-fn rb3_a_pattern_package_and_a_term_no_node_names_are_reported() {
-    // TP14, T4: a pattern's copy and the glossary are not rebuilt yet; a
-    // term no term context names, a category and the copy are each
-    // reported, never lost unseen. The term in the copy is the copy's.
+fn rb3_a_patterns_copy_is_reported_and_its_terms_are_its_own() {
+    // TP14, T4: a pattern's copy is not rebuilt yet and is reported, never
+    // lost unseen; the term in it is the copy's, not the glossary's. The
+    // case's own category and term are made, no node naming them.
     let document = case(&format!(
         r#"  <terminologyPackage xmi:id="tp_1">
+    <name content="Glossary" />
     <terminologyElement xmi:type="sacm:Category" xmi:id="cat_1"><name content="Scope" /></terminologyElement>
     <terminologyElement xmi:type="sacm:Term" xmi:id="term_1" value="ODD" category="cat_1" />
   </terminologyPackage>
@@ -804,28 +807,240 @@ fn rb3_a_pattern_package_and_a_term_no_node_names_are_reported() {
   </assuranceCasePackage>"#,
         element("Claim", "G1"),
     ));
-    let plan = af_rebuild::plan(&document);
-    let mut constructs: Vec<&str> = plan
-        .unplanned
+    let report = af_rebuild::rebuild(&document);
+    let constructs: Vec<&str> = report
+        .issues
         .iter()
-        .map(|unplanned| unplanned.construct.as_str())
+        .map(|issue| issue.construct.as_str())
         .collect();
-    constructs.sort_unstable();
+    assert_eq!(constructs, ["pattern pat_1"], "{:?}", report.issues);
+}
+
+#[test]
+fn every_sample_is_rebuilt_or_left_out_with_a_reason() {
+    let mut problems = Vec::new();
+    let mut files = Vec::new();
+    let folder = root().join("testdata/sacm");
+    for entry in std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("setup: {error}")) {
+        let name = entry
+            .unwrap_or_else(|error| panic!("setup: {error}"))
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name.ends_with(".sacm.xmi") {
+            files.push(name);
+        }
+    }
+    for name in &files {
+        let rebuilt = af_rebuild::SAMPLES.contains(&name.as_str());
+        let left_out = af_rebuild::LEFT_OUT.iter().any(|(out, _)| out == name);
+        if rebuilt == left_out {
+            problems.push(format!(
+                "{name}: in SAMPLES {rebuilt}, in LEFT_OUT {left_out}: it is in one of them"
+            ));
+        }
+    }
+    for name in af_rebuild::SAMPLES
+        .iter()
+        .chain(af_rebuild::LEFT_OUT.iter().map(|(name, _)| name))
+    {
+        if !files.iter().any(|file| file == name) {
+            problems.push(format!("{name}: no such sample"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Each element of `document` mapped to itself, as a rebuild that made all
+/// of it would map it.
+fn itself(document: &sacm::model::Document) -> std::collections::HashMap<String, String> {
+    document
+        .elements()
+        .map(|element| {
+            let id = element.id().as_str().to_owned();
+            (id.clone(), id)
+        })
+        .collect()
+}
+
+#[test]
+fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
+    // One text of a sample changed: the comparison names that, and nothing
+    // else. A comparison that read none of these would rebuild with no gap
+    // unseen.
+    let terms = "terms.sacm.xmi";
+    let pattern = "pattern-use.sacm.xmi";
+    let ball = "pattern-choice-ball.sacm.xmi";
+    let braking = "assurance-forge-braking-example.sacm.xmi";
+    for (sample, from, to, construct) in [
+        (
+            terms,
+            r#"value="ODD""#,
+            r#"value="ODDs""#,
+            "term text term_odd",
+        ),
+        (
+            terms,
+            r#"<name content="Operational design domain" />"#,
+            r#"<name content="Domain" />"#,
+            "term name term_odd",
+        ),
+        (
+            terms,
+            "危害の潜在的な源。",
+            "危害の源。",
+            "definition term_hazard",
+        ),
+        (terms, "ISO 34503:2023", "ISO 34503", "term source term_odd"),
+        (
+            terms,
+            r#"value="hazard" category="cat_risk""#,
+            r#"value="hazard" category="cat_scope""#,
+            "term categories term_hazard",
+        ),
+        (
+            terms,
+            r#"<name content="Scope" />"#,
+            r#"<name content="Extent" />"#,
+            "category name cat_scope",
+        ),
+        (
+            terms,
+            r#"<name content="CoreTerms" />"#,
+            r#"<name content="Core" />"#,
+            "glossary tp_core",
+        ),
+        (
+            terms,
+            r#"referencedArtifactElement="term_hazard""#,
+            r#"referencedArtifactElement="term_odd""#,
+            "term context C1",
+        ),
+        (
+            ball,
+            r#"value="{hazard}" isAbstract="true""#,
+            r#"value="{hazard}""#,
+            "parameter term_hazard",
+        ),
+        (
+            ball,
+            r#"content="hazards-each-by-choice""#,
+            r#"content="hazards""#,
+            "pattern Identifier@en",
+        ),
+        (
+            ball,
+            "ハザードごとに 1 つ",
+            "ハザードごと",
+            "multiplicity label Ch1",
+        ),
+        (
+            ball,
+            r#"<content><value content="1" /></content>"#,
+            r#"<content><value content="2" /></content>"#,
+            "choice bound Ch1",
+        ),
+        (ball, "1 of 2", "2 of 2", "statement@en Ch1"),
+        (
+            braking,
+            r#"source="ART_FMEA" target="IN_PEDAL""#,
+            r#"source="ART_FMEA" target="IN_OC""#,
+            "covers ART_FMEA",
+        ),
+    ] {
+        let text = sample_text(sample);
+        // The header comments quote some of these texts too.
+        let body = text.rfind(from).unwrap_or_else(|| panic!("setup: {from}"));
+        let changed = format!("{}{to}{}", &text[..body], &text[body + from.len()..]);
+        let read = |text: &str| {
+            af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{sample}: {error}"))
+        };
+        let (a, b) = (read(&text), read(&changed));
+        assert!(af_rebuild::meaning::compare(&a, &a, &itself(&a)).is_empty());
+        let found: Vec<String> = af_rebuild::meaning::compare(&a, &b, &itself(&a))
+            .into_iter()
+            .map(|difference| difference.construct)
+            .collect();
+        assert_eq!(found, [construct.to_owned()], "{sample}: {from}");
+    }
+    // A topic and an element's participant text, in one language of two.
+    let text = sample_text(pattern);
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let plan = af_rebuild::plan(&document);
+    for prefix in ["participant@ja ", "pattern Applicability@ja"] {
+        assert!(
+            plan.steps
+                .iter()
+                .any(|step| step.construct.starts_with(prefix)),
+            "{prefix}"
+        );
+        let mut without = plan.clone();
+        without
+            .steps
+            .retain(|step| !step.construct.starts_with(prefix));
+        let report = af_rebuild::rebuild_by(&document, &without);
+        assert!(
+            report.issues.iter().any(|issue| {
+                issue
+                    .construct
+                    .starts_with(prefix.trim_end().trim_end_matches("@ja"))
+            }),
+            "{prefix}: {:?}",
+            report.issues
+        );
+    }
+}
+
+#[test]
+fn rb4_a_resource_another_piece_makes_is_cited_not_reported() {
+    // Sn1 cites R1 and R2, and a location makes one Resource (W45): Sn1
+    // makes R2, which no other cites, and R1 is Sn2's, which Sn1 cites
+    // after. Sn3's R4 is made by nobody, for Sn3 makes R3.
+    let resource = |id: &str| {
+        format!(
+            r#"    <artifactElement xmi:type="sacm:Resource" xmi:id="{id}"><location xmi:id="l_{id}"><value lang="en" content="reports/{id}.pdf" /></location></artifactElement>"#
+        )
+    };
+    let solution = |id: &str, cites: &str| {
+        format!(
+            r#"    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{cites}"><description xmi:id="d_{id}"><content><value lang="en" content="Report {id}." /></content></description></argumentElement>"#
+        )
+    };
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2 Sn3" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+{}
+{}
+{}
+{}
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+        solution("Sn1", "R1 R2"),
+        solution("Sn2", "R1"),
+        solution("Sn3", "R3 R4"),
+        resource("R1"),
+        resource("R2"),
+        resource("R3"),
+        resource("R4"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    let issues: Vec<(&str, af_rebuild::Kind)> = report
+        .issues
+        .iter()
+        .map(|issue| (issue.construct.as_str(), issue.kind))
+        .collect();
     assert_eq!(
-        constructs,
-        ["category cat_1", "pattern pat_1", "term term_1"],
+        issues,
+        [("location Sn3 R4", af_rebuild::Kind::NoCommand)],
         "{:?}",
-        plan.unplanned
-    );
-    // C1, a term context, names term_hazard: reported as C1, not again.
-    let terms = af_rebuild::read(sample_text("terms.sacm.xmi").as_bytes())
-        .unwrap_or_else(|error| panic!("setup: {error}"));
-    let plan = af_rebuild::plan(&terms);
-    let has = |construct: &str| plan.unplanned.iter().any(|u| u.construct == construct);
-    assert!(
-        has("node C1") && has("term term_safety") && !has("term term_hazard"),
-        "{:?}",
-        plan.unplanned
+        report.issues
     );
 }
 

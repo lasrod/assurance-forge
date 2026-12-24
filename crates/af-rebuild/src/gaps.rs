@@ -2,8 +2,8 @@
 //! sample, the construct and the code of the refusal or the difference, and
 //! the user's ruling: `deliberate` with its decision, or `gap` with its
 //! issue. Until the user rules, a gap found is listed `proposed-deliberate`
-//! or `proposed-gap` with the reason (a sample added later; the seven of
-//! [`crate::SAMPLES`] were ruled on 17 December 2026). A rebuild fails on a
+//! or `proposed-gap` with the reason, and [`unruled`] prints it (the first
+//! seven of [`crate::SAMPLES`] were ruled on 17 December 2026). A rebuild fails on a
 //! gap not listed, and on a listed one that no longer occurs.
 
 use std::collections::BTreeSet;
@@ -34,6 +34,11 @@ pub struct Gap {
 }
 
 impl Gap {
+    /// Whether the user has ruled on it: a proposed ruling is not one.
+    pub fn ruled(&self) -> bool {
+        !self.ruling.starts_with("proposed-")
+    }
+
     /// The ruling, as the report shows it.
     pub fn ruling_text(&self) -> String {
         let mut text = self.ruling.clone();
@@ -88,6 +93,12 @@ pub fn read(text: &str) -> Result<Vec<Gap>, Vec<String>> {
                 gap.sample, gap.construct, gap.code
             ));
         }
+        if !gap.ruled() && gap.why.is_none() {
+            problems.push(format!(
+                "{} `{}` {}: {}, with no why",
+                gap.sample, gap.construct, gap.code, gap.ruling
+            ));
+        }
         if gap.ruling == "gap" && gap.issue.is_none() {
             problems.push(format!(
                 "{} `{}` {}: gap, with no issue",
@@ -100,6 +111,23 @@ pub fn read(text: &str) -> Result<Vec<Gap>, Vec<String>> {
     } else {
         Err(problems)
     }
+}
+
+/// The gaps of `gaps` in `samples` the user has not ruled on yet, a line
+/// each; empty when every one is ruled.
+pub fn unruled(gaps: &[Gap], samples: &[&str]) -> Vec<String> {
+    gaps.iter()
+        .filter(|gap| !gap.ruled() && samples.contains(&gap.sample.as_str()))
+        .map(|gap| {
+            format!(
+                "{}: `{}` {}: {}",
+                gap.sample,
+                gap.construct,
+                gap.code,
+                gap.ruling_text()
+            )
+        })
+        .collect()
 }
 
 /// What does not agree between `report`, the rebuild of `sample`, and
@@ -152,7 +180,7 @@ pub fn check(sample: &str, report: &Report, gaps: &[Gap]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check, read};
+    use super::{check, read, unruled};
     use crate::{Blocked, Issue, Kind, Report};
 
     #[test]
@@ -206,5 +234,13 @@ mod tests {
             ["a.sacm.xmi `node G1` REBUILD-NO-COMMAND: deliberate, with no decision"]
         );
         assert!(read(&format!("{ENTRY}ruling = \"ruled\"\n")).is_err());
+        // Proposed, it is not ruled: accepted with no decision, and said.
+        assert!(read(&format!("{ENTRY}ruling = \"proposed-gap\"\n")).is_err());
+        let gaps = read(&format!("{ENTRY}ruling = \"proposed-gap\"\nwhy = \"w\"\n")).unwrap();
+        assert_eq!(
+            unruled(&gaps, &["a.sacm.xmi"]),
+            ["a.sacm.xmi: `node G1` REBUILD-NO-COMMAND: proposed-gap. w"]
+        );
+        assert!(unruled(&gaps, &["b.sacm.xmi"]).is_empty());
     }
 }

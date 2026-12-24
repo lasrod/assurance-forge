@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use sacm::model::{Document, LangString, SacmElement};
+use sacm::model::{Document, ElementKind, LangString, MultiLangString, SacmElement};
 
 /// English, which a text with no language is read as (#1307).
 pub const ENGLISH: &str = "en";
@@ -184,4 +184,62 @@ pub fn location(document: &Document, id: &str) -> Texts {
         }
     }
     texts
+}
+
+/// The terminology packages of `document`'s own, not a pattern copy's
+/// (TP14), in document order.
+pub fn glossaries(document: &Document) -> Vec<SacmElement<'_>> {
+    document
+        .elements()
+        .filter(|element| element.kind() == ElementKind::TerminologyPackage)
+        .filter(|element| af_terms::scope::pattern_package_of(document, *element).is_none())
+        .collect()
+}
+
+/// Whether `element` is a term to the editor (L1): a `Term` or an
+/// `Expression`.
+pub fn is_term(element: &SacmElement<'_>) -> bool {
+    matches!(element.kind(), ElementKind::Term | ElementKind::Expression)
+}
+
+fn by_language(content: Option<&MultiLangString>) -> Texts {
+    let mut texts = Texts::new();
+    for value in content.map(MultiLangString::values).unwrap_or_default() {
+        if let Some(text) = value.content().filter(|text| !text.is_empty()) {
+            texts
+                .entry(language_of(value))
+                .or_default()
+                .push(text.to_owned());
+        }
+    }
+    texts
+}
+
+/// The content of the tagged value `key` of `element`, by language.
+pub fn tag(element: SacmElement<'_>, key: &str) -> Texts {
+    by_language(element.tagged_value(key).and_then(|tag| tag.content()))
+}
+
+/// The participant text of the element `id` of a pattern (R33), by language.
+pub fn participant(document: &Document, id: &str) -> Texts {
+    document
+        .get(id)
+        .map(|element| tag(element, af_gsn::pattern::PATTERN_PARTICIPANT_KEY))
+        .unwrap_or_default()
+}
+
+/// The label of the ball on the line into the node `id`, by language: its
+/// implementation constraint its label tag names (R18).
+pub fn multiplicity_label(document: &Document, id: &str) -> Texts {
+    let Some(element) = document.get(id) else {
+        return Texts::new();
+    };
+    let named: Vec<String> = tag(element, "assuranceForge.gsn.multiplicity.label")
+        .into_values()
+        .flatten()
+        .collect();
+    let constraint = element
+        .implementation_constraints()
+        .find(|constraint| named.iter().any(|named| named == constraint.id().as_str()));
+    by_language(constraint.and_then(|constraint| constraint.content()))
 }

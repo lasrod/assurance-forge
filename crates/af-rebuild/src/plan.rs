@@ -1,19 +1,28 @@
 //! RB3: the commands that make a sample, derived from the file in the order
-//! a user works: the modules, then each module's top goals and down each
-//! argument, then the public marks, the contract modules, the away elements,
+//! a user works: the modules, the glossary, then each module's top goals and
+//! down each argument, then the public marks, the contract modules, the away elements,
 //! the marks on nodes and lines, the ACPs, the evidence's locations and
-//! versions, and the case's name. Each command names the sample's own ids;
+//! versions and what each report covers, and the case's name; for a pattern
+//! file, its description. Each command names the sample's own ids;
 //! the replay gives each the id the rebuilt case made for it.
 
 use std::collections::{HashSet, VecDeque};
 
 use af_gsn::commands::{AcpKind, TextField};
+use af_gsn::pattern::PatternTopic;
 use af_gsn::view::{self, Edge, EdgeKind, Node, NodeKind, View};
 use af_registers::edit::ArtifactField;
 use af_session::Command;
-use sacm::model::{Document, ElementId, ElementKind as SacmKind, SacmElement};
+use sacm::model::{
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, SacmElement,
+};
 
 use crate::texts::{self, ENGLISH};
+
+mod glossary;
+mod pattern;
+
+pub use glossary::GLOSSARY_PACKAGE;
 
 /// The ids the replay starts with, for what the new case holds: its root,
 /// its one argument package and its one Goal. A `:` is in no SACM id
@@ -41,6 +50,9 @@ pub enum Made {
     Description(String),
     Resource(String),
     Artifact(String),
+    /// A term of the glossary, or a pattern's parameter.
+    Term(String),
+    Category(String),
 }
 
 /// One command of the plan.
@@ -104,6 +116,9 @@ pub struct Plan {
     /// The sample's languages: English and its second, then any others,
     /// which no edit writes (LG2).
     pub second: Option<String>,
+    /// Whether the sample is a pattern file (R24): it is then made from File
+    /// ▸ New Pattern, not New case.
+    pub pattern: bool,
 }
 
 /// The argument packages of `document` the plan makes, in document order:
@@ -166,6 +181,8 @@ pub fn cited_through(document: &Document, id: &str) -> String {
 
 struct Planner<'a> {
     document: &'a Document,
+    /// Whether it is a pattern file (R24), made in the pattern editor.
+    pattern: bool,
     view: View,
     plan: Plan,
     planned: HashSet<String>,
@@ -185,6 +202,7 @@ struct Planner<'a> {
 pub fn plan(document: &Document) -> Plan {
     let mut planner = Planner {
         document,
+        pattern: af_gsn::pattern::is_pattern(document),
         view: view::view(document, ENGLISH),
         plan: Plan::default(),
         planned: HashSet::new(),
@@ -196,8 +214,10 @@ pub fn plan(document: &Document) -> Plan {
         interfaces_made: HashSet::new(),
         deferred: Vec::new(),
     };
+    planner.plan.pattern = planner.pattern;
     planner.languages();
     planner.modules();
+    planner.glossary();
     planner.arguments();
     planner.public();
     planner.contracts();
@@ -211,11 +231,13 @@ pub fn plan(document: &Document) -> Plan {
     planner.public_marks();
     planner.unreached();
     planner.late_lines();
+    planner.line_texts();
     planner.marks();
     planner.acps();
     planner.evidence();
     planner.case();
-    planner.glossary_and_patterns();
+    planner.pattern_topics();
+    planner.pattern_copies();
     planner.plan
 }
 
@@ -529,8 +551,8 @@ impl Planner<'_> {
         if texts::description_names_a_term(element) {
             self.unplanned(
                 format!("description {id}"),
-                Why::NotPlanned,
-                "a description that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                Why::NoCommand,
+                "a description that is a term (an ExpressionLangString, L8): every edit writes a plain text",
             );
         }
         let mut described: Vec<(String, Vec<String>)> =
@@ -545,13 +567,24 @@ impl Planner<'_> {
         });
         for (language, mut values) in described {
             let text = values.remove(0);
-            self.step(
-                format!("description@{} {id}", texts::language_key(&language)),
+            // A pattern's intent, set in Pattern Properties (W77).
+            let intent = self.pattern && self.plan.root.as_deref() == Some(id);
+            let command = if intent {
+                Command::SetPatternText {
+                    topic: PatternTopic::Intent,
+                    text,
+                    language: language.clone(),
+                }
+            } else {
                 Command::SetPackageDescription {
                     element: id.to_owned(),
                     text,
-                    language,
-                },
+                    language: language.clone(),
+                }
+            };
+            self.step(
+                format!("description@{} {id}", texts::language_key(&language)),
+                command,
                 Made::Nothing,
             );
         }
@@ -571,7 +604,9 @@ impl Planner<'_> {
     /// name and its statement in each language.
     fn texts(&mut self, node: &Node) {
         let id = node.id.clone();
-        if node.reference.is_none() {
+        // A choice's one text is its label, its statement (W84).
+        let choice = node.kind == NodeKind::Choice;
+        if node.reference.is_none() && !choice {
             self.step(
                 format!("identifier {id}"),
                 Command::SetText {
@@ -590,12 +625,12 @@ impl Planner<'_> {
         {
             self.unplanned(
                 format!("term text {id}"),
-                Why::NotPlanned,
-                "a name or statement that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                Why::NoCommand,
+                "a name or statement that is a term (an ExpressionLangString, L8): every edit writes a plain text",
             );
         }
         let (name, statement) = texts::of(self.document, &id);
-        if let Some((language, text)) = name {
+        if let Some((language, text)) = name.filter(|_| !choice) {
             self.step(
                 format!("name {id}"),
                 Command::SetText {
@@ -626,6 +661,7 @@ impl Planner<'_> {
             );
         }
         self.further(&id, stated);
+        self.participant(&id);
     }
 
     /// Whether an edit writes a text in `language`: English or the case's
@@ -735,121 +771,194 @@ impl Planner<'_> {
         });
     }
 
-    /// Down the argument from `node`: each node it supports or gives context
-    /// to added under it, or joined to it when made already; an away element
-    /// left for later; and what challenges it.
-    fn visit(&mut self, node: &Node) {
-        let edges: Vec<Edge> = self
-            .view
+    /// The support and context lines from `id`.
+    fn lines_from(&self, id: &str) -> Vec<Edge> {
+        self.view
             .edges
             .iter()
             .filter(|edge| {
-                edge.from == node.id
+                edge.from == id
                     && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
             })
             .cloned()
-            .collect();
-        for edge in edges {
-            let Some(child) = self.node(&edge.to).cloned() else {
-                continue;
-            };
-            if self.planned.contains(&child.id) {
-                self.connect(&edge);
-            } else if child.away.is_some() {
-                self.aways.push_back((node.id.clone(), edge));
-            } else if child.module != node.module
-                && (self.starts(&child) || self.reached_in_own_module(&child))
-            {
-                // Made in its own module, from where it starts or by a node
-                // of that module above it; this line joins it later.
-                self.late.push(edge);
-            } else if let Some(reference) = &child.reference {
-                self.planned.insert(child.id.clone());
-                if child.kind == NodeKind::ModuleReference {
-                    self.drawn.insert(edge_key(&edge));
-                    self.plan.steps.push(Step {
-                        construct: format!("node {}", child.id),
-                        command: Command::AddModuleReference {
-                            parent: node.id.clone(),
-                            module: reference.names.clone(),
-                            as_context: edge.kind == EdgeKind::InContextOf,
-                        },
-                        makes: Made::Node(child.id.clone()),
-                        draws: Some(edge_key(&edge)),
-                        line: None,
-                    });
-                    self.texts(&child);
-                } else {
-                    self.unplanned(
-                        format!("node {}", child.id),
-                        Why::NoCommand,
-                        "a contract reference: Add Module Reference names an argument package only (R28)",
-                    );
-                }
-            } else if child.term.is_some() {
-                self.planned.insert(child.id.clone());
-                self.unplanned(
-                    format!("node {}", child.id),
-                    Why::NotPlanned,
-                    "a term context (T4): the glossary is not rebuilt yet",
-                );
-            } else if let Some(kind) = child.kind.element_kind() {
-                self.planned.insert(child.id.clone());
-                let placed = self
-                    .placed
-                    .get(&node.id)
-                    .cloned()
-                    .unwrap_or(node.module.clone());
-                self.drawn.insert(edge_key(&edge));
-                self.plan.steps.push(Step {
-                    construct: format!("node {}", child.id),
-                    command: Command::Add {
-                        parent: Some(node.id.clone()),
-                        kind,
-                        package: None,
-                    },
-                    makes: Made::Node(child.id.clone()),
-                    draws: Some(edge_key(&edge)),
-                    line: None,
-                });
-                // A node reached only from another module (MX12): made in
-                // its parent's module (W1), then moved into its own by Move
-                // to Module… before anything is added under it, which then
-                // goes into its module (W105, #1359).
-                let placed = match &child.module {
-                    Some(module) if placed.as_ref() != Some(module) => {
-                        self.step(
-                            format!("module {}", child.id),
-                            Command::MoveToModule {
-                                element: child.id.clone(),
-                                module: module.clone(),
-                            },
-                            Made::Nothing,
-                        );
-                        child.module.clone()
-                    }
-                    _ => placed,
-                };
-                self.placed.insert(child.id.clone(), placed);
-                self.texts(&child);
-                self.visit(&child);
-            } else {
-                self.planned.insert(child.id.clone());
-                self.kindless(&child);
-            }
+            .collect()
+    }
+
+    /// Down the argument from `node`: each node it supports or gives context
+    /// to added under it, or joined to it when made already; an away element
+    /// left for later; and what challenges it. A choice first: it is added
+    /// over the support lines its Goal has (W83), which are then its
+    /// alternatives alone.
+    fn visit(&mut self, node: &Node) {
+        let (choices, others): (Vec<Edge>, Vec<Edge>) =
+            self.lines_from(&node.id).into_iter().partition(|edge| {
+                self.node(&edge.to)
+                    .is_some_and(|child| child.kind == NodeKind::Choice)
+            });
+        for edge in choices {
+            self.choice(node, &edge);
+        }
+        for edge in others {
+            self.below_node(node, &edge);
         }
         self.challenges_of(node);
     }
 
+    /// The choice at the end of `edge`, from `node` (R37): its alternatives
+    /// added under `node`, then Add Choice, which takes their lines (W83),
+    /// then its label (W84).
+    fn choice(&mut self, node: &Node, edge: &Edge) {
+        let Some(choice) = self.node(&edge.to).cloned() else {
+            return;
+        };
+        if !self.planned.insert(choice.id.clone()) {
+            self.connect(edge);
+            return;
+        }
+        self.drawn.insert(edge_key(edge));
+        for alternative in self.lines_from(&choice.id) {
+            self.below_node(node, &alternative);
+        }
+        self.plan.steps.push(Step {
+            construct: format!("node {}", choice.id),
+            command: Command::AddChoice {
+                element: node.id.clone(),
+            },
+            makes: Made::Node(choice.id.clone()),
+            draws: Some(edge_key(edge)),
+            line: None,
+        });
+        self.texts(&choice);
+        self.challenges_of(&choice);
+    }
+
+    /// What `edge` reaches, added under `node` or joined to it. `edge` is
+    /// from `node`, or from a choice below it not made yet, whose
+    /// alternatives are added under the Goal.
+    fn below_node(&mut self, node: &Node, edge: &Edge) {
+        let Some(child) = self.node(&edge.to).cloned() else {
+            return;
+        };
+        if self.planned.contains(&child.id) {
+            if edge.from == node.id {
+                self.connect(edge);
+            } else {
+                // An alternative made already: joined to the Goal, whose
+                // lines the choice then takes.
+                self.connect(&Edge {
+                    from: node.id.clone(),
+                    ..edge.clone()
+                });
+                self.drawn.insert(edge_key(edge));
+            }
+        } else if child.away.is_some() {
+            self.aways.push_back((node.id.clone(), edge.clone()));
+        } else if child.module != node.module
+            && (self.starts(&child) || self.reached_in_own_module(&child))
+        {
+            // Made in its own module, from where it starts or by a node
+            // of that module above it; this line joins it later.
+            self.late.push(edge.clone());
+        } else if let Some(reference) = &child.reference {
+            self.planned.insert(child.id.clone());
+            if child.kind == NodeKind::ModuleReference {
+                self.drawn.insert(edge_key(edge));
+                self.plan.steps.push(Step {
+                    construct: format!("node {}", child.id),
+                    command: Command::AddModuleReference {
+                        parent: node.id.clone(),
+                        module: reference.names.clone(),
+                        as_context: edge.kind == EdgeKind::InContextOf,
+                    },
+                    makes: Made::Node(child.id.clone()),
+                    draws: Some(edge_key(edge)),
+                    line: None,
+                });
+                self.texts(&child);
+            } else {
+                self.unplanned(
+                    format!("node {}", child.id),
+                    Why::NoCommand,
+                    "a contract reference: Add Module Reference names an argument package only (R28)",
+                );
+            }
+        } else if let Some(term) = child.term.as_ref().map(|context| context.term.clone()) {
+            // A term as context (T4, W44): the term is the glossary's,
+            // made before the arguments.
+            self.planned.insert(child.id.clone());
+            self.placed.insert(child.id.clone(), node.module.clone());
+            self.drawn.insert(edge_key(edge));
+            self.plan.steps.push(Step {
+                construct: format!("node {}", child.id),
+                command: Command::AddTermContext {
+                    node: node.id.clone(),
+                    term,
+                },
+                makes: Made::Node(child.id.clone()),
+                draws: Some(edge_key(edge)),
+                line: None,
+            });
+            self.texts(&child);
+            self.visit(&child);
+        } else if let Some(kind) = child.kind.element_kind() {
+            self.planned.insert(child.id.clone());
+            let placed = self
+                .placed
+                .get(&node.id)
+                .cloned()
+                .unwrap_or(node.module.clone());
+            self.drawn.insert(edge_key(edge));
+            self.plan.steps.push(Step {
+                construct: format!("node {}", child.id),
+                command: Command::Add {
+                    parent: Some(node.id.clone()),
+                    kind,
+                    package: None,
+                },
+                makes: Made::Node(child.id.clone()),
+                draws: Some(edge_key(edge)),
+                line: None,
+            });
+            // A node reached only from another module (MX12): made in
+            // its parent's module (W1), then moved into its own by Move
+            // to Module… before anything is added under it, which then
+            // goes into its module (W105, #1359).
+            let placed = match &child.module {
+                Some(module) if placed.as_ref() != Some(module) => {
+                    self.step(
+                        format!("module {}", child.id),
+                        Command::MoveToModule {
+                            element: child.id.clone(),
+                            module: module.clone(),
+                        },
+                        Made::Nothing,
+                    );
+                    child.module.clone()
+                }
+                _ => placed,
+            };
+            self.placed.insert(child.id.clone(), placed);
+            self.texts(&child);
+            self.visit(&child);
+        } else {
+            self.planned.insert(child.id.clone());
+            self.kindless(&child);
+        }
+    }
+
     /// A node that is none of GSN's six core kinds: a neutral shape, which
-    /// no add makes, or a choice, which only a pattern holds.
+    /// no add makes, or a choice under no Goal (one under a Goal is made by
+    /// Add Choice).
     fn kindless(&mut self, node: &Node) {
         let (why, detail) = match node.kind {
             NodeKind::Neutral => (
                 Why::NoCommand,
                 "a neutral shape: the file does not say which GSN element it is, and every add makes one of GSN's kinds",
             ),
-            NodeKind::Choice => (Why::NotPlanned, "a choice: patterns are not rebuilt yet"),
+            NodeKind::Choice => (
+                Why::NoCommand,
+                "a choice that no Goal is supported through: Add Choice adds one over a Goal's support lines (W83)",
+            ),
             _ => (Why::NotPlanned, "a node of no core kind"),
         };
         self.unplanned(format!("node {}", node.id), why, detail);
@@ -918,52 +1027,14 @@ impl Planner<'_> {
         self.visit(&challenger);
     }
 
-    /// What the plan does not rebuild yet and no node names: each pattern
-    /// package (TP14), and each term, expression or category of the
-    /// glossary no term context names (T4); a term context names its term
-    /// as its own construct.
-    fn glossary_and_patterns(&mut self) {
+    /// What the plan does not rebuild yet: each pattern package of a case
+    /// (TP14), the copy a use of a pattern made.
+    fn pattern_copies(&mut self) {
         for package in af_terms::scope::pattern_packages(self.document) {
             self.unplanned(
                 format!("pattern {}", package.id().as_str()),
                 Why::NotPlanned,
-                "a pattern package (TP14): patterns are not rebuilt yet",
-            );
-        }
-        let named: HashSet<&str> = self
-            .view
-            .nodes
-            .iter()
-            .filter_map(|node| node.term.as_ref())
-            .map(|context| context.term.as_str())
-            .collect();
-        let left: Vec<(String, &'static str)> = self
-            .document
-            .elements()
-            .filter(|element| {
-                matches!(
-                    element.kind(),
-                    SacmKind::Term | SacmKind::Expression | SacmKind::Category
-                )
-            })
-            .filter(|element| !named.contains(element.id().as_str()))
-            .filter(|element| {
-                af_terms::scope::pattern_package_of(self.document, *element).is_none()
-            })
-            .map(|element| {
-                let what = if element.kind() == SacmKind::Category {
-                    "category"
-                } else {
-                    "term"
-                };
-                (element.id().as_str().to_owned(), what)
-            })
-            .collect();
-        for (id, what) in left {
-            self.unplanned(
-                format!("{what} {id}"),
-                Why::NotPlanned,
-                format!("a {what} of the glossary no term context names (T4): the glossary is not rebuilt yet"),
+                "a pattern package (TP14): the use of a pattern is not rebuilt yet",
             );
         }
     }
@@ -1355,6 +1426,50 @@ impl Planner<'_> {
         }
     }
 
+    /// What a line's relationship says beside its ends, which Element
+    /// Properties shows and no command writes: its descriptions, counted
+    /// once for the sample, and a declaration other than asserted and
+    /// defeated, which Mark as defeated sets.
+    fn line_texts(&mut self) {
+        let mut seen = HashSet::new();
+        let mut described = 0;
+        let mut declared = Vec::new();
+        for edge in &self.view.edges {
+            let Some(relationship) = self.document.get(&edge.relationship) else {
+                continue;
+            };
+            if !seen.insert(edge.relationship.as_str()) {
+                continue;
+            }
+            if texts::every_description(relationship)
+                .iter()
+                .any(|texts| !texts.is_empty())
+            {
+                described += 1;
+            }
+            match relationship.assertion_declaration() {
+                None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::Defeated) => {}
+                Some(other) => declared.push((edge.relationship.clone(), other)),
+            }
+        }
+        if described > 0 {
+            self.unplanned(
+                "descriptions of lines".to_owned(),
+                Why::NoCommand,
+                format!(
+                    "lines whose relationship has a description, which no command writes: {described}"
+                ),
+            );
+        }
+        for (relationship, declaration) in declared {
+            self.unplanned(
+                format!("declaration {relationship}"),
+                Why::NoCommand,
+                format!("a line declared {declaration:?}: a command declares a line defeated or clears it, and no other"),
+            );
+        }
+    }
+
     fn marks(&mut self) {
         let nodes: Vec<Node> = self
             .view
@@ -1385,7 +1500,14 @@ impl Planner<'_> {
                     Made::Nothing,
                 );
             }
-            if node.uninstantiated {
+            // A choice's mark is its ball's (W91), which sets it.
+            let balls = node.kind == NodeKind::Choice
+                && self
+                    .view
+                    .edges
+                    .iter()
+                    .any(|edge| edge.to == id && edge.multiplicity.is_some());
+            if node.uninstantiated && !balls {
                 self.step(
                     format!("uninstantiated {id}"),
                     Command::SetUninstantiated {
@@ -1464,14 +1586,20 @@ impl Planner<'_> {
                     draws: None,
                     line: line.clone(),
                 });
-                if let Some(label) = &multiplicity.label {
+                // A label the view does not draw (AF-VIEW-018) is no ball's.
+                let labels = multiplicity
+                    .label
+                    .as_ref()
+                    .map(|_| texts::multiplicity_label(self.document, &edge.to))
+                    .unwrap_or_default();
+                for (language, mut values) in labels {
                     self.step(
                         format!("multiplicity label {}", edge.to),
                         Command::SetText {
                             element: edge.to.clone(),
                             field: TextField::MultiplicityLabel,
-                            text: label.clone(),
-                            language: ENGLISH.to_owned(),
+                            text: values.remove(0),
+                            language,
                         },
                         Made::Nothing,
                     );
@@ -1542,6 +1670,12 @@ impl Planner<'_> {
         // A Resource its first citer's location set did not make: a term
         // (L8), or no text. A later citer has nothing to cite.
         let mut unmade: HashSet<String> = HashSet::new();
+        // A location makes a Resource only for evidence that cites none
+        // (W45): of several, a piece makes one, the one fewest others cite,
+        // and cites those the others made, once every piece's own is.
+        let mut later: Vec<(String, String)> = Vec::new();
+        let mut covering: HashSet<String> = HashSet::new();
+        let mut inputs: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
                 .node(&piece.id)
@@ -1550,6 +1684,14 @@ impl Planner<'_> {
                 continue;
             }
             let mut cites: Vec<String> = Vec::new();
+            let own = piece
+                .locations
+                .iter()
+                .filter(|location| !made.contains(&location.resource))
+                .filter(|location| !unmade.contains(&location.resource))
+                .filter(|location| !texts::location(self.document, &location.resource).is_empty())
+                .min_by_key(|location| location.shared_with.len())
+                .map(|location| location.resource.clone());
             for location in &piece.locations {
                 if made.contains(&location.resource) {
                     cites.push(location.resource.clone());
@@ -1569,11 +1711,15 @@ impl Planner<'_> {
                 if texts::location_names_a_term(self.document, &location.resource) {
                     self.unplanned(
                         format!("term location {} {}", piece.id, location.resource),
-                        Why::NotPlanned,
-                        "a location that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                        Why::NoCommand,
+                        "a location that is a term (an ExpressionLangString, L8): every edit writes a plain text",
                     );
                 }
                 let texts = texts::location(self.document, &location.resource);
+                if !texts.is_empty() && own.as_ref() != Some(&location.resource) {
+                    later.push((piece.id.clone(), location.resource.clone()));
+                    continue;
+                }
                 // Made only by a step: a later citer cites it then, not before.
                 if texts.is_empty() {
                     unmade.insert(location.resource.clone());
@@ -1627,14 +1773,14 @@ impl Planner<'_> {
                     continue;
                 }
                 let element = self.document.get(&artifact.artifact);
-                if element
+                let named_by_a_term = element
                     .and_then(|element| element.name())
-                    .is_some_and(|name| name.is_expression_lang_string())
-                {
+                    .is_some_and(|name| name.is_expression_lang_string());
+                if named_by_a_term {
                     self.unplanned(
                         format!("term name {} {}", piece.id, artifact.artifact),
-                        Why::NotPlanned,
-                        "an Artifact's name that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                        Why::NoCommand,
+                        "an Artifact's name that is a term (an ExpressionLangString, L8): every edit writes a plain text",
                     );
                 }
                 // Its name in the language it is read as, as a node's
@@ -1664,11 +1810,14 @@ impl Planner<'_> {
                     .iter()
                     .all(|(_, text, _)| text.as_ref().is_none_or(|(text, _)| text.is_empty()))
                 {
-                    self.unplanned(
-                        format!("artifact {} {}", piece.id, artifact.artifact),
-                        Why::NoCommand,
-                        "a citation of an Artifact with no name, version or date: one is made only as one of them is set (W53)",
-                    );
+                    // One named by a term alone is reported by its name.
+                    if !named_by_a_term {
+                        self.unplanned(
+                            format!("artifact {} {}", piece.id, artifact.artifact),
+                            Why::NoCommand,
+                            "a citation of an Artifact with no name, version or date: one is made only as one of them is set (W53)",
+                        );
+                    }
                     continue;
                 }
                 cites_one = true;
@@ -1700,6 +1849,59 @@ impl Planner<'_> {
             for element in cites {
                 self.cite(&piece.id, &element);
             }
+            for artifact in &piece.artifacts {
+                if made.contains(&artifact.artifact) && covering.insert(artifact.artifact.clone()) {
+                    self.covers(&artifact.artifact, &artifact.covers, &mut inputs);
+                }
+            }
+        }
+        for (piece, resource) in later {
+            if made.contains(&resource) {
+                self.cite(&piece, &resource);
+            } else {
+                self.unplanned(
+                    format!("location {piece} {resource}"),
+                    Why::NoCommand,
+                    "a further Resource the evidence cites: a location makes one only for evidence that cites none (W45)",
+                );
+            }
+        }
+    }
+
+    /// W106: what the report `artifact` examined, each input by its key at a
+    /// version, named the first time (`inputs` holds those named).
+    fn covers(
+        &mut self,
+        artifact: &str,
+        covers: &[af_registers::covers::Covered],
+        inputs: &mut HashSet<String>,
+    ) {
+        for covered in covers {
+            let (Some(key), Some(version)) = (&covered.key, &covered.version) else {
+                self.unplanned(
+                    format!("covers {artifact} {}", covered.input),
+                    Why::NoCommand,
+                    "an input with no key or no version: what a report covers is set with both (W106)",
+                );
+                continue;
+            };
+            let first = inputs.insert(key.clone());
+            self.step(
+                format!("covers {artifact} {key}"),
+                Command::SetCovers {
+                    artifact: artifact.to_owned(),
+                    key: key.clone(),
+                    name: covered.name.clone().filter(|_| first),
+                    language: first.then(|| {
+                        covered
+                            .name_language
+                            .clone()
+                            .unwrap_or_else(|| ENGLISH.to_owned())
+                    }),
+                    version: Some(version.clone()),
+                },
+                Made::Nothing,
+            );
         }
     }
 
@@ -1727,15 +1929,21 @@ impl Planner<'_> {
                 .lang()
                 .filter(|lang| !lang.is_empty())
                 .map(str::to_owned);
-            self.step(
-                format!("case name {id}"),
+            // A pattern's name is a topic of its description (W77).
+            let command = if self.pattern {
+                Command::SetPatternText {
+                    topic: PatternTopic::Name,
+                    text,
+                    language: language.unwrap_or_else(|| ENGLISH.to_owned()),
+                }
+            } else {
                 Command::SetCaseName {
                     element: id.clone(),
                     name: text,
                     language,
-                },
-                Made::Nothing,
-            );
+                }
+            };
+            self.step(format!("case name {id}"), command, Made::Nothing);
         }
         self.package_description(root, &id);
         self.further_descriptions(root, &id);
@@ -1783,6 +1991,7 @@ mod tests {
             };
             let mut planner = Planner {
                 document: &document,
+                pattern: false,
                 view,
                 plan: Plan::default(),
                 planned: HashSet::new(),
