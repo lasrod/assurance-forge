@@ -293,6 +293,61 @@ describe('the web link', () => {
     expect((await link.state()).pairing).toEqual({ code: CODE, state: 'refused', refused: 'AF-MCP-021' });
   });
 
+  it('says that af-mcp is another version when its first message is none it knows, dials on, and takes it back (#1465)', async () => {
+    for (const words of [{ challenge: { version: 2, mcp: 'bb' } }, { hello: 'there' }, 'text', null]) {
+      const { link, sockets, tick } = setUp();
+      const shown = async () => (await link.state()).pairing?.state;
+      await link.set(true, []);
+      sockets[0].open();
+      sockets[0].say(words);
+      await expect.poll(shown).toBe('differs');
+      expect(sockets[0].closed()).toBe(true);
+      // Its hello only: nothing is proved to it.
+      expect(sockets[0].sent).toHaveLength(1);
+      tick();
+      expect(sockets).toHaveLength(2);
+      expect(await pair(sockets[1], CODE)).toBe(true);
+      expect(await shown()).toBe('connected');
+    }
+  });
+
+  it('says so of an af-mcp that leaves without a word twice, not once, and waits again once nothing listens (#1465)', async () => {
+    const { link, sockets, tick, pass } = setUp();
+    const shown = async () => (await link.state()).pairing?.state;
+    await link.set(true, []);
+    sockets[0].open();
+    sockets[0].drop();
+    expect(await shown()).toBe('dialing');
+    // Not in a row where nothing listened in between, nor where Agents was turned off and on.
+    tick();
+    sockets.at(-1)!.drop();
+    tick();
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    await link.set(false, []);
+    await link.set(true, []);
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    tick();
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('differs');
+    // Longer than the wait for an answer: it is still what the user is told.
+    for (let at = 0; at < 40; at += 1) {
+      tick();
+      sockets.at(-1)!.open();
+      sockets.at(-1)!.drop();
+    }
+    expect(await shown()).toBe('differs');
+    tick();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    pass(UNANSWERED_AFTER);
+    expect(await shown()).toBe('unanswered');
+  });
+
   it('says why af-mcp refused it, and dials again', async () => {
     const { link, sockets, tick } = setUp();
     await link.set(true, []);

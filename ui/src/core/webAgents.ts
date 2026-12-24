@@ -177,6 +177,20 @@ function sessionStore(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | n
 /** What af-mcp sends before the pairing is done (af-mcp's `web` messages). */
 type Greeting = { challenge: { mcp: string; proof: string } } | { welcome: { session: string } } | { refused: { code: string } };
 
+/** af-mcp's message, or null where it is none this page knows. */
+function greetingOf(text: string): Greeting | null {
+  let said: unknown;
+  try {
+    said = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const has = (at: unknown, key: string) => typeof at === 'object' && at !== null && typeof (at as Record<string, unknown>)[key] === 'string';
+  const { challenge, welcome, refused } = (said ?? {}) as Record<string, unknown>;
+  if ((has(challenge, 'mcp') && has(challenge, 'proof')) || has(welcome, 'session') || has(refused, 'code')) return said as Greeting;
+  return null;
+}
+
 export function createWebAgents(options: WebAgentsOptions): WebAgents {
   const { worker } = options;
   const port = options.port ?? AGENTS_PORT;
@@ -198,6 +212,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   // Ends the wait for af-mcp's first answer, while there is one (#1465).
   let unwatch: (() => void) | null = null;
   let waiting: (() => void) | null = null;
+  // Connections in a row that ended with no word this page knows (#1465).
+  let wordless = 0;
   // The instance the core answers as (MF13): new each time the link is turned on.
   let instance = '';
   const changes = new Set<() => void>();
@@ -256,6 +272,8 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     let queue = Promise.resolve();
     let opened = false;
     let paired = false;
+    // Whether what this connection came to is already told, or af-mcp spoke as this page does.
+    let understood = false;
     let mcpNonce = '';
     const end = () => {
       if (socket !== ws) return;
@@ -291,13 +309,16 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         for (const what of replied.filed) filings.forEach((listener) => listener(what));
         return;
       }
-      let greeting: Greeting;
-      try {
-        greeting = JSON.parse(text) as Greeting;
-      } catch {
+      const greeting = greetingOf(text);
+      if (!greeting) {
+        // Another version's words, or another program's: this page cannot pair with it (#1465).
+        understood = true;
+        say('differs');
         end();
         return;
       }
+      understood = true;
+      wordless = 0;
       if ('refused' in greeting) {
         say('refused', String(greeting.refused.code));
         end();
@@ -320,6 +341,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         say('connected');
         return;
       }
+      say('differs');
       end();
     };
     ws.onopen = () => {
@@ -335,6 +357,19 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     ws.onclose = () => {
       const wasOurs = socket === ws;
       if (wasOurs) socket = null;
+      if (wasOurs && opened && !understood) {
+        // It let the page in and left with no word: an af-mcp that does not
+        // know the page's first message does that. Once can be one closing.
+        wordless += 1;
+        if (wordless > 1) say('differs');
+      } else if (!opened) {
+        wordless = 0;
+        if (pairing?.state === 'differs') {
+          // Nothing listens any more: waiting for one again.
+          say('dialing');
+          watch();
+        }
+      }
       if (connected && wasOurs) {
         connected = false;
         say('dialing');
@@ -353,6 +388,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   }
 
   const start = () => {
+    wordless = 0;
     const code = kept() ?? makeCode();
     storage?.setItem(PAIRING_KEY, code);
     instance = `web-${nonce().slice(0, 16)}`;

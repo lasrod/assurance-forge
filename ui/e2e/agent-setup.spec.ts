@@ -277,13 +277,13 @@ for (const [platform, system, bundle, program] of [
     await opened(page, '&lang=en&agentsRelease=0.5.0');
     const dialog = await agentsDialog(page);
     const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
-    await dialog.getByRole('button', { name: `Download af-mcp for ${system}`, exact: true }).click();
+    await dialog.getByRole('link', { name: `Download af-mcp for ${system}`, exact: true }).click();
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program]);
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('Asked your browser to download it.');
     await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
     // What was said of the program is not said of the bundle.
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('');
-    await dialog.getByRole('button', { name: `Download the bundle for ${system}`, exact: true }).click();
+    await dialog.getByRole('link', { name: `Download the bundle for ${system}`, exact: true }).click();
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program, DOWNLOADS + bundle]);
     // Known from the browser: not asked.
     await expect(dialog.getByRole('radiogroup', { name: 'Your system' })).toHaveCount(0);
@@ -296,9 +296,9 @@ test('a browser that does not say its system is asked for it, and Linux gets af-
   await opened(page, '&lang=en&agentsRelease=0.5.0');
   const dialog = await agentsDialog(page);
   await dialog.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
-  await expect(dialog.getByRole('button', { name: 'Download the bundle for Windows' })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Download the bundle for Windows' })).toBeVisible();
   await dialog.getByRole('radiogroup', { name: 'Your system' }).getByRole('radio', { name: 'Linux', exact: true }).check();
-  await expect(dialog.getByTestId('agents-download-file')).toHaveAttribute('data-link', `${DOWNLOADS}linux-x86_64-af-mcp`);
+  await expect(dialog.getByTestId('agents-download-file')).toHaveAttribute('href', `${DOWNLOADS}linux-x86_64-af-mcp`);
 });
 
 test('the browser’s dialog is three steps, the code’s place kept while agents are off, and it says when nothing answers (#1465)', async ({ page }) => {
@@ -357,6 +357,24 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
   await page.keyboard.press('Tab');
   await expect(tip).toHaveCount(0);
   await expect(dialog.getByTestId('agents-on')).toBeChecked();
+});
+
+test('the download is a link that says its file, and an af-mcp of another version is said to be one (#1465)', async ({ page }) => {
+  await onPlatform(page, 'Win32');
+  // An af-mcp whose first message is none this page knows.
+  await page.routeWebSocket(/^ws:\/\/127\.0\.0\.1:/, (socket) => socket.onMessage(() => socket.send(JSON.stringify({ challenge: { version: 2 } }))));
+  await opened(page, '&lang=en&agentsRelease=0.5.0');
+  const dialog = await agentsDialog(page);
+  const download = dialog.getByRole('link', { name: 'Download af-mcp for Windows', exact: true });
+  await expect(download).toHaveAttribute('href', `${DOWNLOADS}windows-x86_64-af-mcp.exe`);
+  await expect(download).toHaveAccessibleDescription('assurance-forge-0.5.0-windows-x86_64-af-mcp.exe');
+  await dialog.getByTestId('agents-on').click();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('On: the af-mcp that answered is not a version this page can pair with.');
+  await expect(page.getByTestId('agents-button')).toContainText('Agents: cannot pair');
+  const tip = dialog.getByTestId('agents-differs-tip');
+  await tip.getByRole('button', { name: 'About another version of af-mcp' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText('Download af-mcp again as above, set it up in place of the one your agent has, then restart the agent.');
+  if (process.env.AF_SHOT) await page.screenshot({ path: process.env.AF_SHOT });
 });
 
 test('the download’s label stays inside its button in a narrow window (#1465)', async ({ page }) => {
