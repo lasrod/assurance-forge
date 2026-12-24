@@ -4586,6 +4586,7 @@ export function App({
                 }
               : undefined
           }
+          tools={core?.agents?.tools}
           onFollowInstall={(link, which) => {
             // The system hands the link to the client, which asks the user (#1321). Through a new browsing context,
             // never this page's: a navigation of the page would ask to leave it while the case has unsaved changes,

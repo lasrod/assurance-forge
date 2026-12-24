@@ -374,8 +374,8 @@ fn module_of(source: &str, src: &Path, file: &Path) -> String {
     module.join("::")
 }
 
-/// The structs and enums of the shell, the core and the agents'
-/// vocabulary: each with the fields the page fills.
+/// The structs and enums of the shell, the core, the agents' vocabulary
+/// and the tools it connects: each with the fields the page fills.
 fn definitions() -> Vec<Defined> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let fields_of = |prefix: &str, fields: &syn::Fields| -> Vec<Field> {
@@ -395,7 +395,7 @@ fn definitions() -> Vec<Defined> {
             .collect()
     };
     let mut found = Vec::new();
-    for source in ["af-desktop", "af-api", "af-agent"] {
+    for source in ["af-desktop", "af-api", "af-agent", "af-connect"] {
         let src = crates.join(source).join("src");
         let mut files = Vec::new();
         sources(&src, &mut files);

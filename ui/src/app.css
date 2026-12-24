@@ -1312,6 +1312,72 @@
     overflow-y: auto;
   }
 
+  /* The AI tools the desktop connects (#1619): the name with its state under
+     it, and its one action at the end; under it where the dialog is narrow. */
+  .af-agent-tools {
+    display: grid;
+    gap: var(--datum-space-12);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .af-agent-tools > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-agent-tool-text {
+    display: grid;
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-agent-tool-text > strong {
+    justify-self: start;
+  }
+
+  .af-agent-tool-state,
+  .af-agent-tool-install {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-agent-tools strong[tabindex='-1']:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: var(--datum-optical-offset-2);
+  }
+
+  .af-agents-by-hand {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  /* What a tool's settings change to, before it is done: paths wrap, never cut. */
+  .af-agent-tool-confirm {
+    inline-size: min(40rem, 100%);
+  }
+
+  .af-agent-tool-confirm dd,
+  .af-agent-tool-confirm pre {
+    overflow-wrap: anywhere;
+  }
+
+  .af-agent-tool-confirm pre {
+    white-space: pre-wrap;
+  }
+
+  /* Each label over its value where a path would have a few letters a line. */
+  @media (max-width: 30rem) {
+    .af-agent-tool-confirm .datum-property-row > :is(dt, dd) {
+      grid-column: 1 / -1;
+    }
+  }
+
   /* The clients always allowed to file (#1280): names in one column, their
      Ask before filing in the next, and what a refusal says after it. The
      list scrolls, so it keeps room for a focus ring inside its edges. */

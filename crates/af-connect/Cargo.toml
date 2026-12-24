@@ -1,0 +1,25 @@
+[package]
+name = "af-connect"
+description = "Sets up the user's own AI tools to start af-mcp: finds each, says how it is set up, and connects or disconnects it (#1619)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+af-files = { path = "../af-files" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# Codex's settings, changed with the user's own layout and comments kept;
+# already in the tree through Tauri. Pinned.
+toml_edit = "=0.25.19"
+
+[lints]
+workspace = true
+
+# A test that is started as `claude`: it has a main of its own.
+[[test]]
+name = "claude_code"
+harness = false

@@ -311,6 +311,33 @@ export interface AgentServer {
  */
 export type AgentFile = 'bundle' | 'plugin' | 'vscode' | 'cursor';
 
+/** An AI tool on this computer that the desktop connects itself (#1619, DI16): af-connect's `Tool`. */
+export type AgentToolName = 'claudeDesktop' | 'claudeCode' | 'codex';
+
+/** How a tool is set up, and what connecting it would do: af-connect's `Found`, by its codes. */
+export type AgentTool = {
+  tool: AgentToolName;
+  /** Its settings file, where the tool was found. */
+  settings: string | null;
+  /** The copy of the settings that a change leaves; none for Claude Code, whose own command makes the change. */
+  copy: string | null;
+  /** The command it would start once connected, with the arguments an af-mcp was given before. */
+  runs: string;
+} & (
+  | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
+  | { state: 'connected'; args: string[] }
+  | { state: 'other'; command: string }
+  | { state: 'package'; version: string | null; older: boolean; also: string | null }
+);
+
+/** The desktop's shell connects the AI tools; each change refused with a code. */
+export interface AgentTools {
+  look(): Promise<AgentTool[]>;
+  /** `seen` is the command the user was shown that it replaces: refused where another is there now. */
+  connect(tool: AgentToolName, seen: string | null): Promise<unknown>;
+  disconnect(tool: AgentToolName): Promise<unknown>;
+}
+
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
 
@@ -331,6 +358,8 @@ export interface AgentsLink {
   server(): Promise<AgentServer | null>;
   /** Opens the bundle with its program, the plugin's folder in the file manager, or a client's install link: the desktop's only (DI11, #1321). */
   openFile?(which: AgentFile): Promise<void>;
+  /** Connects the AI tools on this computer: the desktop's only (#1619). */
+  tools?: AgentTools;
   /** The user copied the pairing code to give to their agent: the wait for af-mcp starts again (#1465). The browser's only. */
   codeCopied?(): void;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */

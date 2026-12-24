@@ -59,6 +59,71 @@ pub(crate) fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result
     }
 }
 
+/// One look or change at a time: each reads a tool's settings whole.
+static TOOLS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The user's folders and this application's af-mcp, for `act`; refused
+/// where af-mcp is not there or its place does not last (DI10): a tool
+/// would keep a path that goes.
+fn with_tools<T>(
+    app: &tauri::AppHandle,
+    act: impl FnOnce(&af_connect::Places, &std::path::Path) -> T,
+) -> Option<T> {
+    let server = this_agent_server(app).filter(|at| at.found && at.temporary.is_none())?;
+    let places = af_connect::Places::of_this_user()?;
+    // Nothing is kept behind the lock, so one a panic left is as good.
+    let _one = TOOLS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Some(act(&places, std::path::Path::new(&server.path)))
+}
+
+/// How each AI tool on this computer that can be connected is set up
+/// (#1619, DI16); none where this application's af-mcp cannot be given.
+/// Claude Desktop has no Linux version.
+#[tauri::command(async)]
+pub(crate) fn agent_tools(app: tauri::AppHandle) -> Vec<af_connect::Found> {
+    with_tools(&app, |places, af_mcp| {
+        af_connect::TOOLS
+            .into_iter()
+            .filter(|tool| !(cfg!(target_os = "linux") && *tool == af_connect::Tool::ClaudeDesktop))
+            .map(|tool| af_connect::look(tool, places, af_mcp))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Has `tool` start this application's af-mcp, as the user confirmed
+/// (#1619, DI16). `seen` is the command they were shown that it replaces,
+/// only compared with what is there now: never run, and never a file to
+/// open. The page names the tool alone; the shell finds its settings and
+/// af-mcp itself.
+#[tauri::command(async)]
+pub(crate) fn connect_agent_tool(
+    app: tauri::AppHandle,
+    tool: af_connect::Tool,
+    seen: Option<String>,
+) -> Result<af_connect::Done, String> {
+    with_tools(&app, |places, af_mcp| {
+        af_connect::connect(tool, places, af_mcp, seen.as_deref())
+    })
+    .unwrap_or(Err(af_connect::Refused::Nothing))
+    .map_err(|refused| refused.code().to_owned())
+}
+
+/// Takes this application's af-mcp out of `tool` (#1619, DI16).
+#[tauri::command(async)]
+pub(crate) fn disconnect_agent_tool(
+    app: tauri::AppHandle,
+    tool: af_connect::Tool,
+) -> Result<af_connect::Done, String> {
+    with_tools(&app, |places, af_mcp| {
+        af_connect::disconnect(tool, places, af_mcp)
+    })
+    .unwrap_or(Err(af_connect::Refused::Nothing))
+    .map_err(|refused| refused.code().to_owned())
+}
+
 /// Opens a web address in the system's browser (#1038, CS9): only an
 /// `http` or `https` address, as the parser writes it, that the open case
 /// holds ([`address::checked`]). Never a path or a file.

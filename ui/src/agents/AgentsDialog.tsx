@@ -23,15 +23,16 @@
 // settings are under them.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, Dialog, DownloadLink, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, SegmentedControl, Status, type QuantityDef } from '../design';
+import { Button, Checkbox, Dialog, DownloadLink, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, Section, SegmentedControl, Status, type QuantityDef } from '../design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { AGENT_SYSTEMS, SETUP_CLIENTS, agentFile, agentSystem, browserPlatform, installLink, isInstallClient, releaseAddress, setupForms, type AgentSystem, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
 import type { LinkProps } from '../shared/openAddress';
 import { BUILD } from '../shell/build';
-import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from '../core/Core';
+import type { AgentChallenges, AgentClient, AgentFile, AgentServer, AgentTool, AgentTools, Agents, AgentsPairing } from '../core/Core';
 import { codeGroups, shownCode } from '../core/webAgents';
 import type { MessageKey } from '../i18n/messages';
 import { clientName } from './agentNames';
+import { AgentToolList, toolHasServer } from './AgentTools';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -154,6 +155,7 @@ export function AgentsDialog({
   onCopy,
   onCopySetup,
   onOpenFile,
+  tools,
   onFollowInstall,
   onDownload,
   release = BUILD.agents,
@@ -184,6 +186,8 @@ export function AgentsDialog({
   onCopySetup: (text: string, client: string) => Promise<boolean>;
   /** Has the shell open the bundle or the plugin's folder the package carries; the desktop's only (DI11). */
   onOpenFile?: (which: AgentFile) => void;
+  /** Connects the AI tools on this computer; the desktop's only (#1619). */
+  tools?: AgentTools;
   /** Follows a client's install link, which the system hands to the client: the browser's, where the shell has none (#1321). */
   onFollowInstall?: (link: string, which: InstallClient) => void;
   /** Has the browser download af-mcp or its bundle from the release (#1465); the browser's only. */
@@ -283,6 +287,18 @@ export function AgentsDialog({
       setFocusNext({ always: index });
     }, refused);
   };
+  // The tools the desktop connects itself, where it has an af-mcp whose place lasts (DI10); the text to copy is then
+  // under Set up by hand, closed until it is asked for.
+  const connects = !web && tools && onOpenFile && server?.found && !server.temporary ? { tools, server, onOpenFile } : null;
+  const [found, setFound] = useState<AgentTool[]>([]);
+  const [byHand, setByHand] = useState(false);
+  const [focusText, setFocusText] = useState(false);
+  const setupBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusText || !byHand) return;
+    setupBox.current?.querySelector<HTMLElement>('[data-testid="agents-setup-text"]')?.focus();
+    setFocusText(false);
+  }, [focusText, byHand, client]);
   const forms = setupForms(client, server);
   const clientShown = setupClientName(client, t);
   // A place that does not last gives no path to copy (DI10); the bundle is
@@ -290,7 +306,8 @@ export function AgentsDialog({
   // plugin not, as Claude Code adds its marketplace by its path (DI11).
   // Claude Desktop runs on Windows and macOS alone.
   const temporary = server?.temporary ?? null;
-  const file: AgentFile | null = !onOpenFile
+  // Neither where the tool has our server already: it would run two (#1465).
+  const file: AgentFile | null = !onOpenFile || (connects && toolHasServer(found.find((each) => each.tool === client)))
     ? null
     : client === 'claudeDesktop' && server?.bundle && server.os !== 'linux'
       ? 'bundle'
@@ -299,7 +316,8 @@ export function AgentsDialog({
         : null;
   // The link that installs af-mcp in VS Code or Cursor (#1321): the desktop's shell opens it, built from its own
   // af-mcp's path, so the desktop offers it only where it says where af-mcp is; the browser follows it.
-  const install = isInstallClient(client) && ((onOpenFile && server) || (!onOpenFile && onFollowInstall)) ? installLink(client, server) : null;
+  // Where the desktop lists the tools, the link is in that list.
+  const install = !connects && isInstallClient(client) && ((onOpenFile && server) || (!onOpenFile && onFollowInstall)) ? installLink(client, server) : null;
   const releasePage = releaseAddress({ agents: release });
   // af-mcp for the user's system, by the browser's word; asked only where it says another (#1465).
   const [ownSystem] = useState(() => agentSystem(platform ?? browserPlatform()));
@@ -384,21 +402,9 @@ export function AgentsDialog({
       )}
     </>
   );
-  // The setup of each client.
-  const setup = (
+  // The text to copy for each client (RA17): what Copy gives is what is shown.
+  const copies = (
     <>
-      {/* The setup of each client (RA17): what Copy gives is what is shown. */}
-      {/* The (?) beside the heading, so it is not part of its name. */}
-      <div className="af-heading-tip">
-        <h3>{t('agentsSetup')}</h3>
-        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t(download ? 'agentsSetupWebTip' : 'agentsSetupWebNamedTip')} data-testid="agents-setup-web-tip" />}
-        {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
-        {web && releaseLink && (
-          <ExternalLink href={releasePage} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(releasePage)}>
-            {release ? t('agentsSetupWebReleaseOf', { version: release }) : t('agentsSetupWebRelease')}
-          </ExternalLink>
-        )}
-      </div>
       <SegmentedControl<SetupClient>
         legend={t('agentsSetupClient')}
         name="agents-setup-client"
@@ -410,7 +416,7 @@ export function AgentsDialog({
           setCopied(null);
         }}
       />
-      <div className="af-agents-setups" data-testid="agents-setup" data-client={client}>
+      <div className="af-agents-setups" data-testid="agents-setup" data-client={client} ref={setupBox}>
         {/* The file the user starts with, before the text that names it (#1465). */}
         {download && onDownload && (
           <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
@@ -533,6 +539,42 @@ export function AgentsDialog({
           </p>
         )}
       </div>
+    </>
+  );
+  // The setup of each client.
+  const setup = (
+    <>
+      {/* The (?) beside the heading, so it is not part of its name. */}
+      <div className="af-heading-tip">
+        <h3>{t('agentsSetup')}</h3>
+        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t(download ? 'agentsSetupWebTip' : 'agentsSetupWebNamedTip')} data-testid="agents-setup-web-tip" />}
+        {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
+        {connects && <HelpTip label={t('agentToolsAbout')} text={t('agentToolsTip')} data-testid="agent-tools-tip" />}
+        {web && releaseLink && (
+          <ExternalLink href={releasePage} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(releasePage)}>
+            {release ? t('agentsSetupWebReleaseOf', { version: release }) : t('agentsSetupWebRelease')}
+          </ExternalLink>
+        )}
+      </div>
+      {connects ? (
+        <>
+          <AgentToolList
+            {...connects}
+            t={t}
+            onTools={setFound}
+            onByHand={(tool) => {
+              setClient(tool);
+              setByHand(true);
+              setFocusText(true);
+            }}
+          />
+          <Section title={t('agentToolsByHand')} level={4} open={byHand} onOpenChange={setByHand} className="af-agents-by-hand" data-testid="agents-by-hand">
+            {copies}
+          </Section>
+        </>
+      ) : (
+        copies
+      )}
       {/* The desktop that cannot find af-mcp beside it, or could not say where it is. */}
       {!web && !server?.found && (
         <p className="datum-meta" role="status" data-testid="agents-setup-missing">
@@ -767,9 +809,9 @@ export function AgentsDialog({
         <>
           {pairingLine}
           {stateLine}
-          {settings}
           {setup}
           {called}
+          {settings}
         </>
       )}
       <span className="datum-visually-hidden" role="status" data-testid="agents-said">
