@@ -176,6 +176,13 @@ test('with German as the second language, a category is added in English, and th
   await expect(radio(page, GLOSSARY, 'EN')).toBeChecked();
 });
 
+test('a category’s name is marked with its own language, in the list and in the term’s detail', async ({ page }) => {
+  await changed(page, (text) => text.replace('<name content="Scope" />', '<name lang="ja" content="範囲" />'));
+  await expect(item(page, 'ODD').locator('[lang="ja"]')).toHaveText('範囲');
+  await item(page, 'ODD').click();
+  await expect(page.getByTestId('glossary-term-categories').locator('[lang="ja"]')).toHaveText('範囲');
+});
+
 test('one pane at a time, Escape on the switch goes back to the list, on the row it came from', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 900 });
   await page.goto('/?sample=terms.sacm.xmi');

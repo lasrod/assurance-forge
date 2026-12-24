@@ -52,6 +52,8 @@ export interface TextPropertyProps {
   help?: ReactNode;
   /** An identifier: monospace. */
   mono?: boolean;
+  /** A single line with its label above it, so that it has a side dock's whole width (#1610). */
+  stacked?: boolean;
   /** What is shown while the field is empty, as a term context shows its term's text. */
   placeholder?: string;
   /** Shown, not edited: an away element's texts are the cited element's (W62). */
@@ -160,6 +162,7 @@ export function TextProperty({
   rows = 3,
   help,
   mono,
+  stacked = false,
   placeholder,
   readOnly = false,
   waiting = false,
@@ -416,7 +419,7 @@ export function TextProperty({
   };
   return (
     // Prose has its label above it, as in DATUM's field; a single line, beside it.
-    <div className={multiline ? 'af-text-property datum-field' : 'af-text-property'} data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
+    <div className={multiline ? 'af-text-property datum-field' : 'af-text-property'} data-multiline={multiline ? '' : undefined} data-stacked={stacked ? '' : undefined} data-help={help ? '' : undefined}>
       {help || status || action || language !== undefined ? (
         // One item of the grid, so the (?) stays beside its word.
         <FieldLabel

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Glossary, GlossaryPackage, GlossaryTerm } from '../core/Core';
 import { addTermMissing } from './AddTermDialog';
-import { categoryChoices, freshName, termPlace } from './GlossaryPanel';
+import { categoryChoices, freshName, termCategories, termPlace } from './GlossaryPanel';
 
 describe('a new category is named apart from those of its package (W42)', () => {
   it('takes the word, or the first number after it that is free', () => {
@@ -30,6 +30,12 @@ describe('the categories a term offers', () => {
       { id: 'c4', name: 'c4', language: undefined },
       // Not in the glossary shown: a name in a language not known, marked unknown, not English.
       { id: 'c9', name: 'Elsewhere', language: '' },
+    ]);
+    // Those it names alone, as its row and the list show them (#1609): in its own order.
+    const named = { ...term, categories: [{ id: 'c4', name: 'c4' }, { id: 'c1', name: 'Umfang' }] } as unknown as GlossaryTerm;
+    expect(termCategories(named, [own, other])).toEqual([
+      { id: 'c4', name: 'c4', language: undefined },
+      { id: 'c1', name: 'Umfang', language: 'de' },
     ]);
   });
 });

@@ -8,7 +8,7 @@
 // removed: the commands are unavailable with the reason, and the detail shows
 // the values (#972).
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { LabelledRow } from '../properties/LabelledRow';
 import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
@@ -100,7 +100,7 @@ export interface CategoryChoice {
  * term names, each looked up in every package of the glossary for its name
  * and language (#1171); one found nowhere by the name the term gives.
  */
-export function categoryChoices(term: GlossaryTerm, pkg: GlossaryPackage, packages: readonly GlossaryPackage[]): CategoryChoice[] {
+export function categoryChoices(term: GlossaryTerm, pkg: Pick<GlossaryPackage, 'categories'>, packages: readonly GlossaryPackage[]): CategoryChoice[] {
   const choice = (category: GlossaryCategory): CategoryChoice =>
     category.name !== null ? { id: category.id, name: category.name, language: category.nameLanguage } : { id: category.id, name: category.id, language: undefined };
   const others = term.categories
@@ -112,6 +112,22 @@ export function categoryChoices(term: GlossaryTerm, pkg: GlossaryPackage, packag
     });
   return [...pkg.categories.map(choice), ...others];
 }
+
+/** The categories a term names, in its own order, each with its name's language as `categoryChoices` finds it (#1609). */
+export function termCategories(term: GlossaryTerm, packages: readonly GlossaryPackage[]): CategoryChoice[] {
+  const all = categoryChoices(term, { categories: [] }, packages);
+  return term.categories.flatMap((each) => all.find((choice) => choice.id === each.id) ?? []);
+}
+
+/** Categories' names in a line, each marked with its own language (#1609). */
+const categoryName = (each: CategoryChoice) => (each.language === undefined ? each.name : caseText(each.name, each.language));
+const categoryNames = (categories: readonly CategoryChoice[], separator: string): ReactNode =>
+  categories.map((each, index) => (
+    <Fragment key={each.id}>
+      {index > 0 && separator}
+      {categoryName(each)}
+    </Fragment>
+  ));
 
 /** The language of `termLabel` (#1171): none for a term's text (LG7); its name's where that stands in for it. */
 export function termLabelLanguage(term: GlossaryTerm): string | null | undefined {
@@ -233,9 +249,13 @@ export function GlossaryPanel({
             // A pattern's parameter is marked as one (TP5), before its categories.
             // Its kind apart from the list of its categories, which a category named alike would join.
             meta:
-              [each.parameter ? t('glossaryParameter') : null, each.categories.map((named) => named.name).join(separator) || null]
-                .filter((part) => part !== null)
-                .join(' · ') || undefined,
+              each.parameter || each.categories.length > 0 ? (
+                <>
+                  {each.parameter && t('glossaryParameter')}
+                  {each.parameter && each.categories.length > 0 && ' · '}
+                  {categoryNames(termCategories(each, packages), separator)}
+                </>
+              ) : undefined,
           }))
         : entry.categories.map((each) => ({
             value: `c:${each.id}`,
@@ -664,7 +684,7 @@ function TermDetail({
 }) {
   // A text in no language (the term's text, its source) is written as English, which the core accepts.
   const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
-  const categoriesText = term.categories.map((each) => each.name).join(separator) || t('glossaryNoCategory');
+  const categories = termCategories(term, packages);
   const kind = (
     <LabelledRow label={t('glossaryKind')}>
       <p className="af-text-value" data-testid="glossary-kind">
@@ -683,12 +703,12 @@ function TermDetail({
         <LabelledRow label={t('glossaryTermCategories')}>
           {/* Nothing to change here, but each category can still be opened. */}
           <p className="af-text-value" data-testid="glossary-term-categories">
-            {term.categories.length === 0
-              ? categoriesText
-              : term.categories.map((each, index) => (
+            {categories.length === 0
+              ? t('glossaryNoCategory')
+              : categories.map((each, index) => (
                   <span key={each.id}>
                     {index > 0 && separator}
-                    <ReferenceLink onClick={() => onCategory(each.id)}>{each.name}</ReferenceLink>
+                    <ReferenceLink onClick={() => onCategory(each.id)}>{categoryName(each)}</ReferenceLink>
                   </span>
                 ))}
           </p>
@@ -740,7 +760,7 @@ function TermDetail({
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">
           <span className="af-text-value" data-testid="glossary-term-categories">
-            {categoriesText}
+            {categories.length === 0 ? t('glossaryNoCategory') : categoryNames(categories, separator)}
           </span>
           <Menu
             label={t('glossaryTermCategories')}
@@ -763,7 +783,7 @@ function TermDetail({
               >
                 {offered.map((each) => (
                   <MenuItem key={each.id} id={each.id} textValue={each.name}>
-                    {each.language === undefined ? each.name : caseText(each.name, each.language)}
+                    {categoryName(each)}
                   </MenuItem>
                 ))}
               </MenuSection>
