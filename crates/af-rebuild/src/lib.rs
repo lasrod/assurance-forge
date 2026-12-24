@@ -18,6 +18,7 @@ use af_session::{Command, RunError, Session};
 use sacm::model::{Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
+pub mod changes;
 pub mod editor_made;
 pub mod gaps;
 pub mod gestures;

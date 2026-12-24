@@ -168,17 +168,23 @@ pub fn kinds(sample: &Document) -> BTreeSet<String> {
         .collect()
 }
 
-/// What differs by meaning (RB4) between `expected`, a case of a
-/// [`Script`], and `saved`, what the interface saved after the same edits,
-/// each element paired with the one of its id: one line for each.
-pub fn differences(expected: &Document, saved: &Document) -> Vec<String> {
-    let same: HashMap<String, String> = expected
+/// Each element of `document` mapped to itself: a comparison of a case with
+/// itself after edits that keep every id.
+pub(crate) fn itself(document: &Document) -> HashMap<String, String> {
+    document
         .elements()
         .map(|element| {
             let id = element.id().as_str().to_owned();
             (id.clone(), id)
         })
-        .collect();
+        .collect()
+}
+
+/// What differs by meaning (RB4) between `expected`, a case of a
+/// [`Script`], and `saved`, what the interface saved after the same edits,
+/// each element paired with the one of its id: one line for each.
+pub fn differences(expected: &Document, saved: &Document) -> Vec<String> {
+    let same = itself(expected);
     let mut found: Vec<String> = meaning::compare(expected, saved, &same)
         .into_iter()
         .map(|difference| {
