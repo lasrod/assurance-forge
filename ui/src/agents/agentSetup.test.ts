@@ -266,11 +266,18 @@ describe('Codex, Cursor and Gemini CLI, and the install links (#1321)', () => {
     }
   });
 
-  it('offers the files the daily build’s release is checked to have, and no other (deploy/web/site.mjs)', () => {
-    const offered = AGENT_SYSTEMS.flatMap((system) => [agentFile('program', system, '0.5.0'), agentFile('bundle', system, '0.5.0')])
+  it('offers Assurance Forge Connect from the first release that has it (#1621)', () => {
+    const at = 'https://github.com/lasrod/assurance-forge/releases/download/0.7.0/assurance-forge-0.7.0-';
+    expect(AGENT_SYSTEMS.map((system) => agentFile('connect', system, '0.7.0'))).toEqual([`${at}windows-x86_64-connect-setup.exe`, `${at}macos-aarch64-connect.dmg`, `${at}linux-x86_64-connect.deb`]);
+    for (const before of ['', '0.5.0', '0.6.3']) expect(agentFile('connect', 'windows', before)).toBeNull();
+    for (const after of ['0.7.0-alpha.1', '0.10.0', '1.0.0']) expect(agentFile('connect', 'windows', after)).not.toBeNull();
+  });
+
+  it.each(['0.5.0', '0.7.0', '1.0.0'])('offers the files the daily build’s release %s is checked to have, and no other (deploy/web/site.mjs)', (release) => {
+    const offered = AGENT_SYSTEMS.flatMap((system) => (['connect', 'program', 'bundle'] as const).map((kind) => agentFile(kind, system, release)))
       .filter((address) => address !== null)
       .map((address) => address.split('/').at(-1));
-    expect(offered.sort()).toEqual(agentFiles('0.5.0').sort());
+    expect(offered.sort()).toEqual(agentFiles(release).sort());
   });
 
   it('reads the system from what the browser says, and none from a phone or a system af-mcp is not built for', () => {

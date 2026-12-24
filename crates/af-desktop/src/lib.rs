@@ -27,14 +27,11 @@
 //! `af-desktop [--smoke] [FILE]` opens `FILE` at start and writes one line
 //! saying what was read to standard error. `--smoke` exits after that line:
 //! it is how CI checks that the application starts. It also writes where
-//! the application finds af-mcp, the bundle and the plugin (`agent_setup`),
+//! the application finds af-mcp, the bundle and the plugin (`af_connect::setup`),
 //! which CI's package jobs check in the installed application.
 
 pub mod address;
-pub mod agent_setup;
-pub mod guard;
 pub mod library;
-pub mod network;
 pub mod opening;
 pub mod recent;
 pub mod recovery;
@@ -55,7 +52,6 @@ use saving::{FileOnDisk, digest};
 pub use saving::{ReviewTarget, SavedThenReview};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use window::main_window;
 pub use window::{CLOSE_REQUESTED, CloseHold, close_wants_asking, window_destroyed};
 
 use af_api::Core;
@@ -632,7 +628,7 @@ pub fn run(args: Args) -> i32 {
         .setup(move |app| {
             // The main window, made here rather than from the configuration
             // alone, so its webview has the guard (#1081, CS11).
-            main_window(app)?;
+            af_window::main_window(app, "af-desktop")?;
             // A smoke run leaves the user's recent files alone.
             if !smoke {
                 if let Ok(directory) = app.path().app_config_dir() {
@@ -657,7 +653,7 @@ pub fn run(args: Args) -> i32 {
                 // What the MCP dialog's setup would offer, as this
                 // installation lays it out (#793).
                 let server = this_agent_server(app.handle());
-                eprintln!("{}", agent_setup::smoke_line(server.as_ref()));
+                eprintln!("{}", af_connect::setup::smoke_line("af-desktop", server.as_ref()));
                 app.handle().exit(if window { smoke_code } else { 3 });
             }
             Ok(())

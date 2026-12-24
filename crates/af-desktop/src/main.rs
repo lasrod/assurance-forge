@@ -1,4 +1,4 @@
-//! `af-desktop [--smoke] [FILE]`: see the crate's documentation.
+//! `af-desktop [--smoke] [FILE]`, or `--disconnect`: see the crate's documentation.
 
 // A release build is a windowed application, with no console of its own; its
 // log still reaches a parent that captures standard error.
@@ -15,6 +15,12 @@ compile_error!(
 );
 
 fn main() {
+    // The uninstaller's (#1621): af-mcp taken out of the AI tools, no window.
+    if std::env::args().skip(1).any(|arg| arg == "--disconnect") {
+        std::process::exit(af_connect::shell::disconnect_all(
+            af_connect::shell::server(None).as_ref(),
+        ));
+    }
     let args = af_desktop::Args::parse(std::env::args().skip(1));
     std::process::exit(af_desktop::run(args));
 }

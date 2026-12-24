@@ -1,8 +1,8 @@
 //! The user's own agents over MCP, and the addresses opened in the browser.
 
-use crate::agent_setup::{self, AgentFile, AgentServer, agent_server};
 use crate::{Shared, address, link, lock};
-use std::path::PathBuf;
+use af_connect::setup::{AgentFile, AgentServer};
+use af_connect::shell;
 use tauri::Manager;
 
 /// af-mcp beside this application, and the bundle and the plugin its
@@ -13,13 +13,7 @@ pub(crate) fn agents_server(app: tauri::AppHandle) -> Option<AgentServer> {
 }
 
 pub(crate) fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
-    let exe = std::env::current_exe().ok()?;
-    let resources = app.path().resource_dir().ok();
-    // The AppImage runtime's: the file and its mount (DI10).
-    let file = std::env::var_os("APPIMAGE").map(PathBuf::from);
-    let mount = std::env::var_os("APPDIR").map(PathBuf::from);
-    let appimage = file.as_deref().zip(mount.as_deref());
-    agent_server(&exe, resources.as_deref(), appimage)
+    shell::server(app.path().resource_dir().ok().as_deref())
 }
 
 /// Opens the bundle with the program the system has for it (Claude
@@ -27,89 +21,28 @@ pub(crate) fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
 /// the file manager (DI11), or VS Code's or Cursor's link that installs
 /// af-mcp, built here from af-mcp's path, which the client opens and asks
 /// about (#1321). The page names which, never a path or a link.
-///
-/// On a thread of its own: a file no program is set for has Windows ask
-/// the user which, and ShellExecute waits for that answer, which must hold
-/// neither the window nor the page's commands. The answer waits a moment
-/// for it: Windows' ShellExecute and macOS's `open` say whether a program
-/// took the file; on Linux `xdg-open` may run the program in the
-/// foreground, so it is started and not waited for. Still asking after
-/// that moment is taken as opened: the system is asking the user.
 #[tauri::command]
 pub(crate) fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result<(), String> {
-    let server = this_agent_server(&app).ok_or("agent-file-missing")?;
-    let path = agent_setup::agent_file(&server, which)?;
-    let (answer, answered) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .name("open-agent-file".to_owned())
-        .spawn(move || {
-            let opened = if cfg!(target_os = "macos") {
-                open::that(&path)
-            } else {
-                open::that_detached(&path)
-            };
-            let _ = answer.send(opened.is_ok());
-        })
-        .map_err(|_| "agent-file-unopened".to_owned())?;
-    match answered.recv_timeout(std::time::Duration::from_secs(3)) {
-        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
-        Ok(false) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-            Err("agent-file-unopened".to_owned())
-        }
-    }
-}
-
-/// One look or change at a time: each reads a tool's settings whole.
-static TOOLS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// The user's folders and this application's af-mcp, for `act`; refused
-/// where af-mcp is not there or its place does not last (DI10): a tool
-/// would keep a path that goes.
-fn with_tools<T>(
-    app: &tauri::AppHandle,
-    act: impl FnOnce(&af_connect::Places, &std::path::Path) -> T,
-) -> Option<T> {
-    let server = this_agent_server(app).filter(|at| at.found && at.temporary.is_none())?;
-    let places = af_connect::Places::of_this_user()?;
-    // Nothing is kept behind the lock, so one a panic left is as good.
-    let _one = TOOLS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // A path that is not text was given another here: not af-mcp's.
-    let af_mcp = std::path::Path::new(&server.path);
-    af_mcp.is_file().then(|| act(&places, af_mcp))
+    shell::open(this_agent_server(&app).as_ref(), which).map_err(str::to_owned)
 }
 
 /// How each AI tool on this computer that can be connected is set up
-/// (#1619, DI16); none where this application's af-mcp cannot be given.
-/// Claude Desktop has no Linux version.
+/// (#1619, DI16).
 #[tauri::command(async)]
 pub(crate) fn agent_tools(app: tauri::AppHandle) -> Vec<af_connect::Found> {
-    with_tools(&app, |places, af_mcp| {
-        af_connect::TOOLS
-            .into_iter()
-            .filter(|tool| !(cfg!(target_os = "linux") && *tool == af_connect::Tool::ClaudeDesktop))
-            .map(|tool| af_connect::look(tool, places, af_mcp))
-            .collect()
-    })
-    .unwrap_or_default()
+    shell::tools(this_agent_server(&app))
 }
 
 /// Has `tool` start this application's af-mcp, as the user confirmed
-/// (#1619, DI16). `seen` is the word the shell gave for the entry they were
-/// shown, only compared with that of the one there now. The page names the tool alone; the shell finds its settings and
-/// af-mcp itself.
+/// (#1619, DI16). The page names the tool alone; the shell finds its
+/// settings and af-mcp itself.
 #[tauri::command(async)]
 pub(crate) fn connect_agent_tool(
     app: tauri::AppHandle,
     tool: af_connect::Tool,
     seen: Option<String>,
 ) -> Result<af_connect::Done, String> {
-    with_tools(&app, |places, af_mcp| {
-        af_connect::connect(tool, places, af_mcp, seen.as_deref())
-    })
-    .unwrap_or(Err(af_connect::Refused::Nothing))
-    .map_err(|refused| refused.code().to_owned())
+    shell::connect(this_agent_server(&app), tool, seen.as_deref())
 }
 
 /// Takes this application's af-mcp out of `tool` (#1619, DI16).
@@ -119,11 +52,7 @@ pub(crate) fn disconnect_agent_tool(
     tool: af_connect::Tool,
     seen: Option<String>,
 ) -> Result<af_connect::Done, String> {
-    with_tools(&app, |places, af_mcp| {
-        af_connect::disconnect(tool, places, af_mcp, seen.as_deref())
-    })
-    .unwrap_or(Err(af_connect::Refused::Nothing))
-    .map_err(|refused| refused.code().to_owned())
+    shell::disconnect(this_agent_server(&app), tool, seen.as_deref())
 }
 
 /// Opens a web address in the system's browser (#1038, CS9): only an

@@ -1,0 +1,32 @@
+[package]
+name = "af-connect-app"
+description = "Assurance Forge Connect: a small window that sets up the user's AI tools to start the af-mcp it carries, for a user of the web application (#1621)."
+version.workspace = true
+edition.workspace = true
+# Tauri's, as af-desktop's.
+rust-version = "1.90"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "af_connect_app"
+
+[[bin]]
+name = "af-connect-app"
+path = "src/main.rs"
+
+[features]
+# Embeds the built page (ui/dist-connect), as af-desktop's does ui/dist.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+af-connect = { path = "../af-connect" }
+af-window = { path = "../af-window" }
+tauri = { version = "=2.12.7", features = [] }
+
+[lints]
+workspace = true

@@ -20,6 +20,8 @@ mod codex;
 mod json;
 mod places;
 mod run;
+pub mod setup;
+pub mod shell;
 
 pub use places::Places;
 

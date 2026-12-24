@@ -25,8 +25,8 @@ test('an import across a boundary is refused, and says what to do', async () => 
   for (const [file, text, says] of [
     ['panels/X.tsx', "import { Button } from '@assurance-forge/datum-react';", /only design\/ may/],
     ['panels/X.tsx', "import { X } from 'lucide-react';", /only design\/ may/],
-    ['review/x.ts', "import { invoke } from '@tauri-apps/api/core';", /only core\/tauriCore\.ts may/],
-    ['core/wasmCore.ts', "import { invoke } from '@tauri-apps/api/core';", /only core\/tauriCore\.ts may/],
+    ['review/x.ts', "import { invoke } from '@tauri-apps/api/core';", /only core\/tauriCore\.ts, connect\/main\.tsx may/],
+    ['core/wasmCore.ts', "import { invoke } from '@tauri-apps/api/core';", /only core\/tauriCore\.ts, connect\/main\.tsx may/],
     ['review/x.ts', "import axios from 'axios';", /not one the interface uses/],
     ['review/x.ts', "import init from '../wasm/af_wasm';", /loaded by core\/ alone/],
     ['review/x.ts', "import type { Core } from '../wasm/af_wasm';", /loaded by core\/ alone/],

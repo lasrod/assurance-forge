@@ -135,7 +135,7 @@ export function systemName(system: AgentSystem, t: T): string {
   return system === 'windows' ? 'Windows' : system === 'macos' ? t('agentsSystemMac') : 'Linux';
 }
 
-const SETUP_TIPS: Record<SetupClient, MessageKey> = {
+export const SETUP_TIPS: Record<SetupClient, MessageKey> = {
   claudeCode: 'agentsSetupClaudeCodeTip',
   claudeDesktop: 'agentsSetupClaudeDesktopTip',
   codex: 'agentsSetupCodexTip',
@@ -325,6 +325,8 @@ export function AgentsDialog({
   const system = ownSystem ?? chosenSystem;
   const bundle = web && client === 'claudeDesktop' ? agentFile('bundle', system, release) : null;
   const download = web && onDownload ? (bundle ?? agentFile('program', system, release)) : null;
+  // Assurance Forge Connect sets the tools up itself (#1621); the rest is then under Manual setup.
+  const connectFile = web && onDownload ? agentFile('connect', system, release) : null;
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   const tipNow = pairing?.state === 'unanswered' || pairing?.state === 'differs' ? pairing.state : null;
   if (tipNow && tipNow !== lastTip) setLastTip(tipNow);
@@ -402,6 +404,28 @@ export function AgentsDialog({
       )}
     </>
   );
+  /** A link that has the browser download `href`. */
+  const downloads = (href: string, follow: (link: string) => void) => ({
+    href,
+    fileName: href.slice(href.lastIndexOf('/') + 1),
+    onClick: (event: MouseEvent) => {
+      // A plain press goes through a new browsing context, as an install link does: followed here, it
+      // would ask to leave the page while the case has unsaved changes. Any other is the browser's.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      follow(href);
+      copy(href, Promise.resolve(true));
+    },
+  });
+  const systemAsked = ownSystem === null && (
+    <SegmentedControl<AgentSystem>
+      legend={t('agentsSystem')}
+      name="agents-system"
+      options={AGENT_SYSTEMS.map((value) => ({ value, label: systemName(value, t) }))}
+      value={system}
+      onChange={setChosenSystem}
+    />
+  );
   // The text to copy for each client (RA17): what Copy gives is what is shown.
   const copies = (
     <>
@@ -420,29 +444,9 @@ export function AgentsDialog({
         {/* The file the user starts with, before the text that names it (#1465). */}
         {download && onDownload && (
           <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
-            {ownSystem === null && (
-              <SegmentedControl<AgentSystem>
-                legend={t('agentsSystem')}
-                name="agents-system"
-                options={AGENT_SYSTEMS.map((value) => ({ value, label: systemName(value, t) }))}
-                value={system}
-                onChange={setChosenSystem}
-              />
-            )}
+            {!connectFile && systemAsked}
             <p className="af-agents-file">
-              <DownloadLink
-                href={download}
-                fileName={download.slice(download.lastIndexOf('/') + 1)}
-                data-testid="agents-download-file"
-                onClick={(event) => {
-                  // A plain press goes through a new browsing context, as an install link does: followed here, it
-                  // would ask to leave the page while the case has unsaved changes. Any other is the browser's.
-                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  onDownload(download);
-                  copy(download, Promise.resolve(true));
-                }}
-              >
+              <DownloadLink {...downloads(download, onDownload)} data-testid="agents-download-file">
                 {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
               </DownloadLink>
               <HelpTip
@@ -568,6 +572,20 @@ export function AgentsDialog({
               setFocusText(true);
             }}
           />
+          <Section title={t('agentToolsByHand')} level={4} open={byHand} onOpenChange={setByHand} className="af-agents-by-hand" data-testid="agents-by-hand">
+            {copies}
+          </Section>
+        </>
+      ) : connectFile && onDownload ? (
+        <>
+          {systemAsked}
+          <p className="af-agents-file" data-testid="agents-connect">
+            <DownloadLink {...downloads(connectFile, onDownload)} data-testid="agents-connect-file">
+              {t('agentsConnectDownload', { system: systemName(system, t) })}
+            </DownloadLink>
+            <HelpTip label={t('agentsConnectAbout')} text={t('agentsConnectTip')} data-testid="agents-connect-tip" />
+            {copiedNote(connectFile, t('agentsDownloadAsked'), 'agents-connect-asked')}
+          </p>
           <Section title={t('agentToolsByHand')} level={4} open={byHand} onOpenChange={setByHand} className="af-agents-by-hand" data-testid="agents-by-hand">
             {copies}
           </Section>
@@ -761,7 +779,7 @@ export function AgentsDialog({
           >
             <HelpTip
               label={t(pairTip === 'differs' ? 'agentsWebDiffersAbout' : 'agentsWebUnansweredAbout')}
-              text={t(pairTip === 'differs' ? 'agentsWebDiffersTip' : 'agentsWebUnansweredTip')}
+              text={t(pairTip !== 'differs' ? 'agentsWebUnansweredTip' : connectFile ? 'agentsWebDiffersConnectTip' : 'agentsWebDiffersTip')}
               data-testid={`agents-${pairTip}-tip`}
             />
           </span>

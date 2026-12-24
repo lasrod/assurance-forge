@@ -136,15 +136,15 @@ pub fn temporary(exe: &Path, appimage: Option<(&Path, &Path)>) -> Option<Tempora
         .then_some(Temporary::Translocated)
 }
 
-/// The line a smoke run writes about `server` (`af-desktop --smoke`), for
+/// The line a smoke run writes about `server` (`--smoke` of `program`), for
 /// CI's package jobs to check that the installed application finds af-mcp
 /// beside it, the bundle and the plugin in its resources, and whether its
 /// place lasts (#793): `found`, `bundle` and `plugin` as `true` or `false`,
 /// `temporary` as `none`, `appImage` or `translocated`, and af-mcp's path
 /// last, as it may hold spaces.
-pub fn smoke_line(server: Option<&AgentServer>) -> String {
+pub fn smoke_line(program: &str, server: Option<&AgentServer>) -> String {
     let Some(server) = server else {
-        return "af-desktop smoke agents none".to_owned();
+        return format!("{program} smoke agents none");
     };
     let temporary = match server.temporary {
         None => "none",
@@ -152,7 +152,7 @@ pub fn smoke_line(server: Option<&AgentServer>) -> String {
         Some(Temporary::Translocated) => "translocated",
     };
     format!(
-        "af-desktop smoke agents found={} bundle={} plugin={} temporary={temporary} path={}",
+        "{program} smoke agents found={} bundle={} plugin={} temporary={temporary} path={}",
         server.found,
         server.bundle.is_some(),
         server.plugin.is_some(),
@@ -366,7 +366,7 @@ mod tests {
             temporary: Some(Temporary::AppImage),
         };
         assert_eq!(
-            smoke_line(Some(&server)),
+            smoke_line("af-desktop", Some(&server)),
             "af-desktop smoke agents found=true bundle=false plugin=true temporary=appImage path=/tmp/.mount_Assura1/usr/bin/af-mcp"
         );
         let installed = AgentServer {
@@ -376,10 +376,13 @@ mod tests {
             ..server
         };
         assert_eq!(
-            smoke_line(Some(&installed)),
+            smoke_line("af-desktop", Some(&installed)),
             "af-desktop smoke agents found=true bundle=true plugin=true temporary=none path=/usr/bin/af-mcp"
         );
-        assert_eq!(smoke_line(None), "af-desktop smoke agents none");
+        assert_eq!(
+            smoke_line("af-desktop", None),
+            "af-desktop smoke agents none"
+        );
     }
 
     #[test]

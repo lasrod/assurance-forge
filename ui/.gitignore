@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-e2e/
+dist-connect/
 # Built by `pnpm wasm` from crates/af-wasm.
 src/wasm/
 src/wasm-export/

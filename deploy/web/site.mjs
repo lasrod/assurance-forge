@@ -322,7 +322,13 @@ export function releaseProblems(tag, releases) {
   return later.length === 0 ? [] : [`${later.at(-1)} is published, later than ${tag}: app. keeps the latest release`];
 }
 
-/** The files the Agents dialog links in a release (`agentFile`, ui/src/agents/agentSetup.ts): af-mcp for each system, and the bundles. */
+/** Whether the release `tag` has Assurance Forge Connect (#1621): 0.7.0 is the first, as ui/src/agents/agentSetup.ts has it. */
+function hasConnect(tag) {
+  const [, major, minor] = /^(\d+)\.(\d+)\./.exec(tag) ?? [];
+  return Number(major) > 0 || Number(minor) >= 7;
+}
+
+/** The files the Agents dialog links in a release (`agentFile`, ui/src/agents/agentSetup.ts): Connect and af-mcp for each system, and the bundles. */
 export function agentFiles(tag) {
   const name = (rest) => `assurance-forge-${tag}-${rest}`;
   return [
@@ -331,6 +337,7 @@ export function agentFiles(tag) {
     name('linux-x86_64-af-mcp'),
     name('windows-x86_64.mcpb'),
     name('macos-aarch64.mcpb'),
+    ...(hasConnect(tag) ? [name('windows-x86_64-connect-setup.exe'), name('macos-aarch64-connect.dmg'), name('linux-x86_64-connect.deb')] : []),
   ];
 }
 

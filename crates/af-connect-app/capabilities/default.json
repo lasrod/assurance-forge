@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window. The program's own commands need no permission.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -15,6 +15,10 @@ serde_json = "1.0.154"
 # Codex's settings, changed with the user's own layout and comments kept;
 # already in the tree through Tauri. Pinned.
 toml_edit = "=0.25.19"
+# Opens the bundle, the plugin's folder and an install link with the
+# system's own program (ShellExecuteW on Windows, `open`, `xdg-open`): the
+# workspace forbids unsafe code (#793). Pinned.
+open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
 
 [lints]
 workspace = true

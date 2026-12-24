@@ -18,6 +18,7 @@
     "e2e/**/*.ts",
     "scripts/**/*.ts",
     "vite.config.ts",
+    "vite.connect.config.ts",
     "playwright.config.ts",
     "playwright.capture.config.ts"
   ]
