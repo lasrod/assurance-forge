@@ -392,7 +392,10 @@ pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
 /// node as a support or context line does: it is drawn below its
 /// conclusion. The main module is the one Use pattern… builds from (TP10);
 /// another module, such as an ACP's confidence argument (W34), has a top
-/// of its own.
+/// of its own. So has a confidence argument in the main module (A9, #962):
+/// the Claim an ACP names is no top of the pattern's argument, and the
+/// module first in the file is not the main one when all it holds is
+/// confidence arguments.
 pub fn tops(view: &View) -> Vec<String> {
     let reached: HashSet<&str> = view
         .edges
@@ -406,7 +409,18 @@ pub fn tops(view: &View) -> Vec<String> {
         })
         .map(|edge| edge.to.as_str())
         .collect();
-    let main = view.nodes.first().map(|node| node.module.as_deref());
+    let named: HashSet<&str> = view.acps.iter().map(|acp| acp.claim.as_str()).collect();
+    let confidence: HashSet<&str> = view
+        .confidence
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    let main = view
+        .nodes
+        .iter()
+        .find(|node| !confidence.contains(node.id.as_str()))
+        .or(view.nodes.first())
+        .map(|node| node.module.as_deref());
     let challenging: HashSet<&str> = view
         .edges
         .iter()
@@ -420,6 +434,7 @@ pub fn tops(view: &View) -> Vec<String> {
             main == Some(node.module.as_deref())
                 && !reached.contains(node.id.as_str())
                 && !challenging.contains(node.id.as_str())
+                && !named.contains(node.id.as_str())
                 && seen.insert(node.id.as_str())
         })
         .map(|node| node.id.clone())

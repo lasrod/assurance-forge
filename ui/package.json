@@ -5,7 +5,7 @@
   "description": "The Assurance Forge interface: React and DATUM, on the core as WebAssembly (browser) or through Tauri (desktop).",
   "packageManager": "pnpm@10.12.4",
   "scripts": {
-    "wasm": "wasm-pack build ../crates/af-wasm --release --target web --out-dir ../../ui/src/wasm --out-name af_wasm && wasm-pack build ../crates/af-export-wasm --release --target web --out-dir ../../ui/src/wasm-export --out-name af_export_wasm",
+    "wasm": "node scripts/wasm.mjs",
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build && node scripts/check-dist.mjs dist",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
@@ -37,6 +37,7 @@
     "@vitejs/plugin-react": "^4.5.2",
     "@vitest/coverage-v8": "4.1.12",
     "axe-core": "4.14.1",
+    "binaryen": "134.0.0",
     "eslint": "^9.30.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^16.2.0",

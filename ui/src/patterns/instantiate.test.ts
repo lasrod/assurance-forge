@@ -11,12 +11,13 @@ const node = (id: string, kind: string, uninstantiated = false) => ({
   kind,
   decorators: uninstantiated ? [{ type: 'uninstantiated', centre: { x: 0, y: 0 }, half: 1 }] : [],
 });
-const edge = (from: string, to: string, ball = false) => ({
+const edge = (from: string, to: string, ball = false, claims: string[] = []) => ({
   relationship: `${from}-${to}`,
   from,
   to,
   toRelationship: false,
   multiplicity: ball ? { kind: 'many' } : null,
+  acps: claims.map((claim) => ({ claim })),
 });
 const diagram = {
   nodes: [node('G1', 'goal'), node('S1', 'strategy'), node('C1', 'context'), node('G2', 'goal', true), node('G9', 'goal')],
@@ -36,6 +37,16 @@ describe('Instantiate…', () => {
     expect(instantiateOffered(diagram, 'S1')).toBe(false);
     expect(instantiateOffered(diagram, 'C1')).toBe(false);
     expect(instantiateOffered(diagram, 'G9')).toBe(false);
+  });
+
+  it('is offered above a line whose assurance claim point has pattern notation in its confidence argument', () => {
+    const pointed = {
+      nodes: [node('G1', 'goal'), node('G2', 'goal'), node('ACP1', 'goal', true)],
+      edges: [edge('G1', 'G2', false, ['ACP1'])],
+    } as unknown as Diagram;
+    expect(instantiateOffered(pointed, 'G1')).toBe(true);
+    expect(instantiateOffered(pointed, 'ACP1')).toBe(true);
+    expect(instantiateOffered(pointed, 'G2')).toBe(false);
   });
 
   it('reads a ball on the line in as pattern notation, and a choice', () => {

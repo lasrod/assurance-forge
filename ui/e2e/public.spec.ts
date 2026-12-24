@@ -468,7 +468,9 @@ test.describe('Public in: a checkbox per module around the node (W107, #1361)', 
     await expect.poll(() => drawnPublic(page, 'G1')).toBe(true);
     await at(page, 'System').check();
     await expect(status(page)).toHaveText('G1 made public in System.');
-    await at(page, 'Vehicle').uncheck();
+    // By the keyboard: WebKit gives no focus to a checkbox that is clicked, so none would come back to it.
+    await at(page, 'Vehicle').focus();
+    await page.keyboard.press('Space');
     await expect(status(page)).toHaveText('G1 is no longer public in Vehicle, System.');
     await expect(at(page, 'System')).not.toBeChecked();
     await expect.poll(() => drawnPublic(page, 'G1')).toBe(false);

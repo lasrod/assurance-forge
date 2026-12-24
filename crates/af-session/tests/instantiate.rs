@@ -11,10 +11,11 @@ use sacm::xmi::{self, Mode, ReadOptions};
 
 /// The 99-command argument drawn as a pattern inside a case.
 fn drawn() -> Document {
-    let path = format!(
-        "{}/../../testdata/sacm/pattern.sacm.xmi",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    sample("pattern.sacm.xmi")
+}
+
+fn sample(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
     xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
         .expect("read")
@@ -204,5 +205,27 @@ fn a_ball_before_a_choice_drawn_in_a_case_is_one_undo_step() {
     let json = serde_json::to_string(&session.steps()).expect("written");
     let read: Vec<Step> = serde_json::from_str(&json).expect("read");
     let again = Session::replayed(before, 1, &read, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}
+
+#[test]
+fn issue_962_the_branchs_points_go_and_come_back_in_the_same_undo_step() {
+    let before = sample("pattern-acps.sacm.xmi");
+    let mut session = Session::new(before.clone(), 1);
+    session
+        .run(&instantiate("G2"), "en")
+        .expect("instantiated")
+        .expect("a change");
+    let after = session.document().clone();
+    assert_eq!(view(&after, "en").acps.len(), 4);
+    assert!(pattern_package_id(&after, "ACP3").is_some());
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    let steps = {
+        session.redo().expect("redone");
+        assert_eq!(*session.document(), after);
+        session.steps()
+    };
+    let again = Session::replayed(before, 1, &steps, "en").expect("made again");
     assert_eq!(view(again.document(), "en"), view(&after, "en"));
 }
