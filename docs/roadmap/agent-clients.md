@@ -69,6 +69,7 @@ Three facts shape the plan:
 | AC3 | **Decided by the user on 15 December 2026.** How af-mcp reaches each system from a plugin is chosen after a short trial (step 2), from: the binaries in the plugin repository, one per system and processor; `mcpServers` naming the release's `.mcpb` (Claude); Gemini's release files; a small launcher. The trial runs on Windows, macOS and Linux, in Claude Code, Codex and Cowork, and includes an unsigned binary on macOS | No vendor documents a per-system binary in a Claude or Codex plugin. Guessing would ship a plugin that installs and then fails to start |
 | AC4 | **Decided by the user on 15 December 2026.** **Local only.** af-mcp is not hosted, and no tunnel is offered. ChatGPT on the web, plain ChatGPT chat and plain Claude chat reach only remote servers, so they are not supported; the guide points their users to Codex or Cowork on the same desktop application | A remote server, or OpenAI's tunnel, sends the case through a third party: against "no data leaves the machine without the user's explicit consent" and RA1 |
 | AC5 | **Decided by the user on 15 December 2026.** Listings: the **Claude directory** (a plugin bundle; it reaches Claude Code and Cowork) and the **MCP Registry** (`server.json`, the `.mcpb` from the release with its SHA-256). Cursor's marketplace if it is cheap. OpenAI's directory only once OpenAI approves Assurance Forge as a partner for "Desktop only" plugins: asking is the maintainer's step, through an OpenAI representative | The Claude directory and the Registry are open to any public repository. OpenAI's is not, for a local server |
+| AC6 | **Decided by the user on 24 December 2026**, after [the trial](#2-the-trial-ac3). The plugin repository carries af-mcp for each system, and one command, `server/af-mcp`, starts the right one: `af-mcp.exe` beside it on Windows, a short script that picks the program elsewhere. Connect and the desktop application recognise the plugin, and say the tool is connected by it rather than add a second server | One plugin and one install line for every system, started the same way in Claude Code and Codex. Two servers with the same tools would confuse the agent and its user |
 
 ## Steps
 
@@ -150,12 +151,9 @@ servers with the same tools.
 installing from GitHub itself; an update of the plugin while af-mcp runs;
 a review run to its end.
 
-**AC6, proposed, for the user to decide:** the programs lie in the plugin
-repository, started as above. A `.mcpb` per system, Gemini's release files
-and a launcher that downloads were the other choices: the first two each
-work in one client, and the last would fetch and run a program at start.
-Connect and the desktop application would see the plugin and say that the
-tool is already connected by it, rather than add a second server.
+The result is AC6, above. The other choices were a `.mcpb` per system and
+Gemini's release files, which each work in one client, and a launcher that
+downloads, which would fetch and run a program at start.
 
 ### 3. The plugin repository (AC2)
 
@@ -164,7 +162,7 @@ tool is already connected by it, rather than add a second server.
   - Agent Plugins' root `plugin.json`, `mcp.json` and `.agents/plugins/marketplace.json`;
   - `gemini-extension.json`;
   - one `skills/` (review, challenge, build) and Claude's `agents/`;
-  - af-mcp as AC6 says.
+  - af-mcp for each system, and `server/af-mcp`, as AC6 says.
 - No top-level `bin/`: Cowork and Claude chat refuse a plugin that has one.
 - Every option has a default, since Cowork does not prompt. The case folder
   defaults to none, which means "only the case open in Assurance Forge".
