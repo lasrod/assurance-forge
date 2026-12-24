@@ -33,7 +33,7 @@ pub fn open(server: Option<&AgentServer>, which: AgentFile) -> Result<(), &'stat
 }
 
 /// Opens `path`, a file or an address of this program's own choosing, as
-/// [`open`] does.
+/// [`open()`] does.
 pub fn open_with_the_system(path: String) -> Result<(), &'static str> {
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::Builder::new()
