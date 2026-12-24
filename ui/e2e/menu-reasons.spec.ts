@@ -97,7 +97,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     await row(page, 'Vehicle Argument').click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
     // No line under any item.
-    await expect(menu.getByRole('menuitem').locator('[slot="label"]')).toHaveText(['New Module…', 'New Module Inside…', 'New Contract Module…', 'Rename Module…', 'Remove Module']);
+    await expect(menu.getByRole('menuitem').locator('[slot="label"]')).toHaveText(['New Module…', 'New Module Inside…', 'New Contract Module…', 'New Glossary…', 'Rename Module…', 'Remove Module']);
     const remove = menu.getByRole('menuitem', { name: 'Remove Module' });
     await remove.click({ force: true });
     const removal = await menuReason(remove);

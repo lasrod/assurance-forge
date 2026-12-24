@@ -321,7 +321,7 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   // Its rows are no module of the case: nothing to rename, remove or add beside there.
   // The case has one module, so a contract module is offered with the reason it cannot be made (#1308).
   await explorer.getByRole('treeitem', { name: /^ShellArgument/ }).click({ button: 'right' });
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…A contract needs two modules to relate']);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…A contract needs two modules to relate', 'New Glossary…']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   // The case again, from the file's row.
