@@ -75,6 +75,7 @@ export function PatternProperties({
   onUndo = () => {},
   languages,
   languageView,
+  holds,
   parameters,
 }: {
   pattern: PatternFile;
@@ -87,6 +88,8 @@ export function PatternProperties({
   languages?: EditLanguages | null;
   /** The language its texts are shown in (#1570): a field for each language of each text when not given. */
   languageView?: LanguageView;
+  /** Which file's pattern it is: a replacement of its name being typed is its own. */
+  holds?: string;
   parameters: ParameterActions;
 }) {
   const langs = languages ?? LANGUAGES_UNKNOWN;
@@ -102,6 +105,7 @@ export function PatternProperties({
           label={label}
           name={pattern.name}
           nameLanguage={pattern.nameLanguage}
+          holds={holds}
           languages={langs}
           t={t}
           revision={revision}

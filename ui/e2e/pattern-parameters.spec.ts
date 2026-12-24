@@ -61,7 +61,7 @@ test('Pattern Properties lists the parameters, declares a token, sets its defini
   await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
   // The fixture's one parameter, its definition, and the nodes that use it.
   await expect(count(page)).toHaveText('1 parameter');
-  // A field for each language the definition is written in (LG2), each named by the token.
+  // One field, in the language the switch is on (#1570), named by the token.
   await expect(definition(page, 0)).toHaveAccessibleName('{command} EN, English');
   await expect(definition(page, 0)).toHaveValue('A command the desktop shell offers its interface.');
   await expect(row(page, 0)).toContainText('Used by G2, C2, G3, G4, Sn1');

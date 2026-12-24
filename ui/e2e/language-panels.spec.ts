@@ -2,6 +2,7 @@
 // one choice Element Properties' switch makes (#1454), so that a text is
 // shown and edited in the same language wherever it is.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -41,6 +42,12 @@ test('a term’s definition is one field, in the language the switch is on, and 
   await expect.poll(() => revision(page)).toBe(2);
   await radio(page, GLOSSARY, 'EN').check();
   await expect(english).toHaveValue('Where the system is meant to work.');
+  // Scrolled, it stays at the very top of the detail, with nothing seen over it.
+  const detail = page.getByTestId('glossary-detail');
+  await detail.evaluate((at) => at.scrollTo(0, 60));
+  expect(await detail.evaluate((at) => at.scrollTop)).toBeGreaterThan(20);
+  const over = await detail.evaluate((at, id) => at.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().top - at.getBoundingClientRect().top, GLOSSARY);
+  expect(Math.abs(over)).toBeLessThan(1);
   // It is a view: moving it is no edit.
   expect(await revision(page)).toBe(2);
 });
@@ -137,4 +144,70 @@ test('a parameter declared while the switch is on Japanese takes the focus to it
   const row = page.getByTestId(/^pattern-parameter-row-/).filter({ hasText: '{item}' });
   await row.getByRole('button').click();
   await expect(page.locator('textarea[data-testid^="pattern-parameter-"][data-testid$="-second"]:focus')).toBeVisible();
+});
+
+/** The terms sample as `change` leaves it, opened, with its Glossary shown. */
+async function changed(page: Page, change: (text: string) => string) {
+  const before = readFileSync('../testdata/sacm/terms.sacm.xmi', 'utf8');
+  const text = change(before);
+  expect(text).not.toBe(before);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: 'changed.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await expect.poll(() => revision(page)).toBe(1);
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+}
+
+test('F2 on a glossary named in a third language goes to the command that replaces its name', async ({ page }) => {
+  await changed(page, (text) => text.replace(/<name[^>]*content="CoreTerms"/, '<name lang="fr" content="CoreTerms"'));
+  await item(page, 'CoreTerms').click();
+  await page.keyboard.press('F2');
+  await expect(page.getByTestId('glossary-package-name-replace')).toBeFocused();
+});
+
+test('with German as the second language, a category is added in English, and the switch moves to it', async ({ page }) => {
+  await changed(page, (text) => text.replaceAll('lang="ja"', 'lang="de"'));
+  await page.getByRole('radio', { name: 'Categories' }).click();
+  await item(page, 'CoreTerms').click();
+  await radio(page, GLOSSARY, 'DE').check();
+  await page.getByTestId('glossary-add').click();
+  await expect(page.getByTestId('glossary-category-name')).toBeFocused();
+  await expect(page.getByTestId('glossary-category-name')).toHaveValue('Category');
+  await expect(radio(page, GLOSSARY, 'EN')).toBeChecked();
+});
+
+test('one pane at a time, Escape on the switch goes back to the list, on the row it came from', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 900 });
+  await page.goto('/?sample=terms.sacm.xmi');
+  await expect.poll(() => revision(page)).toBe(1);
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  await item(page, 'ODD').click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('glossary-text')).toBeFocused();
+  await expect(list(page)).toBeHidden();
+  await radio(page, GLOSSARY, 'EN').focus();
+  await page.keyboard.press('Escape');
+  await expect(item(page, 'ODD')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await expect(item(page, 'ODD')).toBeFocused();
+});
+
+test('in a dock dragged as low as it goes, the switch scrolls away and the field typed in is seen', async ({ page }) => {
+  await glossary(page);
+  await item(page, 'ODD').click();
+  const bar = page.getByTestId(GLOSSARY);
+  await expect(bar).toHaveCSS('position', 'sticky');
+  const top = (await page.getByTestId('glossary-panel').boundingBox())!.y;
+  const handle = page.getByRole('separator').filter({ visible: true });
+  // The dock's own separator: the one that lies across, nearest over the panel.
+  const boxes = await Promise.all((await handle.all()).map(async (each) => ({ each, box: (await each.boundingBox())! })));
+  const dock = boxes.filter(({ box }) => box.width > box.height && box.y < top).sort((a, b) => b.box.y - a.box.y)[0]!.each;
+  await dock.focus();
+  for (let step = 0; step < 60; step += 1) await page.keyboard.press('ArrowDown');
+  await expect(bar).toHaveCSS('position', 'static');
+  const definition = page.getByTestId('glossary-text');
+  await definition.focus();
+  // WebKit scrolls to the text typed, not to the field's edge: 4px of its 22 stay below.
+  await expect(definition).toBeInViewport({ ratio: 0.8 });
 });

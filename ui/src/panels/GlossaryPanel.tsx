@@ -320,7 +320,11 @@ export function GlossaryPanel({
       return;
     }
     const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
-    if (!field) return;
+    if (!field) {
+      // Shown without it, the switch moved meanwhile: not taken later, when the switch is on it again (#1570).
+      if (glossary?.packages.some((entry) => [...entry.terms, ...entry.categories].some((each) => each.id === focus.id))) setFocus(null);
+      return;
+    }
     setFocus(null);
     field.focus();
     field.select();
@@ -397,11 +401,20 @@ export function GlossaryPanel({
         const held = row?.startsWith('t:') ? null : detail.current?.querySelector<HTMLElement>('[data-testid$="-name-held"][data-side]');
         if (held && languageView) flushSync(() => languageView.choose(held.dataset.side as LanguageSide));
         // Not the choice of the language shown, above it.
-        const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea');
+        const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea')
+          // A name in neither language has no field: the command that replaces it (#1454).
+          ?? detail.current?.querySelector<HTMLElement>('[data-testid$="-name-replace"]');
         if (field) field.focus();
         else if (list.current?.getClientRects().length === 0) detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
       });
     }
+  };
+
+  /** Back to the list, where it is shown alone: the focus, which was in the detail, on its selected row. */
+  const toList = () => {
+    const alone = list.current?.getClientRects().length === 0;
+    flushSync(() => setPane('list'));
+    if (alone) list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
 
   const select = (value: Row) => {
@@ -481,9 +494,10 @@ export function GlossaryPanel({
           )}
         </div>
         <div className="af-glossary-detail" ref={detail} data-testid="glossary-detail" onKeyDown={(event) => {
-          if (event.key === 'Escape' && pane === 'detail' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setPane('list');
+          // Not from a field, where Escape takes back what is typed; the switch's choices are inputs too.
+          if (event.key === 'Escape' && pane === 'detail' && !(event.target as HTMLElement).matches('input:not([type="radio"]), textarea')) toList();
         }}>
-          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
+          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={toList}>
             {t('glossaryBack')}
           </Button>
           {shownInUse && <InUse uses={shownInUse.uses} t={t} separator={separator} onUse={(use) => {
@@ -497,7 +511,8 @@ export function GlossaryPanel({
             }
           }} />}
           <LanguageViewContext.Provider value={languageView ?? null}>
-            {languageView && row !== null && (
+            {/* Not over a name read only alone, which it would not change. */}
+            {languageView && row !== null && (term !== null && mode === 'terms' || editable) && (pkg === null || pkg.addable) && (
               <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="glossary-language-switch" />
             )}
             {mode === 'terms' && term ? (

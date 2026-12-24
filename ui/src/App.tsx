@@ -3409,6 +3409,7 @@ export function App({
                             onUndo={undoOf}
                             languages={editLanguages}
                             languageView={languageView}
+                            holds={String(opened)}
                             parameters={parameterActions}
                           />
                         ),

@@ -12,8 +12,8 @@
 // field whose value the diagram shows, when that is not in the interface
 // language, carries "Shown" (LG5); nothing is drawn on the canvas.
 //
-// In Element Properties one switch chooses the language of every text
-// (#1454, languageView.ts): each has one field, in that language, and a text
+// In the panels one switch chooses the language of every text (#1454,
+// #1570, languageView.ts): each has one field, in that language, and a text
 // written only in the other is a row read only where the missing one would
 // be, so it is never taken for a text of the language chosen.
 
@@ -666,8 +666,8 @@ export interface NameInLanguagesProps {
 }
 
 /**
- * A name and its language: with a switch, in Element Properties, the name
- * in the language it is on (#1454); without one, its own language choice.
+ * A name and its language: with a switch, in a panel, the name in the
+ * language it is on (#1454, #1570); without one, its own language choice.
  */
 export function NameInLanguages(props: NameInLanguagesProps) {
   return useLanguageView() ? <SwitchedName {...props} /> : <ChosenName {...props} />;

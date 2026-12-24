@@ -2363,7 +2363,24 @@
 
   /* In the Glossary's detail (#1570): across it, over its padding. */
   .af-glossary-detail > .af-language-switch {
+    inset-block-start: calc(-1 * var(--datum-space-4));
     margin: calc(-1 * var(--datum-space-4)) calc(-1 * var(--datum-space-12)) var(--datum-space-8);
+  }
+
+  /* In a dock dragged very low the switch scrolls away with the fields: kept
+     in view, it would leave no room to see the one being typed in. */
+  .af-glossary-body:has(> .af-glossary-detail > .af-language-switch) {
+    container-type: size;
+  }
+
+  @container (max-height: 8rem) {
+    .af-glossary-detail > .af-language-switch {
+      position: static;
+    }
+
+    .af-glossary-detail > .af-language-switch ~ * :is(a, button, input, textarea, select, summary, [tabindex]) {
+      scroll-margin-block-start: 0;
+    }
   }
 
   /* What takes the focus is scrolled clear of the switch. */
@@ -2381,7 +2398,8 @@
   }
 
   .af-language-group:not([data-single]):not(:first-child),
-  .af-language-group:not([data-single]) + * {
+  .af-language-group:not([data-single]) + *,
+  .af-language-group:not([data-single]) + .af-contents > .af-text-property:first-child {
     margin-block-start: var(--datum-space-12);
   }
 

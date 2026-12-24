@@ -264,7 +264,8 @@ seen at once changed.
   Pattern Properties at the top of the panel. It is one choice, so the
   switches of two panels seen at once always agree, and a text is in the same
   language wherever it is edited. A category added is named in the switch's
-  language, in words of it, and a parameter declared takes the focus to its
+  language, in words of it; where the interface has no words in it (German), in
+  English, which the switch then moves to. And a parameter declared takes the focus to its
   definition in it.
 - **It is drawn** where the case has a second language and an element or a
   package is shown, read only too; not for a line or an empty panel.
