@@ -29,14 +29,9 @@ const binary = process.env.AF_GESTURES_BIN ?? resolve(here, '../../target/debug/
 /** Holds every command an argument in two modules and two languages needs, and no gap: the welcome page's example. */
 const SMALL = 'assurance-forge-example.sacm.xmi';
 
-/** An interface defect: the first top Goal of a module cannot be added after another module's Goal is drawn in it. */
-const FOREIGN_TOP = "its empty canvas offers no Goal, as it draws a top Goal of another module, whose context it holds";
-
 /** The samples not driven though each of their commands has a gesture, with why. */
 const NOT_DRIVEN: Record<string, string> = {
-  'architecture.sacm.xmi': `the module Environment: ${FOREIGN_TOP}`,
   'evidence.sacm.xmi': 'a term is offered as context only of a node whose statement uses it, and G2 does not use the term of C2',
-  'safety-case-sanitized-strict.sacm.xmi': `the module PKG_005: ${FOREIGN_TOP}`,
 };
 
 test.skip(!existsSync(binary) && !process.env.CI, `no gestures at ${binary}: cargo build -p af-rebuild --example gestures`);

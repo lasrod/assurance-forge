@@ -123,10 +123,13 @@ gestures follow the interface:
 |---|---|
 | The pattern files | The pattern editor's gestures are not written; it declares a parameter only once a text uses it, which the plan does after |
 | The cases with a multiplicity or an uninstantiated mark: `defeat`, `marks-on-shared-lines`, `modular-contract`, `multiplicity`, `pattern`, `pattern-acps` | A case offers only to take either away (W65); step 1 makes them by the same commands in a case, which no gesture does |
-| `architecture`, `safety-case-sanitized-strict` | An interface defect: the empty canvas of a module (Environment, PKG_005) offers no Goal when it draws a top Goal of another module, whose context it holds, though it has none of its own |
 | `evidence` | Its Goal has as context a term its statement does not use, and Element Properties offers a term's Add as context only on a node whose statement uses it |
 | A drag | Each command has a menu item, which is used |
 | Whether an edit raises a problem it should not | Not checked |
+
+Found by it: a module that drew another module's top Goal offered no Goal of
+its own on its empty canvas (#1624, fixed), so `architecture` and
+`safety-case-sanitized-strict` could not be made.
 
 ### 3. Changing, not only building (later)
 

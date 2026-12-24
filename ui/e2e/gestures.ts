@@ -132,8 +132,9 @@ export class Gestures {
       const { diagram } = window.__assuranceForge!.diagram!;
       return diagram.nodes.some((node) => node.id === made) || diagram.edges.some((edge) => edge.acps.some((acp) => acp.claim === made));
     }, id);
-    // A case of one module is drawn whole, naming no package.
-    if (drawn) this.moduleOf.set(id, (await hook(this.page)).diagram!.package ?? this.script.module);
+    // A case drawn whole names no package: one of one module, or one whose
+    // module shown an undo took away. What is added goes where its parent is.
+    if (drawn) this.moduleOf.set(id, (await hook(this.page)).diagram!.package ?? this.moduleOf.get(String(command.parent)) ?? this.script.module);
     // An interface, a Resource or an Artifact is not drawn: the file saved is compared.
     else if (!['setPublic', 'setEvidenceLocation', 'setEvidenceArtifact'].includes(command.command)) {
       throw new Error(`${construct}: the core made ${id}, which the diagram does not draw after the gesture: it draws ${(await hook(this.page)).diagram!.diagram.nodes.map((node) => node.id).join(', ')}`);

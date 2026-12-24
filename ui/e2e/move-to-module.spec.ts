@@ -245,3 +245,40 @@ test('the dialog, its list closed, has no WCAG violation axe finds', async ({ pa
   });
   expect(violations).toEqual([]);
 });
+
+test('a module that draws another module’s goal offers a goal of its own, once', async ({ page }) => {
+  await opened(page);
+  await explorer(page).getByRole('treeitem', { name: 'Braking Argument', exact: true }).click({ button: 'right' });
+  await menu(page).getByRole('menuitem', { name: 'New Module…' }).click();
+  await page.keyboard.type('Environment');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('Module Environment added.');
+  await wholeCase(page);
+  await (await menuOf(page, 'BC1')).getByRole('menuitem', { name: 'Move to Module…' }).click();
+  await moduleField(page).click();
+  await options(page).filter({ hasText: 'Environment' }).click();
+  await confirm(page).click();
+  await expect(dialog(page)).toBeHidden();
+
+  // Environment draws the Context, and Braking's top Goal as Braking's (A6).
+  await explorer(page).getByRole('treeitem', { name: 'Environment Argument', exact: true }).click();
+  await expect.poll(async () => (await drawn(page)).sort()).toEqual(['BC1', 'BG1']);
+  expect((await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'BG1')!.package).toBe('pkg_braking');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+
+  // The empty canvas offers the module's first Goal, and no second one.
+  const corner = async () => {
+    const box = (await canvas(page).boundingBox())!;
+    await page.mouse.click(box.x + 8, box.y + 8, { button: 'right' });
+    await expect(menu(page)).toBeVisible();
+  };
+  const addGoal = menu(page).getByRole('menuitem', { name: /^Add Goal/ });
+  await corner();
+  await addGoal.click();
+  await expect.poll(async () => (await drawn(page)).length).toBe(3);
+  const own = (await hook(page)).diagram!.diagram.nodes.filter((node) => node.kind === 'goal' && node.package === null);
+  expect(own).toHaveLength(1);
+  await corner();
+  await expect(menu(page).getByRole('menuitem', { name: 'New Module…' })).toBeVisible();
+  await expect(addGoal).toHaveCount(0);
+});
