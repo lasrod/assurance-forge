@@ -64,6 +64,7 @@ function columnsOf(t: T, onShow: (id: string) => void): TableColumn<Row>[] {
       width: '6rem',
       // An element is shown in the diagram, as Enter on its row shows it (decisions/0046 of DATUM).
       // Inline, as a reference in a cell is: the other form is a control high, below its row (#1638).
+      // Not cut: a long identifier wraps, and the link alone draws the focus ring.
       cell: (row) =>
         row.refusal.element ? (
           <ReferenceLink inline mono tabIndex={-1} onClick={() => onShow(row.refusal.element)} aria-label={t('importShowLabel', { id: row.refusal.element })}>
@@ -73,7 +74,6 @@ function columnsOf(t: T, onShow: (id: string) => void): TableColumn<Row>[] {
           t('importWholeFile')
         ),
       links: true,
-      truncate: true,
       rowHeader: true,
     },
     {
