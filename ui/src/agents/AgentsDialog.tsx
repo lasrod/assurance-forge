@@ -248,8 +248,9 @@ export function AgentsDialog({
   // so the same words twice are said twice. One refused is said beside its
   // button instead, which stays.
   const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
-  /** The state whose (?) has focus: that no af-mcp answered, or one of another version. */
-  const [tipFocused, setTipFocused] = useState<'unanswered' | 'differs' | null>(null);
+  /** Whether the pairing's (?) has focus, and which it last was: no af-mcp answered, or one of another version. */
+  const [tipFocused, setTipFocused] = useState(false);
+  const [lastTip, setLastTip] = useState<'unanswered' | 'differs'>('unanswered');
   const [notWithdrawn, setNotWithdrawn] = useState<{ client: string; key: number } | null>(null);
   // Where focus goes once a pressed button is gone with what it withdrew:
   // Stop sharing the pattern library, to the client's name; Ask before
@@ -307,7 +308,9 @@ export function AgentsDialog({
   const bundle = web && client === 'claudeDesktop' ? agentFile('bundle', system, release) : null;
   const download = web && onDownload ? (bundle ?? agentFile('program', system, release)) : null;
   const pairing = agents.on ? (agents.pairing ?? null) : null;
-  const pairTip = pairing?.state === 'unanswered' || pairing?.state === 'differs' ? pairing.state : tipFocused;
+  const tipNow = pairing?.state === 'unanswered' || pairing?.state === 'differs' ? pairing.state : null;
+  if (tipNow && tipNow !== lastTip) setLastTip(tipNow);
+  const pairTip = tipNow ?? (tipFocused ? lastTip : null);
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
   const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
@@ -708,10 +711,10 @@ export function AgentsDialog({
             the checkbox, where the next Space turns agents off and ends the code (#1465). */}
         {pairing && pairTip && (
           <span
-            onFocus={() => setTipFocused(pairTip)}
+            onFocus={() => setTipFocused(true)}
             onBlur={(event) => {
               // Not when only the window lost focus: the button has it still.
-              if (!event.currentTarget.contains(document.activeElement)) setTipFocused(null);
+              if (!event.currentTarget.contains(document.activeElement)) setTipFocused(false);
             }}
           >
             <HelpTip

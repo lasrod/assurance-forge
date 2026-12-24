@@ -69,6 +69,21 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
 
 const of = (name: string) => document.querySelector(`[data-testid="agents-client"][data-client="${name}"]`)!;
 
+describe('the (?) of the pairing (#1465)', () => {
+  it('stays while it has focus, with the text it had last', () => {
+    const at = (state: 'dialing' | 'unanswered' | 'differs' | 'connected') => shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state, refused: null });
+    const tip = () => document.querySelector<HTMLElement>('[data-testid="agents-differs-tip"], [data-testid="agents-unanswered-tip"]');
+    at('unanswered');
+    act(() => tip()!.querySelector('button')!.focus());
+    at('differs');
+    expect(tip()!.dataset.testid).toBe('agents-differs-tip');
+    at('connected');
+    expect(tip()!.dataset.testid).toBe('agents-differs-tip');
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(tip()).toBeNull();
+  });
+});
+
 describe('the pairing code (WL5, #920)', () => {
   it('is shown in its seven groups, each kept whole with its dash, in halves of four groups and three', () => {
     shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null });

@@ -370,6 +370,7 @@ test('the download is a link that says its file, and an af-mcp of another versio
   await expect(download).toHaveAccessibleDescription('assurance-forge-0.5.0-windows-x86_64-af-mcp.exe');
   await dialog.getByTestId('agents-on').click();
   await expect(dialog.getByTestId('agents-state')).toHaveText('On: the af-mcp that answered is not a version this page can pair with.');
+  await expect(page.getByTestId('agents-button')).toContainText('Agents: cannot pair');
   const tip = dialog.getByTestId('agents-differs-tip');
   await tip.getByRole('button', { name: 'About another version of af-mcp' }).click();
   await expect(await toggletipSaid(tip)).toHaveText('Download af-mcp again as above, set it up in place of the one your agent has, then restart the agent.');

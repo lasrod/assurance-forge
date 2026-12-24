@@ -37,9 +37,10 @@ describe('the agents button (#1464)', () => {
   });
 
   it('in the browser, says the pairing: blocked, refused, waiting, paired', () => {
-    const pairing = (state: 'dialing' | 'connected' | 'refused' | 'blocked') => ({ ...base, pairing: { code: 'ABCD', state, refused: null } });
+    const pairing = (state: 'dialing' | 'connected' | 'refused' | 'differs' | 'blocked') => ({ ...base, pairing: { code: 'ABCD', state, refused: null } });
     expect(state(pairing('blocked'))).toMatchObject({ key: 'agentsButtonBlocked', tone: 'error' });
     expect(state(pairing('refused'))).toMatchObject({ key: 'agentsButtonRefused', tone: 'warning' });
+    expect(state(pairing('differs'))).toMatchObject({ key: 'agentsButtonDiffers', tone: 'warning' });
     expect(state(pairing('dialing'))).toMatchObject({ key: 'agentsButtonDialing', tone: 'neutral' });
     expect(state(pairing('connected'))).toMatchObject({ key: 'agentsButtonPaired', tone: 'success' });
     // A call made lately names its agent over the pairing's state.
