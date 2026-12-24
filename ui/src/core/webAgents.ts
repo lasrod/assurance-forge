@@ -362,11 +362,13 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
         // know the page's first message does that. Once can be one closing.
         wordless += 1;
         if (wordless > 1) say('differs');
-      } else if (!opened && pairing?.state === 'differs') {
-        // Nothing listens any more: waiting for one again.
+      } else if (!opened) {
         wordless = 0;
-        say('dialing');
-        watch();
+        if (pairing?.state === 'differs') {
+          // Nothing listens any more: waiting for one again.
+          say('dialing');
+          watch();
+        }
       }
       if (connected && wasOurs) {
         connected = false;
@@ -386,6 +388,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   }
 
   const start = () => {
+    wordless = 0;
     const code = kept() ?? makeCode();
     storage?.setItem(PAIRING_KEY, code);
     instance = `web-${nonce().slice(0, 16)}`;

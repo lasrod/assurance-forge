@@ -318,9 +318,21 @@ describe('the web link', () => {
     sockets[0].open();
     sockets[0].drop();
     expect(await shown()).toBe('dialing');
+    // Not in a row where nothing listened in between, nor where Agents was turned off and on.
     tick();
-    sockets[1].open();
-    sockets[1].drop();
+    sockets.at(-1)!.drop();
+    tick();
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    await link.set(false, []);
+    await link.set(true, []);
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
+    expect(await shown()).toBe('dialing');
+    tick();
+    sockets.at(-1)!.open();
+    sockets.at(-1)!.drop();
     expect(await shown()).toBe('differs');
     // Longer than the wait for an answer: it is still what the user is told.
     for (let at = 0; at < 40; at += 1) {
