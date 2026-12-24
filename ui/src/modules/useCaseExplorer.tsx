@@ -64,7 +64,7 @@ export function useCaseExplorer({
   const { addContractModule: addContractModuleWith, contractParticipants } = doc;
   // The Case Explorer: the file, and its packages under it, the pattern
   // packages under Patterns (TP14).
-  const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
+  const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), interface: t('publicElements'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
   const explorer = useMemo(() => {
     const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules, item.confidence);
     const built = explorerTree(packages, kind, explorerWords);
