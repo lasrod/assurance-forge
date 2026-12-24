@@ -1464,13 +1464,13 @@ fn step_2_the_script_of_a_sample_and_the_comparison_of_what_it_saves() {
 }
 
 /// The plan as a user makes it by hand, a second top goal of a module moved
-/// there, makes the case the plan of step 1 makes: the same gaps, and no
+/// there and a pattern's parameters declared last, makes the case the plan of step 1 makes: the same gaps, and no
 /// other.
 #[test]
 fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
     use af_rebuild::gestures::by_hand;
 
-    let mut moved = 0;
+    let (mut moved, mut declared) = (0, 0);
     for sample in af_rebuild::SAMPLES {
         let document = af_rebuild::read(sample_text(sample).as_bytes())
             .unwrap_or_else(|error| panic!("{sample}: {error}"));
@@ -1479,7 +1479,11 @@ fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
         if hand.steps == plan.steps {
             continue;
         }
-        moved += 1;
+        if plan.pattern {
+            declared += 1;
+        } else {
+            moved += 1;
+        }
         let named = |report: af_rebuild::Report| -> Vec<(String, String)> {
             report
                 .issues
@@ -1494,4 +1498,5 @@ fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
         );
     }
     assert!(moved > 0, "no sample has a second top goal");
+    assert!(declared > 0, "no pattern file has a parameter");
 }

@@ -67,10 +67,29 @@ pub enum ScriptOutcome {
 /// `plan` as the interface lets a user make it, the same case by meaning:
 /// the empty canvas offers no Goal where the module has its top goal
 /// (#1453, MB2), so another is added under that one and moved to the top
-/// level.
+/// level; and the pattern editor declares a parameter once a text uses its
+/// token (W79), so each is declared after the pattern's texts.
 pub fn by_hand(mut plan: Plan) -> Plan {
     // A pattern's canvas offers a Goal always.
     if plan.pattern {
+        let mut declared = BTreeSet::new();
+        let (parameters, others): (Vec<Step>, Vec<Step>) =
+            plan.steps
+                .into_iter()
+                .partition(|step| match (&step.command, &step.makes) {
+                    (Command::DeclareParameter { .. }, Made::Term(id)) => {
+                        declared.insert(id.clone());
+                        true
+                    }
+                    (
+                        Command::SetTermText { element, .. }
+                        | Command::SetTermCategories { element, .. },
+                        _,
+                    ) => declared.contains(element),
+                    _ => false,
+                });
+        plan.steps = others;
+        plan.steps.extend(parameters);
         return plan;
     }
     let mut tops: HashMap<String, String> = HashMap::new();
@@ -159,13 +178,26 @@ pub(crate) fn written(document: &Document) -> Result<String, String> {
     xmi::write(document, &WriteOptions::default()).map_err(|error| error.to_string())
 }
 
-/// The kinds of the commands planned to make `sample`, each once.
-pub fn kinds(sample: &Document) -> BTreeSet<String> {
-    by_hand(plan(sample))
-        .steps
-        .iter()
-        .map(|step| command_kind(&step.command))
-        .collect()
+/// What making a sample takes.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Takes {
+    /// Whether it is a pattern file, made in the pattern editor.
+    pub pattern: bool,
+    /// The kinds of the commands planned to make it, each once.
+    pub commands: BTreeSet<String>,
+}
+
+pub fn takes(sample: &Document) -> Takes {
+    let plan = by_hand(plan(sample));
+    Takes {
+        pattern: plan.pattern,
+        commands: plan
+            .steps
+            .iter()
+            .map(|step| command_kind(&step.command))
+            .collect(),
+    }
 }
 
 /// Each element of `document` mapped to itself: a comparison of a case with

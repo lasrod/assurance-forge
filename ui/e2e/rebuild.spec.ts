@@ -1,7 +1,7 @@
 // The samples made by hand (step 2 of docs/roadmap/rebuild-testing.md, "The
 // same edits as gestures"): each command the core rebuild runs to make a
-// sample is made as the gesture a user makes (gestures.ts), from File ▸ New
-// Case, and what Save writes is compared by meaning with what the commands
+// sample is made as the gesture a user makes (gestures.ts), from New case or,
+// for a pattern file, New pattern…, and what Save writes is compared by meaning with what the commands
 // made. Undo all gives the new case and redo all the same case, by as many
 // edits at a time as undo keeps, and saving what was saved, opened again,
 // changes nothing.
@@ -20,7 +20,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
-import { Gestures, NO_GESTURE, type Script } from './gestures';
+import { Gestures, NOT_IN_A_CASE, type Script } from './gestures';
 import { testTime, wait } from './waits';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,9 +43,16 @@ test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: fa
 
 const ask = (...args: string[]) => execFileSync(binary, args, { encoding: 'utf8', maxBuffer: 1 << 28 }).trimEnd();
 
-/** The samples `af-rebuild` makes, each with the kinds of its commands. */
-const samples: Record<string, string[]> = existsSync(binary) ? (JSON.parse(ask('samples')) as Record<string, string[]>) : { [SMALL]: [] };
-const undriven = (sample: string) => samples[sample]!.filter((kind) => kind in NO_GESTURE);
+/** What making a sample takes: the pattern editor or not, and the kinds of its commands. */
+interface Takes {
+  pattern: boolean;
+  commands: string[];
+}
+
+/** The samples `af-rebuild` makes. */
+const samples: Record<string, Takes> = existsSync(binary) ? (JSON.parse(ask('samples')) as Record<string, Takes>) : { [SMALL]: { pattern: false, commands: [] } };
+/** The commands that make `sample` and that a case, which it is, offers no gesture for. */
+const undriven = (sample: string) => (samples[sample]!.pattern ? [] : samples[sample]!.commands.filter((kind) => kind in NOT_IN_A_CASE));
 
 const asked = process.env.AF_E2E_REBUILD ?? '';
 const driven = asked === 'all' ? Object.keys(samples).filter((sample) => undriven(sample).length === 0 && !(sample in NOT_DRIVEN)) : asked ? asked.split(',') : [SMALL];
@@ -79,11 +86,12 @@ async function steps(page: Page, key: string, count: number) {
   }
 }
 
-test('every command of every sample has a gesture, or is listed without one and why', () => {
-  const kinds = new Set(Object.values(samples).flat());
+test('every command of every sample has a gesture, and what a case offers none for is listed with why', () => {
+  const kinds = new Set(Object.values(samples).flatMap(({ commands }) => commands));
+  const inCases = new Set(Object.values(samples).flatMap(({ pattern, commands }) => (pattern ? [] : commands)));
   const gestures = new Set(Object.keys(new Gestures(null as unknown as Page, { steps: [] } as unknown as Script).gestures));
-  expect([...kinds].filter((kind) => !gestures.has(kind) && !(kind in NO_GESTURE)), 'commands with neither').toEqual([]);
-  expect(Object.keys(NO_GESTURE).filter((kind) => gestures.has(kind) || !kinds.has(kind)), 'listed, and with a gesture or in no sample').toEqual([]);
+  expect([...kinds].filter((kind) => !gestures.has(kind)), 'commands without a gesture').toEqual([]);
+  expect(Object.keys(NOT_IN_A_CASE).filter((kind) => !inCases.has(kind)), 'listed as not in a case, and in no case').toEqual([]);
   expect(Object.keys(NOT_DRIVEN).filter((sample) => !(sample in samples) || undriven(sample).length > 0), 'listed as not driven, and no such sample or already left out').toEqual([]);
 });
 
@@ -133,7 +141,7 @@ for (const sample of driven) {
     await test.step('opened again', async () => {
       const before = (await revision(page))!;
       await page.getByTestId('open-file').setInputFiles({ name: 'again.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(saved) });
-      await expect(page).toHaveTitle('again.sacm.xmi – Assurance Forge');
+      await expect(page).toHaveTitle(`again.sacm.xmi – ${script.pattern ? 'Pattern – ' : ''}Assurance Forge`);
       // A file opened is a revision on from the last.
       await expect.poll(() => revision(page)).toBeGreaterThan(before);
       expect(await save(page), 'opened and saved again').toBe(saved);
