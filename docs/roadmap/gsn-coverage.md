@@ -51,7 +51,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | SupportedBy | Built: added with each node, removed alone, repaired | E1 to E3, W1 to W4, W37; `remove_line.rs` | `AssertedInference`, `AssertedEvidence`, ends swapped [M] | Supported (GSN3-CORE-007) | Done |
 | InContextOf | Built | E4, W5 to W7, W27 | `AssertedContext`, ends swapped [M] | Supported (GSN3-CORE-008) | Done |
 | Undeveloped decorator, on a Goal | Built | R3, W26, W11, AF-GSN-010; `repair.rs` | `needsSupport` (attribute table) | Supported (GSN3-CORE-009) | Done |
-| Undeveloped decorator, on a Strategy (Table 1:2-1) | Blocked: AF-EDIT-021 refuses it | W26 | None: gap row 15 | Offered on goals and strategies (GSN3-CORE-009) | [Blocked](#blocked-by-sacm-23): the user decides later (gap row 15) |
+| Undeveloped decorator, on a Strategy (Table 1:2-1) | Blocked: no mark is offered on it | W26 | None: gap row 15 | Offered on goals and strategies (GSN3-CORE-009) | [Blocked](#blocked-by-sacm-23): the user decides later (gap row 15) |
 | Element identifier, unique (§1:2.1.2) | Built: read, given, changed, renumbered, checked | T1, W10, W15, W38, AF-GSN-009; `view.rs` `t1_the_gsn_identifier_tag_wins_over_the_sacm_id`, `wellformed.rs` `nodes_sharing_an_identifier_are_reported_once` | `assuranceForge.gsn.identifier` tagged value (T1) | Partial (GSN3-CORE-010) | Done; unique per module since MX22 of the [modular plan](modular-extension.md) (decided 5 December 2026, built in M11 on 6 December 2026) |
 | More than one top goal | Built | W8; trees side by side in `af-layout` | A `Claim` nothing reaches | Supported (GSN3-CORE-013) | Done |
 | A directed acyclic graph; several parents (§1:2.2.2) | Built: cycles reported and repaired; a second parent given | AF-GSN-001, W47 to W50; `connect.rs`, `wellformed.rs` `nodes_that_support_each_other_are_one_cycle_…` | Relationships as above | Cycles partial (GSN3-CORE-014) | Done (milestone 2, step 9) |
@@ -161,7 +161,7 @@ the standards feedback is tracked in issue #200.
 
 | Blocked | Why | What would unblock it |
 |---|---|---|
-| The undeveloped mark on a Strategy (gap row 15) | A Strategy is an `ArgumentReasoning`, which has no `assertionDeclaration` to hold `needsSupport` | Nothing yet: SACM 2.4 beta 1 drops `needsSupport` altogether, so the RTF needs to hear of it; or a tag of our own |
+| The undeveloped mark on a Strategy (gap row 15) | A Strategy is an `ArgumentReasoning`, which has no `assertionDeclaration` to hold `needsSupport` | SACM 2.4's `needsDevelopment` on every element (beta 1; Annex A's `isUndeveloped` on goals and strategies); or a tag of our own now |
 | An ACP on a Solution or a Context (gap row 7) | Both are `ArtifactReference`s, which have no `metaClaim` | SACM 2.4's `Claim.subject` (SACM24-83, in beta 1), as the ACP plan decided (A2); or a tag of our own now |
 | Defeat of a Strategy, a Solution or a Context (gap row 3) | None of them is an `Assertion`, so none has `defeated` | SACM 2.4's `isDefeated` on every argument element (beta 1); for a Strategy, possibly the defeat of the inference it is the reasoning of, as its challenge is carried (W29) |
 
