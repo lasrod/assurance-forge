@@ -340,12 +340,24 @@ fn codex_with_our_plugin_on_is_connected_by_it_unless_an_entry_takes_its_place()
         user.write(config, &plugin(name, set));
         assert_eq!(user.state(Tool::Codex), State::NotConnected, "{name} {set}");
     }
+    // Its server alone switched off, and off by the default: neither starts.
+    for off in [
+        "enabled = true\n[plugins.\"assurance-forge@x\".mcp_servers.assurance-forge]\nenabled = false",
+        "[plugins._default]\nenabled = false",
+    ] {
+        user.write(config, &plugin("assurance-forge@x", off));
+        assert_eq!(user.state(Tool::Codex), State::NotConnected, "{off}");
+    }
     let by_plugin = State::Package {
         version: None,
         older: false,
         also: None,
     };
-    for set in ["enabled = true", ""] {
+    for set in [
+        "enabled = true",
+        "",
+        "enabled = true\n[plugins._default]\nenabled = false",
+    ] {
         user.write(config, &plugin("assurance-forge@x", set));
         assert_eq!(user.state(Tool::Codex), by_plugin, "{set}");
         assert_eq!(user.connect_seen(Tool::Codex), Err(Refused::Nothing));
