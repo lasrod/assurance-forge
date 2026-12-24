@@ -16,6 +16,7 @@ export {
   ChoiceField,
   ContextMenu,
   DatumRoot,
+  DownloadLink,
   ExternalLink,
   Field,
   FieldAction,

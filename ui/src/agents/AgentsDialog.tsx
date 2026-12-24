@@ -23,7 +23,7 @@
 // settings are under them.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, Dialog, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, SegmentedControl, Status, type QuantityDef } from '../design';
+import { Button, Checkbox, Dialog, DownloadLink, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, SegmentedControl, Status, type QuantityDef } from '../design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { AGENT_SYSTEMS, SETUP_CLIENTS, agentFile, agentSystem, browserPlatform, installLink, isInstallClient, releaseAddress, setupForms, type AgentSystem, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
 import type { LinkProps } from '../shared/openAddress';
@@ -97,6 +97,8 @@ export function pairingText(pairing: AgentsPairing, t: T): string {
       return t('agentsWebRefused', { code: pairing.refused ?? '' });
     case 'unanswered':
       return t('agentsWebUnanswered');
+    case 'differs':
+      return t('agentsWebDiffers');
     default:
       return t('agentsWebDialing');
   }
@@ -246,8 +248,8 @@ export function AgentsDialog({
   // so the same words twice are said twice. One refused is said beside its
   // button instead, which stays.
   const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
-  /** Whether the (?) of no af-mcp answering has focus. */
-  const [unansweredFocused, setUnansweredFocused] = useState(false);
+  /** The state whose (?) has focus: that no af-mcp answered, or one of another version. */
+  const [tipFocused, setTipFocused] = useState<'unanswered' | 'differs' | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<{ client: string; key: number } | null>(null);
   // Where focus goes once a pressed button is gone with what it withdrew:
   // Stop sharing the pattern library, to the client's name; Ask before
@@ -305,6 +307,7 @@ export function AgentsDialog({
   const bundle = web && client === 'claudeDesktop' ? agentFile('bundle', system, release) : null;
   const download = web && onDownload ? (bundle ?? agentFile('program', system, release)) : null;
   const pairing = agents.on ? (agents.pairing ?? null) : null;
+  const pairTip = pairing?.state === 'unanswered' || pairing?.state === 'differs' ? pairing.state : tipFocused;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
   const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
@@ -418,16 +421,21 @@ export function AgentsDialog({
               />
             )}
             <p className="af-agents-file">
-              <Button
+              <DownloadLink
+                href={download}
+                fileName={download.slice(download.lastIndexOf('/') + 1)}
                 data-testid="agents-download-file"
-                data-link={download}
-                onClick={() => {
+                onClick={(event) => {
+                  // A plain press goes through a new browsing context, as an install link does: followed here, it
+                  // would ask to leave the page while the case has unsaved changes. Any other is the browser's.
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
                   onDownload(download);
                   copy(download, Promise.resolve(true));
                 }}
               >
                 {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
-              </Button>
+              </DownloadLink>
               <HelpTip
                 label={t(bundle ? 'agentsBundleAbout' : 'agentsProgramDownloadAbout')}
                 text={t(bundle ? 'agentsBundleDownloadTip' : system === 'windows' ? 'agentsProgramDownloadTip' : 'agentsProgramDownloadPosixTip')}
@@ -698,15 +706,19 @@ export function AgentsDialog({
         {stateLine}
         {/* Kept while it has focus: an agent that answers then would take it away, and focus would land on
             the checkbox, where the next Space turns agents off and ends the code (#1465). */}
-        {pairing && (pairing.state === 'unanswered' || unansweredFocused) && (
+        {pairing && pairTip && (
           <span
-            onFocus={() => setUnansweredFocused(true)}
+            onFocus={() => setTipFocused(pairTip)}
             onBlur={(event) => {
               // Not when only the window lost focus: the button has it still.
-              if (!event.currentTarget.contains(document.activeElement)) setUnansweredFocused(false);
+              if (!event.currentTarget.contains(document.activeElement)) setTipFocused(null);
             }}
           >
-            <HelpTip label={t('agentsWebUnansweredAbout')} text={t('agentsWebUnansweredTip')} data-testid="agents-unanswered-tip" />
+            <HelpTip
+              label={t(pairTip === 'differs' ? 'agentsWebDiffersAbout' : 'agentsWebUnansweredAbout')}
+              text={t(pairTip === 'differs' ? 'agentsWebDiffersTip' : 'agentsWebUnansweredTip')}
+              data-testid={`agents-${pairTip}-tip`}
+            />
           </span>
         )}
       </div>

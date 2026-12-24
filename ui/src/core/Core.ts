@@ -276,13 +276,14 @@ export type AgentAnswer = 'once' | 'whileOpen' | 'always' | 'notNow';
 /**
  * The web page's pairing with af-mcp (milestone 5, step 3, WL5): the code it
  * shows, and how far it got: dialing af-mcp, unanswered after about a
- * minute of it (#1465; it dials on), connected, refused with a code
+ * minute of it (#1465; it dials on), answered by one whose messages this
+ * page does not know (`differs`), connected, refused with a code
  * (AF-MCP-020 to AF-MCP-022), or blocked by the browser's local network
  * access (WL10).
  */
 export interface AgentsPairing {
   code: string;
-  state: 'dialing' | 'unanswered' | 'connected' | 'refused' | 'blocked';
+  state: 'dialing' | 'unanswered' | 'differs' | 'connected' | 'refused' | 'blocked';
   refused: string | null;
 }
 
