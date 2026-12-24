@@ -697,6 +697,10 @@ pub struct AcpMark {
     /// The SACM id of its argument package when another than the edge's:
     /// what a click opens. Null for a description.
     pub package: Option<String>,
+    /// Whether the Claim is the ACP's own description, drawn as no node
+    /// (R17): what is said of it is said at the square. False for a goal,
+    /// whether this diagram draws it or not.
+    pub description: bool,
     /// The square, centred on the line.
     pub square: Rect,
     pub label: TextLine,

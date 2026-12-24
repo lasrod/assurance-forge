@@ -42,6 +42,8 @@ fn acp(relationship: &str, claim: &str, label: &str, package: Option<&str>) -> A
         claim: claim.to_owned(),
         label: label.to_owned(),
         package: package.map(str::to_owned),
+        // The fixture's one description (R17).
+        description: claim == "ACP1",
     }
 }
 
@@ -243,11 +245,10 @@ fn w34_a_description_is_a_claim_of_the_lines_package_shown_by_the_acp() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let after = view(&strict(&document), "en");
-    assert!(
-        after
-            .acps
-            .contains(&acp("E2", &added.element, "ACP5", None))
-    );
+    assert!(after.acps.contains(&Acp {
+        description: true,
+        ..acp("E2", &added.element, "ACP5", None)
+    }));
     // Not a node: the ACP shows it, and its text is edited as a node's is.
     assert!(!after.nodes.iter().any(|node| node.id == added.element));
     assert!(

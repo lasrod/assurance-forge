@@ -413,39 +413,60 @@ export interface ProblemPlace {
 
 /**
  * Where the problem marks are: on each node with one, and beside the square
- * of each ACP whose description has one (#1595), on the side its label is
- * not. `squareOf` is the square as it is drawn, in CSS px.
+ * of each ACP whose description has one (#1595), beside its line and clear
+ * of its label. `squareOf` is the square as it is drawn, in CSS px.
  */
 function problemPlaces(
   diagram: Diagram,
   viewport: Viewport,
   problems: ReadonlyMap<string, ProblemMarkSeverity>,
-  squareOf: (acp: AcpMark, viewport: Viewport) => Rect = drawnSquare,
+  squareOf: (square: Rect, viewport: Viewport) => Rect = drawnSquare,
 ): ProblemPlace[] {
   const half = problemMarkSize(viewport.scale) / 2;
   const nodes = diagram.nodes.filter((node) => problems.has(node.id)).map((node) => ({ id: node.id, key: drawnKey(node), at: problemMarkCentre(node, viewport, diagram.edges) }));
-  const described = new Set(describedAcps(diagram));
   const acps = diagram.edges.flatMap((edge) =>
     edge.acps
-      .filter((acp) => described.has(acp) && problems.has(acp.claim))
+      .filter((acp) => acp.description && problems.has(acp.claim))
       .map((acp) => {
-        const square = squareOf(acp, viewport);
+        const square = squareOf(acp.square, viewport);
         const [x, y, beside] = [square.x + square.width / 2, square.y + square.height / 2, square.width / 2 + half + PROBLEM_MARK_CLEAR];
-        const at = { left: { x: x + beside, y }, right: { x: x - beside, y }, above: { x, y: y + beside }, below: { x, y: y - beside } }[labelSide(acp)];
+        const { label } = acp;
+        const words = drawnSquare({ x: label.x, y: label.baseline - label.size, width: label.width, height: label.size * 1.3 }, viewport);
+        // On either side of the line, never along it: the side the label is
+        // not on, else the one farther from it.
+        const sides = runsAcross(edge, acp) ? [{ x, y: y + beside }, { x, y: y - beside }] : [{ x: x - beside, y }, { x: x + beside, y }];
+        const apart = (at: Point) => Math.hypot(clamp(at.x, words.x, words.x + words.width) - at.x, clamp(at.y, words.y, words.y + words.height) - at.y);
+        const at = apart(sides[1]!) > apart(sides[0]!) ? sides[1]! : sides[0]!;
         return { id: acp.claim, key: `${acp.claim} ${edgeKey(edge)}`, at };
       }),
   );
   return [...nodes, ...acps];
 }
 
-/** An ACP's square as the diagram draws it, in CSS px of the canvas. */
-function drawnSquare({ square }: AcpMark, { scale, offsetX, offsetY }: Viewport): Rect {
+/** Whether the line runs across, rather than down, where the ACP's square is on it. */
+function runsAcross(edge: DiagramEdge, { square }: AcpMark): boolean {
+  const centre = { x: square.x + square.width / 2, y: square.y + square.height / 2 };
+  let across = false;
+  let nearest = Infinity;
+  edge.points.slice(1).forEach((to, index) => {
+    const from = edge.points[index]!;
+    const away = segmentsApart(centre, centre, from, to);
+    if (away >= nearest) return;
+    nearest = away;
+    across = Math.abs(to.x - from.x) > Math.abs(to.y - from.y);
+  });
+  return across;
+}
+
+/** A place of the diagram in CSS px of the canvas. */
+function drawnSquare(square: Rect, { scale, offsetX, offsetY }: Viewport): Rect {
   return { x: square.x * scale + offsetX, y: square.y * scale + offsetY, width: square.width * scale, height: square.height * scale };
 }
 
 /**
  * The problem mark under the canvas point, with a margin of 2 px, or null.
- * The mark is over its node, so it is asked first.
+ * The mark is over its node, so it is asked first. Of marks that overlap,
+ * the nearest; as near, the last drawn, which is on top.
  */
 export function hitProblemMark(
   diagram: Diagram,
@@ -456,8 +477,15 @@ export function hitProblemMark(
 ): ProblemPlace | null {
   if (!problems || problems.size === 0) return null;
   const reach = problemMarkSize(viewport.scale) / 2 + 2;
-  // The last drawn is on top: asked first.
-  return problemPlaces(diagram, viewport, problems).reverse().find(({ at }) => Math.abs(x - at.x) <= reach && Math.abs(y - at.y) <= reach) ?? null;
+  let nearest: ProblemPlace | null = null;
+  let least = Infinity;
+  for (const place of problemPlaces(diagram, viewport, problems)) {
+    const { at } = place;
+    const away = Math.hypot(x - at.x, y - at.y);
+    if (Math.abs(x - at.x) > reach || Math.abs(y - at.y) > reach || away > least) continue;
+    [nearest, least] = [place, away];
+  }
+  return nearest;
 }
 
 /** A use of a term under a canvas point: its node, and the mark under the point. */
@@ -917,8 +945,7 @@ export function boundsOf(diagram: Diagram, id: string): Rect | null {
 
 /** The ACPs that are a description (R17): no node is drawn for their Claim, so what is said of it is said at the square. */
 export function describedAcps(diagram: Diagram): AcpMark[] {
-  const nodes = new Set(diagram.nodes.map((node) => node.id));
-  return diagram.edges.flatMap((edge) => edge.acps).filter((acp) => acp.package === null && !nodes.has(acp.claim));
+  return diagram.edges.flatMap((edge) => edge.acps).filter((acp) => acp.description);
 }
 
 function acpBounds({ square, label }: AcpMark): Rect {
@@ -1101,7 +1128,7 @@ const UNFINISHED_HALF = 5;
 const OVERVIEW_ACP = 9;
 
 /** An ACP's square in the overview's pictures, in CSS px of the canvas. */
-function overviewSquare({ square }: AcpMark, viewport: Viewport): Rect {
+function overviewSquare(square: Rect, viewport: Viewport): Rect {
   const side = Math.max(OVERVIEW_ACP, square.width * viewport.scale);
   return {
     x: (square.x + square.width / 2) * viewport.scale + viewport.offsetX - side / 2,
@@ -1125,7 +1152,7 @@ function drawOverviewMarks(
   for (const acp of describedAcps(diagram)) {
     const review = overview.get(acp.claim)?.review;
     if (!review) continue;
-    const { x, y, width, height } = overviewSquare(acp, viewport);
+    const { x, y, width, height } = overviewSquare(acp.square, viewport);
     context.fillStyle = review === 'reviewed' ? palette.line : palette.ground;
     context.fillRect(x, y, width, height);
     context.strokeStyle = palette.line;
