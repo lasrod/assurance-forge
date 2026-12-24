@@ -2,17 +2,19 @@
 //! texts by language, the marks, the lines the view draws, what each away
 //! element and reference stands for, ACPs, the modules, their interfaces and
 //! names, the contract modules, the evidence's locations and its Artifacts' names,
-//! versions and dates. Not
-//! the SACM ids, the order, or the form of a relationship: nodes are paired
+//! versions, dates and what each covers, the glossary, and a pattern's
+//! description. Not the SACM ids, the order, or the form of a relationship: nodes are paired
 //! by the step that made each, so the ids never meet.
 
 use std::collections::{BTreeSet, HashMap};
 
-use af_gsn::view::{self, Edge, EdgeKind, Node, View};
+use af_gsn::view::{self, Edge, EdgeKind, LOWER_BOUND_KEY, Node, NodeKind, UPPER_BOUND_KEY, View};
 use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use crate::plan::{self, argument_packages, cited_through, contract_modules, participant_package};
 use crate::texts::{self, ENGLISH};
+
+mod glossary;
 
 /// One difference: the construct, as a plan step names it, and what differs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +38,8 @@ pub const INTERFACE: &str = "REBUILD-INTERFACE";
 pub const EXTRA: &str = "REBUILD-EXTRA";
 pub const EVIDENCE: &str = "REBUILD-EVIDENCE";
 pub const CASE: &str = "REBUILD-CASE";
+pub const GLOSSARY: &str = "REBUILD-GLOSSARY";
+pub const PATTERN: &str = "REBUILD-PATTERN";
 
 struct Compare<'a> {
     sample: &'a Document,
@@ -73,6 +77,13 @@ pub fn compare(
     compare.modules();
     compare.evidence();
     compare.case();
+    compare.glossary();
+    compare.pattern_topics();
+    // Two Solutions citing one report cover the same: said once.
+    let mut covers = BTreeSet::new();
+    compare.found.retain(|difference| {
+        !difference.construct.starts_with("covers ") || covers.insert(difference.construct.clone())
+    });
     compare.found
 }
 
@@ -136,7 +147,10 @@ impl Compare<'_> {
 
     fn texts(&mut self, s: &Node, r: &Node) {
         let id = &s.id;
-        if s.identifier != r.identifier {
+        // A choice draws neither identifier nor name (Table 1:3-1): its one
+        // text is its label, its statement (W84).
+        let choice = s.kind == NodeKind::Choice;
+        if s.identifier != r.identifier && !choice {
             self.differ(
                 format!("identifier {id}"),
                 TEXT,
@@ -146,12 +160,52 @@ impl Compare<'_> {
                 ),
             );
         }
-        if s.away.is_some() || s.term.is_some() {
+        let term = |node: &Node| node.term.as_ref().map(|context| context.term.clone());
+        if term(s).map(|term| self.to_rebuilt(&term)) != term(r) {
+            self.differ(
+                format!("term context {id}"),
+                TEXT,
+                format!("names {:?}, rebuilt naming {:?}", term(s), term(r)),
+            );
+        }
+        let participant = (
+            texts::alike(texts::participant(self.sample, &s.id)),
+            texts::alike(texts::participant(self.rebuilt, &r.id)),
+        );
+        if participant.0 != participant.1 {
+            self.differ(
+                format!("participant {id}"),
+                TEXT,
+                format!(
+                    "participant {:?} rebuilt as {:?}",
+                    participant.0, participant.1
+                ),
+            );
+        }
+        // Its other texts are those of what it cites.
+        if s.away.is_some() {
             return;
+        }
+        if choice {
+            for key in [LOWER_BOUND_KEY, UPPER_BOUND_KEY] {
+                let bound = |document: &Document, id: &str| {
+                    document
+                        .get(id)
+                        .map(|element| view::choice_bound_tags(element, key))
+                };
+                let (a, b) = (bound(self.sample, &s.id), bound(self.rebuilt, &r.id));
+                if a != b {
+                    self.differ(
+                        format!("choice bound {id}"),
+                        MARK,
+                        format!("{key} {a:?} rebuilt as {b:?}"),
+                    );
+                }
+            }
         }
         let (s_name, s_statement) = texts::of_alike(self.sample, &s.id);
         let (r_name, r_statement) = texts::of_alike(self.rebuilt, &r.id);
-        if s_name != r_name {
+        if s_name != r_name && !choice {
             self.differ(
                 format!("name {id}"),
                 TEXT,
@@ -223,8 +277,11 @@ impl Compare<'_> {
                 ("public", s.public, r.public),
             ] {
                 // Public in the module it was made in: what the module's
-                // difference says.
-                if a != b && !(word == "public" && self.misplaced.contains(id)) {
+                // difference says. An away element is public when its own
+                // module's interface publishes it (R26), which `modules`
+                // compares.
+                let said = word == "public" && (self.misplaced.contains(id) || s.away.is_some());
+                if a != b && !said {
                     // An away element shows the marks of what it cites (MX3,
                     // MX4, DF7): named by that; its uninstantiated mark is
                     // its own (R13, R19).
@@ -352,23 +409,45 @@ impl Compare<'_> {
                 .push(edge);
         }
         let mut found = Vec::new();
+        let mut pairs = Vec::new();
+        let mut unpaired = Vec::new();
         for edge in &self.sv.edges {
             let key = Self::key(&self.sv, edge, &to_rebuilt);
-            let construct = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
-            let paired = rebuilt
+            match rebuilt
                 .get_mut(&key)
-                .and_then(|edges| (!edges.is_empty()).then(|| edges.remove(0)));
-            let Some(r) = paired else {
-                found.push(Difference {
-                    construct,
-                    code: LINE,
-                    detail: format!(
-                        "{:?} line from {} to {} is not drawn",
-                        edge.kind, edge.from, edge.to
-                    ),
-                });
-                continue;
-            };
+                .and_then(|edges| (!edges.is_empty()).then(|| edges.remove(0)))
+            {
+                Some(r) => pairs.push((edge, r)),
+                None => unpaired.push((edge, key)),
+            }
+        }
+        // Of what is left, the same ends joined by a line of another kind:
+        // one difference, not a line lost and another extra.
+        for (edge, key) in unpaired {
+            let other = rebuilt
+                .iter()
+                .filter(|(other, edges)| other.1 == key.1 && other.2 == key.2 && !edges.is_empty())
+                .map(|(other, _)| other.clone())
+                .min();
+            let drawn = other
+                .and_then(|other| rebuilt.get_mut(&other))
+                .map(|edges| edges.remove(0));
+            found.push(Difference {
+                construct: format!("line {} {}>{}", edge.relationship, edge.from, edge.to),
+                code: LINE,
+                detail: format!(
+                    "{:?} line from {} to {} {}",
+                    edge.kind,
+                    edge.from,
+                    edge.to,
+                    drawn.map_or_else(
+                        || "is not drawn".to_owned(),
+                        |other| format!("drawn as {:?}", other.kind)
+                    )
+                ),
+            });
+        }
+        for (edge, r) in pairs {
             if edge.defeated != r.defeated {
                 found.push(Difference {
                     construct: format!("defeated {}", edge.relationship),
@@ -376,7 +455,20 @@ impl Compare<'_> {
                     detail: format!("defeated: {} rebuilt as {}", edge.defeated, r.defeated),
                 });
             }
-            if edge.multiplicity != r.multiplicity {
+            let label = |document: &Document, edge: &Edge| {
+                let shown = edge.multiplicity.as_ref().and_then(|m| m.label.as_ref());
+                shown.map(|_| texts::alike(texts::multiplicity_label(document, &edge.to)))
+            };
+            let labels = (label(self.sample, edge), label(self.rebuilt, r));
+            if labels.0 != labels.1 {
+                found.push(Difference {
+                    construct: format!("multiplicity label {}", edge.to),
+                    code: MARK,
+                    detail: format!("label {:?} rebuilt as {:?}", labels.0, labels.1),
+                });
+            }
+            let ball = |edge: &Edge| edge.multiplicity.as_ref().map(|ball| ball.kind);
+            if ball(edge) != ball(r) {
                 found.push(Difference {
                     construct: format!(
                         "multiplicity {} {}>{}",
@@ -732,7 +824,11 @@ impl Compare<'_> {
                     }
                 }
                 let b = b.map(|b| location(self.rebuilt, b));
-                if Some(&a) != b.as_ref() {
+                // One that is a term alone makes no Resource: the plan
+                // reports the term (L8).
+                let a_term =
+                    a.is_empty() && texts::location_names_a_term(self.sample, &at.resource);
+                if Some(&a) != b.as_ref() && !a_term {
                     found.push(Difference {
                         construct: format!("location {} {}", piece.id, at.resource),
                         code: EVIDENCE,
@@ -779,11 +875,72 @@ impl Compare<'_> {
                         b.date.clone(),
                     )
                 });
-                if Some(&a) != b.as_ref() {
+                // One named by a term alone is not made: the plan reports
+                // the term (L8), and a version or a date is compared.
+                let a_term = a.1.is_none()
+                    && a.2.is_none()
+                    && self
+                        .sample
+                        .get(&at.artifact)
+                        .and_then(|element| element.name())
+                        .is_some_and(|name| name.expression().is_some());
+                if Some(&a) != b.as_ref() && !a_term {
                     found.push(Difference {
                         construct: format!("artifact {} {}", piece.id, at.artifact),
                         code: EVIDENCE,
                         detail: format!("name, version and date {a:?} rebuilt as {b:?}"),
+                    });
+                }
+            }
+            for at in &piece.artifacts {
+                let covers = |of: &[af_registers::covers::Covered]| -> BTreeSet<_> {
+                    of.iter()
+                        .map(|covered| {
+                            let language = covered.name_language.clone().unwrap_or_default();
+                            (
+                                covered.key.clone(),
+                                texts::name_alike(
+                                    covered.name.clone().map(|name| (language, name)),
+                                ),
+                                covered.version.clone(),
+                            )
+                        })
+                        .collect()
+                };
+                let Some(b) = mapped(self.map, &at.artifact).and_then(|artifact| {
+                    other
+                        .artifacts
+                        .iter()
+                        .find(|cited| cited.artifact == artifact)
+                }) else {
+                    continue;
+                };
+                // Evidence that is also covered is one Artifact, not two
+                // alike.
+                for covered in &at.covers {
+                    let input = &covered.input;
+                    let Some(made) = mapped(self.map, input) else {
+                        continue;
+                    };
+                    if b.covers.iter().any(|other| {
+                        (&other.key, &other.version) == (&covered.key, &covered.version)
+                            && other.input != made
+                    }) {
+                        found.push(Difference {
+                            construct: format!("covers {} evidence {input}", at.artifact),
+                            code: EVIDENCE,
+                            detail:
+                                "covers an Artifact that is evidence too, rebuilt covering another"
+                                    .to_owned(),
+                        });
+                    }
+                }
+                let (a, b) = (covers(&at.covers), covers(&b.covers));
+                if a != b {
+                    found.push(Difference {
+                        construct: format!("covers {}", at.artifact),
+                        code: EVIDENCE,
+                        detail: format!("covers {a:?} rebuilt as {b:?}"),
                     });
                 }
             }

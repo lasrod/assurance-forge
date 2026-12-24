@@ -70,6 +70,20 @@ below finds them all, and the user decides which is which.
 - The user rules on the first gap list; the tracking issue gets its
   checklist (RB7).
 
+Extended on 24 December 2026 to every other sample but those named below,
+and to the glossary, pattern files, choices, multiplicity labels and what a
+report covers. A gap found since the first list is `proposed-gap` or
+`proposed-deliberate` with why, which the test accepts and prints and
+`cargo xtask rebuild` lists last, until the user rules. A test fails on a
+sample that is neither rebuilt nor left out with a reason.
+
+| Not covered yet | Why |
+|---|---|
+| `contract-checks`, `cross-module-checks`, `defeated-problems`, `export-reading`, `modular-checks`, `modular-contract-checks`, `nested-modules-mixed`, `problems-registers`, `public-problems` | Each exists to hold faults, which the editor refuses by design |
+| `linked-case`, `linked-steering` | Linking a file needs the shell that opens the other one |
+| A pattern's copy or use inside a case (TP14) | Reported as not planned; none of the rebuilt samples is made by it |
+| The name of a package of evidence, and the description of an interface or an Artifact | Not compared |
+
 ### 2. The same edits as gestures (later)
 
 Each command of the plan turned into its gesture: a menu item, a drag, a
