@@ -2482,6 +2482,12 @@
     margin-block-end: var(--datum-space-12);
   }
 
+  /* A name and the replacement typed over it, one text's two languages: 8px
+     apart with the rows' own 4px, as DATUM has them. */
+  .af-contents > .af-text-property[data-stacked]:has(~ .af-text-property) {
+    margin-block-end: var(--datum-space-4);
+  }
+
   /* The label at the size of the other labels beside it, (?) or none. */
   .af-text-property > .af-field-label-row,
   .af-text-property > .af-field-label-row > .datum-field-label,
