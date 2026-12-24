@@ -283,6 +283,7 @@ Built:
 - `architecture`, `modular-large`, `contract-table`, `multiplicity`, `defeat`, `oasc-ja` and the sanitized case against `gaps.toml`, the user's rulings of 17 December 2026 there, each gap with its issue (#1328)
 - the other samples of `testdata/sacm/` but those that hold faults or link files, each left out with its reason (`LEFT_OUT`), with the glossary, pattern files, choices, multiplicity labels and what a report covers; what they found that no edit makes is in `gaps.toml` as proposed, which the test and `cargo xtask rebuild` print until the user rules
 - not yet a pattern's copy or use in a case, nor linked files
+- step 2: the script of a sample for the browser (`gestures`), its commands by the rebuilt case's ids with what each made, as a user makes them by hand (`by_hand`), and the comparison of what the interface saved; the example `gestures` answers both to `ui/e2e/rebuild.spec.ts`
 
 ## af-agent
 
