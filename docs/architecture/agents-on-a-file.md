@@ -89,6 +89,6 @@ act on. Left open from the trials:
 |---|---|
 | A packet repeats its profile's guidelines for each node, about 25 KB of a 40 KB packet; a review of many nodes spends that each time | Step 4's review skills, which can read the guidelines once. A pass reviewer reads only its own pass's (MF19, #807) |
 | A packet's evidence path is the case's and grows with it: 11 KB for the top goal of the largest sample | Watched; SCCG names no state for a package cut short |
-| A claim's pre-check `check-explicit-strategy` points to AR.2, which no pass of the claim profile has, so the agent cannot cite it there | A question for SCCG, not yet raised |
+| A claim's pre-check `check-explicit-strategy` points to AR.2, which no pass of the claim profile has, so the agent cannot cite it there | Asked of SCCG on 24 December 2026: [SCCG #66](https://github.com/lasrod/safety-case-core-guidelines/issues/66) |
 | AF-REVIEW-025 names the guideline and the pass, not the pass that has the guideline | A later change to the core's refusal |
 | The packet reference is JSON inside a string; `unmarked` and `save_review`'s bare file name were not clear to the agent | Their descriptions, when the tools are next changed |

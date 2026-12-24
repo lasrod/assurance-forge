@@ -147,7 +147,7 @@ needs nothing in the core, is listed for the SCCG work its plan still has.
 | Choice: a Strategy above or below it | Stricter: refused, as the maintainer decided on 13 December 2026 (G5-Q2 (c), AF-EDIT-112), each alternative written as a Goal; Use pattern… refuses a pattern holding one (AF-EDIT-100). A ball on the line into a choice is no longer refused (G5-Q1, W91) | [Pattern plan](pattern-multiplicity.md), G5's questions |
 | Template arguments and the instantiation data reference (§1:3.5) | Not built | Out of the [pattern templates plan](pattern-templates.md) (TP16): no carrier, gap row 17 |
 | A contract reference added by the editor | Read: drawn and opened, not added | No plan yet: K2 left it out |
-| Statement form checked | Nothing to build in the core (ST2); the SCCG issue (SS-1) not filed, the pre-check (SS-2) waits for SCCG | [Statement form plan](gsn-statement-form.md) (decided) |
+| Statement form checked | Nothing to build in the core (ST2); the SCCG issue (SS-1) is filed ([SCCG #65](https://github.com/lasrod/safety-case-core-guidelines/issues/65)), the pre-check (SS-2) waits for SCCG (#1179) | [Statement form plan](gsn-statement-form.md) (decided) |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | None: [blocked by SACM 2.3](#blocked-by-sacm-23), the user decides later |
 
 ## Blocked by SACM 2.3

@@ -60,6 +60,7 @@ Decided on 5 December 2026: **(c)**.
 
 ## The goals
 
-- [ ] **SS-1.** The SCCG issue (ST3); the inventory's row (ST2).
+- [x] **SS-1.** The SCCG issue (ST3), filed on 24 December 2026 as
+      [SCCG #65](https://github.com/lasrod/safety-case-core-guidelines/issues/65); the inventory's row (ST2).
 - [ ] **SS-2.** The pre-check in `af-sccg`, when SCCG publishes it, as V15 to
       V19 were built.
