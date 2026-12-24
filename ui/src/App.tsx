@@ -1010,11 +1010,12 @@ export function App({
   // What covers the canvas, which stays as it was beneath it.
   const canvasCovered = tableShown || overviewShown;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
+  // Another module's Goal drawn here is not its own (#1624).
   const hasTopGoal = useMemo(() => {
     if (!diagram) return false;
     const supported = new Set(diagram.diagram.edges.filter((edge) => edge.kind === 'supportedBy').map((edge) => edge.to));
     const challengers = new Set(diagram.diagram.edges.filter((edge) => edge.kind === 'challenge').map((edge) => edge.from));
-    return diagram.diagram.nodes.some((node) => node.kind === 'goal' && node.away === null && !supported.has(node.id) && !challengers.has(node.id));
+    return diagram.diagram.nodes.some((node) => node.kind === 'goal' && node.away === null && node.package === null && !supported.has(node.id) && !challengers.has(node.id));
   }, [diagram]);
   // The empty canvas offers New Module… (#1453, MB2), as the Case Explorer's rows do.
   // Not on a contract module's canvas, which holds its away goal, nor where
