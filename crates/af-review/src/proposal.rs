@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
@@ -1779,9 +1779,8 @@ impl Review {
         // Those built on it, made again with it: judged as a rebase judges
         // them when what it left is known, else made again as Make again
         // makes them, given its new ids.
-        if left_then.is_none() {
-            self.made_again_on(id, given, case, language);
-        } else if let Some(then) = left_then {
+        let root = (id.to_owned(), given.clone());
+        let again = if let Some(then) = left_then {
             let mut left = HashMap::new();
             left.insert(
                 id.to_owned(),
@@ -1791,8 +1790,11 @@ impl Review {
                     given,
                 },
             );
-            self.rebase_with(case, language, left, Some(id));
-        }
+            self.rebase_with(case, language, left, Some(id))
+        } else {
+            self.made_again_on(id, given, case, language)
+        };
+        self.carry_ids(Some(root), &again);
         let index = self.proposal_index(id)?;
         Ok(&self.proposals[index])
     }
@@ -1800,17 +1802,19 @@ impl Review {
     /// The undecided proposals built on `id`, just made again, and on them,
     /// each made again on what the one it is built on now leaves, given the
     /// ids those gave anew (`given`, then each one's own): current, or
-    /// stale with the command refused (PP7, AU4).
+    /// stale with the command refused (PP7, AU4). Those made again, each
+    /// with its own new ids.
     fn made_again_on(
         &mut self,
         id: &str,
         mut given: HashMap<String, String>,
         case: &Document,
         language: &str,
-    ) {
+    ) -> Vec<Rebased> {
         let shared = Arc::new(case.clone());
         let mut carried: HashMap<String, HashMap<String, String>> = HashMap::new();
         carried.insert(id.to_owned(), std::mem::take(&mut given));
+        let mut again = Vec::new();
         for index in 0..self.proposals.len() {
             let proposal = &self.proposals[index];
             let Some(after) = proposal.after.clone() else {
@@ -1837,13 +1841,17 @@ impl Review {
                         None,
                         &af_gsn::view::view(made.document(), language),
                     );
+                    let anew: Vec<(String, String)> = renamed
+                        .iter()
+                        .filter(|pair| pair.was != pair.is)
+                        .map(|pair| (pair.was.clone(), pair.is.clone()))
+                        .collect();
                     let mut own = ids;
-                    own.extend(
-                        renamed
-                            .iter()
-                            .filter(|pair| pair.was != pair.is)
-                            .map(|pair| (pair.was.clone(), pair.is.clone())),
-                    );
+                    own.extend(anew.iter().cloned());
+                    again.push(Rebased {
+                        id: this.clone(),
+                        ids: anew,
+                    });
                     proposal.steps = made.steps();
                     compose(&mut proposal.renamed, renamed);
                     proposal.held = None;
@@ -1861,6 +1869,92 @@ impl Review {
                 }
                 None => {}
             }
+        }
+        again
+    }
+
+    /// Gives the undecided proposals built on others the ids those got
+    /// anew, where they were not made again with them (#1651): one held
+    /// stale, or with no case to compare, goes on naming what the one it is
+    /// built on made. Left as they were, its commands would name whatever
+    /// got the old ids since, and Make again would write there.
+    ///
+    /// `again` is what was just made again, each with its own new ids, and
+    /// `root` the one the user made again, with its. An id of its own that
+    /// one given now is changes for another, so the two stay apart.
+    fn carry_ids(&mut self, root: Option<(String, HashMap<String, String>)>, again: &[Rebased]) {
+        let mut carried: HashMap<String, HashMap<String, String>> = root.into_iter().collect();
+        if carried.values().all(HashMap::is_empty) && again.iter().all(|each| each.ids.is_empty()) {
+            return;
+        }
+        // A proposal comes after the one it is built on.
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            if proposal.status != ProposalStatus::Open || carried.contains_key(&proposal.id) {
+                continue;
+            }
+            let mut ids = proposal
+                .after
+                .as_ref()
+                .and_then(|after| carried.get(after))
+                .cloned()
+                .unwrap_or_default();
+            if let Some(made) = again.iter().find(|each| each.id == proposal.id) {
+                ids.extend(made.ids.iter().cloned());
+                carried.insert(proposal.id.clone(), ids);
+                continue;
+            }
+            if ids.is_empty() {
+                continue;
+            }
+            let mut own: BTreeMap<String, String> = BTreeMap::new();
+            for id in proposal.steps.iter().flat_map(|step| &step.created) {
+                if ids.values().any(|given| given == id) {
+                    let other = self.unnamed_like(id, ids.values().chain(own.values()));
+                    own.insert(id.clone(), other);
+                }
+            }
+            ids.extend(own.iter().map(|(was, is)| (was.clone(), is.clone())));
+            let proposal = &mut self.proposals[index];
+            for step in &mut proposal.steps {
+                step.command = step.command.with_ids(&ids);
+                for id in &mut step.created {
+                    if let Some(other) = own.get(id) {
+                        id.clone_from(other);
+                    }
+                }
+            }
+            for (was, is) in own {
+                match proposal.renamed.iter_mut().find(|pair| pair.is == was) {
+                    Some(pair) => pair.is = is,
+                    None => proposal.renamed.push(Renamed {
+                        was,
+                        is,
+                        was_identifier: None,
+                        is_identifier: None,
+                    }),
+                }
+            }
+            carried.insert(proposal.id.clone(), ids);
+        }
+    }
+
+    /// An id in the form of `id` that no proposal's commands name or
+    /// created, nor `taken` holds.
+    fn unnamed_like<'a>(&self, id: &str, taken: impl Iterator<Item = &'a String>) -> String {
+        let mut named: HashSet<String> = taken.cloned().collect();
+        for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
+            named.extend(step.command.ids());
+            named.extend(step.created.iter().cloned());
+        }
+        let stem = id.trim_end_matches(|each: char| each.is_ascii_digit());
+        let mut number = named.len();
+        loop {
+            let other = format!("{stem}{number}");
+            if !named.contains(&other) {
+                return other;
+            }
+            number += 1;
         }
     }
 
@@ -2101,6 +2195,7 @@ impl Review {
         let pending = std::mem::take(&mut self.rebasing).moved;
         let before = self.revision;
         let rebased = self.rebase_with(case, language, HashMap::new(), None);
+        self.carry_ids(None, &rebased);
         if pending && self.revision == before {
             self.revision += 1;
         }
@@ -2581,6 +2676,7 @@ impl Review {
             .partition(|(id, _)| !roots.contains(&self.root(id)));
         self.rebasing.made = still;
         let shared = self.rebasing.on.as_ref().map(|on| Arc::clone(&on.shared));
+        let mut again = Vec::new();
         for (id, outcome) in ready {
             // Decided or removed since it was made again: nothing to take in.
             let Some(index) = self
@@ -2590,9 +2686,11 @@ impl Review {
             else {
                 continue;
             };
-            let (moved, _) = self.taken_in(index, outcome, shared.as_ref());
+            let (moved, made) = self.taken_in(index, outcome, shared.as_ref());
             self.rebasing.moved |= moved;
+            again.extend(made);
         }
+        self.carry_ids(None, &again);
         if self.rebasing.waiting.is_empty() && self.rebasing.made.is_empty() {
             if std::mem::take(&mut self.rebasing.moved) {
                 self.revision += 1;
