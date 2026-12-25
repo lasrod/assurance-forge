@@ -67,8 +67,8 @@ interface MenuBarProps {
   onRedo: () => void;
   /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
-  /** Review ▸ Open Change File… (#1489): what a change to the product affects; `reason` says why it cannot be now. */
-  changes: { reason: string | null; onOpen: () => void };
+  /** What the views of the centre add to the menus (docs/roadmap/interface-views.md, IV6), such as Review ▸ Open Change File… (#1489); `reason` says why one cannot be chosen now. */
+  viewEntries: readonly { menu: 'review'; id: string; name: string; /** As a view's `letter` in `centre`. */ letter: string; reason: string | null; onAction: () => void }[];
   /** Help ▸ Open the Example (MB7): the welcome page's example case. */
   onExample: () => void;
   /** Help ▸ Keyboard Shortcuts… (MB7). */
@@ -249,7 +249,7 @@ function Menus({
   onSaveReview,
   onSaveReviewAs,
   onOpenReview,
-  changes,
+  viewEntries,
   onLinkedFiles,
   onExportReview,
   onExportSvg,
@@ -279,6 +279,7 @@ function Menus({
   element = null,
   review = null,
 }: MenuBarProps) {
+  const inReview = viewEntries.filter((entry) => entry.menu === 'review');
   const viewOffered = centre.views.some((view) => view.offered);
   return (
     <DatumMenuBar label={t('menu')}>
@@ -481,10 +482,12 @@ function Menus({
           {t('exportReview')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem mnemonic={mnemonic('openChanges')} id="openChanges" unavailable={changes.reason !== null} reason={changes.reason ?? undefined} onAction={changes.onOpen}>
-          {t('openChanges')}
-        </MenuItem>
-        <MenuSeparator />
+        {inReview.map((entry) => (
+          <MenuItem key={entry.id} mnemonic={firstLetter(entry.letter)} id={entry.id} unavailable={entry.reason !== null} reason={entry.reason ?? undefined} onAction={entry.onAction}>
+            {entry.name}
+          </MenuItem>
+        ))}
+        {inReview.length > 0 && <MenuSeparator />}
         <MenuItem mnemonic={mnemonic('reviewerNameMenu')} id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>

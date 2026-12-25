@@ -75,6 +75,41 @@ test('what it shows in the diagram leaves it, and the canvas has the focus', asy
   await expect(page.locator('.af-canvas-host')).toBeFocused();
 });
 
+test('its entry in a menu does what it says, and shows it, from the diagram and from another view', async ({ page }) => {
+  await opened(page);
+  const entry = async (name: string) => {
+    await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+    return page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name });
+  };
+  await (await entry('Count Once More')).click();
+  await expect(view(page).getByRole('button', { name: 'Count 1' })).toBeVisible();
+  await expect(choice(page, 'Test view')).toBeChecked();
+  await choice(page, 'Overview').check();
+  await (await entry('Count Once More')).click();
+  await expect(view(page).getByRole('button', { name: 'Count 2' })).toBeVisible();
+  // After the overview's, in the order of the list.
+  await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
+  const names = await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem').allTextContents();
+  const at = names.findIndex((name) => name.startsWith('Open Change File…'));
+  expect(at).toBeGreaterThan(-1);
+  expect(names[at + 1]).toContain('Count Once More');
+});
+
+test('an entry is unavailable, and says why, with no file open and where its view is not offered', async ({ page }) => {
+  await page.goto('/?lang=en&views=test');
+  const review = page.getByRole('menuitem', { name: 'Review', exact: true });
+  const entry = (name: string) => page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name });
+  await review.click();
+  for (const name of ['Open Change File…', 'Count Once More']) {
+    await expect(entry(name)).toHaveAttribute('aria-disabled', 'true');
+    await expect(entry(name)).toHaveAccessibleDescription('Open a file first.');
+  }
+  await opened(page, 'pattern-file.sacm.xmi');
+  await review.click();
+  await expect(entry('Open Change File…')).toHaveAccessibleDescription('Not for a pattern or its copy.');
+  await expect(entry('Count Once More')).not.toHaveAttribute('aria-disabled', 'true');
+});
+
 test('each view says what it is offered for: in a pattern file, this one and not the overview', async ({ page }) => {
   await opened(page, 'pattern-file.sacm.xmi');
   await expect(choice(page, 'Overview')).toHaveCount(0);

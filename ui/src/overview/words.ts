@@ -249,6 +249,12 @@ const ja: Record<OverviewWord, string> = {
 
 export const words = { en, ja };
 
+/** Review ▸ Open Change File… (#1489). */
+export const openChangesWords = {
+  en: { name: 'Open Change File…', notOffered: 'Not for a pattern or its copy.' },
+  ja: { name: '変更ファイルを開く…', notOffered: 'パターンとその写しには使えません。' },
+};
+
 /** What words the overview: its own words, and those of the interface. */
 export type T = (key: OverviewWord | MessageKey, values?: Record<string, string | number>) => string;
 

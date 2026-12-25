@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
 import { AboutDialog, SOURCE } from './shell/AboutDialog';
@@ -113,7 +113,7 @@ import {
 } from './design';
 import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { quoting, slot } from './shared/caseText';
-import type { CentreView } from './shared/centreView';
+import type { CentreView, CentreViewActions } from './shared/centreView';
 import {
   choosePanels,
   isPanel,
@@ -191,7 +191,7 @@ import { selectionMenuItems } from './diagram/selectionMenuItems';
 import { OpeningProgress, openingLabel, useOpeningShown } from './shell/OpeningProgress';
 import { FacesProgress, useFacesShown, useFacesWaiting } from './shell/FacesProgress';
 import type { FacesWait } from './core/facesOnDemand';
-import { CHANGES_BYTES_MAX, PATTERN_BYTES_MAX, changesTooLarge, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
+import { PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './shell/fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -228,8 +228,6 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** The diagram among the views of the centre: what every one returns to. */
 const DIAGRAM = 'diagram';
-/** The view a change file is shown in, until a view brings its menu entries itself (docs/roadmap/interface-views.md, IV6). */
-const CHANGE_FILE_VIEW = 'overview';
 
 /** The id of the name, in the status bar's chip, of the pattern's copy shown. */
 const COPY_NAME_ID = 'af-pattern-copy-name';
@@ -286,9 +284,8 @@ export function App({
   // diagram, which comes back for it, also when it was the one shown or
   // selected already.
   const [centre, setCentre] = useState<{ view: string; of: typeof opened } | null>(null);
-  // A change file held beside the file it was opened for (#1489), counted so
-  // that another in its place is read. What the user makes of it is the overview's.
-  const [changes, setChanges] = useState<{ of: typeof opened; at: number } | null>(null);
+  // What each view does when an entry of its in a menu is chosen (IV6).
+  const [viewActions] = useState(() => new Map(views.map((each) => [each.id, createRef<CentreViewActions>()])));
   const showPackage = (id: string | null) => {
     setCentre(null);
     focusOnShow.current = null;
@@ -2326,20 +2323,6 @@ export function App({
     else go();
   }, [core, openReviewWith, followEdit, findingsNow]);
   const reviewInput = useRef<HTMLInputElement>(null);
-  // Review ▸ Open Change File… (#1489): held, never written to the file, and
-  // shown by the overview. It replaces only another change file.
-  const { openChanges: openChangesWith, closeChanges } = doc;
-  const changesInput = useRef<HTMLInputElement>(null);
-  const showChanges = async (read: Parameters<typeof openChangesWith>[0]) => {
-    if (!(await openChangesWith(read))) return;
-    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1 }));
-    showView(CHANGE_FILE_VIEW);
-  };
-  const openChanges = () => {
-    const dialog = core?.openChangesDialog;
-    if (dialog) void showChanges(() => dialog());
-    else changesInput.current?.click();
-  };
   // The report beside a case the desktop opens (RR9): offered once the
   // recovery question is answered, while the review holds nothing.
   const [beside, setBeside] = useState<string | null>(null);
@@ -2894,7 +2877,16 @@ export function App({
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
-        changes={{ reason: !hasFile ? t('changesNoFile') : viewsOffered.some((each) => each.id === CHANGE_FILE_VIEW) ? null : t('changesNotHere'), onOpen: openChanges }}
+        viewEntries={views.flatMap((each) =>
+          (each.entries ?? []).map(({ menu, action, words }) => ({
+            menu,
+            id: `${each.id}-${action}`,
+            name: words[language].name,
+            letter: words.en.name,
+            reason: !hasFile ? t('viewEntryNoFile') : viewsOffered.includes(each) ? null : words[language].notOffered,
+            onAction: () => viewActions.get(each.id)?.current?.[action]?.(),
+          })),
+        )}
         onLinkedFiles={hasFile && linkedFiles.files.length > 0 ? linkedFiles.show : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
@@ -3038,20 +3030,6 @@ export function App({
               ),
             followEdit,
           );
-        }}
-      />
-      <input
-        ref={changesInput}
-        type="file"
-        accept=".json"
-        hidden
-        data-testid="open-changes-file"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (!file) return;
-          // One over its cap is refused by its size, unread (SD14).
-          void showChanges((on) => readCapped(file, CHANGES_BYTES_MAX).then((read) => (read.kind === 'bytes' ? on.openChangesBytes(read.bytes) : changesTooLarge())));
         }}
       />
       <input
@@ -3782,6 +3760,8 @@ export function App({
                   key={`${id}|${opened}`}
                   core={core}
                   shown={centreShown === id}
+                  actions={viewActions.get(id)!}
+                  show={() => showView(id)}
                   version={viewVersion}
                   language={language}
                   selected={selected}
@@ -3803,13 +3783,7 @@ export function App({
                     ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
                     unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
                   }}
-                  changeFile={{
-                    at: changes?.of === opened ? changes.at : 0,
-                    close: () => {
-                      setChanges(null);
-                      void closeChanges();
-                    },
-                  }}
+                  changeFile={{ open: doc.openChanges, close: doc.closeChanges }}
                 />
               ))}
             {tableShown && centreShown === null && (

@@ -2,8 +2,8 @@
 // in place of the diagram, such as the Assurance Overview. App is given the
 // list of them (views.ts) and names none.
 
-import type { ComponentType, ReactNode } from 'react';
-import type { ChangeReport, ChangeSuggestion, ChangeVerdict, Core, KeptSuggestion, OutlineDescription, OutlineRow, Package } from '../core/Core';
+import type { ComponentType, ReactNode, Ref } from 'react';
+import type { ChangeReport, ChangeSuggestion, ChangeVerdict, ChangesOpened, Core, KeptSuggestion, OutlineDescription, OutlineRow, Package } from '../core/Core';
 import type { Language, Words } from '../i18n/messages';
 import type { PanelId } from '../shell/layout';
 
@@ -14,6 +14,8 @@ export interface CentreView {
   words: Words<'viewName'>;
   /** Whether it is offered for what is open. Nothing is asked while no diagram is there. */
   offered: (open: { pattern: boolean; copy: boolean }) => boolean;
+  /** What it adds to the menus, in this order. */
+  entries?: readonly CentreViewEntry[];
   /**
    * There from when a file is open until another is, so that its state
    * outlives a look at the diagram. Not `shown`, it draws nothing and asks
@@ -22,10 +24,26 @@ export interface CentreView {
   Component: ComponentType<CentreViewProps>;
 }
 
+/** An entry of a view in a menu: there always, and unavailable, with why, while the view is not offered. */
+export interface CentreViewEntry {
+  menu: 'review';
+  /** Which of the view's `actions` choosing it calls. */
+  action: string;
+  /** Its name, and why it is unavailable for what is open. */
+  words: Words<'name' | 'notOffered'>;
+}
+
+/** What a view does when an entry of its is chosen, by the entry's action. */
+export type CentreViewActions = Readonly<Record<string, () => void>>;
+
 /** All a view is given: what it reads, and what it may ask of the workspace. */
 export interface CentreViewProps {
   core: Core;
   shown: boolean;
+  /** Where it puts what its entries do. Called within the user's press, which a browser wants of what opens a file dialog; the view may be hidden. */
+  actions: Ref<CentreViewActions>;
+  /** Shows this view: after an entry was chosen, once there is something to show. */
+  show: () => void;
   /** Another whenever the core may answer otherwise: after an edit, a check, a change of the review or of the language. */
   version: string;
   language: Language;
@@ -43,8 +61,12 @@ export interface CentreViewProps {
   showModule: (id: string) => void;
   openPanel: (panel: PanelId) => void;
   review: CentreViewReview;
-  /** The change file held (#1489), counted from 1 so that another in its place is read; 0 with none. */
-  changeFile: { at: number; close: () => void };
+  /**
+   * The change file the core holds beside the case (#1489). `open` holds the
+   * one `read` answers in place of any other, and answers whether it does:
+   * not where none was chosen, or it was refused, which the status bar says.
+   */
+  changeFile: { open: (read: (on: Core) => Promise<ChangesOpened | null>) => Promise<boolean>; close: () => Promise<void> };
 }
 
 /** The review as a view reads and changes it. What changes it answers why not, in words, or null. */
