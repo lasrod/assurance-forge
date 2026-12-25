@@ -27,6 +27,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const WEB: &str = ".github/workflows/web.yml";
+const RELEASE: &str = ".github/workflows/release.yml";
 const HEADERS: &str = "deploy/web/_headers";
 
 fn root() -> PathBuf {
@@ -225,15 +226,12 @@ fn jobs(text: &str) -> Vec<Job<'_>> {
 }
 
 /// A deploy: the job, the environment it must run in, what its condition
-/// must hold, the job it must come after, the workflow that must have built
-/// the site it deploys, and how it gets that site.
+/// must hold, and the job it must come after.
 struct Deploy {
     id: &'static str,
     environment: &'static str,
     condition: &'static str,
     after: &'static str,
-    signer: &'static str,
-    from: &'static str,
 }
 
 const DEPLOYS: [Deploy; 2] = [
@@ -242,45 +240,171 @@ const DEPLOYS: [Deploy; 2] = [
         environment: "daily",
         condition: "github.ref == 'refs/heads/main'",
         after: "attest",
-        signer: "web.yml",
-        from: "actions/download-artifact@",
     },
     Deploy {
         id: "deploy-production",
         environment: "production",
         condition: "github.event_name == 'release'",
         after: "gate",
-        signer: "release.yml",
-        from: "gh release download \"$TAG\"",
     },
 ];
 
-/// How a deploy verifies its site: signed by `signer`, for the ref and the
-/// commit of this run, on GitHub's own runners.
-fn verifies(job: &Job, signer: &str) -> bool {
-    let script = job.lines.join("\n");
-    let Some(at) = script.find("gh attestation verify ") else {
-        return false;
-    };
-    let mut command = String::new();
-    for line in script[at..].lines() {
-        let line = line.trim();
-        let Some(more) = line.strip_suffix('\\') else {
-            command.push_str(line);
-            break;
-        };
-        command.push_str(more);
+/// The deploy jobs as they were reviewed, comments and the actions' commits
+/// left out: a condition added to one, a command put before or after the
+/// verification, or its result ignored, is another job. A change to one is
+/// made here too, and reviewed as a change of what reaches the released site.
+const REVIEWED: [(&str, &str); 2] = [
+    (
+        "deploy-daily",
+        r#"  deploy-daily:
+    name: Deploy daily
+    needs: [gate, build, attest]
+    if: >-
+      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'daily' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: daily
+      url: https://daily.assurance-forge.com
+    concurrency:
+      group: web-deploy-daily
+      cancel-in-progress: false
+    permissions:
+      attestations: read
+    env:
+      ENVIRONMENT: daily
+      ORIGIN: https://daily.assurance-forge.com
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@
+        with:
+          name: web-site
+          path: ${{ runner.temp }}/out
+      - name: The attested site, as built
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          file=$(ls ./*.tar.gz)
+          gh attestation verify "$file" --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/web.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          mkdir -p "$GITHUB_WORKSPACE/site"
+          tar -xzf "$file" -C "$GITHUB_WORKSPACE/site"
+      - uses: pnpm/action-setup@
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@
+        with:
+          node-version: ${{ needs.gate.outputs.node }}
+          package-manager-cache: false
+      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
+      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180"#,
+    ),
+    (
+        "deploy-production",
+        r#"  deploy-production:
+    name: Deploy the release
+    needs: gate
+    if: >-
+      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'release' &&
+      github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://app.assurance-forge.com
+    concurrency:
+      group: web-deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      ENVIRONMENT: production
+      ORIGIN: https://app.assurance-forge.com
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: The release's site, as released
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          file="assurance-forge-$TAG-web.tar.gz"
+          gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"
+          gh attestation verify "$RUNNER_TEMP/out/$file" --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          mkdir -p "$GITHUB_WORKSPACE/site"
+          tar -xzf "$RUNNER_TEMP/out/$file" -C "$GITHUB_WORKSPACE/site"
+      - uses: pnpm/action-setup@
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@
+        with:
+          node-version: ${{ needs.gate.outputs.node }}
+          package-manager-cache: false
+      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
+      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180"#,
+    ),
+];
+
+/// A job's code to the letter, each action without the commit it is pinned
+/// to, which Dependabot moves.
+fn to_the_letter(job: &Job) -> String {
+    job.lines
+        .iter()
+        .map(|line| match line.rsplit_once('@') {
+            Some((action, commit))
+                if line
+                    .trim_start()
+                    .trim_start_matches("- ")
+                    .starts_with("uses: ")
+                    && commit.len() == 40
+                    && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+            {
+                format!("{action}@")
+            }
+            _ => (*line).to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What is wrong with a job that builds a site: a secret, an environment,
+/// or a token that does more than read.
+fn build_problems(path: &str, build: &Job) -> Vec<String> {
+    let id = &build.id;
+    let mut problems = Vec::new();
+    if build.uses_secrets() {
+        problems.push(format!("{path}: the {id} job uses a secret"));
     }
-    [
-        "--repo \"$GH_REPO\"",
-        &format!("--signer-workflow \"$GH_REPO/.github/workflows/{signer}\""),
-        "--source-ref \"$GITHUB_REF\"",
-        "--source-digest \"$GITHUB_SHA\"",
-        "--deny-self-hosted-runners",
-    ]
-    .iter()
-    .all(|part| command.contains(part))
-        && !command.contains("||")
+    if build.environment().is_some() {
+        problems.push(format!(
+            "{path}: the {id} job runs in an environment, where secrets are"
+        ));
+    }
+    if build.permissions() != ["contents: read"] {
+        problems.push(format!(
+            "{path}: the {id} job's token is {:?}, not contents: read alone",
+            build.permissions()
+        ));
+    }
+    problems
 }
 
 /// What the workflows break of the 8 December decision, each a sentence.
@@ -320,21 +444,41 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
     let jobs = jobs(web);
     match jobs.iter().find(|job| job.id == "build") {
         None => problems.push(format!("{WEB}: no build job")),
-        Some(build) => {
-            if build.uses_secrets() {
-                problems.push(format!("{WEB}: the build job uses a secret"));
-            }
-            if build.environment().is_some() {
+        Some(build) => problems.extend(build_problems(WEB, build)),
+    }
+    // The released site is built by the Release workflow (#1688).
+    match workflows.iter().find(|(path, _)| path == RELEASE) {
+        None => problems.push(format!("no {RELEASE}")),
+        Some((_, release)) => {
+            let release_lines = lines(release);
+            if !release_lines.contains(&"permissions: {}") {
                 problems.push(format!(
-                    "{WEB}: the build job runs in an environment, where secrets are"
+                    "{RELEASE}: the workflow's token is not `permissions: {{}}`"
                 ));
             }
-            if build.permissions() != ["contents: read"] {
+            if release_lines
+                .iter()
+                .take_while(|line| **line != "jobs:")
+                .any(|line| names_secrets(line))
+            {
                 problems.push(format!(
-                    "{WEB}: the build job's token is {:?}, not contents: read alone",
-                    build.permissions()
+                    "{RELEASE}: the workflow names a secret outside its jobs, which every job sees"
                 ));
             }
+            match self::jobs(release).iter().find(|job| job.id == "web") {
+                None => problems.push(format!("{RELEASE}: no web job")),
+                Some(build) => problems.extend(build_problems(RELEASE, build)),
+            }
+        }
+    }
+    for (id, reviewed) in REVIEWED {
+        if !jobs
+            .iter()
+            .any(|job| job.id == id && to_the_letter(job) == reviewed)
+        {
+            problems.push(format!(
+                "{WEB}: job {id} is not, to the letter, the one that was reviewed"
+            ));
         }
     }
     // A release goes to production only when it is the latest, and, as
@@ -376,8 +520,6 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             environment,
             condition,
             after,
-            signer,
-            from,
             ..
         }) = DEPLOYS.iter().find(|deploy| deploy.id == job.id)
         else {
@@ -397,7 +539,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         if job.names("actions/checkout") {
             problems.push(format!("{WEB}: job {} checks out code", job.id));
         }
-        if !job.needs().contains(after) || !job.names(from) || !verifies(job, signer) {
+        if !job.needs().contains(after) || !job.names("gh attestation verify") {
             problems.push(format!(
                 "{WEB}: job {} deploys without verifying the attested site",
                 job.id
@@ -673,8 +815,9 @@ fn a_secret_in_another_job_or_a_deploy_without_the_attestation_fails() {
 }
 
 #[test]
-fn a_release_deployed_from_anything_but_its_own_attested_site_fails() {
-    let expected = "job deploy-production deploys without verifying the attested site";
+fn a_deploy_of_anything_but_the_attested_site_fails() {
+    let of = |job: &str| format!("job {job} is not, to the letter, the one that was reviewed");
+    let verify = "          gh attestation verify \"$RUNNER_TEMP/out/$file\"";
     for (from, to) in [
         // Built by another workflow, or of another tag or commit.
         ("workflows/release.yml\" \\", "workflows/web.yml\" \\"),
@@ -682,24 +825,95 @@ fn a_release_deployed_from_anything_but_its_own_attested_site_fails() {
             "release.yml\" \\\n            --source-ref \"$GITHUB_REF\" --source-digest \"$GITHUB_SHA\"",
             "release.yml\" \\\n            --source-ref \"$GITHUB_REF\"",
         ),
+        ("TAG: ${{ github.ref_name }}", "TAG: 0.5.0"),
+        // Not verified, or the answer not heeded.
         (
-            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\"",
-            "release.yml\" \\\n           ",
+            verify,
+            "          echo gh attestation verify \"$RUNNER_TEMP/out/$file\"",
         ),
-        // Not the file on the release.
-        ("gh release download \"$TAG\"", "gh run download"),
         (
-            "gh attestation verify \"$RUNNER_TEMP/out/$file\"",
-            "true \"$RUNNER_TEMP/out/$file\"",
+            verify,
+            "          # gh attestation verify \"$RUNNER_TEMP/out/$file\"",
         ),
-        // Before the gate has said that it may be.
+        (
+            verify,
+            "          set +e\n          gh attestation verify \"$RUNNER_TEMP/out/$file\"",
+        ),
+        (
+            verify,
+            "          gh attestation verify \"$RUNNER_TEMP/out/SHA256SUMS\"",
+        ),
+        (
+            "      - name: The release's site, as released\n",
+            "      - name: The release's site, as released\n        continue-on-error: true\n",
+        ),
+        // Another file put in its place once it was verified.
+        (
+            "          tar -xzf \"$RUNNER_TEMP/out/$file\"",
+            "          gh release download 0.5.0 --pattern \"$file\" --dir \"$RUNNER_TEMP/out\" --clobber\n          tar -xzf \"$RUNNER_TEMP/out/$file\"",
+        ),
+        // On other events too, or before the gate has said that it may be.
+        (
+            "      github.event_name == 'release' && startsWith",
+            "      github.event_name == 'release' || startsWith",
+        ),
         (
             "    needs: gate\n    if: >-\n",
-            "    needs: prepare\n    if: >-\n",
+            "    needs: gated\n    if: >-\n",
         ),
     ] {
-        fires(workflow_problems(&with_web(from, to)), expected);
+        fires(
+            workflow_problems(&with_web(from, to)),
+            &of("deploy-production"),
+        );
     }
+    fires(
+        workflow_problems(&with_web(
+            "          file=$(ls ./*.tar.gz)\n          gh attestation",
+            "          file=$(ls ./*.tar.gz)\n          true || gh attestation",
+        )),
+        &of("deploy-daily"),
+    );
+}
+
+#[test]
+fn a_job_that_builds_the_released_site_with_a_secret_or_a_wider_token_fails() {
+    let with_release = |from: &str, to: &str| {
+        workflows()
+            .into_iter()
+            .map(|(path, text)| {
+                if path != RELEASE {
+                    return (path, text);
+                }
+                let at = text.find("\n  web:\n").expect("the web job");
+                let (before, web) = text.split_at(at);
+                assert!(web.contains(from), "the web job holds {from:?}");
+                (path, format!("{before}{}", web.replacen(from, to, 1)))
+            })
+            .collect::<Vec<_>>()
+    };
+    let read = "      contents: read\n";
+    fires(
+        workflow_problems(&with_release(
+            read,
+            "      contents: read\n      id-token: write\n",
+        )),
+        "the web job's token",
+    );
+    fires(
+        workflow_problems(&with_release(
+            "    permissions:\n",
+            "    environment: production\n    permissions:\n",
+        )),
+        "the web job runs in an environment",
+    );
+    fires(
+        workflow_problems(&with_release(
+            "          COMMIT: ${{ github.sha }}\n",
+            "          COMMIT: ${{ toJSON(secrets) }}\n",
+        )),
+        "the web job uses a secret",
+    );
 }
 
 #[test]

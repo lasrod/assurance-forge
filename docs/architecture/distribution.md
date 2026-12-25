@@ -61,9 +61,10 @@ package carries, and the Claude Code plugin as a zip
 (`cargo xtask distribution <af-mcp> <out> --release`, the plugin at the
 archive's root, as Cowork's Upload plugin takes it), each named for its
 system and processor. Assurance Forge Connect's
-package is beside it too (DI17). Each file has a CycloneDX SBOM: the package's of
+package is beside it too (DI17), and the web application's site (#1688). Each file has a CycloneDX SBOM: the package's of
 af-desktop, af-mcp and the interface's production packages, Connect's of
-af-connect-app in place of af-desktop, the others' of af-mcp alone; and for the release, the interface's licence report, a manifest
+af-connect-app in place of af-desktop, the web application's of its two
+WebAssembly programs and those packages, the others' of af-mcp alone; and for the release, the interface's licence report, a manifest
 (the commit, each system's toolchain, the DATUM version) and
 `SHA256SUMS`, every file attested by GitHub (`actions/attest-build-provenance`).
 The release fails when a system's build lacks one of its files

@@ -370,8 +370,8 @@ jobs:
 
   # The web application, as app.assurance-forge.com serves it once the
   # release is published (#1688): built once, here, and deployed from the
-  # release (web.yml). With its SBOM: af-wasm for the browser's target, and
-  # the interface's packages. A dry run's names itself daily.
+  # release (web.yml). With its SBOM: its two WebAssembly programs, af-wasm
+  # and af-export-wasm, and the interface's packages. A dry run's names itself daily.
   web:
     name: Web application
     needs: prepare
@@ -433,7 +433,7 @@ jobs:
           pnpm --dir ui licenses list --prod --json > "$work/pnpm-licences.json"
           node ui/scripts/release.mjs licences "$work/pnpm-licences.json" "$out/ui-licences-web.json"
           node ui/scripts/release.mjs sbom --package "$SITE" --version "$VERSION" \
-            --rust crates/af-wasm/release-sbom.json \
+            --rust crates/af-wasm/release-sbom.json --rust crates/af-export-wasm/release-sbom.json \
             --npm "$work/ui.cdx.json" --licences "$out/ui-licences-web.json" --out "$out/$SITE.cdx.json"
           rm crates/*/release-sbom.json
       - name: The locks are as committed

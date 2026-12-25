@@ -27,6 +27,8 @@ A page keeps the words a check had when its result was recorded. The command
 lists the checks whose file has changed since the commit, so that somebody reads
 their words against the earlier file. What is found wrong with a result later is
 added to its page as a correction.
+When a check moves to another job, an older page can no longer be recorded again
+with it: the record already signed is what is kept.
 
 The record behind each page, `<page>.json` beside it, is made and signed on
 GitHub, not on a person's computer (#1666). When every run of the commit has

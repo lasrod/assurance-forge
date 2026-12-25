@@ -568,6 +568,9 @@ test('the Release workflow makes af-mcp, the bundle and the plugin, records each
   const web = job('web');
   assert.ok(web.includes('sh deploy/web/pack.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/release/$file"'));
   assert.ok(web.includes('"$out/$SITE" "$out/$SITE.cdx.json"'), 'the manifest records the site and its SBOM');
+  const programs = [...readFileSync(join(root, 'ui/scripts/wasm.mjs'), 'utf8').matchAll(/^build\('([a-z-]+)'/gm)].map(([, program]) => program);
+  assert.ok(programs.includes('af-wasm'));
+  for (const program of programs) assert.ok(web.includes(`--rust crates/${program}/release-sbom.json`), `the site's SBOM holds ${program}`);
   const deployed = /file="(assurance-forge-\$TAG-web\.tar\.gz)"/.exec(readFileSync(join(root, '.github/workflows/web.yml'), 'utf8'))?.[1];
   assert.equal(deployed?.replace('$TAG', '0.4.0'), releaseFiles({ version: '0.4.0', system: 'web' })[0], 'the file app. is deployed from is the one the release holds');
   assert.ok(web.includes('file="assurance-forge-$VERSION-web.tar.gz"'));

@@ -825,7 +825,7 @@ function manifest(args) {
       'ui/pnpm-lock.yaml': committed('ui/pnpm-lock.yaml'),
       'external/safety-case-core-guidelines': run('git', ['rev-parse', 'HEAD:external/safety-case-core-guidelines']),
     },
-    target: /^host: (.+)$/m.exec(rustc)?.[1] ?? null,
+    target: opts.system === 'web' ? 'wasm32-unknown-unknown' : (/^host: (.+)$/m.exec(rustc)?.[1] ?? null),
     runner: { os: process.env.ImageOS ?? null, image: process.env.ImageVersion ?? null },
     toolchain: {
       rustc: rustc.split('\n')[0],

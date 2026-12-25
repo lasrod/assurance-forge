@@ -722,7 +722,8 @@ deploy job, the only one that sees the host's token, uploads that artifact,
 in GitHub Environments: `daily` from `main` only, `production` from a
 release tag only, each deploy approved by the maintainer as a required
 reviewer. A fork's pull request never gets the token, and
-`pull_request_target` is not used. The host's token can deploy and cannot
+`pull_request_target` is not used. Since #1688 a release's site is built by the
+**Release** workflow and deployed from the release itself. The host's token can deploy and cannot
 change DNS or the account. The site is static, with no server code, cookies
 or analytics, on two origins apart. The threat model takes it as its
 boundary B8. Built on 12 December 2026 ([web hosting](../security/web-hosting.md)):
