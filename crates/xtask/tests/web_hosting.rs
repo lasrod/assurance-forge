@@ -19,7 +19,9 @@
 //! The workflows are read line by line, as they are written here (block
 //! style, two spaces to a level), not by a YAML parser: enough to find a
 //! job, its keys and what its steps name. Each rule is shown to fire on the
-//! real files changed to break it. `deploy/web/site.test.mjs` checks the
+//! real files changed to break it. What the rules do not say is held by the
+//! whole text of the two workflows the released site comes from: a change to
+//! either fails until it is reviewed ([`REVIEWED`]). `deploy/web/site.test.mjs` checks the
 //! header file in more detail (nothing off the origin), as the workflow's
 //! build does before it stages the site.
 
@@ -126,8 +128,10 @@ fn opens_block(code: &str) -> bool {
 }
 
 /// Whether a line names the word `secrets`, however a secret is read:
-/// `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)`, `secrets: inherit`.
+/// `secrets.NAME`, `secrets['NAME']`, `toJSON(Secrets)`, `secrets: inherit`.
+/// GitHub reads it in capitals too.
 fn names_secrets(line: &str) -> bool {
+    let line = line.to_ascii_lowercase();
     line.match_indices("secrets").any(|(at, word)| {
         let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
         !line[..at].chars().next_back().is_some_and(part)
@@ -249,140 +253,67 @@ const DEPLOYS: [Deploy; 2] = [
     },
 ];
 
-/// The deploy jobs as they were reviewed, comments and the actions' commits
-/// left out: a condition added to one, a command put before or after the
-/// verification, or its result ignored, is another job. A change to one is
-/// made here too, and reviewed as a change of what reaches the released site.
+/// The two workflows that decide what the released site is, as they were
+/// last reviewed: their text's SHA-256, the actions' commits left out, which
+/// Dependabot moves. A rule about one job says nothing of a step put before
+/// another, a `defaults:` that ignores a failed verification, or a job that
+/// makes the same artifact, so any change to these files fails here. Whoever
+/// makes one has it reviewed as class 3 (docs/engineering/review.md), then
+/// puts in the fingerprint the failure names.
 const REVIEWED: [(&str, &str); 2] = [
     (
-        "deploy-daily",
-        r#"  deploy-daily:
-    name: Deploy daily
-    needs: [gate, build, attest]
-    if: >-
-      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'daily' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: daily
-      url: https://daily.assurance-forge.com
-    concurrency:
-      group: web-deploy-daily
-      cancel-in-progress: false
-    permissions:
-      attestations: read
-    env:
-      ENVIRONMENT: daily
-      ORIGIN: https://daily.assurance-forge.com
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@
-        with:
-          name: web-site
-          path: ${{ runner.temp }}/out
-      - name: The attested site, as built
-        working-directory: ${{ runner.temp }}/out
-        run: |
-          sha256sum --strict -c SHA256SUMS
-          file=$(ls ./*.tar.gz)
-          gh attestation verify "$file" --repo "$GH_REPO" \
-            --signer-workflow "$GH_REPO/.github/workflows/web.yml" \
-            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
-          mkdir -p "$GITHUB_WORKSPACE/site"
-          tar -xzf "$file" -C "$GITHUB_WORKSPACE/site"
-      - uses: pnpm/action-setup@
-        with:
-          package_json_file: site/package.json
-      - uses: actions/setup-node@
-        with:
-          node-version: ${{ needs.gate.outputs.node }}
-          package-manager-cache: false
-      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
-      - name: Deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
-      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180"#,
+        WEB,
+        "b1d8623f6fb18887742f636219938d66781f1ae7cfeea6974e3145529effcf87",
     ),
     (
-        "deploy-production",
-        r#"  deploy-production:
-    name: Deploy the release
-    needs: gate
-    if: >-
-      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'release' &&
-      github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: production
-      url: https://app.assurance-forge.com
-    concurrency:
-      group: web-deploy-production
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      attestations: read
-    env:
-      ENVIRONMENT: production
-      ORIGIN: https://app.assurance-forge.com
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: The release's site, as released
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          file="assurance-forge-$TAG-web.tar.gz"
-          gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"
-          gh attestation verify "$RUNNER_TEMP/out/$file" --repo "$GH_REPO" \
-            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
-            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
-          mkdir -p "$GITHUB_WORKSPACE/site"
-          tar -xzf "$RUNNER_TEMP/out/$file" -C "$GITHUB_WORKSPACE/site"
-      - uses: pnpm/action-setup@
-        with:
-          package_json_file: site/package.json
-      - uses: actions/setup-node@
-        with:
-          node-version: ${{ needs.gate.outputs.node }}
-          package-manager-cache: false
-      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
-      - name: Deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
-      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180"#,
+        RELEASE,
+        "8f71c88d2632e2effd71666efd521e4abdc028ed9aad4276ecdcec4d5ea111f8",
     ),
 ];
 
-/// A job's code to the letter, each action without the commit it is pinned
-/// to, which Dependabot moves.
-fn to_the_letter(job: &Job) -> String {
-    job.lines
-        .iter()
-        .map(|line| match line.rsplit_once('@') {
-            Some((action, commit))
-                if line
-                    .trim_start()
-                    .trim_start_matches("- ")
-                    .starts_with("uses: ")
-                    && commit.len() == 40
-                    && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
-            {
-                format!("{action}@")
+/// Where a secret is read, or a GitHub Environment, which holds them, is
+/// used, beside the two deploys: the website's, whose environment is
+/// GitHub's own for Pages and holds none.
+const PAGES: &str = ".github/workflows/docs-pages.yml";
+
+/// The SHA-256 of a workflow's text, each action without its commit.
+fn fingerprint(text: &str) -> String {
+    let text: String = text
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(|line| {
+            let action = line.trim_start().trim_start_matches("- ");
+            match line.split_once('@') {
+                Some((name, rest))
+                    if action.starts_with("uses: ")
+                        && rest.len() >= 40
+                        && rest.as_bytes()[..40].iter().all(u8::is_ascii_hexdigit) =>
+                {
+                    format!("{name}@\n")
+                }
+                _ => format!("{line}\n"),
             }
-            _ => (*line).to_owned(),
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    xtask::sccg_verify::sha256_hex(text.as_bytes())
+}
+
+/// Whether a line, a comment among them, gives a secret to what runs: the
+/// word inside `${{ }}`, or as a key.
+fn gives_a_secret(line: &str) -> bool {
+    let keys = line.replace(['"', '\''], "");
+    names_secrets(line) && (line.contains("${{") || keys.trim_start().starts_with("secrets:"))
+        || code(line).is_some_and(names_secrets) && !keys.trim_start().starts_with("name:")
+}
+
+/// Whether a line of code has the key `environment`, quoted or not.
+fn has_an_environment(line: &str) -> bool {
+    let line = line.replace(['"', '\''], "");
+    line.match_indices("environment").any(|(at, word)| {
+        let before = line[..at].chars().next_back();
+        before.is_none_or(|c| c == ' ' || c == '{' || c == ',')
+            && line[at + word.len()..].trim_start().starts_with(':')
+    })
 }
 
 /// What is wrong with a job that builds a site: a secret, an environment,
@@ -414,6 +345,24 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         let code = lines(text).join("\n");
         if code.contains("pull_request_target") {
             problems.push(format!("{path} uses pull_request_target"));
+        }
+        // YAML ends a line, and with it a comment, where Rust and most
+        // editors do not.
+        if text
+            .replace("\r\n", "\n")
+            .contains(['\r', '\u{85}', '\u{2028}', '\u{2029}'])
+        {
+            problems.push(format!("{path} has a line break that is not shown as one"));
+        }
+        if path != WEB && text.lines().any(gives_a_secret) {
+            problems.push(format!(
+                "{path} reads a secret: only {WEB}'s deploy jobs may"
+            ));
+        }
+        if path != WEB && path != PAGES && lines(text).into_iter().any(has_an_environment) {
+            problems.push(format!(
+                "{path} uses an environment: only {WEB}'s deploy jobs and {PAGES} may"
+            ));
         }
         if path != WEB && (code.contains("CLOUDFLARE") || code.contains("wrangler")) {
             problems.push(format!(
@@ -471,13 +420,15 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             }
         }
     }
-    for (id, reviewed) in REVIEWED {
-        if !jobs
+    for (path, reviewed) in REVIEWED {
+        let found = workflows
             .iter()
-            .any(|job| job.id == id && to_the_letter(job) == reviewed)
-        {
+            .find(|(name, _)| name == path)
+            .map(|(_, text)| fingerprint(text))
+            .unwrap_or_default();
+        if found != reviewed {
             problems.push(format!(
-                "{WEB}: job {id} is not, to the letter, the one that was reviewed"
+                "{path} is not the one that was reviewed: have the change reviewed as class 3, then put {found} in REVIEWED"
             ));
         }
     }
@@ -816,7 +767,6 @@ fn a_secret_in_another_job_or_a_deploy_without_the_attestation_fails() {
 
 #[test]
 fn a_deploy_of_anything_but_the_attested_site_fails() {
-    let of = |job: &str| format!("job {job} is not, to the letter, the one that was reviewed");
     let verify = "          gh attestation verify \"$RUNNER_TEMP/out/$file\"";
     for (from, to) in [
         // Built by another workflow, or of another tag or commit.
@@ -864,16 +814,94 @@ fn a_deploy_of_anything_but_the_attested_site_fails() {
     ] {
         fires(
             workflow_problems(&with_web(from, to)),
-            &of("deploy-production"),
+            "web.yml is not the one that was reviewed",
         );
     }
+}
+
+/// The workflows with `path`'s text changed by `change`.
+fn with_workflow(path: &str, change: impl Fn(&str) -> String) -> Vec<(String, String)> {
+    workflows()
+        .into_iter()
+        .map(|(name, text)| {
+            if name == path {
+                let changed = change(&text);
+                assert_ne!(changed, text, "{path} is changed");
+                (name, changed)
+            } else {
+                (name, text)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_change_anywhere_in_the_two_workflows_of_the_released_site_fails() {
+    let after = |from: &'static str, more: &'static str| {
+        move |text: &str| text.replacen(from, &format!("{from}{more}"), 1)
+    };
+    // A failed verification ignored, or code run beside the token.
+    for more in [
+        "\ndefaults:\n  run:\n    shell: bash {0}\n",
+        "\nenv:\n  BASH_ENV: ./swap\n",
+    ] {
+        fires(
+            workflow_problems(&with_workflow(WEB, after("\npermissions: {}\n", more))),
+            "web.yml is not the one that was reviewed",
+        );
+    }
+    // The site swapped before it is attested, or made by another job.
     fires(
-        workflow_problems(&with_web(
-            "          file=$(ls ./*.tar.gz)\n          gh attestation",
-            "          file=$(ls ./*.tar.gz)\n          true || gh attestation",
+        workflow_problems(&with_workflow(
+            RELEASE,
+            after("\n  assemble:\n", "    env:\n      SWAP: site\n"),
         )),
-        &of("deploy-daily"),
+        "release.yml is not the one that was reviewed",
     );
+    fires(
+        workflow_problems(&with_workflow(RELEASE, |text| {
+            format!("{text}\n  site:\n    permissions: write-all\n")
+        })),
+        "release.yml is not the one that was reviewed",
+    );
+    // An action's newer commit alone is Dependabot's, held by its own test.
+    let web = read(WEB);
+    let at = web.find("uses: actions/checkout@").expect("a checkout") + 23;
+    let moved = format!("{}{}{}", &web[..at], "0".repeat(40), &web[at + 40..]);
+    assert_ne!(moved, web);
+    let comment = moved.replace("# v7.0.1", "# v7.0.2");
+    assert_eq!(fingerprint(&comment), fingerprint(&web));
+}
+
+#[test]
+fn a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails() {
+    let ci = ".github/workflows/ci.yml";
+    let with_line = |line: &'static str| {
+        workflow_problems(&with_workflow(ci, move |text| format!("{text}{line}\n")))
+    };
+    for line in [
+        "          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
+        "          TOKEN: ${{ toJSON(Secrets) }}",
+        "          # ${{ SECRETS['X'] }}",
+        "    secrets: inherit",
+        "    \"secrets\": inherit",
+    ] {
+        fires(with_line(line), "ci.yml reads a secret");
+    }
+    for line in [
+        "    environment: production",
+        "    \"environment\": daily",
+        "  job: { environment: daily }",
+    ] {
+        fires(with_line(line), "ci.yml uses an environment");
+    }
+    for line in [
+        "    # a note\r    continue-on-error: true",
+        "    # a note\u{2028}    continue-on-error: true",
+        "    # a note\u{85}    continue-on-error: true",
+    ] {
+        fires(with_line(line), "ci.yml has a line break");
+    }
 }
 
 #[test]
