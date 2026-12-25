@@ -93,7 +93,7 @@ job = "Rust dependencies (cargo-deny)"
 says = ["advisories ok, bans ok, licenses ok, sources ok"]
 
 [[check]]
-evidence = ".github/workflows/ci.yml#desktop"
+evidence = "crates/af-desktop/packaging/network-check.mjs#read"
 title = "On Windows, the desktop application's web view connected to nothing outside the computer"
 checked = "The desktop application was built as it is for a release, started on Windows and left open for 90 seconds, while the web view it shows its interface in recorded every connection it made. All of them were to the computer itself."
 limits = "It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux."
