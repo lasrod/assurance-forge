@@ -143,6 +143,15 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
         let [location] = row.locations.as_slice() else {
             panic!("{:?}: {} locations", row.identifier, row.locations.len());
         };
+        given.push(location.text.clone());
+        // By its result, where that is on a page of results.
+        let results = format!(
+            "https://github.com/lasrod/assurance-forge/blob/{}/docs/assurance/results/",
+            links.results.commit
+        );
+        if location.text.starts_with(&results) {
+            continue;
+        }
         // Cited at the release its artifact says, when it says one.
         let commit = row
             .artifacts
@@ -157,20 +166,37 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
             row.identifier,
             location.text
         );
-        given.push(location.text.clone());
     }
     // Every address looked up is one the case gives, and no other.
     let mut looked_up: Vec<String> = links
         .commits
         .iter()
         .flat_map(|(commit, parts)| parts.keys().map(move |location| (commit, location)))
+        .chain(links.results.at.keys().map(|it| (&links.commit, it)))
         .map(|(commit, location)| links.address(commit, location).expect("looked up"))
         .collect();
     given.sort();
     given.dedup();
     looked_up.sort();
     assert_eq!(given, looked_up);
-    assert!(links.commits.contains_key(&baseline.commit));
+    // What the baseline names is of its release: the release's page of
+    // results, or a file as the release has it.
+    let page = format!("docs/assurance/results/{}.md#", baseline.release);
+    for evidence in &baseline.evidence {
+        let location = &evidence.location;
+        let of_release = match links.results.at.get(location) {
+            Some(at) => at.starts_with(&page),
+            None => links
+                .commits
+                .get(&baseline.commit)
+                .is_some_and(|parts| parts.contains_key(location)),
+        };
+        assert!(
+            of_release,
+            "{location} is not cited at {}",
+            baseline.release
+        );
+    }
 }
 
 /// Where the commits cited are in the clone, as CI fetches them (it sets
@@ -180,7 +206,18 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
 fn each_address_is_where_its_commit_has_it() {
     let links = links().unwrap_or_else(|error| panic!("{error}"));
     let mut wrong = Vec::new();
-    for (commit, parts) in &links.commits {
+    // A result is cited as its page and the heading there.
+    let results = links
+        .results
+        .at
+        .values()
+        .map(|at| {
+            let (_, heading) = at.split_once('#').expect("a heading");
+            (at.clone(), heading.to_owned())
+        })
+        .collect();
+    let of_results = (&links.results.commit, &results);
+    for (commit, parts) in links.commits.iter().chain([of_results]) {
         if let Err(error) = file_at(&root(), commit, "Cargo.toml") {
             assert!(
                 std::env::var_os("AF_CITED_COMMITS").is_none(),
@@ -194,6 +231,29 @@ fn each_address_is_where_its_commit_has_it() {
             if found.as_ref() != Ok(given) {
                 wrong.push(format!("{location} at {commit}: {given}, found {found:?}"));
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A Solution says the result it opens in the result's own words. A CI job
+/// checks more than one thing: a Solution citing it for another of them would
+/// otherwise be given this result.
+#[test]
+fn a_solution_says_the_result_it_opens() {
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
+    let core = opened(&committed());
+    let mut wrong = Vec::new();
+    for row in core.evidence().expect("open").rows {
+        let address = &row.locations[0].text;
+        let heading = links.results.at.values().find_map(|at| {
+            let (_, heading) = at.split_once('#')?;
+            address.ends_with(at.as_str()).then_some(heading)
+        });
+        let statement = row.statement.unwrap_or_default();
+        let said = statement.strip_prefix("Test result: ").map(anchor);
+        if said.as_deref() != heading {
+            wrong.push(format!("{:?}: {statement} opens {address}", row.identifier));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

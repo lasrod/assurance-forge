@@ -49,6 +49,8 @@ af-registers = { path = "../af-registers", features = ["scan-count"] }
 cap = "0.1.2"
 # What a file holds, apart from how libSACM reads it (tests/kept.rs).
 roxmltree = "0.21.2"
+# The checks whose results the security case cites (`examples/common/cited.rs`).
+toml = "1.2.1"
 
 # The website's files (X6): its tests run with the crate's.
 [[example]]

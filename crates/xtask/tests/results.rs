@@ -64,6 +64,7 @@ fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
         job: "Rust".to_owned(),
         on: "Linux".to_owned(),
         says: vec![says.to_owned()],
+        by_hand: false,
     };
     let test = from("test it_holds ... ok");
     let log = "\u{feff}2026-12-25T08:59:25.8094223Z running 1 test\r\n\
@@ -207,6 +208,7 @@ fn a_page_says_what_a_list_of_passes_hides() {
                     on: "Linux".to_owned(),
                     url: "https://example.com".to_owned(),
                     failed_before,
+                    by_hand: false,
                 }],
             },
         )]
@@ -218,6 +220,10 @@ fn a_page_says_what_a_list_of_passes_hides() {
     assert!(main.contains("30 passed, none failed, 2 not needed"));
     assert!(main.contains("**Passed** on 5 December 2026, on Linux."));
     assert!(!main.contains("Run again") && !main.contains("Found later"));
+    assert!(!main.contains("Started by hand"));
+    let mut by_hand = results(0, &[]);
+    by_hand.passed.get_mut("a#b").expect("setup").runs[0].by_hand = true;
+    assert!(made("0.7.0", by_hand).contains("**Started by hand.** Somebody in the project"));
     let mut rerun = results(1, &["CI: Interface"]);
     rerun.jobs.again = vec!["CI: Rust".to_owned()];
     let main = made("main", rerun);

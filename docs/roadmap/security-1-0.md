@@ -768,7 +768,12 @@ On 25 December 2026 the maintainer accepted 28 proposals from an agent's review
 of the case against SCCG. G1 now claims security alone. Two goals beside the
 eight parts state the two conditions that "sufficiently" sets: every threat is
 answered or accepted in writing (G1.9), and every requirement of ASVS Level 2
-that applies is met or accepted (G1.10). Nine claims stay undeveloped: those two;
+that applies is met or accepted (G1.10). Twelve claims stay undeveloped: those two;
+a case file within the limits that freezes the application (G1.2.15, asked for by
+the maintainer with G1.2.13, on files from someone else);
+the webview while the application is used, or left open for longer, on Windows
+(G1.1.3.6, narrowed out of G1.1.3.3 the same day); file associations after a
+removal on macOS and Linux (G1.6.14, narrowed out of G1.6.5);
 the system's webview on macOS and Linux (G1.1.3.4); connections by a dependency
 (G1.1.3.5); acceptance of SSDF's gaps (G1.5.6); a check that each Solution shows
 what its goal claims (G1.8.6); and three that wait for the release (G1.7.4,

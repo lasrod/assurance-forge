@@ -95,6 +95,12 @@ pub struct From {
     pub on: String,
     /// The lines its log must have, `*` for any text: a count or a time.
     pub says: Vec<String>,
+    /// Read from the run somebody started by hand, for a job that no other
+    /// run of the commit has. The page says so, and two such runs are
+    /// refused. The same run tried again is taken, and the page says that it
+    /// was; a run deleted on GitHub leaves no trace.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 /// What CI said, by page.
@@ -155,6 +161,9 @@ pub struct Run {
     pub url: String,
     /// How often it had failed at this commit before it passed.
     pub failed_before: usize,
+    /// Whether somebody started it by hand.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 /// A CI job as GitHub gives it.
@@ -352,6 +361,12 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             let _ = write!(
                 out,
                 "\n**Run again.** Its job ended {times} on this commit without a pass before it passed.\n"
+            );
+        }
+        if passed.runs.iter().any(|run| run.by_hand) {
+            out.push_str(
+                "\n**Started by hand.** Somebody in the project started this check on this \
+                 version. It does not run on every version by itself.\n",
             );
         }
         for correction in check.correction.iter().filter(|it| it.page == name) {
@@ -559,6 +574,7 @@ pub fn look_up(
                         on: from.on.clone(),
                         url: of.job.html_url.clone(),
                         failed_before,
+                        by_hand: from.by_hand,
                     });
                 }
                 Err(error) => wrong.push(format!("{}: {error}", check.evidence)),
@@ -605,8 +621,10 @@ fn is_changed(root: &Path, commit: &str, evidence: &str) -> Result<bool, String>
 struct Found {
     workflow: String,
     /// Whether results are read from it: not from a run started by hand,
-    /// which is there to be counted alone.
+    /// which is there to be counted alone, but for a check that says
+    /// `by_hand`.
     cited: bool,
+    by_hand: bool,
     job: Job,
     failed_before: usize,
 }
@@ -646,9 +664,20 @@ fn ended(jobs: &[Found]) -> Result<Jobs, String> {
 ///
 /// When none ran, or several did and `from` names one.
 fn named<'a>(jobs: &'a [Found], from: &From) -> Result<Vec<&'a Found>, String> {
+    let is_it = |it: &Found| it.workflow == from.workflow && like(&it.job.name, &from.job);
+    let ran_by_itself = jobs
+        .iter()
+        .any(|it| it.cited && is_it(it) && it.job.conclusion.as_deref() != Some("skipped"));
+    if from.by_hand && ran_by_itself {
+        return Err(format!(
+            "the job {} also ran by itself: read that one, not the one by hand",
+            from.job
+        ));
+    }
     let all: Vec<&Found> = jobs
         .iter()
-        .filter(|it| it.cited && it.workflow == from.workflow && like(&it.job.name, &from.job))
+        .filter(|it| if from.by_hand { it.by_hand } else { it.cited })
+        .filter(|it| is_it(it))
         .collect();
     let ran: Vec<&Found> = all
         .iter()
@@ -762,6 +791,7 @@ fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
     let found = |job: Job, failed_before| Found {
         workflow: run.name.clone(),
         cited: matches!(run.event.as_str(), "push" | "release" | "schedule"),
+        by_hand: run.event == "workflow_dispatch",
         job,
         failed_before,
     };
@@ -827,7 +857,7 @@ fn gh(root: &Path, arguments: &[&str]) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Found, Job, Started, ended, of_run};
+    use super::{Found, From, Job, Started, ended, named, of_run};
 
     fn job(name: &str, conclusion: &str, at: &str, id: u64) -> Job {
         Job {
@@ -889,6 +919,36 @@ mod tests {
         assert!(!by_hand[0].cited);
         assert_eq!(ended(&by_hand).expect("all ended").failed, ["CI: a"]);
         assert!(of_run(&run("push", "failure"), &[], jobs())[0].cited);
+    }
+
+    #[test]
+    fn a_check_by_hand_is_read_from_the_one_run_started_by_hand() {
+        let from = |by_hand| From {
+            workflow: "CI".to_owned(),
+            job: "a".to_owned(),
+            on: "Windows".to_owned(),
+            says: vec!["it holds".to_owned()],
+            by_hand,
+        };
+        let of = |event, conclusion, id| {
+            of_run(
+                &run(event, conclusion),
+                &[],
+                vec![job("a", conclusion, "1", id)],
+            )
+        };
+        let mut all = of("push", "skipped", 1);
+        all.extend(of("workflow_dispatch", "success", 2));
+        let found = named(&all, &from(true)).expect("the run by hand");
+        assert_eq!(found[0].job.id, 2);
+        assert!(named(&all, &from(false)).is_err());
+        // One that ran by itself too, whatever came out, is not read by hand.
+        let mut both = all.clone();
+        both.extend(of("push", "failure", 4));
+        assert!(named(&both, &from(true)).is_err());
+        // Two runs by hand: neither is taken.
+        all.extend(of("workflow_dispatch", "failure", 3));
+        assert!(named(&all, &from(true)).is_err());
     }
 
     #[test]

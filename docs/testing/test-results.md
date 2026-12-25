@@ -4,8 +4,11 @@ Evidence in the [security case](../assurance/security-1-0.sacm) points to a
 result that passed, not to the code of a test (decided by the maintainer on
 25 December 2026, SD17 of the [security plan](../roadmap/security-1-0.md)). The
 results are on pages made for a reader who does not know the code:
-[the development version](../assurance/results/main.md) and
-[release 0.5.0](../assurance/results/0.5.0.md).
+[the development version](../assurance/results/main.md),
+[the weekly checks](../assurance/results/weekly.md),
+[release 0.7.0](../assurance/results/0.7.0.md), for what only a release can
+show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
+case holds to that release.
 
 ## How a page is made
 
@@ -14,6 +17,12 @@ results are on pages made for a reader who does not know the code:
 that commit, and records nothing unless every one ran and passed, and every run
 of the commit has ended. Checks can also be asked for by name: the page then
 holds those alone, and the command says what is wrong with one that is refused.
+A result is read from the runs CI makes by itself. A check that no such run has
+says `by_hand`, and is read from the one CI run that somebody started by hand on
+that commit: its result says so, and a commit with two such runs is refused. So
+is a check that also ran by itself. The same run tried again is taken, and its
+result says "Run again"; a run that somebody deleted on GitHub leaves no trace. For a release, start that run once,
+before recording its page: `gh workflow run ci.yml --ref <tag>`.
 A page keeps the words a check had when its result was recorded. The command
 lists the checks whose file has changed since the commit, so that somebody reads
 their words against the earlier file. What is found wrong with a result later is

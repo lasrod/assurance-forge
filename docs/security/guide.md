@@ -110,9 +110,11 @@ Code signing comes after 1.0 (#793).
 
 ## Installing
 
-There is no updater. A new release is installed over the old one, the same
-way. Only the latest release receives security fixes
-([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#supported-versions)).
+There is no updater, and the application does not tell you of a new release. A
+new release is installed over the old one, the same way. Only the latest release
+receives security fixes
+([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#supported-versions)),
+so an older one keeps its known faults until you install a newer.
 
 ### Windows
 

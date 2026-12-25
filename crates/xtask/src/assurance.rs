@@ -351,6 +351,12 @@ fn located(document: &Document, view: &View) -> Result<BTreeMap<String, String>,
     #[derive(Deserialize)]
     struct Links {
         commits: BTreeMap<String, BTreeMap<String, String>>,
+        results: Results,
+    }
+    #[derive(Deserialize)]
+    struct Results {
+        commit: String,
+        at: BTreeMap<String, String>,
     }
     let links: Links = serde_json::from_str(LINKS)
         .map_err(|error| format!("docs/assurance/links.json: {error}"))?;
@@ -363,6 +369,14 @@ fn located(document: &Document, view: &View) -> Result<BTreeMap<String, String>,
                 location,
             );
         }
+    }
+    // A check the case cites by its result.
+    for (location, at) in &links.results.at {
+        let commit = &links.results.commit;
+        names.insert(
+            format!("https://github.com/lasrod/assurance-forge/blob/{commit}/{at}"),
+            location,
+        );
     }
     Ok(evidence(document, view, "en")
         .into_iter()
