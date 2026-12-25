@@ -77,6 +77,14 @@ jobs:
           jq -r '(.commits | keys[]), .results.commit' docs/assurance/links.json | sort -u | xargs git fetch --no-tags --depth 1 origin
           echo AF_CITED_COMMITS=1 >> "$GITHUB_ENV"
       - run: cargo xtask check core
+      # Each page of test results was made and signed by results.yml on main,
+      # a release's of the commit its tag names (#1666).
+      - name: The pages of test results are signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags --depth 1 origin 'refs/tags/*:refs/tags/*'
+          cargo xtask results verify
       # The core needs nothing of the interface, DATUM least of all (#1500).
       - run: test ! -e ui/node_modules && test ! -e ui/dist
       # The Claude Desktop bundle and the Claude Code plugin around the af-mcp
@@ -226,6 +234,14 @@ jobs:
           jq -r '(.commits | keys[]), .results.commit' docs/assurance/links.json | sort -u | xargs git fetch --no-tags --depth 1 origin
           echo AF_CITED_COMMITS=1 >> "$GITHUB_ENV"
       - run: cargo xtask check assurance
+      # Each page of test results was made and signed by results.yml on main,
+      # a release's of the commit its tag names (#1666).
+      - name: The pages of test results are signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags --depth 1 origin 'refs/tags/*:refs/tags/*'
+          cargo xtask results verify
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull
