@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
-import { checkedByNode, coverage, doneCount, elementGroups, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { checkedByNode, coverage, doneCount, elementGroups, nextProposal, queue, waitingCounts, type QueueOptions } from './reviewQueue';
 import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
@@ -375,5 +375,32 @@ describe('the By-element order’s groups (#1031)', () => {
     // Answering no finding, and naming nothing drawn: no element.
     const none = review([f3], [proposal('P2')]);
     expect(groups(queue(none, all), none.findings)).toEqual(['-: P2', 'G2: F3']);
+  });
+});
+
+describe('the next proposal to decide on (RT9)', () => {
+  const listed = ['P13', 'P8', 'P12', 'P9'];
+  const waiting = (id: string, after: string | null = null, more: Partial<ReviewProposal> = {}) => proposal(id, { after, ...more });
+
+  it('is the next down the list, wrapping to its top', () => {
+    const all = listed.map((id) => waiting(id));
+    expect(nextProposal(listed, 'P8', all)).toBe('P12');
+    expect(nextProposal(listed, 'P9', all)).toBe('P13');
+  });
+
+  it('passes over one built on another still to be decided, and comes back to it', () => {
+    // P13 is listed before P8, which it is built on; P12 is another built on P8: a fork.
+    const all = [waiting('P13', 'P8'), waiting('P8'), waiting('P12', 'P8'), waiting('P9')];
+    expect(nextProposal(listed, 'P9', all)).toBe('P8');
+    expect(nextProposal(listed, 'P8', all)).toBe('P12');
+    const accepted = [waiting('P13'), waiting('P8', null, { status: { status: 'accepted', by: null, at: 0 } }), waiting('P12', null, { status: { status: 'accepted', by: null, at: 0 } }), waiting('P9')];
+    expect(nextProposal(listed, 'P12', accepted)).toBe('P9');
+    expect(nextProposal(listed, 'P9', accepted)).toBe('P13');
+  });
+
+  it('is a stale one too, and never one decided, gone or not listed', () => {
+    expect(nextProposal(listed, 'P8', [waiting('P8'), waiting('P12', null, { state: 'stale' })])).toBe('P12');
+    expect(nextProposal(listed, 'P8', [waiting('P8'), waiting('P12', null, { status: { status: 'rejected', by: null, at: 0, note: null } }), waiting('P20')])).toBeNull();
+    expect(nextProposal(listed, 'P8', [waiting('P8'), waiting('P12', 'P7')])).toBeNull();
   });
 });

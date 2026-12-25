@@ -61,6 +61,23 @@ export function stillAppliesOffered(finding: ReviewFinding): boolean {
 /** A proposal waits on the user until accepted or rejected. */
 export const proposalWaits = (proposal: ReviewProposal) => proposal.status.status === 'open';
 
+/**
+ * The proposal to decide on after `from` (RT9): the next that waits down the
+ * list `listed` (proposals' ids as shown), wrapping to its top, passing over
+ * one built on another still to be decided, or on one that is gone, as it
+ * cannot be accepted. One built on `from` counts as ready: `from` is
+ * accepted, or about to be. A stale one is not passed over. Null for none.
+ */
+export function nextProposal(listed: readonly string[], from: string, proposals: readonly ReviewProposal[]): string | null {
+  const at = listed.indexOf(from);
+  const onward = [...listed.slice(at + 1), ...listed.slice(0, Math.max(at, 0))];
+  const ready = (id: string) => {
+    const proposal = proposals.find((each) => each.id === id);
+    return proposal !== undefined && id !== from && proposalWaits(proposal) && (proposal.after === null || proposal.after === from);
+  };
+  return onward.find(ready) ?? null;
+}
+
 export interface QueueOptions {
   filter: ReviewFilter;
   /** Resolved findings, those whose element is gone, and accepted or rejected proposals too. */

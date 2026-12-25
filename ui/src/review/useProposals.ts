@@ -13,9 +13,10 @@ import { narrowedBy, sharingChanged } from '../modules/moduleSharing';
 import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { saveNeedsSaying } from '../shell/saveWords';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
 import type { CaseDocument } from '../document/useDocument';
-import type { DocumentState } from '../document/documentState';
+import type { DocumentState, ProposalAccepted } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -96,9 +97,10 @@ export function useProposals({
    * the menu says it (MX16; #753): in the status line, and in a popup at the
    * node when it is drawn (UT3). The marks are read on the case before: a
    * proposal shown is closed first, as a step of its own, as the accept
-   * would close it, and shown again if the accept is refused.
+   * would close it, and shown again if the accept is refused. Answers
+   * whether the accept was made.
    */
-  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
+  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const marked = new Set<string>();
     for (const id of ids) {
       for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
@@ -112,7 +114,7 @@ export function useProposals({
     const open = nodes.length > 0 && proposalOpen !== null && ids.includes(proposalOpen) && !empty ? proposalOpen : null;
     if (open !== null) {
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: open }, followEdit);
-      if (closed !== 'applied') return;
+      if (closed !== 'applied') return false;
     }
     let made: number | null = null;
     let at: string | null = null;
@@ -157,6 +159,7 @@ export function useProposals({
       // Shown again as it was, the refusal still said.
       void proposal((on) => on.openProposal(open), refused, followEdit);
     }
+    return outcome === 'applied';
   };
   // A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
   // opened as a new pattern, with no file, in place of the case, which is
@@ -199,13 +202,27 @@ export function useProposals({
       });
       return;
     }
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: [id] };
+    void acceptOne(id, note);
+  };
+  /** Accepts `id` with the note its finding is resolved with, or null; answers what was accepted, or null when it was not. */
+  const acceptOne = async (id: string, note: string | null): Promise<ProposalAccepted | null> => {
+    const said: ProposalAccepted = { kind: 'proposalAccepted', ids: [id] };
     const saving = saveOnAccept && savesOnAccept;
-    void acceptSaying([id], said, (on) =>
+    const made = await acceptSaying([id], said, (on) =>
       saving && on.acceptProposalSaving
         ? acceptedSaving(said, on.acceptProposalSaving(id, note, named, Date.now()))
         : on.acceptProposal(id, note, named, Date.now()),
     );
+    return made ? said : null;
+  };
+  /**
+   * Accepts `id` with no question (RT9), as the dialog does with its box
+   * left ticked. Null when the next is not to be opened: it was refused, or
+   * the save that followed was not whole, which the status must go on saying.
+   */
+  const acceptNow = async (id: string): Promise<ProposalAccepted | null> => {
+    const said = await acceptOne(id, answeredOpen(id) !== null ? t('proposalResolvedNote', { id }) : null);
+    return said && !saveNeedsSaying(said) ? said : null;
   };
   /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
   const acceptChain = (id: string, resolve: boolean) => {
@@ -255,10 +272,10 @@ export function useProposals({
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null } | null>(null);
+  const previewWanted = useRef<{ id: string | null; node: string | null; accepted?: ProposalAccepted } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
-  const preview = (id: string | null, node: string | null): Promise<void> => {
-    previewWanted.current = { id, node };
+  const preview = (id: string | null, node: string | null, accepted?: ProposalAccepted): Promise<void> => {
+    previewWanted.current = { id, node, accepted };
     if (previewRun.current) return previewRun.current;
     const running = (async () => {
       try {
@@ -296,7 +313,9 @@ export function useProposals({
             continue;
           }
           if (next.id === null) continue;
-          const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
+          // Opened after an accept, what was accepted is still said (RT9).
+          const said: DocumentState | undefined = next.accepted ? { kind: 'proposalShown', id: next.id, accepted: next.accepted } : undefined;
+          const opened = await proposal((each) => each.openProposal(next.id ?? ''), said, followEdit);
           if (opened !== 'applied') forget();
         }
       } finally {
@@ -310,6 +329,7 @@ export function useProposals({
   const proposalActions: ReviewActions['proposals'] = {
     preview,
     accept: (id) => setDeciding({ id, how: 'accept' }),
+    acceptNow,
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     openPattern: (id) => openProposedPattern(id),
