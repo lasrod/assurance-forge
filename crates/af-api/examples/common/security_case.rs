@@ -2506,7 +2506,7 @@ fn supply_chain() -> Node {
                                                     ),
                                                     Goal(
                                                         "G1.6.18",
-                                                        "The tool agents read issues and pull requests with leaves out what someone outside wrote, unless it is an issue the maintainer has accepted.",
+                                                        "The tool through which AI agents read issues and pull requests hides text written outside the project, except the text of an issue the maintainer has accepted.",
                                                         vec![
                                                             Context(
                                                                 "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
