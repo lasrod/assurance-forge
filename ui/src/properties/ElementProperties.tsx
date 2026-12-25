@@ -283,7 +283,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * What is selected: a node of the diagram, or one of its lines with the SACM
  * relationship the line is drawn for, or a line of the architecture view,
  * which sums up what runs between two modules (#1684); `none` when the core
- * has nothing to say of it.
+ * has nothing to say of it, or, `failed`, could not be asked.
  */
 export type Details =
   | { type: 'element'; element: ElementDetails; revision: number }
@@ -297,7 +297,7 @@ export type Details =
       revision?: number;
     }
   | { type: 'moduleLine'; line: ModuleLine; edge: Pick<DiagramEdge, 'relationship' | 'from' | 'to'> }
-  | { type: 'none'; selected: string };
+  | { type: 'none'; selected: string; failed?: boolean };
 
 /**
  * Clears the declaration of the relationship `relationship` (W89, #940), as
@@ -2808,10 +2808,13 @@ export function ElementProperties({
   if (!details) {
     if (selected === null && shownPackage) return inLanguage(<PackageProperties shown={shownPackage} languages={languages ?? LANGUAGES_UNKNOWN} t={t} />);
     // Selected, and its details still being read: nothing is said yet (#1684).
-    if (selected !== null) return null;
+    if (selected !== null) return <div aria-busy="true" />;
     return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   }
-  if (details.type === 'none') return behindSelection(details, selected) ? null : <p className="datum-meta af-dock-empty">{t('elementPropertiesNone')}</p>;
+  if (details.type === 'none') {
+    if (behindSelection(details, selected)) return <div aria-busy="true" />;
+    return <p className="datum-meta af-dock-empty">{t(details.failed ? 'elementPropertiesUnread' : 'elementPropertiesNone')}</p>;
+  }
   if (details.type === 'moduleLine') return <ModuleLineSection line={details.line} t={t} behind={behindSelection(details, selected)} />;
   return details.type === 'element' ? inLanguage(
     <ElementSection

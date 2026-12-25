@@ -65,7 +65,14 @@ describe('a line of the architecture view (#1684)', () => {
 describe('"Nothing is selected."', () => {
   it('is said when nothing is, never while something is', async () => {
     let answer: (line: null) => void = () => {};
-    const core = { moduleLine: () => new Promise<null>((resolve) => (answer = resolve)) } as unknown as Core;
+    let fail: () => void = () => {};
+    const core = {
+      moduleLine: () =>
+        new Promise<null>((resolve, reject) => {
+          answer = resolve;
+          fail = () => reject(new Error('core-serialize'));
+        }),
+    } as unknown as Core;
     const diagram = { revision: 1, architecture: true, diagram: { nodes: [], edges: [edge] } } as unknown as DiagramAt;
     function Shown({ selected }: { selected: string | null }) {
       return <Panel details={useDetails(core, selected, diagram)} selected={selected} />;
@@ -76,5 +83,10 @@ describe('"Nothing is selected."', () => {
     expect(host.textContent).toBe('');
     await act(async () => answer(null));
     expect(host.textContent).toBe('No properties to show.');
+    // A read that failed is not an answer that there is nothing.
+    act(() => root.render(<Shown selected={null} />));
+    act(() => root.render(<Shown selected={LINE} />));
+    await act(async () => fail());
+    expect(host.textContent).toBe('The properties could not be read.');
   });
 });

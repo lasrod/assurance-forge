@@ -252,7 +252,7 @@ function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolea
  * relationship, read again when the diagram is (its text follows the
  * language). An answer for a selection that has since changed is dropped.
  * Null while nothing is selected or the first answer is awaited; `none` when
- * the core has nothing to say of what is selected. A line of the
+ * the core has nothing to say of what is selected, or could not be asked. A line of the
  * architecture view is of no SACM element, and is read as one of that view
  * (#1684).
  */
@@ -266,7 +266,6 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
     let current = true;
     // A node by its id; else one edge, whose relationship the core describes.
     const edge = diagram.diagram.nodes.some((node) => node.id === selected) ? null : findEdge(diagram.diagram, selected);
-    const none: Details = { type: 'none', selected };
     const read = async (): Promise<Details | null> => {
       if (!edge) {
         const element = await core.element(selected);
@@ -285,10 +284,10 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
     };
     read().then(
       (next) => {
-        if (current) setDetails(next ?? none);
+        if (current) setDetails(next ?? { type: 'none', selected });
       },
       () => {
-        if (current) setDetails(none);
+        if (current) setDetails({ type: 'none', selected, failed: true });
       },
     );
     return () => {
