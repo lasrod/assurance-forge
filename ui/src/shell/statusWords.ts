@@ -480,8 +480,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       // whatever the save says, and a save refused says why, as an error.
       return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
     }
-    case 'rejectionStays':
-      return { text: t('proposalRejectionStays', { id: state.ids.join(t('listSeparator')) }) };
+    case 'proposalReopened':
+      return { text: t(state.ids.length > 1 ? 'proposalsReopenedStatus' : 'proposalReopenedStatus', { id: state.ids.join(t('listSeparator')) }) };
     case 'proposalRejected':
       return { text: t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }) };
     case 'proposalRemoved':

@@ -747,3 +747,35 @@ fn a_proposal_changes_an_acps_description() {
         .collect();
     assert_eq!(removed, [("ACP1", Some("ACP1"), None)]);
 }
+
+/// #1655: opened again once its accept is undone, so is the finding the
+/// accept resolved; one resolved otherwise since stays resolved.
+#[test]
+fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
+    for resolved_since in [false, true] {
+        let mut core = proposing();
+        applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+        applied(&core.undo());
+        if resolved_since {
+            assert!(matches!(
+                core.resolve_finding("F1", Some("Bo"), Some("Not so."), AT + 1.0),
+                ReviewResult::Done { .. }
+            ));
+        }
+        assert!(matches!(
+            core.reopen_proposal("P1"),
+            ReviewResult::Done { .. }
+        ));
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        assert_eq!(review.proposals[0].state, ProposalState::Current);
+        assert_eq!(
+            matches!(
+                review.findings[0].status,
+                af_api::contract::FindingStatus::Open
+            ),
+            !resolved_since
+        );
+        applied(&core.accept_proposal("P1", None, None, AT));
+        assert_eq!(statement(&core, "G3").as_deref(), Some(PROPOSED));
+    }
+}

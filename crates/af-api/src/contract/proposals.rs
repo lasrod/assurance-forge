@@ -27,6 +27,9 @@ pub struct ReviewProposal {
     pub made_at: f64,
     pub edited_at: Option<f64>,
     pub status: ProposalStatus,
+    /// Decided, and can be opened again (#1655): rejected, or accepted and
+    /// its change undone.
+    pub reopens: bool,
     /// Against the case as it is (PP2), whatever its status; while it is
     /// `checking`, as it was last judged.
     pub state: ProposalState,

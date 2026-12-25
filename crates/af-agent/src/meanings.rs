@@ -277,6 +277,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     ("AF-REVIEW-074", "No guideline was given to assess."),
     (
+        "AF-REVIEW-075",
+        "The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
         "Nothing is open to review, or the SCCG catalogue is not there.",
     ),

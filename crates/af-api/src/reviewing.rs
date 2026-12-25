@@ -518,6 +518,8 @@ impl Core {
                             &mut pattern_files,
                         );
                         made.checking = checking;
+                        made.reopens =
+                            af_review::Review::reopens(proposal, &|made| open.session.undone(made));
                         made.pattern = pattern_files.proposed(proposal, &self.language);
                         // Why, only while it is stale: one held so and undone
                         // back is current, and keeps its reason unshown (AU2).

@@ -338,7 +338,7 @@ test('Undo straight after Accept and open next takes back what was accepted, not
   await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
 });
 
-test('Undo straight after Reject and open next changes nothing, and says where the rejected one is', async ({ page }) => {
+test('Undo straight after Reject and open next opens the rejected one again, and leaves the next as it was', async ({ page }) => {
   await opened(page);
   await fourth(page, 'G5');
   await choose(page, 'P4');
@@ -346,13 +346,44 @@ test('Undo straight after Reject and open next changes nothing, and says where t
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(heading(page)).toBeFocused();
   const changes = await page.getByTestId('proposal-commands').textContent();
-  // Pressed twice, it takes nothing out of P1 either.
-  for (let press = 0; press < 2; press += 1) {
-    await page.keyboard.press('ControlOrMeta+z');
-    await expect(page.getByTestId('status')).toHaveText('Nothing undone. Still rejected: proposal P4. View ▸ Show done lists it.');
-  }
-  await expect(banner(page)).toContainText('Previewing P1');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(banner(page)).toContainText('Previewing P4');
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 is open again. Previewing proposal P4: your edits go into it, not the case.');
+  await expect(heading(page)).toContainText('Proposal P4');
+  await choose(page, 'P1');
   await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
+
+test('a rejected proposal is opened again, and those accepted together once they are undone', async ({ page }) => {
+  await opened(page);
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemcheckbox', { name: /^Show done/ }).click();
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
+  await choose(page, 'P3');
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(page.getByTestId('status')).toContainText('Proposal P3 rejected.');
+  await expect(banner(page)).toContainText('Previewing P1');
+  await choose(page, 'P3');
+  await expect(banner(page)).toHaveCount(0);
+  await page.getByTestId('review-proposal-reopen').click();
+  await expect(banner(page)).toContainText('Previewing P3');
+  await expect(heading(page)).toBeFocused();
+  await expect(page.getByTestId('review-proposal-reopen')).toHaveCount(0);
+  // Accepted together, in the case: not opened again until undone.
+  await choose(page, 'P1');
+  await page.getByTestId('review-proposal-accept-chain').click();
+  await page.getByTestId('proposal-accept-confirm').click();
+  await expect(page.getByTestId('status')).toContainText('P1, P2, P3');
+  await choose(page, 'P2');
+  await expect(heading(page)).toContainText('Proposal P2');
+  await expect(page.getByTestId('review-proposal-reopen')).toHaveCount(0);
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.getByTestId('status')).toHaveText('Undone.');
+  await page.getByTestId('review-proposal-reopen').click();
+  await expect(page.getByTestId('status')).toHaveText('Proposals P1, P2, P3 are open again. Previewing proposal P2: your edits go into it, not the case.');
+  await expect(banner(page)).toContainText('Previewing P2');
+  await expect(page.getByTestId('review-proposal-accept-needed')).toBeVisible();
 });
 
 test('a double click on Reject and open next asks nothing of the next', async ({ page }) => {

@@ -290,6 +290,8 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.openProposal(proposal);
   await core.closeProposal(AT + 16);
   await core.acceptProposal(proposal, 'Done.', 'Ana', AT + 17);
+  // In the case, it is not opened again; undone, it is, below.
+  await core.reopenProposal(proposal);
   await core.element('G3');
   await core.undo();
   await core.element('G3');
@@ -297,12 +299,19 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.acceptProposal(proposal, null, null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
   await core.remakeProposal(proposal, AT + 20);
+  await core.reopenProposal(proposal);
+  await core.reopenProposal('P9');
+  await core.review();
+  await core.redo();
 
   await core.startProposal(null, null, AT + 21);
   await core.setText('G4', 'statement', 'Proposed too.', 'en');
   await core.closeProposal(AT + 22);
   const other = (await core.review())?.proposals.at(-1)?.id ?? '';
   await core.acceptChain([other, 'P9'], [null, null], null, AT + 23);
+  await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
+  await core.reopenProposal(other);
+  await core.review();
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.removeProposal(other, AT + 25);
   await core.acceptPatternProposal('P9', null, null, AT + 26);

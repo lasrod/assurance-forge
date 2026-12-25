@@ -650,6 +650,8 @@ export interface Core {
   rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Sets why the proposal `id` is proposed (AU8), a person's while it waits; null or empty clears it. */
   setProposalWhy(id: string, why: string | null): Promise<ReviewResult>;
+  /** Opens the rejected proposal `id` again, or an accepted one whose accept was undone, with those accepted in the same step (#1655). */
+  reopenProposal(id: string): Promise<ReviewResult>;
   /** Makes the stale proposal `id` again on the case as it is (PP7). */
   remakeProposal(id: string, at: number): Promise<ReviewResult>;
   /** Removes the proposal `id`, open or rejected; the open one is closed first. */

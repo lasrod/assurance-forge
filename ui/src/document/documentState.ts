@@ -35,6 +35,12 @@ export interface ProposalRejected {
   ids: readonly string[];
 }
 
+/** Proposals open again (#1655). */
+export interface ProposalReopened {
+  kind: 'proposalReopened';
+  ids: readonly string[];
+}
+
 /** What was decided of proposals, after which the next is opened (RT9). */
 export type ProposalDecided = ProposalAccepted | ProposalRejected;
 
@@ -276,10 +282,9 @@ export type Said =
   | { kind: 'changesClosed' }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
-  /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9). */
-  | { kind: 'proposalShown'; id: string; decided?: ProposalDecided }
-  /** Undo asked straight after Reject and open next: those rejected stay so (RT9). */
-  | { kind: 'rejectionStays'; ids: readonly string[] }
+  /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9), or opened again with it (#1655). */
+  | { kind: 'proposalShown'; id: string; decided?: ProposalDecided | ProposalReopened }
+  | ProposalReopened
   | { kind: 'proposalClosed'; id: string }
   | ProposalAccepted
   | ProposalRejected

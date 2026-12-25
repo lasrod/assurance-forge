@@ -309,6 +309,37 @@ impl Core {
         self.reviewed(|review, _| review.reject(id, by, note, at).map(|_| None))
     }
 
+    /// Opens the decided proposal `id` again (#1655), with those accepted in
+    /// the same step: one rejected, or one accepted whose accept was undone,
+    /// which redo then no longer makes again. Each is judged on the case as
+    /// it is. The proposal open is refused (`AF-REVIEW-016`), as is one
+    /// whose change is in the case (`AF-REVIEW-075`).
+    pub fn reopen_proposal(&mut self, id: &str) -> contract::ReviewResult {
+        let language = self.fallback();
+        let undone: Vec<u32> = self.open.as_ref().map_or_else(Vec::new, |open| {
+            open.review
+                .proposals()
+                .iter()
+                .filter_map(|proposal| match proposal.status {
+                    af_review::ProposalStatus::Accepted { revision, .. } => revision,
+                    _ => None,
+                })
+                .filter(|made| open.session.undone(*made))
+                .collect()
+        });
+        let mut forget = None;
+        let result = self.reviewed(|review, case| {
+            let (_, accepted) = review
+                .reopen_proposal(id, case.document, &language, &|made| undone.contains(&made))?;
+            forget = accepted;
+            Ok(None)
+        });
+        if let (Some(made), Some(open)) = (forget, self.open.as_mut()) {
+            open.session.forget_redo(made);
+        }
+        result
+    }
+
     /// Sets why the proposal `id` is proposed (AU8), or clears it when
     /// `why` is empty: a person's proposal, made in the interface, while
     /// it waits; an agent's why is its own (AF-REVIEW-043).

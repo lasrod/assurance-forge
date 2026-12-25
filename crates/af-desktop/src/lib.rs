@@ -445,6 +445,7 @@ pub fn run(args: Args) -> i32 {
             commands::reviewing::accept_chain_saving,
             commands::reviewing::reject_proposal,
             commands::reviewing::set_proposal_why,
+            commands::reviewing::reopen_proposal,
             commands::reviewing::remake_proposal,
             commands::reviewing::remove_proposal,
             commands::reviewing::proposing,

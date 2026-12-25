@@ -1473,7 +1473,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * which carries the review's revision (FI6, FI10).
    */
   const changeReview = useCallback(
-    async (run: (on: Core) => Promise<ReviewResult>): Promise<ReviewResult> => {
+    // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
+    async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
       const request = latest.current;
@@ -1487,6 +1488,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (result.result === 'done' && request === latest.current) {
         setReviewStale(true);
         readProblems(on, request);
+        if (forgetsRedo) {
+          const past = await on.history().catch(() => null);
+          if (past && request === latest.current && past.revision === shown.current) setHistory(past);
+        }
       }
       return result;
     },

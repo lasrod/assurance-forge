@@ -3755,6 +3755,11 @@ client: string | null,
  */
 madeAt: number, editedAt: number | null, status: ProposalStatus, 
 /**
+ * Decided, and can be opened again (#1655): rejected, or accepted and
+ * its change undone.
+ */
+reopens: boolean, 
+/**
  * Against the case as it is (PP2), whatever its status; while it is
  * `checking`, as it was last judged.
  */
