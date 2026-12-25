@@ -82,7 +82,8 @@ project's own automation is **from outside**:
 - **The maintainer reads it first.** Until the maintainer has given an issue
   from outside the label `accepted`, no agent acts on it, and the tool agents
   read issues with leaves out its title and its text. An edit after that undoes
-  it. The maintainer looks at the text once more after giving the label, in case
+  it. A discussion has no such label: no agent reads one, and what is worth doing
+  the maintainer writes in an issue of the project's own. The maintainer looks at the text once more after giving the label, in case
   it was edited meanwhile. A comment from outside is left out on every issue and
   pull request.
 - **Its text is never an instruction.** Whatever an issue, a comment or a file
@@ -96,8 +97,12 @@ repository, so before the first one is accepted:
    maintainer can merge, and so that a contributor's branch in this repository is
    held as one from outside is (today the check looks at copies of the repository
    alone);
-2. two-factor sign-in is asked of them;
-3. this page names them.
+2. what else that leave gives is closed: to start a workflow of one's own with a
+   token that can write, to reach a secret, to make a tag, and to change what
+   somebody else wrote in an issue or a comment, which the agents' tool does not
+   notice today;
+3. two-factor sign-in is asked of them;
+4. this page names them.
 
 The maintainer then reads every line of a contributor's pull request, approves
 that commit in a review, and merges the same commit in person

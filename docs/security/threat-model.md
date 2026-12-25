@@ -549,6 +549,7 @@ step it joins.
 | GP18 | af-link's 16 MiB line, and the web link's 16 MiB message, 4 handshakes at once and 45 s silence, are held by no test; the 5 s greeting and 60 s reply waits and the code's 10 minutes are tested only as mechanisms, with shorter values | LK8, WB8 | Closed by SR5 (#905): the tests in LK8 and WB8 |
 | GP19 | The hosting's build and deploy (8 December decision) has no check: the build job without secrets, the deploy job's environments and approval, no `pull_request_target`, the two origins | BS1, HO1, HO2 | Closed by #906: `crates/xtask/tests/web_hosting.rs`. The environments' rules and reviewer are GitHub settings no test reads |
 | GP20 | Nothing checks that no Tauri command of the desktop's takes a path from the page (TM2) but the pattern library's tests | FL7 | Closed by SR11 (#908): `no_command_takes_a_path_from_the_page` |
+| GP21 | Harm in the project's own work or in a dependency may pass the checks and the agents' review (#1182) | RL7, DE1, DE2, DE4 | Open. The maintainer has not accepted it, and is looking into how real it is |
 
 ## Decisions made by this page
 

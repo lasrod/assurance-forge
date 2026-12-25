@@ -181,7 +181,7 @@ pub fn argument() -> Node {
                         "G1.9",
                         "Every threat in the threat model is answered by a control or accepted in writing.",
                         vec![Context(
-                            "Still open: that this holds for each threat has not been checked one by one. The last one known to be open, glib's fault on Linux (gap GP14 of the threat model), was accepted in writing on 25 December 2026.",
+                            "Still open: that this holds for each threat has not been checked one by one, and one is known to be neither answered nor accepted: harm in the project's own work or in a library or tool that passes the checks and the agents' review (gap GP21 of the threat model, Ch12).",
                         )],
                     ),
                     Goal(
@@ -802,8 +802,8 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
                 "docs/security/threat-model.md#b8-the-hosting-and-its-deploy",
             ),
             (
-                "GP14",
-                "A gap of the threat model: glib 0.18 is unsound on Linux (issue #690).",
+                "GP21",
+                "A gap of the threat model: harm in the project's own work, or in a library or tool, may pass the checks and the agents' review (issue #1182).",
                 "docs/security/threat-model.md#gaps",
             ),
             (
