@@ -1,0 +1,52 @@
+{
+  "page": "weekly",
+  "commit": "5d1da6514d235eeee2600cdf888ef751c73776a4",
+  "made": "2026-12-25",
+  "jobs": {
+    "passed": 57,
+    "skipped": 5,
+    "failed": [],
+    "again": []
+  },
+  "passed": {
+    ".github/workflows/security.yml#fuzz": {
+      "title": "Ten minutes of random input made none of the five readers fail",
+      "checked": "Five parts of the program read what others may have written: a case file, a review report, a recovery copy, an agent's request and a message over the connection for agents. Each was fed changed and random input for ten minutes, while a tool watched its use of memory.",
+      "expected": "None of them crashes, misuses memory, takes more than 30 seconds for one input or uses more than 2 GB.",
+      "limits": "Ten minutes each is a sample. It does not show that no input exists that would make one fail.",
+      "date": "2026-12-21",
+      "runs": [
+        {
+          "job": "Fuzzing (xmi_open)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775174",
+          "failed_before": 0
+        },
+        {
+          "job": "Fuzzing (review_report)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775724",
+          "failed_before": 0
+        },
+        {
+          "job": "Fuzzing (recovery_copy)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775186",
+          "failed_before": 0
+        },
+        {
+          "job": "Fuzzing (mcp_arguments)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775190",
+          "failed_before": 0
+        },
+        {
+          "job": "Fuzzing (link_lines)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775136",
+          "failed_before": 0
+        }
+      ]
+    }
+  }
+}

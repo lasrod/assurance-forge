@@ -1,0 +1,120 @@
+name: Test results
+
+# Makes the record of a page of test results from what GitHub says of a
+# commit's runs, and signs it, so that the page the security case cites can be
+# checked long after GitHub has dropped the runs' logs (#1666;
+# docs/testing/test-results.md). Started by hand on main, when every run of
+# the commit has ended:
+#
+#   gh workflow run results.yml -f page=main -f commit=<commit>
+#
+# Its artifact is the record and its signature, for docs/assurance/results/.
+# Nothing is committed here. `cargo xtask results verify` accepts a record
+# signed by this workflow on main and no other.
+
+on:
+  workflow_dispatch:
+    inputs:
+      page:
+        description: main, weekly or a release's tag
+        required: true
+        type: string
+      commit:
+        description: The full id of the commit whose results they are
+        required: true
+        type: string
+      checks:
+        description: The evidence of the checks to record, with spaces between; empty for all
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: results-${{ inputs.page }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs the project's code, so it may not sign.
+  record:
+    name: Record
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out
+      actions: read # to read the runs and their logs
+    env:
+      PAGE: ${{ inputs.page }}
+      COMMIT: ${{ inputs.commit }}
+      CHECKS: ${{ inputs.checks }}
+    steps:
+      - name: The page and the commit are written as they should be
+        run: |
+          [[ "$PAGE" =~ ^(main|weekly|[0-9][0-9A-Za-z.-]*)$ ]] || { echo "::error::no page has that name"; exit 1; }
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the commit is to be its full id"; exit 1; }
+          [[ "$CHECKS" != *$'\n'* ]] || { echo "::error::the checks are to be on one line"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the commit, the releases' tags, and the files as they were
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - run: rustup toolchain install   # what rust-toolchain.toml names
+      - run: cargo build --locked -p xtask
+      # The record there is taken away first: all in the new one is from now.
+      # The summary says which checks' files have changed since the commit.
+      - name: Record what GitHub says
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail # what xtask refuses is not to be signed
+          rm -f "docs/assurance/results/$PAGE.json" "docs/assurance/results/$PAGE.sigstore.json"
+          read -ra checks <<< "$CHECKS"
+          target/debug/xtask results record "$PAGE" "$COMMIT" "${checks[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir "$RUNNER_TEMP/record"
+          cp "docs/assurance/results/$PAGE.json" "$RUNNER_TEMP/record/"
+          target/debug/xtask results predicate "$PAGE" > "$RUNNER_TEMP/record/predicate.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: record
+          path: ${{ runner.temp }}/record/
+          if-no-files-found: error
+          retention-days: 7
+
+  # May sign, so it runs nothing of the project's, and signs only a record of
+  # the page and the commit that were asked for. That the record is true rests
+  # on the job above: on xtask, and what it is built with, as main has them.
+  sign:
+    name: Sign
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # to sign with the workflow's identity (Sigstore)
+      attestations: write # to store the attestation in the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: record
+          path: ${{ runner.temp }}/record
+      - name: The record is the one asked for, and what is said of it is in it
+        working-directory: ${{ runner.temp }}/record
+        env:
+          PAGE: ${{ inputs.page }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          jq -e --arg page "$PAGE" --arg commit "$COMMIT" --slurpfile said predicate.json \
+            '.page == $page and .commit == $commit and (.passed | keys) == ($said[0].passedTests | sort)
+              and $said[0].configuration[0].digest.gitCommit == $commit' "$PAGE.json"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: ${{ runner.temp }}/record/${{ inputs.page }}.json
+          predicate-type: https://in-toto.io/attestation/test-result/v0.1
+          predicate-path: ${{ runner.temp }}/record/predicate.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signature
+          path: ${{ steps.attest.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 7
