@@ -17,6 +17,7 @@ function stub(wanting: boolean, wait?: ReturnType<typeof createFacesWait>) {
     exportSvg: vi.fn(async () => (state.faces ? { result: 'saved', revision: 0, name: 'case.svg' } : { result: 'refused', code: FACES_WANTED })),
     exportPage: vi.fn(async () => ({ result: 'refused', code: 'AF-EXPORT-001' })),
     setLanguage: vi.fn(async () => undefined),
+    readIn: vi.fn(async () => true),
     outline: vi.fn(async () => null),
   } as unknown as Core;
   const faces = vi.fn(async () => {
@@ -70,6 +71,15 @@ describe('the Japanese faces on demand (#1124)', () => {
     await wrapped.setLanguage('ja');
     expect(faces).toHaveBeenCalledTimes(1);
     expect(core.setLanguage).toHaveBeenLastCalledWith('ja');
+  });
+
+  it('fetches them as soon as a case is read in Japanese (#1690)', async () => {
+    const { core, faces, wrapped } = stub(true);
+    await expect(wrapped.readIn('en')).resolves.toBe(true);
+    expect(faces).not.toHaveBeenCalled();
+    await expect(wrapped.readIn('ja-JP')).resolves.toBe(true);
+    expect(faces).toHaveBeenCalledTimes(1);
+    expect(core.readIn).toHaveBeenLastCalledWith('ja-JP');
   });
 
   it('finishes the switch to Japanese when they cannot be fetched: only a diagram that wants them fails', async () => {

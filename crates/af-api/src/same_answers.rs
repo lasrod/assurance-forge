@@ -249,10 +249,12 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
         2 => file(core, &goal, "A finding filed by the test."),
         3 => {
             core.set_language(other);
+            core.read_in(other);
             true
         }
         4 => {
             core.set_language(language);
+            core.read_in(language);
             true
         }
         5 => applied(core.undo()),

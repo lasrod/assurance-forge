@@ -1293,8 +1293,16 @@ export interface Core {
    * link opens a new tab itself (`noopener noreferrer`).
    */
   readonly openProductAddress: ((href: string) => Promise<void>) | null;
-  /** A BCP 47 tag such as `en` or `ja`: the node text follows it. */
+  /** The interface's language, a BCP 47 tag such as `en` or `ja`: what a text written in no named language is in, and where a case's own starts (`readIn`). */
   setLanguage(language: string): Promise<void>;
+  /**
+   * The language the open case's texts are read in (#1690): the diagram and
+   * every other answer that quotes them, a text missing in it as before.
+   * Until it is first called for a case the core reads it in the language
+   * `editLanguages` starts it in. Answers whether it changed: read the
+   * diagram again, a new layout of the same revision. Never an edit.
+   */
+  readIn(language: string): Promise<boolean>;
   /**
    * The Japanese faces, fetched if they are not in yet (#1124): the
    * browser's core only, started without them; the desktop's has them.

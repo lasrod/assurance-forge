@@ -249,6 +249,11 @@ async function edits(core: Core): Promise<void> {
   await core.setLanguage('ja');
   await core.element(top);
   await core.setLanguage('en');
+  await core.readIn('ja');
+  await core.editLanguages();
+  await core.diagram();
+  await core.element(top);
+  await core.readIn('en');
   await core.setSharedLeaves(true);
   await core.setStyle({ textSize: 18, textLineHeight: 24, identifierSize: 14, identifierLineHeight: 18 });
   await core.diagram();

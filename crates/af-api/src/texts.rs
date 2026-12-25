@@ -409,7 +409,7 @@ impl Core {
         if elements.is_empty() && !texts {
             return None;
         }
-        let view = open.linked.view(on, &self.language);
+        let view = open.linked.view(on, &open.reads);
         let cleared = elements.into_iter().find_map(|(index, element)| {
             on.get(element).and_then(|_| {
                 af_gsn::commands::away_text_clearing(on, &view, element)
@@ -430,7 +430,7 @@ impl Core {
         #[cfg(test)]
         crate::W62_REMADE.with(|remade| remade.set(remade.get() + 1));
         let (made, _, run) = af_review::Review::made_run(on, steps, &self.fallback()).ok()?;
-        let left = open.linked.view(made.document(), &self.language);
+        let left = open.linked.view(made.document(), &open.reads);
         own_text_refused(on, &view, &left, &run)
     }
 }

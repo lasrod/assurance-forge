@@ -244,7 +244,7 @@ export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): 
 
 function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.interface === b.interface && a.english === b.english && a.second === b.second && (a.secondFrom ?? null) === (b.secondFrom ?? null) && a.others.join() === b.others.join();
+  return a.interface === b.interface && a.reads === b.reads && a.english === b.english && a.second === b.second && (a.secondFrom ?? null) === (b.secondFrom ?? null) && a.others.join() === b.others.join();
 }
 
 /**

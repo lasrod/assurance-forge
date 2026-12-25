@@ -8,14 +8,19 @@
 // English first, then a row read only for each value in another language or
 // in none (LG2, LG8). A name holds one language: its text and a choice of
 // English or the second language, committed together (LG6). The field whose
-// value the diagram shows, when that is not the interface language, says so
-// (LG5).
+// value the diagram shows, when that is not the language the case is read in
+// (#1690), says so (LG5).
 
 import type { EditLanguages, LangText } from '../core/Core';
 
 /** The primary subtag of a language tag, lower case: `en` for `en-GB`; empty for none. */
 export function primary(tag: string | null | undefined): string {
   return (tag ?? '').split('-')[0].toLowerCase();
+}
+
+/** The language the case's texts are read in, the diagram's among them (#1690). */
+export function readIn(languages: EditLanguages): string {
+  return languages.reads ?? languages.interface;
 }
 
 /** The two languages when the core has not said: English alone (nothing open, an older core). */
@@ -40,7 +45,7 @@ export interface LanguageField {
   /** What the label shows and the control's `lang`: the value's own tag (`en-GB`), else `writes`. */
   lang: string;
   text: string;
-  /** The diagram shows this value, and it is not in the interface language (LG5). */
+  /** The diagram shows this value, and it is not in the language the case is read in (LG5). */
   shown: boolean;
   /** Its place among the text's values; null for a field with no value yet. */
   index: number | null;
@@ -72,11 +77,11 @@ const NO_TEXT: LangText = { values: [], shown: null };
  * The fields of `texts`: English, the value whose primary subtag is `en`;
  * the second language's likewise; every other value a row read only. The
  * value the core shows (LG5) marks its field or row when its language is
- * not the interface's.
+ * not the one the case is read in.
  */
 export function textFields(texts: LangText | null | undefined, languages: EditLanguages): TextFields {
   const { values, shown } = texts ?? NO_TEXT;
-  const ui = primary(languages.interface);
+  const ui = primary(readIn(languages));
   const marked = (index: number) => index === shown && primary(values[index]?.lang) !== ui;
   const taken = new Set<number>();
   // As the core picks the value an edit writes (`written_index`): the
@@ -249,13 +254,13 @@ function shownOf<V extends { lang: string | null; text: string }>(values: readon
 
 /**
  * Whether `action` on `source` changes the language the diagram shows the
- * statement in (LG5), as a move that empties English does in the English
- * interface: the language it shows after, or `''` for no text at all;
+ * statement in (LG5), as a move that empties English does in a case read
+ * in English: the language it shows after, or `''` for no text at all;
  * undefined when it stays.
  */
 export function shownChange(texts: LangText | null | undefined, languages: EditLanguages, source: LanguageSource, action: LanguageAction, fields: TextFields): string | undefined {
   const values = (texts?.values ?? []).map((value) => ({ ...value }));
-  const ui = languages.interface;
+  const ui = readIn(languages);
   const before = shownOf(values, ui);
   const moved = values[source.index];
   if (moved === undefined) return undefined;

@@ -58,6 +58,13 @@ pub(crate) fn set_language(language: String, state: Shared<'_>) -> Result<(), St
     Ok(())
 }
 
+/// Reads the open case in `language`, one of its two (#1690). Answers
+/// whether the diagram may have changed.
+#[tauri::command]
+pub(crate) fn read_in(language: String, state: Shared<'_>) -> Result<bool, String> {
+    Ok(lock(&state)?.core.read_in(&language))
+}
+
 /// View ▸ Draw shared elements once (#996): a shared leaf drawn once, or
 /// under each node that uses it. Answers whether the diagram changes.
 #[tauri::command]

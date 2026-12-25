@@ -38,12 +38,12 @@ impl Core {
     fn glossary_made(&self) -> Option<contract::Glossary> {
         let open = self.open.as_ref()?;
         let document = open.session.document();
-        let found = af_terms::glossary(document, &self.language);
+        let found = af_terms::glossary(document, &open.reads);
         // A case has no parameters (R34): a token there is plain text.
         let pattern = af_gsn::pattern::is_pattern(open.session.document());
         Some(contract::Glossary {
             revision: self.revision,
-            language: self.language.clone(),
+            language: open.reads.clone(),
             packages: found
                 .packages
                 .into_iter()
@@ -70,7 +70,7 @@ impl Core {
                             definition_texts: convert::lang_text(
                                 document,
                                 &convert::description_values(document.get(&term.id)),
-                                &self.language,
+                                &open.reads,
                             ),
                             id: term.id,
                             kind: match term.kind {
@@ -448,7 +448,7 @@ impl Core {
     /// The term uses, made from the document shown (`term_uses`).
     fn term_uses_made(&self) -> Option<contract::TermUses> {
         let open = self.open.as_ref()?;
-        let found = af_terms::glossary(open.session.document(), &self.language);
+        let found = af_terms::glossary(open.session.document(), &open.reads);
         let matcher = af_terms::Matcher::new(&found);
         // A byte offset of `text`, as JavaScript counts: UTF-16 code units.
         let utf16 = |text: &str, at: usize| {
@@ -479,7 +479,7 @@ impl Core {
             .collect();
         Some(contract::TermUses {
             revision: self.revision,
-            language: self.language.clone(),
+            language: open.reads.clone(),
             nodes,
         })
     }

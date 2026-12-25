@@ -424,7 +424,7 @@ impl Core {
         let built_on = proposal
             .and_then(|proposal| proposal.after.as_deref())
             .and_then(|after| open.review.leaves(after, case, &self.fallback()).ok());
-        let case_view = open.linked.view(case, &self.language);
+        let case_view = open.linked.view(case, &open.reads);
         // #945: what the agent's answer lists (#936), for the review in the
         // application: each relationship it gives other premises that keeps
         // its description, against what it starts from.
@@ -440,7 +440,7 @@ impl Core {
             .and_then(|left| left.last().map(|(_, base)| (left, base)))
         {
             Some((left, base)) => {
-                let base_view = open.linked.view(base, &self.language);
+                let base_view = open.linked.view(base, &open.reads);
                 let (added, changed, removed) =
                     proposal_changes(base, shown, &open.view, &base_view);
                 let (their_added, their_changed, their_removed) =

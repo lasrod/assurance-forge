@@ -449,7 +449,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
   }, [start, startLanguage]);
 
-  // The node text follows the interface language.
+  // The interface's language: what the core writes a text in when none is
+  // named, and where it starts the texts of a case (#1690), so a file's are
+  // read again. A case the user has chosen a language for keeps that one.
   useEffect(() => {
     if (!core) return;
     let current = true;
@@ -482,6 +484,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       current = false;
     };
   }, [core, language, showRelayout, setOutline]);
+
+  /**
+   * The language the case's texts are read in (#1690), as the language
+   * switch and its key choose it: the diagram and the tree are read again,
+   * at the same revision, as for a text size. `follow` moves the view with
+   * the new layout, before it is drawn.
+   */
+  const readIn = useCallback(
+    async (tag: string, follow: (before: DiagramAt | null, next: DiagramAt) => void) => {
+      if (!core) return;
+      const request = latest.current;
+      try {
+        if (!(await core.readIn(tag)) || request !== latest.current) return;
+        const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), core.history(), core.packages()]);
+        if (request !== latest.current) return;
+        const before = diagramRef.current;
+        if (next && newerDiagram(before, next, shown.current) === next) follow(before, next);
+        showRelayout(next);
+        if (rows && rows.revision === shown.current) setOutline(rows);
+        // The names of the modules and a pattern's own description, as with the diagram.
+        if (past.revision === shown.current) {
+          setPackages(held);
+          setHistory((now) => (now === null || now.revision === past.revision ? past : now));
+        }
+      } catch (error) {
+        if (request === latest.current) setState(relayoutFailed(error));
+      }
+    },
+    [core, showRelayout, setOutline],
+  );
 
   // View ▸ Draw shared elements once (#996): given to the core before a
   // file named at start opens, as the language is, and the diagram laid out
@@ -1550,6 +1582,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     chooseFile,
     importGsnMetamodel,
     setTextStyle,
+    readIn,
     ...argumentCommands,
     ...structureCommands,
     ...textCommands,

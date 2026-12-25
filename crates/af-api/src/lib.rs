@@ -104,6 +104,7 @@ pub struct Core {
     /// How a shared leaf is drawn (#996), kept as the text sizes are: a
     /// setting of the session, kept from one file to the next.
     shared_leaves: SharedLeaves,
+    /// The interface language. The case's texts are read in [`Open::reads`].
     language: String,
     revision: u32,
     /// Counts layouts, which change with the language and the text sizes.
@@ -134,6 +135,18 @@ struct Open {
     /// never stored in the case.
     changes: Option<af_changes::ChangeFile>,
     view: View,
+    /// The language the case's texts are read in (#1690), one of its two:
+    /// the diagram's, and that of every view the page is given. As the case
+    /// opens, the one `EditLanguages::start` says; then the one the person
+    /// swaps to ([`Core::read_in`]). The interface language is not it: only
+    /// an agent's answer reads the case in that ([`Core::answer_gated`]).
+    reads: String,
+    /// Whether the page has said `reads`: a change of the interface language
+    /// then leaves it.
+    reads_chosen: bool,
+    /// The case's view in the interface language, made when an agent asks
+    /// while `reads` is another, and kept until the case or either changes.
+    agents_view: Option<View>,
     /// The second language the person chose for this case, for the session
     /// (#1322): never stored in the file. LG4 falls back to it in place of
     /// the interface language.
@@ -402,12 +415,10 @@ impl Core {
     /// when another case is shown.
     fn derive(&mut self) {
         if let Some(open) = self.open.as_mut() {
-            open.linked.draw(&self.language);
-            open.view = view::view_linked(
-                open.session.document(),
-                &self.language,
-                &open.linked.linked(),
-            );
+            open.linked.draw(&open.reads);
+            open.view =
+                view::view_linked(open.session.document(), &open.reads, &open.linked.linked());
+            open.agents_view = None;
             open.diagram = None;
             open.faces_wanted = false;
             open.problems = None;

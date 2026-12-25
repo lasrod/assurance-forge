@@ -2737,3 +2737,32 @@ export function keepInPlace(viewport: Viewport, before: Rect, after: Rect): View
     offsetY: viewport.offsetY + (before.y - after.y) * viewport.scale,
   };
 }
+
+/**
+ * The node a view is kept on as its diagram is laid out again (#1690): the
+ * one selected, of a shared leaf's copies the one under `under`, while any of
+ * it is in view; else the node nearest the view's centre.
+ */
+export function nodeInPlace(diagram: Diagram, viewport: Viewport, size: { width: number; height: number }, selected: string | null, under: string | null): DiagramNode | undefined {
+  const { scale, offsetX, offsetY } = viewport;
+  const left = ({ x }: Rect) => x * scale + offsetX;
+  const top = ({ y }: Rect) => y * scale + offsetY;
+  const chosen = selected === null ? undefined : drawnNode(diagram, selected, under);
+  if (chosen) {
+    const { bounds } = chosen;
+    const inView = left(bounds) < size.width && left(bounds) + bounds.width * scale > 0 && top(bounds) < size.height && top(bounds) + bounds.height * scale > 0;
+    if (inView) return chosen;
+  }
+  let nearest: DiagramNode | undefined;
+  let least = Infinity;
+  for (const node of diagram.nodes) {
+    const across = left(node.bounds) + (node.bounds.width * scale) / 2 - size.width / 2;
+    const down = top(node.bounds) + (node.bounds.height * scale) / 2 - size.height / 2;
+    const distance = across * across + down * down;
+    if (distance < least) {
+      least = distance;
+      nearest = node;
+    }
+  }
+  return nearest;
+}

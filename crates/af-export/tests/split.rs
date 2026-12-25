@@ -528,6 +528,7 @@ fn the_svg_of_a_fragment_draws_the_shaded_triangle_and_names_the_other_fragment(
         title: "SharedSupport: Diagram 1",
         description: "d",
         language: "en",
+        texts: None,
     };
     for (n, (_, diagram)) in split.iter().enumerate() {
         let picture = af_export::picture(&engine, diagram, Theme::Light, &words, "", |_| None)

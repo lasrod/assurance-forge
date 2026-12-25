@@ -11,6 +11,7 @@ import {
   drawnNode,
   drawnNodes,
   keepInPlace,
+  nodeInPlace,
   reveal,
   draw,
   fitIdentifier,
@@ -1698,6 +1699,18 @@ describe('reveal and keepInPlace', () => {
     expect(25 * kept.scale + kept.offsetX).toBe(5 * view.scale + view.offsetX);
     expect(-5 * kept.scale + kept.offsetY).toBe(5 * view.scale + view.offsetY);
     expect(kept.scale).toBe(2);
+  });
+  it('is kept on the node selected while any of it is in view, else on the one nearest the centre (#1690)', () => {
+    const at = (id: string, x: number, copyUnder: string | null = null) => ({ ...diagram.nodes[0], id, copyUnder, bounds: { x, y: 0, width: 20, height: 20 } });
+    const row = { ...diagram, nodes: [at('A', 0), at('B', 40), at('C', 80), at('C', 200, 'B')] };
+    const seen = { scale: 1, offsetX: 0, offsetY: 0 };
+    const size = { width: 100, height: 20 };
+    expect(nodeInPlace(row, seen, size, 'A', null)?.id).toBe('A');
+    expect(nodeInPlace(row, seen, size, null, null)?.id).toBe('B');
+    // Its copy under B is out of view, to the right.
+    expect(nodeInPlace(row, seen, size, 'C', 'B')?.id).toBe('B');
+    expect(nodeInPlace(row, seen, size, 'C', null)?.bounds.x).toBe(80);
+    expect(nodeInPlace({ ...row, nodes: [] }, seen, size, 'A', null)).toBeUndefined();
   });
 });
 

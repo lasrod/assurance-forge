@@ -621,6 +621,7 @@ export function createWasmCalls(
     handedOverDiscard: () => recovery.confirmed(),
     handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
+    readIn: async (language) => core.readIn(language),
     addJapanese: async (regular, semiBold) => core.addJapanese(regular, semiBold),
     setSharedLeaves: async (once) => core.setSharedLeaves(once),
     setStyle: async (style) =>

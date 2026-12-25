@@ -40,9 +40,9 @@ file format and nothing stored that SACM 2.3 cannot hold.
 | LG2 | **The language edited is chosen, not taken from the interface.** The interface language changes menus and labels only. Element Properties shows the description of **English and one second language** as two fields, each labelled with its language (Description · EN, Description · JA), and the user types in the one they mean. Languages the file holds beyond these two are kept, shown read-only, and never removed | The proposal's §1; Q9 answered as the proposal narrows it |
 | LG3 | **English first.** A case's first language is English: a new case's first text is tagged `en` as today, and English is the language every other one falls back to | The proposal's purpose: English is the primary representation |
 | LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the one the user chose for the session ([below](#choosing-the-second-language-1322)), else the interface language if it is not English. Nothing new is stored. Only the case's own texts count: those inside a pattern's copy in it (TP14) are the pattern's, never edited or tagged, so they set no language the case is written in ([below](#a-patterns-copy-1222)). In a pattern file every text counts | #523: "the list of a case's languages is read from the file, with nothing new stored" |
-| LG5 | **What is shown when the interface language has no text** (T3 changed): the value in the interface language, else the English one, else the first. Element Properties says when a statement is shown in another language (the field's language label); **the canvas draws no mark for it** | Q10 answered by the proposal ("a clearly identified English fallback"). The 9 December rule that SACM-only facts go in Element Properties, never as new marks on the canvas, keeps the label off the diagram |
+| LG5 | **What is shown when the language read has no text** (T3 changed): the value in the language the case is read in, else the English one, else the first. The case is read in the language the switch is on, which starts by the interface's and is then the user's to choose ([#1690](#one-switch-in-element-properties-1454-built)). Element Properties says when a statement is shown in another language (the field's language label); **the canvas draws no mark for it** | Q10 answered by the proposal ("a clearly identified English fallback"). The 9 December rule that SACM-only facts go in Element Properties, never as new marks on the canvas, keeps the label off the diagram |
 | LG6 | **A name takes the language it is typed in** (option (b) below). A name holds one language (SACM 2.3, T2): the name field has a language choice, English or the second language; the new name replaces the old one and takes the chosen `lang`, and Undo brings the old one back | Decided by the maintainer on 13 December 2026 (Q8). Every tag stays truthful (LG1), and a Japanese author can work in Japanese |
-| LG7 | **One rule for every text:** statements, a pattern's topics (W77), a participant's text (W78), a glossary term's definition, and any other description the application edits. An agent over MCP reads both languages with their `lang`, as `element` does today, and a write says the language it writes (`setText` with a language, refused when the language is not one of the two); MF22's reading language is unchanged. An export shows the interface language with LG5's fallback | The proposal's §1 and §6 (writes identify the target language); the "core sends codes" and "desktop and web" rules |
+| LG7 | **One rule for every text:** statements, a pattern's topics (W77), a participant's text (W78), a glossary term's definition, and any other description the application edits. An agent over MCP reads both languages with their `lang`, as `element` does today, and a write says the language it writes (`setText` with a language, refused when the language is not one of the two); MF22's reading language is unchanged. An export shows the texts in the language the diagram does (#1690), its own words in the interface's | The proposal's §1 and §6 (writes identify the target language); the "core sends codes" and "desktop and web" rules |
 | LG8 | **Files already mislabelled** (Japanese under `lang="en"`) are read as they are. 1.0 does not guess and does not repair them: a text's origin cannot be told from the file | The proposal's §7: "checking only for an `en` tag is insufficient"; never silently change an argument |
 
 Each rule changes the mapping record (W17, W77, W78, T3) and needs tests for
@@ -130,9 +130,10 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   that width, beside it do the two share a line, so a wider dock never shows
   less of the name.
 - **Shown** (LG5): when the diagram shows a text in another language than
-  the interface's, the field (or row) whose value it shows carries the
-  status "Shown" (「表示中」) at its label row's end, read as its
-  description, "Shown in the diagram" (「図に表示中」). It goes once a value in the interface language is written.
+  the one the case is read in, the field (or row) whose value it shows
+  carries the status "Shown" (「表示中」) at its label row's end, read as its
+  description, "Shown in the diagram" (「図に表示中」). It goes once a value in
+  that language is written.
   A name gets none. Nothing is drawn on the canvas. The read-only views (an
   away element, a node of a pattern's copy) show the same rows and mark for
   the values that hold text.
@@ -245,6 +246,23 @@ seen at once changed.
   that is the interface's and the file holds it, or the case is new; else on
   English. A case in English alone in the Japanese interface starts on English,
   or every field would look empty. It is not stored.
+- **The diagram is in the same language** (#1690, decided by the maintainer
+  on 25 December 2026): the core reads the case in the language the switch is
+  on (`Core::read_in`), apart from the interface's, so the diagram, the
+  Argument Navigator, the Case Explorer, the panels, the registers, the
+  Assurance Overview, the Review tab's quotes and an export of the view all
+  show the same one, with LG5's fallback. The interface's words, its dialogs
+  and what the core writes with no language named keep the interface's; an
+  agent keeps reading in the interface's too (MF22). The diagram is laid out
+  again at the same revision, the selected node, or the one nearest the
+  middle, kept in its place; nothing is edited and nothing is to be undone.
+- **F8 swaps the two** (#1690) from the diagram, the Navigator, a panel or a
+  field being typed in: what is typed is applied, and the focus goes to the
+  same text in the other language. It does nothing with one language, under
+  an open dialog or menu, while an input method composes, or for a held key's
+  repeats, and says the language it chose to a screen reader. The switch
+  shows the key, and Help ▸ Keyboard Shortcuts… lists it
+  (`ui/src/languages/useLanguageKey.ts`).
 - **What moves it:** the person; a text moved to the other language, which it
   follows; choosing the second language, or taking it back; and a command that
   goes to a name written in the other one. A change of the interface's language,
@@ -310,7 +328,7 @@ wrong language is moved, not typed again.
   said on the status line, with Undo there.
 - **What the diagram shows (LG5).** A move or removal that changes the
   language the diagram shows the statement in (one that empties English in
-  the English interface) says so in the same words: "The diagram now shows
+  a case read in English) says so in the same words: "The diagram now shows
   the German text.", or "no description" when none is left.
 - **Clearing a field removes its value**, as Remove does: the file holds no
   empty value (`content=""`), for every text held in languages (W17). A

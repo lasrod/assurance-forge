@@ -317,7 +317,7 @@ impl Core {
         let shown = open
             .package
             .as_deref()
-            .and_then(|id| shown_view(open.session.document(), &open.view, id, &self.language));
+            .and_then(|id| shown_view(open.session.document(), &open.view, id, &open.reads));
         let view = shown.as_ref().unwrap_or(&open.view);
         Some(contract::ExportSplitOffer {
             stem: af_export::case_stem(file),
@@ -374,7 +374,7 @@ impl Core {
         let words = &request.words;
         let stem = af_export::case_stem(&request.file);
         let module_name = |id: &str| module_name(document, id, words);
-        let language = self.language.clone();
+        let language = open.reads.clone();
         // The view of `package`, or of the whole case when it is none or no
         // longer an argument package, as the canvas then shows it, and the
         // package it is of.
@@ -446,7 +446,8 @@ impl Core {
                 &af_layout::svg::Words {
                     title: &title,
                     description: &description,
-                    language: &language,
+                    language: &self.language,
+                    texts: Some(&language),
                 },
                 &words.notice,
                 |node| {
@@ -643,7 +644,7 @@ impl Core {
         }
         let document = open.session.document();
         let words = &request.words;
-        let language = self.language.clone();
+        let language = open.reads.clone();
         let architecture_of = |package: Option<&str>| {
             af_gsn::architecture::architecture(document, &open.view, package, &language)
                 .unwrap_or_default()
@@ -670,7 +671,7 @@ impl Core {
             let shown = open
                 .package
                 .as_deref()
-                .and_then(|id| shown_view(document, &open.view, id, &self.language));
+                .and_then(|id| shown_view(document, &open.view, id, &open.reads));
             let package = open.package.as_deref().filter(|_| shown.is_some());
             views.push((
                 package,
@@ -824,6 +825,7 @@ impl Core {
             .findings
             .then(|| export_findings(document, &open.view, &open.review));
         let reading = af_export::page::Reading {
+            texts: Some(language),
             descriptions: reading.descriptions,
             glossary,
             sacm,
@@ -838,7 +840,7 @@ impl Core {
                 engine,
                 main,
                 modules,
-                &language,
+                &self.language,
                 &words.notice,
                 &viewer,
                 &reading,
@@ -862,7 +864,7 @@ impl Core {
             engine,
             main,
             modules,
-            &language,
+            &self.language,
             &words.notice,
             &viewer,
             &reading,

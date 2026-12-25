@@ -2437,6 +2437,21 @@
     padding: var(--datum-space-8) var(--datum-space-12);
     border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
     background: var(--datum-surface-panel);
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  .af-language-switch > .datum-property-grid {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  /* The key that does the same (#1690), as the welcome page shows its own. */
+  .af-language-key {
+    font: inherit;
+    font-size: var(--datum-type-metadata-size);
+    color: var(--datum-text-secondary);
   }
 
   /* Beside its label in a narrow panel too, where DATUM's grid stacks: on

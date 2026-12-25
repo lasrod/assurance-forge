@@ -6,6 +6,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { EditLanguages } from '../core/Core';
 import { HelpTip, PropertyGrid, SegmentedRow } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { LANGUAGE_SHORTCUT } from '../shell/shortcuts';
 import { nameOptions } from '../properties/LanguageFields';
 import { switched, tagOf, type LanguageSide, type LanguageView } from './languageView';
 
@@ -21,6 +22,7 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
 
 export function LanguageSwitch({ view, languages, t, 'data-testid': testId = 'language-switch' }: { view: LanguageView; languages: EditLanguages; t: T; 'data-testid'?: string }) {
   const name = useId();
+  const keyId = useId();
   const bar = useRef<HTMLDivElement>(null);
   const drawn = switched(languages);
   // What takes the focus is never left under the switch (WCAG 2.4.11). The
@@ -74,8 +76,13 @@ export function LanguageSwitch({ view, languages, t, 'data-testid': testId = 'la
           options={sides.map((side, at) => ({ value: side, label: named[at].label, accessibleName: named[at].accessibleName }))}
           value={view.on}
           onChange={view.choose}
+          aria-describedby={keyId}
         />
       </PropertyGrid>
+      {/* The key that does the same from anywhere (#1690), listed in Help ▸ Keyboard Shortcuts…. */}
+      <kbd className="af-language-key" id={keyId}>
+        {LANGUAGE_SHORTCUT}
+      </kbd>
     </div>
   );
 }

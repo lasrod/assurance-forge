@@ -674,6 +674,25 @@ impl EditLanguages {
     pub fn chosen(document: &Document, interface: &str, choice: &SecondChoice) -> Self {
         Self::of(document, choice.fallback(interface))
     }
+
+    /// The language `document`'s texts are read in as it opens in the
+    /// interface language `interface`, until the person chooses (#1454,
+    /// #1690): the interface's where the file's own texts hold it, or where
+    /// the case is `new` and holds none yet; else English. A second language
+    /// that is there only because of the interface has no text in the file,
+    /// and every field would look empty.
+    pub fn start(document: &Document, interface: &str, new: bool) -> String {
+        let two = Self::of(document, interface);
+        match two.second {
+            Some(second)
+                if primary(&second) == primary(interface)
+                    && (new || own_languages(document).iter().any(|lang| !is_english(lang))) =>
+            {
+                second
+            }
+            _ => two.english,
+        }
+    }
 }
 
 /// Where `document`'s second language is read from, shown in `interface`

@@ -82,8 +82,9 @@ test('a module’s description is written in one edit, drawn on its symbol, and 
   await expect(english(page)).toHaveValue('The vehicle, function by function.');
   await showLanguage(page, 'JA');
   await expect(second(page)).toHaveValue('機能ごとに論証する車両。');
+  await showLanguage(page, 'EN');
 
-  // The case's architecture view draws it on the module's symbol.
+  // The case's architecture view draws it on the module's symbol, in the language shown (#1690).
   const before = (await hook(page)).diagram!.layout;
   await row(page, 'Architecture Assurance case').click();
   await relaid(page, before);

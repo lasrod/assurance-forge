@@ -3,7 +3,8 @@
 // (#1454), Pattern Properties and the Glossary (#1570). It is one choice: the
 // panels' switches move together. A choice of what is seen, never an edit.
 // Fields drawn with no view given show both languages; a name in a dialog
-// has its own choice.
+// has its own choice. The core reads the case in it too (#1690), so the
+// diagram, the Navigator and the panels never show two languages.
 
 import { createContext, useContext } from 'react';
 import type { EditLanguages } from '../core/Core';
@@ -43,15 +44,4 @@ export function sideOf(tag: string | null | undefined, languages: EditLanguages)
 /** The tag of the language `side` writes. */
 export function tagOf(side: LanguageSide, languages: EditLanguages): string {
   return side === 'second' && languages.second !== null ? languages.second : languages.english;
-}
-
-/**
- * Where the switch starts as a file opens: the interface's language where
- * the file holds texts in it, or where the case is new and holds none yet;
- * else English. A second language there only because of the interface has no
- * text in the file, and every field would look empty.
- */
-export function startSide(languages: EditLanguages, isNew: boolean): LanguageSide {
-  if (languages.second === null || primary(languages.second) !== primary(languages.interface)) return 'english';
-  return isNew || languages.secondFrom === 'file' ? 'second' : 'english';
 }

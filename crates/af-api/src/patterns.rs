@@ -140,7 +140,7 @@ impl Core {
         ) else {
             return refused(commands::Refusal::NotAPattern.code());
         };
-        match commands::pattern_form(read.document(), &self.language) {
+        match commands::pattern_form(read.document(), self.reads()) {
             Ok(form) => contract::PatternFormResult::Form {
                 form: Box::new(convert::pattern_form(form)),
             },
@@ -170,7 +170,7 @@ impl Core {
                 Err(commands::AddError::Refused(refusal)) => return refused(refusal.code()),
                 Err(commands::AddError::Edit(_)) => return refused(NOT_MADE),
             };
-        match commands::pattern_form(&pattern, &self.language) {
+        match commands::pattern_form(&pattern, &open.reads) {
             Ok(form) => contract::InstantiateFormResult::Form {
                 goal,
                 form: Box::new(convert::pattern_form(form)),
@@ -283,7 +283,7 @@ impl Core {
             Err(commands::AddError::Refused(refusal)) => return refused(refusal.code()),
             Err(commands::AddError::Edit(_)) => return refused(NOT_MADE),
         };
-        let after = view::view(&document, &self.language);
+        let after = view::view(&document, &open.reads);
         let branch = view::branch(&after, &used.top);
         let before: std::collections::HashSet<&str> = open
             .view
@@ -320,7 +320,7 @@ impl Core {
         if engine.wants_faces() {
             return refused(contract::FACES_WANTED);
         }
-        mark_terms(engine, &document, &branch, &self.language, &mut laid);
+        mark_terms(engine, &document, &branch, &open.reads, &mut laid);
         // A term's width wants them as a text does (#1124).
         if engine.wants_faces() {
             return refused(contract::FACES_WANTED);

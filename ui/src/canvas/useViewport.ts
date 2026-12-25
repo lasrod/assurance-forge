@@ -4,7 +4,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramAt, DiagramNode } from '../core/Core';
-import { boundsOf, copyToShow, drawnNode, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
+import { boundsOf, copyToShow, drawnNode, findEdge, fit, keepInPlace, nodeInPlace, reveal, zoomAbout, type Viewport } from './draw';
 
 export interface ViewState {
   /** Diagram coordinates to canvas px; null until a new file is fitted. */
@@ -37,6 +37,12 @@ export interface ViewState {
    * application fitted are fitted instead, as a file opened with them would be.
    */
   followEdit: (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection?: boolean) => void;
+  /**
+   * After a relayout for the case's other language (#1690): the zoom stays,
+   * and the selected node, or with none in view the one nearest the view's
+   * centre, stays where it was drawn while the others move round it.
+   */
+  keepPlace: (before: DiagramAt | null, next: DiagramAt) => void;
 }
 
 /**
@@ -178,6 +184,20 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     if (fitted.current) setViewport(null);
   }, []);
 
+  const keepPlace = useCallback(
+    (before: DiagramAt | null, next: DiagramAt) => {
+      const under = shownUnder.current;
+      const id = selectedRef.current;
+      setViewport((view) => {
+        if (!view || !before) return view;
+        const kept = nodeInPlace(before.diagram, view, centreSize, id, under);
+        const after = kept && next.diagram.nodes.find((node) => node.id === kept.id && node.copyUnder === kept.copyUnder);
+        return after ? keepInPlace(view, kept.bounds, after.bounds) : view;
+      });
+    },
+    [centreSize],
+  );
+
   const followEdit = useCallback(
     (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection = false) => {
       const nodes = before?.diagram.nodes ?? [];
@@ -225,5 +245,5 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     [centreSize],
   );
 
-  return { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit };
+  return { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, keepPlace, followEdit };
 }

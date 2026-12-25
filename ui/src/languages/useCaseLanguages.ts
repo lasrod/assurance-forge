@@ -13,7 +13,7 @@ import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './sec
 import { secondField } from '../properties/fieldFocus';
 import type { MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
-import { startSide, type LanguageSide, type LanguageView } from './languageView';
+import { sideOf, tagOf, type LanguageSide, type LanguageView } from './languageView';
 import { UNTAGGED_UNCHANGED } from './languages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -27,7 +27,7 @@ export function useCaseLanguages({
   editLanguages,
   takeEditLanguages,
   languagesOf,
-  isNew,
+  keepPlace,
   followEdit,
   t,
   doc,
@@ -40,28 +40,41 @@ export function useCaseLanguages({
   takeEditLanguages: (next: EditLanguages) => void;
   /** The file `editLanguages` was last answered for, as `opened` counts them. */
   languagesOf: number | null;
-  /** Whether the file open is a case just made, with no text in it yet. */
-  isNew: () => boolean;
+  /** Keeps the view in place as the diagram is laid out in the other language. */
+  keepPlace: ReturnType<typeof useViewport>['keepPlace'];
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   t: T;
-  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged'>;
+  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged' | 'readIn'>;
 }) {
-  // The language switch (#1454): it starts once for each file, as the core
-  // says the languages it holds. After that a change of the interface's
+  // The language switch (#1454): it starts once for each file, on the
+  // language the core reads it in (`Core.readIn`). After that a change of the interface's
   // language, an edit, an undo or a proposal never moves it.
   const [edited, setEdited] = useState<{ file: number; side: LanguageSide } | null>(null);
-  const newNow = useRef(isNew);
-  newNow.current = isNew;
   useLayoutEffect(() => {
     if (!editLanguages || languagesOf !== opened) return;
     setEdited((now) => {
-      if (now?.file !== opened) return { file: opened, side: startSide(editLanguages, newNow.current()) };
+      if (now?.file !== opened) return { file: opened, side: sideOf(editLanguages.reads, editLanguages) ?? 'english' };
       // The second language is gone: English is what is left.
       return now.side === 'second' && editLanguages.second === null ? { file: opened, side: 'english' } : now;
     });
   }, [editLanguages, languagesOf, opened]);
   const languageOn: LanguageSide = edited?.file === opened ? edited.side : 'english';
   const chooseLanguage = useCallback((side: LanguageSide) => setEdited({ file: opened, side }), [opened]);
+  // The core reads the case in it (#1690), and so the diagram, the Navigator
+  // and all else that quotes it follow: told once for each file, which makes
+  // it a choice a change of the interface's language leaves, and whenever
+  // the core reads another, as after a copy restored.
+  const { readIn } = doc;
+  const inPlace = useRef(keepPlace);
+  inPlace.current = keepPlace;
+  const toldFor = useRef<number | null>(null);
+  const wanted = editLanguages && languagesOf === opened && edited?.file === opened ? tagOf(edited.side, editLanguages) : null;
+  const reads = editLanguages?.reads;
+  useEffect(() => {
+    if (wanted === null || (toldFor.current === opened && reads === wanted)) return;
+    toldFor.current = opened;
+    void readIn(wanted, (before, next) => inPlace.current(before, next));
+  }, [wanted, reads, opened, readIn]);
   const [replacing, setReplacing] = useState<string | null>(null);
   const languageView = useMemo<LanguageView>(
     () => ({ on: languageOn, choose: chooseLanguage, replacing, replace: setReplacing }),

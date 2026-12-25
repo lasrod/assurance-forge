@@ -299,6 +299,10 @@ test('in Japanese, the location changed is the Japanese one, the English kept', 
   await page.getByRole('menuitem', { name: '外観' }).click();
   await page.getByRole('menuitem', { name: '言語' }).click();
   await page.getByRole('menuitemradio', { name: 'English' }).click();
+  await expect(page.getByTestId('language-switch')).toContainText('Language');
+  // The register is in the language the case is read in, not the interface's (#1690).
+  await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/ja/esc-controller-v2.pdf');
+  await showLanguage(page, 'EN');
   await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/en/esc-controller.pdf');
 });
 

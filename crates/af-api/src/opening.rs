@@ -175,7 +175,10 @@ impl Core {
             return self.cancelled();
         }
         watch.phase(contract::OpenPhase::Checking);
-        let view = view::view(&document, &self.language);
+        // Read in the language the switch starts on (#1690), so the diagram
+        // is laid out once, as the panels show it.
+        let reads = af_terms::text::EditLanguages::start(&document, &self.language, false);
+        let view = view::view(&document, &reads);
         if watch.cancelled() {
             return self.cancelled();
         }
@@ -183,14 +186,8 @@ impl Core {
         // diagram (RS7): `problems` then keeps it until the document changes.
         let review = af_review::Review::new();
         let result = OpenResult::Opened {
-            pattern: af_gsn::pattern::pattern(&document, &self.language).map(|file| {
-                Box::new(convert::pattern_file(
-                    file,
-                    &document,
-                    &view,
-                    &self.language,
-                ))
-            }),
+            pattern: af_gsn::pattern::pattern(&document, &reads)
+                .map(|file| Box::new(convert::pattern_file(file, &document, &view, &reads))),
             revision: self.revision,
             read_only: read_only.then(|| gsn_metamodel::READ_ONLY.to_owned()),
             nodes: count(view.nodes.len()),
@@ -214,6 +211,9 @@ impl Core {
         self.open = Some(Open {
             session: Session::new(document, self.revision),
             view,
+            reads,
+            reads_chosen: false,
+            agents_view: None,
             second: af_terms::text::SecondChoice::Unchosen,
             read_only,
             copy_held: false,
@@ -311,6 +311,8 @@ impl Core {
                 if let Some(open) = self.open.as_mut() {
                     open.no_file = true;
                 }
+                // A new case has no text yet: it starts in the interface's.
+                self.start_reading();
                 opened
             }
             Err(cause) => {
@@ -483,7 +485,7 @@ impl Core {
     /// no GSN Metamodel file is open.
     pub fn import_questions(&self) -> contract::ImportQuestions {
         match self.open.as_ref().filter(|open| open.read_only) {
-            Some(open) => gsn_metamodel::questions(open.case().document(), &self.language),
+            Some(open) => gsn_metamodel::questions(open.case().document(), &open.reads),
             None => contract::ImportQuestions::Refused {
                 code: gsn_metamodel::IMPORT_NOTHING.to_owned(),
             },
