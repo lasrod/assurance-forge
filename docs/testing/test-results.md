@@ -28,6 +28,46 @@ lists the checks whose file has changed since the commit, so that somebody reads
 their words against the earlier file. What is found wrong with a result later is
 added to its page as a correction.
 
+The record behind each page, `<page>.json` beside it, is made and signed on
+GitHub, not on a person's computer (#1666). When every run of the commit has
+ended:
+
+1. Start the workflow **Test results** on `main`:
+   `gh workflow run results.yml -f page=main -f commit=<commit>`. For a page
+   that holds chosen checks, add `-f checks="<evidence> <evidence>"`.
+2. Get its two artifacts, `record` and `signature`, with `gh run download`. Put
+   `<page>.json` in `docs/assurance/results/`, and the signature beside it as
+   `<page>.sigstore.json`.
+3. Run `cargo xtask results`, which makes the page, and
+   `cargo xtask results verify`.
+
+`cargo xtask results record <page> <commit>` does the first step on a person's
+computer, to see whether it would succeed. Its record is not signed.
+
+## Checking a page
+
+The signature shows that a record is, to the last character, what this
+workflow made on GitHub from `main`. With the
+[GitHub CLI](https://cli.github.com/), in a clone of the repository:
+
+```bash
+gh attestation verify docs/assurance/results/main.json \
+  --bundle docs/assurance/results/main.sigstore.json \
+  --repo lasrod/assurance-forge \
+  --signer-workflow lasrod/assurance-forge/.github/workflows/results.yml \
+  --source-ref refs/heads/main \
+  --predicate-type https://in-toto.io/attestation/test-result/v0.1 \
+  --deny-self-hosted-runners
+```
+
+`cargo xtask results verify` does this for every page. That the page says what
+its record says is held by a test. What was found wrong later is added to the
+page by hand, from `checks.toml`, and is not signed.
+
+The signature does not show that the checks were good ones, nor that the
+workflow was: whoever may change `main` may change both. It shows that nobody
+changed a result afterwards.
+
 ## What a page holds, and why
 
 No standard we know of is written for a page that a safety case cites. What a
@@ -60,10 +100,9 @@ page holds was chosen on 25 December 2026 from these, each read at its source:
 
 - **A person's approval** (17025 7.8.2.1 o). Nobody signs a page. The case's own
   review and acceptance are still to come (G1.8.5).
-- **A signature.** The page is an ordinary file. A test holds it to the record in
-  `docs/assurance/results.json`, but only the run on GitHub shows that the record
-  is right, and GitHub keeps its log for 90 days. A signed result in the in-toto
-  form would close this.
+- **A signature on the page itself.** The signature is on its record, and a test
+  holds the page to that. A page without a signed record does not have the
+  section "Where these results come from".
 - **Residual risks** (29119-3 7.4.7). They are in the case's Residual risk
   module and the [threat model](../security/threat-model.md).
 

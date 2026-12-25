@@ -91,6 +91,8 @@ const USAGE: &str = "usage: cargo xtask doctor [<part>...]
        cargo xtask rebuild [<sample>...]
        cargo xtask results
        cargo xtask results record <page> <commit> [<evidence>...]
+       cargo xtask results predicate <page>
+       cargo xtask results verify
        cargo xtask sccg-verify [--record]";
 
 fn main() -> ExitCode {
@@ -141,6 +143,29 @@ fn main() -> ExitCode {
         }
         ["rebuild", samples @ ..] => rebuild_samples(samples),
         ["results"] => results_pages(None),
+        ["results", "predicate", page] => match results::predicate(&root(), page) {
+            Ok(said) => {
+                print!("{said}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("results: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        ["results", "verify"] => match results::verify(&root()) {
+            Ok(pages) => {
+                println!(
+                    "signed by GitHub's run of results.yml: {}",
+                    pages.join(", ")
+                );
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("results: {error}");
+                ExitCode::FAILURE
+            }
+        },
         ["results", "record", page, commit, only @ ..] => results_pages(Some((page, commit, only))),
         ["sccg-verify"] => sccg_verify(false),
         ["sccg-verify", "--record"] => sccg_verify(true),

@@ -5,8 +5,10 @@
 //!
 //! A reader of the case opens a result in plain words, not the code of a test
 //! (decided on 25 December 2026, SD17 of `docs/roadmap/security-1-0.md`).
-//! [`CHECKS`], written by hand, says what each check looks at; [`RECORD`],
-//! written by `record` alone, holds what CI said. A check that failed, did
+//! [`CHECKS`], written by hand, says what each check looks at; each page's
+//! record, `<page>.json` beside it, written by `record` alone, holds what CI
+//! said. The workflow [`SIGNER`] makes a record on GitHub and signs it;
+//! `cargo xtask results verify` checks the signatures (#1666). A check that failed, did
 //! not run, or did not print what shows that it ran is refused, so no page
 //! says that it passed. GitHub keeps a run's log for 90 days, so a page is
 //! recorded within that time; the page and the record stay. What a page
@@ -21,10 +23,17 @@ use serde::{Deserialize, Serialize};
 
 /// What is checked, from the repository's root.
 pub const CHECKS: &str = "docs/assurance/checks.toml";
-/// What CI said, from the repository's root.
-pub const RECORD: &str = "docs/assurance/results.json";
-/// The folder of the pages.
+/// The folder of the pages, `<page>.md`, with what CI said for each,
+/// `<page>.json`, and that file's signature, `<page>.sigstore.json`.
 pub const PAGES: &str = "docs/assurance/results";
+/// The end of a signature's file name.
+const SIGNATURE: &str = ".sigstore.json";
+/// The workflow that makes and signs a record, the only one accepted.
+pub const SIGNER: &str = "lasrod/assurance-forge/.github/workflows/results.yml";
+/// Its name on GitHub: its runs are no checks of the commit.
+const SIGNER_NAME: &str = "Test results";
+/// What a signature says of a record: in-toto's Test Result.
+const PREDICATE: &str = "https://in-toto.io/attestation/test-result/v0.1";
 
 const REPOSITORY: &str = "https://github.com/lasrod/assurance-forge";
 
@@ -104,8 +113,7 @@ pub struct From {
 }
 
 /// What CI said, by page.
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Default)]
 pub struct Record {
     pub pages: BTreeMap<String, Page>,
 }
@@ -213,13 +221,126 @@ pub fn checks(text: &str) -> Result<Vec<Check>, String> {
     Ok(file.check)
 }
 
-/// Reads the record.
+/// Reads the record of each page.
 ///
 /// # Errors
 ///
-/// When it cannot be read.
-pub fn record(text: &str) -> Result<Record, String> {
-    serde_json::from_str(text).map_err(|error| format!("{RECORD}: {error}"))
+/// When one cannot be read.
+pub fn record(root: &Path) -> Result<Record, String> {
+    let mut all = Record::default();
+    let folder =
+        std::fs::read_dir(root.join(PAGES)).map_err(|error| format!("{PAGES}: {error}"))?;
+    for file in folder {
+        let file = file.map_err(|error| format!("{PAGES}: {error}"))?;
+        let file = file.file_name().to_string_lossy().into_owned();
+        if file.ends_with(SIGNATURE) {
+            continue;
+        }
+        if let Some(name) = file.strip_suffix(".json") {
+            let path = format!("{PAGES}/{file}");
+            let page = std::fs::read_to_string(root.join(&path))
+                .map_err(|error| error.to_string())
+                .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
+                .map_err(|error| format!("{path}: {error}"))?;
+            all.pages.insert(name.to_owned(), page);
+        }
+    }
+    Ok(all)
+}
+
+/// Whether the record of the page `name` has a signature beside it.
+#[must_use]
+pub fn is_signed(root: &Path, name: &str) -> bool {
+    root.join(PAGES)
+        .join(format!("{name}{SIGNATURE}"))
+        .is_file()
+}
+
+/// What the signature of the page `name` says of it, as in-toto's Test Result
+/// has it: the commit tested, which holds the workflows too, where GitHub
+/// shows its checks, and the checks that passed.
+///
+/// # Errors
+///
+/// When the page has no record.
+pub fn predicate(root: &Path, name: &str) -> Result<String, String> {
+    let record = record(root)?;
+    let page = record
+        .pages
+        .get(name)
+        .ok_or_else(|| format!("{PAGES}/{name}.json is not there"))?;
+    let said = serde_json::json!({
+        "result": "PASSED",
+        "configuration": [{
+            "uri": format!("git+{REPOSITORY}@{}", page.commit),
+            "digest": { "gitCommit": page.commit },
+        }],
+        "url": format!("{REPOSITORY}/commit/{}/checks", page.commit),
+        "passedTests": page.passed.keys().collect::<Vec<_>>(),
+        "warnedTests": [],
+        "failedTests": [],
+    });
+    serde_json::to_string_pretty(&said)
+        .map(|text| text + "\n")
+        .map_err(|error| error.to_string())
+}
+
+/// What `gh` is asked to check the record of the page `name` by.
+#[must_use]
+pub fn verifying(name: &str) -> Vec<String> {
+    let mut asked = vec![
+        "attestation".to_owned(),
+        "verify".to_owned(),
+        format!("{PAGES}/{name}.json"),
+        "--bundle".to_owned(),
+        format!("{PAGES}/{name}{SIGNATURE}"),
+    ];
+    for (option, value) in [
+        ("--repo", "lasrod/assurance-forge"),
+        ("--signer-workflow", SIGNER),
+        ("--source-ref", "refs/heads/main"),
+        ("--predicate-type", PREDICATE),
+    ] {
+        asked.extend([option.to_owned(), value.to_owned()]);
+    }
+    asked.push("--deny-self-hosted-runners".to_owned());
+    asked
+}
+
+/// Checks that each record is one the workflow [`SIGNER`] made on `main`, by
+/// its signature, and answers with their pages.
+///
+/// # Errors
+///
+/// Every page whose record has no signature, or not its own.
+pub fn verify(root: &Path) -> Result<Vec<String>, String> {
+    let record = record(root)?;
+    if record.pages.is_empty() {
+        return Err(format!("{PAGES} has no record"));
+    }
+    let mut wrong = Vec::new();
+    for name in record.pages.keys() {
+        if !is_signed(root, name) {
+            wrong.push(format!("{PAGES}/{name}.json has no signature"));
+            continue;
+        }
+        let output = Command::new("gh")
+            .current_dir(root)
+            .args(verifying(name))
+            .output()
+            .map_err(|error| format!("gh: {error}"))?;
+        if !output.status.success() {
+            wrong.push(format!(
+                "{PAGES}/{name}.json could not be verified: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+    }
+    if wrong.is_empty() {
+        Ok(record.pages.into_keys().collect())
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 /// Whether `job`, whose log is `log`, shows that what `from` names passed.
@@ -273,16 +394,17 @@ fn version(name: &str) -> String {
     }
 }
 
-/// The page `name`: each result it has, in the order of `checks`.
+/// The page `name`: each result it has, in the order of `checks`, and how a
+/// reader checks its record when it `is_signed`.
 ///
 /// # Errors
 ///
 /// When it has a result of a check that is not there.
-pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String> {
+pub fn page(name: &str, page: &Page, checks: &[Check], is_signed: bool) -> Result<String, String> {
     for evidence in page.passed.keys() {
         if !checks.iter().any(|check| check.evidence == *evidence) {
             return Err(format!(
-                "{RECORD}: {name} has {evidence}, no check of {CHECKS}"
+                "{PAGES}/{name}.json has {evidence}, no check of {CHECKS}"
             ));
         }
     }
@@ -310,7 +432,7 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
     let mut out = format!(
         "# Test results: {version}\n\n\
          <!-- Made by `cargo xtask results` from docs/assurance/checks.toml and \
-         docs/assurance/results.json. Do not edit. -->\n\n\
+         docs/assurance/results/{name}.json. Do not edit. -->\n\n\
          What was checked of Assurance Forge, and what came out, for a reader of its \
          security case.\n\n\
          | | |\n|---|---|\n\
@@ -383,6 +505,17 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             passed.expected,
             passed.limits,
             links.join(", "),
+        );
+    }
+    if is_signed {
+        // Writing to a String does not fail.
+        let _ = write!(
+            out,
+            "\n## Where these results come from\n\n\
+             GitHub made the record behind this page, \
+             [{name}.json]({name}.json), from its own runs, and signed it. Anyone can check \
+             that it has not been changed since: \
+             [how to check a page](../../testing/test-results.md#checking-a-page).\n"
         );
     }
     out.push_str(
@@ -461,13 +594,16 @@ pub fn write(root: &Path) -> Result<Vec<String>, String> {
         std::fs::read_to_string(root.join(path)).map_err(|error| format!("{path}: {error}"))
     };
     let checks = checks(&read(CHECKS)?)?;
-    let record = record(&read(RECORD)?)?;
+    let record = record(root)?;
     corrected(&record, &checks)?;
     let mut written = Vec::new();
     for (name, results) in &record.pages {
         let path = format!("{PAGES}/{name}.md");
-        std::fs::write(root.join(&path), page(name, results, &checks)?)
-            .map_err(|error| format!("{path}: {error}"))?;
+        std::fs::write(
+            root.join(&path),
+            page(name, results, &checks, is_signed(root, name))?,
+        )
+        .map_err(|error| format!("{path}: {error}"))?;
         written.push(path);
     }
     Ok(written)
@@ -514,12 +650,7 @@ pub fn look_up(
     {
         return Err(format!("{} is not for the page {name}", check.evidence));
     }
-    let path = root.join(RECORD);
-    let mut held = match std::fs::read_to_string(&path) {
-        Ok(text) => record(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record::default(),
-        Err(error) => return Err(format!("{RECORD}: {error}")),
-    };
+    let mut held = record(root)?;
     let mut passed = BTreeMap::new();
     if !only.is_empty()
         && let Some(page) = held.pages.remove(name)
@@ -585,19 +716,23 @@ pub fn look_up(
     if !wrong.is_empty() {
         return Err(format!("nothing is recorded:\n{}", wrong.join("\n")));
     }
-    held.pages.insert(
-        name.to_owned(),
-        Page {
-            commit: commit.to_owned(),
-            made: gh(root, &["--jq", "now | todate | .[:10]", "rate_limit"])?
-                .trim()
-                .to_owned(),
-            jobs: ended(&jobs)?,
-            passed,
-        },
-    );
-    let text = serde_json::to_string_pretty(&held).map_err(|error| error.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|error| format!("{RECORD}: {error}"))?;
+    let page = Page {
+        commit: commit.to_owned(),
+        made: gh(root, &["--jq", "now | todate | .[:10]", "rate_limit"])?
+            .trim()
+            .to_owned(),
+        jobs: ended(&jobs)?,
+        passed,
+    };
+    let text = serde_json::to_string_pretty(&page).map_err(|error| error.to_string())?;
+    let path = format!("{PAGES}/{name}.json");
+    std::fs::write(root.join(&path), text + "\n").map_err(|error| format!("{path}: {error}"))?;
+    // A signature there is of the record before.
+    let signature = root.join(PAGES).join(format!("{name}{SIGNATURE}"));
+    if signature.exists() {
+        std::fs::remove_file(&signature)
+            .map_err(|error| format!("{PAGES}/{name}{SIGNATURE}: {error}"))?;
+    }
     Ok(changed)
 }
 
@@ -753,7 +888,9 @@ fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
     let mut found = Vec::new();
     for run in runs.lines() {
         let run: Started = serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
-        if run.event.starts_with("pull_request") {
+        // The runs that record results say nothing of the commit, and one of
+        // them may be what asks.
+        if run.event.starts_with("pull_request") || run.name == SIGNER_NAME {
             continue;
         }
         if run.status != "completed" {

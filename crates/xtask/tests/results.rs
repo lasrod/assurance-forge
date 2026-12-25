@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use xtask::results::{
-    CHECKS, From, Job, Jobs, PAGES, Page, Passed, RECORD, Record, Run, checks, corrected, page,
-    record, shows,
+    CHECKS, From, Job, Jobs, PAGES, Page, Passed, Record, Run, SIGNER, checks, corrected,
+    is_signed, page, predicate, record, shows, verifying,
 };
 
 fn root() -> PathBuf {
@@ -21,10 +21,11 @@ fn read(path: &str) -> String {
 #[test]
 fn each_page_of_results_is_what_the_record_makes() {
     let checks = checks(&read(CHECKS)).unwrap_or_else(|error| panic!("{error}"));
-    let record = record(&read(RECORD)).unwrap_or_else(|error| panic!("{error}"));
+    let record = record(&root()).unwrap_or_else(|error| panic!("{error}"));
     for (name, results) in &record.pages {
         let path = format!("{PAGES}/{name}.md");
-        let made = page(name, results, &checks).unwrap_or_else(|error| panic!("{error}"));
+        let made = page(name, results, &checks, is_signed(&root(), name))
+            .unwrap_or_else(|error| panic!("{error}"));
         assert!(
             read(&path) == made,
             "{path} is not what the record makes: run `cargo xtask results`"
@@ -40,9 +41,61 @@ fn each_page_of_results_is_what_the_record_makes() {
     for file in folder {
         let file = file.expect("a page").file_name();
         let name = file.to_string_lossy();
+        let page = [".sigstore.json", ".json", ".md"]
+            .iter()
+            .find_map(|end| name.strip_suffix(end));
         assert!(
-            record.pages.contains_key(name.trim_end_matches(".md")),
-            "{PAGES}/{name} is not in {RECORD}"
+            page.is_some_and(|page| record.pages.contains_key(page)),
+            "{PAGES}/{name} is of no page with a record"
+        );
+    }
+}
+
+/// The workflow that signs is the only one accepted, on main, and its job that
+/// may sign runs nothing of the repository (#1666).
+#[test]
+fn a_record_is_signed_by_one_workflow_that_runs_no_code_where_it_signs() {
+    let asked = verifying("main").join(" ");
+    for said in [
+        &format!("--signer-workflow {SIGNER}"),
+        "--source-ref refs/heads/main",
+        "--predicate-type https://in-toto.io/attestation/test-result/v0.1",
+        "--deny-self-hosted-runners",
+        "docs/assurance/results/main.json --bundle docs/assurance/results/main.sigstore.json",
+    ] {
+        assert!(asked.contains(said), "{said}: {asked}");
+    }
+    let path = SIGNER.trim_start_matches("lasrod/assurance-forge/");
+    let workflow = read(path);
+    assert!(workflow.starts_with("name: Test results\n"));
+    assert!(workflow.contains("\non:\n  workflow_dispatch:\n    inputs:\n"));
+    assert!(workflow.contains("\npermissions: {}\n"));
+    let (record, sign) = workflow
+        .split_once("\n  sign:\n")
+        .expect("the job that signs");
+    assert!(
+        !record.contains(": write"),
+        "the job that records may write"
+    );
+    assert!(sign.contains("id-token: write") && sign.contains("attestations: write"));
+    assert!(!sign.contains("run:") && !sign.contains("actions/checkout"));
+    assert!(record.contains("github.ref == 'refs/heads/main'"));
+}
+
+#[test]
+fn a_signature_says_what_was_tested_and_what_passed() {
+    let record = record(&root()).unwrap_or_else(|error| panic!("{error}"));
+    for (name, page) in &record.pages {
+        let said = predicate(&root(), name).unwrap_or_else(|error| panic!("{error}"));
+        let said: serde_json::Value = serde_json::from_str(&said).expect("JSON");
+        assert_eq!(said["result"], "PASSED");
+        assert_eq!(
+            said["configuration"][0]["digest"]["gitCommit"],
+            page.commit.as_str()
+        );
+        assert_eq!(
+            said["passedTests"].as_array().map(Vec::len),
+            Some(page.passed.len())
         );
     }
 }
@@ -214,7 +267,7 @@ fn a_page_says_what_a_list_of_passes_hides() {
         )]
         .into(),
     };
-    let made = |name, results| page(name, &results, &checks).expect("a page");
+    let made = |name, results| page(name, &results, &checks, false).expect("a page");
     let main = made("main", results(0, &[]));
     assert!(main.contains("## Old title") && !main.contains("New title"));
     assert!(main.contains("30 passed, none failed, 2 not needed"));
