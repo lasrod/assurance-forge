@@ -26,7 +26,7 @@ in progress, or one of which a part waits.
 | NC1 to NC6 | [A case with no file](../architecture/new-case.md) | each in its row | built |
 | FI1 to FI16 | [Findings](../architecture/review-findings.md) | each in its row | built |
 | PK1 to PK10 | [Review packets](../architecture/review-packets.md) | each in its row | built |
-| PP1 to PP11 | [Proposals](../architecture/review-proposals.md) | each in its row | built |
+| PP1 to PP12 | [Proposals](../architecture/review-proposals.md) | each in its row | built |
 | RR1 to RR12 | [Review reports](../architecture/review-reports.md) | each in its row | built |
 | RT1 to RT10 | [The Review tab](../architecture/review-tab.md) | each in its row | built |
 | SP1 to SP11 | [A node under two parents](../architecture/second-parent.md); replaces the ruling of 25 November 2026 | 1 December 2026 | built |

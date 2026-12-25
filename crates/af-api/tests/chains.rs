@@ -1494,3 +1494,139 @@ fn issue_1655_an_accepted_one_read_back_is_not_opened_again() {
         assert!(matches!(of(&back, &p2).status, ProposalStatus::Open));
     }
 }
+
+/// #1655: what was built on an undone accept is built on it again once it is
+/// opened again, given its ids now; also where both were accepted in turn.
+#[test]
+fn issue_1655_those_built_on_an_undone_accept_are_built_on_it_again() {
+    for (second_too, second_first, edited) in [
+        (false, false, false),
+        (false, false, true),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let mut core = opened();
+        let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+        let p2 = worded_solution(&mut core, &goal, "Pedal test report.", &p1);
+        made(core.accept_proposal(&p1, None, None, AT));
+        if second_too {
+            made(core.accept_proposal(&p2, None, None, AT));
+            made(core.undo());
+        }
+        made(core.undo());
+        if edited {
+            made(core.set_text("G5", TextField::Statement, "Edited since."));
+        }
+        let order = match (second_too, second_first) {
+            (false, _) => vec![&p1],
+            (true, false) => vec![&p1, &p2],
+            (true, true) => vec![&p2, &p1],
+        };
+        for id in order {
+            done(core.reopen_proposal(id));
+        }
+        core.settle_proposals();
+        // Opened after the one it is built on was made again on the edited
+        // case, it waits for Make again, and says so (PP7).
+        if second_too && edited {
+            let waiting = of(&core, &p2);
+            assert_eq!(waiting.state, ProposalState::Stale);
+            assert!(waiting.held.is_some(), "{waiting:?}");
+            done(core.remake_proposal(&p2, AT));
+        }
+        for id in [&p1, &p2] {
+            let proposal = of(&core, id);
+            assert!(matches!(proposal.status, ProposalStatus::Open));
+            assert_eq!(
+                proposal.state,
+                ProposalState::Current,
+                "{second_too} {second_first} {edited}: {proposal:?}"
+            );
+        }
+        assert_eq!(of(&core, &p2).after.as_deref(), Some(p1.as_str()));
+        made(core.accept_proposal(&p1, None, None, AT));
+        core.settle_proposals();
+        made(core.accept_proposal(&p2, None, None, AT));
+        assert_eq!(
+            worded(&core, &["Pedal test report."]),
+            strings(&["Pedal test report."])
+        );
+    }
+}
+
+/// #1655: an accept undone is opened again however much was edited since.
+#[test]
+fn issue_1655_an_undone_accept_is_opened_again_after_many_edits() {
+    let mut core = opened();
+    let (p1, _) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    made(core.accept_proposal(&p1, None, None, AT));
+    made(core.undo());
+    for edit in 0..110 {
+        made(core.set_text("G5", TextField::Statement, &format!("Edit {edit}.")));
+    }
+    done(core.reopen_proposal(&p1));
+    core.settle_proposals();
+    assert_eq!(of(&core, &p1).state, ProposalState::Current);
+}
+
+/// #1655: a rejected one whose parent was made again on the case meanwhile
+/// says why it is stale.
+#[test]
+fn issue_1655_a_stale_one_opened_again_says_why() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Base.");
+    let p2 = worded_solution(&mut core, &goal, "Pedal test report.", &p1);
+    done(core.reject_proposal(&p2, None, None, AT));
+    made(core.set_text("G5", TextField::Statement, "Edited."));
+    core.settle_proposals();
+    done(core.reopen_proposal(&p2));
+    held(&core, &p2);
+    done(core.remake_proposal(&p2, AT));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+}
+
+/// #1658: what a removed proposal made is named no more by those built on it: made
+/// again, one is refused, and never writes to the element another proposal
+/// made with the same id since.
+#[test]
+fn issue_1658_built_on_one_removed_it_never_names_what_another_made() {
+    for rejected in [false, true] {
+        let mut core = opened();
+        let filed = |core: &mut Core, text: &str| {
+            propose(
+                core,
+                &serde_json::json!([
+                    { "command": "add", "parent": "G3", "kind": "Goal", "package": null, "as": "g" },
+                    { "command": "setText", "element": "$g", "field": "Statement",
+                      "text": text, "language": "en" }]),
+                None,
+            )
+            .unwrap_or_else(|refused| panic!("{refused:?}"))
+        };
+        let (p1, created) = filed(&mut core, "The first's.");
+        let goal = created[0][0].clone();
+        let (p2, _) = propose(
+            &mut core,
+            &serde_json::json!([{ "command": "setText", "element": goal, "field": "Statement",
+                "text": "The first's, reworded.", "language": "en" }]),
+            Some(&p1),
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+        let (p3, other) = filed(&mut core, "Another's.");
+        assert_eq!(goal, other[0][0], "setup: both make the same id");
+        if rejected {
+            done(core.reject_proposal(&p2, None, None, AT));
+        }
+        made(core.remove_proposal(&p1, AT));
+        made(core.accept_proposal(&p3, None, None, AT));
+        if rejected {
+            done(core.reopen_proposal(&p2));
+        }
+        assert!(matches!(
+            core.remake_proposal(&p2, AT),
+            ReviewResult::Refused { .. }
+        ));
+        assert_eq!(worded(&core, &["Another's."]), strings(&["Another's."]));
+    }
+}

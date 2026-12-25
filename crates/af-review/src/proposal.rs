@@ -209,6 +209,16 @@ pub struct LinkedDigest {
     pub digest: String,
 }
 
+/// How an accept left a proposal built on what it accepted (AU4, #1655):
+/// the proposal it was built on, and its commands then, which run on what
+/// that one leaves. Not kept in a report or a copy: an accept read back is
+/// not known to be undone.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Handed {
+    from: String,
+    steps: Vec<Step>,
+}
+
 /// A proposal (PP1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +259,10 @@ pub struct Proposal {
     /// once that one is accepted, when the case is what it was made on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
+    /// What it was built on before that was accepted, while it was current:
+    /// built on it again once that is opened again (#1655).
+    #[serde(skip)]
+    pub(crate) handed: Option<Handed>,
     /// The case it was made against: `None` for one restored from a copy
     /// that was stale then, which stays stale until made again (PP2).
     /// Shared with every proposal made against the same case: the rebase
@@ -298,6 +312,7 @@ impl Proposal {
             renamed: Vec::new(),
             held: None,
             after: None,
+            handed: None,
             against: None,
             pattern: None,
             why: None,
@@ -665,6 +680,7 @@ impl Review {
             renamed: Vec::new(),
             held: None,
             after: None,
+            handed: None,
             against: Some(Arc::new(case.clone())),
             pattern: None,
             why: None,
@@ -1026,6 +1042,7 @@ impl Review {
             renamed: Vec::new(),
             held: None,
             after: after.map(str::to_owned),
+            handed: None,
             against: Some(Arc::new(case.clone())),
             pattern: None,
             why: text(why),
@@ -1068,6 +1085,7 @@ impl Review {
             renamed: Vec::new(),
             held: None,
             after: None,
+            handed: None,
             against: None,
             pattern: Some(text.to_owned()),
             why: crate::text(why),
@@ -1377,6 +1395,10 @@ impl Review {
         for proposal in &mut self.proposals {
             if proposal.after.as_deref() == Some(id) && current(proposal) {
                 proposal.after = None;
+                proposal.handed = Some(Handed {
+                    from: id.to_owned(),
+                    steps: proposal.steps.clone(),
+                });
                 proposal.held = None;
                 proposal.against = Some(Arc::clone(&leaves));
                 handed.push(proposal.id.clone());
@@ -1388,8 +1410,57 @@ impl Review {
             for proposal in &mut self.proposals {
                 if proposal.after.as_deref() == Some(parent.as_str()) && current(proposal) {
                     proposal.against = Some(Arc::clone(&leaves));
+                    proposal.handed = Some(Handed {
+                        from: parent.clone(),
+                        steps: proposal.steps.clone(),
+                    });
                     handed.push(proposal.id.clone());
                 }
+            }
+        }
+    }
+
+    /// Takes back [`Review::handed_over`] for the proposals `ids`, open again
+    /// (#1655): those that were built on them are again, and those built on
+    /// those, one accepted later and undone too among them. Its commands as
+    /// they were then, each is made against what the one it is built on was;
+    /// changed since, it is held stale until made again (PP7). One that is
+    /// current without them, or in the case, stands on its own.
+    fn handed_back(&mut self, ids: &[String], case: &Document, undone: &dyn Fn(u32) -> bool) {
+        let mut back: Vec<String> = ids.to_vec();
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            let Some(handed) = proposal
+                .handed
+                .as_ref()
+                .filter(|handed| back.contains(&handed.from))
+            else {
+                continue;
+            };
+            let in_case = match proposal.status {
+                ProposalStatus::Accepted { revision, .. } => !revision.is_some_and(undone),
+                _ => proposal.after.is_none() && proposal.against.as_deref() == Some(case),
+            };
+            if back.contains(&proposal.id) && !ids.contains(&proposal.id) || in_case {
+                continue;
+            }
+            let (id, from) = (proposal.id.clone(), handed.from.clone());
+            let as_then = handed.steps == proposal.steps;
+            let against = self.proposal(&from).and_then(|from| from.against.clone());
+            let proposal = &mut self.proposals[index];
+            proposal.after = Some(from.clone());
+            if as_then && against.is_some() {
+                proposal.against = against;
+                proposal.held = None;
+            } else {
+                proposal.against = None;
+                proposal.held = Some(Held {
+                    code: PROPOSAL_AFTER_EDITED.to_owned(),
+                    arguments: vec![id.clone(), from],
+                });
+            }
+            if !back.contains(&id) {
+                back.push(id);
             }
         }
     }
@@ -1536,6 +1607,7 @@ impl Review {
             }
         }
         self.revision += 1;
+        self.handed_back(&ids, case, undone);
         self.rebase(case, language);
         for each in &ids {
             // Those of them built on another of them are made with it.
@@ -1545,6 +1617,21 @@ impl Review {
                 .is_some_and(|after| ids.contains(after));
             if !with {
                 self.numbered_again(each, case, language)?;
+            }
+        }
+        // Built on one made again on the case while it was decided, it waits
+        // for Make again, and says so.
+        for each in &ids {
+            let index = self.proposal_index(each)?;
+            let proposal = &self.proposals[index];
+            if let Some(after) = proposal.after.clone()
+                && proposal.held.is_none()
+                && self.proposal_state(proposal, case) == ProposalState::Stale
+            {
+                self.proposals[index].held = Some(Held {
+                    code: PROPOSAL_AFTER_EDITED.to_owned(),
+                    arguments: vec![each.clone(), after],
+                });
             }
         }
         // Those built on them, held stale only for want of them.
@@ -1675,6 +1762,14 @@ impl Review {
         }
         self.revision += 1;
         let removed = self.proposals.remove(index);
+        // What it made is made no more: those built on it name nothing by
+        // those ids, not what another makes with them since.
+        let mut gone: HashMap<String, String> = HashMap::new();
+        for made in removed.steps.iter().flat_map(|step| &step.created) {
+            let other = self.unnamed_like(made, gone.values());
+            gone.insert(made.clone(), other);
+        }
+        self.carry_ids(Some((id.to_owned(), gone)), &[]);
         self.removed_under(id);
         Ok(removed)
     }
@@ -1717,10 +1812,20 @@ impl Review {
     fn held_built_on_only(&mut self, id: &str, only: Option<&[String]>, code: &str, unmade: bool) {
         let mut parents = vec![id.to_owned()];
         let mut held = Vec::new();
+        let followed: HashSet<String> = self
+            .proposals
+            .iter()
+            .filter(|proposal| {
+                self.may_be_open(proposal)
+                    // Built on one just removed, no longer there to ask.
+                    || proposal.after.as_deref() == Some(id) && self.proposal(id).is_none()
+            })
+            .map(|proposal| proposal.id.clone())
+            .collect();
         while let Some(parent) = parents.pop() {
             for proposal in &mut self.proposals {
                 if proposal.after.as_deref() == Some(parent.as_str())
-                    && may_be_open(proposal)
+                    && followed.contains(&proposal.id)
                     && (parent != id || only.is_none_or(|only| only.contains(&proposal.id)))
                 {
                     proposal.held = Some(Held {
@@ -1835,7 +1940,7 @@ impl Review {
     ) -> Vec<String> {
         self.proposals
             .iter()
-            .filter(|proposal| proposal.after.as_deref() == Some(id) && may_be_open(proposal))
+            .filter(|proposal| proposal.after.as_deref() == Some(id) && self.may_be_open(proposal))
             .filter(|proposal| {
                 let then = built
                     .iter()
@@ -1954,6 +2059,9 @@ impl Review {
         if on_accepted {
             proposal.after = None;
         }
+        if proposal.after.is_none() {
+            proposal.handed = None;
+        }
         self.revision += 1;
         // Those built on it, made again with it: judged as a rebase judges
         // them when what it left is known, else made again as Make again
@@ -2049,6 +2157,10 @@ impl Review {
                         code: refusal.code.to_owned(),
                         arguments: refusal.arguments,
                     });
+                    // Current until now, it is not left so.
+                    if only.is_some() {
+                        proposal.against = None;
+                    }
                 }
                 None => {}
             }
@@ -2074,7 +2186,7 @@ impl Review {
         // A proposal comes after the one it is built on.
         for index in 0..self.proposals.len() {
             let proposal = &self.proposals[index];
-            if !may_be_open(proposal) || carried.contains_key(&proposal.id) {
+            if !self.may_be_open(proposal) || carried.contains_key(&proposal.id) {
                 continue;
             }
             let mut ids = proposal
@@ -2238,18 +2350,25 @@ impl Review {
         self.rebasing = Rebase::default();
     }
 
+    /// Whether what `proposal` is built on is followed: it is open, or
+    /// rejected or accepted and undone, and so may be opened again (#1655).
+    /// One accepted is built on one not accepted only once that one was
+    /// opened again.
+    fn may_be_open(&self, proposal: &Proposal) -> bool {
+        !matches!(proposal.status, ProposalStatus::Accepted { .. })
+            || proposal
+                .after
+                .as_deref()
+                .and_then(|after| self.proposal(after))
+                .is_some_and(|after| !matches!(after.status, ProposalStatus::Accepted { .. }))
+    }
+
     fn proposal_index(&self, id: &str) -> Result<usize, Refusal> {
         self.proposals
             .iter()
             .position(|proposal| proposal.id == id)
             .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.to_owned()]))
     }
-}
-
-/// Whether `proposal` is open, or rejected and so may be opened again
-/// (#1655): what it is built on is followed for both.
-fn may_be_open(proposal: &Proposal) -> bool {
-    !matches!(proposal.status, ProposalStatus::Accepted { .. })
 }
 
 /// Refused when `proposal` is accepted or rejected.

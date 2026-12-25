@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { findingOpen } from './challenges';
 import { loadSaveOnAccept, saveSaveOnAccept } from '../agents/agents';
 import { useViewport } from '../canvas/useViewport';
-import type { Proposing, Review, AcceptedSaved, Core, EditResult } from '../core/Core';
+import type { Proposing, Review, AcceptedSaved, Core, EditResult, ReviewResult } from '../core/Core';
 import { refusalText } from '../diagram/addMenu';
 import type { ProposedMarks } from '../canvas/draw';
 import { patternFileName } from '../patterns/PatternDialog';
@@ -300,6 +300,8 @@ export function useProposals({
   // case. Asked again before it is shown, only what was asked last is.
   const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
+  // Counted, for one on its way to give way to one asked since.
+  const previewsAsked = useRef(0);
   /**
    * The proposal opened after a decision, at the revision it was shown at.
    * Until something is edited, the decision is the last thing the user did:
@@ -326,13 +328,17 @@ export function useProposals({
       if (closed !== 'applied') return true;
       const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
       if (rejected === undefined) doc.undo(followEdit);
-      else await reopen(rejected);
+      else {
+        const refused = await reopen(rejected);
+        if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
+      }
       return true;
     } finally {
       undoingDecision.current = false;
     }
   };
   const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
+    previewsAsked.current += 1;
     previewWanted.current = { id, node, decided };
     if (previewRun.current) return previewRun.current;
     const running = (async () => {
@@ -397,20 +403,25 @@ export function useProposals({
   };
   /**
    * Opens the decided proposal `id` again (#1655), with those accepted in
-   * the same step, and previews it when it still applies to the case.
-   * Answers why not, in words.
+   * the same step, and previews it when it still applies to the case and
+   * the user has not gone on to something else meanwhile. Answers the
+   * refusal, or null.
    */
-  const reopen = async (id: string): Promise<string | null> => {
+  const reopen = async (id: string): Promise<Extract<ReviewResult, { result: 'refused' }> | null> => {
+    const asked = previewsAsked.current;
+    const before = await core?.history().catch(() => null);
     const status = review?.proposals.find((each) => each.id === id)?.status;
     const step = status?.status === 'accepted' ? status.revision : null;
     const result = await doc.changeReview((on) => on.reopenProposal(id), true);
-    if (result.result !== 'done') return reviewRefusal(result.code, result.arguments, t);
+    if (result.result !== 'done') return result;
     const together = step === null ? [] : (review?.proposals ?? []).filter((each) => each.status.status === 'accepted' && each.status.revision === step).map((each) => each.id);
     const said: ProposalReopened = { kind: 'proposalReopened', ids: together.length > 0 ? together : [id] };
     doc.say(said);
     // Read now: the page's review is read after this.
     const again = (await core?.review().catch(() => null))?.proposals.find((each) => each.id === id);
-    if (again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said);
+    const now = await core?.history().catch(() => null);
+    const goneOn = asked !== previewsAsked.current || !before || !now || now.proposal !== null || now.revision !== before.revision;
+    if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said);
     return null;
   };
   // A proposal from the Review tab (PP6, PP7, PP9, RT9).
@@ -430,7 +441,10 @@ export function useProposals({
       doc.say({ kind: 'proposalWhySaved', id, cleared: why.trim() === '' });
       return null;
     },
-    reopen,
+    reopen: async (id) => {
+      const refused = await reopen(id);
+      return refused && reviewRefusal(refused.code, refused.arguments, t);
+    },
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
       if (result.result === 'done') {
