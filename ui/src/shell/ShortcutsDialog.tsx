@@ -87,6 +87,7 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     { id: 'applyLong', words: t('keysApplyLong'), keys: [applyShortcut(mac)] },
     { id: 'cancel', words: t('keysCancel'), keys: ['Esc'] },
   ];
+  const reviewing: Row[] = [{ id: 'acceptNext', words: t('proposalAcceptNext'), keys: [applyShortcut(mac)] }];
   // Two columns where there is room: the diagram's, and the rest.
   const columns: { id: string; title: string; rows: Row[] }[][] = [
     [
@@ -97,6 +98,7 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     [
       { id: 'application', title: t('keysApplication'), rows: application },
       { id: 'writing', title: t('keysWriting'), rows: writing },
+      { id: 'reviewing', title: t('keysReviewing'), rows: reviewing },
     ],
   ];
   return (

@@ -52,7 +52,6 @@ test('each says what it is built on, and the first accepts the chain as one chan
   // Its tag says "after P1"; what that means is behind a (?) beside it (RV7).
   const detail = page.getByTestId('review-proposal');
   await expect(detail.getByRole('heading', { level: 3 })).toContainText('after P1');
-  await expect(detail).not.toContainText('Built on P1');
   const about = page.getByTestId('review-proposal-after-tip').getByRole('button', { name: 'About after P1' });
   await about.click();
   await expect(await toggletipSaid(page.getByTestId('review-proposal-after-tip'))).toHaveText('Accepted with P1 or after it.');
@@ -65,8 +64,11 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(page.locator('.datum-tooltip').filter({ hasText: 'Accepted with P1, or once P1 is accepted.' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
-  // The first, previewed as it is chosen, accepts the chain from the bar.
-  await choose(page, 'P1');
+  await expect(page.getByTestId('review-proposal-accept-next')).toHaveCount(0);
+  // The one it is built on is a click away (RT9); previewed as it is chosen, it accepts the chain from the bar.
+  await detail.getByTestId('review-proposal-built-on').getByRole('button', { name: 'P1' }).click();
+  await expect(heading(page)).toContainText('Proposal P1');
+  await expect(heading(page)).toBeFocused();
   await expect(banner(page)).toContainText('Previewing P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
   await expect(chain).toHaveText('Accept P1 and the 2 after it');
@@ -199,4 +201,106 @@ test('previewed, one built on another shows that one changes as its, and is not 
   const drawn = await hook(page);
   expect(drawn.proposed?.theirs?.length ?? 0).toBeGreaterThan(0);
   expect(drawn.proposed?.added.length ?? 0).toBeGreaterThan(0);
+});
+
+/** Makes P4 on the Goal `node`, setting its statement, and goes back to the case. */
+async function fourth(page: Page, node: 'G3' | 'G5') {
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: new RegExp(`\\b${node}( ?,|$)`) }).first().click();
+  await page.getByTestId('element-review-propose').click();
+  await expect(banner(page)).toContainText('Previewing P4');
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
+  await page.locator('.af-canvas-host').focus();
+  await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
+  await page.getByTestId('proposal-close').click();
+  await expect(banner(page)).toHaveCount(0);
+}
+
+const heading = (page: Page) => page.getByTestId('review-proposal').getByRole('heading', { level: 3 });
+
+test('Accept and open next goes through them in an order that can be accepted, without a question', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await expect(banner(page)).toContainText('Previewing P4');
+  // Not P2 or P3, wherever they are listed: P1 is to be decided before them.
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 accepted. Previewing proposal P1: your edits go into it, not the case.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  // The keyboard goes on from there.
+  for (const [accepted, next] of [['P1', 'P2'], ['P2', 'P3']]) {
+    await expect(page.getByTestId('review-proposal-accept-next')).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(page.getByTestId('status')).toContainText(`Proposal ${accepted} accepted. Previewing proposal ${next}`);
+    await expect(heading(page)).toContainText(`Proposal ${next}`);
+    await expect(heading(page)).toBeFocused();
+  }
+  // The last has no next: Accept… alone, which the keys do not press.
+  await expect(page.getByTestId('review-proposal-accept-next')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(row(page, 'P3')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Accept and open next, with Show done on and the detail alone shown', async ({ page }) => {
+  await opened(page, { width: 480 });
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemcheckbox', { name: /^Show done/ }).click();
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
+  await choose(page, 'P1');
+  await row(page, 'P1').press('Enter');
+  await expect(page.getByTestId('review-list')).toBeHidden();
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(heading(page)).toContainText('Proposal P2');
+  await expect(heading(page)).toBeFocused();
+  await expect(banner(page)).toContainText('Previewing P2');
+});
+
+test('a double click on Accept and open next accepts one, not the next unread', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P1');
+  // The second press lands once the next one is shown, its button in the same place.
+  await page.getByTestId('review-proposal-accept-next').dblclick({ delay: 150 });
+  await expect(banner(page)).toContainText('Previewing P2');
+  await expect(page.getByTestId('review-proposal-accept-next')).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(row(page, 'P2')).toHaveCount(1);
+  await expect(page.getByTestId('status')).toContainText('Proposal P1 accepted.');
+});
+
+test('Accept and open next chooses one the accept made stale, to be checked first', async ({ page }) => {
+  await opened(page);
+  // P1 adds a Goal under G3, which P4 changes.
+  await fourth(page, 'G3');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(heading(page)).toContainText('Proposal P1');
+  await expect(heading(page)).toBeFocused();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 accepted.');
+  await expect(banner(page)).toHaveCount(0);
+  // Checked, it is previewed and can be accepted in turn.
+  await page.getByTestId('review-proposal-remake').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('review-proposal-accept-next')).toBeVisible();
+});
+
+test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  const changes = await page.getByTestId('proposal-commands').textContent();
+  expect(changes).not.toBe('Changes: 0');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Undone.');
+  // The case is as it was before P4; the review is left, as Undo leaves it (PP5).
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?,|$)/ }).first().click();
+  await expect(page.getByTestId('element-statement')).not.toHaveValue('Unintended braking is detected within 50 ms.');
+  // P1 has all its changes.
+  await choose(page, 'P1');
+  await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
 });

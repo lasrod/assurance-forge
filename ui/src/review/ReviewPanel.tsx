@@ -27,9 +27,12 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
+import { applyKeyShortcuts, isApplyShortcut } from '../shell/shortcuts';
+import type { ProposalAccepted } from '../document/documentState';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 import { caseText, langOf } from '../shared/caseText';
 import {
+  nextProposal,
   challengeGroups,
   changedSince,
   elementGroups,
@@ -79,8 +82,14 @@ export interface ProposalActions {
    * and selects `node` once it is shown; with null, goes back to the case
    * (RT9). Answered once what was asked last is shown.
    */
-  preview: (id: string | null, node: string | null) => Promise<void>;
+  preview: (id: string | null, node: string | null, accepted?: ProposalAccepted) => Promise<void>;
   accept: (id: string) => void;
+  /**
+   * Accepts with no question, resolving the finding it answers (RT9).
+   * Answers what was accepted, for the next to be opened; null when it was
+   * refused, or its save was, and nothing else is to be opened.
+   */
+  acceptNow: (id: string) => Promise<ProposalAccepted | null>;
   reject: (id: string) => void;
   /** Asks to accept the chain from `id`, it and those built on it in a line (AU4). */
   acceptChain: (id: string) => void;
@@ -469,6 +478,7 @@ export function ReviewPanel({
   request = null,
   freshness = 'current',
   proposalsChecking = false,
+  caseRevision = null,
   described = null,
 }: {
   review: Review | null;
@@ -510,6 +520,8 @@ export function ReviewPanel({
    * and is not previewed, accepted or made again until it is made.
    */
   proposalsChecking?: boolean;
+  /** The case's revision on screen: an edit or an undo after an accept is seen by it (RT9). */
+  caseRevision?: number | null;
   /**
    * The proposal previewed, and the relationships it gives other premises
    * that keep their description, by the identifier of what each is to
@@ -700,10 +712,10 @@ export function ReviewPanel({
   // elsewhere.
   const previewing = useRef(0);
   const askedFor = useRef<string | null>(null);
-  const toDiagram = (id: string | null, node: string | null) => {
+  const toDiagram = (id: string | null, node: string | null, accepted?: ProposalAccepted) => {
     previewing.current += 1;
     askedFor.current = id;
-    void actions.proposals.preview(id, node).finally(() => {
+    return actions.proposals.preview(id, node, accepted).finally(() => {
       previewing.current -= 1;
     });
   };
@@ -715,6 +727,7 @@ export function ReviewPanel({
     lastOpen.current = open;
     if (open === null || open === before || previewing.current > 0 || open === askedFor.current) return;
     askedFor.current = open;
+    setOpenNext(null);
     setChosen(itemKey('proposal', open));
   }, [open]);
 
@@ -729,11 +742,13 @@ export function ReviewPanel({
   /**
    * Chooses the item `key`: a proposal that waits is previewed, anything
    * else goes back to the case (RT9). With `select`, its node is selected,
-   * once the proposal is shown when it is previewed.
+   * once the proposal is shown when it is previewed. `accepted` is what was
+   * accepted just before, said with it.
    */
-  const choose = (key: string, select: boolean) => {
-    // A choice forgets the row a removal was to choose.
+  const choose = (key: string, select: boolean, accepted?: ProposalAccepted): Promise<void> | undefined => {
+    // A choice forgets the row a removal was to choose, and the proposal to open after an accept.
     setChooseNext(null);
+    setOpenNext(null);
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
@@ -744,7 +759,7 @@ export function ReviewPanel({
     // One being made again on the case, saying so, is not previewed either.
     const waits = proposals.some((each) => itemKey('proposal', each.id) === key && each.id !== open && proposalChecking(each, proposalsChecking));
     if (!acting || waits) {
-      if (!key.startsWith('proposal:')) toDiagram(null, node);
+      if (!key.startsWith('proposal:')) void toDiagram(null, node);
       else if (node && node !== selected) onShow(node);
       return;
     }
@@ -754,7 +769,7 @@ export function ReviewPanel({
       return;
     }
     // Its node is selected once what it is on is shown.
-    toDiagram(shown === 'case' ? null : shown.preview, node);
+    return toDiagram(shown === 'case' ? null : shown.preview, node, accepted);
   };
   // The row now in a removed one's place, chosen once the review read again
   // no longer holds the removed one (#1054): the removal's answer comes
@@ -770,6 +785,74 @@ export function ReviewPanel({
     // The review read again, or a new removal, asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, chooseNext]);
+  /**
+   * Accept and open next (RT9): the proposal accepted, and the proposals
+   * listed as it was. `said` is null until the accept is answered. The next
+   * is chosen from the review read after it, once those that wait are made
+   * again on the case as it now is: before, one may be shown as it no longer is.
+   */
+  const [openNext, setOpenNext] = useState<{ from: string; listed: string[]; said: ProposalAccepted | null } | null>(null);
+  // The one opened so, until it is shown: not accepted before it is seen.
+  const [arriving, setArriving] = useState<string | null>(null);
+  const accepting = useRef(false);
+  const [acceptUnderway, setAcceptUnderway] = useState(false);
+  const listedProposals = () =>
+    shownLists.current.flat(2).flatMap((key) => (key.startsWith('proposal:') ? [key.slice('proposal:'.length)] : []));
+  const acceptAndOpenNext = (id: string) => {
+    // A second click or press before the first is answered accepts nothing more.
+    if (accepting.current) return;
+    accepting.current = true;
+    setAcceptUnderway(true);
+    const listed = listedProposals();
+    setOpenNext({ from: id, listed, said: null });
+    // The bar's button goes with what is accepted: focus waits on its heading.
+    heading()?.focus();
+    void actions.proposals
+      .acceptNow(id)
+      .then(
+        // Unless another item was chosen meanwhile, which is then kept.
+        (said) => setOpenNext((now) => (now?.from === id && said ? { ...now, said } : null)),
+        () => setOpenNext(null),
+      )
+      .finally(() => {
+        accepting.current = false;
+        setAcceptUnderway(false);
+      });
+  };
+  const nextHeading = useRef<string | null>(null);
+  useEffect(() => {
+    if (openNext === null || openNext.said === null || !acting) return;
+    // The case edited or the accept undone since, another proposal opened, or
+    // a text being written elsewhere: the user has gone on to something else.
+    const made = openNext.said.made;
+    const at = document.activeElement;
+    const writing = at instanceof HTMLElement && at.matches('input:not([type="radio"], [type="checkbox"]), textarea') && !panelRoot.current?.contains(at);
+    if ((made !== undefined && caseRevision !== null && caseRevision > made) || (open !== null && open !== openNext.from) || writing) {
+      setOpenNext(null);
+      return;
+    }
+    const from = proposals.find((each) => each.id === openNext.from);
+    if ((from && proposalWaits(from)) || proposals.some((each) => proposalWaits(each) && each.checking)) return;
+    const next = nextProposal(openNext.listed, openNext.from, proposals);
+    if (next === null) {
+      setOpenNext(null);
+      return;
+    }
+    // Focus gone on elsewhere is not the tab's to take.
+    const now = document.activeElement;
+    if (now === null || now === document.body || panelRoot.current?.contains(now)) nextHeading.current = next;
+    setArriving(next);
+    void Promise.resolve(choose(itemKey('proposal', next), !selectedOnly, openNext.said)).finally(() => setArriving((each) => (each === next ? null : each)));
+    // The accept answered, or the review read again, asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review, openNext, acting]);
+  useEffect(() => {
+    if (nextHeading.current === null || chosen !== itemKey('proposal', nextHeading.current)) return;
+    nextHeading.current = null;
+    heading()?.focus();
+    rowOf(chosen)?.scrollIntoView({ block: 'nearest' });
+    // Only the choice made asks.
+  }, [chosen]);
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
   useEffect(() => {
@@ -816,6 +899,8 @@ export function ReviewPanel({
     if (!proposalWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
     if (filter === 'findings' || filter === 'challenges' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
+    // The link followed goes with its detail: focus goes on to what it opened.
+    nextHeading.current = id;
     choose(itemKey('proposal', id), false);
     setPane('detail');
   };
@@ -931,7 +1016,7 @@ export function ReviewPanel({
   const check = (id: string) =>
     run(async () => {
       const why = await actions.proposals.remake(id);
-      if (why === null) toDiagram(id, null);
+      if (why === null) void toDiagram(id, null);
       return why;
     });
   // While a proposal is shown nothing else in the review changes (PP8): a
@@ -1001,6 +1086,9 @@ export function ReviewPanel({
       </>
     );
   };
+  /** Whether the proposal chosen can be accepted alone and another opened: not a new pattern, which opens in place of the case. */
+  const acceptsToNext = (each: ReviewProposal) =>
+    proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0 && nextProposal(listedProposals(), each.id, proposals) !== null;
   /** What can be done to the proposal chosen (PP6, PP7, AU4). */
   const proposalBar = (chosenProposal: ReviewProposal) => {
     const offers = proposalOffers(chosenProposal, open);
@@ -1008,14 +1096,22 @@ export function ReviewPanel({
     const { id, after } = chosenProposal;
     const nothing = chosenProposal.changes.length === 0 && chosenProposal.pattern === null;
     // Being made again on the case: what needs it made waits for it.
-    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking));
+    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || acceptUnderway;
+    const toNext = acceptsToNext(chosenProposal);
     return (
       <>
+        {toNext && (
+          // No question asked, and the next one opened: for going through many (RT9).
+          // The next one's button is in the same place: a double click accepts one, not the next unread.
+          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && acceptAndOpenNext(id)}>
+            {t('proposalAcceptNext')}
+          </Button>
+        )}
         {offers.includes('accept') && (
           // Not alone after another, nor with nothing to accept: unavailable,
           // saying why when tried (RV6).
           <Button
-            variant="primary"
+            variant={toNext ? undefined : 'primary'}
             data-testid="review-proposal-accept"
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
@@ -1142,6 +1238,16 @@ export function ReviewPanel({
       className="af-review af-glossary"
       data-pane={pane}
       data-testid="review-panel"
+      onKeyDownCapture={(event) => {
+        // ⌘Enter or Ctrl+Enter anywhere in the tab, but where it applies text, or in a menu or dialog of the tab's.
+        if (!isApplyShortcut(event.nativeEvent) || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        if (event.target.closest('textarea, select, [contenteditable], [role="menu"], [role="dialog"], input:not([type="radio"], [type="checkbox"])')) return;
+        if (!proposal || !acceptsToNext(proposal)) return;
+        // Not also a press of the button or row focused.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) event.currentTarget.querySelector<HTMLElement>('[data-testid="review-proposal-accept-next"]')?.click();
+      }}
       onFocus={(event) => {
         if (event.target instanceof HTMLElement) focusHeld.current = event.target;
       }}
@@ -1357,6 +1463,8 @@ export function ReviewPanel({
                 onShow={onShow}
                 onFinding={showFinding}
                 findingKnown={(id) => findings.some((each) => each.id === id)}
+                onProposal={showProposal}
+                proposalKnown={(id) => proposals.some((each) => each.id === id)}
                 checking={proposalsChecking}
                 described={proposalDescribed(proposal, described)}
               />
@@ -1920,6 +2028,8 @@ function ProposalDetail({
   onShow,
   onFinding,
   findingKnown,
+  onProposal,
+  proposalKnown,
   checking = false,
   described = [],
 }: {
@@ -1935,6 +2045,8 @@ function ProposalDetail({
   onShow: (node: string) => void;
   onFinding: (id: string) => void;
   findingKnown: (id: string) => boolean;
+  onProposal: (id: string) => void;
+  proposalKnown: (id: string) => boolean;
   /** Previewed: the relationships it gives other premises that keep their description (#945). */
   described?: readonly string[];
 }) {
@@ -1956,6 +2068,15 @@ function ProposalDetail({
         </span>
       </h3>
       {asks}
+      {/* The one to decide first, a click away (RT9). */}
+      {status === 'open' && proposal.after && proposalKnown(proposal.after) && (
+        <p data-testid="review-proposal-built-on">
+          {t('proposalBuiltOnRow')}{' '}
+          <ReferenceLink mono onClick={() => onProposal(proposal.after ?? '')}>
+            {proposal.after}
+          </ReferenceLink>
+        </p>
+      )}
       {proposal.answers && (
         <p data-testid="review-proposal-answers">
           {t('proposalAnswers')}{' '}

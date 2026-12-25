@@ -16,6 +16,20 @@ export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
  * the status line's Undo takes back while it is the last (UT3).
  */
 /**
+ * Proposals accepted; `modules`, how the public marks they set changed
+ * what modules share (MX16, #753); `saved`, how the save that followed
+ * went, with Save when I accept a proposal on (SG9 of the agent save plan);
+ * `made`, the revision of the case the accept made.
+ */
+export interface ProposalAccepted {
+  kind: 'proposalAccepted';
+  ids: readonly string[];
+  modules?: ModuleSharing[];
+  saved?: SaveResult;
+  made?: number;
+}
+
+/**
  * `made`: the revision of the edit whose Undo the status line offers;
  * `edit`: that edit's own message, when this one is an agent's news said
  * beside it (#1075).
@@ -253,15 +267,10 @@ export type Said =
   | { kind: 'changesClosed' }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
-  /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
-  | { kind: 'proposalShown'; id: string }
+  /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `accepted`, what was accepted just before the one shown was opened (RT9). */
+  | { kind: 'proposalShown'; id: string; accepted?: ProposalAccepted }
   | { kind: 'proposalClosed'; id: string }
-  /**
-   * Proposals accepted; `modules`, how the public marks they set changed
-   * what modules share (MX16, #753); `saved`, how the save that followed
-   * went, with Save when I accept a proposal on (SG9 of the agent save plan).
-   */
-  | { kind: 'proposalAccepted'; ids: readonly string[]; modules?: ModuleSharing[]; saved?: SaveResult }
+  | ProposalAccepted
   | { kind: 'proposalRejected'; ids: readonly string[] }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }

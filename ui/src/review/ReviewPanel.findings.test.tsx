@@ -69,7 +69,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -456,5 +456,108 @@ describe('a proposal removed (#1054)', () => {
     expect(row('P2').getAttribute('aria-selected')).toBe('true');
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('[data-testid="review-proposal"] h3')?.textContent).toContain('P2');
+  });
+});
+
+describe('Accept and open next (RT9)', () => {
+  const change = { command: 'setText', elements: [], texts: [], fields: [], created: [] } as unknown as ReviewProposal['changes'][number];
+  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [], changes: [change], ...more }) as unknown as ReviewProposal;
+  const accepted = { status: 'accepted', by: null, at: 1 } as unknown as ReviewProposal['status'];
+  const holding = (...proposals: ReviewProposal[]) => ({ ...review, findings: [], proposals }) as unknown as Review;
+  const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
+  const button = () => host.querySelector<HTMLElement>('[data-testid="review-proposal-accept-next"]');
+  const heading = () => host.querySelector('[data-testid="review-proposal"] h3');
+  let asked: string[];
+  let previewed: Array<string | null>;
+  const accepting = (outcome: 'made' | 'not'): ReviewActions => ({
+    ...actions,
+    proposals: {
+      ...actions.proposals,
+      preview: async (id) => void previewed.push(id),
+      acceptNow: async (id) => {
+        asked.push(id);
+        return outcome === 'made' ? { kind: 'proposalAccepted', ids: [id], made: 2 } : null;
+      },
+    },
+  });
+  /** Chooses `id` on `before` and accepts it. */
+  async function accept(id: string, before: Review, outcome: 'made' | 'not' = 'made') {
+    asked = [];
+    previewed = [];
+    const using = accepting(outcome);
+    show({ actions: using }, before);
+    act(() => row(id).click());
+    await act(async () => {});
+    previewed = [];
+    act(() => {
+      button()!.click();
+      button()!.click();
+    });
+    await act(async () => {});
+    return using;
+  }
+
+  it('waits for the review read after it, with none still being made again, then chooses and previews the next', async () => {
+    const using = await accept('P1', holding(one('P1'), one('P2')));
+    // Two clicks accept once, and nothing is chosen on the review as it was.
+    expect(asked).toEqual(['P1']);
+    expect(previewed).toEqual([]);
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { checking: true })));
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2')));
+    await act(async () => {});
+    expect(previewed).toEqual(['P2']);
+    expect(heading()?.textContent).toContain('P2');
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('stays where it is when the accept is refused', async () => {
+    const before = holding(one('P1'), one('P2'));
+    const using = await accept('P1', before, 'not');
+    show({ actions: using }, holding(...before.proposals));
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P1');
+  });
+
+  it('chooses a stale next one, which is not previewed', async () => {
+    const using = await accept('P1', holding(one('P1'), one('P2', { state: 'stale' })));
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2', { state: 'stale' })));
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(host.querySelector('[data-testid="review-proposal-remake"]')).not.toBeNull();
+  });
+
+  it('keeps another item chosen meanwhile', async () => {
+    const using = await accept('P1', holding(one('P1'), one('P2'), one('P3')));
+    act(() => row('P3').click());
+    await act(async () => {});
+    show({ actions: using }, holding(one('P1', { status: accepted }), one('P2'), one('P3')));
+    await act(async () => {});
+    expect(heading()?.textContent).toContain('P3');
+  });
+
+  it('opens nothing once the accept is undone or the case edited, or another proposal opened', async () => {
+    const after = holding(one('P1', { status: accepted }), one('P2'));
+    let using = await accept('P1', holding(one('P1'), one('P2')));
+    show({ actions: using, caseRevision: 3 }, after);
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    using = await accept('P2', holding(one('P1'), one('P2')));
+    show({ actions: using, caseRevision: 2 }, { ...holding(one('P1'), one('P2', { status: accepted }), one('P9')), open: 'P9' } as unknown as Review);
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P9');
+  });
+
+  it('is offered only while another can be accepted after it', async () => {
+    asked = [];
+    previewed = [];
+    show({ actions: accepting('made') }, holding(one('P1'), one('P2', { after: 'P9' })));
+    act(() => row('P1').click());
+    await act(async () => {});
+    expect(button()).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal-accept"]')).not.toBeNull();
   });
 });

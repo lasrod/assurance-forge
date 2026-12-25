@@ -26,6 +26,17 @@ export function applyShortcut(mac = MAC): string {
   return mac ? '⌘Enter' : 'Ctrl+Enter';
 }
 
+/** Whether `event` is the apply shortcut: ⌘Enter on macOS, Ctrl+Enter elsewhere. Not while an IME composes. */
+export function isApplyShortcut(event: KeyboardEvent, mac = MAC): boolean {
+  const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.isComposing;
+}
+
+/** The apply shortcut as `aria-keyshortcuts` says it. */
+export function applyKeyShortcuts(mac = MAC): string {
+  return mac ? 'Meta+Enter' : 'Control+Enter';
+}
+
 /**
  * Whether `event` is the open shortcut: ⌘O on macOS, Ctrl+O elsewhere. Not
  * while an IME composes, and not a held key's repeats. The key is O by its
