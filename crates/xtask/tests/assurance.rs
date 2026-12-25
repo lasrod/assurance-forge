@@ -74,7 +74,7 @@ fn a_changed_input_asks_for_the_evidence_that_covers_it_alone() {
         "{row}"
     );
     // The claims it reaches, and not the case's others.
-    assert!(row.contains("| G1, G1.6, G1.6.1 |"), "{row}");
+    assert!(row.contains("| G1, G1.6, G1.6.8, G1.6.1 |"), "{row}");
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn a_report_that_says_nothing_of_what_it_covers_is_not_followed() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert!(report.contains("of the 3 pieces of evidence followed"));
-    assert!(report.contains("the case's other 123 pieces"), "{report}");
+    assert!(report.contains("the case's other 148 pieces"), "{report}");
     assert!(!report.contains(&left.location), "{report}");
 }
 
