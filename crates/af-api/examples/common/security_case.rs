@@ -2561,7 +2561,7 @@ fn supply_chain() -> Node {
                                                 )],
                                             ),
                                             Challenge(
-                                                "Someone who takes over the maintainer's GitHub account, for example with a computer stolen while it is unlocked, can add code until they are shut out: nobody else has to approve.",
+                                                "Someone who takes over the maintainer's GitHub account, for example with a computer stolen while it is unlocked, can add code until they are shut out: nobody else has to approve. The maintainer accepted this risk in writing for 1.0 on 25 December 2026.",
                                                 vec![Solution(
                                                     "The maintainer's statement: what is still possible.",
                                                     "docs/security/maintainer-account.md#what-is-still-possible",

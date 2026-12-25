@@ -54,7 +54,7 @@ These steps have not been practised.
   steps above are taken, whoever has it can add code and publish a release.
 - **Nobody else has to approve.** A second person who must approve each change
   would stop an intruder who has only this account. The project has one
-  maintainer.
+  maintainer, who accepted this risk in writing for 1.0 on 25 December 2026.
 - **The AI agents use the same account.** One that breaks its rules is not held
   back by anything on this page
   ([the rule for agents](outside-contributions.md#what-this-does-not-rule-out)).
