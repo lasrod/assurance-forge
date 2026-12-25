@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_braking">
   <name lang="en" content="Braking safety case (example)" />
-  <description xmi:id="d_case"><content><value lang="en" content="A fictional example: the safety case of a car's braking function, in three modules. The system, the documents and every figure are invented. Two things are left open on purpose: weak braking below freezing, until the winter test WT-01, and what the check of the backup at start finds. One doubt is answered." /><value lang="ja" content="架空の例: 自動車の制動機能のセーフティケース。3 つのモジュールからなる。システム、文書、数値はすべて架空である。意図的に未解決のままとした点が 2 つある。氷点未満での制動力不足（冬期試験 WT-01 まで）と、始動時のバックアップの点検が何を発見するかである。疑義の 1 つには回答を示している。" /></content></description>
+  <description xmi:id="d_case"><content><value lang="en" content="A fictional example: the safety case of a car's braking function, in three modules. The system, the documents and every figure are invented. Three things are left open on purpose: weak braking below freezing, until the winter test WT-01; what the check of the backup at start finds; and how fast the pedal switch brings on the backup in a slower press. One doubt is answered." /><value lang="ja" content="架空の例: 自動車の制動機能のセーフティケース。3 つのモジュールからなる。システム、文書、数値はすべて架空である。意図的に未解決のままとした点が 3 つある。氷点未満での制動力不足（冬期試験 WT-01 まで）、始動時のバックアップの点検が何を発見するか、遅い踏み込みでペダルのスイッチがバックアップを作動させるまでの時間である。疑義の 1 つには回答を示している。" /></content></description>
   <!-- The glossary: the terms the texts use, a term written otherwise in
        Japanese with an entry of its own, as a text is matched as written. -->
   <terminologyPackage xmi:id="terms_braking">
@@ -115,11 +115,11 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
       <name lang="en" content="Detect, back up, stay independent" />
-      <description xmi:id="d_S2"><content><value lang="en" content="Argue that a failure is detected, that the backup then brakes, and that no shared cause disables both." /><value lang="ja" content="故障が検出されること、次にバックアップが制動すること、両者を同時に失わせる共通の原因がないことを論じる。" /></content></description>
+      <description xmi:id="d_S2"><content><value lang="en" content="Argue that a failure is detected, that the backup brakes, then or when the pedal switch brings it on, and that no shared cause disables both." /><value lang="ja" content="故障が検出されること、その検出またはペダルのスイッチによってバックアップが制動すること、両者を同時に失わせる共通の原因がないことを論じる。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
       <name lang="en" content="Time budget" />
-      <description xmi:id="d_J1"><content><value lang="en" content="100 ms to detect a failure and 200 ms for the backup to reach 5.0 m/s² make up the 300 ms of SG1." /><value lang="ja" content="故障の検出に 100 ms、バックアップが 5.0 m/s² に達するまでに 200 ms、合わせて SG1 の 300 ms となる。" /></content></description>
+      <description xmi:id="d_J1"><content><value lang="en" content="100 ms to detect a failure and 200 ms for the backup to reach 5.0 m/s² make up the 300 ms of SG1. The pedal switch needs no detection, so it has the whole 300 ms." /><value lang="ja" content="故障の検出に 100 ms、バックアップが 5.0 m/s² に達するまでに 200 ms、合わせて SG1 の 300 ms となる。ペダルのスイッチは検出を必要としないため、300 ms すべてを使える。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
       <name lang="en" content="Failures are detected" />
@@ -136,7 +136,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
       <name lang="en" content="The backup brakes the car" />
-      <description xmi:id="d_G4"><content><value lang="en" content="On a detected failure or an emergency press of the pedal, the hydraulic backup reaches 5.0 m/s² in time to meet SG1." /><value lang="ja" content="故障が検出されたとき、またはペダルが緊急に踏み込まれたとき、油圧バックアップは SG1 を満たす時間内に 5.0 m/s² に達する。" /></content></description>
+      <description xmi:id="d_G4"><content><value lang="en" content="The hydraulic backup reaches 5.0 m/s² within 200 ms of a detected failure or, with none detected, within 300 ms of the request in an emergency press of the pedal." /><value lang="ja" content="油圧バックアップは、故障の検出から 200 ms 以内に、検出されない場合でもペダルの緊急の踏み込みでは要求から 300 ms 以内に、5.0 m/s² に達する。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="ART_TT RES_Sn2">
       <name lang="en" content="Track test of the backup" />
@@ -144,7 +144,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="ART_TT RES_Sn8">
       <name lang="en" content="Track test of the pedal switch" />
-      <description xmi:id="d_Sn8"><content><value lang="en" content="Test report TT-12, issue 3, table 6: baseline 4.2, emergency presses with the electric brakes off and the control unit holding the backup valve closed, brake fluid from −20 °C to +45 °C; slowest 259 ms from the request to 5.0 m/s²." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 6: ベースライン 4.2。電動ブレーキを停止し、制御ユニットがバックアップ弁を閉じたままにした状態での緊急の踏み込み、ブレーキ液温 −20 °C～+45 °C。要求から 5.0 m/s² 到達まで最長 259 ms。" /></content></description>
+      <description xmi:id="d_Sn8"><content><value lang="en" content="Test report TT-12, issue 3, table 6: baseline 4.2, emergency presses with the electric brakes off and the control unit holding the backup valve closed, brake fluid from −20 °C to +45 °C; slowest 259 ms from the request to 5.0 m/s². Slower presses were not timed." /><value lang="ja" content="試験報告書 TT-12 第 3 版 表 6: ベースライン 4.2。電動ブレーキを停止し、制御ユニットがバックアップ弁を閉じたままにした状態での緊急の踏み込み、ブレーキ液温 −20 °C～+45 °C。要求から 5.0 m/s² 到達まで最長 259 ms。これより遅い踏み込みは計測していない。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
       <name lang="en" content="No shared cause" />
