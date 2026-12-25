@@ -2078,7 +2078,7 @@ fn development() -> Node {
                 "Appropriate: every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing, and every practice of NIST SSDF 1.1 is met, or its gap is recorded and accepted in writing.",
             ),
             Context(
-                "NIST SSDF 1.1 is met in part: 8 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), keeping each release (PS.3), reviewing the design (PW.2), reusing well-secured software (PW.4) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap.",
+                "NIST SSDF 1.1 is met in part: 7 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), keeping each release (PS.3), reviewing the design (PW.2) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap.",
             ),
             Strategy(
                 "Argument over the security requirements assessed, the checks on each change to main, the checks run on a schedule, and how the build that ships is hardened.",
@@ -2256,7 +2256,7 @@ fn supply_chain() -> Node {
                                 vec![
                                     Goal(
                                         "G1.6.1",
-                                        "Every crate and npm package is pinned in a lockfile and checked for known vulnerabilities on every change.",
+                                        "Every crate and npm package that Assurance Forge is built with is pinned in a lockfile and checked for known vulnerabilities on every change.",
                                         vec![
                                             Context(
                                                 "Threats DE1 and DE2: a vulnerable, unmaintained or substituted crate or npm package.",
@@ -2562,7 +2562,7 @@ fn supply_chain() -> Node {
                 ],
             ),
             Challenge(
-                "The interface's npm packages are updated by hand, their provenance is not verified in CI, and their licences are checked only when a release is built.",
+                "The interface's npm packages are updated by hand, and where they were built is verified only for DATUM's, the project's own design system.",
                 vec![Solution(
                     "The threat model's row DE2.",
                     "docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue",

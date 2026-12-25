@@ -110,6 +110,19 @@ jobs:
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+      # And that each npm package is the one the registry signed, DATUM's built
+      # by DATUM's repository (#1686). Run when the scan fails too.
+      - if: success() || failure()
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: The npm packages' signatures
+        if: success() || failure()
+        run: |
+          node --test ui/scripts/npm-signatures.test.mjs
+          node ui/scripts/npm-signatures.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   gitleaks:
     name: Secrets in the history (gitleaks)
