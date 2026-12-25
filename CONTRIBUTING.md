@@ -7,13 +7,18 @@ it. How decisions are made, and who holds which role, is in
 
 ## If you are not the maintainer
 
-You are welcome, and what you send is read by a person. The maintainer reads
-your issue before work on it starts, and every line of your pull request before
-its checks run, and merges it in person. Until then the check **Outside
-contribution accepted** waits or fails: that is no fault of yours. A new commit is read
-again. Small pull requests, with every part explained, are read soonest, and it
-is best to open an issue first. The rule and its reason:
+**Tell us what is wrong or what you miss; please do not send code.** Open an
+issue, or a discussion, and describe it in your own words: what you did, what
+happened, and what you expected. The maintainer reads it before work on it
+starts. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says.
+
+Assurance Forge takes no code from outside the project, and only contributors the
+maintainer has accepted can open a pull request. That is no judgement of you: it
+is how a project with one maintainer keeps harmful code out. The code is open, and
+you may change your own copy under its licence. The rule and its reason:
 [What comes from outside](GOVERNANCE.md#what-comes-from-outside).
+
+The rest of this page is for whoever works on the project.
 
 ## Principles
 

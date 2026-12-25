@@ -27,7 +27,9 @@ it gives no agent leave to merge.
 
 ## A change from outside
 
-A pull request from anyone but the maintainer, the maintainer's agents and the
+The project takes no code from outside: only a contributor the maintainer has
+accepted can open a pull request, and there is none today. What follows is for the
+day there is one. A pull request from anyone but the maintainer, the maintainer's agents and the
 project's automation is **at least class 3, whatever it changes**, and the
 maintainer reads every line and merges it in person
 ([governance](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#what-comes-from-outside)).
