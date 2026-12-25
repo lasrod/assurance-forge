@@ -1180,31 +1180,31 @@ fn data() -> Node {
                                 "Over its cap: larger than the size a reader takes. The file's length is asked first, and it is never read past the cap.",
                             ),
                             Solution(
-                                "The test that a case that declares a document type, an entity, an external entity or one that expands without end is refused.",
+                                "Test result: a case file that defines its own text shortcuts is refused.",
                                 "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused",
                             ),
                             Solution(
-                                "The test that a case over libSACM's size limit is refused as a shell refuses it.",
+                                "Test result: a case file over the size limit is refused.",
                                 "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it",
                             ),
                             Solution(
-                                "The test that a file that grows past its cap after its length was read is refused.",
+                                "Test result: a file that grows past its limit while it is being read is refused.",
                                 "crates/af-files/src/lib.rs#a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused",
                             ),
                             Solution(
-                                "The test that the shells read no file whole but through a cap.",
+                                "Test result: the desktop application and the agent program read whole files only up to a limit.",
                                 "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap",
                             ),
                             Solution(
-                                "The test that a review report is read strictly, each of its refusals firing.",
+                                "Test result: a review report with anything wrong or unknown in it is refused.",
                                 "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it",
                             ),
                             Solution(
-                                "The test that a recovery copy's envelope reads back, and one of another version or format does not.",
+                                "Test result: a recovery copy of an unknown version or format is refused.",
                                 "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not",
                             ),
                             Solution(
-                                "The test that a recovery copy over its cap is refused, and one at it read.",
+                                "Test result: a recovery copy over its size limit is refused.",
                                 "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read",
                             ),
                         ],
@@ -1218,15 +1218,15 @@ fn data() -> Node {
                                 "A save is read back and compared with the open document before it is given out.",
                             ),
                             Solution(
-                                "The test that every sample written reads back as itself, before and after edits.",
+                                "Test result: every sample case that can be saved reads back the same.",
                                 "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits",
                             ),
                             Solution(
-                                "The test that bytes that read back as another document are not given out.",
+                                "Test result: a save that would change the case is noticed.",
                                 "crates/af-api/src/tests.rs#bytes_that_read_back_as_another_document_are_not_given_out",
                             ),
                             Solution(
-                                "The test that a text a file cannot hold is refused, and the case still saves.",
+                                "Test result: text that a case file cannot hold is refused when it is entered.",
                                 "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves",
                             ),
                         ],
@@ -1240,11 +1240,11 @@ fn data() -> Node {
                                 "On the desktop a save is written beside the file and renamed over it, and refused when the file on disk is no longer the one that was read. In the browser a save is a download, which replaces no file.",
                             ),
                             Solution(
-                                "The test that a file is written whole and nothing is left beside it.",
+                                "Test result: saving over a file replaces all of it and leaves nothing beside it.",
                                 "crates/af-files/src/lib.rs#a_file_is_written_whole_and_nothing_is_left_beside_it",
                             ),
                             Solution(
-                                "The test that a file changed on disk since it was opened is not overwritten.",
+                                "Test result: a file that another program changed is not overwritten by a save.",
                                 "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten",
                             ),
                         ],
@@ -1260,15 +1260,15 @@ fn data() -> Node {
                             Term("FL5"),
                             Context("Survives: the copy is about a second behind the user's work."),
                             Solution(
-                                "The test that a copy of every sample, edited, restores to the document copied.",
+                                "Test result: restoring a recovery copy gives back exactly the unsaved work.",
                                 "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied",
                             ),
                             Solution(
-                                "The test that a copy of other content is flagged and Save asks where.",
+                                "Test result: a recovery copy of an older file is never saved over the newer one unasked.",
                                 "crates/af-desktop/src/tests/copies.rs#a_copy_of_other_content_is_flagged_and_save_asks_where",
                             ),
                             Solution(
-                                "The browser test that a copy a crash left is offered on open, and that Restore makes one change Undo takes back.",
+                                "Test result: after a crash, the web application offers the unsaved work and Undo takes it back.",
                                 "ui/e2e/recovery.spec.ts#a-copy-a-crash-left-is-offered-on-open-restore-makes-one-change-that-undo-takes-back",
                             ),
                         ],
@@ -1280,7 +1280,7 @@ fn data() -> Node {
                             Term("FL7"),
                             Term("TM2"),
                             Solution(
-                                "The test that reads every Tauri command and the types of its parameters, and refuses a path among them.",
+                                "Test result: the page cannot name a file for the desktop application to read or write.",
                                 "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
                             ),
                         ],
@@ -1301,15 +1301,15 @@ fn data() -> Node {
                                         "The interface puts no HTML made from data into the page, and evaluates no text as script.",
                                         vec![
                                             Solution(
-                                                "The interface's lint rule that refuses an HTML sink, such as innerHTML, in ui/src.",
+                                                "Test result: the interface's code uses none of the browser functions that turn text into page content.",
                                                 "ui/eslint.config.js#no-restricted-properties",
                                             ),
                                             Solution(
-                                                "The interface's lint rule that refuses dangerouslySetInnerHTML, srcDoc and document.write in ui/src.",
+                                                "Test result: the interface's code uses none of the other ways to put text into the page as HTML.",
                                                 "ui/eslint.config.js#no-restricted-syntax",
                                             ),
                                             Solution(
-                                                "The interface's lint rule that refuses new Function in ui/src, beside no-eval and no-implied-eval.",
+                                                "Test result: the interface's code never runs text as a program.",
                                                 "ui/eslint.config.js#no-new-func",
                                             ),
                                         ],
@@ -1320,8 +1320,8 @@ fn data() -> Node {
                                         vec![
                                             Term("content security policy"),
                                             Solution(
-                                                "The Desktop configuration job, which checks the desktop's content security policy.",
-                                                ".github/workflows/security.yml#tauri-config",
+                                                "Test result: the desktop application's page may load and run only what comes with the application.",
+                                                ".github/scripts/check_tauri_config.py#check_csp",
                                             ),
                                         ],
                                     ),
@@ -1333,19 +1333,19 @@ fn data() -> Node {
                                                 "Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers.",
                                             ),
                                             Solution(
-                                                "The test that the header file holds the headers decision SD16 names, and nothing off the origin but the web link.",
+                                                "Test result: the web application's security settings allow no script or connection from elsewhere.",
                                                 "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin",
                                             ),
                                             Solution(
-                                                "The browser test that opening a case, exporting and dialling the web link break no rule of the policy.",
+                                                "Test result: the web application works without breaking its own security settings.",
                                                 "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-link-break-no-rule-of-the-csp",
                                             ),
                                             Solution(
-                                                "The test of the check that each deployment ends with, which compares every header the site sends with the file.",
+                                                "Test result: the check made after a deployment notices a wrong version or a missing setting.",
                                                 "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header",
                                             ),
                                             Solution(
-                                                "The job that deploys the released build, whose last step makes that check of what was deployed.",
+                                                "Test result: the released web application is served at its own address with every security setting.",
                                                 ".github/workflows/web.yml#deploy-production",
                                             ),
                                         ],
@@ -1363,11 +1363,11 @@ fn data() -> Node {
                                 "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2).",
                             ),
                             Solution(
-                                "The test that the hosting holds its decisions: each origin deployed only by the Web application workflow.",
+                                "Test result: only the approved steps can put a new version on the web application's addresses.",
                                 "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december",
                             ),
                             Solution(
-                                "The job that deploys the released build, whose last step checks that the origin serves that build.",
+                                "Test result: the released web application is served at its own address with every security setting.",
                                 ".github/workflows/web.yml#deploy-production",
                             ),
                             Challenge(
@@ -1387,15 +1387,15 @@ fn data() -> Node {
                                 "Threats EX1, EX2 and EX5: a case's text ends the data block of an interactive page, a location becomes a link that runs script, or an SVG gains markup or script.",
                             ),
                             Solution(
-                                "The test that a case's text cannot end the interactive page's data block or open a comment in it.",
+                                "Test result: text in a case cannot become a script in an exported interactive page.",
                                 "crates/af-export/tests/page.rs#a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it",
                             ),
                             Solution(
-                                "The test that an SVG export escapes every text and attribute.",
+                                "Test result: text in a case cannot become a script in an exported picture.",
                                 "crates/af-layout/src/svg.rs#text_and_attributes_are_escaped_and_characters_xml_forbids_left_out",
                             ),
                             Solution(
-                                "The test that a location whose scheme runs or embeds something stays text, and is no link.",
+                                "Test result: in an exported page, an address that could run something is not a link.",
                                 "ui/src/viewer/locations.test.ts#is-text-when-its-scheme-runs-or-embeds-something-or-is-not-one-of-the-three",
                             ),
                         ],
@@ -1408,15 +1408,15 @@ fn data() -> Node {
                                 "Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme.",
                             ),
                             Solution(
-                                "The test that an address the case does not hold is refused.",
+                                "Test result: the desktop application refuses to open a web address the case does not have.",
                                 "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused",
                             ),
                             Solution(
-                                "The test that what is not a web address is refused before the case is read.",
+                                "Test result: the desktop application refuses to open anything but a web address.",
                                 "crates/af-desktop/tests/address.rs#what_is_not_a_web_address_is_refused_before_the_case_is_read",
                             ),
                             Solution(
-                                "The test that the product's own addresses are a fixed list.",
+                                "Test result: beside those in the case, the desktop application opens only two fixed web addresses.",
                                 "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source",
                             ),
                         ],
@@ -1429,7 +1429,7 @@ fn data() -> Node {
                                 "Threat NB6: a link, a form or a script takes the window to a page that looks like the application. That the window is made with the guard the tests check is held by review, and was checked once in the running application.",
                             ),
                             Solution(
-                                "The test that the guard refuses the page every address but its own origin's.",
+                                "Test result: the desktop application's window refuses to show any other page.",
                                 "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else",
                             ),
                         ],
@@ -1442,7 +1442,7 @@ fn data() -> Node {
                                 "Threat NB8: a script in the page has the desktop change another program's settings. What remains: such a script could connect or disconnect af-mcp without the user's confirmation; what an agent then reads is still asked.",
                             ),
                             Solution(
-                                "The test that no command of the desktop's takes a path from the page.",
+                                "Test result: the page cannot name a file for the desktop application to read or write.",
                                 "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
                             ),
                         ],
@@ -1455,11 +1455,11 @@ fn data() -> Node {
                                 "Threat BS3: someone else who uses the same browser profile finds copies of a case. What remains: they can open the copies still kept, and a recovery copy set aside because it could not be read is never deleted by the application.",
                             ),
                             Solution(
-                                "The test that of the recent files ten are kept and the rest dropped.",
+                                "Test result: the web application remembers ten recent files at most.",
                                 "ui/src/core/webRecent.test.ts#keeps-the-latest-ten-and-names-the-rest-to-drop",
                             ),
                             Solution(
-                                "The test that a recovery copy is removed once its changes are saved or given up.",
+                                "Test result: the web application removes its recovery copy once the work is saved or given up.",
                                 "ui/src/core/webRecovery.test.ts#removes-the-copy-of-changes-given-up-or-saved",
                             ),
                             Solution(
@@ -2339,7 +2339,7 @@ fn supply_chain() -> Node {
                                                 "Threats HO1 and HO2: a pull request or a workflow step reaches the host's token, or a build nobody approved reaches the released site. The maintainer's approval and the branch and tag rules are settings in GitHub, which no test reads.",
                                             ),
                                             Solution(
-                                                "The test that the workflows hold the hosting's decisions, each of its rules shown to fire.",
+                                                "Test result: only the approved steps can put a new version on the web application's addresses.",
                                                 "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december",
                                             ),
                                         ],

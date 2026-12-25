@@ -134,3 +134,716 @@ workflow = "CI"
 job = "Desktop (Windows build and smoke test)"
 on = "Windows"
 says = ["network-check: the webview of the release build made no connection beyond the computer"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused"
+title = "A case file that defines its own text shortcuts is refused"
+checked = "XML files can define shortcuts, called entities, that pull in another file or grow until the computer runs out of memory. Four case files were opened: one that only declares a document type, one with a shortcut, one with a shortcut to another file on the computer, and one whose shortcuts multiply."
+expected = "Each file is refused before any shortcut is followed, and no case is open afterwards."
+limits = "It covers these four forms, in case files."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_case_with_a_doctype_or_an_entity_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_case_with_a_doctype_or_an_entity_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_case_with_a_doctype_or_an_entity_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it"
+title = "A case file over the size limit is refused"
+checked = "A case file one byte larger than the limit of 32 MiB was opened."
+expected = "The file is refused, no case is open afterwards, and the refusal is the same one the application gives when it sees the size before reading."
+limits = "It does not show how much memory or time a file just under the limit takes."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it ... ok"]
+
+[[check]]
+evidence = "crates/af-files/src/lib.rs#a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused"
+title = "A file that grows past its limit while it is being read is refused"
+checked = "A small file was opened and its size read. Another writer then made it larger than the limit, before its content was read."
+expected = "The file is refused, and no more than one byte past the limit is read."
+limits = "It tests the function that reads files, with a limit of a few bytes, and not the whole application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap"
+title = "The desktop application and the agent program read whole files only up to a limit"
+checked = "The source code of the desktop application, the agent program af-mcp and the link between them was searched, by name, for the usual ways to read a whole file without a limit."
+expected = "None of them is found outside the code's own tests."
+limits = "The search is by name, so an unusual way could be missed. What a library reads is not searched."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_shells_read_no_file_whole_but_through_a_cap ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_shells_read_no_file_whole_but_through_a_cap ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_shells_read_no_file_whole_but_through_a_cap ... ok"]
+
+[[check]]
+evidence = "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it"
+title = "A review report with anything wrong or unknown in it is refused"
+checked = "A correct review report was changed in one way at a time: broken text, another format, an unknown version, an unknown field, a value of the wrong kind, the same id twice, an unknown command, a missing field, and others like them."
+expected = "The unchanged report is read, and each changed one is refused with the reason that fits."
+limits = "It covers the kinds of change listed in the test. Fuzzing tries random ones."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test rr3_each_refusal_fires_and_the_report_reads_without_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test rr3_each_refusal_fires_and_the_report_reads_without_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test rr3_each_refusal_fires_and_the_report_reads_without_it ... ok"]
+
+[[check]]
+evidence = "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not"
+title = "A recovery copy of an unknown version or format is refused"
+checked = "A recovery copy is what the application keeps of unsaved work. One was written and read back. It was then changed to a later version, to a version that never existed, to another format, to one with its version given twice, and to text that is no copy at all."
+expected = "The copy as written reads back the same, one of an earlier version is read, and every other one is refused."
+limits = "It covers the outer part of the copy. The case inside is read as strictly as a case file is."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test recovery::tests::an_envelope_reads_back_and_a_later_version_or_another_format_does_not ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test recovery::tests::an_envelope_reads_back_and_a_later_version_or_another_format_does_not ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test recovery::tests::an_envelope_reads_back_and_a_later_version_or_another_format_does_not ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read"
+title = "A recovery copy over its size limit is refused"
+checked = "A recovery copy of exactly the largest size allowed was read, and then one that is one byte larger."
+expected = "The first is read. The second is refused, and the open case stays as it was."
+limits = "It does not show how much memory or time the largest copy takes."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_copy_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_copy_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_copy_over_its_cap_is_refused_and_one_at_it_read ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits"
+title = "Every sample case that can be saved reads back the same"
+checked = "Each sample case that the application can open and save was opened, written and read again. Each of the project's own samples was then edited, written and read again too."
+expected = "What is read back before the edit is the same case that was opened, and what is written after the edit opens again and writes to exactly the same bytes."
+limits = "It covers the samples and one set of edits, not every possible case."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test every_sample_written_reads_back_as_itself_before_and_after_edits ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test every_sample_written_reads_back_as_itself_before_and_after_edits ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test every_sample_written_reads_back_as_itself_before_and_after_edits ... ok"]
+
+[[check]]
+evidence = "crates/af-api/src/tests.rs#bytes_that_read_back_as_another_document_are_not_given_out"
+title = "A save that would change the case is noticed"
+checked = "Before a save is handed over, the application reads back what it has written and compares it with the open case. That comparison was given a file with one letter changed, and a file that is no case."
+expected = "The correct file is accepted, and both others are refused."
+limits = "It tests the comparison itself. That each save goes through it is not shown here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::bytes_that_read_back_as_another_document_are_not_given_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::bytes_that_read_back_as_another_document_are_not_given_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::bytes_that_read_back_as_another_document_are_not_given_out ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves"
+title = "Text that a case file cannot hold is refused when it is entered"
+checked = "Two characters that the file format cannot hold were entered in each of eleven places, such as a node's name, its statement and a term's definition."
+expected = "Each entry is refused, the case stays as it was, and it can still be saved."
+limits = "It covers two such characters, in the texts of nodes, terms and categories."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves ... ok"]
+
+[[check]]
+evidence = "crates/af-files/src/lib.rs#a_file_is_written_whole_and_nothing_is_left_beside_it"
+title = "Saving over a file replaces all of it and leaves nothing beside it"
+checked = "A file was written, and then written again with other content."
+expected = "The file holds the second content alone, and no temporary file is left in the folder."
+limits = "The write was not interrupted, so this does not show what a power cut or a full disk leaves behind."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_file_is_written_whole_and_nothing_is_left_beside_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_file_is_written_whole_and_nothing_is_left_beside_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_file_is_written_whole_and_nothing_is_left_beside_it ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten"
+title = "A file that another program changed is not overwritten by a save"
+checked = "A case was opened in the desktop application and edited. Another program then changed the file, and the case was saved."
+expected = "The save is refused, the other program's file is untouched, and the work is still marked as not saved. Saving under another name works, and so does replacing the file when the user chooses it in the save dialog."
+limits = "It covers the desktop application, with a change made before the save starts."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::saving::a_file_changed_on_disk_since_it_was_opened_is_not_overwritten ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::saving::a_file_changed_on_disk_since_it_was_opened_is_not_overwritten ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied"
+title = "Restoring a recovery copy gives back exactly the unsaved work"
+checked = "At least eleven sample cases were edited and a recovery copy was taken of each. Each case was then opened again, as after a crash, and its copy restored."
+expected = "The restored case is the same as the edited one, and one Undo gives back the case as it was saved."
+limits = "The program was not really stopped by a crash here, and it does not show how much of the latest work a copy holds."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_copy_of_every_sample_edited_restores_to_the_document_copied ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_copy_of_every_sample_edited_restores_to_the_document_copied ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_copy_of_every_sample_edited_restores_to_the_document_copied ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/src/tests/copies.rs#a_copy_of_other_content_is_flagged_and_save_asks_where"
+title = "A recovery copy of an older file is never saved over the newer one unasked"
+checked = "A recovery copy was left by a crash, and another program then saved the case file with other content. The case was opened in the desktop application and the copy restored."
+expected = "The application notices that the copy is of other content. After restoring, the newer file is untouched, and Save has no file to write to until the user names one."
+limits = "It covers the desktop application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::copies::a_copy_of_other_content_is_flagged_and_save_asks_where ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::copies::a_copy_of_other_content_is_flagged_and_save_asks_where ... ok"]
+
+[[check]]
+evidence = "ui/e2e/recovery.spec.ts#a-copy-a-crash-left-is-offered-on-open-restore-makes-one-change-that-undo-takes-back"
+title = "After a crash, the web application offers the unsaved work and Undo takes it back"
+checked = "In the web application, a case was edited and the page was then ended as in a crash. The case was opened again, Restore was pressed, and then Undo."
+expected = "The unsaved work is offered and nothing is changed until the user decides. Restore brings the work back, Undo takes it away again, and the copy is then removed."
+limits = "It covers one sample case and one edit."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium, on Windows"
+says = ["  ok * [chromium] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox, on Windows"
+says = ["  ok * [firefox] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit, on Windows"
+says = ["  ok * [webkit] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"
+title = "The page cannot name a file for the desktop application to read or write"
+checked = "The interface is a page that asks the desktop application to do things through a fixed set of commands. The source code of every command was read for anything the page sends that could be used as the place of a file."
+expected = "No command takes one, apart from a written list of exceptions, each with the reason why it is never used as a place."
+limits = "Whether a reason in the list is right was judged by a person, not by this check."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test no_command_takes_a_path_from_the_page ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test no_command_takes_a_path_from_the_page ... ok"]
+
+[[check]]
+evidence = "ui/eslint.config.js#no-restricted-properties"
+title = "The interface's code uses none of the browser functions that turn text into page content"
+checked = "Text from a case that is put into the page as HTML could carry a script. The interface's source code was searched for seven browser functions that do so, such as innerHTML."
+expected = "None of them is used."
+limits = "The search is by name, in the project's own code. The libraries the interface uses are not searched."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "> tsc --noEmit -p tsconfig.app.json && *eslint . --max-warnings 0 && vitest run*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = "ui/eslint.config.js#no-restricted-syntax"
+title = "The interface's code uses none of the other ways to put text into the page as HTML"
+checked = "The interface's source code was searched for the way its framework, React, offers to put HTML into the page, for frames made from text, and for document.write."
+expected = "None of them is used."
+limits = "The search is by the way the code is written, in the project's own code. The libraries the interface uses are not searched."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "> tsc --noEmit -p tsconfig.app.json && *eslint . --max-warnings 0 && vitest run*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = "ui/eslint.config.js#no-new-func"
+title = "The interface's code never runs text as a program"
+checked = "The interface's source code was searched for the ways a page can run text as a program: eval, new Function, and text given to a timer."
+expected = "None of them is used."
+limits = "The search is by name, in the project's own code. The libraries the interface uses are not searched."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "> tsc --noEmit -p tsconfig.app.json && *eslint . --max-warnings 0 && vitest run*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = ".github/scripts/check_tauri_config.py#check_csp"
+title = "The desktop application's page may load and run only what comes with the application"
+checked = "A page can carry a policy that tells the web view what it may load, run and connect to. The policy of the desktop application, and that of the program that connects AI tools, was compared with a fixed list."
+expected = "Only the application's own files may be loaded, but for images, fonts and styles written in the page itself. No text may be run as a program, no other site is named, and nothing may frame the page. A policy that lacks one of four required rules is refused."
+limits = "It reads the policy as it is written. That the web view follows it is not shown here."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = [
+  "Tauri configuration: each program's CSP, and *",
+  "test_the_repository_policy_passes (test_check_tauri_config.ContentSecurityPolicy.test_the_repository_policy_passes) ... ok",
+  "test_a_policy_without_each_directive_at_none_is_refused (test_check_tauri_config.ContentSecurityPolicy.test_a_policy_without_each_directive_at_none_is_refused) ... ok",
+]
+
+[[check]]
+evidence = "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin"
+title = "The web application's security settings allow no script or connection from elsewhere"
+checked = "A web site sends security settings, called headers, with every page. The file that holds those of the web application was compared with the project's rules."
+expected = "Scripts may come only from the site itself. The page may connect only to the site itself and to the agent program on the user's own computer, and no other site may show it in a frame."
+limits = "It reads the file the settings are kept in. What the site really sends is a result of its own."
+only = "release"
+
+[[check.from]]
+workflow = "Web application"
+job = "Build the site"
+on = "Linux"
+says = ["✔ the header file holds SD16 and nothing off the origin (*ms)"]
+
+[[check]]
+evidence = "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-link-break-no-rule-of-the-csp"
+title = "The web application works without breaking its own security settings"
+checked = "In a browser that enforces the web application's security settings, a case was opened, a diagram exported and the link to an AI agent turned on."
+expected = "The browser reports no attempt that the settings forbid, and the link goes to the user's own computer."
+limits = "It covers these three uses. It shows that the settings do not get in the way, not that they stop an attack."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium, on Windows"
+says = ["  ok * [chromium] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox, on Windows"
+says = ["  ok * [firefox] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit, on Windows"
+says = ["  ok * [webkit] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
+
+[[check]]
+evidence = "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header"
+title = "The check made after a deployment notices a wrong version or a missing setting"
+checked = "After each deployment, a check asks the site which version it serves and which security settings it sends. That check was tried on pretended sites: a correct one, one that serves an old version, one without its policy, and some that send a file as the wrong type."
+expected = "The correct site passes, and each of the others is reported."
+limits = "The sites were pretended. The real one is a result of its own."
+only = "release"
+
+[[check.from]]
+workflow = "Web application"
+job = "Build the site"
+on = "Linux"
+says = ["✔ the deployed site is checked for its commit and every header (*ms)"]
+
+[[check]]
+evidence = ".github/workflows/web.yml#deploy-production"
+title = "The released web application is served at its own address with every security setting"
+checked = "After the release was put on app.assurance-forge.com, the site was asked which version it serves and which security settings it sends."
+expected = "It serves exactly the release, and sends each security setting as it is written in the project's file."
+limits = "It was true when the release was deployed. It is not asked again later."
+only = "release"
+
+[[check.from]]
+workflow = "Web application"
+job = "Deploy the release"
+on = "Linux"
+says = ["site: https://app.assurance-forge.com serves * with every header of the file"]
+
+[[check]]
+evidence = "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december"
+title = "Only the approved steps can put a new version on the web application's addresses"
+checked = "The files that describe how the web application is built and put on its two addresses were read and compared with the project's decisions."
+expected = "Only the two deployment steps have the key to the hosting, each step uses only a site whose origin is proven, the build has no key, and a release is deployed only when its checks have passed."
+limits = "It reads the files in the project. The settings at the hosting company and on GitHub are not read."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_hosting_holds_the_decisions_of_5_and_8_december ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_hosting_holds_the_decisions_of_5_and_8_december ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_hosting_holds_the_decisions_of_5_and_8_december ... ok"]
+
+[[check]]
+evidence = "crates/af-export/tests/page.rs#a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it"
+title = "Text in a case cannot become a script in an exported interactive page"
+checked = "A case whose text is written to break out of its place, with the marks that end a script and open a comment, was exported as an interactive page."
+expected = "The text stays data: it ends no script and opens no comment, and it reads back exactly as it was written."
+limits = "It covers one text, made of the marks that matter. The page was read as a file, not opened in a browser."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it ... ok"]
+
+[[check]]
+evidence = "crates/af-layout/src/svg.rs#text_and_attributes_are_escaped_and_characters_xml_forbids_left_out"
+title = "Text in a case cannot become a script in an exported picture"
+checked = "The part of the program that writes an SVG picture was given text with a script tag, and a value with quotation marks, both of which have a meaning in the file."
+expected = "They are written so that a reader shows them as text, and a character the format forbids is left out."
+limits = "It covers the part that writes text and values, not a whole exported picture."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test svg::tests::text_and_attributes_are_escaped_and_characters_xml_forbids_left_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test svg::tests::text_and_attributes_are_escaped_and_characters_xml_forbids_left_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test svg::tests::text_and_attributes_are_escaped_and_characters_xml_forbids_left_out ... ok"]
+
+[[check]]
+evidence = "ui/src/viewer/locations.test.ts#is-text-when-its-scheme-runs-or-embeds-something-or-is-not-one-of-the-three"
+title = "In an exported page, an address that could run something is not a link"
+checked = "Eleven addresses that would run a script, open a file or start another program were given to the part of the exported page that makes links."
+expected = "None of them becomes a link: each is shown as text."
+limits = "It covers these eleven addresses."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/viewer/locations.test.ts *tests*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused"
+title = "The desktop application refuses to open a web address the case does not have"
+checked = "The desktop application was asked to open three web addresses that are not in the open case, two of them only slightly different from one that is. It was also asked with no case open."
+expected = "Each is refused."
+limits = "It tests the decision, and no browser was started."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_address_the_case_does_not_hold_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_address_the_case_does_not_hold_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/address.rs#what_is_not_a_web_address_is_refused_before_the_case_is_read"
+title = "The desktop application refuses to open anything but a web address"
+checked = "The desktop application was asked to open scripts, files, addresses that start other programs, and web addresses written in a misleading way, among them some that are in the open case."
+expected = "Each is refused."
+limits = "It covers the fourteen texts listed in the test."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test what_is_not_a_web_address_is_refused_before_the_case_is_read ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test what_is_not_a_web_address_is_refused_before_the_case_is_read ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source"
+title = "Beside those in the case, the desktop application opens only two fixed web addresses"
+checked = "The list of the product's own web addresses was read, and an address that is not on it was asked for."
+expected = "The list holds the guidelines' licence and the project's source code, and nothing else. The other address is refused."
+limits = "It says nothing of the addresses in a case, which are a result of their own."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source ... ok"]
+
+[[check]]
+evidence = "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else"
+title = "The desktop application's window refuses to show any other page"
+checked = "The rule that decides where the window may go was asked about web sites, files, scripts, addresses that start other programs, and other addresses on the same computer."
+expected = "Each is refused."
+limits = "It tests the rule. That the window asks it each time is not shown here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test guard::tests::the_page_may_not_go_anywhere_else ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test guard::tests::the_page_may_not_go_anywhere_else ... ok"]
+
+[[check]]
+evidence = "ui/src/core/webRecent.test.ts#keeps-the-latest-ten-and-names-the-rest-to-drop"
+title = "The web application remembers ten recent files at most"
+checked = "An eleventh file was added to a full list of recent files."
+expected = "The new file is first, ten are kept, and the oldest is named to be removed."
+limits = "It tests the list itself, not that the browser has removed the oldest file."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/core/webRecent.test.ts *tests*",
+  "*Test Files*passed*",
+]
+
+[[check]]
+evidence = "ui/src/core/webRecovery.test.ts#removes-the-copy-of-changes-given-up-or-saved"
+title = "The web application removes its recovery copy once the work is saved or given up"
+checked = "A recovery copy was kept twice. The first time the changes were given up, and the second time they were saved."
+expected = "The copy is gone both times."
+limits = "It uses a stand-in for the browser's storage."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = [
+  "*✓*src/core/webRecovery.test.ts *tests*",
+  "*Test Files*passed*",
+]
