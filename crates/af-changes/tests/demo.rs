@@ -63,7 +63,7 @@ fn the_demonstration_is_the_example_with_documents_to_read() {
 #[test]
 fn every_part_the_case_cites_is_in_its_document() {
     let cited = cited(&text("sacm/assurance-forge-braking-example.sacm.xmi"));
-    assert_eq!(cited.len(), 16);
+    assert_eq!(cited.len(), 17);
     for (document, part) in cited {
         let report = text(&format!("demo/braking/reports/{document}.md"));
         let heading = format!("## {}", part.replace('-', " "));

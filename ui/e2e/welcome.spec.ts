@@ -158,7 +158,7 @@ test('the example opens, File ▸ Close returns to the welcome page, and the fil
   // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
-  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 54, edges: 51 });
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 55, edges: 52 });
 
   await fileMenu(page, 'Close');
   await expect(welcome(page)).toBeVisible();
@@ -166,7 +166,7 @@ test('the example opens, File ▸ Close returns to the welcome page, and the fil
   await expect(page).toHaveTitle('Assurance Forge');
   await expect(recent(page).getByRole('option')).toHaveCount(1);
   await expect(recent(page).getByRole('option')).toContainText(EXAMPLE);
-  await expect(recent(page).getByRole('option')).toContainText('54 nodes, 51 edges');
+  await expect(recent(page).getByRole('option')).toContainText('55 nodes, 52 edges');
   // The browser keeps a copy, and says so behind a (?) by the heading (W5).
   await expect(welcome(page)).not.toContainText('This browser keeps a copy');
   const tip = page.getByTestId('welcome-recent-tip');
@@ -475,7 +475,7 @@ test('Clear recent files empties the list, and it stays empty', async ({ page })
   // A case of three modules: it opens on them (#1304), and its file's row's menu draws the whole case.
   await expect.poll(async () => (await hook(page))?.diagram?.architecture).toBe(true);
   await wholeCase(page);
-  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 54, edges: 51 });
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 55, edges: 52 });
   await fileMenu(page, 'Close');
   await page.getByRole('button', { name: 'Clear recent files' }).click();
   await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);

@@ -58,7 +58,7 @@ assessed in the FMEA. Nothing says so of 4.3 yet, so it needs an update.
 
 There is one decision for each report, so say in the reason which part of it
 you mean. TT-12 is an example: in table 5 the control unit has to detect the
-failures, while table 3 mostly times the hydraulics.
+failures, while tables 3 and 6 mostly time the hydraulics.
 
 The decision goes into the review file, with your name and the time. The
 safety case itself is not changed. If the part gets yet another version, you
