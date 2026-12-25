@@ -809,11 +809,17 @@ fn results_pages(recorded: Option<(&str, &str, &[&str])>) -> ExitCode {
     let made = match recorded {
         Some((page, commit, only)) => assurance::commit(&root, commit)
             .and_then(|commit| results::look_up(&root, page, &commit, only)),
-        None => Ok(()),
+        None => Ok(Vec::new()),
     }
-    .and_then(|()| results::write(&root));
+    .and_then(|changed| Ok((changed, results::write(&root)?)));
     match made {
-        Ok(written) => {
+        Ok((changed, written)) => {
+            if !changed.is_empty() {
+                println!(
+                    "the file of these is not as it was at the commit; read their words against the earlier one:\n  {}",
+                    changed.join("\n  ")
+                );
+            }
             for path in written {
                 println!("wrote {path}");
             }

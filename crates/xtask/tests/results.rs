@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use xtask::results::{
-    CHECKS, From, Job, Jobs, PAGES, Page, Passed, RECORD, Run, checks, page, record, shows,
+    CHECKS, From, Job, Jobs, PAGES, Page, Passed, RECORD, Record, Run, checks, corrected, page,
+    record, shows,
 };
 
 fn root() -> PathBuf {
@@ -191,6 +192,7 @@ fn a_page_says_what_a_list_of_passes_hides() {
             passed: 30,
             skipped: 2,
             failed: failed.iter().map(|name| (*name).to_owned()).collect(),
+            again: Vec::new(),
         },
         passed: [(
             "a#b".to_owned(),
@@ -216,8 +218,17 @@ fn a_page_says_what_a_list_of_passes_hides() {
     assert!(main.contains("30 passed, none failed, 2 not needed"));
     assert!(main.contains("**Passed** on 5 December 2026, on Linux."));
     assert!(!main.contains("Run again") && !main.contains("Found later"));
-    let main = made("main", results(1, &["CI: Interface"]));
-    assert!(main.contains("1 failed (CI: Interface)"));
-    assert!(main.contains("failed once on this commit before it passed"));
+    let mut rerun = results(1, &["CI: Interface"]);
+    rerun.jobs.again = vec!["CI: Rust".to_owned()];
+    let main = made("main", rerun);
+    assert!(main.contains("1 did not pass (CI: Interface)"));
+    assert!(main.contains("1 of those that passed did so only when run again (CI: Rust)"));
+    assert!(main.contains("ended once on this commit without a pass before it passed"));
     assert!(made("0.5.0", results(0, &[])).contains("**Found later.** It read half the files."));
+    // A correction that would show on no page is refused.
+    let of = |name: &str| Record {
+        pages: [(name.to_owned(), results(0, &[]))].into(),
+    };
+    assert_eq!(corrected(&of("0.5.0"), &checks), Ok(()));
+    assert!(corrected(&of("0.5"), &checks).is_err());
 }
