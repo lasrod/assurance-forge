@@ -299,6 +299,7 @@
   /* The zoom controls above the canvas, as DATUM's diagram composition has them. */
   .af-zoom-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--datum-space-4);
   }
@@ -602,13 +603,21 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The centre's header: the zoom controls, then what a move in progress
-     asks of the user. */
+  /* The centre's header: the views, the zoom controls, then what a move in
+     progress asks of the user. Whole groups wrap onto another row where they
+     do not fit, as a DATUM toolbar's do (#1703, WCAG 1.4.10). */
   .af-centre-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--datum-space-16);
+    gap: var(--datum-space-4) var(--datum-space-16);
     min-inline-size: 0;
+  }
+
+  /* A banner stays beside the controls while there is room to read it there,
+     and wraps its own words: its whole length would put it on a row below. */
+  .af-centre-header > :is(.af-move-banner, .af-proposal-banner) {
+    flex: 1 1 16rem;
   }
 
   /* It wraps rather than cut its instruction (#1324): with Choose from

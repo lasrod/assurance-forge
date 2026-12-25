@@ -54,6 +54,16 @@ async function startMove(page: Page, id: string) {
   await expect(banner(page)).toBeVisible();
 }
 
+test('what a move asks stands beside the zoom controls where there is room, not on a row below (#1703)', async ({ page }) => {
+  await opened(page);
+  const zoom = page.getByRole('button', { name: 'Zoom in' });
+  const before = (await zoom.boundingBox())!;
+  await startMove(page, 'ev_2');
+  const asks = (await banner(page).boundingBox())!;
+  expect(asks.x).toBeGreaterThan(before.x + before.width);
+  expect(asks.y).toBeLessThan((await zoom.boundingBox())!.y + before.height);
+});
+
 test('Move… then a click on a goal moves the node under it, and Undo takes it back', async ({ page }) => {
   await opened(page);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
