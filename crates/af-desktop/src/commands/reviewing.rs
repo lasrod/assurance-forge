@@ -379,6 +379,14 @@ pub(crate) fn set_proposal_why(
 }
 
 #[tauri::command]
+pub(crate) fn reopen_proposal(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.reopen_proposal(&id))
+}
+
+#[tauri::command]
 pub(crate) fn remake_proposal(
     id: String,
     at: f64,

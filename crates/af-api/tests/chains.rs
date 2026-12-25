@@ -1292,3 +1292,205 @@ fn au4_a_stale_one_names_what_the_one_it_is_built_on_made_after_its_ids_change()
         assert_eq!(rows[at(texts[3])].level, rows[at(texts[2])].level + 1);
     }
 }
+
+fn done(result: ReviewResult) {
+    assert!(matches!(result, ReviewResult::Done { .. }), "{result:?}");
+}
+
+fn made(result: EditResult) {
+    assert!(!matches!(result, EditResult::Refused { .. }), "{result:?}");
+}
+
+fn not_reopened(result: ReviewResult) -> String {
+    match result {
+        ReviewResult::Refused { code, .. } => code,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #1655: a rejected proposal opened again waits as before, and so do those
+/// built on it; the case edited meanwhile, each is made again on it.
+#[test]
+fn issue_1655_a_rejected_one_is_open_again_with_those_built_on_it() {
+    for edited in [false, true] {
+        let mut core = opened();
+        let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+        let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+        let after: Vec<&str> = pair.split(' ').collect();
+        assert!(!of(&core, &p1).reopens);
+        done(core.reject_proposal(&p1, None, Some("Not this goal."), AT));
+        assert!(of(&core, &p1).reopens);
+        if edited {
+            made(core.set_text("G5", TextField::Statement, "Another text."));
+        }
+        done(core.reopen_proposal(&p1));
+        core.settle_proposals();
+        for id in [p1.as_str(), after[0], after[1]] {
+            let proposal = of(&core, id);
+            assert!(matches!(proposal.status, ProposalStatus::Open));
+            assert_eq!(proposal.state, ProposalState::Current, "{proposal:?}");
+            assert_eq!(proposal.held, None);
+            assert!(!proposal.reopens);
+        }
+        let chain = [p1.clone(), after[0].to_owned(), after[1].to_owned()];
+        made(core.accept_chain(&chain, &[None, None, None], None, AT));
+        assert_eq!(
+            worded(&core, &["Brake pedal test report."]),
+            strings(&["Brake pedal test report."])
+        );
+    }
+}
+
+/// #1655: one built on a rejected one is open again, stale until that one
+/// is too.
+#[test]
+fn issue_1655_one_built_on_a_rejected_one_names_it_until_it_is_open_too() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let p2 = worded_solution(&mut core, &goal, "Pedal test report.", &p1);
+    done(core.reject_proposal(&p2, None, None, AT));
+    done(core.reject_proposal(&p1, None, None, AT));
+    done(core.reopen_proposal(&p2));
+    assert_eq!(
+        held(&core, &p2),
+        ("AF-REVIEW-033".to_owned(), strings(&[&p2, &p1]))
+    );
+    done(core.reopen_proposal(&p1));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+    assert_eq!(of(&core, &p2).held, None);
+}
+
+/// #1655: one whose text the case was given another of since is stale, and
+/// does not write over it.
+#[test]
+fn issue_1655_a_rejected_one_the_case_has_met_since_is_stale() {
+    let mut core = opened();
+    let (p1, _) = propose(
+        &mut core,
+        &serde_json::json!([{ "command": "setText", "element": "G5", "field": "Statement",
+            "text": "The proposal's.", "language": "en" }]),
+        None,
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    done(core.reject_proposal(&p1, None, None, AT));
+    made(core.set_text("G5", TextField::Statement, "The user's."));
+    done(core.reopen_proposal(&p1));
+    assert_eq!(held(&core, &p1).0, "AF-REVIEW-030");
+    assert_eq!(
+        refused(core.accept_proposal(&p1, None, None, AT)),
+        "AF-REVIEW-013"
+    );
+    assert_eq!(statement(&core, "G5").as_deref(), Some("The user's."));
+}
+
+/// #1655: those accepted in one step are open again together once it is
+/// undone, not before; redo no longer makes the accept again, so nothing is
+/// both in the case and proposed.
+#[test]
+fn issue_1655_those_accepted_together_are_open_again_once_undone() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let p2 = worded_solution(&mut core, &goal, "Pedal test report.", &p1);
+    let both = [p1.clone(), p2.clone()];
+    let nones = [None, None];
+    made(core.accept_chain(&both, &nones, None, AT));
+    made(core.set_text("G5", TextField::Statement, "Edited after."));
+    assert!(!of(&core, &p1).reopens);
+    assert_eq!(not_reopened(core.reopen_proposal(&p1)), "AF-REVIEW-075");
+    made(core.undo());
+    assert_eq!(not_reopened(core.reopen_proposal(&p1)), "AF-REVIEW-075");
+    made(core.undo());
+    assert!(of(&core, &p1).reopens && of(&core, &p2).reopens);
+    // Redone, they are in the case again, and stay accepted.
+    made(core.redo());
+    assert!(!of(&core, &p1).reopens);
+    made(core.undo());
+    done(core.reopen_proposal(&p2));
+    for id in &both {
+        assert!(matches!(of(&core, id).status, ProposalStatus::Open));
+        assert_eq!(of(&core, id).state, ProposalState::Current);
+    }
+    assert!(!core.history().can_redo);
+    assert!(matches!(core.redo(), EditResult::Refused { .. }));
+    made(core.accept_chain(&both, &nones, None, AT));
+    assert_eq!(
+        worded(&core, &["Pedal test report."]),
+        strings(&["Pedal test report."])
+    );
+}
+
+/// #1655 with #1651: what a rejected one is built on given other ids
+/// meanwhile, it names those once open, never the element another proposal
+/// made with the old ones.
+#[test]
+fn issue_1655_a_rejected_one_follows_the_ids_of_what_it_is_built_on() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Base.");
+    let under = |core: &mut Core, text: &str| {
+        let add = serde_json::json!({ "command": "add", "parent": goal, "kind": "Goal", "package": null, "as": "g" });
+        let (id, created) = propose(
+            core,
+            &serde_json::json!([add, { "command": "setText", "element": "$g",
+                "field": "Statement", "text": text, "language": "en" }]),
+            Some(&p1),
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+        (id, created[0][0].clone())
+    };
+    let (first, taken) = under(&mut core, "The first's.");
+    let (second, same) = under(&mut core, "The second's.");
+    assert_eq!(taken, same, "setup: both make the same id");
+    let (third, _) = propose(
+        &mut core,
+        &serde_json::json!([{ "command": "setText", "element": same, "field": "Statement",
+            "text": "The second's, reworded.", "language": "en" }]),
+        Some(&second),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    done(core.reject_proposal(&third, None, None, AT));
+    made(core.accept_proposal(&p1, None, None, AT));
+    made(core.accept_proposal(&first, None, None, AT));
+    core.settle_proposals();
+    done(core.reopen_proposal(&third));
+    done(core.remake_proposal(&third, AT));
+    made(core.accept_chain(&[second, third], &[None, None], None, AT));
+    let texts = ["The first's.", "The second's.", "The second's, reworded."];
+    assert_eq!(worded(&core, &texts), strings(&[texts[0], texts[2]]));
+    assert_eq!(statement(&core, &taken).as_deref(), Some(texts[0]));
+}
+
+/// #1655: what a rejected one is built on edited meanwhile, it is stale
+/// once open, to be checked, as an open one is.
+#[test]
+fn issue_1655_a_rejected_one_is_stale_when_what_it_is_built_on_was_edited() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Base.");
+    let p2 = worded_solution(&mut core, &goal, "Pedal test report.", &p1);
+    done(core.reject_proposal(&p2, None, None, AT));
+    made(core.open_proposal(&p1));
+    made(core.set_text(&goal, TextField::Statement, "Base, edited."));
+    made(core.close_proposal(AT));
+    done(core.reopen_proposal(&p2));
+    assert_eq!(held(&core, &p2).0, "AF-REVIEW-034");
+    done(core.remake_proposal(&p2, AT));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+}
+
+/// #1655: read from a report or a copy, a rejected one is opened again; an
+/// accepted one is not, as it is not known whether it was undone.
+#[test]
+fn issue_1655_an_accepted_one_read_back_is_not_opened_again() {
+    let mut core = opened();
+    let (p1, _) = goal_under(&mut core, "G3", "Accepted.");
+    let (p2, _) = goal_under(&mut core, "G5", "Rejected.");
+    made(core.accept_proposal(&p1, None, None, AT));
+    done(core.reject_proposal(&p2, None, None, AT));
+    let (report, copy) = read_back(&core);
+    for mut back in [report, copy] {
+        assert!(!of(&back, &p1).reopens);
+        assert_eq!(not_reopened(back.reopen_proposal(&p1)), "AF-REVIEW-075");
+        assert!(of(&back, &p2).reopens);
+        done(back.reopen_proposal(&p2));
+        assert!(matches!(of(&back, &p2).status, ProposalStatus::Open));
+    }
+}

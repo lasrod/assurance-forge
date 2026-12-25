@@ -41,7 +41,7 @@ const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewPr
   editedAt: null,
   status: { status: 'open' },
   state: 'current',
-  checking: false,
+  checking: false, reopens: false,
   held: null,
   renamed: [],
   after: null,

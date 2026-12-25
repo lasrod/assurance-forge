@@ -99,6 +99,8 @@ export interface ProposalActions {
   acceptChain: (id: string) => void;
   /** Asks to accept `id` with every one it is built on (#1649). */
   acceptNeeded: (id: string) => void;
+  /** Opens a decided one again (#1655), previewed when it still applies; answers why not. */
+  reopen: (id: string) => Promise<string | null>;
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
   remove: (id: string) => Promise<Removal>;
@@ -371,7 +373,7 @@ export function diagramFor(key: string, review: Review | null, asking = false): 
 }
 
 /** What the bar offers for a proposal (RT9). */
-export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'why' | 'remove' | 'openPattern';
+export type ProposalOffer = 'reopen' | 'accept' | 'acceptChain' | 'remake' | 'reject' | 'why' | 'remove' | 'openPattern';
 
 /**
  * What the bar offers for the proposal chosen, the one previewed or, while
@@ -389,11 +391,12 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   if (proposal.pattern) {
     const status = proposal.status.status;
     if (status === 'accepted') return ['openPattern'];
-    return status === 'open' ? ['accept', 'reject', 'remove'] : ['remove'];
+    return status === 'open' ? ['accept', 'reject', 'remove'] : ['reopen', 'remove'];
   }
   const waiting = proposal.status.status === 'open';
   const current = waiting && (proposal.id === open || proposal.state === 'current');
   const offers: ProposalOffer[] = [];
+  if (proposal.reopens) offers.push('reopen');
   if (current) offers.push('accept');
   if (current && proposal.chain.length > 1) offers.push('acceptChain');
   if (waiting && !current) offers.push('remake');
@@ -1024,6 +1027,17 @@ export function ReviewPanel({
       if (why === null) void toDiagram(id, null);
       return why;
     });
+  // The button goes with the state it was for: focus goes to the heading.
+  const reopen = (id: string) => {
+    heading()?.focus();
+    askedFor.current = id;
+    previewing.current += 1;
+    run(() =>
+      actions.proposals.reopen(id).finally(() => {
+        previewing.current -= 1;
+      }),
+    );
+  };
   // While a proposal is shown nothing else in the review changes (PP8): a
   // finding's actions are there, unavailable, and say why when tried (RV1,
   // RV10 of docs/roadmap/ui-text.md).
@@ -1150,6 +1164,11 @@ export function ReviewPanel({
         {offers.includes('acceptChain') && (
           <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
+          </Button>
+        )}
+        {offers.includes('reopen') && (
+          <Button data-testid="review-proposal-reopen" unavailable={checking} reason={t('checking')} onClick={(event) => event.detail <= 1 && !checking && reopen(id)}>
+            {t('reviewReopen')}
           </Button>
         )}
         {offers.includes('remake') && (

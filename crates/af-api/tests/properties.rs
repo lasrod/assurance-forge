@@ -70,6 +70,7 @@ enum Action {
     Open(String),
     Close,
     Reject(String),
+    ReopenProposal(String),
     Remake(String),
     RemoveProposal(String),
     SetWhy(String),
@@ -135,7 +136,12 @@ fn kept(core: &Core) -> serde_json::Value {
         if let Some(status) = proposal["status"].as_object_mut() {
             status.remove("revision");
         }
+        // An accepted one's comes of its revision, which is not kept (PP12).
+        let accepted = proposal["status"]["status"] == "accepted";
         if let Some(proposal) = proposal.as_object_mut() {
+            if accepted {
+                proposal.remove("reopens");
+            }
             proposal.remove("held");
             proposal.remove("renamed");
         }
@@ -217,6 +223,7 @@ fn done(core: &mut Core, action: &Action) -> Option<bool> {
         Action::Open(id) => applied(&core.open_proposal(id)),
         Action::Close => applied(&core.close_proposal(AT)),
         Action::Reject(id) => reviewed(&core.reject_proposal(id, Some("Bo"), None, AT)),
+        Action::ReopenProposal(id) => reviewed(&core.reopen_proposal(id)),
         Action::Remake(id) => reviewed(&core.remake_proposal(id, AT)),
         Action::RemoveProposal(id) => applied(&core.remove_proposal(id, AT)),
         Action::SetWhy(id) => reviewed(&core.set_proposal_why(id, Some("Because."))),
@@ -261,7 +268,7 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         ElementKind::Context,
     ][choices.below(4)];
     let text = ["The brake holds.", "", "The brake fades."][choices.below(3)];
-    match choices.below(40) {
+    match choices.below(42) {
         0..=2 => Action::Add(node, kind),
         3..=5 => Action::SetStatement(node, text),
         6 => Action::Remove(node),
@@ -293,6 +300,12 @@ fn action(core: &Core, choices: &mut Choices) -> Action {
         25 | 26 => Action::Open(proposal),
         27 | 28 => Action::Close,
         29 => Action::Reject(proposal),
+        40 | 41 => Action::ReopenProposal(
+            held.iter()
+                .flat_map(|review| &review.proposals)
+                .find(|held| held.reopens)
+                .map_or(proposal, |held| held.id.clone()),
+        ),
         30 | 31 => Action::Remake(proposal),
         32 => Action::RemoveProposal(proposal),
         33 | 34 => Action::SetWhy(proposal),

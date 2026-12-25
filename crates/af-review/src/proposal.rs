@@ -99,6 +99,9 @@ pub const PROPOSAL_WHY_AGENTS: &str = "AF-REVIEW-043";
 /// read again in this opening. The proposal is stale until made again.
 /// The proposal, and the file's `href` document part.
 pub const PROPOSAL_LINKED_CHANGED: &str = "AF-REVIEW-044";
+/// The proposal was accepted, and what it changed is in the case, or it is
+/// not known to have been undone: it is not opened again (#1655).
+pub const PROPOSAL_IN_CASE: &str = "AF-REVIEW-075";
 /// Not a refusal: a relationship the proposal gives other premises, by a
 /// removal, a move, a connection or an add, keeps its description, which
 /// was written for the premises it had and may still name one taken out
@@ -1446,6 +1449,178 @@ impl Review {
         Ok(&self.proposals[index])
     }
 
+    /// Whether a decided proposal can be opened again (#1655): one rejected,
+    /// or one accepted whose accept was undone, `undone` telling so of the
+    /// revision the accept made. One whose revision is not known, read from
+    /// a report or a copy, and a new pattern accepted are not.
+    pub fn reopens(proposal: &Proposal, undone: &dyn Fn(u32) -> bool) -> bool {
+        match proposal.status {
+            ProposalStatus::Open => false,
+            ProposalStatus::Rejected { .. } => true,
+            ProposalStatus::Accepted { revision, .. } => revision.is_some_and(undone),
+        }
+    }
+
+    /// Opens the decided proposal `id` again (#1655), with those accepted in
+    /// the same step, and judges them against `case` as it is, as a rebase
+    /// judges every open proposal (AU2): current, or stale with why. A
+    /// finding resolved by the accept is open again. Answers those opened,
+    /// and the revision of the accept they were in, whose redo is to be
+    /// forgotten: made again, it would put in the case what is again only
+    /// proposed. One open already is left as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_UNKNOWN`]; [`PROPOSAL_OPEN`] while a proposal is open;
+    /// [`PROPOSAL_IN_CASE`] when [`Review::reopens`] says no.
+    pub fn reopen_proposal(
+        &mut self,
+        id: &str,
+        case: &Document,
+        language: &str,
+        undone: &dyn Fn(u32) -> bool,
+    ) -> Result<(Vec<String>, Option<u32>), Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let proposal = &self.proposals[self.proposal_index(id)?];
+        if proposal.status == ProposalStatus::Open {
+            return Ok((Vec::new(), None));
+        }
+        if !Self::reopens(proposal, undone) {
+            return Err(Refusal::new(PROPOSAL_IN_CASE, vec![id.to_owned()]));
+        }
+        let accepted = match proposal.status {
+            ProposalStatus::Accepted { at, revision, .. } => revision.map(|made| (made, at)),
+            _ => None,
+        };
+        // Those that wait are made again first: a rebase starts anew.
+        self.settle_all(case, language);
+        let ids: Vec<String> = self
+            .proposals
+            .iter()
+            .filter(|each| match (&each.status, accepted) {
+                (ProposalStatus::Accepted { revision, .. }, Some((made, _))) => {
+                    *revision == Some(made)
+                }
+                _ => each.id == id,
+            })
+            .map(|each| each.id.clone())
+            .collect();
+        for each in &ids {
+            let index = self.proposal_index(each)?;
+            // Built on one rejected or no longer there, it says so; made
+            // against no case, it keeps why.
+            let gone = self.proposals[index].after.clone().filter(|after| {
+                !ids.contains(after)
+                    && self
+                        .proposal(after)
+                        .is_none_or(|after| matches!(after.status, ProposalStatus::Rejected { .. }))
+            });
+            let proposal = &mut self.proposals[index];
+            proposal.status = ProposalStatus::Open;
+            if let Some(after) = gone {
+                proposal.held = Some(Held {
+                    code: PROPOSAL_AFTER_GONE.to_owned(),
+                    arguments: vec![each.clone(), after],
+                });
+            } else if proposal.against.is_some() {
+                proposal.held = None;
+            }
+            let answers = proposal.answers.clone();
+            if let (Some(answers), Some((_, accepted_at))) = (answers, accepted)
+                && self.finding(&answers).is_some_and(|finding| {
+                    matches!(finding.status, crate::Status::Resolved { at, outcome: None, .. }
+                        if at.to_bits() == accepted_at.to_bits())
+                })
+            {
+                self.reopen(&answers)?;
+            }
+        }
+        self.revision += 1;
+        self.rebase(case, language);
+        for each in &ids {
+            // Those of them built on another of them are made with it.
+            let with = self
+                .proposal(each)
+                .and_then(|proposal| proposal.after.as_ref())
+                .is_some_and(|after| ids.contains(after));
+            if !with {
+                self.numbered_again(each, case, language)?;
+            }
+        }
+        // Those built on them, held stale only for want of them.
+        let current: Vec<String> = self
+            .proposals
+            .iter()
+            .filter(|each| {
+                each.held.is_some()
+                    && each.status == ProposalStatus::Open
+                    && self.proposal_state(each, case) == ProposalState::Current
+            })
+            .map(|each| each.id.clone())
+            .collect();
+        for proposal in &mut self.proposals {
+            if current.contains(&proposal.id) {
+                proposal.held = None;
+            }
+        }
+        Ok((ids, accepted.map(|(made, _)| made)))
+    }
+
+    /// Runs the current proposal `id`, opened again, once more on `case`,
+    /// and those current built on it with it: while it was decided the ids
+    /// it had made were reserved (#1536), so its elements get others now,
+    /// which those built on it are given (AU4). One stale is left as it is.
+    fn numbered_again(&mut self, id: &str, case: &Document, language: &str) -> Result<(), Refusal> {
+        let index = self.proposal_index(id)?;
+        let proposal = &self.proposals[index];
+        if proposal.is_pattern() || self.proposal_state(proposal, case) == ProposalState::Stale {
+            return Ok(());
+        }
+        let current: HashSet<String> = self
+            .proposals
+            .iter()
+            .filter(|each| self.proposal_state(each, case) == ProposalState::Current)
+            .map(|each| each.id.clone())
+            .collect();
+        let base = match proposal.after.as_deref() {
+            None => None,
+            Some(after) => self.leaves(after, case, language)?.pop(),
+        };
+        let base = base.map_or_else(|| case.clone(), |(_, document)| document);
+        let (made, records) = match Session::replayed_each(base, 0, &proposal.steps, language) {
+            Ok(made) => made,
+            Err(replayed) => {
+                // Open, and stale with why, rather than not opened at all.
+                let refusal = not_made(id, &replayed);
+                let proposal = &mut self.proposals[index];
+                proposal.against = None;
+                proposal.held = Some(Held {
+                    code: refusal.code.to_owned(),
+                    arguments: refusal.arguments,
+                });
+                return Ok(());
+            }
+        };
+        let renamed = renames(
+            &proposal.steps,
+            &records,
+            None,
+            &af_gsn::view::view(made.document(), language),
+        );
+        let given: HashMap<String, String> = renamed
+            .iter()
+            .filter(|pair| pair.was != pair.is)
+            .map(|pair| (pair.was.clone(), pair.is.clone()))
+            .collect();
+        let proposal = &mut self.proposals[index];
+        proposal.steps = made.steps();
+        compose(&mut proposal.renamed, renamed);
+        let root = (id.to_owned(), given.clone());
+        let again = self.made_again_on(id, given, case, language, Some(&current));
+        self.carry_ids(Some(root), &again);
+        Ok(())
+    }
+
     /// Sets why proposal `id` is proposed (AU8) to `why`, or to none when
     /// it is empty. Only a person's proposal, made in the interface, is
     /// given its why so; an agent's is the agent's, given with `propose`.
@@ -1536,14 +1711,16 @@ impl Review {
     }
 
     /// As [`Review::held_built_on`], of those built directly on `id` only
-    /// the ones in `only`, when given, and those built on them.
+    /// the ones in `only`, when given, and those built on them. One rejected
+    /// is held so too, for when it is opened again (#1655); those built on
+    /// it say already that it is rejected.
     fn held_built_on_only(&mut self, id: &str, only: Option<&[String]>, code: &str, unmade: bool) {
         let mut parents = vec![id.to_owned()];
         let mut held = Vec::new();
         while let Some(parent) = parents.pop() {
             for proposal in &mut self.proposals {
                 if proposal.after.as_deref() == Some(parent.as_str())
-                    && proposal.status == ProposalStatus::Open
+                    && may_be_open(proposal)
                     && (parent != id || only.is_none_or(|only| only.contains(&proposal.id)))
                 {
                     proposal.held = Some(Held {
@@ -1554,7 +1731,9 @@ impl Review {
                         proposal.against = None;
                         held.push(proposal.id.clone());
                     }
-                    parents.push(proposal.id.clone());
+                    if proposal.status == ProposalStatus::Open {
+                        parents.push(proposal.id.clone());
+                    }
                 }
             }
         }
@@ -1656,9 +1835,7 @@ impl Review {
     ) -> Vec<String> {
         self.proposals
             .iter()
-            .filter(|proposal| {
-                proposal.after.as_deref() == Some(id) && proposal.status == ProposalStatus::Open
-            })
+            .filter(|proposal| proposal.after.as_deref() == Some(id) && may_be_open(proposal))
             .filter(|proposal| {
                 let then = built
                     .iter()
@@ -1794,7 +1971,7 @@ impl Review {
             );
             self.rebase_with(case, language, left, Some(id))
         } else {
-            self.made_again_on(id, given, case, language)
+            self.made_again_on(id, given, case, language, None)
         };
         self.carry_ids(Some(root), &again);
         let index = self.proposal_index(id)?;
@@ -1812,6 +1989,7 @@ impl Review {
         mut given: HashMap<String, String>,
         case: &Document,
         language: &str,
+        only: Option<&HashSet<String>>,
     ) -> Vec<Rebased> {
         let shared = Arc::new(case.clone());
         let mut carried: HashMap<String, HashMap<String, String>> = HashMap::new();
@@ -1822,7 +2000,10 @@ impl Review {
             let Some(after) = proposal.after.clone() else {
                 continue;
             };
-            if proposal.status != ProposalStatus::Open || !carried.contains_key(&after) {
+            if proposal.status != ProposalStatus::Open
+                || !carried.contains_key(&after)
+                || only.is_some_and(|only| !only.contains(&proposal.id))
+            {
                 continue;
             }
             let ids = carried.get(&after).cloned().unwrap_or_default();
@@ -1879,7 +2060,8 @@ impl Review {
     /// anew, where they were not made again with them (#1651): one held
     /// stale, or with no case to compare, goes on naming what the one it is
     /// built on made. Left as they were, its commands would name whatever
-    /// got the old ids since, and Make again would write there.
+    /// got the old ids since, and Make again would write there. One rejected
+    /// is given them too, as it may be opened again (#1655).
     ///
     /// `again` is what was just made again, each with its own new ids, and
     /// `root` the one the user made again, with its. An id of its own that
@@ -1892,7 +2074,7 @@ impl Review {
         // A proposal comes after the one it is built on.
         for index in 0..self.proposals.len() {
             let proposal = &self.proposals[index];
-            if proposal.status != ProposalStatus::Open || carried.contains_key(&proposal.id) {
+            if !may_be_open(proposal) || carried.contains_key(&proposal.id) {
                 continue;
             }
             let mut ids = proposal
@@ -2045,6 +2227,11 @@ impl Review {
             proposal.against =
                 (proposal.current && !proposal.is_pattern()).then(|| Arc::clone(&shared));
             proposal.current = false;
+            // A revision of the session the copy was made in: no step of
+            // this one, so not one to be found undone (#1655).
+            if let ProposalStatus::Accepted { revision, .. } = &mut proposal.status {
+                *revision = None;
+            }
         }
         self.open = None;
         self.started = false;
@@ -2057,6 +2244,12 @@ impl Review {
             .position(|proposal| proposal.id == id)
             .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.to_owned()]))
     }
+}
+
+/// Whether `proposal` is open, or rejected and so may be opened again
+/// (#1655): what it is built on is followed for both.
+fn may_be_open(proposal: &Proposal) -> bool {
+    !matches!(proposal.status, ProposalStatus::Accepted { .. })
 }
 
 /// Refused when `proposal` is accepted or rejected.

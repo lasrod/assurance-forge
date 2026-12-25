@@ -430,6 +430,12 @@ impl WasmCore {
         json(&self.core.set_proposal_why(id, why.as_deref()))
     }
 
+    /// Opens the decided proposal `id` again (#1655). `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = reopenProposal)]
+    pub fn reopen_proposal(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.reopen_proposal(id))
+    }
+
     /// Makes the proposal `id` again on the case as it is (PP7).
     /// `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = remakeProposal)]

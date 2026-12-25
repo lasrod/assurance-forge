@@ -459,6 +459,25 @@ impl Session {
             .find(|record| record.created.iter().any(|created| created == id))
     }
 
+    /// Whether the command that made `state` was taken back: a state of this
+    /// opening the document is no longer built on. One older than what undo
+    /// can take back is in the document.
+    pub fn undone(&self, state: u32) -> bool {
+        state > self.base && !self.undo.iter().any(|step| step.record.revision == state)
+    }
+
+    /// Forgets how to redo the command that made `state`, and those after
+    /// it, which were made on it: those before it can still be redone.
+    pub fn forget_redo(&mut self, state: u32) {
+        if let Some(at) = self
+            .redo
+            .iter()
+            .position(|step| step.record.revision == state)
+        {
+            self.redo.drain(..=at);
+        }
+    }
+
     /// The revision undo would take back, if any.
     pub fn can_undo(&self) -> Option<u32> {
         self.undo.last().map(|step| step.record.revision)

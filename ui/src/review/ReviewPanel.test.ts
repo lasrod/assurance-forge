@@ -138,7 +138,7 @@ const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewPropos
     editedAt: null,
     status: { status: 'open' },
     state: 'current',
-    checking: false,
+    checking: false, reopens: false,
     held: null,
     renamed: [],
     after: null,
@@ -277,7 +277,7 @@ describe('what the bar offers for a proposal (RT9)', () => {
 describe('a proposal being made again on the case after a change (RS6)', () => {
   const t = (key: string) => key;
   it('is shown as last judged until that has taken 300 ms, then says it is being checked', () => {
-    const waiting = proposal('P1', { checking: true, state: 'stale' });
+    const waiting = proposal('P1', { checking: true, reopens: false, state: 'stale' });
     expect(proposalChecking(waiting, false)).toBe(false);
     expect(proposalTag(waiting, null, t as never, false)).toBe('proposalWaitingTag · proposalStaleTag');
     expect(proposalChecking(waiting, true)).toBe(true);
@@ -289,7 +289,7 @@ describe('a proposal being made again on the case after a change (RS6)', () => {
   });
   it('is not being checked once made again, nor when decided', () => {
     expect(proposalChecking(proposal('P1'), true)).toBe(false);
-    expect(proposalChecking(proposal('P1', { checking: true, status: { status: 'rejected', at: 0, by: null, note: null } }), true)).toBe(false);
+    expect(proposalChecking(proposal('P1', { checking: true, reopens: false, status: { status: 'rejected', at: 0, by: null, note: null } }), true)).toBe(false);
   });
 });
 
