@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -41,18 +41,22 @@ export const KEYS = {
 
 // The lines pnpm writes in a lockfile, and no others: read so, and not as any
 // YAML may be written, a text that pnpm would read in another way than this
-// script is refused, not misread. A value is whole on its line.
+// script is refused, not misread. A value is whole on its line. What pnpm may
+// write and our packages have not needed, such as one package under another's
+// name, is refused too: it is looked at, then let through here.
 const NAME = String.raw`(?:@[\w.~-]+\/)?[\w.~-]+`;
 const KEY = String.raw`(?:'${NAME}'|[\w.~-]+)`;
 const VERSION = String.raw`\d+\.\d+\.\d+(?:[-+][\w.+-]+)?`;
+const RANGE = String.raw`@[\d.^~<>=*| -]+`;
 const PEERS = String.raw`(?:\([^\s'"]+\))?`;
 const SCALAR = String.raw`(?:'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[\w.^~*<>=][^{}[\]#&]*)`;
 const FLOW = String.raw`(?:'[^']*'|"[^"\\]*"|[\w.^~*<>=][^'"{}[\],:#&]*)`;
 const line = (pattern) => new RegExp(`^(?:${pattern})$`);
+const IS_VERSION = line(VERSION);
 const TOP = line(String.raw`lockfileVersion: '9\.0'|(?:settings|overrides|importers|packages|snapshots):`);
 const LINES = {
   settings: { 2: line(String.raw`\w+: (?:true|false)`) },
-  overrides: { 2: line(`${KEY}: ${VERSION}`) },
+  overrides: { 2: line(`(?:'${NAME}${RANGE}'|${KEY}): (?:${VERSION}|'[\\d.^~<>=*| -]+')`) },
   importers: {
     2: line(String.raw`\.:`),
     4: line('(?:dependencies|devDependencies|optionalDependencies):'),
@@ -93,17 +97,19 @@ export function lockedPackages(lockfile) {
   const seen = new Set();
   // The lines a line stands under, by their indentation.
   let above = [];
+  let specifier = '';
   lines.forEach((text, at) => {
     const number = at + 1;
     // What some reader takes for the end of a line, or nobody sees.
     if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) refuse(number, JSON.stringify(text), 'a hidden character');
     if (text === '') return;
-    const indent = text.length - text.trimStart().length;
+    // Spaces alone, as YAML has it: any other wide one stays with the text.
+    const indent = /^ */.exec(text)[0].length;
     const own = text.slice(indent);
     above = above.filter((one) => one.indent < indent);
     const parent = above.at(-1);
     const isWritten = indent === 0 ? TOP.test(own) : LINES[above[0]?.key]?.[indent]?.test(own);
-    if (!isWritten) refuse(number, text, 'not one that pnpm writes for a package of the registry');
+    if (!isWritten) refuse(number, text, 'not one this check takes for a package of the registry');
     if (indent > 0 && (parent.indent !== indent - 2 || !parent.opens)) refuse(number, text, 'not under what it belongs to');
     const key = own.replace(/:(?: .*)?$/, '').replaceAll("'", '');
     const path = [...above.map((one) => one.key), key].join('\n');
@@ -118,7 +124,12 @@ export function lockedPackages(lockfile) {
     if (section === 'packages' && indent === 4 && key === 'resolution') packages.get(parent.key).integrity = own.slice('resolution: {integrity: '.length, -1);
     if (section === 'snapshots' && indent === 2) used.push([number, text, key.replace(/\(.*$/, '')]);
     if (section === 'snapshots' && indent === 6 && !own.startsWith('- ')) used.push([number, text, `${key}@${own.replace(/^.*?: /, '').replace(/\(.*$/, '')}`]);
-    if (section === 'importers' && indent === 8 && key === 'version') used.push([number, text, `${parent.key}@${own.slice('version: '.length).replace(/\(.*$/, '')}`]);
+    if (section === 'importers' && indent === 8 && key === 'specifier') specifier = own.slice('specifier: '.length).replaceAll("'", '');
+    if (section === 'importers' && indent === 8 && key === 'version') {
+      // An exact version asked for is the one locked: pnpm does not look.
+      if (IS_VERSION.test(specifier) && own.slice('version: '.length).replace(/\(.*$/, '') !== specifier) refuse(number, text, `not the ${specifier} asked for`);
+      used.push([number, text, `${parent.key}@${own.slice('version: '.length).replace(/\(.*$/, '')}`]);
+    }
   });
   if (packages.size === 0) throw new Error('the lockfile has no packages');
   for (const [number, text, key] of used) if (!packages.has(key)) refuse(number, text, 'of a package that is not among the packages');
@@ -126,10 +137,30 @@ export function lockedPackages(lockfile) {
   return [...packages.values()];
 }
 
-/** The DATUM packages a `package.json` asks for that are not among the locked ones. */
+/** The DATUM packages a `package.json` asks for that are not locked at the very version it names. */
 export function missingDatum(manifest, locked) {
-  const asked = ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((group) => Object.keys(manifest[group] ?? {}));
-  return asked.filter((name) => DATUM.test(name) && !locked.some((one) => one.name === name));
+  const asked = ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((group) => Object.entries(manifest[group] ?? {}));
+  return asked.filter(([name, version]) => DATUM.test(name) && !locked.some((one) => one.name === name && one.version === version)).map(([name, version]) => `${name}@${version}`);
+}
+
+/**
+ * What of the repository's files would have pnpm install from elsewhere than
+ * the lockfiles read here: another lockfile, which a setting can choose by the
+ * branch's name, packages named in the settings, or a script that changes what
+ * is read. `read` gives a file's text.
+ */
+export function settingsProblems(files, read) {
+  return files.flatMap((path) => {
+    const name = basename(path).toLowerCase();
+    if (/^pnpm-lock.*\.ya?ml$/.test(name) && !LOCKFILES.includes(path)) return [`${path}: a lockfile this check does not read`];
+    if (name === '.npmrc' || /^\.?pnpmfile\./.test(name)) return [`${path}: may change what pnpm installs`];
+    if (/^pnpm-workspace\.ya?ml$/.test(name) && read(path).trim() !== 'packages: []') return [`${path}: has more than "packages: []"`];
+    if (name === 'package.json') {
+      const more = Object.keys(JSON.parse(read(path)).pnpm ?? {}).filter((key) => !['onlyBuiltDependencies', 'overrides'].includes(key));
+      return more.map((key) => `${path}: pnpm.${key} may change what pnpm installs`);
+    }
+    return [];
+  });
 }
 
 /** Why the registry's `dist` of a package does not stand for the one locked, or null. */
@@ -197,7 +228,8 @@ async function provenanceProblem({ name, version, integrity }) {
 
 async function main(lockfiles) {
   const locked = new Map();
-  const problems = [];
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0');
+  const problems = settingsProblems(tracked, (path) => readFileSync(resolve(root, path), 'utf8'));
   for (const path of lockfiles) {
     const file = resolve(root, path);
     const packages = lockedPackages(readFileSync(file, 'utf8'));

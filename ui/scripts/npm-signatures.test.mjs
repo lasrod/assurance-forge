@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { KEYS, lockedPackages, missingDatum, signatureProblem } from './npm-signatures.mjs';
+import { KEYS, lockedPackages, missingDatum, settingsProblems, signatureProblem } from './npm-signatures.mjs';
 
 const lockfile = (entries, rest = 'snapshots:\n') => `lockfileVersion: '9.0'\n\npackages:\n\n${entries}\n${rest}`;
 const HASH = `sha512-${'A'.repeat(86)}==`;
@@ -24,7 +24,7 @@ test('each package of a lockfile is read with its hash', () => {
 
 test('a package from elsewhere, or without a sha512 hash, is refused', () => {
   for (const resolution of [`{tarball: https://example.com/a.tgz, integrity: ${HASH}}`, `{integrity: ${HASH}, tarball: https://example.com/a.tgz}`, '{integrity: sha1-AAAA}', '{directory: ../a, type: directory}']) {
-    assert.throws(() => lockedPackages(lockfile(`  a@1.0.0:\n    resolution: ${resolution}\n`)), /not one that pnpm writes for a package of the registry/, resolution);
+    assert.throws(() => lockedPackages(lockfile(`  a@1.0.0:\n    resolution: ${resolution}\n`)), /not one this check takes for a package of the registry/, resolution);
   }
   assert.throws(() => lockedPackages("lockfileVersion: '9.0'\n"), /no packages/);
 });
@@ -52,15 +52,45 @@ test('a lockfile pnpm would read in another way is refused', () => {
     'an alias of the project': `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      b:\n        specifier: npm:a@1.0.0\n        version: a@1.0.0\n\npackages:\n\n${good}`,
     'an alias of a package': lockfile(good, 'snapshots:\n\n  a@1.0.0:\n    dependencies:\n      b: a@1.0.0\n'),
     'an alias by an override': `lockfileVersion: '9.0'\n\noverrides:\n  b: npm:a@1.0.0\n\npackages:\n\n${good}`,
+    'another version than the one asked for': `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.1\n        version: 1.0.0\n\npackages:\n\n${good}`,
+    'a wide space before a key': lockfile(`${good}\n\u00a0 b@1.0.0:\n    resolution: {integrity: ${HASH}}\n`),
     'a folder of the project': `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      b:\n        specifier: link:../b\n        version: link:../b\n\npackages:\n\n${good}`,
   })) {
     assert.throws(() => lockedPackages(text), /lockfile/, name);
   }
 });
 
-test('a DATUM package asked for and not locked is found', () => {
-  const manifest = { dependencies: { '@assurance-forge/datum-css': '1.0.0', '@assurance-forge/new': '1.0.0', other: '1.0.0' } };
-  assert.deepEqual(missingDatum(manifest, [{ name: '@assurance-forge/datum-css' }]), ['@assurance-forge/new']);
+test('an override may name a range, and no other package', () => {
+  const good = `  a@1.0.0:\n    resolution: {integrity: ${HASH}}\n`;
+  const text = (override) => `lockfileVersion: '9.0'\n\noverrides:\n  ${override}\n\npackages:\n\n${good}`;
+  for (const taken of ['a: 1.0.0', "'a@<5': '>=4.0.0'", "'@scope/a@<5': '>=4.0.0'"]) assert.equal(lockedPackages(text(taken)).length, 1, taken);
+  for (const refused of ["a: 'npm:b@1.0.0'", 'a: link:../b']) assert.throws(() => lockedPackages(text(refused)), /lockfile/, refused);
+});
+
+test('a DATUM package not locked at the version asked for is found', () => {
+  const manifest = { dependencies: { '@assurance-forge/datum-css': '1.0.0', '@assurance-forge/datum-react': '1.0.1', '@assurance-forge/new': '1.0.0', other: '1.0.0' } };
+  const locked = [
+    { name: '@assurance-forge/datum-css', version: '1.0.0' },
+    { name: '@assurance-forge/datum-react', version: '1.0.0' },
+  ];
+  assert.deepEqual(missingDatum(manifest, locked), ['@assurance-forge/datum-react@1.0.1', '@assurance-forge/new@1.0.0']);
+});
+
+test('a file that would have pnpm install from elsewhere is found', () => {
+  const found = (path, text = '') => settingsProblems([path], () => text).length;
+  assert.equal(found('ui/pnpm-lock.yaml'), 0);
+  assert.equal(found('ui/pnpm-workspace.yaml', 'packages: []\n'), 0);
+  assert.equal(found('ui/package.json', '{"pnpm":{"overrides":{}}}'), 0);
+  for (const [path, text] of [
+    ['ui/pnpm-lock.main.yaml'],
+    ['pnpm-lock.yaml'],
+    ['ui/.npmrc', 'git-branch-lockfile=true'],
+    ['.pnpmfile.cjs'],
+    ['ui/pnpm-workspace.yaml', 'packages: []\nconfigDependencies:\n  a: 1.0.0+sha512-A\n'],
+    ['ui/package.json', '{"pnpm":{"configDependencies":{}}}'],
+  ]) {
+    assert.equal(found(path, text), 1, path);
+  }
 });
 
 test("the repository's lockfiles are read whole", () => {
