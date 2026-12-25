@@ -30,24 +30,25 @@ them. If none do, that is written too, with the date.
 
 **A check that passed without checking all it said.** Two tests that search the
 source left out most of two files (#1664). Several tests passed when the
-computer did not let them make a link, and did not say so (#1668). No test
-noticed that the check of the plugin let hooks through (RL6 in the
-[threat model](threat-model.md#b11-the-build-and-release-path)).
+computer did not let them make a link, and said so only where a passing run
+does not show it (#1668). The check of the plugin let hooks through: the threat
+model said so from 8 December 2026, and nothing was done about it until #1692.
 
-- **Cause:** each was seen to pass, and to fail for one wrong input. Nobody
-  asked what it leaves out.
+- **Cause:** the tests were seen to pass, and nobody asked what they leave out.
+  For the plugin the gap was written down and left.
 - **Changed:** a test that cannot make what it needs fails in CI. A page of
-  results says what each check does not show. A new security check is reviewed
-  by an agent told to get past it.
+  results says what each check does not show. From now on, an agent told to get
+  past a new security check reviews it (`CONTRIBUTING.md`, "Pull requests").
 
-**A check that refuses what is known to be bad.** The first versions of the
-plugin's check (#1692) and of the npm packages' check (#1691) each looked for
-bad forms. Reviews got past both, in seven and in three ways.
+**A check that lets through what it does not know.** The first version of the
+plugin's check (#1692) looked for bad forms, and that of the npm packages'
+check (#1691) did not read all that pnpm reads. Reviews got past both, in at
+least seven and three ways.
 
 - **Cause:** the check read a file in another way than the program that uses
   it, and what it did not know it let through.
-- **Changed:** both now take only the forms in use, and refuse the rest. A new
-  check of a file from outside starts that way.
+- **Changed:** both now take only the forms in use, and refuse the rest. From now
+  on, a new check of a file starts that way.
 
 **One rule, kept in some places and not in others.** af-mcp kept to its allowed
 folders when it opened a file, but not when it wrote a report through a link
@@ -56,5 +57,6 @@ others (#1123).
 
 - **Cause:** the rule was written where the first need was, and each new path
   had to remember it.
-- **Changed:** every path goes through `crates/af-mcp/src/paths.rs`, and one
-  test tries each of them (`a_link_out_is_refused_on_every_path`).
+- **Changed:** every path goes through `crates/af-mcp/src/paths.rs`. The tests in
+  `crates/af-mcp/tests/paths.rs` and `cited_file.rs` try links on opening,
+  saving and reading a cited file.

@@ -91,6 +91,9 @@ contract (`skills/datum-contract/` in a DATUM checkout on the version
   `docs/architecture/`, `ARCHITECTURE.md` when the shape or a rule changes,
   and [the files made from others](docs/engineering/commands.md#files-made-from-others).
   A capability that becomes available has its row in `docs/capabilities.toml`.
+- A new security check accepts the known forms and refuses the rest, and an
+  agent told to get past it reviews it before it merges
+  ([why](docs/security/causes.md)).
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
 ## Signing off

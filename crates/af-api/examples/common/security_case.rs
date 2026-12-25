@@ -2177,7 +2177,7 @@ fn development() -> Node {
                         "G1.5.6",
                         "Each practice of NIST SSDF 1.1 not met in full has its gap accepted in writing.",
                         vec![Context(
-                            "The gaps are recorded in the assessment. Proposed but not yet accepted: no security training programme (SS1).",
+                            "The gaps are recorded in the assessment. Proposed but not yet accepted: no security training programme (SS1). Looking for the cause behind each security fault began on 25 December 2026, and is met in part until a release has followed it.",
                         )],
                     ),
                     Goal(
