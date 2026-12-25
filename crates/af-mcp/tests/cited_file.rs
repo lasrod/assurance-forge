@@ -7,12 +7,16 @@
 //! nothing is asked; over the desktop link the application asks its user
 //! once, apart from reading the case, and gives the case's folder.
 
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use af_agent::grants::Answer;
 use af_mcp::Server;
 use serde_json::{Value, json};
+use tried::tried;
 
 const AT: f64 = 1_764_000_000_000.0;
 const CASE: &str = "cited.sacm.xmi";
@@ -395,22 +399,30 @@ fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
     let hop = scratch.root.join("hop");
     std::fs::create_dir_all(&hop).unwrap_or_else(|e| panic!("{e}"));
     let mut locations = Vec::new();
-    if symlink_dir(share(61), evidence.join("share")).is_ok() {
+    if tried(
+        symlink_dir(share(61), evidence.join("share")).is_ok(),
+        "a link",
+    ) {
         locations.push("evidence/share/report.txt");
     }
-    if symlink_dir(share(62), evidence.join("dotted")).is_ok() {
+    if tried(
+        symlink_dir(share(62), evidence.join("dotted")).is_ok(),
+        "a link",
+    ) {
         locations.push("evidence/./dotted/report.txt");
     }
-    if symlink_file(share(63).join("report.txt"), evidence.join("remote.txt")).is_ok() {
+    if tried(
+        symlink_file(share(63).join("report.txt"), evidence.join("remote.txt")).is_ok(),
+        "a link",
+    ) {
         locations.push("evidence/remote.txt");
     }
-    if symlink_dir(share(64), hop.join("share")).is_ok()
+    if tried(symlink_dir(share(64), hop.join("share")).is_ok(), "a link")
         && link_folder(&hop, &scratch.allowed.join("hop"))
     {
         locations.push("hop/share/report.txt");
     }
     if locations.is_empty() {
-        eprintln!("no link could be made here: skipped");
         return;
     }
     // Each location told apart: what is wrong with each, if anything.
@@ -686,7 +698,7 @@ fn link_file(target: &Path, link: &Path) -> bool {
     let linked = std::os::unix::fs::symlink(target, link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
-    linked
+    tried(linked, "a link")
 }
 
 /// A link at `link` to the folder `target`: on Windows a junction, which
@@ -703,5 +715,5 @@ fn link_folder(target: &Path, link: &Path) -> bool {
         .arg(target)
         .output()
         .is_ok_and(|made| made.status.success());
-    linked
+    tried(linked, "a link")
 }

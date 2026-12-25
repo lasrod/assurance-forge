@@ -11,11 +11,15 @@
 //! its connection to time out, long past the 2 s allowed.
 //! A link that stays inside is followed as before.
 
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use af_mcp::Server;
 use serde_json::{Value, json};
+use tried::tried;
 
 const AT: f64 = 1_764_000_000_000.0;
 const CASE: &str = "prechecks.sacm.xmi";
@@ -104,7 +108,7 @@ fn link_file(target: &Path, link: &Path) -> bool {
     let linked = std::os::unix::fs::symlink(target, link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
-    linked
+    tried(linked, "a link")
 }
 
 /// A link at `link` to the folder `target`: on Windows a junction, which
@@ -121,7 +125,7 @@ fn link_folder(target: &Path, link: &Path) -> bool {
         .arg(target)
         .output()
         .is_ok_and(|made| made.status.success());
-    linked
+    tried(linked, "a link")
 }
 
 /// A link that stays inside the allowed folder is followed on every path,
@@ -133,7 +137,6 @@ fn a_link_that_stays_inside_is_followed_on_every_path() {
     let scratch = Scratch::new("inside");
     let brake = scratch.allowed.join("brake");
     if !link_folder(&brake, &scratch.allowed.join("alias")) {
-        eprintln!("no link to a folder made: skipped");
         return;
     }
     let mut server = scratch.server();
@@ -169,7 +172,10 @@ fn a_link_that_stays_inside_is_followed_on_every_path() {
         if let Some(rooted) = text
             .get(2..)
             .filter(|_| text.as_bytes().get(1) == Some(&b':'))
-            && std::os::windows::fs::symlink_dir(rooted, scratch.allowed.join("rooted")).is_ok()
+            && tried(
+                std::os::windows::fs::symlink_dir(rooted, scratch.allowed.join("rooted")).is_ok(),
+                "a link",
+            )
         {
             let opened = answered(
                 &mut server,
@@ -206,7 +212,6 @@ fn a_link_out_is_refused_on_every_path() {
     std::fs::copy(brake.join(CASE), scratch.hop.join(CASE))
         .unwrap_or_else(|error| panic!("setup: {error}"));
     if !link_folder(&scratch.hop, &scratch.allowed.join("out")) {
-        eprintln!("no link to a folder made: skipped");
         return;
     }
     let mut server = scratch.server();
@@ -261,8 +266,6 @@ fn a_link_out_is_refused_alike_whether_or_not_its_target_is_there() {
                 "{path}"
             );
         }
-    } else {
-        eprintln!("no symbolic link made: that part is skipped");
     }
     assert_eq!(
         refused_at_once(
@@ -293,7 +296,7 @@ fn share(host: u8) -> PathBuf {
 #[cfg(windows)]
 fn junction_to_link(link: &Path, onward: &Path, target: &Path, file: bool) -> bool {
     use std::os::windows::fs::{symlink_dir, symlink_file};
-    std::fs::create_dir_all(onward).is_ok()
+    let made = std::fs::create_dir_all(onward).is_ok()
         && link_folder(onward, link)
         && std::fs::remove_dir(onward).is_ok()
         && if file {
@@ -301,7 +304,8 @@ fn junction_to_link(link: &Path, onward: &Path, target: &Path, file: bool) -> bo
         } else {
             symlink_dir(target, onward)
         }
-        .is_ok()
+        .is_ok();
+    tried(made, "a junction to a link")
 }
 
 /// What is wrong with `tool`'s answer, if anything: it must be refused with
@@ -353,13 +357,9 @@ fn under(listed: &Value, folder: &Path) -> Vec<String> {
 }
 
 /// Each way a test made, and what was wrong with it, if anything: none may
-/// be wrong, and at least one must have been made.
+/// be wrong, and `tried` says of one not made.
 #[cfg(windows)]
 fn all_refused_at_once(ways: &[(&str, Option<String>)]) {
-    if ways.is_empty() {
-        eprintln!("no link could be made here: skipped");
-        return;
-    }
     let wrong: Vec<String> = ways
         .iter()
         .filter_map(|(way, wrong)| wrong.as_ref().map(|wrong| format!("{way}: {wrong}")))
@@ -377,15 +377,20 @@ fn open_case_refuses_a_link_to_another_computer_before_following_it() {
     use std::os::windows::fs::{symlink_dir, symlink_file};
     let scratch = Scratch::new("open");
     let mut paths = Vec::new();
-    if symlink_file(
-        share(11).join(CASE),
-        scratch.allowed.join("remote.sacm.xmi"),
-    )
-    .is_ok()
-    {
+    if tried(
+        symlink_file(
+            share(11).join(CASE),
+            scratch.allowed.join("remote.sacm.xmi"),
+        )
+        .is_ok(),
+        "a link",
+    ) {
         paths.push(("a file link", "remote.sacm.xmi"));
     }
-    if symlink_dir(share(12), scratch.allowed.join("share")).is_ok() {
+    if tried(
+        symlink_dir(share(12), scratch.allowed.join("share")).is_ok(),
+        "a link",
+    ) {
         paths.push(("a folder link", "share/prechecks.sacm.xmi"));
     }
     if junction_to_link(
@@ -396,8 +401,10 @@ fn open_case_refuses_a_link_to_another_computer_before_following_it() {
     ) {
         paths.push(("a junction to a link", "onward/prechecks.sacm.xmi"));
     }
-    if symlink_dir(share(14), scratch.hop.join("share")).is_ok()
-        && link_folder(&scratch.hop, &scratch.allowed.join("hop"))
+    if tried(
+        symlink_dir(share(14), scratch.hop.join("share")).is_ok(),
+        "a link",
+    ) && link_folder(&scratch.hop, &scratch.allowed.join("hop"))
     {
         paths.push((
             "a junction to a folder holding a link",
@@ -459,7 +466,10 @@ fn the_report_read_refuses_a_link_to_another_computer_before_following_it() {
     let open = json!({ "path": "brake/prechecks.sacm.xmi" });
     let mut server = scratch.server();
     let mut ways = Vec::new();
-    if symlink_file(share(21).join(REPORT), &report).is_ok() {
+    if tried(
+        symlink_file(share(21).join(REPORT), &report).is_ok(),
+        "a link",
+    ) {
         ways.push((
             "a link",
             not_refused_at_once(&mut server, "open_case", &open),
@@ -501,7 +511,7 @@ fn a_save_refuses_a_folder_linked_to_another_computer(tool: &str, hosts: [u8; 2]
     }
     std::fs::rename(&brake, &moved).unwrap_or_else(|error| panic!("{error}"));
     let mut ways = Vec::new();
-    if symlink_dir(share(hosts[0]), &brake).is_ok() {
+    if tried(symlink_dir(share(hosts[0]), &brake).is_ok(), "a link") {
         ways.push(("a link", not_refused_at_once(&mut server, tool, &json!({}))));
         let _ = std::fs::remove_dir(&brake);
     }

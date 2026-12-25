@@ -6,11 +6,15 @@
 //! a pass reviewer not reading what the other passes of its review filed,
 //! until that review is saved or a new request starts (MF17).
 
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
+
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
+use tried::tried;
 
 const LEGACY: &str = "2025-11-25";
 const STATELESS: &str = "2026-07-28";
@@ -641,7 +645,7 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     let linked = std::os::unix::fs::symlink(&outside, &link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(&outside, &link).is_ok();
-    if linked {
+    if tried(linked, "a link") {
         assert_eq!(
             client
                 .refused("open_case", json!({ "path": text(&link) }))
@@ -650,8 +654,6 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
         );
         let cases = client.answered("cases", json!({}));
         assert!(!cases["cases"].to_string().contains("linked"), "{cases}");
-    } else {
-        eprintln!("no symbolic link made: that part is skipped");
     }
     // Inside, a file not there cannot be read: the folder is allowed.
     assert_eq!(
@@ -733,7 +735,7 @@ fn link_file(target: &Path, link: &Path) -> bool {
     let linked = std::os::unix::fs::symlink(target, link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
-    linked
+    tried(linked, "a link")
 }
 
 /// A link at `link` to the folder `target`: on Windows a junction, which
@@ -750,7 +752,7 @@ fn link_folder(target: &Path, link: &Path) -> bool {
         .arg(target)
         .output()
         .is_ok_and(|made| made.status.success());
-    linked
+    tried(linked, "a link")
 }
 
 /// What is in `folder`, by name.
@@ -773,7 +775,6 @@ fn a_case_linked_from_outside_has_no_report_there() {
     let other = scratch("report-other", &[]);
     let link = other.join("brake.sacm.xmi");
     if !link_file(&allowed.join("prechecks.sacm.xmi"), &link) {
-        eprintln!("no symbolic link made: skipped (Windows gives the right only to some users)");
         let _ = std::fs::remove_dir_all(&allowed);
         let _ = std::fs::remove_dir_all(&other);
         return;
@@ -812,7 +813,6 @@ fn a_report_is_not_written_through_a_folder_linked_out() {
     // report there yet: the report is not written through it.
     assert!(std::fs::rename(&inner, allowed.join("moved")).is_ok());
     if !link_folder(&other, &inner) {
-        eprintln!("no link to a folder made: skipped");
         let _ = std::fs::remove_dir_all(&allowed);
         let _ = std::fs::remove_dir_all(&other);
         return;
@@ -857,7 +857,6 @@ fn a_report_that_is_a_link_refuses_the_case() {
     let kept = folder.join("kept.review.json");
     assert!(std::fs::rename(&report, &kept).is_ok());
     if !link_file(&kept, &report) {
-        eprintln!("no symbolic link made: skipped (Windows gives the right only to some users)");
         let _ = std::fs::remove_dir_all(&folder);
         return;
     }
@@ -1943,8 +1942,7 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     let linked = std::os::unix::fs::symlink(&target, &link).is_ok();
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(&target, &link).is_ok();
-    if !linked {
-        eprintln!("no symbolic link made: skipped");
+    if !tried(linked, "a link") {
         let _ = std::fs::remove_dir_all(&folder);
         return;
     }
