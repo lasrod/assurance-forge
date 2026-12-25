@@ -2,59 +2,26 @@
   "pages": {
     "0.5.0": {
       "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
+      "made": "2026-12-25",
+      "jobs": {
+        "passed": 46,
+        "skipped": 5,
+        "failed": []
+      },
       "passed": {
         "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
+          "title": "The project's own Rust code opens no network connection",
+          "checked": "The Rust source code of every part of the program was searched, by name, for the usual ways to open a connection to another computer, send it data or look up its address.",
+          "expected": "None of them is found.",
+          "limits": "The search is by name, so an unusual way could be missed. The interface's own code, which is not Rust, is not searched, nor is what a library or the system's web view does.",
           "date": "2026-12-22",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461360507"
-          ]
-        }
-      }
-    },
-    "main": {
-      "commit": "934f3e7ca73bb1989068c2f43c9e0ab4cb75e253",
-      "passed": {
-        ".github/scripts/check_tauri_config.py#check_capability": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371494/job/160026734178"
-          ]
-        },
-        ".github/workflows/ci.yml#rust": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
-          ]
-        },
-        "Cargo.toml#workspace.lints.rust": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348",
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
-          ]
-        },
-        "crates/af-desktop/packaging/network-check.mjs#read": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
-          ]
-        },
-        "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
-          ]
-        },
-        "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
-          ]
-        },
-        "deny.toml#bans": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371494/job/160026734572"
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461360507",
+              "failed_before": 0
+            }
           ]
         }
       }

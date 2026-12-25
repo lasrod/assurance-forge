@@ -1,0 +1,58 @@
+# The test results the security case cites
+
+Evidence in the [security case](../assurance/security-1-0.sacm) points to a
+result that passed, not to the code of a test (decided by the maintainer on
+25 December 2026, SD17 of the [security plan](../roadmap/security-1-0.md)). The
+results are on pages made for a reader who does not know the code:
+[the development version](../assurance/results/main.md) and
+[release 0.5.0](../assurance/results/0.5.0.md).
+
+## How a page is made
+
+`docs/assurance/checks.toml`, written by hand, says what each check looks at.
+`cargo xtask results record <page> <commit>` looks each one up in the CI runs of
+that commit, and records nothing unless every one ran and passed. A page keeps
+the words a check had when its result was recorded. What is found wrong with a
+result later is added to its page as a correction.
+
+## What a page holds, and why
+
+No standard we know of is written for a page that a safety case cites. What a
+page holds was chosen on 25 December 2026 from these, each read at its source:
+
+- **ISO/IEC 17025:2017**, 7.8.2 and 7.8.3: what a laboratory's test report holds.
+- **ISO/IEC/IEEE 29119-3**, 7.4: the headings of a software test completion
+  report. Its preview gives the headings only; the text under them was not read.
+- **in-toto Test Result** predicate, v0.1: what a machine-readable result holds.
+- **NIST SP 800-218 (SSDF) 1.1**, PO.3.3 and PW.8.2: tools make the artifacts, and
+  results are documented.
+- **SCCG** EV.4 to EV.8: what a safety case needs of its evidence.
+
+| What a page has | Asked for by |
+|---|---|
+| A title, an identification of the report, the day it was made, and a marked end | 17025 7.8.2.1 a, d, j |
+| The exact version tested | 17025 7.8.2.1 g; in-toto `subject`; SCCG EV.7, EV.8 |
+| When each check ran, and on which system | 17025 7.8.2.1 i, 7.8.3.1 a |
+| What was checked, and a link to what does the checking at that version | 17025 7.8.2.1 f; in-toto `configuration` |
+| What counts as a pass | 17025 7.8.3.1 b; SCCG EV.5 |
+| The result | 17025 7.8.2.1 m; in-toto `result`; SSDF PW.8.2 |
+| What it does not show | SCCG EV.5, EV.6 |
+| A check that had failed before it passed, and what was found wrong later | 17025 7.8.2.1 n; 29119-3 7.4.3 |
+| How all the commit's other checks ended, so that nobody takes a choice of passes for the whole | 29119-3 7.4.2; in-toto `failedTests` |
+| That the results are of this version alone | 17025 7.8.2.1 l |
+| Who did the testing, and that nobody independent did | 17025 7.8.2.1 b |
+| The run on GitHub | in-toto `url`; SCCG EV.4 |
+
+## What a page does not have
+
+- **A person's approval** (17025 7.8.2.1 o). Nobody signs a page. The case's own
+  review and acceptance are still to come (G1.8.5).
+- **A signature.** The page is an ordinary file. A test holds it to the record in
+  `docs/assurance/results.json`, but only the run on GitHub shows that the record
+  is right, and GitHub keeps its log for 90 days. A signed result in the in-toto
+  form would close this.
+- **Residual risks** (29119-3 7.4.7). They are in the case's Residual risk
+  module and the [threat model](../security/threat-model.md).
+
+This follows the standards' lists where they fit. It is not a claim to meet any
+of them: ISO/IEC 17025 is for accredited laboratories, which this project is not.

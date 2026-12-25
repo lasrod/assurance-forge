@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use xtask::results::{CHECKS, From, Job, PAGES, RECORD, checks, page, record, shows};
+use xtask::results::{
+    CHECKS, From, Job, Jobs, PAGES, Page, Passed, RECORD, Run, checks, page, record, shows,
+};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -28,7 +30,7 @@ fn each_page_of_results_is_what_the_record_makes() {
         );
         for check in &checks {
             if let Some(passed) = results.passed.get(&check.evidence) {
-                assert_eq!(passed.jobs.len(), check.from.len(), "{}", check.evidence);
+                assert!(!passed.runs.is_empty(), "{}", check.evidence);
             }
         }
     }
@@ -59,6 +61,7 @@ fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
     let from = |says: &str| From {
         workflow: "CI".to_owned(),
         job: "Rust".to_owned(),
+        on: "Linux".to_owned(),
         says: vec![says.to_owned()],
     };
     let test = from("test it_holds ... ok");
@@ -98,14 +101,67 @@ fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
 fn a_check_that_does_not_say_what_shows_that_it_ran_is_refused() {
     let with = |from: &str| {
         checks(&format!(
-            "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nlimits = \"L\"\n{from}"
+            "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{from}"
         ))
     };
-    let from =
-        |says: &str| format!("[[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\nsays = {says}\n");
+    let from = |says: &str| {
+        format!(
+            "[[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = {says}\n"
+        )
+    };
     assert!(with(&from("[\"ok\"]")).is_ok());
     for refused in ["[]", "[\"\"]", "[\"*\"]"] {
         assert!(with(&from(refused)).is_err(), "{refused}");
     }
     assert!(with("from = []\n").is_err());
+}
+
+/// A reader is told what does not show in a list of passes: other checks of
+/// the commit that failed, a run that had failed before, a mistake found
+/// later, on its own page alone; and an old result keeps its words.
+#[test]
+fn a_page_says_what_a_list_of_passes_hides() {
+    let checks = checks(
+        "[[check]]\nevidence = \"a#b\"\ntitle = \"New title\"\nchecked = \"C\"\n\
+         expected = \"E\"\nlimits = \"L\"\n\
+         [[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = [\"ok\"]\n\
+         [[check.correction]]\npage = \"0.5.0\"\ntext = \"It read half the files.\"\n",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let results = |failed_before, failed: &[&str]| Page {
+        commit: "0123456789abcdef".to_owned(),
+        made: "2026-12-05".to_owned(),
+        jobs: Jobs {
+            passed: 30,
+            skipped: 2,
+            failed: failed.iter().map(|name| (*name).to_owned()).collect(),
+        },
+        passed: [(
+            "a#b".to_owned(),
+            Passed {
+                title: "Old title".to_owned(),
+                checked: "Old check.".to_owned(),
+                expected: "E".to_owned(),
+                limits: "L".to_owned(),
+                date: "2026-12-05".to_owned(),
+                runs: vec![Run {
+                    job: "Rust".to_owned(),
+                    on: "Linux".to_owned(),
+                    url: "https://example.com".to_owned(),
+                    failed_before,
+                }],
+            },
+        )]
+        .into(),
+    };
+    let made = |name, results| page(name, &results, &checks).expect("a page");
+    let main = made("main", results(0, &[]));
+    assert!(main.contains("## Old title") && !main.contains("New title"));
+    assert!(main.contains("30 passed, none failed, 2 not needed"));
+    assert!(main.contains("**Passed** on 5 December 2026, on Linux."));
+    assert!(!main.contains("Run again") && !main.contains("Found later"));
+    let main = made("main", results(1, &["CI: Interface"]));
+    assert!(main.contains("1 failed (CI: Interface)"));
+    assert!(main.contains("failed once on this commit before it passed"));
+    assert!(made("0.5.0", results(0, &[])).contains("**Found later.** It read half the files."));
 }
