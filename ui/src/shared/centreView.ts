@@ -33,6 +33,14 @@ export interface CentreViewEntry {
   words: Words<'name' | 'notOffered'>;
 }
 
+/** What a view holds that is not saved, for the question before it is lost. */
+export interface ViewWork {
+  /** What it is of, as the question names it. */
+  name: string;
+  /** Saves it, and answers whether it did. */
+  save: () => Promise<boolean>;
+}
+
 /** What a view does when an entry of its is chosen, by the entry's action. */
 export type CentreViewActions = Readonly<Record<string, () => void>>;
 
@@ -55,6 +63,10 @@ export interface CentreViewProps {
   /** The ACPs' descriptions, which have no row (V14). */
   descriptions: readonly OutlineDescription[];
   packages: readonly Package[];
+  /** Selects an element, which Element Properties then shows, and stays in this view, the focus where it is. The diagram has it in sight when next shown. */
+  select: (id: string) => void;
+  /** Says what the view holds that is not saved, so that it is asked about before it is lost; null once it holds nothing. */
+  holds: (work: ViewWork | null) => void;
   /** Shows an element in the diagram, which takes the focus. */
   showElement: (id: string) => void;
   /** Shows a module's diagram, which takes the focus. */
@@ -80,6 +92,8 @@ export interface CentreViewReview {
   dismiss: (report: Pick<ChangeReport, 'artifact' | 'question' | 'name'>, suggestion: ChangeSuggestion) => Promise<string | null>;
   /** Who a decision is recorded as, with what changes that. */
   recordedAs: ReactNode;
+  /** That name alone; null where the user gave none. */
+  recordedName: string | null;
   /** Asks an agent to review from this node on; null where no agent can be asked. */
   ask: ((id: string) => void) | null;
   /** A saved review found beside the file and not opened. */

@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LinkedFile } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
+import type { ViewWork } from '../shared/centreView';
 import { useSaveGuard } from './useSaveGuard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,8 +22,8 @@ const then = vi.fn();
 let root: Root;
 let hook: ReturnType<typeof useSaveGuard>;
 
-interface Held { modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean }
-function Page({ modified = false, reviewModified = false, linked = [], readOnly = false }: Held) {
+interface Held { modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean; works?: ViewWork[] }
+function Page({ modified = false, reviewModified = false, linked = [], readOnly = false, works = [] }: Held) {
   hook = useSaveGuard({
     core: web,
     opened: 1,
@@ -32,6 +33,7 @@ function Page({ modified = false, reviewModified = false, linked = [], readOnly 
     modified,
     linked: linked.map((document) => ({ document, state: 'unread', code: null })) as unknown as LinkedFile[],
     fileReadOnly: readOnly ? 'patternsReadOnly' : null,
+    works,
     doc,
   });
   return null;
@@ -61,6 +63,25 @@ describe('before changes are lost', () => {
     expect(then).not.toHaveBeenCalled();
     await act(async () => hook.unsaved?.());
     expect(then).toHaveBeenCalledOnce();
+  });
+
+  it('what each view holds is asked about in turn, before the review and the case', async () => {
+    const work = (name: string): ViewWork => ({ name, save: async () => true });
+    await show({ modified: true, reviewModified: true, works: [work('one'), work('two')] });
+    await act(async () => hook.guard(then));
+    for (const name of ['one', 'two']) {
+      expect(hook.unsavedView?.work.name).toBe(name);
+      expect(hook.losing).toBeNull();
+      const on = hook.unsavedView!.then;
+      await act(async () => {
+        hook.setUnsavedView(null);
+        on();
+      });
+    }
+    expect(hook.unsavedView).toBeNull();
+    await act(async () => hook.losing?.());
+    await act(async () => hook.unsaved?.());
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: true, viewsHeld: true });
   });
 
   it('an edit still on its way is asked about', async () => {

@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useState } from 'react';
 import { Button } from './design';
 import type { CentreView, CentreViewProps } from './shared/centreView';
 
-function TestView({ core, shown, actions, show, version, title, outline, showElement }: CentreViewProps) {
+function TestView({ core, shown, actions, show, version, title, outline, select, holds, showElement }: CentreViewProps) {
   const [count, setCount] = useState(0);
   const [asked, setAsked] = useState(0);
   useEffect(() => {
@@ -19,6 +19,12 @@ function TestView({ core, shown, actions, show, version, title, outline, showEle
       show();
     },
   }));
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    holds(held ? { name: 'the count', save: async () => (setHeld(false), true) } : null);
+    // The same, but in name: another each time App draws.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
   if (!shown) return null;
   const last = outline[outline.length - 1];
   return (
@@ -26,6 +32,8 @@ function TestView({ core, shown, actions, show, version, title, outline, showEle
       <h2>{title}</h2>
       <Button onClick={() => setCount((now) => now + 1)}>Count {count}</Button>
       <Button onClick={() => showElement(last.id)}>Show the last</Button>
+      <Button onClick={() => select(last.id)}>Select the last</Button>
+      <Button onClick={() => setHeld(true)}>{held ? 'Held' : 'Hold'}</Button>
     </section>
   );
 }
