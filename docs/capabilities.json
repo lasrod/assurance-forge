@@ -411,12 +411,15 @@
     {
       "id": "AF-PLAT-111",
       "title": "A legend of GSN's symbols",
-      "description": "A Legend panel, off at first and turned on from View ▸ Panels or its button beside Fit, lists GSN's symbols and arrows, the ones the diagram shown draws or all of them, each drawn as the diagram draws it with its name and meaning, in English and Japanese; the exported page and the website kit carry a Legend of the symbols their diagrams draw.",
+      "description": "A Legend panel, off at first and turned on from View ▸ Panels or its button beside Fit, lists GSN's symbols and arrows, those of the architecture view among them, the ones the diagram shown draws or all of them, each drawn as the diagram draws it with its name and meaning, in English and Japanese; the exported page and the website kit carry a Legend of the symbols their diagrams draw.",
       "status": "available",
       "milestone": 1,
       "tests": [
         "crates/af-layout/tests/legend.rs::each_piece_is_well_formed_and_draws_its_own_symbol",
+        "crates/af-layout/tests/legend.rs::the_legend_lists_exactly_what_an_architecture_view_draws",
         "crates/af-api/tests/legend.rs::in_this_case_is_what_the_diagram_shown_draws",
+        "crates/af-api/tests/legend.rs::in_the_architecture_view_in_this_case_is_exactly_what_it_draws",
+        "crates/af-api/tests/export.rs::the_page_s_legend_lists_the_architecture_view_s_symbols",
         "crates/af-api/tests/export.rs::the_page_carries_the_legend_of_the_symbols_its_diagram_draws",
         "ui/src/diagram/LegendPanel.test.ts::names every symbol the core sends, and says its meaning, in English and in Japanese",
         "ui/e2e/legend.spec.ts::the Legend is off at first, and its toggle after Fit adds it as a tab beside Element and removes it",

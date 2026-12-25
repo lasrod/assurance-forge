@@ -102,8 +102,8 @@ test('In this case lists what the diagram draws, All every symbol, and the choic
   expect(painted).toBe(true);
 
   await all.check();
-  await expect.poll(async () => (await symbols(page)).length).toBe(25);
-  await expect(all).toHaveAccessibleName('All (25)');
+  await expect.poll(async () => (await symbols(page)).length).toBe(34);
+  await expect(all).toHaveAccessibleName('All (34)');
   // Scrolled to the end, the choice is still at the top of the panel.
   await panel(page).locator('[data-symbol="defeated"]').scrollIntoViewIfNeeded();
   const bar = await panel(page).locator('.af-legend-bar').boundingBox();
@@ -114,14 +114,25 @@ test('In this case lists what the diagram draws, All every symbol, and the choic
   await expect(panel(page).locator('[data-symbol="defeated"]')).toBeInViewport();
 });
 
-test('In this case follows the diagram shown: an away element in a case of modules, nothing in the architecture view', async ({ page }) => {
-  await opened(page, 'modular.sacm.xmi');
+test('In this case follows the diagram shown: an away element in an argument view, the module symbols in the architecture view (#1683)', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi');
   await toggle(page).click();
   await expect.poll(async () => (await symbols(page)).some((symbol) => symbol?.startsWith('away'))).toBe(true);
-  // The architecture view's symbols are not listed (#1320 leaves them for later).
-  await page.locator('.af-explorer').getByRole('tree').getByRole('treeitem').first().click({ button: 'right' });
-  await page.getByRole('menu').getByRole('menuitemradio', { name: 'Architecture View', exact: true }).click();
+  expect(await symbols(page)).not.toContain('module');
+  await page.locator('.af-explorer').getByRole('tree').getByRole('treeitem', { name: 'Architecture Assurance case' }).click();
   await expect.poll(async () => (await hook(page)).diagram?.architecture).toBe(true);
-  await expect(panel(page).getByRole('radio', { name: /^In this case/ })).toHaveAccessibleName('In this case (0)');
-  await expect(panel(page)).toContainText('The diagram shown draws none of them.');
+  await expect
+    .poll(() => symbols(page))
+    .toEqual(['module', 'contractModule', 'interfaceConnector', 'moduleSupportedBy', 'moduleInContextOf', 'moduleComposite', 'moduleBothWays']);
+  await expect(panel(page).getByRole('radio', { name: /^In this case/ })).toHaveAccessibleName('In this case (7)');
+  await expect(panel(page).getByRole('heading', { name: 'Architecture view' })).toBeVisible();
+  await expect(panel(page).locator('[data-symbol="moduleBothWays"]')).toContainText('Each arrowhead shows what runs towards it.');
+});
+
+test('in Japanese: the architecture view’s symbols', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi', '&lang=ja');
+  await toggle(page).click();
+  await page.locator('.af-explorer').getByRole('tree').getByRole('treeitem', { name: /^Architecture アシュアランスケース/ }).click();
+  await expect(panel(page).getByRole('heading', { name: 'アーキテクチャビュー' })).toBeVisible();
+  await expect(panel(page).locator('[data-symbol="moduleComposite"]')).toContainText('モジュールの複合関係');
 });

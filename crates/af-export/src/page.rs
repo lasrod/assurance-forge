@@ -1331,14 +1331,19 @@ pub fn page(
     })
 }
 
-/// The legend's pieces (#1320) for the symbols the argument views of
-/// `shown` draw, in the legend's order: what the viewer's Legend lists.
-/// None for the architecture view, whose symbols the legend does not list.
+/// The legend's pieces (#1320, #1683) for the symbols the views of `shown`
+/// draw, the architecture views' among them, in the legend's order: what
+/// the viewer's Legend lists.
 pub(crate) fn legend(engine: &Engine, shown: &[&Shown<'_>]) -> Vec<af_layout::legend::Piece> {
     let used: std::collections::BTreeSet<af_layout::legend::Symbol> = shown
         .iter()
-        .filter(|each| !each.architecture)
-        .flat_map(|each| af_layout::legend::used(each.diagram))
+        .flat_map(|each| {
+            if each.architecture {
+                af_layout::legend::used_in_architecture(each.diagram)
+            } else {
+                af_layout::legend::used(each.diagram)
+            }
+        })
         .collect();
     if used.is_empty() {
         return Vec::new();

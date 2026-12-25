@@ -8,18 +8,22 @@
 //! The core sends each symbol's code; the frontend words it. [`used`] says
 //! which symbols a diagram draws: the legend's "In this case".
 //!
-//! The architecture view's symbols (Table 1:4-3, 1:4-4) are left for later.
+//! The architecture view's symbols (Table 1:4-3, 1:4-4; #1683) are listed
+//! under a heading of their own, since GSN names its relationships apart
+//! from those between elements, and [`used_in_architecture`] reads them.
 
+use af_gsn::architecture::{Link, Relation};
 use af_gsn::view::{Away, EdgeKind, Multiplicity, MultiplicityKind, Node, NodeKind};
 
+use crate::architecture;
 use crate::layout::{
     ACP_GAP, ACP_HALF, BALL_GAP, BALL_RADIUS, CHOICE_HEIGHT, CHOICE_WIDTH, CONTEXT_RADIUS, PADDING,
     SEMICIRCLE_RATIO, SKEW, Sized, away_compartment, back_from_end, ball_circle, baseline_in,
     decorate, dome_arch, edge_geometry, public_inside, role_style, translate,
 };
 use crate::model::{
-    AcpMark, Decorator, Diagram, DiagramEdge, DiagramNode, MultiplicityMark, Placement, Point,
-    Rect, Shape, ShapeKind, TextLine, TextRole,
+    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, MultiplicityMark, Placement,
+    Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::text::Shaper;
 use crate::{Cache, Style};
@@ -31,6 +35,8 @@ pub enum Group {
     Relationships,
     Decorators,
     Modules,
+    /// The architecture view's own (#1683).
+    Architecture,
     Confidence,
 }
 
@@ -42,6 +48,7 @@ impl Group {
             Group::Relationships => "relationships",
             Group::Decorators => "decorators",
             Group::Modules => "modules",
+            Group::Architecture => "architecture",
             Group::Confidence => "confidence",
         }
     }
@@ -56,8 +63,12 @@ pub enum Symbol {
     Context,
     Assumption,
     Justification,
+    /// A node of a GSN type the file does not say.
+    Neutral,
     SupportedBy,
     InContextOf,
+    /// A line that is none of GSN's relationships.
+    NeutralRelationship,
     Undeveloped,
     Uninstantiated,
     Multiplicity,
@@ -72,6 +83,17 @@ pub enum Symbol {
     ContractReference,
     Public,
     SupportedByContract,
+    /// The architecture view's module symbol (Table 1:4-3).
+    Module,
+    /// Its contract symbol, in the full form (CA9).
+    ContractModule,
+    InterfaceConnector,
+    /// ModuleSupportedBy (Table 1:4-4), and those below.
+    ModuleSupportedBy,
+    ModuleInContextOf,
+    ModuleComposite,
+    /// Arrowheads at both ends: what runs each way.
+    ModuleBothWays,
     AssuranceClaimPoint,
     Challenge,
     Defeated,
@@ -79,15 +101,17 @@ pub enum Symbol {
 
 impl Symbol {
     /// Every symbol, in the legend's order: by group, as GSN v3 lists them.
-    pub const ALL: [Symbol; 25] = [
+    pub const ALL: [Symbol; 34] = [
         Symbol::Goal,
         Symbol::Strategy,
         Symbol::Solution,
         Symbol::Context,
         Symbol::Assumption,
         Symbol::Justification,
+        Symbol::Neutral,
         Symbol::SupportedBy,
         Symbol::InContextOf,
+        Symbol::NeutralRelationship,
         Symbol::Undeveloped,
         Symbol::Uninstantiated,
         Symbol::Multiplicity,
@@ -102,6 +126,13 @@ impl Symbol {
         Symbol::ContractReference,
         Symbol::Public,
         Symbol::SupportedByContract,
+        Symbol::Module,
+        Symbol::ContractModule,
+        Symbol::InterfaceConnector,
+        Symbol::ModuleSupportedBy,
+        Symbol::ModuleInContextOf,
+        Symbol::ModuleComposite,
+        Symbol::ModuleBothWays,
         Symbol::AssuranceClaimPoint,
         Symbol::Challenge,
         Symbol::Defeated,
@@ -116,8 +147,10 @@ impl Symbol {
             Symbol::Context => "context",
             Symbol::Assumption => "assumption",
             Symbol::Justification => "justification",
+            Symbol::Neutral => "neutral",
             Symbol::SupportedBy => "supportedBy",
             Symbol::InContextOf => "inContextOf",
+            Symbol::NeutralRelationship => "neutralRelationship",
             Symbol::Undeveloped => "undeveloped",
             Symbol::Uninstantiated => "uninstantiated",
             Symbol::Multiplicity => "multiplicity",
@@ -132,6 +165,13 @@ impl Symbol {
             Symbol::ContractReference => "contractReference",
             Symbol::Public => "public",
             Symbol::SupportedByContract => "supportedByContract",
+            Symbol::Module => "module",
+            Symbol::ContractModule => "contractModule",
+            Symbol::InterfaceConnector => "interfaceConnector",
+            Symbol::ModuleSupportedBy => "moduleSupportedBy",
+            Symbol::ModuleInContextOf => "moduleInContextOf",
+            Symbol::ModuleComposite => "moduleComposite",
+            Symbol::ModuleBothWays => "moduleBothWays",
             Symbol::AssuranceClaimPoint => "assuranceClaimPoint",
             Symbol::Challenge => "challenge",
             Symbol::Defeated => "defeated",
@@ -145,8 +185,11 @@ impl Symbol {
             | Symbol::Solution
             | Symbol::Context
             | Symbol::Assumption
-            | Symbol::Justification => Group::Elements,
-            Symbol::SupportedBy | Symbol::InContextOf => Group::Relationships,
+            | Symbol::Justification
+            | Symbol::Neutral => Group::Elements,
+            Symbol::SupportedBy | Symbol::InContextOf | Symbol::NeutralRelationship => {
+                Group::Relationships
+            }
             Symbol::Undeveloped
             | Symbol::Uninstantiated
             | Symbol::Multiplicity
@@ -161,6 +204,13 @@ impl Symbol {
             | Symbol::ContractReference
             | Symbol::Public
             | Symbol::SupportedByContract => Group::Modules,
+            Symbol::Module
+            | Symbol::ContractModule
+            | Symbol::InterfaceConnector
+            | Symbol::ModuleSupportedBy
+            | Symbol::ModuleInContextOf
+            | Symbol::ModuleComposite
+            | Symbol::ModuleBothWays => Group::Architecture,
             Symbol::AssuranceClaimPoint | Symbol::Challenge | Symbol::Defeated => Group::Confidence,
         }
     }
@@ -200,6 +250,8 @@ const MARGIN: f32 = 4.0;
 /// They are identifiers, as a case writes them, not words.
 const ACP_LABEL: &str = "ACP1";
 const MODULE_LABEL: &str = "M1";
+/// An interface connector's label: an interface's identifier.
+const INTERFACE_LABEL: &str = "I1";
 
 /// Every symbol's piece, in [`Symbol::ALL`]'s order.
 pub(crate) fn pieces(shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Vec<Piece> {
@@ -251,10 +303,20 @@ fn piece(symbol: Symbol, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -
             };
             nodes.push(element(kind, ShapeKind::Ellipse, WIDTH, HEIGHT));
         }
-        Symbol::SupportedBy | Symbol::InContextOf | Symbol::Challenge => {
+        Symbol::Neutral => nodes.push(element(
+            NodeKind::Neutral,
+            ShapeKind::Neutral,
+            WIDTH,
+            HEIGHT,
+        )),
+        Symbol::SupportedBy
+        | Symbol::InContextOf
+        | Symbol::NeutralRelationship
+        | Symbol::Challenge => {
             let kind = match symbol {
                 Symbol::SupportedBy => EdgeKind::SupportedBy,
                 Symbol::InContextOf => EdgeKind::InContextOf,
+                Symbol::NeutralRelationship => EdgeKind::Neutral,
                 _ => EdgeKind::Challenge,
             };
             edges.push(line(id, kind, None, false, across(LINE)));
@@ -374,33 +436,83 @@ fn piece(symbol: Symbol, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -
                 .away(id),
             );
         }
-        Symbol::ModuleReference | Symbol::ContractReference => {
-            let (kind, shape) = if symbol == Symbol::ModuleReference {
-                (
-                    NodeKind::ModuleReference,
-                    ShapeKind::ModuleReference {
-                        tab_width: WIDTH / 3.0,
-                        tab_height: TAB_HEIGHT,
-                    },
-                )
-            } else {
-                (
-                    NodeKind::ContractReference,
-                    ShapeKind::ContractReference {
-                        tab_width: WIDTH / 3.0,
-                        tab_height: TAB_HEIGHT,
-                    },
-                )
+        Symbol::ModuleReference
+        | Symbol::ContractReference
+        | Symbol::Module
+        | Symbol::ContractModule
+        | Symbol::InterfaceConnector => {
+            let kind = match symbol {
+                Symbol::ModuleReference => NodeKind::ModuleReference,
+                Symbol::ContractReference => NodeKind::ContractReference,
+                Symbol::ContractModule => NodeKind::Contract,
+                _ => NodeKind::Module,
             };
-            nodes.push(element(kind, shape, WIDTH, SHORT));
+            let (tab_width, tab_height) = (WIDTH / 3.0, TAB_HEIGHT);
+            let shape = if matches!(kind, NodeKind::ContractReference | NodeKind::Contract) {
+                ShapeKind::ContractReference {
+                    tab_width,
+                    tab_height,
+                }
+            } else {
+                ShapeKind::ModuleReference {
+                    tab_width,
+                    tab_height,
+                }
+            };
+            // The connector's label is inside the symbol.
+            let height = if symbol == Symbol::InterfaceConnector {
+                HEIGHT
+            } else {
+                SHORT
+            };
+            nodes.push(element(kind, shape, WIDTH, height));
+        }
+        Symbol::ModuleSupportedBy
+        | Symbol::ModuleInContextOf
+        | Symbol::ModuleComposite
+        | Symbol::ModuleBothWays => {
+            let support = symbol != Symbol::ModuleInContextOf;
+            let context = matches!(symbol, Symbol::ModuleInContextOf | Symbol::ModuleComposite);
+            let link = Link {
+                id: format!("legend-{id}"),
+                from: format!("legend-{id}-from"),
+                to: format!("legend-{id}-to"),
+                forward: Relation { support, context },
+                backward: Relation {
+                    support: symbol == Symbol::ModuleBothWays,
+                    context: false,
+                },
+                at_from: Vec::new(),
+                at_to: Vec::new(),
+            };
+            edges.push(architecture::edge(&link, across(LINE)));
         }
     }
     // Each node drawn as the layout draws one: its compartment, then its
     // decorators and its letter.
-    let nodes = nodes
+    let mut nodes: Vec<DiagramNode> = nodes
         .iter()
         .map(|each| each.drawn(shaper, style, cache))
         .collect();
+    if symbol == Symbol::InterfaceConnector {
+        for node in &mut nodes {
+            // On the top edge, where the tab leaves it clear.
+            let rect = node.shape.rect;
+            let (connector, square) = architecture::connector(
+                Point {
+                    x: rect.x + rect.width / 2.0,
+                    y: rect.y,
+                },
+                rect.y,
+                INTERFACE_LABEL.to_owned(),
+                vec![format!("legend-{id}-interface")],
+                shaper,
+                style,
+            );
+            node.bounds = node.bounds.union(&square);
+            node.decorators.push(connector);
+        }
+    }
     finish(nodes, edges)
 }
 
@@ -595,8 +707,8 @@ fn finish(nodes: Vec<DiagramNode>, edges: Vec<DiagramEdge>) -> Diagram {
 }
 
 /// The symbols `diagram` draws, in [`Symbol::ALL`]'s order: the legend's
-/// "In this case". An argument view's diagram; the architecture view's
-/// symbols are none of these.
+/// "In this case". An argument view's diagram; the architecture view's is
+/// read by [`used_in_architecture`].
 pub fn used(diagram: &Diagram) -> Vec<Symbol> {
     let mut found = std::collections::BTreeSet::new();
     for node in &diagram.nodes {
@@ -616,7 +728,9 @@ pub fn used(diagram: &Diagram) -> Vec<Symbol> {
             NodeKind::ModuleReference => Some(Symbol::ModuleReference),
             NodeKind::ContractReference => Some(Symbol::ContractReference),
             NodeKind::Choice => Some(Symbol::Choice),
-            NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => None,
+            NodeKind::Neutral => Some(Symbol::Neutral),
+            // The architecture view's alone.
+            NodeKind::Module | NodeKind::Contract => None,
         };
         found.extend(symbol);
         for decorator in &node.decorators {
@@ -638,7 +752,7 @@ pub fn used(diagram: &Diagram) -> Vec<Symbol> {
             EdgeKind::SupportedBy => Some(Symbol::SupportedBy),
             EdgeKind::InContextOf => Some(Symbol::InContextOf),
             EdgeKind::Challenge => Some(Symbol::Challenge),
-            EdgeKind::Neutral => None,
+            EdgeKind::Neutral => Some(Symbol::NeutralRelationship),
         });
         if let Some(ball) = &edge.multiplicity {
             found.insert(match ball.kind {
@@ -651,6 +765,44 @@ pub fn used(diagram: &Diagram) -> Vec<Symbol> {
         }
         if edge.cross.is_some() {
             found.insert(Symbol::Defeated);
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// The symbols the architecture view's `diagram` draws, in
+/// [`Symbol::ALL`]'s order (#1683): its module and contract symbols, their
+/// interface connectors, what each arrowhead says, and a line with
+/// arrowheads at both ends.
+pub fn used_in_architecture(diagram: &Diagram) -> Vec<Symbol> {
+    let mut found = std::collections::BTreeSet::new();
+    for node in &diagram.nodes {
+        found.insert(if node.kind == NodeKind::Contract {
+            Symbol::ContractModule
+        } else {
+            Symbol::Module
+        });
+        if node
+            .decorators
+            .iter()
+            .any(|decorator| matches!(decorator, Decorator::Connector { .. }))
+        {
+            found.insert(Symbol::InterfaceConnector);
+        }
+    }
+    for edge in &diagram.edges {
+        let relation = |arrowhead: Arrowhead| match arrowhead {
+            Arrowhead::Filled => Some(Symbol::ModuleSupportedBy),
+            Arrowhead::Hollow => Some(Symbol::ModuleInContextOf),
+            Arrowhead::Open => Some(Symbol::ModuleComposite),
+            Arrowhead::None => None,
+        };
+        found.extend(relation(edge.arrowhead));
+        // The composite's second chevron, then what runs back.
+        let forward = usize::from(edge.arrowhead == Arrowhead::Open);
+        if let Some(back) = edge.heads.get(forward) {
+            found.extend(relation(back.arrowhead));
+            found.insert(Symbol::ModuleBothWays);
         }
     }
     found.into_iter().collect()
