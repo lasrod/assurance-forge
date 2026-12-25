@@ -53,12 +53,19 @@ fn sources(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// A shell's code, outside its tests: a file's test module is its last
-/// item.
+/// A shell's code, outside its tests: a test module written in the file is
+/// its last item. One in a file of its own (`mod tests;`) ends nothing here.
 fn code(text: &str) -> &str {
-    text.split("#[cfg(test)]\nmod tests")
+    text.split("#[cfg(test)]\nmod tests {")
         .next()
         .unwrap_or_default()
+}
+
+#[test]
+fn what_follows_the_name_of_a_test_module_in_its_own_file_is_code() {
+    assert_eq!(code("a\n#[cfg(test)]\nmod tests {\nb\n}"), "a\n");
+    let own_file = "a\n#[cfg(test)]\nmod tests;\nb";
+    assert_eq!(code(own_file), own_file);
 }
 
 #[test]
