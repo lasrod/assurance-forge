@@ -370,6 +370,7 @@ Built:
 - an open in its phases, reading the file, checking the case and laying out the diagram, each told to a watch the shell implements, which may cancel it between them and after the last (`open_watched`, `OpenWatch`, AF-OPEN-001 to 004; RS8, RS9 and P7 of the responsiveness plan), and the problem list made after the open, when first asked for (RS7)
 - the contract table of a contract module (`contract_table`, `ContractTable`, K5, CA14), and `case_overview`'s architecture views and contract tables for an agent (CA15)
 - the architecture view (`show_architecture`, `DiagramAt.architecture`, `Package.architecture`, K3): the whole case's or a module of modules', laid out at each request
+- a line of that view (`module_line`, `ModuleLine`, #1684): its two modules, what runs each way (`supportedBy`, `inContextOf`, `composite`) and the interfaces it goes through, derived from the view when it is selected, read only (CA13)
 - `show_package` on a module of modules with no argument shows it
 - nothing added in it
 - kept across an edit while its module holds modules
@@ -617,6 +618,7 @@ Built:
 - the architecture view (K3): the case's row in the Case Explorer shows the whole case's, a module of modules' row with no argument its own, and **Architecture View** on such a row's menu, which a mixed module needs
 - the interface connectors and every head drawn
 - a click on a symbol opens its module or a module of modules' architecture view
+- a line selected says in Element Properties its two modules, what runs each way and its interfaces (#1684)
 - no menu, removal or drag on its canvas
 - Use pattern… (pattern templates plan, T4; W80, W81): from a Goal's menu with no support below it, the empty canvas's and Edit, a pattern file chosen (the desktop's open dialog, the browser's file input), its dialog asking each parameter once, each hollow ball's answer, none by default, and each solid ball's instances one a line, a ball under a solid ball asked in a section per line of the outer list (T7), the Goal's branch previewed as the answers complete, Apply one undo step
 - a file that is not a pattern refused with why, and another chosen

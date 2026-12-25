@@ -53,6 +53,19 @@ pub(crate) fn gsn_element_kind(kind: ElementKind) -> af_gsn::ElementKind {
     }
 }
 
+/// What runs one way between two modules (Table 1:4-4), or `None` when
+/// nothing does.
+pub(crate) fn module_relation(
+    relation: af_gsn::architecture::Relation,
+) -> Option<crate::contract::ModuleRelation> {
+    match (relation.support, relation.context) {
+        (true, true) => Some(crate::contract::ModuleRelation::Composite),
+        (true, false) => Some(crate::contract::ModuleRelation::SupportedBy),
+        (false, true) => Some(crate::contract::ModuleRelation::InContextOf),
+        (false, false) => None,
+    }
+}
+
 pub(crate) fn edge_kind(kind: af_gsn::view::EdgeKind) -> EdgeKind {
     use af_gsn::view::EdgeKind as K;
     match kind {

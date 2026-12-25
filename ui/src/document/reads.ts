@@ -251,6 +251,10 @@ function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolea
  * What Element Properties shows: the core's details of the selected node or
  * relationship, read again when the diagram is (its text follows the
  * language). An answer for a selection that has since changed is dropped.
+ * Null while nothing is selected or the first answer is awaited; `none` when
+ * the core has nothing to say of what is selected. A line of the
+ * architecture view is of no SACM element, and is read as one of that view
+ * (#1684).
  */
 export function useDetails(core: Core | null, selected: string | null, diagram: DiagramAt | null) {
   const [details, setDetails] = useState<Details | null>(null);
@@ -262,19 +266,29 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
     let current = true;
     // A node by its id; else one edge, whose relationship the core describes.
     const edge = diagram.diagram.nodes.some((node) => node.id === selected) ? null : findEdge(diagram.diagram, selected);
-    const read: Promise<Details | null> = edge
-      ? Promise.all([
-          core.relationship(edge.relationship),
-          // A solid ball's label is the element's below the line (W56, #1579): without it, the line alone.
-          edge.multiplicity?.kind === 'many' ? core.element(edge.to).catch(() => null) : null,
-        ]).then(([relationship, below]) => relationship && { type: 'relationship', relationship, edge, below, revision: diagram.revision })
-      : core.element(selected).then((element) => element && { type: 'element', element, revision: diagram.revision });
-    read.then(
+    const none: Details = { type: 'none', selected };
+    const read = async (): Promise<Details | null> => {
+      if (!edge) {
+        const element = await core.element(selected);
+        return element && { type: 'element', element, revision: diagram.revision };
+      }
+      if (diagram.architecture) {
+        const line = await core.moduleLine(edge.relationship);
+        return line && { type: 'moduleLine', line, edge };
+      }
+      const [relationship, below] = await Promise.all([
+        core.relationship(edge.relationship),
+        // A solid ball's label is the element's below the line (W56, #1579): without it, the line alone.
+        edge.multiplicity?.kind === 'many' ? core.element(edge.to).catch(() => null) : null,
+      ]);
+      return relationship && { type: 'relationship', relationship, edge, below, revision: diagram.revision };
+    };
+    read().then(
       (next) => {
-        if (current) setDetails(next);
+        if (current) setDetails(next ?? none);
       },
       () => {
-        if (current) setDetails(null);
+        if (current) setDetails(none);
       },
     );
     return () => {

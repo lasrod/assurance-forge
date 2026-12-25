@@ -4411,6 +4411,55 @@ fn a_mixed_module_opens_its_argument_and_says_sacm_pkg_001() {
     assert_eq!(ids.len(), 2, "{ids:?}");
 }
 
+/// #1684: a line of the architecture view is of no SACM element; what it
+/// sums up is told from the view, by the modules' identifiers.
+#[test]
+fn a_line_of_the_architecture_view_tells_its_modules_and_what_runs_each_way() {
+    use af_api::contract::ModuleRelation::{Composite, InContextOf, SupportedBy};
+    let mut core = core("en");
+    core.open(&testdata("sacm/architecture.sacm.xmi"));
+    assert!(core.show_package(None));
+    assert!(
+        core.module_line("pkg_vehicle->pkg_steering").is_none(),
+        "an argument view draws no such line"
+    );
+    assert!(core.show_architecture(None));
+    // One way, through no interface.
+    let one = core
+        .module_line("pkg_vehicle->pkg_steering")
+        .expect("drawn");
+    assert_eq!(one.from.identifier, "Vehicle");
+    assert_eq!(one.to.identifier, "Steering");
+    assert_eq!((one.forward, one.backward), (SupportedBy, None));
+    assert!(one.from.interfaces.is_empty() && one.to.interfaces.is_empty());
+    // Both ways, each its own, through an interface at either end.
+    let both = core
+        .module_line("pkg_vehicle->pkg_environment")
+        .expect("drawn");
+    assert_eq!(
+        (both.forward, both.backward),
+        (InContextOf, Some(SupportedBy))
+    );
+    assert_eq!(both.from.interfaces, ["VehicleInterface"]);
+    assert_eq!(both.to.interfaces, ["EnvironmentInterface"]);
+    // The composite.
+    let composite = core
+        .module_line("contract_braking->pkg_braking")
+        .expect("drawn");
+    assert_eq!(composite.from.identifier, "BrakingContract");
+    assert_eq!((composite.forward, composite.backward), (Composite, None));
+    // Every line drawn has its details, in a module of modules' view too.
+    for of in [None, Some("pkg_platform")] {
+        assert!(core.show_architecture(of));
+        let diagram = core.diagram().expect("drawn").diagram;
+        assert!(!diagram.edges.is_empty());
+        for edge in &diagram.edges {
+            assert!(core.module_line(&edge.relationship).is_some(), "{edge:?}");
+        }
+    }
+    assert!(core.module_line("pkg_vehicle").is_none(), "no line");
+}
+
 /// Contracts plan K3 (CA9, CA13): the architecture view of the whole case
 /// and of a module of modules, derived as it is shown.
 #[test]

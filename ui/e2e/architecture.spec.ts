@@ -189,3 +189,51 @@ test('a move chosen in an argument view ends when the architecture view is shown
   expect(await shown(page)).toEqual({ package: 'pkg_vehicle', architecture: false });
   expect((await hook(page))?.revision).toBe(1);
 });
+
+/** Selects the line from `from` to `to` by a click on it, where it leaves its first symbol. */
+async function selectLine(page: Page, from: string, to: string) {
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const edge = state.diagram!.diagram.edges.find((each) => each.from === from && each.to === to)!;
+  const middle = Math.floor((edge.points.length - 1) / 2);
+  const [a, b] = [edge.points[middle]!, edge.points[middle + 1]!];
+  const view = state.viewport!;
+  await page.mouse.click(box.x + ((a.x + b.x) / 2) * view.scale + view.offsetX, box.y + ((a.y + b.y) / 2) * view.scale + view.offsetY);
+  await expect.poll(async () => (await hook(page)).selected).toBe(`${edge.relationship} ${from} ${to}`);
+}
+
+test('a line selected says its modules, what runs each way, and its interfaces (#1684)', async ({ page }) => {
+  await opened(page, ARCHITECTURE);
+  const panel = page.getByTestId('module-line-properties');
+  const connection = panel.getByTestId('connection');
+  const back = panel.getByTestId('connection-back');
+  // One way, through no interface.
+  await selectLine(page, 'pkg_vehicle', 'pkg_steering');
+  await expect(connection).toHaveText('TypeSupported byFromVehicleToSteering');
+  await expect(back).toHaveCount(0);
+  await expect(panel.getByTestId('line-interfaces')).toHaveCount(0);
+  await expect(page.getByText('Nothing is selected.')).toHaveCount(0);
+  // Both ways: context one way, support back.
+  await selectLine(page, 'pkg_vehicle', 'pkg_environment');
+  await expect(connection).toHaveText('TypeIn context ofFromVehicleToEnvironment');
+  await expect(back).toHaveText('TypeSupported byFromEnvironmentToVehicle');
+  await expect(panel.getByTestId('line-interfaces')).toHaveText('VehicleVehicleInterfaceEnvironmentEnvironmentInterface');
+  // The composite, from a contract.
+  await selectLine(page, 'contract_braking', 'pkg_braking');
+  await expect(connection).toHaveText('TypeSupported by and in context ofFromBrakingContractToBraking');
+  await expect(back).toHaveCount(0);
+  // Read only (CA13): no field in it.
+  await expect(panel.locator('input, textarea, select')).toHaveCount(0);
+  // Enter takes the focus there, as from any line.
+  await page.keyboard.press('Enter');
+  await expect.poll(() => panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+});
+
+test('in Japanese: a line selected', async ({ page }) => {
+  await opened(page, ARCHITECTURE, '&lang=ja');
+  await selectLine(page, 'pkg_vehicle', 'pkg_environment');
+  const panel = page.getByTestId('module-line-properties');
+  await expect(panel.getByTestId('connection')).toContainText('コンテキスト関係（InContextOf）');
+  await expect(panel.getByRole('button', { name: '逆方向の接続' })).toBeVisible();
+  await expect(panel.getByTestId('connection-back')).toContainText('サポート関係（SupportedBy）');
+});

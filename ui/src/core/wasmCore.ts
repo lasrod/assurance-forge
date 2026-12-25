@@ -64,6 +64,7 @@ const FORWARDED: Record<Forwarded, true> = {
   diagram: true,
   element: true,
   relationship: true,
+  moduleLine: true,
   outline: true,
   overview: true,
   overviewPictures: true,

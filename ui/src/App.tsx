@@ -1426,9 +1426,7 @@ export function App({
   useEffect(() => () => cancelAnimationFrame(packageFocusFrame.current), [selected]);
   useEffect(() => {
     const wanted = detailsFocus.current;
-    if (wanted === null || !details) return;
-    const of = details.type === 'element' ? details.element.id : edgeKey({ relationship: details.relationship.id, from: details.edge.from, to: details.edge.to });
-    if (of !== wanted) return;
+    if (wanted === null || !details || behindSelection(details, wanted)) return;
     // Tried at the next frames, until the panel shows them.
     let frames = 10;
     let frame = 0;

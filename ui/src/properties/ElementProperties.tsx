@@ -12,7 +12,7 @@
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject, type ReactNode } from 'react';
-import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal, GuidelinePackage, TextField } from '../core/Core';
+import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, ModuleLine, ModuleLineEnd, ModuleRelation, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal, GuidelinePackage, TextField } from '../core/Core';
 import { NotJudged, notJudgedIn, passStanding, standingText, usePassCommands, type PassStanding } from '../review/assessments';
 import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
@@ -243,6 +243,7 @@ export function supportReasons(details: SupportDetails, t: T): Record<Support, s
  */
 export function behindSelection(details: Details, selected: string | null): boolean {
   if (details.type === 'element') return details.element.id !== selected;
+  if (details.type === 'none') return details.selected !== selected;
   const { relationship, from, to } = details.edge;
   return relationship !== undefined && edgeKey({ relationship, from, to }) !== selected;
 }
@@ -280,7 +281,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
  * What is selected: a node of the diagram, or one of its lines with the SACM
- * relationship the line is drawn for.
+ * relationship the line is drawn for, or a line of the architecture view,
+ * which sums up what runs between two modules (#1684); `none` when the core
+ * has nothing to say of it.
  */
 export type Details =
   | { type: 'element'; element: ElementDetails; revision: number }
@@ -292,7 +295,9 @@ export type Details =
       below?: ElementDetails | null;
       /** The revision the details are of, which Clear declaration is asked at (W89). */
       revision?: number;
-    };
+    }
+  | { type: 'moduleLine'; line: ModuleLine; edge: Pick<DiagramEdge, 'relationship' | 'from' | 'to'> }
+  | { type: 'none'; selected: string };
 
 /**
  * Clears the declaration of the relationship `relationship` (W89, #940), as
@@ -340,6 +345,12 @@ const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {
   inContextOf: 'relInContextOf',
   challenge: 'relChallenge',
   neutral: 'relNeutral',
+};
+
+const MODULE_RELATIONS: Record<ModuleRelation, MessageKey> = {
+  supportedBy: 'relSupportedBy',
+  inContextOf: 'relInContextOf',
+  composite: 'relSupportedByAndInContextOf',
 };
 
 /** A11: what a node of a confidence argument is, such as "Confidence argument for ACP1, ACP2[Confidence]". */
@@ -2692,6 +2703,39 @@ function RelationshipSection({
   );
 }
 
+/**
+ * A line of the architecture view (#1684), read only as the view is (CA13):
+ * what runs from one module to the other, what runs back, and the
+ * interfaces of each that it goes through (CA11).
+ */
+function ModuleLineSection({ line, t, behind }: { line: ModuleLine; t: T; behind: boolean }) {
+  const freshness = useFreshness(behind);
+  const { from, to, forward, backward } = line;
+  const way = (relation: ModuleRelation, start: ModuleLineEnd, end: ModuleLineEnd, testId: string) => (
+    <PropertyGrid data-values="text" className="af-properties" data-testid={testId}>
+      <PropertyRow label={t('propertyType')} value={t(MODULE_RELATIONS[relation])} />
+      <PropertyRow label={t('propertyFrom')} value={start.identifier} mono />
+      <PropertyRow label={t('propertyTo')} value={end.identifier} mono />
+    </PropertyGrid>
+  );
+  const through = [from, to].filter((end) => end.interfaces.length > 0);
+  return (
+    <div data-testid="module-line-properties" inert={behind} aria-busy={behind || undefined} className={freshness === 'checking' ? 'af-behind' : undefined}>
+      <Section title={t('sectionConnection')}>{way(forward, from, to, 'connection')}</Section>
+      {backward && <Section title={t('sectionConnectionBack')}>{way(backward, to, from, 'connection-back')}</Section>}
+      {through.length > 0 && (
+        <Section title={t('sectionLineInterfaces')}>
+          <PropertyGrid data-values="text" className="af-properties" data-testid="line-interfaces">
+            {through.map((end) => (
+              <PropertyRow key={end.id} label={end.identifier} value={end.interfaces.join(t('listSeparator'))} mono />
+            ))}
+          </PropertyGrid>
+        </Section>
+      )}
+    </div>
+  );
+}
+
 export function ElementProperties({
   details,
   selected,
@@ -2763,8 +2807,12 @@ export function ElementProperties({
   );
   if (!details) {
     if (selected === null && shownPackage) return inLanguage(<PackageProperties shown={shownPackage} languages={languages ?? LANGUAGES_UNKNOWN} t={t} />);
+    // Selected, and its details still being read: nothing is said yet (#1684).
+    if (selected !== null) return null;
     return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   }
+  if (details.type === 'none') return behindSelection(details, selected) ? null : <p className="datum-meta af-dock-empty">{t('elementPropertiesNone')}</p>;
+  if (details.type === 'moduleLine') return <ModuleLineSection line={details.line} t={t} behind={behindSelection(details, selected)} />;
   return details.type === 'element' ? inLanguage(
     <ElementSection
       details={details.element}

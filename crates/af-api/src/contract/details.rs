@@ -401,6 +401,49 @@ pub struct RelationshipDetails {
     pub clear_refusal: Option<String>,
 }
 
+/// What the details panel shows for a line of the architecture view shown
+/// (#1684): derived as the view is, and read only (CA13). It is of no SACM
+/// element, but sums up what runs between two modules (CA10).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleLine {
+    /// The line's id in the diagram.
+    pub id: String,
+    pub from: ModuleLineEnd,
+    pub to: ModuleLineEnd,
+    /// What runs from `from` to `to`.
+    pub forward: ModuleRelation,
+    /// What runs from `to` back to `from`; null when nothing does.
+    pub backward: Option<ModuleRelation>,
+}
+
+/// An end of a line of the architecture view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleLineEnd {
+    /// The SACM id of the module or contract module.
+    pub id: String,
+    /// Its identifier (MX5).
+    pub identifier: String,
+    /// The identifiers of its interfaces the line goes through (CA11).
+    pub interfaces: Vec<String>,
+}
+
+/// What runs one way between two modules (GSN v3 Table 1:4-4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ModuleRelation {
+    /// ModuleSupportedBy.
+    SupportedBy,
+    /// ModuleInContextOf.
+    InContextOf,
+    /// The composite: both.
+    Composite,
+}
+
 /// A relationship's declaration, SACM 2.3's `AssertionDeclaration`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
