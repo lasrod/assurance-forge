@@ -37,6 +37,8 @@ was built from. [How to check it](guide.md) is in the security guide.
 - **Harm that is hidden well.** Checks and one careful reader can miss it. The
   project has one maintainer, and no independent reviewer yet.
 - **The maintainer's account being taken over.** Whoever holds it can add code.
+  [How it is protected](maintainer-account.md), and what is done if it happens,
+  has a page of its own.
 - **Harm in a library that Assurance Forge uses.** Versions are fixed and
   compared with lists of known vulnerabilities, which does not find an unknown
   one.
