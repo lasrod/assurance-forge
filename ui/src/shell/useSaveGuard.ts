@@ -1,15 +1,19 @@
-// What is asked before changes not saved are lost (S8), or a save in the browser
+// What is asked before changes not saved are lost (S8), a view's own work among
+// them, or a save in the browser
 // leaves the files a case cites behind (SF8); and File ▸ Save behind both.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../i18n/messages';
 import type { LinkedFile, Review } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
+import type { ViewWork } from '../shared/centreView';
 
 /** What was asked about, as not saved, before going on. */
 export interface Asked {
   modified: boolean;
   reviewModified: boolean;
+  /** A view of the centre held work of its own. */
+  viewsHeld: boolean;
 }
 
 export function useSaveGuard({
@@ -21,6 +25,7 @@ export function useSaveGuard({
   modified,
   linked,
   fileReadOnly,
+  works,
   doc,
 }: Pick<CaseDocument, 'opened' | 'diagram' | 'history'> & {
   core: CaseDocument['core'];
@@ -28,6 +33,8 @@ export function useSaveGuard({
   modified: boolean;
   linked: readonly LinkedFile[];
   fileReadOnly: MessageKey | null;
+  /** What the views of the centre hold that is not saved. */
+  works: readonly ViewWork[];
   doc: Pick<CaseDocument, 'save' | 'settledHistory'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
@@ -79,20 +86,34 @@ export function useSaveGuard({
   useEffect(() => {
     if (!reviewModified) setLosing(null);
   }, [reviewModified]);
-  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
+  const worksNow = useRef(works);
+  worksNow.current = works;
+  const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
+  const { settledHistory } = doc;
+  /** Asks about what each view holds, the review and then the case, as `reviewModified` and `modified` say, before `then`. */
   const ask = useCallback((modified: boolean, reviewModified: boolean, then: (asked: Asked) => void) => {
-    const on = () => then({ modified, reviewModified });
-    const unsavedThen = () => {
-      if (modified) setUnsaved(() => on);
-      else on();
+    const held = worksNow.current;
+    const rest = (modified: boolean, reviewModified: boolean) => {
+      const on = () => then({ modified, reviewModified, viewsHeld: held.length > 0 });
+      const unsavedThen = () => {
+        if (modified) setUnsaved(() => on);
+        else on();
+      };
+      if (reviewModified) setLosing(() => unsavedThen);
+      else unsavedThen();
     };
-    if (reviewModified) setLosing(() => unsavedThen);
-    else unsavedThen();
-  }, []);
+    if (held.length === 0) return rest(modified, reviewModified);
+    // Read again after: a view's save may have changed either.
+    const restNow = () =>
+      void settledHistory().then(
+        (past) => rest(past?.modified ?? modified, past?.reviewModified ?? reviewModified),
+        () => rest(modified, reviewModified),
+      );
+    held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), restNow)();
+  }, [settledHistory]);
   const guard = useCallback((then: (asked: Asked) => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
   // `guard`, once the edits on their way are answered: a text field left by
   // the click that asked has sent its text, and is asked about.
-  const { settledHistory } = doc;
   const guardSettled = useCallback(
     (then: (asked: Asked) => void) =>
       void settledHistory().then(
@@ -145,6 +166,8 @@ export function useSaveGuard({
     findingsNow,
     unsaved,
     setUnsaved,
+    unsavedView,
+    setUnsavedView,
     findingsHeld,
     proposalsHeld,
     marksHeld,

@@ -113,7 +113,7 @@ import {
 } from './design';
 import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { quoting, slot } from './shared/caseText';
-import type { CentreView, CentreViewActions } from './shared/centreView';
+import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
   choosePanels,
   isPanel,
@@ -286,6 +286,30 @@ export function App({
   const [centre, setCentre] = useState<{ view: string; of: typeof opened } | null>(null);
   // What each view does when an entry of its in a menu is chosen (IV6).
   const [viewActions] = useState(() => new Map(views.map((each) => [each.id, createRef<CentreViewActions>()])));
+  // What each view holds that is not saved, by its id: of the file it was
+  // said for alone, as another starts every view anew.
+  const hasDiagram = diagram !== null;
+  const [viewWorks, setViewWorks] = useState<{ of: typeof opened; works: ReadonlyMap<string, ViewWork> } | null>(null);
+  const works = useMemo(() => (hasDiagram && viewWorks?.of === opened ? [...viewWorks.works.values()] : []), [hasDiagram, viewWorks, opened]);
+  // The same for a view as long as the file is open, so that it may be what an effect of the view's depends on.
+  const viewHolds = useMemo(
+    () =>
+      new Map(
+        views.map(({ id }) => [
+          id,
+          (work: ViewWork | null) =>
+            setViewWorks((now) => {
+              const held = now?.of === opened ? now.works : new Map<string, ViewWork>();
+              if ((held.get(id) ?? null) === work) return now;
+              const works = new Map(held);
+              if (work) works.set(id, work);
+              else works.delete(id);
+              return { of: opened, works };
+            }),
+        ]),
+      ),
+    [views, opened],
+  );
   const showPackage = (id: string | null) => {
     setCentre(null);
     focusOnShow.current = null;
@@ -994,7 +1018,15 @@ export function App({
   const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
   /** A view by its id, or the diagram. */
   const showView = (id: string) => setCentre(id === DIAGRAM ? null : { view: id, of: opened });
+  // The element a view selects while it stays: until it is the one selected,
+  // no change on the way there leaves the view. Another choice made
+  // meanwhile, or another file, ends the wait for it.
+  const viewSelects = useRef<{ id: string; of: typeof opened } | null>(null);
   useEffect(() => {
+    const asked = viewSelects.current;
+    const coming = asked !== null && wanted.current?.view === true && wanted.current.id === asked.id;
+    if (!coming) viewSelects.current = null;
+    if (asked?.of === opened && (coming || asked.id === selected)) return;
     setCentre(null);
   }, [selected, navigatorRow, shownPackage, shownArchitecture, proposalOpen, opened]);
   // A place or an element to connect is chosen on the canvas, which nothing
@@ -1866,7 +1898,8 @@ export function App({
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
   // `after`, when given, is done in place of selecting `id` once the package is shown.
-  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void } | null>(null);
+  // `view`: asked by a view that stays, which selects it beneath.
+  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void; view?: boolean } | null>(null);
   /** Answers whether the package is shown: false at once when it is shown already, as no new diagram will come. */
   const showIn = (id: string, pkg: string | null, field?: TypedField, after?: () => void): Promise<boolean> => {
     // The package is shown already: no new diagram will come. Its
@@ -1980,6 +2013,30 @@ export function App({
       selectAndShow(id);
     } else focusWhenShown(null, showIn(id, null));
   };
+  /** An element chosen in a view that stays: selected beneath it, in the whole case where the diagram shown does not draw it. */
+  const selectFromView = (id: string) => {
+    // The whole case is on its way for another: this one is selected in it.
+    if (wanted.current?.view) {
+      wanted.current.id = id;
+      viewSelects.current = { id, of: opened };
+      return;
+    }
+    if (id !== selected) viewSelects.current = { id, of: opened };
+    const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
+    if (drawn || (shownPackage === null && !shownArchitecture)) {
+      selectInView(id);
+      return;
+    }
+    viewSelects.current = { id, of: opened };
+    focusOnShow.current = null;
+    const asked = { id, package: null, view: true };
+    wanted.current = asked;
+    void doc.showPackage(null).then((done) => {
+      if (done || wanted.current !== asked) return;
+      wanted.current = null;
+      viewSelects.current = null;
+    });
+  };
   const showModuleFromView = (id: string) => {
     showView(DIAGRAM);
     setContractForm('diagram');
@@ -1996,6 +2053,7 @@ export function App({
     // of its elements: nothing is selected, then or later.
     if (shownArchitecture) return;
     if (asked.after) asked.after();
+    else if (asked.view) selectInView(asked.id);
     else selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
     // Only once the diagram asked for is the one shown.
@@ -2218,7 +2276,7 @@ export function App({
   useEffect(() => saveLayout(layout), [layout]);
 
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, doc });
+  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2230,18 +2288,20 @@ export function App({
   // is drawn so, the browser's own question is still set.
   const [reloading, setReloading] = useState(false);
   useEffect(() => {
-    if (reloading && !modified && !reviewModified) location.reload();
-  }, [reloading, modified, reviewModified]);
+    if (reloading && !modified && !reviewModified && works.length === 0) location.reload();
+  }, [reloading, modified, reviewModified, works]);
+  const worksLeft = useRef(works);
+  worksLeft.current = works;
   const reloadPage = () =>
     guardSettled((asked) => {
       const go = () => {
         const late = new Promise((resolve) => setTimeout(resolve, RELOAD_CLOSE_MS));
         void Promise.race([doc.closeFile().catch(() => undefined), late]).then(() => setReloading(true));
       };
-      if (!asked.modified && !asked.reviewModified) go();
+      if (!asked.modified && !asked.reviewModified && !asked.viewsHeld) go();
       else
         void doc.settledHistory().then((now) => {
-          const saved = (asked.modified && !now?.modified) || (asked.reviewModified && !now?.reviewModified);
+          const saved = (asked.modified && !now?.modified) || (asked.reviewModified && !now?.reviewModified) || (asked.viewsHeld && worksLeft.current.length === 0);
           if (saved) setReloadAsk(true);
           else go();
         }, () => setReloadAsk(true));
@@ -2271,14 +2331,14 @@ export function App({
   }, [core, guardSettled]);
   // The browser asks itself, in words of its own, before the page goes.
   useEffect(() => {
-    if ((!modified && !reviewModified) || core?.closeGuard) return;
+    if ((!modified && !reviewModified && works.length === 0) || core?.closeGuard) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, core]);
+  }, [modified, reviewModified, works, core]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -3767,6 +3827,8 @@ export function App({
                   outline={outline}
                   descriptions={descriptions}
                   packages={packages}
+                  select={selectFromView}
+                  holds={viewHolds.get(id)!}
                   showElement={showFromView}
                   showModule={showModuleFromView}
                   openPanel={showPanel}
@@ -3777,6 +3839,7 @@ export function App({
                     accept: findings.acceptOn,
                     dismiss: findings.dismissOn,
                     recordedAs,
+                    recordedName: named,
                     // Not while a proposal is shown, when the core refuses a request.
                     ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
                     unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
@@ -3886,6 +3949,27 @@ export function App({
               startUsePattern(goal);
             }}
             onCancel={() => setUseAsk(null)}
+          />
+        )}
+        {hasFile && (
+          // Before the review and the case (S8): what a view holds of its own.
+          <UnsavedDialog
+            name={unsavedView?.work.name ?? ''}
+            open={unsavedView !== null}
+            t={t}
+            onCancel={() => setUnsavedView(null)}
+            onDiscard={() => {
+              const then = unsavedView?.then;
+              setUnsavedView(null);
+              then?.();
+            }}
+            onSave={() => {
+              const asked = unsavedView;
+              setUnsavedView(null);
+              void asked?.work.save().then((saved) => {
+                if (saved) asked.then();
+              });
+            }}
           />
         )}
         {hasFile && (

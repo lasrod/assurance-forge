@@ -55,7 +55,6 @@ rule more: `App.tsx` imports no view.
 | Left out | Why |
 |---|---|
 | Views loaded while the application runs, from a file or an address | Code from outside in a page that holds a safety case. Not wanted |
-| A view that holds work not saved | None does. The question before closing (`useSaveGuard`) knows the case and the review; making those two a list belongs with the first view that needs a third |
 | Splitting the rest of `App.tsx` | Worth doing, and larger. This takes out one feature whole |
 
 ## Steps
@@ -106,6 +105,14 @@ Overview has now.
      an application's own entry page is `main.tsx`'s few lines. A core started
      after Cancel stopped an open comes from the same worker; it was always
      this one's.
+
+Added since, as views need it:
+
+- `select` chooses an element and stays in the view; `showElement` leaves for
+  the diagram.
+- `holds` says what a view holds that is not saved. Before the file closes or
+  is replaced, and before the page or the window goes, it is asked about first,
+  then the review, then the case (`useSaveGuard`).
 
 What to watch:
 
