@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch15) is accepted.",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch16) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -2472,7 +2472,7 @@ fn supply_chain() -> Node {
                                                 "The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them.",
                                             ),
                                             Strategy(
-                                                "Argument over the ways in: writing to the repository, a suggested change, and an issue or comment that an agent reads.",
+                                                "Argument over the ways in: writing to the repository, a suggested change, an issue or comment that an agent reads, and a takeover of the maintainer's account.",
                                                 vec![
                                                     Goal(
                                                         "G1.6.16",
@@ -2506,7 +2506,7 @@ fn supply_chain() -> Node {
                                                     ),
                                                     Goal(
                                                         "G1.6.18",
-                                                        "The tool agents read issues and pull requests with leaves out what someone outside wrote, unless it is an issue the maintainer has accepted.",
+                                                        "The tool through which AI agents read issues and pull requests hides text written outside the project, except the text of an issue the maintainer has accepted.",
                                                         vec![
                                                             Context(
                                                                 "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
@@ -2525,6 +2525,32 @@ fn supply_chain() -> Node {
                                                             ),
                                                         ],
                                                     ),
+                                                    Goal(
+                                                        "G1.6.19",
+                                                        "Signing in to the maintainer's GitHub account takes more than a password, and the maintainer's computer locks itself and has an encrypted system disk.",
+                                                        vec![
+                                                            Context(
+                                                                "These are settings of the maintainer's account and computer, which no test reads. The evidence is the maintainer's own statement, with its date.",
+                                                            ),
+                                                            Solution(
+                                                                "The maintainer's statement: what makes a takeover of the account unlikely.",
+                                                                "docs/security/maintainer-account.md#what-makes-it-unlikely",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.6.20",
+                                                        "If the maintainer's GitHub account is taken over, there are written steps to shut the intruder out, find what was changed and undo it.",
+                                                        vec![
+                                                            Context(
+                                                                "The steps have not been practised.",
+                                                            ),
+                                                            Solution(
+                                                                "The maintainer's statement: what is done if the account is taken over.",
+                                                                "docs/security/maintainer-account.md#what-is-done-if-it-happens",
+                                                            ),
+                                                        ],
+                                                    ),
                                                 ],
                                             ),
                                             Challenge(
@@ -2535,7 +2561,14 @@ fn supply_chain() -> Node {
                                                 )],
                                             ),
                                             Challenge(
-                                                "Someone who takes over the maintainer's GitHub account can add code, and an agent that breaks its rules can approve and merge a change, because it uses the same account.",
+                                                "Someone who takes over the maintainer's GitHub account, for example with a computer stolen while it is unlocked, can add code until they are shut out: nobody else has to approve. The maintainer accepted this risk in writing for 1.0 on 25 December 2026.",
+                                                vec![Solution(
+                                                    "The maintainer's statement: what is still possible.",
+                                                    "docs/security/maintainer-account.md#what-is-still-possible",
+                                                )],
+                                            ),
+                                            Challenge(
+                                                "An AI agent that breaks its rules can approve and merge a change, because it uses the maintainer's GitHub account.",
                                                 vec![Solution(
                                                     "The threat model's row RL7, with its residual risk.",
                                                     "docs/security/threat-model.md#b11-the-build-and-release-path",

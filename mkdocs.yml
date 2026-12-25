@@ -73,6 +73,7 @@ nav:
     - "The web application's hosting": security/web-hosting.md
     - "The cause behind a security fault": security/causes.md
     - "Can anyone add code to Assurance Forge?": security/outside-contributions.md
+    - "How the maintainer's account is protected": security/maintainer-account.md
     - "OpenSSF Best Practices: the answers for the badge": security/openssf-best-practices.md
     - "Release 1.0: the verification report (draft)": security/releases/1.0.md
     - "Release 0.5.0: the assurance pilot's report": security/releases/0.5.0.md
