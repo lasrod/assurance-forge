@@ -190,6 +190,12 @@ jobs:
       # Run when the check above fails too, so both are reported.
       - if: success() || failure()
         run: python3 -m unittest discover -s .github/scripts -v
+      # Each action's commit is the one its own project's version names, and
+      # not a fork's (#1701). Weekly too: a version is moved without a change
+      # here.
+      - name: The actions' pinned commits
+        if: success() || failure()
+        run: python3 .github/scripts/action_pins.py
 
   owasp-gaps:
     name: Security pages (each gap has an open issue)
