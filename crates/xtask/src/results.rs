@@ -9,7 +9,8 @@
 //! written by `record` alone, holds what CI said. A check that failed, did
 //! not run, or did not print what shows that it ran is refused, so no page
 //! says that it passed. GitHub keeps a run's log for 90 days, so a page is
-//! recorded within that time; the page and the record stay.
+//! recorded within that time; the page and the record stay. What a page
+//! holds, and why, is in `docs/testing/test-results.md`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -41,8 +42,21 @@ pub struct Check {
     pub evidence: String,
     pub title: String,
     pub checked: String,
+    /// What counts as a pass.
+    pub expected: String,
     pub limits: String,
     pub from: Vec<From>,
+    /// What was found wrong with a result after its page was made.
+    #[serde(default)]
+    pub correction: Vec<Correction>,
+}
+
+/// What a reader of a page made before must know of a check.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    pub page: String,
+    pub text: String,
 }
 
 /// A CI job a result is read from.
@@ -51,6 +65,8 @@ pub struct Check {
 pub struct From {
     pub workflow: String,
     pub job: String,
+    /// The system it runs on.
+    pub on: String,
     /// The lines its log must have; one that ends with `*` begins so.
     pub says: Vec<String>,
 }
@@ -67,18 +83,48 @@ pub struct Record {
 #[serde(deny_unknown_fields)]
 pub struct Page {
     pub commit: String,
+    /// The day it was last recorded, UTC.
+    pub made: String,
+    /// How every job of the workflows the results are from ended.
+    pub jobs: Jobs,
     /// By the check's evidence.
     pub passed: BTreeMap<String, Passed>,
 }
 
-/// A check that passed.
+/// How the jobs of a commit ended: the results are chosen from among them, so
+/// a reader is told of the rest.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Jobs {
+    pub passed: usize,
+    pub skipped: usize,
+    /// The names of those that did not pass.
+    pub failed: Vec<String>,
+}
+
+/// A check that passed, in the words it had when it was recorded: a check
+/// made stronger later never says so of an earlier result.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Passed {
+    pub title: String,
+    pub checked: String,
+    pub expected: String,
+    pub limits: String,
     /// The day its last job ended, UTC.
     pub date: String,
-    /// The pages of the jobs, in the order of the check's.
-    pub jobs: Vec<String>,
+    pub runs: Vec<Run>,
+}
+
+/// A job a result was read from.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub job: String,
+    pub on: String,
+    pub url: String,
+    /// How often it had failed at this commit before it passed.
+    pub failed_before: usize,
 }
 
 /// A CI job as GitHub gives it.
@@ -119,6 +165,10 @@ pub fn checks(text: &str) -> Result<Vec<Check>, String> {
                 "{CHECKS}: {} does not say what shows that it ran",
                 check.evidence
             ));
+        }
+        let words = [&check.title, &check.checked, &check.expected, &check.limits];
+        if words.iter().any(|text| text.trim().is_empty()) {
+            return Err(format!("{CHECKS}: {} leaves a text empty", check.evidence));
         }
     }
     Ok(file.check)
@@ -166,7 +216,16 @@ fn printed(line: &str) -> &str {
     }
 }
 
-/// The page `name`: each check it has a result of, in the order of `checks`.
+/// What the page `name` is of.
+fn version(name: &str) -> String {
+    match name {
+        "main" => "the development version".to_owned(),
+        "weekly" => "the weekly run".to_owned(),
+        _ => format!("release {name}"),
+    }
+}
+
+/// The page `name`: each result it has, in the order of `checks`.
 ///
 /// # Errors
 ///
@@ -181,49 +240,92 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
     }
     let commit = &page.commit;
     let short = commit.get(..8).unwrap_or(commit);
-    let version = if name == "main" {
-        "the development version".to_owned()
+    let version = version(name);
+    let failed = if page.jobs.failed.is_empty() {
+        "none failed".to_owned()
     } else {
-        format!("release {name}")
+        format!(
+            "{} failed ({})",
+            page.jobs.failed.len(),
+            page.jobs.failed.join(", ")
+        )
     };
     let mut out = format!(
         "# Test results: {version}\n\n\
          <!-- Made by `cargo xtask results` from docs/assurance/checks.toml and \
          docs/assurance/results.json. Do not edit. -->\n\n\
          What was checked of Assurance Forge, and what came out, for a reader of its \
-         security case. All of it is of {version} at commit \
-         [{short}]({REPOSITORY}/commit/{commit}).\n\n\
-         The checks run automatically on GitHub. A result is copied here only when \
-         GitHub says that the check ran and passed.\n"
+         security case.\n\n\
+         | | |\n|---|---|\n\
+         | What was tested | Assurance Forge, {version}, at commit [{short}]({REPOSITORY}/commit/{commit}) |\n\
+         | Report | {name}-{short}, made on {} |\n\
+         | Results in this report | {}, all passed |\n\
+         | All the automatic checks of this commit | {} passed, {failed}, {} not needed and skipped |\n\
+         | Who did the testing | The project itself, automatically, on GitHub's computers. No independent tester took part |\n\n\
+         The results are of this commit alone, and say nothing of a later version. A result is \
+         copied here only when GitHub says that the check ran and passed. The report holds the \
+         results the security case cites, not every check there is.\n",
+        day(&page.made),
+        page.passed.len(),
+        page.jobs.passed,
+        page.jobs.skipped,
     );
     for check in checks {
         let Some(passed) = page.passed.get(&check.evidence) else {
             continue;
         };
         let path = check.evidence.split('#').next().unwrap_or_default();
-        let runs: Vec<String> = check
-            .from
+        let links: Vec<String> = passed
+            .runs
             .iter()
-            .zip(&passed.jobs)
-            .map(|(from, url)| format!("[{}]({url})", from.job))
+            .map(|run| format!("[{}]({})", run.job, run.url))
             .collect();
+        let mut systems: Vec<&str> = Vec::new();
+        for run in &passed.runs {
+            if !systems.contains(&run.on.as_str()) {
+                systems.push(&run.on);
+            }
+        }
         // Writing to a String does not fail.
         let _ = write!(
             out,
-            "\n## {}\n\n\
-             **Passed** on {}.\n\n\
-             **What was checked.** {}\n\n\
+            "\n## {}\n\n**Passed** on {}, on {}.\n",
+            passed.title,
+            day(&passed.date),
+            systems.join(" and "),
+        );
+        let failed: usize = passed.runs.iter().map(|run| run.failed_before).sum();
+        if failed > 0 {
+            let times = if failed == 1 {
+                "once"
+            } else {
+                "more than once"
+            };
+            let _ = write!(
+                out,
+                "\n**Run again.** Its job failed {times} on this commit before it passed.\n"
+            );
+        }
+        for correction in check.correction.iter().filter(|it| it.page == name) {
+            let _ = write!(out, "\n**Found later.** {}\n", correction.text);
+        }
+        let _ = write!(
+            out,
+            "\n**What was checked.** {}\n\n\
+             **What counts as a pass.** {}\n\n\
              **What this does not show.** {}\n\n\
              **To look closer.** The run on GitHub: {}. What does the checking: \
              [{path}]({REPOSITORY}/blob/{commit}/{path}).\n",
-            check.title,
-            day(&passed.date),
-            check.checked,
-            check.limits,
-            runs.join(", "),
+            passed.checked,
+            passed.expected,
+            passed.limits,
+            links.join(", "),
         );
     }
-    out.push_str("\nGitHub keeps the full log of a run for 90 days. This page stays.\n");
+    out.push_str(
+        "\n---\n\nEnd of the report. GitHub keeps the full log of a run for 90 days. This page \
+         stays.\n",
+    );
     Ok(out)
 }
 
@@ -278,15 +380,23 @@ pub fn write(root: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Looks up the result at `commit`, a full id, of each check, or of those
-/// whose evidence is in `only`, and records them as the page `name`.
+/// whose evidence is in `only`, and records them on the page `name`: `main`,
+/// `weekly`, or a release, by its tag, whose commit it then must be. Named
+/// checks join those the page has at the same commit.
 ///
 /// # Errors
 ///
 /// Every check without a pass, and why; then nothing is recorded.
 pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(), String> {
-    let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
-    if name.is_empty() || name.starts_with('.') || !name.chars().all(safe) {
-        return Err(format!("{name} is no name of a page"));
+    if !matches!(name, "main" | "weekly") {
+        let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
+        if !name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(safe) {
+            return Err(format!("{name} is no page: main, weekly or a release"));
+        }
+        let tagged = crate::assurance::commit(root, &format!("refs/tags/{name}"))?;
+        if tagged != commit {
+            return Err(format!("release {name} is {tagged}, not {commit}"));
+        }
     }
     let text =
         std::fs::read_to_string(root.join(CHECKS)).map_err(|error| format!("{CHECKS}: {error}"))?;
@@ -297,33 +407,59 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     {
         return Err(format!("{unknown} is no check of {CHECKS}"));
     }
+    let path = root.join(RECORD);
+    let mut held = match std::fs::read_to_string(&path) {
+        Ok(text) => record(&text)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record::default(),
+        Err(error) => return Err(format!("{RECORD}: {error}")),
+    };
+    let mut passed = BTreeMap::new();
+    if !only.is_empty()
+        && let Some(page) = held.pages.remove(name)
+    {
+        if page.commit != commit {
+            return Err(format!(
+                "the page {name} is of {}: record all its checks at {commit}, or name none",
+                page.commit
+            ));
+        }
+        passed = page.passed;
+    }
     let jobs = jobs(root, commit)?;
     let mut logs: BTreeMap<u64, String> = BTreeMap::new();
-    let mut passed = BTreeMap::new();
     let mut wrong = Vec::new();
     for check in &checks {
         if !only.is_empty() && !only.contains(&check.evidence.as_str()) {
             continue;
         }
         let mut found = Passed {
+            title: check.title.clone(),
+            checked: check.checked.clone(),
+            expected: check.expected.clone(),
+            limits: check.limits.clone(),
             date: String::new(),
-            jobs: Vec::new(),
+            runs: Vec::new(),
         };
         for from in &check.from {
-            let result = job(&jobs, from).and_then(|job| {
+            let result = job(&jobs, from).and_then(|found| {
+                let job = &found.job;
                 if job.conclusion.as_deref() == Some("success") && !logs.contains_key(&job.id) {
-                    let path = format!("repos/{{owner}}/{{repo}}/actions/jobs/{}/logs", job.id);
-                    logs.insert(job.id, gh(root, &[&path])?);
+                    logs.insert(job.id, gh(root, &[&api(&format!("jobs/{}/logs", job.id))])?);
                 }
                 shows(from, job, logs.get(&job.id).map_or("", String::as_str))?;
-                Ok(job)
+                Ok(found)
             });
             match result {
-                Ok(job) => {
-                    let ended = job.completed_at.as_deref().unwrap_or_default();
+                Ok(of) => {
+                    let ended = of.job.completed_at.as_deref().unwrap_or_default();
                     let date = ended.split('T').next().unwrap_or_default();
                     found.date = found.date.max(date.to_owned());
-                    found.jobs.push(job.html_url.clone());
+                    found.runs.push(Run {
+                        job: of.job.name.clone(),
+                        on: from.on.clone(),
+                        url: of.job.html_url.clone(),
+                        failed_before: of.failed_before,
+                    });
                 }
                 Err(error) => wrong.push(format!("{}: {error}", check.evidence)),
             }
@@ -333,16 +469,14 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     if !wrong.is_empty() {
         return Err(format!("nothing is recorded:\n{}", wrong.join("\n")));
     }
-    let path = root.join(RECORD);
-    let mut held = match std::fs::read_to_string(&path) {
-        Ok(text) => record(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record::default(),
-        Err(error) => return Err(format!("{RECORD}: {error}")),
-    };
     held.pages.insert(
         name.to_owned(),
         Page {
             commit: commit.to_owned(),
+            made: gh(root, &["--jq", "now | todate | .[:10]", "rate_limit"])?
+                .trim()
+                .to_owned(),
+            jobs: ended(&jobs)?,
             passed,
         },
     );
@@ -350,44 +484,97 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     std::fs::write(&path, text + "\n").map_err(|error| format!("{RECORD}: {error}"))
 }
 
-/// The one job `from` names.
-fn job<'a>(jobs: &'a [(String, Job)], from: &From) -> Result<&'a Job, String> {
-    let mut named = jobs
+/// A job of a run at the commit.
+#[derive(Clone, Debug)]
+struct Found {
+    workflow: String,
+    job: Job,
+    failed_before: usize,
+}
+
+/// How the jobs ended.
+///
+/// # Errors
+///
+/// When one still runs: how it ends would be missing from the page.
+fn ended(jobs: &[Found]) -> Result<Jobs, String> {
+    let mut all = Jobs::default();
+    for Found { workflow, job, .. } in jobs {
+        match job.conclusion.as_deref() {
+            Some("success") => all.passed += 1,
+            Some("skipped" | "neutral") => all.skipped += 1,
+            Some(_) => all.failed.push(format!("{workflow}: {}", job.name)),
+            None => return Err(format!("{workflow}: {} has not ended", job.name)),
+        }
+    }
+    Ok(all)
+}
+
+/// The one job `from` names, but for those skipped where another ran.
+fn job<'a>(jobs: &'a [Found], from: &From) -> Result<&'a Found, String> {
+    let named: Vec<&Found> = jobs
         .iter()
-        .filter(|(workflow, job)| *workflow == from.workflow && job.name == from.job)
-        .map(|(_, job)| job);
-    match (named.next(), named.next()) {
+        .filter(|it| it.workflow == from.workflow && it.job.name == from.job)
+        .collect();
+    let mut ran = named
+        .iter()
+        .filter(|it| it.job.conclusion.as_deref() != Some("skipped"));
+    match (ran.next(), ran.next()) {
         (Some(job), None) => Ok(job),
-        (None, _) => Err(format!("{} has no job {}", from.workflow, from.job)),
+        (None, _) if named.is_empty() => Err(format!("{} has no job {}", from.workflow, from.job)),
+        (None, _) => Err(format!("the job {} is skipped", from.job)),
         _ => Err(format!("{} has several jobs {}", from.workflow, from.job)),
     }
 }
 
-/// The jobs of the runs a push of `commit` to main started, each with its
-/// workflow's name.
-fn jobs(root: &Path, commit: &str) -> Result<Vec<(String, Job)>, String> {
-    let query = format!(
-        "repos/{{owner}}/{{repo}}/actions/runs?head_sha={commit}&branch=main&event=push&per_page=100"
-    );
-    let runs = gh(
-        root,
-        &["--jq", ".workflow_runs[] | [.id, .name] | @json", &query],
-    )?;
+/// The path of the project's own Actions API, whatever the clone's remote.
+fn api(of: &str) -> String {
+    format!("repos/lasrod/assurance-forge/actions/{of}")
+}
+
+/// The jobs of the project's runs at `commit`, but those of a pull request,
+/// whose files are not the commit's alone.
+fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
+    let select = ".workflow_runs[] | select(.event | IN(\"push\", \"release\", \"schedule\")) \
+                  | [.id, .name, .run_attempt] | @json";
+    let query = api(&format!("runs?head_sha={commit}&per_page=100"));
+    let runs = gh(root, &["--jq", select, &query])?;
     let mut found = Vec::new();
     for run in runs.lines() {
-        let (id, workflow): (u64, String) =
+        let (id, workflow, attempt): (u64, String, u64) =
             serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
-        let query = format!("repos/{{owner}}/{{repo}}/actions/runs/{id}/jobs?per_page=100");
-        let jobs = gh(root, &["--paginate", "--jq", ".jobs[] | tojson", &query])?;
-        for job in jobs.lines() {
-            let job = serde_json::from_str(job).map_err(|error| format!("gh: {error}"))?;
-            found.push((workflow.clone(), job));
+        let mut before: Vec<Job> = Vec::new();
+        for earlier in 1..attempt {
+            before.extend(listed(root, &format!("runs/{id}/attempts/{earlier}/jobs"))?);
+        }
+        for job in listed(root, &format!("runs/{id}/jobs"))? {
+            let failed_before = before
+                .iter()
+                .filter(|it| it.name == job.name && it.id != job.id)
+                .filter(|it| !matches!(it.conclusion.as_deref(), Some("success" | "skipped")))
+                .count();
+            found.push(Found {
+                workflow: workflow.clone(),
+                job,
+                failed_before,
+            });
         }
     }
     if found.is_empty() {
-        return Err(format!("GitHub has no run of a push of {commit} to main"));
+        return Err(format!(
+            "GitHub has no run of {commit} but a pull request's"
+        ));
     }
     Ok(found)
+}
+
+/// The jobs a path of the Actions API lists.
+fn listed(root: &Path, path: &str) -> Result<Vec<Job>, String> {
+    let query = api(&format!("{path}?per_page=100"));
+    gh(root, &["--paginate", "--jq", ".jobs[] | tojson", &query])?
+        .lines()
+        .map(|job| serde_json::from_str(job).map_err(|error| format!("gh: {error}")))
+        .collect()
 }
 
 /// What `gh api` answers.

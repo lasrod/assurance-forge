@@ -1,47 +1,57 @@
 # The checks whose results the security case cites, in the words of a reader
 # who does not know the code. `cargo xtask results record <page> <commit>` looks
-# each one's result up in the CI runs of a commit of main and writes
-# docs/assurance/results/<page>.md; the results are never written by hand.
+# each one's result up in the CI runs of a commit and writes
+# docs/assurance/results/<page>.md; the results are never written by hand. What
+# an entry says, and why, is in docs/testing/test-results.md.
 #
-# evidence  what does the checking, as path#name: what the case's generator and
-#           docs/assurance/baseline.json know the evidence by
-# title     what a pass shows, as a sentence without its full stop
-# checked   what was checked, in plain words
-# limits    what a pass does not show
-# from      the CI jobs it is read from, and the lines each must have printed;
-#           a line that ends with * need only begin so
+# evidence    what does the checking, as path#name: what the case's generator
+#             and docs/assurance/baseline.json know the evidence by
+# title       what a pass shows, as a sentence without its full stop
+# checked     what was checked, in plain words
+# expected    what counts as a pass
+# limits      what a pass does not show
+# from        the CI jobs it is read from, the system each runs on, and the
+#             lines each must have printed; a line that ends with * need only
+#             begin so
+# correction  what was found wrong with a result after its page was made
 
 [[check]]
 evidence = ".github/workflows/ci.yml#rust"
 title = "The core builds for a platform that has no files and no network"
-checked = "The core is the part of Assurance Forge that holds a safety case and changes it. Every part of it was built for WebAssembly without an operating system, a platform that offers no files, network, threads or clock."
+checked = "The core is the part of Assurance Forge that holds a safety case and changes it. All of it was built for WebAssembly without an operating system, a platform that offers no files, network, threads or clock."
+expected = "The build ends without an error."
 limits = "A build alone does not rule out a call that would only fail when the program runs. The check that each part uses only what the architecture allows looks for such calls."
 
 [[check.from]]
 workflow = "CI"
 job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
 says = ["[core] cargo build -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown"]
 
 [[check]]
 evidence = "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries"
-title = "Each part of the program uses only what the architecture allows it"
-checked = "The architecture lists, for each part of the program, which other parts and which outside libraries it may use, and which parts may not reach files, the network, threads or the clock. The source code of every part was read and compared with that list."
-limits = "It reads the project's own source code. What a library does inside is not read."
+title = "The parts of the program keep to the boundaries the architecture sets"
+checked = "The architecture lists which of the program's other parts each part may use. Each part was compared with that list. For the parts of the core, the outside libraries they use were compared with a list too, and their source code was read for any use of files, the network, threads or the clock."
+expected = "No part uses another that its list does not allow, and no part of the core uses a library that is not on its list, or files, the network, threads or the clock."
+limits = "Which outside libraries the parts around the core use is not checked, and what a library does inside is not read."
 
 [[check.from]]
 workflow = "CI"
 job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
 says = ["test the_crates_hold_their_boundaries ... ok"]
 
 [[check]]
 evidence = "Cargo.toml#workspace.lints.rust"
-title = "The project's own code has no unsafe Rust"
-checked = "Rust lets a programmer switch off some of its memory safety in code marked unsafe. The project forbids that, and the compiler refuses any part that has such code. Every part of the program was compiled with this rule, and each was checked to be under it."
+title = "The project's own Rust code has no unsafe code"
+checked = "Rust lets a programmer switch off some of its memory safety in code marked unsafe. The project forbids that, so the compiler refuses any part that has such code. Every part of the program was compiled under this rule, on each system it is made for, and each part was checked to be under it."
+expected = "Every part is under the rule, and every part compiles."
 limits = "It covers the project's own code. Libraries the program uses may have unsafe code."
 
 [[check.from]]
 workflow = "CI"
 job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
 says = [
   "[core] cargo clippy --workspace --exclude af-connect-app --exclude af-desktop --exclude af-window --all-targets -- -D warnings",
   "test the_crates_hold_their_boundaries ... ok",
@@ -49,18 +59,27 @@ says = [
 
 [[check.from]]
 workflow = "CI"
-job = "Desktop (Windows build and smoke test)"
-says = ["[desktop] cargo clippy -p af-connect-app -p af-desktop -p af-window --all-targets -- -D warnings"]
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_crates_hold_their_boundaries ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_crates_hold_their_boundaries ... ok"]
 
 [[check]]
 evidence = ".github/scripts/check_tauri_config.py#check_capability"
 title = "The page in the desktop application is given only the basic permissions"
-checked = "The desktop application shows its interface as a page inside a window. The framework it is built on, Tauri, gives that page only the permissions the application lists. The list was checked to hold Tauri's basic set, core:default, and nothing more, for the main window alone and for no page from the internet. The check was also given lists that break each of these rules, and refused every one."
+checked = "The desktop application shows its interface as a page inside a window. The framework it is built on, Tauri, gives that page only the permissions the application lists. That list was read. The check itself was also tried on lists that break each of its rules."
+expected = "The list holds Tauri's basic set, core:default, and nothing more, for the main window alone and for no page from the internet; and every list that breaks a rule is refused."
 limits = "It does not cover the application's own commands, which need no permission from this list."
 
 [[check.from]]
 workflow = "Security"
 job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
 says = [
   "Tauri configuration: each program's CSP, and *",
   "test_the_repository_capabilities_pass (test_check_tauri_config.Capabilities.test_the_repository_capabilities_pass) ... ok",
@@ -72,33 +91,43 @@ says = [
 
 [[check]]
 evidence = "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection"
-title = "The project's own code opens no network connection"
-checked = "The source code of every part of the program was searched for the usual ways to open a connection to another computer, send it data or look up its address. None was found."
-limits = "The search is by name, so an unusual way could be missed. It reads the project's own source code, not what a library or the system's web view does."
+title = "The project's own Rust code opens no network connection"
+checked = "The Rust source code of every part of the program was searched, by name, for the usual ways to open a connection to another computer, send it data or look up its address."
+expected = "None of them is found."
+limits = "The search is by name, so an unusual way could be missed. The interface's own code, which is not Rust, is not searched, nor is what a library or the system's web view does."
 
 [[check.from]]
 workflow = "CI"
 job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
 says = ["test no_crate_of_the_project_opens_a_connection ... ok"]
+
+[[check.correction]]
+page = "0.5.0"
+text = "On 25 December 2026 this check was found to have left out most of two source files, by mistake. The whole of this release's files was then searched for the same names, apart from the automatic run, and none was found. Later versions of the check read every file whole."
 
 [[check]]
 evidence = "deny.toml#bans"
-title = "No library for web requests is used, but for the one Tauri brings"
-checked = "The list of all the libraries the program is built from was compared with the project's list of forbidden ones, which has the common libraries for making web requests. One of them, reqwest, is allowed only as a part of Tauri, the framework of the desktop application."
-limits = "It finds the forbidden libraries by name. It does not show that Tauri makes no web request with the one it brings."
+title = "No common Rust library for web requests is used, but for the ones Tauri brings"
+checked = "The list of all the Rust libraries the program is built from was compared with the project's list of forbidden ones, which has the common libraries for making web requests."
+expected = "None of them is used, but for reqwest, only as a part of Tauri, the framework of the desktop application, and hyper, which comes with it."
+limits = "It finds the forbidden libraries by name, so one that is not on the list is not found, and libraries for WebSocket connections are not on it. The interface's libraries, which are not Rust, are not looked at. It does not show that Tauri makes no web request."
 
 [[check.from]]
 workflow = "Security"
 job = "Rust dependencies (cargo-deny)"
+on = "Linux"
 says = ["advisories ok, bans ok, licenses ok, sources ok"]
 
 [[check]]
 evidence = "crates/af-desktop/packaging/network-check.mjs#read"
 title = "On Windows, the desktop application's web view connected to nothing outside the computer"
-checked = "The desktop application was built as it is for a release, started on Windows and left open for 90 seconds, while the web view it shows its interface in recorded every connection it made. All of them were to the computer itself."
+checked = "The desktop application was built as it is for a release, started on Windows and left open for 90 seconds, while the web view it shows its interface in kept a log of its network use."
+expected = "The log covers at least nine tenths of that time, and shows no connection and no data sent to another computer, and no search for another computer's address."
 limits = "It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux."
 
 [[check.from]]
 workflow = "CI"
 job = "Desktop (Windows build and smoke test)"
+on = "Windows"
 says = ["network-check: the webview of the release build made no connection beyond the computer"]

@@ -83,6 +83,7 @@ nav:
     - The review-quality eval: testing/review-eval.md
     - Code coverage: testing/coverage.md
     - What must hold after any edit: testing/properties.md
+    - The test results the security case cites: testing/test-results.md
     - The desktop and the browser answer alike: testing/contract.md
     - "Files of earlier versions, and saves that fail": testing/compatibility.md
     - "A live review, by hand": testing/live-review.md
