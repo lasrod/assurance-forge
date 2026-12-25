@@ -413,7 +413,7 @@ Built:
 
 ## af-wasm
 
-The browser shell: `af-api` compiled to WebAssembly, answering in JSON. It runs in a Web Worker of its own (`ui/src/core/wasm.worker.ts`, RS3 and P5 of the responsiveness plan), with the recovery copy beside it (`wasmCalls.ts`); the page sends each call of `Core.ts` as a message and keeps the downloads, the recent files, the web link to agents (`webAgents.ts`, step 3) and the agents' stand-in for the tests (`wasmCore.ts`, `workerLink.ts`).
+The browser shell: `af-api` compiled to WebAssembly, answering in JSON. It runs in a Web Worker of its own (`ui/src/core/wasm.worker.ts`, which names the compiled core for `serveCore.ts` to serve; RS3 and P5 of the responsiveness plan), with the recovery copy beside it (`wasmCalls.ts`); the page sends each call of `Core.ts` as a message and keeps the downloads, the recent files, the web link to agents (`webAgents.ts`, step 3) and the agents' stand-in for the tests (`wasmCore.ts`, `workerLink.ts`).
 
 Its files are named as the desktop's commands are (`af-desktop/src/commands/`), so a call of the page is found in the file of the same name in both shells.
 
