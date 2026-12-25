@@ -404,3 +404,29 @@ describe('the next proposal to decide on (RT9)', () => {
     expect(nextProposal(listed, 'P8', [waiting('P8'), waiting('P12', 'P7')])).toBeNull();
   });
 });
+
+describe('the Proposals filter’s order (#1649)', () => {
+  const proposals = { ...all, filter: 'proposals' as const };
+  // P13 is filed, and listed, before P17, which it is built on; P24 too: a fork.
+  const fork = [proposal('P13', { after: 'P17' }), proposal('P9', { after: null }), proposal('P17', { after: null }), proposal('P24', { after: 'P17' }), proposal('P28', { after: 'P24' })];
+
+  it('puts each after the one it is built on, indented under it', () => {
+    expect(rows(queue(review([], fork), proposals))).toEqual(['P9', 'P17', '  P13', '  P24', '    P28']);
+    // All keeps its own order.
+    expect(rows(queue(review([], fork), all))).toEqual(['P13', 'P9', 'P17', 'P24', 'P28']);
+  });
+
+  it('lists every one: built on one decided or gone, in its own place; indented no deeper than is drawn', () => {
+    const rejected = fork.map((each) => (each.id === 'P17' ? { ...each, status: { status: 'rejected', at: 1, by: null, note: null } as ReviewProposal['status'] } : each));
+    expect(rows(queue(review([], rejected), proposals))).toEqual(['P13', 'P9', 'P24', '  P28']);
+    expect(rows(queue(review([], rejected), { ...proposals, showDone: true }))).toEqual(['P13', 'P9', 'P24', '  P28', 'P17']);
+    const long = ['P1', 'P2', 'P3', 'P4', 'P5'].map((id, index) => proposal(id, { after: index === 0 ? null : `P${index}` }));
+    expect(queue(review([], long), proposals).map((row) => row.level)).toEqual([1, 2, 3, 4, 4]);
+  });
+
+  it('keeps one built on another under the element of that one', () => {
+    const shown = queue(review([], fork), proposals);
+    const nodes: Record<string, string> = { P9: 'G1', P17: 'G2', P13: 'G3', P24: 'G4', P28: 'G5' };
+    expect(elementGroups(shown, (each) => nodes[each.id]!, []).map((group) => `${group.node}: ${group.rows.length}`)).toEqual(['G1: 1', 'G2: 4']);
+  });
+});

@@ -467,8 +467,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('findingsRestored') };
     case 'proposalShown': {
       const shown = t('proposalShownStatus', { id: state.id });
-      // Accept and open next (RT9): both are said, as one status.
-      return { text: state.accepted ? [statusWords(state.accepted, t, language).text, shown].join(t('sentenceJoin')) : shown };
+      // Accept, or Reject, and open next (RT9): both are said, as one status.
+      return { text: state.decided ? [statusWords(state.decided, t, language).text, shown].join(t('sentenceJoin')) : shown };
     }
     case 'proposalClosed':
       return { text: t('proposalClosedStatus', { id: state.id }) };

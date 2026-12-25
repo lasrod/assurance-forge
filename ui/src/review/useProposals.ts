@@ -16,7 +16,7 @@ import type { ReviewActions } from './ReviewPanel';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
 import type { CaseDocument } from '../document/useDocument';
-import type { DocumentState, ProposalAccepted } from '../document/documentState';
+import type { DocumentState, ProposalAccepted, ProposalDecided, ProposalRejected } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -102,11 +102,11 @@ export function useProposals({
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const running = accepting(ids, said, accept);
-    acceptRun.current = running;
+    decideRun.current = running;
     return running;
   };
-  /** The accept on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
-  const acceptRun = useRef<Promise<unknown> | null>(null);
+  /** The accept or the rejection on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
+  const decideRun = useRef<Promise<unknown> | null>(null);
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const marked = new Set<string>();
     for (const id of ids) {
@@ -250,20 +250,26 @@ export function useProposals({
         : on.acceptChain(chain, notes, named, Date.now()),
     );
   };
-  const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
+  const rejectProposal = (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
     setDeciding(null);
+    const running = rejecting(id, note, those);
+    decideRun.current = running;
+    return running;
+  };
+  /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
+  const rejecting = async (id: string, note: string, those: readonly string[]): Promise<ProposalRejected | null> => {
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
       const empty = proposing?.id === id && proposing.commands === 0;
       // The proposal open is closed first: the core does not reject it open.
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
-      if (closed !== 'applied' || empty) return;
+      if (closed !== 'applied' || empty) return null;
     }
     const why = note.trim() === '' ? null : note;
     const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
     if (result.result !== 'done') {
       doc.say({ kind: 'editRefused', code: result.code, about: null });
-      return;
+      return null;
     }
     // Those built on it, when the user chose to reject them too (AU4):
     // only those the core rejected are said so.
@@ -272,7 +278,9 @@ export function useProposals({
       const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
       if (also.result === 'done') rejected.push(each);
     }
-    doc.say({ kind: 'proposalRejected', ids: rejected });
+    const said: ProposalRejected = { kind: 'proposalRejected', ids: rejected };
+    doc.say(said);
+    return said;
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {
@@ -284,14 +292,14 @@ export function useProposals({
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null; accepted?: ProposalAccepted } | null>(null);
+  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
-  const preview = (id: string | null, node: string | null, accepted?: ProposalAccepted): Promise<void> => {
-    previewWanted.current = { id, node, accepted };
+  const preview = (id: string | null, node: string | null, decided?: ProposalDecided): Promise<void> => {
+    previewWanted.current = { id, node, decided };
     if (previewRun.current) return previewRun.current;
     const running = (async () => {
       try {
-        await acceptRun.current?.catch(() => undefined);
+        await decideRun.current?.catch(() => undefined);
         for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
           previewWanted.current = null;
           const on = core;
@@ -326,8 +334,8 @@ export function useProposals({
             continue;
           }
           if (next.id === null) continue;
-          // Opened after an accept, what was accepted is still said (RT9).
-          const said: DocumentState | undefined = next.accepted ? { kind: 'proposalShown', id: next.id, accepted: next.accepted } : undefined;
+          // Opened after a decision, what was decided is still said (RT9).
+          const said: DocumentState | undefined = next.decided ? { kind: 'proposalShown', id: next.id, decided: next.decided } : undefined;
           const opened = await proposal((each) => each.openProposal(next.id ?? ''), said, followEdit);
           if (opened !== 'applied') forget();
         }
@@ -343,6 +351,7 @@ export function useProposals({
     preview,
     accept: (id) => setDeciding({ id, how: 'accept' }),
     acceptNow,
+    rejectNow: (id) => rejectProposal(id, ''),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     openPattern: (id) => openProposedPattern(id),

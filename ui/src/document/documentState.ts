@@ -29,6 +29,15 @@ export interface ProposalAccepted {
   made?: number;
 }
 
+/** Proposals rejected. */
+export interface ProposalRejected {
+  kind: 'proposalRejected';
+  ids: readonly string[];
+}
+
+/** What was decided of proposals, after which the next is opened (RT9). */
+export type ProposalDecided = ProposalAccepted | ProposalRejected;
+
 /**
  * `made`: the revision of the edit whose Undo the status line offers;
  * `edit`: that edit's own message, when this one is an agent's news said
@@ -267,11 +276,11 @@ export type Said =
   | { kind: 'changesClosed' }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
-  /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `accepted`, what was accepted just before the one shown was opened (RT9). */
-  | { kind: 'proposalShown'; id: string; accepted?: ProposalAccepted }
+  /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9). */
+  | { kind: 'proposalShown'; id: string; decided?: ProposalDecided }
   | { kind: 'proposalClosed'; id: string }
   | ProposalAccepted
-  | { kind: 'proposalRejected'; ids: readonly string[] }
+  | ProposalRejected
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
   /** `notJudged`: how many of the pass's guidelines could not be judged, which its mark does not say found nothing. */

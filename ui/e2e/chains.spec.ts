@@ -284,3 +284,22 @@ test('Accept and open next chooses one the accept made stale, to be checked firs
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(page.getByTestId('review-proposal-accept-next')).toBeVisible();
 });
+
+test('the Proposals filter lists each under the one it is built on, and Reject and open next goes on down it', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await panel(page).getByRole('radio', { name: 'Proposals 4' }).click();
+  await expect(rows(page)).toHaveText([/^P1 · /, /^P2 · /, /^P3 · /, /^P4 · /]);
+  for (const [id, level] of [['P2', '2'], ['P3', '3']] as const) await expect(row(page, id)).toHaveAttribute('data-level', level);
+  // Others are built on P1: its rejection asks about them.
+  await choose(page, 'P1');
+  await expect(page.getByTestId('review-proposal-reject-next')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-reject')).toBeVisible();
+  await choose(page, 'P4');
+  await expect(banner(page)).toContainText('Previewing P4');
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 rejected. Previewing proposal P1: your edits go into it, not the case.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(heading(page)).toBeFocused();
+  await expect(row(page, 'P4')).toHaveCount(0);
+});
