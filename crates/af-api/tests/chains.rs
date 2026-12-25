@@ -1102,3 +1102,96 @@ fn issue_1439_built_on_a_tagging_proposal_it_may_write_in_that_language() {
         Some("de")
     );
 }
+
+/// The statements of the case's elements that `texts` holds, sorted.
+fn worded(core: &Core, texts: &[&str]) -> Vec<String> {
+    let mut found: Vec<String> = core
+        .outline()
+        .unwrap_or_else(|| panic!("setup: no outline"))
+        .rows
+        .into_iter()
+        .filter_map(|row| statement(core, &row.id))
+        .filter(|text| texts.contains(&text.as_str()))
+        .collect();
+    found.sort();
+    found
+}
+
+/// #1651: one held stale, built on another, names what that one made also
+/// once that one is given other ids: made again, it writes to that one's
+/// element and never to the one another proposal made with the old id.
+#[test]
+fn au4_a_stale_one_names_what_the_one_it_is_built_on_made_after_its_ids_change() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Base.");
+    let made = |core: &mut Core, text: &str| {
+        let add = serde_json::json!({ "command": "add", "parent": goal, "kind": "Goal", "package": null, "as": "g" });
+        let (id, created) = propose(
+            core,
+            &serde_json::json!([add, { "command": "setText", "element": "$g",
+                "field": "Statement", "text": text, "language": "en" }]),
+            Some(&p1),
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+        (id, created[0][0].clone())
+    };
+    let (first, taken) = made(&mut core, "The first's.");
+    let (second, same) = made(&mut core, "The second's.");
+    assert_eq!(taken, same, "setup: both make the same id");
+    // On the second: its Goal worded again, and one of its own under it,
+    // whose id is the one the second's Goal is to get.
+    let under = serde_json::json!({ "command": "add", "parent": same, "kind": "Goal", "package": null, "as": "u" });
+    let (third, _) = propose(
+        &mut core,
+        &serde_json::json!([
+            { "command": "setText", "element": same, "field": "Statement",
+              "text": "The second's, reworded.", "language": "en" },
+            under,
+            { "command": "setText", "element": "$u", "field": "Statement",
+              "text": "Under the second's.", "language": "en" }
+        ]),
+        Some(&second),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    // The user edits the second, which holds the third stale.
+    assert!(!matches!(
+        core.open_proposal(&second),
+        EditResult::Refused { .. }
+    ));
+    assert!(!matches!(
+        core.set_text(&same, TextField::Statement, "The second's, edited."),
+        EditResult::Refused { .. }
+    ));
+    core.close_proposal(AT);
+    assert_eq!(held(&core, &third).0, "AF-REVIEW-034");
+    let accepted = |result: EditResult| {
+        assert!(!matches!(result, EditResult::Refused { .. }), "{result:?}");
+    };
+    accepted(core.accept_proposal(&p1, None, None, AT));
+    accepted(core.accept_proposal(&first, None, None, AT));
+    assert!(matches!(
+        core.remake_proposal(&third, AT),
+        ReviewResult::Done { .. }
+    ));
+    accepted(core.accept_chain(&[second, third], &[None, None], None, AT));
+    assert_eq!(statement(&core, &taken).as_deref(), Some("The first's."));
+    let texts = [
+        "The first's.",
+        "The second's, edited.",
+        "The second's, reworded.",
+        "Under the second's.",
+    ];
+    assert_eq!(
+        worded(&core, &texts),
+        strings(&[texts[0], texts[2], texts[3]])
+    );
+    // And the third's own Goal is under the second's, not the first's.
+    let rows = core.outline().unwrap_or_else(|| panic!("no outline")).rows;
+    let at = |text: &str| {
+        rows.iter()
+            .position(|row| statement(&core, &row.id).as_deref() == Some(text))
+            .unwrap_or_else(|| panic!("{text}"))
+    };
+    assert_eq!(at(texts[3]), at(texts[2]) + 1);
+    assert_eq!(rows[at(texts[3])].level, rows[at(texts[2])].level + 1);
+}
