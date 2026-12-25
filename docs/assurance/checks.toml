@@ -15,7 +15,8 @@
 # from        the CI jobs it is read from, the system each runs on, and the
 #             lines each must have printed. * stands for any text: in a line,
 #             a count or a time; in a job's name, the parts a job is split in,
-#             which must all pass, one of them with the lines
+#             which must all pass, one of them with the lines. by_hand = true
+#             reads it from the one run started by hand at the commit
 # correction  what was found wrong with a result after its page was made
 
 [[check]]
@@ -2134,6 +2135,21 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test the_nsis_hooks_are_wired_and_name_the_sacm_association ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left"
+title = "Installing and removing the application on Windows leaves what opened .sacm files as it was"
+checked = "An installer for Windows was made, and the application was installed and removed with it nine times over, each time from another start: with nothing set to open .sacm files, with another program set to open them, with the application installed twice, and with another program taking the files over while the application was installed."
+expected = "After each removal, the Windows settings for .sacm files are as they were before, or as another program set them in the meantime. Nothing of the application is left in them."
+limits = "The installer was made from the code of this version, with an empty page in place of the interface. It is not the installer that users download. Only the settings for .sacm files were looked at, for the one user who installed it, and on Windows alone."
+only = "release"
+
+[[check.from]]
+workflow = "CI"
+job = "Desktop package (Windows)"
+on = "Windows"
+says = ["the .sacm association cycles leave the registry as they found it"]
+by_hand = true
 
 [[check]]
 evidence = "crates/af-mcp/tests/distribution.rs#the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools"

@@ -17,6 +17,11 @@ case holds to that release.
 that commit, and records nothing unless every one ran and passed, and every run
 of the commit has ended. Checks can also be asked for by name: the page then
 holds those alone, and the command says what is wrong with one that is refused.
+A result is read from the runs CI makes by itself. A check that no such run has
+says `by_hand`, and is read from the one CI run that somebody started by hand on
+that commit: its result says so, and a commit with two such runs is refused, so
+that nobody runs a check until it passes. For a release, start that run once,
+before recording its page: `gh workflow run ci.yml --ref <tag>`.
 A page keeps the words a check had when its result was recorded. The command
 lists the checks whose file has changed since the commit, so that somebody reads
 their words against the earlier file. What is found wrong with a result later is

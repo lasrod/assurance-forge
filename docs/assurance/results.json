@@ -94,8 +94,8 @@
       "commit": "a663d6bcf17515897276c571bd99a62e87ee033c",
       "made": "2026-12-25",
       "jobs": {
-        "passed": 54,
-        "skipped": 5,
+        "passed": 82,
+        "skipped": 6,
         "failed": [],
         "again": []
       },
@@ -169,6 +169,22 @@
               "on": "Linux",
               "url": "https://github.com/lasrod/assurance-forge/actions/runs/51783620104/job/160091175440",
               "failed_before": 0
+            }
+          ]
+        },
+        "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left": {
+          "title": "Installing and removing the application on Windows leaves what opened .sacm files as it was",
+          "checked": "An installer for Windows was made, and the application was installed and removed with it nine times over, each time from another start: with nothing set to open .sacm files, with another program set to open them, with the application installed twice, and with another program taking the files over while the application was installed.",
+          "expected": "After each removal, the Windows settings for .sacm files are as they were before, or as another program set them in the meantime. Nothing of the application is left in them.",
+          "limits": "The installer was made from the code of this version, with an empty page in place of the interface. It is not the installer that users download. Only the settings for .sacm files were looked at, for the one user who installed it, and on Windows alone.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Desktop package (Windows)",
+              "on": "Windows",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51792045519/job/160115533997",
+              "failed_before": 0,
+              "by_hand": true
             }
           ]
         },

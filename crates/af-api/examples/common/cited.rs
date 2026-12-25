@@ -201,6 +201,7 @@ pub fn part(
         .and_then(|extension| extension.to_str())
     {
         Some("rs") => test_line(&text, name),
+        Some("ps1") => holds(format!("function {name}(")),
         Some("py") => holds(format!("def {name}(")),
         Some("yml" | "yaml") => job_ids(&text)
             .find(|(_, id)| *id == name)

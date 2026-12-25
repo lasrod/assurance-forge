@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch12).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch12).",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -1085,7 +1085,7 @@ fn architecture() -> Node {
                                     ),
                                     Goal(
                                         "G1.1.3.3",
-                                        "On Windows, the webview of a release build connects to nothing outside the computer.",
+                                        "On Windows, the webview of a release build connects to nothing outside the computer when the application is started and left alone.",
                                         vec![
                                             Context(
                                                 "The webview itself is kept up to date by the system's own updater, which is not part of the application.",
@@ -1095,6 +1095,11 @@ fn architecture() -> Node {
                                                 "crates/af-desktop/packaging/network-check.mjs#read",
                                             ),
                                         ],
+                                    ),
+                                    Undeveloped(
+                                        "G1.1.3.6",
+                                        "On Windows, the webview connects to nothing outside the computer while the application is used.",
+                                        vec![],
                                     ),
                                     Undeveloped(
                                         "G1.1.3.4",
@@ -1356,11 +1361,11 @@ fn data() -> Node {
                     ),
                     Goal(
                         "G1.2.7",
-                        "The copies the web application keeps in the browser are read by no other site.",
+                        "The project puts only its own builds on the web application's two addresses.",
                         vec![
                             Term("BS1"),
                             Context(
-                                "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2).",
+                                "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2). A site served from the same address could read the copies.",
                             ),
                             Solution(
                                 "Test result: the project's own files let only the approved steps put a new version on the web application's addresses.",
@@ -1371,7 +1376,7 @@ fn data() -> Node {
                                 ".github/workflows/web.yml#deploy-production",
                             ),
                             Challenge(
-                                "That an origin serves only this build is checked at each deploy, not between deploys.",
+                                "That an origin serves only this build is checked at each deploy, not between deploys. Someone with access to the hosting account could put up another version.",
                                 vec![Solution(
                                     "The threat model's row BS1, which says what is not checked.",
                                     "docs/security/threat-model.md#b7-browser-storage",
@@ -2023,8 +2028,11 @@ fn development() -> Node {
                     ),
                     Goal(
                         "G1.5.2",
-                        "Every change is analysed for security defects before it reaches main.",
+                        "Every change to the Rust and TypeScript code is analysed for security defects before it reaches main.",
                         vec![
+                            Context(
+                                "Analysed: CodeQL must have run to its end. A finding does not stop the change; a person decides on each finding.",
+                            ),
                             Solution(
                                 "Test result: the project's code was analysed for security mistakes.",
                                 ".github/workflows/security.yml#codeql",
@@ -2264,10 +2272,23 @@ fn supply_chain() -> Node {
                                     ),
                                     Goal(
                                         "G1.6.5",
-                                        "The packages carry no updater, and claim no other tool's files.",
+                                        "The installers are set up with no update channel.",
                                         vec![
                                             Context(
-                                                "Threats RL4 and RL5: an update channel replaces the application, or a package claims or leaves changed another tool's file associations.",
+                                                "Threat RL4: an update channel replaces the application.",
+                                            ),
+                                            Solution(
+                                                "Test result: the installers have no update channel and claim only their own file type.",
+                                                ".github/scripts/check_tauri_config.py#check_packages",
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.6.12",
+                                        "The installers claim no file type but .sacm.",
+                                        vec![
+                                            Context(
+                                                "Threat RL5, its first part: a package claims another tool's files.",
                                             ),
                                             Solution(
                                                 "Test result: the installers have no update channel and claim only their own file type.",
@@ -2276,6 +2297,19 @@ fn supply_chain() -> Node {
                                             Solution(
                                                 "Test result: the Windows installer's steps for file types are set up for .sacm.",
                                                 "crates/af-desktop/tests/packaging.rs#the_nsis_hooks_are_wired_and_name_the_sacm_association",
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.6.13",
+                                        "Removing the application on Windows leaves what opened .sacm files as it was before.",
+                                        vec![
+                                            Context(
+                                                "Threat RL5, its second part: a package leaves another tool's file associations changed.",
+                                            ),
+                                            Solution(
+                                                "Test result: installing and removing the application on Windows leaves what opened .sacm files as it was.",
+                                                "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left",
                                             ),
                                         ],
                                     ),
