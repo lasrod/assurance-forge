@@ -1,0 +1,20 @@
+en G1 Goal G1 Some("Braking is acceptably safe") Some("The braking system stops the vehicle within the stated distance.") in Some("pkg_languages") []
+en S1 Strategy S1 Some("Argument over each hazard") Some("Argument over each identified hazard.") in Some("pkg_languages") []
+en G2 Goal G2 Some("Bremsen ist hinreichend sicher") Some("The stopping distance is met on a dry, level road.") in Some("pkg_languages") []
+en G3 Goal G3 Some("Wet road") Some("Auf nasser Straße wird der Anhalteweg eingehalten.") in Some("pkg_languages") []
+en Sn1 Solution Sn1 Some("Bremsprüfung auf nasser Straße") Some("Prüfbericht der Bremsanlage auf nasser Fahrbahn.") in Some("pkg_languages") []
+en claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_languages") []
+en G1 -> S1 SupportedBy by I1 None
+en S1 -> G2 SupportedBy by I1 None
+en S1 -> G3 SupportedBy by I1 None
+en G3 -> Sn1 SupportedBy by AE1 None
+ja G1 Goal G1 Some("Braking is acceptably safe") Some("The braking system stops the vehicle within the stated distance.") in Some("pkg_languages") []
+ja S1 Strategy S1 Some("Argument over each hazard") Some("Argument over each identified hazard.") in Some("pkg_languages") []
+ja G2 Goal G2 Some("Bremsen ist hinreichend sicher") Some("The stopping distance is met on a dry, level road.") in Some("pkg_languages") []
+ja G3 Goal G3 Some("Wet road") Some("Auf nasser Straße wird der Anhalteweg eingehalten.") in Some("pkg_languages") []
+ja Sn1 Solution Sn1 Some("Bremsprüfung auf nasser Straße") Some("Prüfbericht der Bremsanlage auf nasser Fahrbahn.") in Some("pkg_languages") []
+ja claim_1 Goal G4 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_languages") []
+ja G1 -> S1 SupportedBy by I1 None
+ja S1 -> G2 SupportedBy by I1 None
+ja S1 -> G3 SupportedBy by I1 None
+ja G3 -> Sn1 SupportedBy by AE1 None
