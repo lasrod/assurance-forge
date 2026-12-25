@@ -1,6 +1,7 @@
 """The rules of check_tauri_config.py fire: the Linux package rules (#793),
 the Content Security Policy's required directives (ASVS V3.4.3 and V3.4.6,
-#920, #1180) and devtools off in a release build (ASVS V13.4.2, #1180).
+#920, #1180), devtools off in a release build (ASVS V13.4.2, #1180) and the
+capabilities the page is given (ASVS V13.2.2, SD15).
 
     python -m unittest discover -s .github/scripts
 
@@ -8,8 +9,9 @@ Each Linux test hands the checker a Linux bundle that claims more than the
 application's own `.sacm` files, in a scratch folder, and expects it
 refused. Each CSP test hands it a policy without one of the directives at
 `'none'`, or with it loosened, and expects it refused; each devtools test a
-manifest or a window that turns them on. The repository's own configuration
-is expected to pass them all.
+manifest or a window that turns them on; each capability test one that grants
+the page more than `core:default` in the main window. The repository's own
+configuration is expected to pass them all.
 """
 
 from __future__ import annotations
@@ -197,6 +199,53 @@ class Devtools(unittest.TestCase):
         problems: list[str] = []
         gate.check_config({"app": {"windows": [{"label": "main", "create": False, "devtools": True}]}}, problems)
         self.assertTrue(any("devtools" in p for p in problems), problems)
+
+
+class Capabilities(unittest.TestCase):
+    """The page is given `core:default` in the main window alone, with no remote URL (ASVS V13.2.2, SD15)."""
+
+    HELD = {"identifier": "default", "windows": ["main"], "permissions": ["core:default"]}
+
+    def problems(self, **changed: object) -> list[str]:
+        problems: list[str] = []
+        path = gate.DESKTOP / "capabilities" / "default.json"
+        gate.check_capability(path, {**self.HELD, **changed}, problems)
+        return problems
+
+    def refused(self, words: str, **changed: object) -> None:
+        problems = self.problems(**changed)
+        self.assertEqual(len(problems), 1, f"{changed}: {problems}")
+        self.assertIn(words, problems[0])
+
+    def test_the_repository_capabilities_pass(self) -> None:
+        self.assertEqual(self.problems(), [])
+        for program in gate.PROGRAMS:
+            files = sorted((program / "capabilities").rglob("*.json"))
+            self.assertTrue(files, program)
+            for path in files:
+                problems: list[str] = []
+                held = gate.capabilities_in(path, problems)
+                self.assertTrue(held, path)
+                for capability in held:
+                    gate.check_capability(path, capability, problems)
+                self.assertEqual(problems, [], path)
+
+    def test_a_permission_beyond_core_default_is_refused(self) -> None:
+        for permission in ("http:default", "websocket:default", "shell:allow-open", "core:webview:allow-create-webview"):
+            self.refused(permission, permissions=["core:default", permission])
+            self.refused(permission, permissions=["core:default", {"identifier": permission}])
+
+    def test_a_scope_on_a_permission_is_refused(self) -> None:
+        scoped = {"identifier": "core:default", "allow": [{"url": "https://example.com"}]}
+        self.refused("a scope", permissions=[scoped])
+
+    def test_a_remote_url_is_refused(self) -> None:
+        self.refused("remote", remote={"urls": ["https://example.com"]})
+
+    def test_another_window_or_webview_is_refused(self) -> None:
+        for windows in (["main", "other"], ["*"], []):
+            self.refused("main window alone", windows=windows)
+        self.refused("webviews", webviews=["main"])
 
 
 if __name__ == "__main__":
