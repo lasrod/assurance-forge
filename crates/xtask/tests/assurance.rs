@@ -91,7 +91,7 @@ fn a_report_that_says_nothing_of_what_it_covers_is_not_followed() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert!(report.contains("of the 3 pieces of evidence followed"));
-    assert!(report.contains("the case's other 149 pieces"), "{report}");
+    assert!(report.contains("the case's other 151 pieces"), "{report}");
     assert!(!report.contains(&left.location), "{report}");
 }
 

@@ -1,7 +1,7 @@
 {
-  "commit": "c4ae6347348f53fe92c0f3f767dc659bb196a10e",
+  "commit": "23431dba52fe576b749f8db726061ecdc1eba3a5",
   "commits": {
-    "c4ae6347348f53fe92c0f3f767dc659bb196a10e": {
+    "23431dba52fe576b749f8db726061ecdc1eba3a5": {
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
       "docs/roadmap/security-1-0.md#steps": "steps",
@@ -31,7 +31,7 @@
     }
   },
   "results": {
-    "commit": "c4ae6347348f53fe92c0f3f767dc659bb196a10e",
+    "commit": "23431dba52fe576b749f8db726061ecdc1eba3a5",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -70,6 +70,7 @@
       "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project",
       "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes": "docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes",
       "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem": "docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case",
+      "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left": "docs/assurance/results/0.7.0.md#installing-and-removing-the-application-on-windows-leaves-what-opened-sacm-files-as-it-was",
       "crates/af-desktop/packaging/network-check.mjs#read": "docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer",
       "crates/af-desktop/src/tests/copies.rs#a_copy_of_other_content_is_flagged_and_save_asks_where": "docs/assurance/results/main.md#a-recovery-copy-of-an-older-file-is-never-saved-over-the-newer-one-unasked",
       "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten": "docs/assurance/results/main.md#a-file-that-another-program-changed-is-not-overwritten-by-a-save",
