@@ -47,7 +47,7 @@ async function select(page: Page, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-test('F8 on the diagram swaps the diagram, the Navigator and the panels, and back, with the node and the view kept', async ({ page }) => {
+test('F8 on the diagram swaps the diagram, the Navigator and the panels, and back, with the node selected and the zoom kept', async ({ page }) => {
   await opened(page);
   await select(page, 'G2');
   await shows(page, 'EN');
@@ -55,12 +55,6 @@ test('F8 on the diagram swaps the diagram, the Navigator and the panels, and bac
   await page.keyboard.press('+');
   const before = await nodeCentre(page, 'G2');
   const scale = (await hook(page)).viewport!.scale;
-  const top = async () => {
-    const state = await hook(page);
-    const { bounds } = state.diagram!.diagram.nodes.find((node) => node.id === 'G2')!;
-    return { x: bounds.x * state.viewport!.scale + state.viewport!.offsetX, y: bounds.y * state.viewport!.scale + state.viewport!.offsetY };
-  };
-  const place = await top();
   const focused = await page.evaluate(() => document.activeElement?.className);
 
   await page.keyboard.press('F8');
@@ -70,9 +64,6 @@ test('F8 on the diagram swaps the diagram, the Navigator and the panels, and bac
   const after = await hook(page);
   expect(after.selected).toBe('G2');
   expect(after.viewport!.scale).toBe(scale);
-  const now = await top();
-  expect(Math.abs(now.x - place.x)).toBeLessThan(1);
-  expect(Math.abs(now.y - place.y)).toBeLessThan(1);
   expect(await page.evaluate(() => document.activeElement?.className)).toBe(focused);
   // A view: the case is as it was, with nothing to undo.
   expect(after.revision).toBe(1);
@@ -85,6 +76,25 @@ test('F8 on the diagram swaps the diagram, the Navigator and the panels, and bac
   await shows(page, 'EN');
   await expect(announced(page)).toHaveText('Texts in English');
   expect((await nodeCentre(page, 'G2')).x).toBeCloseTo(before.x, 0);
+});
+
+test('the node selected stays where it is on the screen, though the other language lays the rest out otherwise', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G4');
+  const place = async () => {
+    const state = await hook(page);
+    const { bounds } = state.diagram!.diagram.nodes.find((node) => node.id === 'G4')!;
+    const view = state.viewport!;
+    return { x: bounds.x * view.scale + view.offsetX, y: bounds.y * view.scale + view.offsetY, laid: bounds.x };
+  };
+  const before = await place();
+  await page.keyboard.press('F8');
+  await shows(page, 'JA');
+  const after = await place();
+  // The layout did move it: the view moved with it.
+  expect(Math.abs(after.laid - before.laid)).toBeGreaterThan(5);
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
 });
 
 test('the switch changes the diagram and the Navigator as the key does, and the two agree', async ({ page }) => {
