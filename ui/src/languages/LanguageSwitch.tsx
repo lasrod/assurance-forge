@@ -80,9 +80,10 @@ export function LanguageSwitch({ view, languages, t, 'data-testid': testId = 'la
         />
       </PropertyGrid>
       {/* The key that does the same from anywhere (#1690), listed in Help ▸ Keyboard Shortcuts…. */}
-      <kbd className="af-language-key" id={keyId}>
-        {LANGUAGE_SHORTCUT}
-      </kbd>
+      <span className="af-language-key" id={keyId}>
+        <span className="af-visually-hidden">{t('shortcutBefore')} </span>
+        <kbd>{LANGUAGE_SHORTCUT}</kbd>
+      </span>
     </div>
   );
 }

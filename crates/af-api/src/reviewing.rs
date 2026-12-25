@@ -984,9 +984,29 @@ impl Core {
     }
 
     /// The review packet of the node `node`, as the case is shown, in the
-    /// interface language, with the user's `intent`, if any (PK1, PK6).
-    pub fn packet(&self, node: &str, intent: Option<&str>) -> contract::PacketResult {
-        self.packet_for(node, intent, None, &std::collections::BTreeSet::new())
+    /// interface language, with the user's `intent`, if any (PK1, PK6): as
+    /// an agent is given it, whichever language the case is read in (#1690).
+    pub fn packet(&mut self, node: &str, intent: Option<&str>) -> contract::PacketResult {
+        let language = &self.language;
+        let shown = self
+            .open
+            .as_mut()
+            .filter(|open| open.reads != *language)
+            .map(|open| {
+                open.linked.draw(language);
+                let view = open.linked.view(open.session.document(), language);
+                (
+                    std::mem::replace(&mut open.reads, language.clone()),
+                    std::mem::replace(&mut open.view, view),
+                )
+            });
+        let packet = self.packet_for(node, intent, None, &std::collections::BTreeSet::new());
+        if let (Some(open), Some((reads, view))) = (self.open.as_mut(), shown) {
+            open.linked.draw(&reads);
+            open.reads = reads;
+            open.view = view;
+        }
+        packet
     }
 
     /// The packet of `node` read for the review that filed `current`,

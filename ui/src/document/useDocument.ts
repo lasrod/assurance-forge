@@ -491,14 +491,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * at the same revision, as for a text size. `follow` moves the view with
    * the new layout, before it is drawn.
    */
+  const readAsked = useRef(0);
   const readIn = useCallback(
     async (tag: string, follow: (before: DiagramAt | null, next: DiagramAt) => void) => {
       if (!core) return;
       const request = latest.current;
+      const mine = (readAsked.current += 1);
+      // Another asked for since is what is drawn, not this one before it.
+      const wanted = () => request === latest.current && mine === readAsked.current;
       try {
-        if (!(await core.readIn(tag)) || request !== latest.current) return;
+        if (!(await core.readIn(tag)) || !wanted()) return;
         const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), core.history(), core.packages()]);
-        if (request !== latest.current) return;
+        if (!wanted()) return;
         const before = diagramRef.current;
         if (next && newerDiagram(before, next, shown.current) === next) follow(before, next);
         showRelayout(next);
@@ -509,7 +513,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         }
       } catch (error) {
-        if (request === latest.current) setState(relayoutFailed(error));
+        if (wanted()) setState(relayoutFailed(error));
       }
     },
     [core, showRelayout, setOutline],

@@ -5,7 +5,8 @@ import type {
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { hrefOf } from '../shared/addresses';
-import { bareIdentifier, drawnName, drawnText, saidBeside } from '../shared/nodeNames';
+import { langOf } from '../shared/caseText';
+import { bareIdentifier, drawnName, drawnText, saidBeside, saidBesideLanguage } from '../shared/nodeNames';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
@@ -180,13 +181,17 @@ const KEYS = ariaKeys();
 /**
  * One row's item (#1293): a treeitem over its node, or the copy under the
  * row's parent, in diagram coordinates, drawing nothing. A screen reader
- * reads it; a magnifier follows it.
+ * reads it; a magnifier follows it. A `text` its name begins with that is in
+ * another language than the interface's is read in its own `language` (#1690,
+ * WCAG 3.1.2), which a name in an attribute cannot say of a part.
  */
 const Item = memo(function Item({
   id,
   row,
   shape,
   name,
+  text,
+  language,
   active,
   line = false,
 }: {
@@ -194,16 +199,19 @@ const Item = memo(function Item({
   row: CanvasRow;
   shape: DiagramNode['bounds'];
   name: string;
+  text?: string;
+  language?: string;
   active: boolean;
   /** The item stands for the row's line, not its node (#1291). */
   line?: boolean;
 }) {
+  const apart = Boolean(text) && language !== undefined && language !== document.documentElement.lang && name.startsWith(text!);
   return (
     <div
       id={id}
       role="treeitem"
       className="af-canvas-item"
-      aria-label={name}
+      aria-label={apart ? undefined : name}
       aria-level={row.level}
       aria-posinset={row.position}
       aria-setsize={row.siblings}
@@ -212,7 +220,14 @@ const Item = memo(function Item({
       data-key={row.key}
       data-line={line ? '' : undefined}
       style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
-    />
+    >
+      {apart && (
+        <span className="af-visually-hidden">
+          <span lang={language}>{text}</span>
+          {name.slice(text!.length)}
+        </span>
+      )}
+    </div>
   );
 });
 
@@ -1335,6 +1350,8 @@ export function DiagramCanvas({
                 row={row}
                 shape={shape.bounds}
                 name={row.row ? (nameOf ? nameOf(row.row) : row.row.identifier) : nameOfNode ? nameOfNode(shape) : drawnName(shape)}
+                text={row.row ? rowText(row.row) : undefined}
+                language={row.row ? langOf(saidBesideLanguage(bareIdentifier(row.row), row.row)) : undefined}
                 active={index === active}
               />
             );

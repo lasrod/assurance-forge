@@ -6,7 +6,8 @@
 
 use af_agent::{ElementRequest, PacketRequest, Request, TreeRequest};
 use af_api::contract::{
-    EditResult, ExportScope, ExportTheme, ExportWords, OpenResult, SvgExport, TextField,
+    EditResult, ExportScope, ExportTheme, ExportWords, OpenResult, PacketResult, SvgExport,
+    TextField,
 };
 use af_api::{AgentContext, Core};
 use af_layout::{Fonts, Style};
@@ -313,4 +314,24 @@ fn an_agent_is_told_the_same_whichever_language_is_shown() {
     core.read_in("en");
     core.set_language("ja");
     assert_eq!(told(&mut core)[1]["statement"], JAPANESE);
+}
+
+/// The packet the user opens to see what an agent is given is that packet,
+/// in the interface language (PK2), whichever language is shown.
+#[test]
+fn the_users_packet_is_the_agents_whichever_language_is_shown() {
+    fn json(core: &mut Core) -> String {
+        match core.packet("G4", None) {
+            PacketResult::Packet { packet, .. } => packet.json,
+            PacketResult::Refused { code, .. } => panic!("refused {code}"),
+        }
+    }
+    let mut core = sample(BOTH, "en");
+    let before = json(&mut core);
+    assert!(before.contains(ENGLISH));
+    core.read_in("ja");
+    assert_eq!(json(&mut core), before);
+    // What is shown stays as it was.
+    quotes(&mut core, "G4", JAPANESE);
+    assert_eq!(reads(&core), "ja");
 }

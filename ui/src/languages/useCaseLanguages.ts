@@ -18,6 +18,24 @@ import { UNTAGGED_UNCHANGED } from './languages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/**
+ * Tells the core which language the case is read in (#1690): once for each
+ * file, which makes it a choice a change of the interface's language leaves;
+ * whenever another is wanted than it was last told, as the case may not have
+ * been read in that yet, or could not be; and whenever it reads another, as
+ * after a copy restored. Not while another file is opening, `busy`, which it
+ * would be told of instead: the case still open after that is told then.
+ */
+export function useToldLanguage({ wanted, reads, opened, busy, tell }: { wanted: string | null; reads: string | undefined; opened: number; busy: boolean; tell: (language: string) => void }) {
+  const told = useRef<{ file: number; language: string } | null>(null);
+  useEffect(() => {
+    if (busy || wanted === null) return;
+    if (told.current?.file === opened && told.current.language === wanted && reads === wanted) return;
+    told.current = { file: opened, language: wanted };
+    tell(wanted);
+  }, [wanted, reads, opened, busy, tell]);
+}
+
 export function useCaseLanguages({
   core,
   opened,
@@ -44,7 +62,7 @@ export function useCaseLanguages({
   keepPlace: ReturnType<typeof useViewport>['keepPlace'];
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   t: T;
-  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged' | 'readIn'>;
+  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged' | 'readIn' | 'opening'>;
 }) {
   // The language switch (#1454): it starts once for each file, on the
   // language the core reads it in (`Core.readIn`). After that a change of the interface's
@@ -61,20 +79,13 @@ export function useCaseLanguages({
   const languageOn: LanguageSide = edited?.file === opened ? edited.side : 'english';
   const chooseLanguage = useCallback((side: LanguageSide) => setEdited({ file: opened, side }), [opened]);
   // The core reads the case in it (#1690), and so the diagram, the Navigator
-  // and all else that quotes it follow: told once for each file, which makes
-  // it a choice a change of the interface's language leaves, and whenever
-  // the core reads another, as after a copy restored.
+  // and all else that quotes it follow.
   const { readIn } = doc;
   const inPlace = useRef(keepPlace);
   inPlace.current = keepPlace;
-  const toldFor = useRef<number | null>(null);
   const wanted = editLanguages && languagesOf === opened && edited?.file === opened ? tagOf(edited.side, editLanguages) : null;
-  const reads = editLanguages?.reads;
-  useEffect(() => {
-    if (wanted === null || (toldFor.current === opened && reads === wanted)) return;
-    toldFor.current = opened;
-    void readIn(wanted, (before, next) => inPlace.current(before, next));
-  }, [wanted, reads, opened, readIn]);
+  const tell = useCallback((language: string) => void readIn(language, (before, next) => inPlace.current(before, next)), [readIn]);
+  useToldLanguage({ wanted, reads: editLanguages?.reads, opened, busy: doc.opening !== null, tell });
   const [replacing, setReplacing] = useState<string | null>(null);
   const languageView = useMemo<LanguageView>(
     () => ({ on: languageOn, choose: chooseLanguage, replacing, replace: setReplacing }),

@@ -29,13 +29,14 @@ const isTyped = (element: Element | null): element is Typed =>
 function follower(at: HTMLElement): () => HTMLElement | null {
   const bar = at.closest<HTMLElement>('.af-language-switch');
   const checked = (within: ParentNode | null | undefined) => within?.querySelector<HTMLElement>('.af-language-switch input:checked') ?? null;
-  // On the switch, its other language.
-  if (bar) return () => bar.querySelector<HTMLElement>('input:checked');
+  // On the switch, its other language; its (?) stays.
+  if (bar && at.matches('input')) return () => bar.querySelector<HTMLElement>('input:checked');
   const root = at.closest<HTMLElement>(`[${FIELDS_OF}]`);
   // A field, or a control beside its label, such as its menu.
   const own = at.dataset.testid !== undefined ? at : at.closest('.af-text-property')?.querySelector<HTMLElement>('[data-testid]');
   const id = own?.dataset.testid;
   const text = id === undefined ? null : textOf(id);
+  const menu = own !== at && at.matches('button[aria-haspopup]');
   const panel = at.closest('.datum-panel, .af-glossary-body');
   return () => {
     // Still drawn, as what has no language of its own is.
@@ -43,7 +44,9 @@ function follower(at: HTMLElement): () => HTMLElement | null {
     const drawn = (testId: string) => root?.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ?? null;
     // The field, or the command that opens one where the text is in the other language only.
     const same = text === null ? null : [`${text}-second`, text, `${text}-replace`].map(drawn).find((found) => found?.matches('input, textarea, button'));
-    return same ?? checked(panel) ?? checked(root) ?? document.querySelector<HTMLElement>('.af-canvas-host');
+    // From a text's menu to the same text's, which a key would open, not type into.
+    const itsMenu = menu ? same?.closest('.af-text-property')?.querySelector<HTMLElement>('button[aria-haspopup]') : null;
+    return itsMenu ?? same ?? checked(panel) ?? checked(root) ?? document.querySelector<HTMLElement>('.af-canvas-host');
   };
 }
 
@@ -89,10 +92,13 @@ export function useLanguageKey({ view, languages, t }: { view: LanguageView; /**
       if (document.querySelector(OVER)) return;
       event.preventDefault();
       if (pressed === 'held') return;
+      const at = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // The switch's radio, which takes the focus, says its language itself.
+      const says = at?.matches('.af-language-switch input') ?? false;
       const to: LanguageSide = view.on === 'english' ? 'second' : 'english';
-      swapAt(document.activeElement instanceof HTMLElement ? document.activeElement : null, () => {
+      swapAt(at, () => {
         view.choose(to);
-        setSaid((last) => ({ at: (last?.at ?? 0) + 1, text: t('languageSwapped', { language: languageName(tagOf(to, languages), languages.interface) }) }));
+        if (!says) setSaid((last) => ({ at: (last?.at ?? 0) + 1, text: t('languageSwapped', { language: languageName(tagOf(to, languages), languages.interface) }) }));
       });
     };
     window.addEventListener('keydown', onKey);

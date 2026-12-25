@@ -2443,11 +2443,12 @@
   }
 
   .af-language-switch > .datum-property-grid {
-    flex: 1;
+    flex: 0 1 auto;
     min-inline-size: 0;
   }
 
-  /* The key that does the same (#1690), as the welcome page shows its own. */
+  /* The key that does the same (#1690), right after the switch, as the
+     welcome page shows a button's. */
   .af-language-key {
     font: inherit;
     font-size: var(--datum-type-metadata-size);

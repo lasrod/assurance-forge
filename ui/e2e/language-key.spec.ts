@@ -65,6 +65,9 @@ test('F8 on the diagram swaps the diagram, the Navigator and the panels, and bac
   expect(after.selected).toBe('G2');
   expect(after.viewport!.scale).toBe(scale);
   expect(await page.evaluate(() => document.activeElement?.className)).toBe(focused);
+  // The diagram's item is read as before, its text in its own language (WCAG 3.1.2).
+  const item = page.locator('.af-canvas-items').getByRole('treeitem', { name: `${JAPANESE}, Goal G2, undeveloped, 1 warning`, exact: true });
+  await expect(item.locator('[lang="ja"]')).toHaveText(JAPANESE);
   // A view: the case is as it was, with nothing to undo.
   expect(after.revision).toBe(1);
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
@@ -184,7 +187,7 @@ test('under an open dialog or menu F8 does nothing', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Keyboard Shortcuts…' }).click();
   // It is listed there, as the switch shows it.
   const row = page.getByRole('dialog').locator('[data-does="language"]');
-  await expect(row).toContainText('Show texts in the other language');
+  await expect(row).toContainText('Swap the two languages of the texts');
   await expect(row).toContainText('F8');
   await page.keyboard.press('F8');
   await page.keyboard.press('Escape');
@@ -192,7 +195,32 @@ test('under an open dialog or menu F8 does nothing', async ({ page }) => {
   await shows(page, 'EN');
   await expect(announced(page)).toBeEmpty();
   await expect(page.getByTestId('language-switch').locator('kbd')).toHaveText('F8');
-  await expect(page.getByTestId('language-switch').getByRole('radiogroup')).toHaveAccessibleDescription('F8');
+  await expect(page.getByTestId('language-switch').getByRole('radiogroup')).toHaveAccessibleDescription('Shortcut: F8');
+});
+
+test('the focus stays with the switch, its (?) and a text’s menu', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G2');
+  const bar = page.getByTestId('language-switch');
+  const about = bar.getByRole('button');
+  await about.focus();
+  await page.keyboard.press('F8');
+  await shows(page, 'JA');
+  await expect(about).toBeFocused();
+  await page.getByRole('button', { name: /^Actions for Description/ }).first().focus();
+  await page.keyboard.press('F8');
+  await shows(page, 'EN');
+  await expect(page.getByRole('button', { name: /^Actions for Description/ }).first()).toBeFocused();
+  await languageRadio(page, 'EN').focus();
+  await expect(announced(page)).toHaveText('Texts in English');
+  await page.keyboard.press('F8');
+  await shows(page, 'JA');
+  await expect(languageRadio(page, 'JA')).toBeFocused();
+  // The radio says its language: it is not said twice.
+  await expect(announced(page)).toHaveText('Texts in English');
+  // The key is right after the switch, not at the panel's far edge.
+  const [group, key] = await Promise.all([bar.getByRole('radiogroup').boundingBox(), bar.locator('kbd').boundingBox()]);
+  expect(key!.x - (group!.x + group!.width)).toBeLessThan(24);
 });
 
 test('a held key swaps once, and none while an input method composes', async ({ page, browserName }) => {
