@@ -10,9 +10,12 @@
 # checked     what was checked, in plain words
 # expected    what counts as a pass
 # limits      what a pass does not show
+# only        "release" or "weekly", for what CI does for a release alone, or each
+#             week; every other check is on the page of main and of a release
 # from        the CI jobs it is read from, the system each runs on, and the
-#             lines each must have printed; a line that ends with * need only
-#             begin so
+#             lines each must have printed. * stands for any text: in a line,
+#             a count or a time; in a job's name, the parts a job is split in,
+#             which must all pass, one of them with the lines
 # correction  what was found wrong with a result after its page was made
 
 [[check]]

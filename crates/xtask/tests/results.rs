@@ -95,6 +95,39 @@ fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
     assert_eq!(shows(&start, &job(Some("success")), ran), Ok(()));
     assert!(shows(&start, &job(Some("success")), shown).is_err());
     assert!(shows(&start, &job(Some("success")), group).is_err());
+    // A browser's test: its place among the others and its time are not
+    // known before. One that passed only when tried again is no pass.
+    let browser = from("  ok * [chromium] › *csp.spec.ts:* › it holds (*s)");
+    let line = |rest: &str| format!("2026-12-25T08:59:25.8094224Z   {rest}");
+    for (rest, passes) in [
+        (
+            r"ok  49 [chromium] › e2e\csp.spec.ts:71:1 › it holds (6.5s)",
+            true,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            true,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (retry #1) (1.2s)",
+            false,
+        ),
+        (
+            "ok 7 [firefox] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            false,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds not (1.2s)",
+            false,
+        ),
+        (
+            "x  7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            false,
+        ),
+    ] {
+        let shown = shows(&browser, &job(Some("success")), &line(rest));
+        assert_eq!(shown.is_ok(), passes, "{rest}");
+    }
 }
 
 #[test]
@@ -114,6 +147,29 @@ fn a_check_that_does_not_say_what_shows_that_it_ran_is_refused() {
         assert!(with(&from(refused)).is_err(), "{refused}");
     }
     assert!(with("from = []\n").is_err());
+}
+
+#[test]
+fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
+    let with = |only: &str| {
+        checks(&format!(
+            "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{only}\
+             [[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = [\"ok\"]\n"
+        ))
+    };
+    for (only, pages) in [
+        ("", [true, true, false]),
+        ("only = \"release\"\n", [false, true, false]),
+        ("only = \"weekly\"\n", [false, false, true]),
+    ] {
+        let check = &with(only).unwrap_or_else(|error| panic!("{error}"))[0];
+        assert_eq!(
+            ["main", "0.6.0", "weekly"].map(|page| check.is_on(page)),
+            pages,
+            "{only}"
+        );
+    }
+    assert!(with("only = \"monthly\"\n").is_err());
 }
 
 /// A reader is told what does not show in a list of passes: other checks of
