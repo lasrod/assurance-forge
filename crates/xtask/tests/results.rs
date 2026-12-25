@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use xtask::results::{
     CHECKS, From, Job, Jobs, PAGES, Page, Passed, Record, Run, SIGNER, checks, corrected,
-    is_signed, page, predicate, record, shows, verifying,
+    is_signed, page, predicate, record, shows, stated, verifying,
 };
 
 fn root() -> PathBuf {
@@ -51,35 +51,104 @@ fn each_page_of_results_is_what_the_record_makes() {
     }
 }
 
-/// The workflow that signs is the only one accepted, on main, and its job that
-/// may sign runs nothing of the repository (#1666).
+/// The lines of a workflow that say something: not blank, and no comment.
+fn said(workflow: &str) -> String {
+    let lines = workflow
+        .lines()
+        .map(|line| line.split(" #").next().unwrap_or_default().trim_end())
+        .filter(|line| !line.is_empty() && !line.trim_start().starts_with('#'));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// The workflow that signs is the only one accepted, on main and started by
+/// hand alone, and its job that may sign is, to the letter, the one reviewed:
+/// it runs no code of the repository's (#1666).
 #[test]
 fn a_record_is_signed_by_one_workflow_that_runs_no_code_where_it_signs() {
     let asked = verifying("main").join(" ");
-    for said in [
-        &format!("--signer-workflow {SIGNER}"),
+    for part in [
+        "docs/assurance/results/main.json --bundle docs/assurance/results/main.sigstore.json",
+        "--cert-identity https://github.com/lasrod/assurance-forge/.github/workflows/results.yml@refs/heads/main",
         "--source-ref refs/heads/main",
         "--predicate-type https://in-toto.io/attestation/test-result/v0.1",
         "--deny-self-hosted-runners",
-        "docs/assurance/results/main.json --bundle docs/assurance/results/main.sigstore.json",
     ] {
-        assert!(asked.contains(said), "{said}: {asked}");
+        assert!(asked.contains(part), "{part}: {asked}");
     }
-    let path = SIGNER.trim_start_matches("lasrod/assurance-forge/");
-    let workflow = read(path);
-    assert!(workflow.starts_with("name: Test results\n"));
-    assert!(workflow.contains("\non:\n  workflow_dispatch:\n    inputs:\n"));
-    assert!(workflow.contains("\npermissions: {}\n"));
-    let (record, sign) = workflow
-        .split_once("\n  sign:\n")
-        .expect("the job that signs");
+    let workflow = said(&read(SIGNER));
+    let (before, jobs) = workflow.split_once("\njobs:\n").expect("the jobs");
+    let (record, sign) = jobs.split_once("\n  sign:\n").expect("the job that signs");
+    let on = before
+        .split_once("\non:\n")
+        .and_then(|(_, rest)| rest.split_once("\npermissions: {}\n"))
+        .expect("what starts it, then no permissions")
+        .0;
+    let starts: Vec<_> = on
+        .lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+        .collect();
+    assert_eq!(starts, ["  workflow_dispatch:"]);
+    let has = |line: &str| record.lines().any(|it| it == line);
+    assert!(has("    if: github.ref == 'refs/heads/main'"));
     assert!(
-        !record.contains(": write"),
-        "the job that records may write"
+        record.contains("\n    permissions:\n      contents: read\n      actions: read\n    env:")
     );
-    assert!(sign.contains("id-token: write") && sign.contains("attestations: write"));
-    assert!(!sign.contains("run:") && !sign.contains("actions/checkout"));
-    assert!(record.contains("github.ref == 'refs/heads/main'"));
+    assert!(!record.contains("write"), "the job that records may write");
+    assert!(record.contains("rm -f \"docs/assurance/results/$PAGE.json\""));
+    assert_eq!(sign, SIGN, "review the job that signs, then change SIGN");
+}
+
+const SIGN: &str = r#"    name: Sign
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: record
+          path: ${{ runner.temp }}/record
+      - name: The record is the one asked for, and what is said of it is in it
+        working-directory: ${{ runner.temp }}/record
+        env:
+          PAGE: ${{ inputs.page }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          jq -e --arg page "$PAGE" --arg commit "$COMMIT" --slurpfile said predicate.json \
+            '.page == $page and .commit == $commit and (.passed | keys) == ($said[0].passedTests | sort)
+              and $said[0].configuration[0].digest.gitCommit == $commit' "$PAGE.json"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        id: attest
+        with:
+          subject-path: ${{ runner.temp }}/record/${{ inputs.page }}.json
+          predicate-type: https://in-toto.io/attestation/test-result/v0.1
+          predicate-path: ${{ runner.temp }}/record/predicate.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signature
+          path: ${{ steps.attest.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 7"#;
+
+/// `gh` compares a file's digest alone, so a genuine signature of another
+/// page would do for it.
+#[test]
+fn a_signature_of_another_page_or_that_says_something_else_is_refused() {
+    let answer = |subject: &str, passed: &str| {
+        format!(
+            r#"[{{"verificationResult":{{"statement":{{"subject":[{{"name":"{subject}"}}],"predicate":{{"passedTests":["{passed}"]}}}}}}}}]"#
+        )
+    };
+    let predicate = r#"{"passedTests":["a#b"]}"#;
+    assert_eq!(
+        stated("main", predicate, &answer("main.json", "a#b")),
+        Ok(())
+    );
+    assert!(stated("main", predicate, &answer("weekly.json", "a#b")).is_err());
+    assert!(stated("main", predicate, &answer("main.json", "c#d")).is_err());
+    assert!(stated("main", predicate, "[]").is_err());
 }
 
 #[test]
@@ -93,10 +162,8 @@ fn a_signature_says_what_was_tested_and_what_passed() {
             said["configuration"][0]["digest"]["gitCommit"],
             page.commit.as_str()
         );
-        assert_eq!(
-            said["passedTests"].as_array().map(Vec::len),
-            Some(page.passed.len())
-        );
+        let passed: Vec<_> = page.passed.keys().map(String::as_str).collect();
+        assert_eq!(said["passedTests"], serde_json::json!(passed));
     }
 }
 
@@ -240,6 +307,7 @@ fn a_page_says_what_a_list_of_passes_hides() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let results = |failed_before, failed: &[&str]| Page {
+        page: "main".to_owned(),
         commit: "0123456789abcdef".to_owned(),
         made: "2026-12-05".to_owned(),
         jobs: Jobs {
@@ -284,6 +352,9 @@ fn a_page_says_what_a_list_of_passes_hides() {
     assert!(main.contains("1 of those that passed did so only when run again (CI: Rust)"));
     assert!(main.contains("ended once on this commit without a pass before it passed"));
     assert!(made("0.5.0", results(0, &[])).contains("**Found later.** It read half the files."));
+    let signed = page("main", &results(0, &[]), &checks, true).expect("a page");
+    assert!(signed.contains("## Where these results come from"));
+    assert!(!main.contains("## Where these results come from"));
     // A correction that would show on no page is refused.
     let of = |name: &str| Record {
         pages: [(name.to_owned(), results(0, &[]))].into(),
