@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch9) and glib (Ch16).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch16) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -181,15 +181,21 @@ pub fn argument() -> Node {
                         "G1.9",
                         "Every threat in the threat model is answered by a control or accepted in writing.",
                         vec![Context(
-                            "Still open: glib's unsoundness on Linux (gap GP14 of the threat model, issue #690), to be accepted at the release checkpoint.",
+                            "Still open: that this holds for each threat has not been checked one by one. The last one known to be open, glib's fault on Linux (gap GP14 of the threat model), was accepted in writing on 25 December 2026.",
                         )],
                     ),
-                    Undeveloped(
+                    Goal(
                         "G1.10",
                         "Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing.",
-                        vec![Context(
-                            "Still open: requirement 15.2.1, met in part and left to the release checkpoint.",
-                        )],
+                        vec![
+                            Context(
+                                "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10).",
+                            ),
+                            Solution(
+                                "The count of the ASVS assessment, requirement by requirement.",
+                                "docs/security/asvs-5-l2.md#the-count",
+                            ),
+                        ],
                     ),
                 ],
             ),
@@ -2072,7 +2078,7 @@ fn development() -> Node {
                 "Appropriate: every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing, and every practice of NIST SSDF 1.1 is met, or its gap is recorded and accepted in writing.",
             ),
             Context(
-                "NIST SSDF 1.1 is met in part: 7 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), reviewing the design (PW.2), reusing well-secured software (PW.4) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap.",
+                "NIST SSDF 1.1 is met in part: 8 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), keeping each release (PS.3), reviewing the design (PW.2), reusing well-secured software (PW.4) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap.",
             ),
             Strategy(
                 "Argument over the security requirements assessed, the checks on each change to main, the checks run on a schedule, and how the build that ships is hardened.",
@@ -2212,7 +2218,7 @@ fn development() -> Node {
                 ],
             ),
             Challenge(
-                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 1 partly, 10 are accepted in writing. The one met in part, 15.2.1, is left to the release checkpoint.",
+                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 0 partly, 11 are accepted in writing.",
                 vec![Solution(
                     "Where the ASVS assessment's gaps go.",
                     "docs/security/asvs-5-l2.md#where-the-gaps-go",
@@ -2563,7 +2569,7 @@ fn supply_chain() -> Node {
                 )],
             ),
             Challenge(
-                "glib 0.18, which Tauri reaches through GTK 3 on Linux, is unsound (issue #690), and is not yet accepted in a release statement.",
+                "glib 0.18, which Tauri reaches through GTK 3 on Linux, has a known memory safety fault (issue #690). The maintainer accepted it in writing for 1.0 on 25 December 2026: nothing else in the Linux application calls the faulty function.",
                 vec![Solution(
                     "The threat model's row NB4.",
                     "docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary",

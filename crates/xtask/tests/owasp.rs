@@ -66,7 +66,8 @@ fn summed_up(rows: &[(&str, &str)]) -> String {
     match (count(rows, "met"), accepted) {
         (0, 0) => "not applicable".to_owned(),
         (_, 0) => "met".to_owned(),
-        _ => format!("met, {accepted} accepted"),
+        // An accepted requirement is not a met one, and the status says so.
+        (met, _) => format!("{met} of {} met, {accepted} accepted", met + accepted),
     }
 }
 
@@ -121,6 +122,11 @@ fn asvs_problems(owasp: &str, asvs: &str) -> Vec<String> {
             .map(|word| word.trim_matches('.'))
             .filter(|word| chapter_of(word).is_some())
             .collect();
+        for id in &named {
+            if !of.iter().any(|(known, _)| known == id) {
+                problems.push(format!("{name}: {id} is not a requirement of it"));
+            }
+        }
         for (id, status) in of {
             let is_gap = !["met", "not applicable"].contains(status);
             if is_gap != named.contains(id) {
@@ -136,14 +142,31 @@ fn asvs_problems(owasp: &str, asvs: &str) -> Vec<String> {
     problems
 }
 
-/// The statuses in the table under `heading`.
+/// The statuses in the table under `heading`, whose last cell is what is
+/// missing: there for a row not met, and for no other.
 fn statuses<'a>(page: &'a str, heading: &str) -> Vec<(&'a str, &'a str)> {
     let from = page.find(heading).unwrap_or_else(|| panic!("no {heading}"));
     let section = &page[from + heading.len()..];
-    let section = &section[..section.find("\n## ").unwrap_or(section.len())];
-    rows(section)
-        .filter(|cells| STATUSES.contains(&cells[1]))
-        .map(|cells| (cells[0], cells[1]))
+    let table = section[section.find("\n| ").expect("a table") + 1..]
+        .split("\n\n")
+        .next()
+        .expect("a table");
+    // `| |` at a row's end is an empty cell.
+    rows(table)
+        .skip(1)
+        .map(|cells| {
+            let (row, status) = (cells[0], cells[1]);
+            assert!(STATUSES.contains(&status), "{row}: {status}");
+            let has_gap = !cells
+                .last()
+                .expect("a cell")
+                .trim_matches('|')
+                .trim()
+                .is_empty();
+            let wants_gap = !["met", "not applicable"].contains(&status);
+            assert_eq!(has_gap, wants_gap, "{row} is {status}");
+            (row, status)
+        })
         .collect()
 }
 
@@ -195,9 +218,31 @@ fn the_counts_in_words_are_their_tables() {
     );
     let ssdf = statuses(&owasp, "\n## NIST SSDF (SP 800-218), by practice");
     assert_eq!(ssdf.len(), 19);
-    let words = format!("{} of its 19 practices", count(&ssdf, "partly"));
-    assert!(
-        read("docs/assurance/security-1-0.sacm").contains(&words),
-        "the security case should say \"{words}\""
+    let case = read("docs/assurance/security-1-0.sacm");
+    let asvs = read("docs/security/asvs-5-l2.md");
+    let all: Vec<_> = requirements(&asvs).into_values().flatten().collect();
+    let [met, partly, not_yet, accepted, _] = STATUSES.map(|status| count(&all, status));
+    let applies = met + partly + not_yet + accepted;
+    let words = format!(
+        "{applies} requirements apply: {met} are met, {accepted} are accepted, {partly} are met in part and {not_yet} are not yet met."
     );
+    assert!(said.contains(&words), "the page should say \"{words}\"");
+    for words in [
+        format!("{} of its 19 practices", count(&ssdf, "partly")),
+        format!(
+            "Of the {applies} requirements that apply, {met} are met and {accepted} are accepted"
+        ),
+        format!(
+            "{} risks met, {} met in part, {} accepted in writing and {} not applicable",
+            count(&mcp, "met"),
+            count(&mcp, "partly"),
+            count(&mcp, "accepted"),
+            count(&mcp, "not applicable"),
+        ),
+    ] {
+        assert!(
+            case.contains(&words),
+            "the security case should say \"{words}\""
+        );
+    }
 }

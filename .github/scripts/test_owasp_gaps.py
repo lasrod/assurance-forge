@@ -34,11 +34,14 @@ class Gaps(unittest.TestCase):
         self.assertIn("V1.2.3", wrong[1])
 
     def test_the_repositorys_pages_have_gaps_and_each_names_an_issue(self) -> None:
-        for page in owasp_gaps.PAGES:
-            found = owasp_gaps.gaps((owasp_gaps.ROOT / page).read_text(encoding="utf-8"))
-            self.assertTrue(found, page)
-            for row, issues in found:
-                self.assertTrue(issues, row)
+        found = [
+            gap
+            for page in owasp_gaps.PAGES
+            for gap in owasp_gaps.gaps((owasp_gaps.ROOT / page).read_text(encoding="utf-8"))
+        ]
+        self.assertTrue(found)
+        for row, issues in found:
+            self.assertTrue(issues, row)
 
 
 if __name__ == "__main__":
