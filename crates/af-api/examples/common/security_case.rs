@@ -10,13 +10,16 @@
 //! (`cargo run -p af-api --example security_case`), never by hand, and
 //! `tests/security_case.rs` fails while the two differ.
 //!
-//! Each Solution's location names an artifact of this repository, by its
+//! Each Solution names an artifact of this repository, by its
 //! path from the repository's root and a part of it, `path#name`, so it
 //! says where in the file the support is (SCCG EV.4): a test's function in
 //! a Rust file, a function in a Python script, a job's id in a workflow, a
 //! table in a TOML file, a heading's anchor in a Markdown page, or in a
 //! script of the interface a test's title or a lint rule's name as its
-//! anchor. The test checks that each one is there. At the release checkpoint (SR15) the case is made again with
+//! anchor. The test checks that each one is there. The case gives it as its
+//! address on GitHub at a fixed commit, so that it opens from wherever the
+//! case is shown ([`super::cited`]). At the release checkpoint (SR15) the
+//! case is made again with
 //! [`Pin`], which gives each Solution an artifact whose version is the
 //! release commit and whose date is the release's (SD17).
 //!
@@ -37,6 +40,8 @@ use af_api::contract::{
 };
 use af_layout::Style;
 use serde::Deserialize;
+
+use super::cited::{Links, links};
 
 /// The release the pilot's evidence was accepted at, and what each piece
 /// covers (#1503).
@@ -2530,6 +2535,7 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
             baseline.commit, baseline.date
         ));
     }
+    let links = links()?;
     let mut core = Core::without_fonts(Style::default(), "en");
     if let OpenResult::Refused(refusal) = core.new_case("Assurance Forge 1.0 security", "Security")
     {
@@ -2547,6 +2553,7 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
         .ok_or("the new case has no module")?;
     let mut made = Made {
         core,
+        links,
         pin,
         baseline,
         counts: Counts::default(),
@@ -2574,6 +2581,30 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
         WriteResult::Written { xmi, .. } => Ok(xmi),
         WriteResult::Refused { code } => Err(format!("not written: {code}")),
     }
+}
+
+/// Each Solution's `path#name`, in the order they are made.
+pub fn locations() -> Vec<&'static str> {
+    fn collect(node: &Node, found: &mut Vec<&'static str>) {
+        match node {
+            Goal(_, _, under)
+            | Undeveloped(_, _, under)
+            | Strategy(_, under)
+            | Challenge(_, under) => {
+                for node in under {
+                    collect(node, found);
+                }
+            }
+            Solution(_, location) => found.push(location),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    collect(&argument(), &mut found);
+    for module in modules() {
+        collect(&module.argument, &mut found);
+    }
+    found
 }
 
 /// How many of each node the case holds, as made.
@@ -2648,6 +2679,7 @@ pub fn counts() -> Counts {
 
 struct Made<'a> {
     core: Core,
+    links: Links,
     pin: Option<Pin<'a>>,
     /// The baseline, its evidence those no Solution has been made for yet.
     baseline: Baseline,
@@ -2720,10 +2752,18 @@ impl Made<'_> {
                 let identifier = format!("Sn{}", self.counts.solutions);
                 let id = self.add(parent, ElementKind::Solution)?;
                 self.texts(&id, &identifier, statement)?;
+                // At the commit its artifact names, where it has one.
+                let named = |it: &BaselineEvidence| it.location == location;
+                let commit = if self.baseline.evidence.iter().any(named) {
+                    &self.baseline.commit
+                } else {
+                    &self.links.commit
+                };
+                let address = self.links.address(commit, location)?;
                 applied(
                     &format!("{identifier}'s location"),
                     self.core
-                        .set_evidence_location(&id, None, EVIDENCE_PACKAGE, location),
+                        .set_evidence_location(&id, None, EVIDENCE_PACKAGE, &address),
                 )?;
                 self.artifact(&id, &identifier, location)
             }

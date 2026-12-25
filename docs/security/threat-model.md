@@ -421,7 +421,7 @@ purpose and its test seen to fail. In short:
 
 Residual risk: the web link is in 1.0 only if its plan is decided by
 mid-January 2027 (SD20); WL3 and WL5 were decided on 14 December 2026, and
-WL4, WL7 and WL10 are proposed and wait on the user. No security event is
+WL4, WL7 and WL10 on 25 December 2026. No security event is
 kept in the browser (SD13); af-mcp logs the pairing, each refusal and each
 call it sends the page.
 

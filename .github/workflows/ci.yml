@@ -70,6 +70,12 @@ jobs:
       # fmt, clippy, the documentation's links and the tests of every crate but those built with Tauri, which need
       # WebKitGTK on Linux and which the desktop job checks on Windows; then
       # what the browser runs, and with it every pure crate, for WebAssembly.
+      # The commits whose files the security case cites, so that its test
+      # checks each address against them (af-api, tests/security_case.rs).
+      - name: Fetch the commits the security case cites
+        run: |
+          jq -r '.commits | keys[]' docs/assurance/links.json | xargs git fetch --no-tags --depth 1 origin
+          echo AF_CITED_COMMITS=1 >> "$GITHUB_ENV"
       - run: cargo xtask check core
       # The core needs nothing of the interface, DATUM least of all (#1500).
       - run: test ! -e ui/node_modules && test ! -e ui/dist
@@ -213,6 +219,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The security case, and xtask's own tests: the OpenSSF answers, the
       # changelog, and the web hosting's decisions (#906).
+      # The commits whose files the security case cites, so that its test
+      # checks each address against them (af-api, tests/security_case.rs).
+      - name: Fetch the commits the security case cites
+        run: |
+          jq -r '.commits | keys[]' docs/assurance/links.json | xargs git fetch --no-tags --depth 1 origin
+          echo AF_CITED_COMMITS=1 >> "$GITHUB_ENV"
       - run: cargo xtask check assurance
 
   # The interface: types, lint and unit tests (once), then the browser tests

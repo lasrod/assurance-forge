@@ -2,8 +2,11 @@
 //! at `docs/assurance/security-1-0.sacm`: it is what its generator
 //! (`examples/common/security_case.rs`) makes; it opens with no problem,
 //! SCCG's pre-checks among the checks; and
-//! every Solution's location names an artifact that is in the repository.
+//! every Solution's location is the address of an artifact that is in the
+//! repository, at a fixed commit.
 
+#[path = "../examples/common/cited.rs"]
+mod cited;
 #[path = "../examples/common/security_case.rs"]
 mod security_case;
 
@@ -12,6 +15,8 @@ use std::path::{Path, PathBuf};
 use af_api::Core;
 use af_api::contract::{OpenResult, ProblemSource, WriteResult};
 use af_layout::Style;
+
+use cited::{anchor, file_at, links, part};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -109,175 +114,89 @@ fn a_pin_to_a_release_the_baseline_is_not_of_is_refused() {
 
 #[test]
 fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository() {
-    let core = opened(&committed());
-    let evidence = core.evidence().expect("open");
-    let counts = security_case::counts();
-    assert_eq!(evidence.rows.len(), counts.solutions);
-    let mut wrong = Vec::new();
-    for row in &evidence.rows {
-        let identifier = &row.identifier;
-        let [location] = row.locations.as_slice() else {
-            wrong.push(format!("{identifier}: {} locations", row.locations.len()));
-            continue;
-        };
-        if let Err(why) = names_what_is_there(&location.text) {
-            wrong.push(format!("{identifier}: {}: {why}", location.text));
-        }
-    }
+    // As it is now: evidence renamed or taken away is found by the change
+    // that does it, whatever commit the case cites.
+    let wrong: Vec<String> = security_case::locations()
+        .into_iter()
+        .filter_map(|location| {
+            let read = |path: &str| {
+                std::fs::read_to_string(root().join(path))
+                    .map_err(|error| format!("{path}: {error}"))
+            };
+            part(location, read)
+                .err()
+                .map(|why| format!("{location}: {why}"))
+        })
+        .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Whether `location`, `path#name`, names what is in the repository: the
-/// file, from the repository's root, and the name in it: a test's function
-/// in a Rust file, a function in a Python script, a job's id in a
-/// workflow, a table in a TOML file, a heading's anchor in a Markdown
-/// page, or in a script of the interface, a test's title or a rule's name
-/// as its anchor, or a function's name.
-fn names_what_is_there(location: &str) -> Result<(), String> {
-    let Some((path, name)) = location.split_once('#') else {
-        return Err("names no part of the file (SCCG EV.4)".to_owned());
-    };
-    if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains("..") {
-        return Err("not a path from the repository's root".to_owned());
-    }
-    let file = root().join(path);
-    let text = std::fs::read_to_string(&file).map_err(|error| format!("{path}: {error}"))?;
-    let found = match Path::new(path)
-        .extension()
-        .and_then(|extension| extension.to_str())
-    {
-        Some("rs") => is_test(&text, name),
-        Some("py") => text.contains(&format!("def {name}(")),
-        Some("yml" | "yaml") => job_ids(&text).any(|id| id == name),
-        Some("toml") => text.lines().any(|line| line.trim() == format!("[{name}]")),
-        Some("md") => headings(&text).any(|heading| anchor(heading) == name),
-        Some("ts" | "js" | "mjs") => {
-            text.contains(&format!("function {name}("))
-                || literals(&text)
-                    .any(|(line, literal)| anchor(literal) == name && in_force(path, line))
-        }
-        _ => return Err("a name in a file of this kind cannot be checked".to_owned()),
-    };
-    if found {
-        Ok(())
-    } else {
-        Err(format!("no {name} in {path}"))
-    }
-}
-
-/// Whether the line of a script holding a name keeps what it names in
-/// force: in a browser test, a test's title given to `test(`, not skipped
-/// or marked to fix; in a lint configuration, a rule not turned off.
-fn in_force(path: &str, line: &str) -> bool {
-    let off = ["'off'", "\"off\"", ": 0", ".skip(", ".fixme(", ".fail("];
-    let test = !path.contains(".spec.") || line.trim_start().starts_with("test(");
-    test && !off.iter().any(|marker| line.contains(marker))
-}
-
-/// Whether `text`, Rust, has a function `name` marked as a test, and not
-/// ignored: the attributes just above it hold `#[test]` and no `#[ignore]`.
-fn is_test(text: &str, name: &str) -> bool {
-    let lines: Vec<&str> = text.lines().collect();
-    let signature = format!("fn {name}(");
-    lines.iter().enumerate().any(|(at, line)| {
-        let attributes = || {
-            lines[..at]
-                .iter()
-                .rev()
-                .map(|line| line.trim())
-                .take_while(|line| line.starts_with("#[") || line.starts_with("///"))
+#[test]
+fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
+    let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
+    let core = opened(&committed());
+    let rows = core.evidence().expect("open").rows;
+    assert_eq!(rows.len(), security_case::counts().solutions);
+    let mut given: Vec<String> = Vec::new();
+    for row in &rows {
+        let [location] = row.locations.as_slice() else {
+            panic!("{:?}: {} locations", row.identifier, row.locations.len());
         };
-        line.trim_start().starts_with(&signature)
-            && attributes().any(|line| line == "#[test]")
-            && !attributes().any(|line| line.starts_with("#[ignore"))
-    })
+        // Cited at the release its artifact says, when it says one.
+        let commit = row
+            .artifacts
+            .first()
+            .and_then(|artifact| artifact.version.as_ref())
+            .unwrap_or(&links.commit);
+        assert!(
+            location.text.starts_with(&format!(
+                "https://github.com/lasrod/assurance-forge/blob/{commit}/"
+            )),
+            "{:?}: {}",
+            row.identifier,
+            location.text
+        );
+        given.push(location.text.clone());
+    }
+    // Every address looked up is one the case gives, and no other.
+    let mut looked_up: Vec<String> = links
+        .commits
+        .iter()
+        .flat_map(|(commit, parts)| parts.keys().map(move |location| (commit, location)))
+        .map(|(commit, location)| links.address(commit, location).expect("looked up"))
+        .collect();
+    given.sort();
+    given.dedup();
+    looked_up.sort();
+    assert_eq!(given, looked_up);
+    assert!(links.commits.contains_key(&baseline.commit));
 }
 
-/// The string literals of a script, each on one line, with its line: what
-/// is between a quote and the next of the same kind not escaped.
-fn literals(text: &str) -> impl Iterator<Item = (&str, &str)> {
-    text.lines().flat_map(|line| {
-        let mut found = Vec::new();
-        let mut open: Option<(char, usize)> = None;
-        let mut escaped = false;
-        for (at, c) in line.char_indices() {
-            match open {
-                Some((quote, from)) => {
-                    if escaped {
-                        escaped = false;
-                    } else if c == '\\' {
-                        escaped = true;
-                    } else if c == quote {
-                        found.push((line, &line[from..at]));
-                        open = None;
-                    }
-                }
-                None if matches!(c, '\'' | '"' | '`') => open = Some((c, at + c.len_utf8())),
-                None => {}
+/// Where the commits cited are in the clone, as CI fetches them (it sets
+/// `AF_CITED_COMMITS`), each address is what the commit holds. A shallow
+/// clone without them says nothing here.
+#[test]
+fn each_address_is_where_its_commit_has_it() {
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
+    let mut wrong = Vec::new();
+    for (commit, parts) in &links.commits {
+        if let Err(error) = file_at(&root(), commit, "Cargo.toml") {
+            assert!(
+                std::env::var_os("AF_CITED_COMMITS").is_none(),
+                "{commit}: {error}"
+            );
+            eprintln!("{commit} is not in this clone: its addresses are not checked");
+            continue;
+        }
+        for (location, given) in parts {
+            let found = part(location, |path| file_at(&root(), commit, path));
+            if found.as_ref() != Ok(given) {
+                wrong.push(format!("{location} at {commit}: {given}, found {found:?}"));
             }
         }
-        found
-    })
-}
-
-/// The ids of the jobs of a GitHub workflow: the keys indented two spaces
-/// under `jobs:`.
-fn job_ids(text: &str) -> impl Iterator<Item = &str> {
-    text.lines()
-        .skip_while(|line| line.trim_end() != "jobs:")
-        .skip(1)
-        .take_while(|line| line.is_empty() || line.starts_with(' ') || line.starts_with('#'))
-        .filter_map(|line| {
-            let key = line.strip_prefix("  ")?.strip_suffix(':')?;
-            (!key.starts_with([' ', '#'])).then_some(key)
-        })
-}
-
-/// The headings of a Markdown page, outside its fenced code.
-fn headings(text: &str) -> impl Iterator<Item = &str> {
-    let mut fenced = false;
-    text.lines().filter_map(move |line| {
-        let start = line.trim_start();
-        if start.starts_with("```") || start.starts_with("~~~") {
-            fenced = !fenced;
-            return None;
-        }
-        if fenced {
-            return None;
-        }
-        let heading = line.trim_start_matches('#');
-        (heading.len() < line.len() && heading.starts_with(' ')).then(|| heading.trim())
-    })
-}
-
-/// The anchor MkDocs gives a heading of ASCII text (Python-Markdown's
-/// `slugify`): word characters, spaces and hyphens kept, lower case, each
-/// run of spaces and hyphens one hyphen. GitHub gives a heading of words
-/// and spaces the same (SECURITY.md). Python-Markdown folds other letters
-/// to ASCII, which this does not, so a name with any other is refused; and
-/// MkDocs numbers a repeated heading's anchor, so only its first is
-/// matched. A heading with a link or an attribute list is not cited.
-fn anchor(heading: &str) -> String {
-    if !heading.is_ascii() {
-        return String::new();
     }
-    let kept: String = heading
-        .chars()
-        .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || c.is_whitespace())
-        .collect::<String>()
-        .trim()
-        .to_lowercase();
-    let mut anchor = String::new();
-    for c in kept.chars() {
-        if c == '-' || c.is_whitespace() {
-            if !anchor.ends_with('-') {
-                anchor.push('-');
-            }
-        } else {
-            anchor.push(c);
-        }
-    }
-    anchor
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -293,6 +212,7 @@ fn the_anchor_is_mkdocs() {
 #[test]
 fn pinned_each_solution_cites_the_release() {
     let baseline = security_case::baseline().unwrap_or_else(|error| panic!("{error}"));
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
     let core = opened(&pinned());
     let evidence = core.evidence().expect("open");
     assert_eq!(evidence.rows.len(), security_case::counts().solutions);
@@ -304,10 +224,10 @@ fn pinned_each_solution_cites_the_release() {
         assert_eq!(artifact.version.as_ref(), Some(&baseline.commit));
         assert_eq!(artifact.date.as_ref(), Some(&baseline.date));
         // What it covers is said of the evidence the baseline names alone.
-        let named = baseline
-            .evidence
-            .iter()
-            .find(|evidence| evidence.location == row.locations[0].text);
+        let named = baseline.evidence.iter().find(|evidence| {
+            links.address(&baseline.commit, &evidence.location).as_ref()
+                == Ok(&row.locations[0].text)
+        });
         followed += usize::from(named.is_some());
         assert_eq!(
             artifact.covers.len(),

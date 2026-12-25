@@ -31,7 +31,7 @@ in progress, or one of which a part waits.
 | RT1 to RT10 | [The Review tab](../architecture/review-tab.md) | each in its row | built |
 | SP1 to SP11 | [A node under two parents](../architecture/second-parent.md); replaces the ruling of 25 November 2026 | 1 December 2026 | built |
 | SL1 to SL8 | [Shared leaves](../architecture/shared-leaves.md) | 10 December 2026 | built |
-| WL1 to WL12 | [The browser's link to af-mcp](../architecture/web-link.md); those marked proposed are still open | each in its row | built |
+| WL1 to WL12 | [The browser's link to af-mcp](../architecture/web-link.md) | each in its row | built |
 
 ## The product
 

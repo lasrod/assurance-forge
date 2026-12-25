@@ -578,7 +578,10 @@ step ends with `owasp.md` brought up to date.
       it is recorded. Each Solution's location is `path#name` from the
       repository's root: a test's function, a workflow's job, a TOML
       table, a Python function, a heading's anchor, or a browser test's
-      title or a lint rule as its anchor. `crates/af-api/tests/security_case.rs`
+      title or a lint rule as its anchor. Since 25 December 2026 the case
+      gives it as its address on GitHub at a fixed commit, looked up in
+      `docs/assurance/links.json`, so that a reader opens it from the app and
+      from the website. `crates/af-api/tests/security_case.rs`
       holds that the file is what the generator makes, and is written
       again unchanged after a strict read; that its problem list holds
       nothing but SCCG's EV.8 (the evidence's state not fixed), and once
@@ -596,7 +599,8 @@ step ends with `owasp.md` brought up to date.
       **Left, at the release checkpoint (SR15):** the evidence of
       `docs/assurance/baseline.json` looked at again and the baseline moved to
       the release (#1503, [the pilot](../security/releases/0.5.0.md)), without
-      which the pin is refused; the case made again with
+      which the pin is refused; its evidence looked up at the release
+      (`--link <commit>`); the case made again with
       `--pin <commit> <date>`, which gives each Solution an artifact whose
       version is the release commit and whose date the release's (SD17),
       and a person's review and acceptance (G1.8.5).
@@ -695,8 +699,8 @@ surface; if its plan is decided in time, that plan carries its checks
 gains its boundary.
 
 The web link was built on 6 December 2026 (milestone 5, step 3), with its
-open details proposed for the user to decide (WL3, WL4, WL5, WL7 and WL10 in
-[ARCHITECTURE.md](../architecture/web-link.md)).
+open details since decided by the user (WL3 and WL5 on 14 December 2026, WL4,
+WL7 and WL10 on 25 December, in [ARCHITECTURE.md](../architecture/web-link.md)).
 Its threats, controls and tests are [the OWASP plan's](../security/owasp.md#the-web-link):
 V4.4.2 and V4.4.3 are held by tests; V4.4.1 is a recorded gap (`ws://` on
 the loopback address); V16.3.1 is met only as far as af-mcp's log on stderr
