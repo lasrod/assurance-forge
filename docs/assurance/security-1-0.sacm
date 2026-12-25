@@ -164,7 +164,7 @@
       </taggedValue>
       <description xmi:id="description_155">
         <content>
-          <value lang="en" content="Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch16) is accepted." />
+          <value lang="en" content="Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch15) is accepted." />
         </content>
       </description>
     </argumentElement>
@@ -190,7 +190,7 @@
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_2" isCitation="true" citedElement="claim_4" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_1" reasoning="argument_reasoning_1" source="claim_2 claim_44 claim_66 claim_79 claim_92 claim_120 claim_127 claim_136 claim_137 claim_138" target="claim_1">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_1" reasoning="argument_reasoning_1" source="claim_2 claim_44 claim_66 claim_79 claim_92 claim_119 claim_126 claim_135 claim_136 claim_137" target="claim_1">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_3" assertionDeclaration="axiomatic">
@@ -224,18 +224,18 @@
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_92" isCitation="true" citedElement="claim_80" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_120" isCitation="true" citedElement="claim_93" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_119" isCitation="true" citedElement="claim_93" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_127" isCitation="true" citedElement="claim_121" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_126" isCitation="true" citedElement="claim_120" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_136" isCitation="true" citedElement="claim_128" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_135" isCitation="true" citedElement="claim_127" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_137" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_136" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_510">
+      <taggedValue xmi:id="tagged_value_508">
         <content>
           <value content="G1.9" />
         </content>
@@ -243,15 +243,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_564">
+      <description xmi:id="description_562">
         <content>
           <value lang="en" content="Every threat in the threat model is answered by a control or accepted in writing." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_323">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_322">
       <name />
-      <taggedValue xmi:id="tagged_value_511">
+      <taggedValue xmi:id="tagged_value_509">
         <content>
           <value content="C154" />
         </content>
@@ -259,18 +259,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_565">
+      <description xmi:id="description_563">
         <content>
           <value lang="en" content="Still open: that this holds for each threat has not been checked one by one. The last one known to be open, glib's fault on Linux (gap GP14 of the threat model), was accepted in writing on 25 December 2026." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_160" source="artifact_reference_323" target="claim_137">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_160" source="artifact_reference_322" target="claim_136">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_138">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_137">
       <name />
-      <taggedValue xmi:id="tagged_value_512">
+      <taggedValue xmi:id="tagged_value_510">
         <content>
           <value content="G1.10" />
         </content>
@@ -278,15 +278,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_566">
+      <description xmi:id="description_564">
         <content>
           <value lang="en" content="Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_324">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_323">
       <name />
-      <taggedValue xmi:id="tagged_value_513">
+      <taggedValue xmi:id="tagged_value_511">
         <content>
           <value content="C155" />
         </content>
@@ -294,50 +294,50 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_567">
+      <description xmi:id="description_565">
         <content>
           <value lang="en" content="Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_161" source="artifact_reference_324" target="claim_138">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_161" source="artifact_reference_323" target="claim_137">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_325" referencedArtifactElement="resource_170">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_324" referencedArtifactElement="resource_169">
       <name />
-      <taggedValue xmi:id="tagged_value_514">
+      <taggedValue xmi:id="tagged_value_512">
         <content>
-          <value content="Sn170" />
+          <value content="Sn169" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_568">
+      <description xmi:id="description_566">
         <content>
           <value lang="en" content="The count of the ASVS assessment, requirement by requirement." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_170" source="artifact_reference_325" target="claim_138">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_169" source="artifact_reference_324" target="claim_137">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_139" isCitation="true" citedElement="claim_19" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_138" isCitation="true" citedElement="claim_19" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_162" source="claim_139" target="claim_1">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_162" source="claim_138" target="claim_1">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_141" isCitation="true" citedElement="claim_20" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_140" isCitation="true" citedElement="claim_20" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_163" source="claim_141" target="claim_1">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_163" source="claim_140" target="claim_1">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_143" isCitation="true" citedElement="claim_48" assertionDeclaration="asCited">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_142" isCitation="true" citedElement="claim_48" assertionDeclaration="asCited">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_164" source="claim_143" target="claim_1">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_164" source="claim_142" target="claim_1">
       <name />
     </argumentElement>
   </argumentPackage>
@@ -2251,31 +2251,31 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-projects-own-rust-code-has-no-unsafe-code" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-projects-own-rust-code-has-no-unsafe-code" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2306,193 +2306,193 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-common-rust-library-for-web-requests-is-used-but-for-the-ones-tauri-brings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-common-rust-library-for-web-requests-is-used-but-for-the-ones-tauri-brings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_7">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_8">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#threats-by-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#threats-by-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_9">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#the-inventories" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#the-inventories" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_10">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_11">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-that-breaks-off-in-the-middle-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-that-breaks-off-in-the-middle-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_12">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-that-gives-two-elements-the-same-identifier-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-that-gives-two-elements-the-same-identifier-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_13">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-with-too-many-levels-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-with-too-many-levels-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_14">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-with-more-than-a-million-parts-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-with-more-than-a-million-parts-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_15">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-that-defines-its-own-text-shortcuts-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-that-defines-its-own-text-shortcuts-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_16">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-case-file-over-the-size-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-case-file-over-the-size-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_17">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-file-that-grows-past-its-limit-while-it-is-being-read-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-file-that-grows-past-its-limit-while-it-is-being-read-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_18">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-main-code-of-the-desktop-application-and-the-agent-program-reads-whole-files-only-up-to-a-limit" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-main-code-of-the-desktop-application-and-the-agent-program-reads-whole-files-only-up-to-a-limit" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_19">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-review-report-with-a-mistake-or-an-unknown-part-in-its-form-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-review-report-with-a-mistake-or-an-unknown-part-in-its-form-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_20">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-recovery-copy-of-an-unknown-version-or-format-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-recovery-copy-of-an-unknown-version-or-format-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_21">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_22">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_23">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-browser-functions-that-turn-text-into-page-content" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-browser-functions-that-turn-text-into-page-content" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_24">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-other-ways-to-put-text-into-the-page-as-html" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-other-ways-to-put-text-into-the-page-as-html" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_25">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-usual-ways-to-run-text-as-a-program" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-usual-ways-to-run-text-as-a-program" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_26">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_27">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#the-web-applications-security-settings-allow-no-script-or-connection-from-elsewhere" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#the-web-applications-security-settings-allow-no-script-or-connection-from-elsewhere" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_28">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-web-application-works-without-breaking-its-own-security-settings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-web-application-works-without-breaking-its-own-security-settings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_29">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#the-check-made-after-a-deployment-notices-a-wrong-version-or-a-missing-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#the-check-made-after-a-deployment-notices-a-wrong-version-or-a-missing-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_30">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_31">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-a-web-address-the-case-does-not-have" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-a-web-address-the-case-does-not-have" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_32">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-anything-but-a-web-address" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-anything-but-a-web-address" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_33">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-applications-list-of-its-own-web-addresses-holds-only-two" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-applications-list-of-its-own-web-addresses-holds-only-two" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_34">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-link-from-the-applications-list-of-changes-opens-only-when-it-has-one-of-the-expected-forms" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-link-from-the-applications-list-of-changes-opens-only-when-it-has-one-of-the-expected-forms" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_35">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_36">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b1-the-users-files" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b1-the-users-files" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_37">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2655,205 +2655,205 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_38">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-save-that-would-change-the-case-is-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-save-that-would-change-the-case-is-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_39">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_40">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#saving-over-a-file-replaces-all-of-it-and-leaves-nothing-beside-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#saving-over-a-file-replaces-all-of-it-and-leaves-nothing-beside-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_41">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-file-that-another-program-changed-is-not-overwritten-by-a-save" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-file-that-another-program-changed-is-not-overwritten-by-a-save" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_42">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_43">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-recovery-copy-of-an-older-file-is-never-saved-over-the-newer-one-unasked" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-recovery-copy-of-an-older-file-is-never-saved-over-the-newer-one-unasked" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_44">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#after-a-crash-the-web-application-offers-the-unsaved-work-and-undo-takes-it-back" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#after-a-crash-the-web-application-offers-the-unsaved-work-and-undo-takes-it-back" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_45">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_46">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_47">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_48">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b7-browser-storage" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b7-browser-storage" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_49">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-interactive-page" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-interactive-page" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_50">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-picture" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-picture" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_51">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#in-an-exported-page-an-address-that-could-run-something-is-not-a-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#in-an-exported-page-an-address-that-could-run-something-is-not-a-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_52">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_53">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-web-application-remembers-ten-recent-files-at-most" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-web-application-remembers-ten-recent-files-at-most" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_54">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-web-application-removes-its-recovery-copy-once-the-work-is-saved-or-given-up" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-web-application-removes-its-recovery-copy-once-the-work-is-saved-or-given-up" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_55">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_56">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agent-cannot-open-a-case-outside-the-folders-the-user-allowed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agent-cannot-open-a-case-outside-the-folders-the-user-allowed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_57">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_58">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#saving-to-a-name-that-is-a-link-leaves-the-linked-file-alone" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#saving-to-a-name-that-is-a-link-leaves-the-linked-file-alone" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_59">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#when-the-agent-program-works-on-a-file-nothing-an-agent-calls-changes-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#when-the-agent-program-works-on-a-file-nothing-an-agent-calls-changes-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_60">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#every-tool-an-agent-can-call-says-exactly-which-inputs-it-takes" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#every-tool-an-agent-can-call-says-exactly-which-inputs-it-takes" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_61">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agent-that-asks-for-more-than-the-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agent-that-asks-for-more-than-the-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_62">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#text-from-a-case-reaches-an-agent-only-where-case-text-is-expected" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#text-from-a-case-reaches-an-agent-only-where-case-text-is-expected" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_63">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_64">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_65">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-program-without-the-right-key-cannot-connect-to-the-desktop-application" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-program-without-the-right-key-cannot-connect-to-the-desktop-application" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_66">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-whole-key-is-compared-not-a-part-of-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-whole-key-is-compared-not-a-part-of-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_67">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-windows-no-other-user-can-reach-the-connection-and-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-windows-no-other-user-can-reach-the-connection-and-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_68">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-windows-the-connection-for-agents-refuses-other-computers" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-windows-the-connection-for-agents-refuses-other-computers" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_69">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-linux-and-macos-only-the-user-can-reach-the-connection-and-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-linux-and-macos-only-the-user-can-reach-the-connection-and-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_70">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_71">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.5.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.5.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_11" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2983,343 +2983,343 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_72">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-permission-to-file-findings-is-asked-for-separately-and-holds-for-one-ai-tool-only" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-permission-to-file-findings-is-asked-for-separately-and-holds-for-one-ai-tool-only" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_73">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#turning-agents-off-stops-listening-for-them-and-withdraws-the-permission-to-read" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#turning-agents-off-stops-listening-for-them-and-withdraws-the-permission-to-read" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_74">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-connection-that-says-nothing-is-closed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-connection-that-says-nothing-is-closed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_75">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#too-many-connections-at-once-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#too-many-connections-at-once-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_76">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-message-over-the-size-limit-closes-the-connection" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-message-over-the-size-limit-closes-the-connection" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_77">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_78">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#another-web-site-cannot-connect-to-the-agent-program" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#another-web-site-cannot-connect-to-the-agent-program" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_79">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-released-agent-program-accepts-only-the-projects-two-web-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-released-agent-program-accepts-only-the-projects-two-web-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_80">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-wrong-pairing-code-is-refused-and-five-wrong-tries-end-the-code" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-wrong-pairing-code-is-refused-and-five-wrong-tries-end-the-code" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_81">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-pairing-code-that-is-not-used-in-time-stops-working" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-pairing-code-that-is-not-used-in-time-stops-working" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_82">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-agent-program-listens-for-the-web-application-only-after-pairing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-agent-program-listens-for-the-web-application-only-after-pairing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_83">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#in-the-web-application-an-agent-reads-and-files-only-what-the-user-allows" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#in-the-web-application-an-agent-reads-and-files-only-what-the-user-allows" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_84">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#too-many-unfinished-connections-to-the-agent-program-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#too-many-unfinished-connections-to-the-agent-program-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_85">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_86">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agent-cannot-read-a-cited-file-outside-the-allowed-folders" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agent-cannot-read-a-cited-file-outside-the-allowed-folders" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_87">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-windows-a-link-to-another-computer-is-refused-before-it-is-followed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-windows-a-link-to-another-computer-is-refused-before-it-is-followed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_88">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-permission-to-read-cited-files-is-asked-for-separately-and-ends-with-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-permission-to-read-cited-files-is-asked-for-separately-and-ends-with-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_89">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#in-the-desktop-application-cited-files-are-read-only-after-the-user-allows-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#in-the-desktop-application-cited-files-are-read-only-after-the-user-allows-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_90">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-cited-file-that-is-missing-too-large-or-not-text-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-cited-file-that-is-missing-too-large-or-not-text-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_91">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-cited-text-file-reaches-the-agent-as-content-of-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-cited-text-file-reaches-the-agent-as-content-of-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_92">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-permission-to-save-is-asked-for-separately-and-ends-with-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-permission-to-save-is-asked-for-separately-and-ends-with-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_93">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_94">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-agent-program-connects-only-to-an-application-that-is-really-running" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-agent-program-connects-only-to-an-application-that-is-really-running" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_95">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#when-several-applications-run-the-agent-program-does-not-choose-one" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#when-several-applications-run-the-agent-program-does-not-choose-one" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_96">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-tool-lets-an-agent-accept-reject-or-apply-a-proposal" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-tool-lets-an-agent-accept-reject-or-apply-a-proposal" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_97">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-proposal-cannot-hold-an-action-that-belongs-to-the-user" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-proposal-cannot-hold-an-action-that-belongs-to-the-user" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_98">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-persons-proposal-changes-the-case-only-when-it-is-accepted" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-persons-proposal-changes-the-case-only-when-it-is-accepted" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_99">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agents-proposal-changes-the-case-only-when-the-user-accepts-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agents-proposal-changes-the-case-only-when-the-user-accepts-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_100">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_101">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-saved-review-says-which-ai-tool-filed-a-finding" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-saved-review-says-which-ai-tool-filed-a-finding" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_102">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-finding-is-marked-with-the-ai-tool-that-filed-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-finding-is-marked-with-the-ai-tool-that-filed-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_103">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_104">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#what-an-agent-was-allowed-and-what-it-filed-is-logged-without-the-cases-text" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#what-an-agent-was-allowed-and-what-it-filed-is-logged-without-the-cases-text" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_105">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-agent-program-logs-each-call-and-each-refusal-and-never-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-agent-program-logs-each-call-and-each-refusal-and-never-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_106">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#ai-risks-and-known-limitations" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#ai-risks-and-known-limitations" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_107">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/guide.md#the-grants" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/guide.md#the-grants" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_108">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_109">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_110">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/roadmap/security-1-0.md#steps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/roadmap/security-1-0.md#steps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_111">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_112">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/asvs-5-l2.md#the-count" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/asvs-5-l2.md#the-count" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_113">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_114">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_115">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#what-is-checked-and-where" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#what-is-checked-and-where" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_116">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_117">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_118">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-built-interface-has-none-of-the-switches-made-for-the-tests" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-built-interface-has-none-of-the-switches-made-for-the-tests" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_119">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-desktop-application-and-the-agent-program-ignore-the-settings-made-for-the-tests" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-desktop-application-and-the-agent-program-ignore-the-settings-made-for-the-tests" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_120">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#on-windows-a-release-build-keeps-its-page-locked-down-while-it-runs" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#on-windows-a-release-build-keeps-its-page-locked-down-while-it-runs" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_121">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-weaker-policy-for-the-desktop-applications-page-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-weaker-policy-for-the-desktop-applications-page-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_122">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#turning-on-developer-tools-in-a-release-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#turning-on-developer-tools-in-a-release-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_123">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_124">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_125">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#samm-2-where-the-project-stands" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#samm-2-where-the-project-stands" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_126">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_127">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_128">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.5.0.md#no-rust-library-with-a-known-vulnerability-is-used" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.5.0.md#no-rust-library-with-a-known-vulnerability-is-used" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_16" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -3438,253 +3438,247 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_129">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#every-rust-library-comes-from-the-official-library-site" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#every-rust-library-comes-from-the-official-library-site" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_130">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-library-with-an-unexplained-known-vulnerability-is-used" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-library-with-an-unexplained-known-vulnerability-is-used" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_131">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-list-of-all-the-parts-the-software-is-made-of-was-made" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-list-of-all-the-parts-the-software-is-made-of-was-made" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_132">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-the-intended-version" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-the-intended-version" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_133">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#damaged-review-guidelines-or-ones-in-an-unknown-format-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#damaged-review-guidelines-or-ones-in-an-unknown-format-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_134">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#every-outside-step-in-the-projects-automation-is-fixed-to-one-exact-version" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#every-outside-step-in-the-projects-automation-is-fixed-to-one-exact-version" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_135">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#no-password-or-key-was-found-in-the-projects-files-or-their-history" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#no-password-or-key-was-found-in-the-projects-files-or-their-history" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_136">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_137">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/guide.md#installing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/guide.md#installing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_138">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_139">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-windows-installers-steps-for-file-types-are-set-up-for-sacm" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-windows-installers-steps-for-file-types-are-set-up-for-sacm" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_140">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#installing-and-removing-the-application-on-windows-leaves-what-opened-sacm-files-as-it-was" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#installing-and-removing-the-application-on-windows-leaves-what-opened-sacm-files-as-it-was" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_141">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-reviewing-agent-in-the-plugin-may-only-read-a-case-and-file-findings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-reviewing-agent-in-the-plugin-may-only-read-a-case-and-file-findings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_142">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-plugin-with-a-stray-file-a-wrong-name-or-a-wrong-start-command-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-plugin-that-gives-an-agent-more-than-the-agent-programs-tools-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_143">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-bundle-for-claude-desktop-starts-the-agent-program-and-offers-only-its-tools" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-bundle-for-claude-desktop-starts-the-agent-program-and-offers-only-its-tools" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_144">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_145">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_146">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_147">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/0.7.0.md#a-release-with-a-missing-file-or-whose-files-and-checksums-do-not-match-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_148">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/0.7.0.md#a-release-with-a-missing-file-or-whose-files-and-checksums-do-not-match-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_149">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/GOVERNANCE.md#roles" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_150">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/GOVERNANCE.md#roles" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-change-suggested-from-outside-the-project-does-not-pass-by-itself" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_151">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-change-suggested-from-outside-the-project-does-not-pass-by-itself" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-maintainers-approval-counts-for-the-version-it-was-given-to-and-for-no-other" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_152">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-maintainers-approval-counts-for-the-version-it-was-given-to-and-for-no-other" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-issue-from-outside-is-hidden-from-agents-until-the-maintainer-accepts-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_153">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-issue-from-outside-is-hidden-from-agents-until-the-maintainer-accepts-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#an-issue-that-is-changed-after-the-maintainer-accepted-it-is-no-longer-accepted" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_154">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#an-issue-that-is-changed-after-the-maintainer-accepted-it-is-no-longer-accepted" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#a-comment-from-outside-is-hidden-from-agents" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_155">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#a-comment-from-outside-is-hidden-from-agents" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b11-the-build-and-release-path" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_156">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b11-the-build-and-release-path" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_157">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_158">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_159">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_160">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#712s-ten-threats" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_161">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#712s-ten-threats" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/threat-model.md#gaps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_162">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/threat-model.md#gaps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_163">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_164">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_165">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/SECURITY.md#remediation-time-frames" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_166">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/SECURITY.md#remediation-time-frames" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_167">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_168">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_169">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes" />
-      </location>
-    </artifactElement>
-    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_170">
-      <name />
-      <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/e99df9f39fd2a4fb22d0b63343482f0b734f09d4/docs/security/asvs-5-l2.md#the-count" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/1c84a95e9a80289198612378c1df25ad2a8fdae3/docs/security/asvs-5-l2.md#the-count" />
       </location>
     </artifactElement>
   </artifactPackage>
@@ -5551,7 +5545,7 @@
       <argumentElement xmi:type="sacm:Claim" xmi:id="claim_46" isCitation="true" citedElement="claim_19" assertionDeclaration="asCited">
         <name />
       </argumentElement>
-      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_140" isCitation="true" citedElement="claim_20" assertionDeclaration="asCited">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_139" isCitation="true" citedElement="claim_20" assertionDeclaration="asCited">
         <name />
       </argumentElement>
     </argumentElement>
@@ -7154,7 +7148,7 @@
       <argumentElement xmi:type="sacm:Claim" xmi:id="claim_65" isCitation="true" citedElement="claim_45" assertionDeclaration="asCited">
         <name />
       </argumentElement>
-      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_142" isCitation="true" citedElement="claim_48" assertionDeclaration="asCited">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_141" isCitation="true" citedElement="claim_48" assertionDeclaration="asCited">
         <name />
       </argumentElement>
     </argumentElement>
@@ -9229,7 +9223,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_24" reasoning="argument_reasoning_14" source="claim_100 claim_101 claim_103 claim_104 claim_105 claim_106 claim_108 claim_109 claim_110" target="claim_99">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_24" reasoning="argument_reasoning_14" source="claim_100 claim_101 claim_103 claim_104 claim_105 claim_106 claim_107 claim_108 claim_109" target="claim_99">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_257" referencedArtifactElement="term_110">
@@ -9599,7 +9593,7 @@
       </taggedValue>
       <description xmi:id="description_491">
         <content>
-          <value lang="en" content="Test result: a plugin with a stray file, a wrong name or a wrong start command would be noticed." />
+          <value lang="en" content="Test result: a plugin that gives an agent more than the agent program's tools would be noticed." />
         </content>
       </description>
     </argumentElement>
@@ -9629,7 +9623,7 @@
       <name />
       <taggedValue xmi:id="tagged_value_430">
         <content>
-          <value content="Ch12" />
+          <value content="G1.6.7" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
@@ -9637,51 +9631,13 @@
       </taggedValue>
       <description xmi:id="description_493">
         <content>
-          <value lang="en" content="The check of the plugin does not refuse hooks in its manifest or in a skill, nor another MCP server in its manifest." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_26" isCounter="true" source="claim_107" target="claim_106">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_273" referencedArtifactElement="resource_144">
-      <name />
-      <taggedValue xmi:id="tagged_value_431">
-        <content>
-          <value content="Sn144" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_494">
-        <content>
-          <value lang="en" content="The threat model's row RL6, with its residual risk." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_144" source="artifact_reference_273" target="claim_107">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_108">
-      <name />
-      <taggedValue xmi:id="tagged_value_432">
-        <content>
-          <value content="G1.6.7" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_495">
-        <content>
           <value lang="en" content="Each release artifact is built in CI from its tag, and can be checked against what CI built." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_274" referencedArtifactElement="term_17">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_273" referencedArtifactElement="term_17">
       <name />
-      <taggedValue xmi:id="tagged_value_433">
+      <taggedValue xmi:id="tagged_value_431">
         <content>
           <value content="C130" />
         </content>
@@ -9690,12 +9646,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_136" source="artifact_reference_274" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_136" source="artifact_reference_273" target="claim_107">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_275" referencedArtifactElement="term_111">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_274" referencedArtifactElement="term_111">
       <name />
-      <taggedValue xmi:id="tagged_value_434">
+      <taggedValue xmi:id="tagged_value_432">
         <content>
           <value content="C131" />
         </content>
@@ -9704,12 +9660,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_137" source="artifact_reference_275" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_137" source="artifact_reference_274" target="claim_107">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_276">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_275">
       <name />
-      <taggedValue xmi:id="tagged_value_435">
+      <taggedValue xmi:id="tagged_value_433">
         <content>
           <value content="C132" />
         </content>
@@ -9717,18 +9673,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_496">
+      <description xmi:id="description_494">
         <content>
           <value lang="en" content="Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. The web application is built and attested by a workflow of its own." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_138" source="artifact_reference_276" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_138" source="artifact_reference_275" target="claim_107">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_276" referencedArtifactElement="resource_144">
+      <name />
+      <taggedValue xmi:id="tagged_value_434">
+        <content>
+          <value content="Sn144" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_495">
+        <content>
+          <value lang="en" content="Test result: each installer was built from exactly the released version of the files." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_144" source="artifact_reference_276" target="claim_107">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_277" referencedArtifactElement="resource_145">
       <name />
-      <taggedValue xmi:id="tagged_value_436">
+      <taggedValue xmi:id="tagged_value_435">
         <content>
           <value content="Sn145" />
         </content>
@@ -9736,18 +9711,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_497">
+      <description xmi:id="description_496">
         <content>
-          <value lang="en" content="Test result: each installer was built from exactly the released version of the files." />
+          <value lang="en" content="Test result: every file of the release has a checksum that was read back and fits." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_145" source="artifact_reference_277" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_145" source="artifact_reference_277" target="claim_107">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_278" referencedArtifactElement="resource_146">
       <name />
-      <taggedValue xmi:id="tagged_value_437">
+      <taggedValue xmi:id="tagged_value_436">
         <content>
           <value content="Sn146" />
         </content>
@@ -9755,18 +9730,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_498">
+      <description xmi:id="description_497">
         <content>
-          <value lang="en" content="Test result: every file of the release has a checksum that was read back and fits." />
+          <value lang="en" content="Test result: every file of the release has a signed proof of where it was built." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_146" source="artifact_reference_278" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_146" source="artifact_reference_278" target="claim_107">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_279" referencedArtifactElement="resource_147">
       <name />
-      <taggedValue xmi:id="tagged_value_438">
+      <taggedValue xmi:id="tagged_value_437">
         <content>
           <value content="Sn147" />
         </content>
@@ -9774,37 +9749,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_499">
-        <content>
-          <value lang="en" content="Test result: every file of the release has a signed proof of where it was built." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_147" source="artifact_reference_279" target="claim_108">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_280" referencedArtifactElement="resource_148">
-      <name />
-      <taggedValue xmi:id="tagged_value_439">
-        <content>
-          <value content="Sn148" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_500">
+      <description xmi:id="description_498">
         <content>
           <value lang="en" content="Test result: a release with a missing file, or whose files and checksums do not match, is refused." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_148" source="artifact_reference_280" target="claim_108">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_147" source="artifact_reference_279" target="claim_107">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_109">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_108">
       <name />
-      <taggedValue xmi:id="tagged_value_440">
+      <taggedValue xmi:id="tagged_value_438">
         <content>
           <value content="G1.6.11" />
         </content>
@@ -9812,15 +9768,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_501">
+      <description xmi:id="description_499">
         <content>
           <value lang="en" content="In the workflows, only the deploy jobs are given the host's token, and the released site is deployed only from a published release." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_281">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_280">
       <name />
-      <taggedValue xmi:id="tagged_value_441">
+      <taggedValue xmi:id="tagged_value_439">
         <content>
           <value content="C133" />
         </content>
@@ -9828,37 +9784,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_502">
+      <description xmi:id="description_500">
         <content>
           <value lang="en" content="Threats HO1 and HO2: a pull request or a workflow step reaches the host's token, or a build nobody approved reaches the released site. The maintainer's approval and the branch and tag rules are settings in GitHub, which no test reads." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_139" source="artifact_reference_281" target="claim_109">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_139" source="artifact_reference_280" target="claim_108">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_282" referencedArtifactElement="resource_149">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_281" referencedArtifactElement="resource_148">
       <name />
-      <taggedValue xmi:id="tagged_value_442">
+      <taggedValue xmi:id="tagged_value_440">
         <content>
-          <value content="Sn149" />
+          <value content="Sn148" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_503">
+      <description xmi:id="description_501">
         <content>
           <value lang="en" content="Test result: the project's own files let only the approved steps put a new version on the web application's addresses." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_149" source="artifact_reference_282" target="claim_109">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_148" source="artifact_reference_281" target="claim_108">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_110">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_109">
       <name />
-      <taggedValue xmi:id="tagged_value_443">
+      <taggedValue xmi:id="tagged_value_441">
         <content>
           <value content="G1.6.15" />
         </content>
@@ -9866,15 +9822,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_504">
+      <description xmi:id="description_502">
         <content>
           <value lang="en" content="Nobody outside the project can add code to Assurance Forge without the maintainer's approval." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_283" referencedArtifactElement="term_115">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_282" referencedArtifactElement="term_115">
       <name />
-      <taggedValue xmi:id="tagged_value_444">
+      <taggedValue xmi:id="tagged_value_442">
         <content>
           <value content="C134" />
         </content>
@@ -9883,12 +9839,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_140" source="artifact_reference_283" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_140" source="artifact_reference_282" target="claim_109">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_284">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_283">
       <name />
-      <taggedValue xmi:id="tagged_value_445">
+      <taggedValue xmi:id="tagged_value_443">
         <content>
           <value content="C135" />
         </content>
@@ -9896,18 +9852,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_505">
+      <description xmi:id="description_503">
         <content>
           <value lang="en" content="Outside the project: everyone but the maintainer, the AI agents the maintainer runs under the same GitHub account, and the project's own automation. Anyone can read the public code, copy it and suggest a change." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_141" source="artifact_reference_284" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_141" source="artifact_reference_283" target="claim_109">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_285">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_284">
       <name />
-      <taggedValue xmi:id="tagged_value_446">
+      <taggedValue xmi:id="tagged_value_444">
         <content>
           <value content="C136" />
         </content>
@@ -9915,18 +9871,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_506">
+      <description xmi:id="description_504">
         <content>
           <value lang="en" content="The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_142" source="artifact_reference_285" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_142" source="artifact_reference_284" target="claim_109">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_15">
       <name />
-      <taggedValue xmi:id="tagged_value_447">
+      <taggedValue xmi:id="tagged_value_445">
         <content>
           <value content="S1.6.15" />
         </content>
@@ -9934,15 +9890,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_507">
+      <description xmi:id="description_505">
         <content>
           <value lang="en" content="Argument over the ways in: writing to the repository, a suggested change, and an issue or comment that an agent reads." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_111">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_110">
       <name />
-      <taggedValue xmi:id="tagged_value_449">
+      <taggedValue xmi:id="tagged_value_447">
         <content>
           <value content="G1.6.16" />
         </content>
@@ -9950,18 +9906,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_508">
+      <description xmi:id="description_506">
         <content>
           <value lang="en" content="Only the maintainer's GitHub account and the project's automation can write to the repository." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_27" reasoning="argument_reasoning_15" source="claim_111 claim_112 claim_113" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_26" reasoning="argument_reasoning_15" source="claim_110 claim_111 claim_112" target="claim_109">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_286">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_285">
       <name />
-      <taggedValue xmi:id="tagged_value_450">
+      <taggedValue xmi:id="tagged_value_448">
         <content>
           <value content="C137" />
         </content>
@@ -9969,37 +9925,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_509">
+      <description xmi:id="description_507">
         <content>
           <value lang="en" content="Who can write is a setting in GitHub, which no test reads. The project's governance states it, and the page's history shows when it was changed." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_143" source="artifact_reference_286" target="claim_111">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_143" source="artifact_reference_285" target="claim_110">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_287" referencedArtifactElement="resource_150">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_286" referencedArtifactElement="resource_149">
       <name />
-      <taggedValue xmi:id="tagged_value_451">
+      <taggedValue xmi:id="tagged_value_449">
         <content>
-          <value content="Sn150" />
+          <value content="Sn149" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_510">
+      <description xmi:id="description_508">
         <content>
           <value lang="en" content="The project's governance: who holds the repository, and how a change reaches the main version." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_150" source="artifact_reference_287" target="claim_111">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_149" source="artifact_reference_286" target="claim_110">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_112">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_111">
       <name />
-      <taggedValue xmi:id="tagged_value_452">
+      <taggedValue xmi:id="tagged_value_450">
         <content>
           <value content="G1.6.17" />
         </content>
@@ -10007,15 +9963,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_511">
+      <description xmi:id="description_509">
         <content>
           <value lang="en" content="The check of a pull request from outside passes only for a version the maintainer has approved." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_288">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_287">
       <name />
-      <taggedValue xmi:id="tagged_value_453">
+      <taggedValue xmi:id="tagged_value_451">
         <content>
           <value content="C138" />
         </content>
@@ -10023,18 +9979,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_512">
+      <description xmi:id="description_510">
         <content>
           <value lang="en" content="The check shows what is waiting and stops a mistake. A pull request can change the check for its own run, so what keeps the code out is that only the maintainer's account can merge it (G1.6.16)." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_144" source="artifact_reference_288" target="claim_112">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_144" source="artifact_reference_287" target="claim_111">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_288" referencedArtifactElement="resource_150">
+      <name />
+      <taggedValue xmi:id="tagged_value_452">
+        <content>
+          <value content="Sn150" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_511">
+        <content>
+          <value lang="en" content="Test result: a change suggested from outside the project does not pass by itself." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_150" source="artifact_reference_288" target="claim_111">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_289" referencedArtifactElement="resource_151">
       <name />
-      <taggedValue xmi:id="tagged_value_454">
+      <taggedValue xmi:id="tagged_value_453">
         <content>
           <value content="Sn151" />
         </content>
@@ -10042,37 +10017,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_513">
-        <content>
-          <value lang="en" content="Test result: a change suggested from outside the project does not pass by itself." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_151" source="artifact_reference_289" target="claim_112">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_290" referencedArtifactElement="resource_152">
-      <name />
-      <taggedValue xmi:id="tagged_value_455">
-        <content>
-          <value content="Sn152" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_514">
+      <description xmi:id="description_512">
         <content>
           <value lang="en" content="Test result: the maintainer's approval counts for the version it was given to, and for no other." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_152" source="artifact_reference_290" target="claim_112">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_151" source="artifact_reference_289" target="claim_111">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_113">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_112">
       <name />
-      <taggedValue xmi:id="tagged_value_456">
+      <taggedValue xmi:id="tagged_value_454">
         <content>
           <value content="G1.6.18" />
         </content>
@@ -10080,15 +10036,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_515">
+      <description xmi:id="description_513">
         <content>
           <value lang="en" content="The tool agents read issues and pull requests with leaves out what someone outside wrote, unless it is an issue the maintainer has accepted." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_291">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_290">
       <name />
-      <taggedValue xmi:id="tagged_value_457">
+      <taggedValue xmi:id="tagged_value_455">
         <content>
           <value content="C139" />
         </content>
@@ -10096,18 +10052,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_516">
+      <description xmi:id="description_514">
         <content>
           <value lang="en" content="The project's written rules tell agents to use this tool and no other. That an agent does so is not shown." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_145" source="artifact_reference_291" target="claim_113">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_145" source="artifact_reference_290" target="claim_112">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_291" referencedArtifactElement="resource_152">
+      <name />
+      <taggedValue xmi:id="tagged_value_456">
+        <content>
+          <value content="Sn152" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_515">
+        <content>
+          <value lang="en" content="Test result: an issue from outside is hidden from agents until the maintainer accepts it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_152" source="artifact_reference_291" target="claim_112">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_292" referencedArtifactElement="resource_153">
       <name />
-      <taggedValue xmi:id="tagged_value_458">
+      <taggedValue xmi:id="tagged_value_457">
         <content>
           <value content="Sn153" />
         </content>
@@ -10115,18 +10090,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_517">
+      <description xmi:id="description_516">
         <content>
-          <value lang="en" content="Test result: an issue from outside is hidden from agents until the maintainer accepts it." />
+          <value lang="en" content="Test result: an issue that is changed after the maintainer accepted it is no longer accepted." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_153" source="artifact_reference_292" target="claim_113">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_153" source="artifact_reference_292" target="claim_112">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_293" referencedArtifactElement="resource_154">
       <name />
-      <taggedValue xmi:id="tagged_value_459">
+      <taggedValue xmi:id="tagged_value_458">
         <content>
           <value content="Sn154" />
         </content>
@@ -10134,13 +10109,32 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_518">
+      <description xmi:id="description_517">
         <content>
-          <value lang="en" content="Test result: an issue that is changed after the maintainer accepted it is no longer accepted." />
+          <value lang="en" content="Test result: a comment from outside is hidden from agents." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_154" source="artifact_reference_293" target="claim_113">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_154" source="artifact_reference_293" target="claim_112">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_113">
+      <name />
+      <taggedValue xmi:id="tagged_value_459">
+        <content>
+          <value content="Ch12" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_518">
+        <content>
+          <value lang="en" content="Harmful code that is hidden well may pass the checks and the maintainer's reading, and nobody independent reviews it." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_27" isCounter="true" source="claim_113" target="claim_109">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_294" referencedArtifactElement="resource_155">
@@ -10155,7 +10149,7 @@
       </taggedValue>
       <description xmi:id="description_519">
         <content>
-          <value lang="en" content="Test result: a comment from outside is hidden from agents." />
+          <value lang="en" content="The threat model's row RL7, with its residual risk." />
         </content>
       </description>
     </argumentElement>
@@ -10174,11 +10168,11 @@
       </taggedValue>
       <description xmi:id="description_520">
         <content>
-          <value lang="en" content="Harmful code that is hidden well may pass the checks and the maintainer's reading, and nobody independent reviews it." />
+          <value lang="en" content="Someone who takes over the maintainer's GitHub account can add code, and an agent that breaks its rules can approve and merge a change, because it uses the same account." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_28" isCounter="true" source="claim_114" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_28" isCounter="true" source="claim_114" target="claim_109">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_295" referencedArtifactElement="resource_156">
@@ -10212,11 +10206,11 @@
       </taggedValue>
       <description xmi:id="description_522">
         <content>
-          <value lang="en" content="Someone who takes over the maintainer's GitHub account can add code, and an agent that breaks its rules can approve and merge a change, because it uses the same account." />
+          <value lang="en" content="The interface's npm packages are updated by hand, and where they were built is verified only for DATUM's, the project's own design system." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_29" isCounter="true" source="claim_115" target="claim_110">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_29" isCounter="true" source="claim_115" target="claim_93">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_296" referencedArtifactElement="resource_157">
@@ -10231,7 +10225,7 @@
       </taggedValue>
       <description xmi:id="description_523">
         <content>
-          <value lang="en" content="The threat model's row RL7, with its residual risk." />
+          <value lang="en" content="The threat model's row DE2." />
         </content>
       </description>
     </argumentElement>
@@ -10250,7 +10244,7 @@
       </taggedValue>
       <description xmi:id="description_524">
         <content>
-          <value lang="en" content="The interface's npm packages are updated by hand, and where they were built is verified only for DATUM's, the project's own design system." />
+          <value lang="en" content="glib 0.18, which Tauri reaches through GTK 3 on Linux, has a known memory safety fault (issue #690). The maintainer accepted it in writing for 1.0 on 25 December 2026: nothing else in the Linux application calls the faulty function." />
         </content>
       </description>
     </argumentElement>
@@ -10269,7 +10263,7 @@
       </taggedValue>
       <description xmi:id="description_525">
         <content>
-          <value lang="en" content="The threat model's row DE2." />
+          <value lang="en" content="The threat model's row NB4." />
         </content>
       </description>
     </argumentElement>
@@ -10288,7 +10282,7 @@
       </taggedValue>
       <description xmi:id="description_526">
         <content>
-          <value lang="en" content="glib 0.18, which Tauri reaches through GTK 3 on Linux, has a known memory safety fault (issue #690). The maintainer accepted it in writing for 1.0 on 25 December 2026: nothing else in the Linux application calls the faulty function." />
+          <value lang="en" content="The release binaries are not signed; signing comes after 1.0." />
         </content>
       </description>
     </argumentElement>
@@ -10307,68 +10301,30 @@
       </taggedValue>
       <description xmi:id="description_527">
         <content>
-          <value lang="en" content="The threat model's row NB4." />
+          <value lang="en" content="The plan's list of what comes after 1.0." />
         </content>
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_159" source="artifact_reference_298" target="claim_117">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_118">
-      <name />
-      <taggedValue xmi:id="tagged_value_469">
-        <content>
-          <value content="Ch17" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_528">
-        <content>
-          <value lang="en" content="The release binaries are not signed; signing comes after 1.0." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_32" isCounter="true" source="claim_118" target="claim_93">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_299" referencedArtifactElement="resource_160">
-      <name />
-      <taggedValue xmi:id="tagged_value_470">
-        <content>
-          <value content="Sn160" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_529">
-        <content>
-          <value lang="en" content="The plan's list of what comes after 1.0." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_160" source="artifact_reference_299" target="claim_118">
-      <name />
-    </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="argument_package_7_interface" implements="argument_package_7">
       <name />
-      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_119" isCitation="true" citedElement="claim_93" assertionDeclaration="asCited">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_118" isCitation="true" citedElement="claim_93" assertionDeclaration="asCited">
         <name />
       </argumentElement>
     </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_8">
     <name content="Residual risk" />
-    <description xmi:id="description_530">
+    <description xmi:id="description_528">
       <content>
         <value lang="en" content="How what is found is recorded, given a time to be fixed, and accepted." />
       </content>
     </description>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_121">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_120">
       <name />
-      <taggedValue xmi:id="tagged_value_471">
+      <taggedValue xmi:id="tagged_value_469">
         <content>
           <value content="G1.7" />
         </content>
@@ -10376,15 +10332,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_531">
+      <description xmi:id="description_529">
         <content>
           <value lang="en" content="Known vulnerabilities, limitations and residual risks are documented and managed." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_300">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_299">
       <name />
-      <taggedValue xmi:id="tagged_value_472">
+      <taggedValue xmi:id="tagged_value_470">
         <content>
           <value content="C140" />
         </content>
@@ -10392,18 +10348,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_532">
+      <description xmi:id="description_530">
         <content>
           <value lang="en" content="Managed: each security issue is recorded, has a place in the plan or an issue, has a time to be fixed where it is a vulnerability, and is accepted in writing where it stays open." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_146" source="artifact_reference_300" target="claim_121">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_146" source="artifact_reference_299" target="claim_120">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_301" referencedArtifactElement="term_9">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_300" referencedArtifactElement="term_9">
       <name />
-      <taggedValue xmi:id="tagged_value_473">
+      <taggedValue xmi:id="tagged_value_471">
         <content>
           <value content="C141" />
         </content>
@@ -10412,12 +10368,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_147" source="artifact_reference_301" target="claim_121">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_147" source="artifact_reference_300" target="claim_120">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_16">
       <name />
-      <taggedValue xmi:id="tagged_value_474">
+      <taggedValue xmi:id="tagged_value_472">
         <content>
           <value content="S1.7" />
         </content>
@@ -10425,15 +10381,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_533">
+      <description xmi:id="description_531">
         <content>
           <value lang="en" content="Argument over how a security issue is recorded, placed and given a time to be fixed, and over what is accepted at the release." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_122">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_121">
       <name />
-      <taggedValue xmi:id="tagged_value_476">
+      <taggedValue xmi:id="tagged_value_474">
         <content>
           <value content="G1.7.1" />
         </content>
@@ -10441,18 +10397,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_534">
+      <description xmi:id="description_532">
         <content>
           <value lang="en" content="Each of the ten threats named in issue #712 is restated for the code, with its residual risk and its owner." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_33" reasoning="argument_reasoning_16" source="claim_122 claim_123 claim_124 claim_125" target="claim_121">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_32" reasoning="argument_reasoning_16" source="claim_121 claim_122 claim_123 claim_124" target="claim_120">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_302">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_301">
       <name />
-      <taggedValue xmi:id="tagged_value_477">
+      <taggedValue xmi:id="tagged_value_475">
         <content>
           <value content="C142" />
         </content>
@@ -10460,37 +10416,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_535">
+      <description xmi:id="description_533">
         <content>
           <value lang="en" content="Issue #712 is the request for 1.0's security, trust and verification programme." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_148" source="artifact_reference_302" target="claim_122">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_148" source="artifact_reference_301" target="claim_121">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_303" referencedArtifactElement="resource_161">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_302" referencedArtifactElement="resource_160">
       <name />
-      <taggedValue xmi:id="tagged_value_478">
+      <taggedValue xmi:id="tagged_value_476">
         <content>
-          <value content="Sn161" />
+          <value content="Sn160" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_536">
+      <description xmi:id="description_534">
         <content>
           <value lang="en" content="The threat model's table of #712's ten threats." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_161" source="artifact_reference_303" target="claim_122">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_160" source="artifact_reference_302" target="claim_121">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_123">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_122">
       <name />
-      <taggedValue xmi:id="tagged_value_479">
+      <taggedValue xmi:id="tagged_value_477">
         <content>
           <value content="G1.7.2" />
         </content>
@@ -10498,15 +10454,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_537">
+      <description xmi:id="description_535">
         <content>
           <value lang="en" content="Each gap found is recorded, with where it goes or why it stays." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_304">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_303">
       <name />
-      <taggedValue xmi:id="tagged_value_480">
+      <taggedValue xmi:id="tagged_value_478">
         <content>
           <value content="C143" />
         </content>
@@ -10514,18 +10470,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_538">
+      <description xmi:id="description_536">
         <content>
           <value lang="en" content="The gaps are those the threat model lists, the requirements of ASVS 5.0 Level 2 and the practices of NIST SSDF 1.1 not met in full, and the risks of the OWASP MCP Top 10 met in part or accepted." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_149" source="artifact_reference_304" target="claim_123">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_149" source="artifact_reference_303" target="claim_122">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_304" referencedArtifactElement="resource_161">
+      <name />
+      <taggedValue xmi:id="tagged_value_479">
+        <content>
+          <value content="Sn161" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_537">
+        <content>
+          <value lang="en" content="The threat model's gaps, each with where it goes." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_161" source="artifact_reference_304" target="claim_122">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_305" referencedArtifactElement="resource_162">
       <name />
-      <taggedValue xmi:id="tagged_value_481">
+      <taggedValue xmi:id="tagged_value_480">
         <content>
           <value content="Sn162" />
         </content>
@@ -10533,18 +10508,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_539">
+      <description xmi:id="description_538">
         <content>
-          <value lang="en" content="The threat model's gaps, each with where it goes." />
+          <value lang="en" content="Where the ASVS assessment's gaps go." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_162" source="artifact_reference_305" target="claim_123">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_162" source="artifact_reference_305" target="claim_122">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_306" referencedArtifactElement="resource_163">
       <name />
-      <taggedValue xmi:id="tagged_value_482">
+      <taggedValue xmi:id="tagged_value_481">
         <content>
           <value content="Sn163" />
         </content>
@@ -10552,18 +10527,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_540">
+      <description xmi:id="description_539">
         <content>
-          <value lang="en" content="Where the ASVS assessment's gaps go." />
+          <value lang="en" content="The NIST SSDF assessment's gaps, by practice." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_163" source="artifact_reference_306" target="claim_123">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_163" source="artifact_reference_306" target="claim_122">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_307" referencedArtifactElement="resource_164">
       <name />
-      <taggedValue xmi:id="tagged_value_483">
+      <taggedValue xmi:id="tagged_value_482">
         <content>
           <value content="Sn164" />
         </content>
@@ -10571,18 +10546,48 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_541">
+      <description xmi:id="description_540">
         <content>
-          <value lang="en" content="The NIST SSDF assessment's gaps, by practice." />
+          <value lang="en" content="The OWASP MCP Top 10 assessment's gaps, by risk." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_164" source="artifact_reference_307" target="claim_123">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_164" source="artifact_reference_307" target="claim_122">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_308" referencedArtifactElement="resource_165">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_123">
+      <name />
+      <taggedValue xmi:id="tagged_value_483">
+        <content>
+          <value content="G1.7.3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_541">
+        <content>
+          <value lang="en" content="The time within which a vulnerability found in what ships is fixed is stated, by its severity." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_308" referencedArtifactElement="term_140">
       <name />
       <taggedValue xmi:id="tagged_value_484">
+        <content>
+          <value content="C144" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_150" source="artifact_reference_308" target="claim_123">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_309" referencedArtifactElement="resource_165">
+      <name />
+      <taggedValue xmi:id="tagged_value_485">
         <content>
           <value content="Sn165" />
         </content>
@@ -10592,65 +10597,16 @@
       </taggedValue>
       <description xmi:id="description_542">
         <content>
-          <value lang="en" content="The OWASP MCP Top 10 assessment's gaps, by risk." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_165" source="artifact_reference_308" target="claim_123">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_124">
-      <name />
-      <taggedValue xmi:id="tagged_value_485">
-        <content>
-          <value content="G1.7.3" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_543">
-        <content>
-          <value lang="en" content="The time within which a vulnerability found in what ships is fixed is stated, by its severity." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_309" referencedArtifactElement="term_140">
-      <name />
-      <taggedValue xmi:id="tagged_value_486">
-        <content>
-          <value content="C144" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_150" source="artifact_reference_309" target="claim_124">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_310" referencedArtifactElement="resource_166">
-      <name />
-      <taggedValue xmi:id="tagged_value_487">
-        <content>
-          <value content="Sn166" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_544">
-        <content>
           <value lang="en" content="The remediation time frames in the security policy." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_166" source="artifact_reference_310" target="claim_124">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_165" source="artifact_reference_309" target="claim_123">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_125" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_124" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_488">
+      <taggedValue xmi:id="tagged_value_486">
         <content>
           <value content="G1.7.4" />
         </content>
@@ -10658,15 +10614,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_545">
+      <description xmi:id="description_543">
         <content>
           <value lang="en" content="At the release, each exception and security issue that remains is accepted in writing, and each vulnerability among them is within its time frame." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_311" referencedArtifactElement="term_18">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_310" referencedArtifactElement="term_18">
       <name />
-      <taggedValue xmi:id="tagged_value_489">
+      <taggedValue xmi:id="tagged_value_487">
         <content>
           <value content="C145" />
         </content>
@@ -10675,12 +10631,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_151" source="artifact_reference_311" target="claim_125">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_151" source="artifact_reference_310" target="claim_124">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_312">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_311">
       <name />
-      <taggedValue xmi:id="tagged_value_490">
+      <taggedValue xmi:id="tagged_value_488">
         <content>
           <value content="C146" />
         </content>
@@ -10688,32 +10644,32 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_546">
+      <description xmi:id="description_544">
         <content>
           <value lang="en" content="Decisions SD6 and SD9: the maintainer accepts in the release security statement." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_152" source="artifact_reference_312" target="claim_125">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_152" source="artifact_reference_311" target="claim_124">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="argument_package_8_interface" implements="argument_package_8">
       <name />
-      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_126" isCitation="true" citedElement="claim_121" assertionDeclaration="asCited">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_125" isCitation="true" citedElement="claim_120" assertionDeclaration="asCited">
         <name />
       </argumentElement>
     </argumentElement>
   </argumentPackage>
   <argumentPackage xmi:id="argument_package_9">
     <name content="This case" />
-    <description xmi:id="description_547">
+    <description xmi:id="description_545">
       <content>
         <value lang="en" content="How this case is made and checked, and what ties its evidence to the release." />
       </content>
     </description>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_128">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_127">
       <name />
-      <taggedValue xmi:id="tagged_value_491">
+      <taggedValue xmi:id="tagged_value_489">
         <content>
           <value content="G1.8" />
         </content>
@@ -10721,15 +10677,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_548">
+      <description xmi:id="description_546">
         <content>
           <value lang="en" content="The assurance case accurately reflects the tested software release and available evidence." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_313">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_312">
       <name />
-      <taggedValue xmi:id="tagged_value_492">
+      <taggedValue xmi:id="tagged_value_490">
         <content>
           <value content="C147" />
         </content>
@@ -10737,18 +10693,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_549">
+      <description xmi:id="description_547">
         <content>
           <value lang="en" content="The tested software release is 1.0. Until it is made, the case describes the main branch." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_153" source="artifact_reference_313" target="claim_128">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_153" source="artifact_reference_312" target="claim_127">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_17">
       <name />
-      <taggedValue xmi:id="tagged_value_493">
+      <taggedValue xmi:id="tagged_value_491">
         <content>
           <value content="S1.8" />
         </content>
@@ -10756,15 +10712,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_550">
+      <description xmi:id="description_548">
         <content>
           <value lang="en" content="Argument over how this case is made and checked, and over what ties its evidence to the release." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_129">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_128">
       <name />
-      <taggedValue xmi:id="tagged_value_495">
+      <taggedValue xmi:id="tagged_value_493">
         <content>
           <value content="G1.8.1" />
         </content>
@@ -10772,37 +10728,37 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_551">
+      <description xmi:id="description_549">
         <content>
           <value lang="en" content="Every Solution of this case names an artifact that is in the repository: a file, a test's function, a workflow's job or a section of a page." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_34" reasoning="argument_reasoning_17" source="claim_129 claim_130 claim_131 claim_132 claim_133 claim_134" target="claim_128">
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_33" reasoning="argument_reasoning_17" source="claim_128 claim_129 claim_130 claim_131 claim_132 claim_133" target="claim_127">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_314" referencedArtifactElement="resource_167">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_313" referencedArtifactElement="resource_166">
       <name />
-      <taggedValue xmi:id="tagged_value_496">
+      <taggedValue xmi:id="tagged_value_494">
         <content>
-          <value content="Sn167" />
+          <value content="Sn166" />
         </content>
         <key>
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_552">
+      <description xmi:id="description_550">
         <content>
           <value lang="en" content="Test result: every piece of evidence in this case exists in the project." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_167" source="artifact_reference_314" target="claim_129">
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_166" source="artifact_reference_313" target="claim_128">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_130">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_129">
       <name />
-      <taggedValue xmi:id="tagged_value_497">
+      <taggedValue xmi:id="tagged_value_495">
         <content>
           <value content="G1.8.2" />
         </content>
@@ -10810,15 +10766,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_553">
+      <description xmi:id="description_551">
         <content>
           <value lang="en" content="This case is one the application writes, and the application finds no problem in it." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_315">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_314">
       <name />
-      <taggedValue xmi:id="tagged_value_498">
+      <taggedValue xmi:id="tagged_value_496">
         <content>
           <value content="C148" />
         </content>
@@ -10826,14 +10782,49 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_554">
+      <description xmi:id="description_552">
         <content>
           <value lang="en" content="Found by the application: what it checks of the file, of GSN, of the glossary and of the evidence, and SCCG's pre-checks. An undeveloped claim and a challenge are no problem in its list." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_154" source="artifact_reference_315" target="claim_130">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_154" source="artifact_reference_314" target="claim_129">
       <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_315" referencedArtifactElement="resource_167">
+      <name />
+      <taggedValue xmi:id="tagged_value_497">
+        <content>
+          <value content="Sn167" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_553">
+        <content>
+          <value lang="en" content="Test result: Assurance Forge finds no problem in this case." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_167" source="artifact_reference_315" target="claim_129">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_130">
+      <name />
+      <taggedValue xmi:id="tagged_value_498">
+        <content>
+          <value content="G1.8.3" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_554">
+        <content>
+          <value lang="en" content="This case is made by the core's own commands from its generator, and the file is what the generator makes now." />
+        </content>
+      </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_316" referencedArtifactElement="resource_168">
       <name />
@@ -10847,51 +10838,16 @@
       </taggedValue>
       <description xmi:id="description_555">
         <content>
-          <value lang="en" content="Test result: Assurance Forge finds no problem in this case." />
+          <value lang="en" content="Test result: the file of this case is exactly what the project's generator makes." />
         </content>
       </description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_168" source="artifact_reference_316" target="claim_130">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_131">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_131" assertionDeclaration="needsSupport">
       <name />
       <taggedValue xmi:id="tagged_value_500">
-        <content>
-          <value content="G1.8.3" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_556">
-        <content>
-          <value lang="en" content="This case is made by the core's own commands from its generator, and the file is what the generator makes now." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_317" referencedArtifactElement="resource_169">
-      <name />
-      <taggedValue xmi:id="tagged_value_501">
-        <content>
-          <value content="Sn169" />
-        </content>
-        <key>
-          <value content="assuranceForge.gsn.identifier" />
-        </key>
-      </taggedValue>
-      <description xmi:id="description_557">
-        <content>
-          <value lang="en" content="Test result: the file of this case is exactly what the project's generator makes." />
-        </content>
-      </description>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_169" source="artifact_reference_317" target="claim_131">
-      <name />
-    </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_132" assertionDeclaration="needsSupport">
-      <name />
-      <taggedValue xmi:id="tagged_value_502">
         <content>
           <value content="G1.8.4" />
         </content>
@@ -10899,15 +10855,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_558">
+      <description xmi:id="description_556">
         <content>
           <value lang="en" content="Each piece of evidence is tied to the release commit, and to the CI run or nightly report that holds it." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_318" referencedArtifactElement="term_18">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_317" referencedArtifactElement="term_18">
       <name />
-      <taggedValue xmi:id="tagged_value_503">
+      <taggedValue xmi:id="tagged_value_501">
         <content>
           <value content="C149" />
         </content>
@@ -10916,12 +10872,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_155" source="artifact_reference_318" target="claim_132">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_155" source="artifact_reference_317" target="claim_131">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_319" referencedArtifactElement="term_135">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_318" referencedArtifactElement="term_135">
       <name />
-      <taggedValue xmi:id="tagged_value_504">
+      <taggedValue xmi:id="tagged_value_502">
         <content>
           <value content="C150" />
         </content>
@@ -10930,12 +10886,12 @@
         </key>
       </taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_156" source="artifact_reference_319" target="claim_132">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_156" source="artifact_reference_318" target="claim_131">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_320">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_319">
       <name />
-      <taggedValue xmi:id="tagged_value_505">
+      <taggedValue xmi:id="tagged_value_503">
         <content>
           <value content="C151" />
         </content>
@@ -10943,18 +10899,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_559">
+      <description xmi:id="description_557">
         <content>
           <value lang="en" content="At the release checkpoint the case is made again with the release commit and date, which each Solution then cites as its artifact's version and date." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_157" source="artifact_reference_320" target="claim_132">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_157" source="artifact_reference_319" target="claim_131">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_133" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_132" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_506">
+      <taggedValue xmi:id="tagged_value_504">
         <content>
           <value content="G1.8.5" />
         </content>
@@ -10962,15 +10918,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_560">
+      <description xmi:id="description_558">
         <content>
           <value lang="en" content="This case has been reviewed by a person, and by an agent against SCCG, and accepted." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_321">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_320">
       <name />
-      <taggedValue xmi:id="tagged_value_507">
+      <taggedValue xmi:id="tagged_value_505">
         <content>
           <value content="C152" />
         </content>
@@ -10978,18 +10934,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_561">
+      <description xmi:id="description_559">
         <content>
           <value lang="en" content="The review is made before the release checkpoint, on the case as decision SD21 has it built." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_158" source="artifact_reference_321" target="claim_133">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_158" source="artifact_reference_320" target="claim_132">
       <name />
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_134" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_133" assertionDeclaration="needsSupport">
       <name />
-      <taggedValue xmi:id="tagged_value_508">
+      <taggedValue xmi:id="tagged_value_506">
         <content>
           <value content="G1.8.6" />
         </content>
@@ -10997,15 +10953,15 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_562">
+      <description xmi:id="description_560">
         <content>
           <value lang="en" content="Each Solution of this case has been checked to show what its goal claims." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_322">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_321">
       <name />
-      <taggedValue xmi:id="tagged_value_509">
+      <taggedValue xmi:id="tagged_value_507">
         <content>
           <value content="C153" />
         </content>
@@ -11013,18 +10969,18 @@
           <value content="assuranceForge.gsn.identifier" />
         </key>
       </taggedValue>
-      <description xmi:id="description_563">
+      <description xmi:id="description_561">
         <content>
           <value lang="en" content="The check needs a record of who made it and at which commit. The tests of this case show that each location exists, not that what is there supports the goal." />
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_159" source="artifact_reference_322" target="claim_134">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="asserted_context_159" source="artifact_reference_321" target="claim_133">
       <name />
     </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="argument_package_9_interface" implements="argument_package_9">
       <name />
-      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_135" isCitation="true" citedElement="claim_128" assertionDeclaration="asCited">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="claim_134" isCitation="true" citedElement="claim_127" assertionDeclaration="asCited">
         <name />
       </argumentElement>
     </argumentElement>

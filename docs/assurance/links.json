@@ -1,7 +1,7 @@
 {
-  "commit": "e99df9f39fd2a4fb22d0b63343482f0b734f09d4",
+  "commit": "1c84a95e9a80289198612378c1df25ad2a8fdae3",
   "commits": {
-    "e99df9f39fd2a4fb22d0b63343482f0b734f09d4": {
+    "1c84a95e9a80289198612378c1df25ad2a8fdae3": {
       "GOVERNANCE.md#roles": "roles",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -34,7 +34,7 @@
     }
   },
   "results": {
-    "commit": "e99df9f39fd2a4fb22d0b63343482f0b734f09d4",
+    "commit": "1c84a95e9a80289198612378c1df25ad2a8fdae3",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -142,7 +142,7 @@
       "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release": "docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-the-intended-version",
       "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for": "docs/assurance/results/main.md#damaged-review-guidelines-or-ones-in-an-unknown-format-are-refused",
       "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else": "docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page",
-      "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused": "docs/assurance/results/main.md#a-plugin-with-a-stray-file-a-wrong-name-or-a-wrong-start-command-would-be-noticed",
+      "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused": "docs/assurance/results/main.md#a-plugin-that-gives-an-agent-more-than-the-agent-programs-tools-would-be-noticed",
       "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets",
       "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection",
       "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december": "docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses",
