@@ -12,9 +12,15 @@ const choice = (page: Page, name: string) => page.getByRole('radio', { name, exa
 const view = (page: Page) => page.getByTestId('test-view');
 const asked = async (page: Page) => Number(await view(page).getAttribute('data-asked'));
 
+/** The case at `revision`, with its problems, which are read after the diagram and are a reason to ask the core again. */
+async function settled(page: Page, revision: number) {
+  await expect.poll(async () => (await hook(page))?.revision).toBe(revision);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.problems ?? null)).toBe(revision);
+}
+
 async function opened(page: Page, sample = EXAMPLE, views = '&views=test') {
   await page.goto(`/?sample=${sample}&lang=en${views}`);
-  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await settled(page, 1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
 
@@ -50,9 +56,9 @@ test('hidden, it asks the core nothing at an edit, and shown again it does', asy
   await view(page).getByRole('button', { name: 'Show the last' }).click();
   await expect(view(page)).toBeHidden();
   await page.keyboard.press('Delete');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await settled(page, 2);
   await page.keyboard.press('Control+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await settled(page, 3);
   // Asked once for the two edits: when shown again.
   await choice(page, 'Test view').check();
   await expect.poll(() => asked(page)).toBe(2);
