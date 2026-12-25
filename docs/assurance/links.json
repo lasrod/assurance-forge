@@ -1,7 +1,7 @@
 {
-  "commit": "492b0778ab7d3f7c9437ac57610e0956d650ac10",
+  "commit": "f2dba11c3e491d368a30bb1292a86deacbfcb35a",
   "commits": {
-    "492b0778ab7d3f7c9437ac57610e0956d650ac10": {
+    "f2dba11c3e491d368a30bb1292a86deacbfcb35a": {
       "GOVERNANCE.md#roles": "roles",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -34,7 +34,7 @@
     }
   },
   "results": {
-    "commit": "492b0778ab7d3f7c9437ac57610e0956d650ac10",
+    "commit": "f2dba11c3e491d368a30bb1292a86deacbfcb35a",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",

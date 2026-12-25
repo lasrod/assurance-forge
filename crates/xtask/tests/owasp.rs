@@ -33,7 +33,7 @@ fn rows(page: &str) -> impl Iterator<Item = Vec<&str>> {
 fn chapter_of(id: &str) -> Option<&str> {
     let parts: Vec<&str> = id.strip_prefix('V')?.split('.').collect();
     let is_number = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    (parts.len() == 3 && parts.iter().all(|part| is_number(&part))).then(|| &id[..=parts[0].len()])
+    (parts.len() == 3 && parts.iter().all(is_number)).then(|| &id[..=parts[0].len()])
 }
 
 /// Each chapter's requirements, with their statuses.
