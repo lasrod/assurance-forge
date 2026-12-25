@@ -6,7 +6,8 @@
       "jobs": {
         "passed": 46,
         "skipped": 5,
-        "failed": []
+        "failed": [],
+        "again": []
       },
       "passed": {
         "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
