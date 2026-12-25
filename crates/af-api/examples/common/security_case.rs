@@ -2512,15 +2512,15 @@ fn supply_chain() -> Node {
                                                                 "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
                                                             ),
                                                             Solution(
-                                                                "Test result: an issue from outside is hidden from agents until the maintainer accepts it.",
+                                                                "Test result: a problem report (GitHub issue) written by someone outside the project is hidden from AI agents until the maintainer has accepted it.",
                                                                 ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted",
                                                             ),
                                                             Solution(
-                                                                "Test result: an issue that is changed after the maintainer accepted it is no longer accepted.",
+                                                                "Test result: a problem report (GitHub issue) that is changed after the maintainer accepted it no longer counts as accepted, so it is hidden from AI agents again.",
                                                                 ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it",
                                                             ),
                                                             Solution(
-                                                                "Test result: a comment from outside is hidden from agents.",
+                                                                "Test result: a comment written by someone outside the project is hidden from AI agents.",
                                                                 ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out",
                                                             ),
                                                         ],
