@@ -22,28 +22,30 @@ export function ZoomBar({ t, scale, onZoomBy, onFit, step, legend }: ZoomBarProp
   const none = scale === null;
   return (
     <div className="af-zoom-bar">
-      <Tooltip text={t('zoomOutTip')}>
-        <Button variant="ghost" iconOnly icon={<Minus />} aria-label={t('zoomOut')} onClick={() => onZoomBy(1 / step)} unavailable={none} />
-      </Tooltip>
-      <QuantityField
-        label={t('zoomField')}
-        hideLabel
-        def={ZOOM}
-        value={none ? null : Math.round(scale * 100)}
-        onCommit={(value) => {
-          if (value !== null && scale !== null) onZoomBy(value / 100 / scale);
-        }}
-      />
-      <Tooltip text={t('zoomInTip')}>
-        <Button variant="ghost" iconOnly icon={<Plus />} aria-label={t('zoomIn')} onClick={() => onZoomBy(step)} unavailable={none} />
-      </Tooltip>
-      <Tooltip text={t('fitTip')}>
-        <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} />
-      </Tooltip>
+      <span className="af-zoom-bar-group">
+        <Tooltip text={t('zoomOutTip')}>
+          <Button variant="ghost" iconOnly icon={<Minus />} aria-label={t('zoomOut')} onClick={() => onZoomBy(1 / step)} unavailable={none} />
+        </Tooltip>
+        <QuantityField
+          label={t('zoomField')}
+          hideLabel
+          def={ZOOM}
+          value={none ? null : Math.round(scale * 100)}
+          onCommit={(value) => {
+            if (value !== null && scale !== null) onZoomBy(value / 100 / scale);
+          }}
+        />
+        <Tooltip text={t('zoomInTip')}>
+          <Button variant="ghost" iconOnly icon={<Plus />} aria-label={t('zoomIn')} onClick={() => onZoomBy(step)} unavailable={none} />
+        </Tooltip>
+        <Tooltip text={t('fitTip')}>
+          <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} />
+        </Tooltip>
+      </span>
       {legend && (
         // A panel's toggle, apart from the zoom's buttons. Focused as it is pressed, so focus never falls to the page
         // when it removes the panel holding it (Safari and WKWebView do not focus a button clicked).
-        <span className="af-zoom-bar-panels">
+        <span className="af-zoom-bar-group">
           <Button
             variant="ghost"
             icon={<Shapes />}
