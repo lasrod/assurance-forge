@@ -52,6 +52,12 @@
 //! holds for each (`docs/roadmap/rebuild-testing.md`, step 1); it fails on a
 //! gap not listed there, or listed and gone.
 //!
+//! `cargo xtask results` writes the pages of test results the security case
+//! cites, `docs/assurance/results/`, from `docs/assurance/checks.toml` and
+//! what CI said. `cargo xtask results record <page> <commit> [<evidence>…]`
+//! first asks GitHub what CI said at a commit of main, and records nothing
+//! unless every check asked for, all of them unless some are named, passed.
+//!
 //! `cargo xtask sccg-verify` checks, with `gh` and the network, that the
 //! submodule's `dist/sccg.full.json` is the attested release file for the
 //! tag at its gitlink, and that `testdata/sccg/release/` records that
@@ -69,6 +75,7 @@ use xtask::develop;
 use xtask::distribution;
 use xtask::mcp_reference;
 use xtask::rebuild;
+use xtask::results;
 use xtask::sccg_verify;
 
 const USAGE: &str = "usage: cargo xtask doctor [<part>...]
@@ -82,6 +89,8 @@ const USAGE: &str = "usage: cargo xtask doctor [<part>...]
        cargo xtask mcp-reference [--check]
        cargo xtask plugin-repository <release> <out-dir>
        cargo xtask rebuild [<sample>...]
+       cargo xtask results
+       cargo xtask results record <page> <commit> [<evidence>...]
        cargo xtask sccg-verify [--record]";
 
 fn main() -> ExitCode {
@@ -131,6 +140,8 @@ fn main() -> ExitCode {
             plugin_repository(Path::new(release), Path::new(out))
         }
         ["rebuild", samples @ ..] => rebuild_samples(samples),
+        ["results"] => results_pages(None),
+        ["results", "record", page, commit, only @ ..] => results_pages(Some((page, commit, only))),
         ["sccg-verify"] => sccg_verify(false),
         ["sccg-verify", "--record"] => sccg_verify(true),
         _ => {
@@ -789,4 +800,34 @@ fn verify_sccg_release(record: bool) -> Result<String, Vec<String>> {
             String::new()
         }
     ))
+}
+
+/// Writes the pages of test results, after recording one when it is given:
+/// its name, its commit and the evidence it is of.
+fn results_pages(recorded: Option<(&str, &str, &[&str])>) -> ExitCode {
+    let root = root();
+    let made = match recorded {
+        Some((page, commit, only)) => assurance::commit(&root, commit)
+            .and_then(|commit| results::look_up(&root, page, &commit, only)),
+        None => Ok(Vec::new()),
+    }
+    .and_then(|changed| Ok((changed, results::write(&root)?)));
+    match made {
+        Ok((changed, written)) => {
+            if !changed.is_empty() {
+                println!(
+                    "the file of these is not as it was at the commit; read their words against the earlier one:\n  {}",
+                    changed.join("\n  ")
+                );
+            }
+            for path in written {
+                println!("wrote {path}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("results: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

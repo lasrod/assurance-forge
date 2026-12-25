@@ -74,6 +74,8 @@ nav:
     - "OpenSSF Best Practices: the answers for the badge": security/openssf-best-practices.md
     - "Release 1.0: the verification report (draft)": security/releases/1.0.md
     - "Release 0.5.0: the assurance pilot's report": security/releases/0.5.0.md
+    - "Test results the security case cites: the development version": assurance/results/main.md
+    - "Test results the security case cites: release 0.5.0": assurance/results/0.5.0.md
   - Accessibility:
     - "WCAG 2.2 Level AA: the assessment": accessibility/wcag-2-2-aa.md
   - Testing:
@@ -81,6 +83,7 @@ nav:
     - The review-quality eval: testing/review-eval.md
     - Code coverage: testing/coverage.md
     - What must hold after any edit: testing/properties.md
+    - The test results the security case cites: testing/test-results.md
     - The desktop and the browser answer alike: testing/contract.md
     - "Files of earlier versions, and saves that fail": testing/compatibility.md
     - "A live review, by hand": testing/live-review.md

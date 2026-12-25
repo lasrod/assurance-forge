@@ -1,0 +1,234 @@
+//! The pages of test results the security case cites are what CI said, and a
+//! check that did not pass gets on none (`xtask::results`).
+
+use std::path::{Path, PathBuf};
+
+use xtask::results::{
+    CHECKS, From, Job, Jobs, PAGES, Page, Passed, RECORD, Record, Run, checks, corrected, page,
+    record, shows,
+};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path))
+        .unwrap_or_else(|error| panic!("{path}: {error}"))
+        .replace("\r\n", "\n")
+}
+
+#[test]
+fn each_page_of_results_is_what_the_record_makes() {
+    let checks = checks(&read(CHECKS)).unwrap_or_else(|error| panic!("{error}"));
+    let record = record(&read(RECORD)).unwrap_or_else(|error| panic!("{error}"));
+    for (name, results) in &record.pages {
+        let path = format!("{PAGES}/{name}.md");
+        let made = page(name, results, &checks).unwrap_or_else(|error| panic!("{error}"));
+        assert!(
+            read(&path) == made,
+            "{path} is not what the record makes: run `cargo xtask results`"
+        );
+        for check in &checks {
+            if let Some(passed) = results.passed.get(&check.evidence) {
+                assert!(!passed.runs.is_empty(), "{}", check.evidence);
+            }
+        }
+    }
+    // No page is there that the record does not have.
+    let folder = std::fs::read_dir(root().join(PAGES)).expect("the pages' folder");
+    for file in folder {
+        let file = file.expect("a page").file_name();
+        let name = file.to_string_lossy();
+        assert!(
+            record.pages.contains_key(name.trim_end_matches(".md")),
+            "{PAGES}/{name} is not in {RECORD}"
+        );
+    }
+}
+
+fn job(conclusion: Option<&str>) -> Job {
+    Job {
+        id: 1,
+        name: "Rust".to_owned(),
+        conclusion: conclusion.map(str::to_owned),
+        completed_at: None,
+        html_url: String::new(),
+    }
+}
+
+#[test]
+fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
+    let from = |says: &str| From {
+        workflow: "CI".to_owned(),
+        job: "Rust".to_owned(),
+        on: "Linux".to_owned(),
+        says: vec![says.to_owned()],
+    };
+    let test = from("test it_holds ... ok");
+    let log = "\u{feff}2026-12-25T08:59:25.8094223Z running 1 test\r\n\
+               2026-12-25T08:59:25.8094224Z test it_holds ... ok\r\n";
+    assert_eq!(shows(&test, &job(Some("success")), log), Ok(()));
+    // Whatever the log says, a job that did not pass shows nothing.
+    for conclusion in [Some("failure"), Some("skipped"), Some("cancelled"), None] {
+        assert!(
+            shows(&test, &job(conclusion), log).is_err(),
+            "{conclusion:?}"
+        );
+    }
+    // Not run, left out, or under a longer name.
+    for other in [
+        "",
+        "2026-12-25T08:59:25.8094224Z test it_holds ... ignored",
+        "2026-12-25T08:59:25.8094224Z test that_it_holds ... ok",
+        "2026-12-25T08:59:25.8094224Z test it_holds ... ok, or so it says",
+    ] {
+        assert!(
+            shows(&test, &job(Some("success")), other).is_err(),
+            "{other}"
+        );
+    }
+    // The start of a line, and never the command GitHub shows before it runs it.
+    let start = from("cargo build -p af-wasm*");
+    let ran = "2026-12-25T08:59:25.8094224Z cargo build -p af-wasm --release";
+    let shown = "2026-12-25T08:59:25.8094224Z \u{1b}[36;1mcargo build -p af-wasm\u{1b}[0m";
+    let group = "2026-12-25T08:59:25.8094224Z ##[group]Run cargo build -p af-wasm";
+    assert_eq!(shows(&start, &job(Some("success")), ran), Ok(()));
+    assert!(shows(&start, &job(Some("success")), shown).is_err());
+    assert!(shows(&start, &job(Some("success")), group).is_err());
+    // A browser's test: its place among the others and its time are not
+    // known before. One that passed only when tried again is no pass.
+    let browser = from("  ok * [chromium] › *csp.spec.ts:* › it holds (*s)");
+    let line = |rest: &str| format!("2026-12-25T08:59:25.8094224Z   {rest}");
+    for (rest, passes) in [
+        (
+            r"ok  49 [chromium] › e2e\csp.spec.ts:71:1 › it holds (6.5s)",
+            true,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            true,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (retry #1) (1.2s)",
+            false,
+        ),
+        (
+            "ok 7 [firefox] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            false,
+        ),
+        (
+            "ok 7 [chromium] › e2e/csp.spec.ts:71:1 › it holds not (1.2s)",
+            false,
+        ),
+        (
+            "x  7 [chromium] › e2e/csp.spec.ts:71:1 › it holds (1.2s)",
+            false,
+        ),
+    ] {
+        let shown = shows(&browser, &job(Some("success")), &line(rest));
+        assert_eq!(shown.is_ok(), passes, "{rest}");
+    }
+}
+
+#[test]
+fn a_check_that_does_not_say_what_shows_that_it_ran_is_refused() {
+    let with = |from: &str| {
+        checks(&format!(
+            "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{from}"
+        ))
+    };
+    let from = |says: &str| {
+        format!(
+            "[[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = {says}\n"
+        )
+    };
+    assert!(with(&from("[\"ok\"]")).is_ok());
+    for refused in ["[]", "[\"\"]", "[\"*\"]"] {
+        assert!(with(&from(refused)).is_err(), "{refused}");
+    }
+    assert!(with("from = []\n").is_err());
+}
+
+#[test]
+fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
+    let with = |only: &str| {
+        checks(&format!(
+            "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{only}\
+             [[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = [\"ok\"]\n"
+        ))
+    };
+    for (only, pages) in [
+        ("", [true, true, false]),
+        ("only = \"release\"\n", [false, true, false]),
+        ("only = \"weekly\"\n", [false, false, true]),
+    ] {
+        let check = &with(only).unwrap_or_else(|error| panic!("{error}"))[0];
+        assert_eq!(
+            ["main", "0.6.0", "weekly"].map(|page| check.is_on(page)),
+            pages,
+            "{only}"
+        );
+    }
+    assert!(with("only = \"monthly\"\n").is_err());
+}
+
+/// A reader is told what does not show in a list of passes: other checks of
+/// the commit that failed, a run that had failed before, a mistake found
+/// later, on its own page alone; and an old result keeps its words.
+#[test]
+fn a_page_says_what_a_list_of_passes_hides() {
+    let checks = checks(
+        "[[check]]\nevidence = \"a#b\"\ntitle = \"New title\"\nchecked = \"C\"\n\
+         expected = \"E\"\nlimits = \"L\"\n\
+         [[check.from]]\nworkflow = \"CI\"\njob = \"Rust\"\non = \"Linux\"\nsays = [\"ok\"]\n\
+         [[check.correction]]\npage = \"0.5.0\"\ntext = \"It read half the files.\"\n",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let results = |failed_before, failed: &[&str]| Page {
+        commit: "0123456789abcdef".to_owned(),
+        made: "2026-12-05".to_owned(),
+        jobs: Jobs {
+            passed: 30,
+            skipped: 2,
+            failed: failed.iter().map(|name| (*name).to_owned()).collect(),
+            again: Vec::new(),
+        },
+        passed: [(
+            "a#b".to_owned(),
+            Passed {
+                title: "Old title".to_owned(),
+                checked: "Old check.".to_owned(),
+                expected: "E".to_owned(),
+                limits: "L".to_owned(),
+                date: "2026-12-05".to_owned(),
+                runs: vec![Run {
+                    job: "Rust".to_owned(),
+                    on: "Linux".to_owned(),
+                    url: "https://example.com".to_owned(),
+                    failed_before,
+                }],
+            },
+        )]
+        .into(),
+    };
+    let made = |name, results| page(name, &results, &checks).expect("a page");
+    let main = made("main", results(0, &[]));
+    assert!(main.contains("## Old title") && !main.contains("New title"));
+    assert!(main.contains("30 passed, none failed, 2 not needed"));
+    assert!(main.contains("**Passed** on 5 December 2026, on Linux."));
+    assert!(!main.contains("Run again") && !main.contains("Found later"));
+    let mut rerun = results(1, &["CI: Interface"]);
+    rerun.jobs.again = vec!["CI: Rust".to_owned()];
+    let main = made("main", rerun);
+    assert!(main.contains("1 did not pass (CI: Interface)"));
+    assert!(main.contains("1 of those that passed did so only when run again (CI: Rust)"));
+    assert!(main.contains("ended once on this commit without a pass before it passed"));
+    assert!(made("0.5.0", results(0, &[])).contains("**Found later.** It read half the files."));
+    // A correction that would show on no page is refused.
+    let of = |name: &str| Record {
+        pages: [(name.to_owned(), results(0, &[]))].into(),
+    };
+    assert_eq!(corrected(&of("0.5.0"), &checks), Ok(()));
+    assert!(corrected(&of("0.5"), &checks).is_err());
+}

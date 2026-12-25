@@ -1,0 +1,160 @@
+{
+  "pages": {
+    "0.5.0": {
+      "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
+      "made": "2026-12-25",
+      "jobs": {
+        "passed": 46,
+        "skipped": 5,
+        "failed": [],
+        "again": []
+      },
+      "passed": {
+        "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
+          "title": "The project's own Rust code opens no network connection",
+          "checked": "The Rust source code of every part of the program was searched, by name, for the usual ways to open a connection to another computer, send it data or look up its address.",
+          "expected": "None of them is found.",
+          "limits": "The search is by name, so an unusual way could be missed. The interface's own code, which is not Rust, is not searched, nor is what a library or the system's web view does.",
+          "date": "2026-12-22",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461360507",
+              "failed_before": 0
+            }
+          ]
+        }
+      }
+    },
+    "main": {
+      "commit": "f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5",
+      "made": "2026-12-25",
+      "jobs": {
+        "passed": 39,
+        "skipped": 4,
+        "failed": [],
+        "again": []
+      },
+      "passed": {
+        ".github/scripts/check_tauri_config.py#check_capability": {
+          "title": "The page in the desktop application is given only the basic permissions",
+          "checked": "The desktop application shows its interface as a page inside a window. The framework it is built on, Tauri, gives that page only the permissions the application lists. That list was read. The check itself was also tried on lists that break each of its rules.",
+          "expected": "The list holds Tauri's basic set, core:default, and nothing more, for the main window alone and for no page from the internet; and every list that breaks a rule is refused.",
+          "limits": "It does not cover the application's own commands, which need no permission from this list.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Desktop configuration (CSP, capabilities)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323657/job/160052398228",
+              "failed_before": 0
+            }
+          ]
+        },
+        ".github/workflows/ci.yml#rust": {
+          "title": "The core builds for a platform that has no files and no network",
+          "checked": "The core is the part of Assurance Forge that holds a safety case and changes it. All of it was built for WebAssembly without an operating system, a platform that offers no files, network, threads or clock.",
+          "expected": "The build ends without an error.",
+          "limits": "A build alone does not rule out a call that would only fail when the program runs. The check that each part uses only what the architecture allows looks for such calls.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870",
+              "failed_before": 0
+            }
+          ]
+        },
+        "Cargo.toml#workspace.lints.rust": {
+          "title": "The project's own Rust code has no unsafe code",
+          "checked": "Rust lets a programmer switch off some of its memory safety in code marked unsafe. The project forbids that, so the compiler refuses any part that has such code. Every part of the program was compiled under this rule, on each system it is made for, and each part was checked to be under it.",
+          "expected": "Every part is under the rule, and every part compiles.",
+          "limits": "It covers the project's own code. Libraries the program uses may have unsafe code.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870",
+              "failed_before": 0
+            },
+            {
+              "job": "Rust tests (windows-latest)",
+              "on": "Windows",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505933",
+              "failed_before": 0
+            },
+            {
+              "job": "Rust tests (macos-latest)",
+              "on": "macOS",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505899",
+              "failed_before": 0
+            }
+          ]
+        },
+        "crates/af-desktop/packaging/network-check.mjs#read": {
+          "title": "On Windows, the desktop application's web view connected to nothing outside the computer",
+          "checked": "The desktop application was built as it is for a release, started on Windows and left open for 90 seconds, while the web view it shows its interface in kept a log of its network use.",
+          "expected": "The log covers at least nine tenths of that time, and shows no connection and no data sent to another computer, and no search for another computer's address.",
+          "limits": "It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Desktop (Windows build and smoke test)",
+              "on": "Windows",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505800",
+              "failed_before": 0
+            }
+          ]
+        },
+        "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": {
+          "title": "The parts of the program keep to the boundaries the architecture sets",
+          "checked": "The architecture lists which of the program's other parts each part may use. Each part was compared with that list. For the parts of the core, the outside libraries they use were compared with a list too, and their source code was read for any use of files, the network, threads or the clock.",
+          "expected": "No part uses another that its list does not allow, and no part of the core uses a library that is not on its list, or files, the network, threads or the clock.",
+          "limits": "Which outside libraries the parts around the core use is not checked, and what a library does inside is not read.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870",
+              "failed_before": 0
+            }
+          ]
+        },
+        "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
+          "title": "The project's own Rust code opens no network connection",
+          "checked": "The Rust source code of every part of the program was searched, by name, for the usual ways to open a connection to another computer, send it data or look up its address.",
+          "expected": "None of them is found.",
+          "limits": "The search is by name, so an unusual way could be missed. The interface's own code, which is not Rust, is not searched, nor is what a library or the system's web view does.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870",
+              "failed_before": 0
+            }
+          ]
+        },
+        "deny.toml#bans": {
+          "title": "No common Rust library for web requests is used, but for the ones Tauri brings",
+          "checked": "The list of all the Rust libraries the program is built from was compared with the project's list of forbidden ones, which has the common libraries for making web requests.",
+          "expected": "None of them is used, but for reqwest, only as a part of Tauri, the framework of the desktop application, and hyper, which comes with it.",
+          "limits": "It finds the forbidden libraries by name, so one that is not on the list is not found, and libraries for WebSocket connections are not on it. The interface's libraries, which are not Rust, are not looked at. It does not show that Tauri makes no web request.",
+          "date": "2026-12-25",
+          "runs": [
+            {
+              "job": "Rust dependencies (cargo-deny)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51772323657/job/160052398303",
+              "failed_before": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}
