@@ -26,7 +26,7 @@ Check that the file is the one the project built. On Windows, in
 PowerShell, in the download folder (with your file's name):
 
 ```powershell
-$file = 'assurance-forge-0.6.0-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.7.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
