@@ -10,6 +10,54 @@
           ]
         }
       }
+    },
+    "main": {
+      "commit": "934f3e7ca73bb1989068c2f43c9e0ab4cb75e253",
+      "passed": {
+        ".github/scripts/check_tauri_config.py#check_capability": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371494/job/160026734178"
+          ]
+        },
+        ".github/workflows/ci.yml#desktop": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
+          ]
+        },
+        ".github/workflows/ci.yml#rust": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
+          ]
+        },
+        "Cargo.toml#workspace.lints.rust": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348",
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
+          ]
+        },
+        "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
+          ]
+        },
+        "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348"
+          ]
+        },
+        "deny.toml#bans": {
+          "date": "2026-12-25",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371494/job/160026734572"
+          ]
+        }
+      }
     }
   }
 }
