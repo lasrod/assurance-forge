@@ -825,6 +825,11 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
                 "Threat: the Claude Code plugin or the Claude Desktop bundle gives an agent more than af-mcp's tools, or hooks that run by themselves.",
                 "docs/security/threat-model.md#b11-the-build-and-release-path",
             ),
+            (
+                "RL7",
+                "Threat: someone outside the project gets harmful code into it, by a pull request, or by an issue or comment that tells an agent to write it.",
+                "docs/security/threat-model.md#b11-the-build-and-release-path",
+            ),
         ],
     ),
     (
@@ -2465,14 +2470,12 @@ fn supply_chain() -> Node {
                                         "G1.6.15",
                                         "Nobody outside the project can add code to Assurance Forge without the maintainer's approval.",
                                         vec![
-                                            Context(
-                                                "Threat RL7: someone outside the project gets harmful code into it, by a pull request, or by an issue or comment that tells an agent to write it.",
-                                            ),
+                                            Term("RL7"),
                                             Context(
                                                 "Outside the project: everyone but the maintainer, the AI agents the maintainer runs under the same GitHub account, and the project's own automation. Anyone can read the public code, copy it and suggest a change.",
                                             ),
                                             Context(
-                                                "The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the README are what is left of them.",
+                                                "The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them.",
                                             ),
                                             Strategy(
                                                 "Argument over the ways in: writing to the repository, a suggested change, and an issue or comment that an agent reads.",
@@ -2512,7 +2515,7 @@ fn supply_chain() -> Node {
                                                         "The tool agents read issues and pull requests with leaves out what someone outside wrote, unless it is an issue the maintainer has accepted.",
                                                         vec![
                                                             Context(
-                                                                "Agents are told in AGENTS.md to use this tool and no other. That an agent does so is not shown.",
+                                                                "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
                                                             ),
                                                             Solution(
                                                                 "Test result: an issue from outside is hidden from agents until the maintainer accepts it.",
