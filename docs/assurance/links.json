@@ -1,12 +1,13 @@
 {
-  "commit": "6e4814b060b8484db0a09dc8fb37d7fdeaecd090",
+  "commit": "a305ae2fe63612e68ab6e601577c9f63c91ac43a",
   "commits": {
-    "6e4814b060b8484db0a09dc8fb37d7fdeaecd090": {
+    "a305ae2fe63612e68ab6e601577c9f63c91ac43a": {
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
       "docs/roadmap/security-1-0.md#steps": "steps",
       "docs/security/asvs-5-l2.md#the-count": "the-count",
       "docs/security/asvs-5-l2.md#where-the-gaps-go": "where-the-gaps-go",
+      "docs/security/guide.md#installing": "installing",
       "docs/security/guide.md#removing-what-the-application-keeps": "removing-what-the-application-keeps",
       "docs/security/guide.md#the-grants": "the-grants",
       "docs/security/guide.md#what-an-agents-review-is-and-is-not": "what-an-agents-review-is-and-is-not",
@@ -31,7 +32,7 @@
     }
   },
   "results": {
-    "commit": "6e4814b060b8484db0a09dc8fb37d7fdeaecd090",
+    "commit": "a305ae2fe63612e68ab6e601577c9f63c91ac43a",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
