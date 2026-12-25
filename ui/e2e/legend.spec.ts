@@ -126,7 +126,7 @@ test('In this case follows the diagram shown: an away element in an argument vie
     .toEqual(['module', 'contractModule', 'interfaceConnector', 'moduleSupportedBy', 'moduleInContextOf', 'moduleComposite', 'moduleBothWays']);
   await expect(panel(page).getByRole('radio', { name: /^In this case/ })).toHaveAccessibleName('In this case (7)');
   await expect(panel(page).getByRole('heading', { name: 'Architecture view' })).toBeVisible();
-  await expect(panel(page).locator('[data-symbol="moduleBothWays"]')).toContainText('Each arrowhead shows what runs towards it.');
+  await expect(panel(page).locator('[data-symbol="moduleBothWays"]')).toContainText('Each arrowhead is read by itself: support, context or both.');
 });
 
 test('in Japanese: the architecture view’s symbols', async ({ page }) => {

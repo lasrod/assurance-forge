@@ -63,7 +63,7 @@ pub enum Symbol {
     Context,
     Assumption,
     Justification,
-    /// A node of a GSN type the file does not say.
+    /// A node whose GSN type is unknown, or could not be drawn.
     Neutral,
     SupportedBy,
     InContextOf,
@@ -478,9 +478,10 @@ fn piece(symbol: Symbol, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -
                 from: format!("legend-{id}-from"),
                 to: format!("legend-{id}-to"),
                 forward: Relation { support, context },
+                // Another head than the one forward: each is read by itself.
                 backward: Relation {
-                    support: symbol == Symbol::ModuleBothWays,
-                    context: false,
+                    support: false,
+                    context: symbol == Symbol::ModuleBothWays,
                 },
                 at_from: Vec::new(),
                 at_to: Vec::new(),
