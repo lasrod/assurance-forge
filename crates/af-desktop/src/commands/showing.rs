@@ -69,6 +69,14 @@ pub(crate) fn relationship(
 }
 
 #[tauri::command]
+pub(crate) fn module_line(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::ModuleLine>, String> {
+    Ok(lock(&state)?.core.module_line(&id))
+}
+
+#[tauri::command]
 pub(crate) fn show_package(package: Option<String>, state: Shared<'_>) -> Result<bool, String> {
     Ok(lock(&state)?.core.show_package(package.as_deref()))
 }

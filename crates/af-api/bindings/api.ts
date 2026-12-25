@@ -902,6 +902,36 @@ node: NodeKind | null,
  */
 relationship: boolean, };
 
+export type ModuleLine = { 
+/**
+ * The line's id in the diagram.
+ */
+id: string, from: ModuleLineEnd, to: ModuleLineEnd, 
+/**
+ * What runs from `from` to `to`.
+ */
+forward: ModuleRelation, 
+/**
+ * What runs from `to` back to `from`; null when nothing does.
+ */
+backward: ModuleRelation | null, };
+
+export type ModuleLineEnd = { 
+/**
+ * The SACM id of the module or contract module.
+ */
+id: string, 
+/**
+ * Its identifier (MX5).
+ */
+identifier: string, 
+/**
+ * The identifiers of its interfaces the line goes through (CA11).
+ */
+interfaces: Array<string>, };
+
+export type ModuleRelation = "supportedBy" | "inContextOf" | "composite";
+
 export type Declaration = "asserted" | "needsSupport" | "assumed" | "axiomatic" | "defeated" | "asCited";
 
 export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described";

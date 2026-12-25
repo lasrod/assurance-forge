@@ -477,6 +477,7 @@ pub fn run(args: Args) -> i32 {
             commands::showing::diagram,
             commands::showing::element,
             commands::showing::relationship,
+            commands::showing::module_line,
             commands::editing::add_choices,
             commands::editing::add,
             commands::editing::removal,

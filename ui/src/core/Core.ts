@@ -47,6 +47,7 @@ import type {
   OverviewPicture,
   Package,
   Problems,
+  ModuleLine,
   RelationshipDetails,
   Removal,
   AcpRemoval,
@@ -461,6 +462,8 @@ export interface Core {
   element(id: string): Promise<ElementDetails | null>;
   /** What the details panel shows for the relationship with this SACM id, when the diagram draws it. */
   relationship(id: string): Promise<RelationshipDetails | null>;
+  /** What the details panel shows for the line `id` of the architecture view shown (#1684); null for any other. */
+  moduleLine(id: string): Promise<ModuleLine | null>;
   /** The argument as a tree, the one the diagram is laid out from; null when nothing is open. */
   outline(): Promise<Outline | null>;
   /** The Assurance Overview's figures (#1488); null when nothing is open. */
