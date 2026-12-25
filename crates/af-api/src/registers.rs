@@ -1,6 +1,8 @@
 //! What is listed of the case: its problems, its evidence, and the claims the
 //! evidence supports; and the changes of the evidence.
 
+use std::collections::HashMap;
+
 use crate::contract::{self, ArgumentValue, DiagnosticCounts, EditResult, MessageArgument};
 use crate::drawing::shown_view;
 #[cfg(test)]
@@ -27,6 +29,13 @@ pub(crate) fn problem_list(
     let mut counts = DiagnosticCounts::default();
     // What the repairs read of the case, made once for the whole list (H4).
     let repairs = commands::Repairs::new(document, view);
+    // What a review may be of, by its id, and whether it is drawn as a node.
+    let mut reviewed = HashMap::new();
+    for (node, drawn) in (view.nodes.iter().map(|node| (node, true)))
+        .chain(view.descriptions.iter().map(|node| (node, false)))
+    {
+        reviewed.entry(node.id.as_str()).or_insert((node, drawn));
+    }
     // A relationship a repair leaves with its description, named once (#944).
     let mut names = DescribedNames::default();
     let found = |finding: &Finding| {
@@ -109,7 +118,7 @@ pub(crate) fn problem_list(
                     Some((problem.elements.first().cloned()?, artifact))
                 })
                 .flatten();
-            let mut problem = convert::problem(problem, severity, view);
+            let mut problem = convert::problem(problem, severity, &reviewed);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
                     .into_iter()

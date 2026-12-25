@@ -46,19 +46,22 @@ export function candidates(text: string): Candidate[] {
   }
   const found: Candidate[] = [];
   let from = 0;
+  // Where each start is next, looked for again only once passed: one the text
+  // does not hold is not looked for in all the rest of it for every address.
+  const next = STARTS.map((start) => text.indexOf(start));
   while (from < text.length) {
     let at = -1;
     let start = '';
-    for (const each of STARTS) {
-      const index = text.indexOf(each, from);
+    for (const [i, each] of STARTS.entries()) {
+      if (next[i]! >= 0 && next[i]! < from) next[i] = text.indexOf(each, from);
+      const index = next[i]!;
       if (index >= 0 && (at < 0 || index < at)) {
         at = index;
         start = each;
       }
     }
     if (at < 0) break;
-    const before = at > 0 ? Array.from(text.slice(0, at)).pop()! : null;
-    if (before !== null && /^[A-Za-z0-9+.-]$/.test(before)) {
+    if (at > 0 && /^[A-Za-z0-9+.-]$/.test(text[at - 1]!)) {
       from = at + start.length;
       continue;
     }
@@ -81,19 +84,24 @@ function scan(text: string, host: number): number {
   return text.length;
 }
 
-const count = (text: string, c: string) => text.split(c).length - 1;
+const BRACKETS = { ')': '(', ']': '[', '}': '{' } as const;
 
 /** The end of `text.slice(start, end)` without a sentence's punctuation or a bracket the address did not open. */
 function trim(text: string, start: number, end: number): number {
-  for (;;) {
-    const shown = text.slice(start, end);
-    const last = Array.from(shown).pop();
-    if (last === undefined) return end;
-    const open = last === ')' ? '(' : last === ']' ? '[' : last === '}' ? '{' : null;
-    const drop = ".,;:!?'".includes(last) || (open !== null && count(shown, open) < count(shown, last));
-    if (!drop) return end;
-    end -= last.length;
+  // How many of each bracket there are, counted once and not for each dropped.
+  const counts = new Map<string, number>();
+  for (let at = start; at < end; at++) {
+    if ('()[]{}'.includes(text[at]!)) counts.set(text[at]!, (counts.get(text[at]!) ?? 0) + 1);
   }
+  for (; end > start; end--) {
+    const last = text[end - 1]!;
+    if (last in BRACKETS) {
+      const closed = counts.get(last)!;
+      if (closed <= (counts.get(BRACKETS[last as keyof typeof BRACKETS]) ?? 0)) return end;
+      counts.set(last, closed - 1);
+    } else if (!".,;:!?'".includes(last)) return end;
+  }
+  return end;
 }
 
 /** An address a text holds: where, as written, and the address that opens. */

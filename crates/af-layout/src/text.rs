@@ -872,14 +872,30 @@ impl<'a> Shaper<'a> {
     ) -> (Vec<Line>, &'s str) {
         let mut lines = Vec::new();
         let mut rest = word;
-        while self.width(rest.trim_end(), size, font) > max_width {
+        let end = word.trim_end().len();
+        // How many characters are looked at first: about a line of them. All
+        // of a long word for each of its lines would be the square of it.
+        let mut look = 64;
+        loop {
+            let inked = &rest[..end.saturating_sub(word.len() - rest.len())];
             // The longest prefix that fits, at least one character, by binary
             // search over the character boundaries: a prefix's width grows
             // with its length.
-            let ends: Vec<usize> = rest
+            let ends: Vec<usize> = inked
                 .char_indices()
+                .take(look)
                 .map(|(index, c)| index + c.len_utf8())
                 .collect();
+            let Some(&seen) = ends.last() else {
+                break;
+            };
+            if self.width(&inked[..seen], size, font) <= max_width {
+                if seen == inked.len() {
+                    break;
+                }
+                look *= 2;
+                continue;
+            }
             let (mut low, mut high) = (0, ends.len() - 1);
             while low < high {
                 let middle = (low + high).div_ceil(2);
@@ -895,9 +911,8 @@ impl<'a> Shaper<'a> {
                 width: self.width(head, size, font),
             });
             rest = tail;
-            if rest.is_empty() {
-                break;
-            }
+            // A line of characters without a width had it look far ahead.
+            look = 64;
         }
         (lines, rest)
     }
@@ -1012,6 +1027,69 @@ mod tests {
             "{:?}",
             face.kerning
         );
+    }
+
+    /// `break_word` as it was before (#1681): every search over all that is
+    /// left of the word.
+    fn broken_whole(
+        shaper: &Shaper<'_>,
+        word: &str,
+        font: Font,
+        max: f32,
+    ) -> (Vec<String>, String) {
+        let (mut lines, mut rest) = (Vec::new(), word);
+        while shaper.width(rest.trim_end(), 14.0, font) > max {
+            let ends: Vec<usize> = rest
+                .char_indices()
+                .map(|(index, c)| index + c.len_utf8())
+                .collect();
+            let (mut low, mut high) = (0, ends.len() - 1);
+            while low < high {
+                let middle = (low + high).div_ceil(2);
+                if shaper.width(&rest[..ends[middle]], 14.0, font) <= max {
+                    low = middle;
+                } else {
+                    high = middle - 1;
+                }
+            }
+            let (head, tail) = rest.split_at(ends[low]);
+            lines.push(head.to_owned());
+            rest = tail;
+            if rest.is_empty() {
+                break;
+            }
+        }
+        (lines, rest.to_owned())
+    }
+
+    #[test]
+    fn a_long_word_is_broken_where_a_search_of_all_of_it_breaks_it() {
+        let fonts = fonts();
+        let wanting = std::cell::Cell::new(false);
+        let shaper = Shaper::new(&fonts, &wanting);
+        let words = [
+            String::new(),
+            "i".to_owned(),
+            "brake".to_owned(),
+            "AVAToWaVe".repeat(90),
+            "iiiiiiiillll".repeat(70),
+            "安全性".repeat(120),
+            "e\u{301}W".repeat(100),
+            format!("{}   ", "path/to/evidence_".repeat(40)),
+            format!("{}{}", "\u{301}".repeat(400), "b".repeat(300)),
+            format!("{}{}", "m".repeat(200), " ".repeat(300)),
+        ];
+        for word in &words {
+            for max in [1.0, 40.0, 180.0, 900.0] {
+                let (lines, rest) = shaper.break_word(word, 14.0, Font::Regular, max);
+                let lines: Vec<String> = lines.into_iter().map(|line| line.text).collect();
+                assert_eq!(
+                    (lines, rest.to_owned()),
+                    broken_whole(&shaper, word, Font::Regular, max),
+                    "{word} in {max}"
+                );
+            }
+        }
     }
 
     #[test]

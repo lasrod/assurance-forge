@@ -1394,7 +1394,7 @@ impl<'a> Builder<'a> {
             .iter()
             .filter_map(|id| self.node(id))
             .flat_map(|node| matcher.find(&text(node)))
-            .map(|occurrence| occurrence.term)
+            .map(|occurrence| occurrence.term.to_string())
             .collect();
         let terms: Vec<Value> = self
             .sources

@@ -8,12 +8,13 @@
 //! corners are rounded. It leaves and enters a node at a port: a point on the
 //! outline with the direction the line runs there.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::model::{Point, Rect, Shape};
+use crate::work::Work;
 
 /// Kept between a routed line and every node's drawn bounds, beside it.
 pub(crate) const CLEARANCE: f32 = 14.0;
@@ -235,15 +236,25 @@ impl Obstacles {
 /// an index of where each is, so that a step of the search reads only the
 /// runs near it (H6). The index is made when a line is first routed, so a
 /// diagram that routes none does not pay for it.
-#[derive(Default)]
-pub(crate) struct Runs {
+pub(crate) struct Runs<'w> {
     list: Vec<Run>,
     index: Buckets,
     /// How many of `list` are in `index`.
     indexed: usize,
+    /// What routing may still do, over all of a layout's passes.
+    work: &'w Work,
 }
 
-impl Runs {
+impl<'w> Runs<'w> {
+    pub(crate) fn new(work: &'w Work) -> Self {
+        Runs {
+            list: Vec::new(),
+            index: Buckets::default(),
+            indexed: 0,
+            work,
+        }
+    }
+
     fn push(&mut self, run: Run) {
         self.list.push(run);
     }
@@ -403,6 +414,8 @@ pub(crate) struct Buckets {
     everywhere: Vec<u32>,
     /// How many ids were filed.
     count: usize,
+    /// How many cells and ids the queries have read, until it is taken.
+    pub(crate) read: Cell<usize>,
 }
 
 impl Buckets {
@@ -445,11 +458,16 @@ impl Buckets {
                         }
                     }
                 }
+                let looked = (x1 - x0 + 1) * (y1 - y0 + 1);
+                self.read.set(self.read.get() + looked as usize + out.len());
                 out.sort_unstable();
                 out.dedup();
             }
             // Too large a box to look up cell by cell: every id.
-            _ => out.extend(0..self.count as u32),
+            _ => {
+                self.read.set(self.read.get() + self.count);
+                out.extend(0..self.count as u32);
+            }
         }
     }
 }
@@ -613,7 +631,7 @@ fn zoned(a: Point, b: Point, from: usize, zones: &Zones, near: &mut Vec<u32>) ->
 /// How much of the run from `a` to `b` lies along a line from another node.
 /// Only the runs the index finds near it are read, in the order they were
 /// drawn: a run it does not find adds nothing.
-fn shared(a: Point, b: Point, from: usize, runs: &Runs, near: &mut Vec<u32>) -> f32 {
+fn shared(a: Point, b: Point, from: usize, runs: &Runs<'_>, near: &mut Vec<u32>) -> f32 {
     #[cfg(test)]
     if reference::on() {
         return reference::shared(a, b, from, &runs.list);
@@ -654,8 +672,12 @@ pub(crate) fn route(
     obstacles: &Obstacles,
     zones: &Zones,
     area: Rect,
-    runs: &mut Runs,
+    runs: &mut Runs<'_>,
 ) -> Option<Vec<Point>> {
+    // Every node's box is read for each window tried.
+    if !runs.work.spend(obstacles.0.len()) {
+        return None;
+    }
     runs.index();
     let ports: Vec<(Point, Point)> = starts
         .iter()
@@ -707,7 +729,7 @@ struct Request<'a> {
     zones: &'a Zones,
     /// Each port and where it has cleared its node.
     ports: &'a [(Point, Point)],
-    runs: &'a Runs,
+    runs: &'a Runs<'a>,
 }
 
 fn search(request: &Request<'_>, window: Rect) -> Option<Vec<Point>> {
@@ -738,6 +760,10 @@ fn search(request: &Request<'_>, window: Rect) -> Option<Vec<Point>> {
             })
             .fold(f32::INFINITY, f32::min)
     };
+    // Four states for each point, each with what is known of it.
+    if !runs.work.spend(8 * w * h) {
+        return None;
+    }
     let states = w * h * 4;
     let mut best = vec![f32::INFINITY; states];
     let mut from: Vec<u32> = vec![u32::MAX; states];
@@ -765,6 +791,9 @@ fn search(request: &Request<'_>, window: Rect) -> Option<Vec<Point>> {
     // The ids the index finds near a step, reused from step to step.
     let mut near = Vec::new();
     while let Some(Reverse((_, state))) = heap.pop() {
+        if !runs.work.spend(1) {
+            return None;
+        }
         let (k, dir) = (state / 4, DIRS[state % 4]);
         let cost = best[state];
         if let Some((_, _, bound)) = found
@@ -802,10 +831,11 @@ fn search(request: &Request<'_>, window: Rect) -> Option<Vec<Point>> {
             let (along, down) = {
                 let known = &mut steps[k * 4 + next_dir.index()];
                 if known.0.is_nan() {
-                    *known = (
-                        shared(a, b, from_node, runs, &mut near),
-                        zoned(a, b, from_node, zones, &mut near),
-                    );
+                    let along = shared(a, b, from_node, runs, &mut near);
+                    let down = zoned(a, b, from_node, zones, &mut near);
+                    let read = runs.index.read.take() + zones.index().read.take();
+                    runs.work.spend(read);
+                    *known = (along, down);
                 }
                 *known
             };
@@ -1157,6 +1187,59 @@ mod tests {
             };
             same_both_ways(&name, &read(&testdata(&format!("sacm/{name}")), language));
         }
+    }
+
+    #[test]
+    fn a_layout_routes_no_more_lines_once_its_work_is_spent() {
+        let at = |x: f32, y: f32| super::Rect {
+            x,
+            y,
+            width: 80.0,
+            height: 40.0,
+        };
+        let bounds: Vec<super::Rect> = (0..40)
+            .map(|i| at((i % 8) as f32 * 120.0, (i / 8) as f32 * 120.0))
+            .collect();
+        let obstacles = super::Obstacles::new(&bounds);
+        let zones = super::Zones::new(Vec::new(), Vec::new());
+        let area = bounds
+            .iter()
+            .copied()
+            .reduce(|a, b| a.union(&b))
+            .unwrap_or(bounds[0]);
+        let port = |rect: super::Rect, out: super::Dir, y: f32| {
+            let x = rect.centre().x;
+            super::point_port(super::Point { x, y }, out, 0.0)
+        };
+        let route = |runs: &mut super::Runs<'_>| {
+            super::route(
+                0,
+                &[port(bounds[0], super::Dir::Down, bounds[0].bottom() + 40.0)],
+                &[port(bounds[39], super::Dir::Up, bounds[39].y - 40.0)],
+                &obstacles,
+                &zones,
+                area,
+                runs,
+            )
+        };
+        let enough = super::Work::new(1_000_000);
+        assert!(route(&mut super::Runs::new(&enough)).is_some());
+        let one = enough.spent();
+        assert!(one > 0 && one < 1_000_000, "{one}");
+        // Room for one line and not for two: the second stops as it is spent,
+        // and one after it does nothing, in this pass and in the next.
+        let little = super::Work::new(one + one / 2);
+        let mut runs = super::Runs::new(&little);
+        assert!(route(&mut runs).is_some());
+        assert!(route(&mut runs).is_none());
+        let spent = little.spent();
+        assert!(
+            spent > one + one / 2 && spent < 3 * one,
+            "{spent} after {one}"
+        );
+        assert!(route(&mut runs).is_none());
+        assert!(route(&mut super::Runs::new(&little)).is_none());
+        assert_eq!(little.spent(), spent);
     }
 
     #[test]

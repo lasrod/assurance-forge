@@ -6,10 +6,11 @@ use std::fmt::Write as _;
 
 use super::label_room_tests::{every_sample, fonts, with_balls, with_points};
 use super::near::scan;
-use super::{layout, layout_with};
+use super::{layout, layout_with, layout_within};
 use crate::check::check;
 use crate::copies::SharedLeaves;
 use crate::text::Shaper;
+use crate::work::Work;
 use crate::{Cache, Style};
 use af_gsn::view::{View, view};
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -169,4 +170,28 @@ fn a_case_marked_on_most_lines_is_placed_through_the_index_as_before_it() {
     );
     let roomy = layout_with(&view, &shaper, style, &mut cache, &[], true);
     assert!(roomy.nodes != roomless.nodes, "setup: no room made");
+
+    // #1681: with a limit on the work, both parts stop at it, over all the
+    // passes, and everything is still drawn.
+    let enough = [Work::new(u64::MAX), Work::new(u64::MAX)];
+    let whole = layout_within(&view, &shaper, style, &mut cache, &[], true, &enough);
+    assert!(whole == roomy, "a limit not reached changes the drawing");
+    let little = [
+        Work::new(enough[0].spent() / 20),
+        Work::new(enough[1].spent() / 20),
+    ];
+    let cut = layout_within(&view, &shaper, style, &mut cache, &[], true, &little);
+    for (spent, all) in little.iter().zip(&enough) {
+        assert!(
+            spent.spent() < all.spent() / 5,
+            "{} of {}",
+            spent.spent(),
+            all.spent()
+        );
+    }
+    let drawn: usize = cut.edges.iter().map(|edge| edge.acps.len()).sum();
+    assert_eq!(drawn, view.acps.len());
+    assert_eq!(cut.nodes.len(), whole.nodes.len());
+    assert_eq!(cut.edges.len(), whole.edges.len());
+    assert!(cut.edges.iter().all(|edge| edge.points.len() >= 2));
 }

@@ -158,17 +158,22 @@ pub(crate) fn mark_terms(
         .filter_map(|node| Some((node.id.as_str(), node.statement.as_deref()?)))
         .collect();
     let mut marker = engine.term_marker();
+    // A shared leaf is drawn once under each node it supports: its uses are
+    // found once.
+    let mut found: std::collections::HashMap<&str, Vec<_>> = std::collections::HashMap::new();
     for node in &mut laid.nodes {
-        let Some(statement) = statements.get(node.id.as_str()) else {
+        let Some((id, statement)) = statements.get_key_value(node.id.as_str()) else {
             continue;
         };
-        let uses: Vec<(std::ops::Range<usize>, String)> = matcher
-            .find(statement)
-            .into_iter()
-            .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
-            .collect();
+        let uses = found.entry(id).or_insert_with(|| {
+            matcher
+                .find(statement)
+                .into_iter()
+                .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
+                .collect()
+        });
         if !uses.is_empty() {
-            node.terms = marker.term_marks(node, statement, &uses);
+            node.terms = marker.term_marks(node, statement, uses);
         }
     }
 }
@@ -748,7 +753,12 @@ impl Core {
                 let found: Vec<(std::ops::Range<usize>, String)> = matcher
                     .find(statement)
                     .into_iter()
-                    .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
+                    .map(|occurrence| {
+                        (
+                            occurrence.start..occurrence.end,
+                            occurrence.term.to_string(),
+                        )
+                    })
                     .collect();
                 if !found.is_empty() {
                     uses.insert(node.id.clone(), found);

@@ -32,6 +32,7 @@ mod route;
 pub mod svg;
 mod text;
 pub mod woff2;
+mod work;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -318,12 +319,16 @@ impl Engine {
         &self,
         node: &DiagramNode,
         statement: &str,
-        uses: &[(std::ops::Range<usize>, String)],
+        uses: &[(std::ops::Range<usize>, impl AsRef<str>)],
     ) -> Vec<TermMark> {
         let shaper = self.shaper();
-        term_marks(node, statement, uses, |text, size, font| {
-            shaper.width(text, size, font)
-        })
+        term_marks(
+            node,
+            statement,
+            uses,
+            &mut MARKS_SIZE.clone(),
+            |text, size, font| shaper.width(text, size, font),
+        )
     }
 
     /// Where `node`'s drawn name, `name`, and statement, `statement`, hold
@@ -336,9 +341,13 @@ impl Engine {
         statement: Option<&str>,
     ) -> Vec<LinkMark> {
         let shaper = self.shaper();
-        link_marks(node, name, statement, |text, size, font| {
-            shaper.width(text, size, font)
-        })
+        link_marks(
+            node,
+            name,
+            statement,
+            &mut MARKS_SIZE.clone(),
+            |text, size, font| shaper.width(text, size, font),
+        )
     }
 
     /// [`Engine::term_marks`] for the nodes of a diagram: one shaper for all
@@ -354,6 +363,7 @@ impl Engine {
             wanting: &self.measuring,
             shaper: None,
             widths: &mut self.widths,
+            left: MARKS_SIZE,
         }
     }
 
@@ -408,12 +418,36 @@ impl Engine {
     }
 }
 
+/// How many bytes the marks of one diagram's terms may take, and those of its
+/// addresses: each has the whole term's id or address, on every line it is on
+/// and on every copy of a shared leaf, so a small file could ask for more
+/// memory than there is. Past it the uses left have no underline and no link
+/// on the diagram; their text is drawn.
+const MARKS_SIZE: usize = 32 << 20;
+
+/// How long the part of a line before a mark may be before measuring it counts
+/// too, in bytes: longer than any line of characters that have a width.
+const LINE_BEFORE: usize = 1024;
+
+/// Whether a mark that holds `text` may still be made, of the `left` bytes,
+/// after `before` of its line. All of that is measured and the measure kept, for
+/// each mark: characters without a width make a line of any length.
+fn mark_fits(left: &mut usize, text: &str, before: usize) -> bool {
+    let size = std::mem::size_of::<LinkMark>()
+        + text.len()
+        + before.saturating_sub(LINE_BEFORE).saturating_mul(4);
+    *left = left.checked_sub(size).unwrap_or_default();
+    *left > 0
+}
+
 /// Marks terms on the nodes of one diagram ([`Engine::term_marker`]).
 pub struct TermMarker<'e> {
     fonts: &'e Fonts,
     wanting: &'e Cell<bool>,
     shaper: Option<text::Shaper<'e>>,
     widths: &'e mut Widths,
+    /// How many bytes of marks may still be made, of [`MARKS_SIZE`].
+    left: usize,
 }
 
 impl TermMarker<'_> {
@@ -422,15 +456,16 @@ impl TermMarker<'_> {
         &mut self,
         node: &DiagramNode,
         statement: &str,
-        uses: &[(std::ops::Range<usize>, String)],
+        uses: &[(std::ops::Range<usize>, impl AsRef<str>)],
     ) -> Vec<TermMark> {
         let Self {
             fonts,
             wanting,
             shaper,
             widths,
+            left,
         } = self;
-        term_marks(node, statement, uses, |text, size, font| {
+        term_marks(node, statement, uses, left, |text, size, font| {
             let key = (text.to_owned(), size.to_bits(), font);
             if let Some(width) = widths.get(&key) {
                 return *width;
@@ -460,8 +495,9 @@ impl TermMarker<'_> {
             wanting,
             shaper,
             widths,
+            left,
         } = self;
-        link_marks(node, name, statement, |text, size, font| {
+        link_marks(node, name, statement, left, |text, size, font| {
             let key = (text.to_owned(), size.to_bits(), font);
             if let Some(width) = widths.get(&key) {
                 return *width;
@@ -504,6 +540,7 @@ fn link_marks(
     node: &DiagramNode,
     name: Option<&str>,
     statement: Option<&str>,
+    left: &mut usize,
     mut width: impl FnMut(&str, f32, Font) -> f32,
 ) -> Vec<LinkMark> {
     let mut marks = Vec::new();
@@ -512,19 +549,37 @@ fn link_marks(
         let Some(text) = text else {
             continue;
         };
+        if *left == 0 {
+            return marks;
+        }
         let found = af_weblink::candidates(text);
         if found.is_empty() {
             continue;
         }
         let font = role.font();
         let lines = lines_in(node, role, text);
+        // Both are in text order: the lines before an address are before the
+        // next one too.
+        let mut before = 0;
         for range in found {
-            for (start, line) in &lines {
+            while lines
+                .get(before)
+                .is_some_and(|(start, line)| start + line.text.len() <= range.start)
+            {
+                before += 1;
+            }
+            for (start, line) in &lines[before..] {
+                if *start >= range.end {
+                    break;
+                }
                 let end = start + line.text.len();
                 let from = range.start.max(*start);
                 let to = range.end.min(end);
                 if from >= to {
                     continue;
+                }
+                if !mark_fits(left, &text[range.clone()], from - start) {
+                    return marks;
                 }
                 marks.push(LinkMark {
                     address: text[range.clone()].to_owned(),
@@ -546,7 +601,8 @@ fn link_marks(
 fn term_marks(
     node: &DiagramNode,
     statement: &str,
-    uses: &[(std::ops::Range<usize>, String)],
+    uses: &[(std::ops::Range<usize>, impl AsRef<str>)],
+    left: &mut usize,
     mut width: impl FnMut(&str, f32, Font) -> f32,
 ) -> Vec<TermMark> {
     let (role, font) = if node
@@ -559,7 +615,11 @@ fn term_marks(
         (TextRole::Name, Font::SemiBold)
     };
     let mut marks = Vec::new();
+    if *left == 0 {
+        return marks;
+    }
     let mut cursor = 0;
+    let mut past = 0;
     for line in node.text.iter().filter(|line| line.role == role) {
         let Some(at) = statement
             .get(cursor..)
@@ -570,16 +630,27 @@ fn term_marks(
         let start = cursor + at;
         let end = start + line.text.len();
         cursor = end;
-        for (occurrence, (range, term)) in uses.iter().enumerate() {
+        // Both are in text order: a use that ends before this line is before
+        // the next one too.
+        while uses.get(past).is_some_and(|(range, _)| range.end <= start) {
+            past += 1;
+        }
+        for (occurrence, (range, term)) in uses.iter().enumerate().skip(past) {
+            if range.start >= end {
+                break;
+            }
             let from = range.start.max(start);
             let to = range.end.min(end);
             if from >= to {
                 continue;
             }
+            if !mark_fits(left, term.as_ref(), from - start) {
+                return marks;
+            }
             let before = &line.text[..from - start];
             let used = &line.text[from - start..to - start];
             marks.push(TermMark {
-                term: term.clone(),
+                term: term.as_ref().to_owned(),
                 occurrence: u32::try_from(occurrence).unwrap_or(u32::MAX),
                 x: line.x + width(before, line.size, font),
                 baseline: line.baseline,

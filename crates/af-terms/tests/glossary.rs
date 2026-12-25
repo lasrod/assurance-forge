@@ -117,7 +117,7 @@ fn l3_the_statements_use_the_terms_as_the_rules_say() {
             .map(|occurrence| {
                 (
                     text[occurrence.start..occurrence.end].to_owned(),
-                    occurrence.term,
+                    occurrence.term.to_string(),
                 )
             })
             .collect()

@@ -450,10 +450,6 @@ impl Core {
         let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &open.reads);
         let matcher = af_terms::Matcher::new(&found);
-        // A byte offset of `text`, as JavaScript counts: UTF-16 code units.
-        let utf16 = |text: &str, at: usize| {
-            u32::try_from(text[..at].encode_utf16().count()).unwrap_or(u32::MAX)
-        };
         // The ACPs' descriptions too, whose text is edited as a node's is.
         let nodes = open
             .view
@@ -462,13 +458,22 @@ impl Core {
             .chain(&open.view.descriptions)
             .filter_map(|node| {
                 let text = node.statement.as_deref()?;
+                // The byte offset `at` as JavaScript counts, in UTF-16 code
+                // units: counted on from the last asked, as the uses are in
+                // text order.
+                let (mut byte, mut unit) = (0, 0_usize);
+                let mut utf16 = |at: usize| {
+                    unit += text[byte..at].encode_utf16().count();
+                    byte = at;
+                    u32::try_from(unit).unwrap_or(u32::MAX)
+                };
                 let uses: Vec<contract::TermUse> = matcher
                     .find(text)
                     .into_iter()
                     .map(|occurrence| contract::TermUse {
-                        start: utf16(text, occurrence.start),
-                        end: utf16(text, occurrence.end),
-                        term: occurrence.term,
+                        start: utf16(occurrence.start),
+                        end: utf16(occurrence.end),
+                        term: occurrence.term.to_string(),
                     })
                     .collect();
                 (!uses.is_empty()).then(|| contract::NodeTermUses {

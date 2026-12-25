@@ -57,6 +57,7 @@ use crate::model::{
     Shape, TextLine, TextRole,
 };
 use crate::text::{Line, Shaper};
+use crate::work::Work;
 use crate::{Cache, Style};
 
 /// A node's wrapped lines, each with its role.
@@ -105,6 +106,21 @@ fn layout_with(
     off_diagram: &[OffDiagram],
     make_room: bool,
 ) -> Diagram {
+    let works = Work::parts(view.nodes.len());
+    layout_within(view, shaper, style, cache, off_diagram, make_room, &works)
+}
+
+/// `works` is what routing the lines and placing their points may still do,
+/// over all the passes.
+fn layout_within(
+    view: &View,
+    shaper: &Shaper<'_>,
+    style: Style,
+    cache: &mut Cache,
+    off_diagram: &[OffDiagram],
+    make_room: bool,
+    works: &[Work; 2],
+) -> Diagram {
     let sized: Vec<Sized> = view
         .nodes
         .iter()
@@ -151,6 +167,7 @@ fn layout_with(
             &placed,
             marks.as_deref().unwrap_or_default(),
             make_room,
+            works,
             shaper,
             style,
         );
@@ -265,6 +282,7 @@ fn draw(
     placed: &Placed,
     marks: &[LineMarks],
     stubs: bool,
+    [routing, placing]: &[Work; 2],
     shaper: &Shaper<'_>,
     style: Style,
 ) -> (Vec<DiagramNode>, Vec<DiagramEdge>, Vec<usize>) {
@@ -295,6 +313,7 @@ fn draw(
             &nodes,
             &placed.band_top,
             &keep_off,
+            routing,
         ))
         .enumerate()
         .map(|(i, (link, path))| {
@@ -337,6 +356,7 @@ fn draw(
         &around,
         &balls,
         stubs,
+        placing,
         shaper,
         style,
     );

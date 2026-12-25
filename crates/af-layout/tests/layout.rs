@@ -1582,7 +1582,8 @@ fn a_latin_term_in_japanese_text_is_marked_where_it_is_drawn() {
 fn a_node_with_no_uses_has_no_marks_and_layout_leaves_them_out() {
     let (engine, node, statement) = statement_of("en", "G1");
     assert!(node.terms.is_empty(), "layout itself marks nothing");
-    assert!(engine.term_marks(&node, &statement, &[]).is_empty());
+    let none: [(std::ops::Range<usize>, String); 0] = [];
+    assert!(engine.term_marks(&node, &statement, &none).is_empty());
 }
 
 #[test]
@@ -3397,6 +3398,39 @@ fn a_diagram_marked_at_once_keeps_each_width_to_its_font_and_size() {
             .collect();
         assert_eq!(kept, measured);
     }
+}
+
+/// Each mark holds the whole id of its term, on each copy of a shared leaf:
+/// a small file could ask for more memory than there is (#1681).
+#[test]
+fn the_marks_of_one_diagram_hold_no_more_than_their_limit() {
+    let (mut engine, node, statement) = statement_of("en", "G1");
+    let term = "t".repeat(1 << 20);
+    let uses = [(0..3, term.as_str())];
+    let mut marker = engine.term_marker();
+    let made: usize = (0..100)
+        .map(|_| marker.term_marks(&node, &statement, &uses).len())
+        .sum();
+    assert!((20..=32).contains(&made), "{made}");
+    // Characters without a width stay on one line, however many: the line
+    // before each use is measured, so those count too.
+    let mut long = node.clone();
+    let line = long
+        .text
+        .iter_mut()
+        .find(|line| line.role == af_layout::TextRole::Statement)
+        .unwrap_or_else(|| panic!("no statement"));
+    line.text = "\u{2060}".repeat(12_000);
+    let text = line.text.clone();
+    long.text
+        .retain(|line| line.role != af_layout::TextRole::Statement || line.text == text);
+    let each: Vec<_> = (0..12_000).map(|i| (i * 3..i * 3 + 3, "t")).collect();
+    let mut marker = engine.term_marker();
+    let made = marker.term_marks(&long, &text, &each).len();
+    assert!((1_000..4_000).contains(&made), "{made}");
+    // The next diagram's are its own.
+    let mut marker = engine.term_marker();
+    assert_eq!(marker.term_marks(&node, &statement, &uses).len(), 1);
 }
 
 // ===== The public decorator (R26; MX16 of the modular plan) =====
