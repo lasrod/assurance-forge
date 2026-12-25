@@ -124,8 +124,12 @@ pub struct Page {
 pub struct Jobs {
     pub passed: usize,
     pub skipped: usize,
-    /// The names of those that did not pass.
+    /// The names of those that did not pass, and of runs that failed with no
+    /// job to blame.
     pub failed: Vec<String>,
+    /// The names of those that passed only when run again.
+    #[serde(default)]
+    pub again: Vec<String>,
 }
 
 /// A check that passed, in the words it had when it was recorded: a check
@@ -280,9 +284,18 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
         "none failed".to_owned()
     } else {
         format!(
-            "{} failed ({})",
+            "{} did not pass ({})",
             page.jobs.failed.len(),
             page.jobs.failed.join(", ")
+        )
+    };
+    let again = if page.jobs.again.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ". {} of those that passed did so only when run again ({})",
+            page.jobs.again.len(),
+            page.jobs.again.join(", ")
         )
     };
     let mut out = format!(
@@ -295,11 +308,11 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
          | What was tested | Assurance Forge, {version}, at commit [{short}]({REPOSITORY}/commit/{commit}) |\n\
          | Report | {name}-{short}, made on {} |\n\
          | Results in this report | {}, all passed |\n\
-         | All the automatic checks of this commit | {} passed, {failed}, {} not needed and skipped |\n\
+         | All the automatic checks of this commit, but those of pull requests | {} passed, {failed}, {} not needed and skipped{again} |\n\
          | Who did the testing | The project itself, automatically, on GitHub's computers. No independent tester took part |\n\n\
          The results are of this commit alone, and say nothing of a later version. A result is \
-         copied here only when GitHub says that the check ran and passed. The report holds the \
-         results the security case cites, not every check there is.\n",
+         copied here only when GitHub says that the check ran and passed. The report holds \
+         checks the security case cites, and may leave some of them out.\n",
         day(&page.made),
         page.passed.len(),
         page.jobs.passed,
@@ -327,7 +340,7 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             "\n## {}\n\n**Passed** on {}, on {}.\n",
             passed.title,
             day(&passed.date),
-            systems.join(" and "),
+            in_words(&systems),
         );
         let failed: usize = passed.runs.iter().map(|run| run.failed_before).sum();
         if failed > 0 {
@@ -338,7 +351,7 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             };
             let _ = write!(
                 out,
-                "\n**Run again.** Its job failed {times} on this commit before it passed.\n"
+                "\n**Run again.** Its job ended {times} on this commit without a pass before it passed.\n"
             );
         }
         for correction in check.correction.iter().filter(|it| it.page == name) {
@@ -362,6 +375,14 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
          stays.\n",
     );
     Ok(out)
+}
+
+/// The names as a sentence has them: "Linux, Windows and macOS".
+fn in_words(names: &[&str]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
 }
 
 /// `2026-12-25` as `25 December 2026`; anything else as it is.
@@ -394,6 +415,27 @@ fn day(date: &str) -> String {
     }
 }
 
+/// Whether each correction is of a result the record has: one of another
+/// page or check would show nowhere.
+///
+/// # Errors
+///
+/// The first that is not.
+pub fn corrected(record: &Record, checks: &[Check]) -> Result<(), String> {
+    for check in checks {
+        for Correction { page, .. } in &check.correction {
+            let there = record.pages.get(page);
+            if !there.is_some_and(|page| page.passed.contains_key(&check.evidence)) {
+                return Err(format!(
+                    "{CHECKS}: {} has a correction of {page}, which has no result of it",
+                    check.evidence
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Writes each page of the record.
 ///
 /// # Errors
@@ -404,8 +446,10 @@ pub fn write(root: &Path) -> Result<Vec<String>, String> {
         std::fs::read_to_string(root.join(path)).map_err(|error| format!("{path}: {error}"))
     };
     let checks = checks(&read(CHECKS)?)?;
+    let record = record(&read(RECORD)?)?;
+    corrected(&record, &checks)?;
     let mut written = Vec::new();
-    for (name, results) in &record(&read(RECORD)?)?.pages {
+    for (name, results) in &record.pages {
         let path = format!("{PAGES}/{name}.md");
         std::fs::write(root.join(&path), page(name, results, &checks)?)
             .map_err(|error| format!("{path}: {error}"))?;
@@ -417,12 +461,19 @@ pub fn write(root: &Path) -> Result<Vec<String>, String> {
 /// Looks up the result at `commit`, a full id, of each check, or of those
 /// whose evidence is in `only`, and records them on the page `name`: `main`,
 /// `weekly`, or a release, by its tag, whose commit it then must be. Named
-/// checks join those the page has at the same commit.
+/// checks join those the page has at the same commit. Answers with the checks
+/// whose file is not as it was at `commit`: their words are of the file as it
+/// is now, and are to be read against the earlier one.
 ///
 /// # Errors
 ///
 /// Every check without a pass, and why; then nothing is recorded.
-pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(), String> {
+pub fn look_up(
+    root: &Path,
+    name: &str,
+    commit: &str,
+    only: &[&str],
+) -> Result<Vec<String>, String> {
     if !matches!(name, "main" | "weekly") {
         let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
         if !name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(safe) {
@@ -469,9 +520,13 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     let jobs = jobs(root, commit)?;
     let mut logs: BTreeMap<u64, String> = BTreeMap::new();
     let mut wrong = Vec::new();
+    let mut changed = Vec::new();
     for check in &checks {
         if !check.is_on(name) || !only.is_empty() && !only.contains(&check.evidence.as_str()) {
             continue;
+        }
+        if is_changed(root, commit, &check.evidence)? {
+            changed.push(check.evidence.clone());
         }
         let mut found = Passed {
             title: check.title.clone(),
@@ -483,6 +538,7 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
         };
         for from in &check.from {
             let result = named(&jobs, from).and_then(|named| {
+                let failed_before: usize = named.iter().map(|it| it.failed_before).sum();
                 shown(&named, from, |job| {
                     if let Some(log) = logs.get(&job.id) {
                         return Ok(log.clone());
@@ -491,9 +547,10 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
                     logs.insert(job.id, log.clone());
                     Ok(log)
                 })
+                .map(|of| (of, failed_before))
             });
             match result {
-                Ok(of) => {
+                Ok((of, failed_before)) => {
                     let ended = of.job.completed_at.as_deref().unwrap_or_default();
                     let date = ended.split('T').next().unwrap_or_default();
                     found.date = found.date.max(date.to_owned());
@@ -501,7 +558,7 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
                         job: of.job.name.clone(),
                         on: from.on.clone(),
                         url: of.job.html_url.clone(),
-                        failed_before: of.failed_before,
+                        failed_before,
                     });
                 }
                 Err(error) => wrong.push(format!("{}: {error}", check.evidence)),
@@ -524,13 +581,32 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
         },
     );
     let text = serde_json::to_string_pretty(&held).map_err(|error| error.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|error| format!("{RECORD}: {error}"))
+    std::fs::write(&path, text + "\n").map_err(|error| format!("{RECORD}: {error}"))?;
+    Ok(changed)
+}
+
+/// Whether the file of `evidence` is not as it was at `commit`.
+fn is_changed(root: &Path, commit: &str, evidence: &str) -> Result<bool, String> {
+    let path = evidence.split('#').next().unwrap_or_default();
+    let status = Command::new("git")
+        .current_dir(root)
+        .args(["diff", "--quiet", commit, "--", path])
+        .status()
+        .map_err(|error| format!("git: {error}"))?;
+    match status.code() {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => Err(format!("git cannot compare {path} with {commit}")),
+    }
 }
 
 /// A job of a run at the commit.
 #[derive(Clone, Debug)]
 struct Found {
     workflow: String,
+    /// Whether results are read from it: not from a run started by hand,
+    /// which is there to be counted alone.
+    cited: bool,
     job: Job,
     failed_before: usize,
 }
@@ -542,9 +618,20 @@ struct Found {
 /// When one still runs: how it ends would be missing from the page.
 fn ended(jobs: &[Found]) -> Result<Jobs, String> {
     let mut all = Jobs::default();
-    for Found { workflow, job, .. } in jobs {
+    for Found {
+        workflow,
+        job,
+        failed_before,
+        ..
+    } in jobs
+    {
         match job.conclusion.as_deref() {
-            Some("success") => all.passed += 1,
+            Some("success") => {
+                all.passed += 1;
+                if *failed_before > 0 {
+                    all.again.push(format!("{workflow}: {}", job.name));
+                }
+            }
             Some("skipped" | "neutral") => all.skipped += 1,
             Some(_) => all.failed.push(format!("{workflow}: {}", job.name)),
             None => return Err(format!("{workflow}: {} has not ended", job.name)),
@@ -561,7 +648,7 @@ fn ended(jobs: &[Found]) -> Result<Jobs, String> {
 fn named<'a>(jobs: &'a [Found], from: &From) -> Result<Vec<&'a Found>, String> {
     let all: Vec<&Found> = jobs
         .iter()
-        .filter(|it| it.workflow == from.workflow && like(&it.job.name, &from.job))
+        .filter(|it| it.cited && it.workflow == from.workflow && like(&it.job.name, &from.job))
         .collect();
     let ran: Vec<&Found> = all
         .iter()
@@ -610,40 +697,105 @@ fn api(of: &str) -> String {
     format!("repos/lasrod/assurance-forge/actions/{of}")
 }
 
+/// A run of a workflow, as GitHub gives it.
+#[derive(Clone, Debug, Deserialize)]
+struct Started {
+    id: u64,
+    name: String,
+    event: String,
+    status: String,
+    conclusion: Option<String>,
+    run_attempt: u64,
+    html_url: String,
+}
+
 /// The jobs of the project's runs at `commit`, but those of a pull request,
 /// whose files are not the commit's alone.
+///
+/// # Errors
+///
+/// When a run has not ended: GitHub does not list a job before those it
+/// waits for have ended.
 fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
-    let select = ".workflow_runs[] | select(.event | IN(\"push\", \"release\", \"schedule\")) \
-                  | [.id, .name, .run_attempt] | @json";
+    let select = ".workflow_runs[] | {id, name, event, status, conclusion, run_attempt, html_url} \
+                  | tojson";
     let query = api(&format!("runs?head_sha={commit}&per_page=100"));
-    let runs = gh(root, &["--jq", select, &query])?;
+    let runs = gh(root, &["--paginate", "--jq", select, &query])?;
     let mut found = Vec::new();
     for run in runs.lines() {
-        let (id, workflow, attempt): (u64, String, u64) =
-            serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
+        let run: Started = serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
+        if run.event.starts_with("pull_request") {
+            continue;
+        }
+        if run.status != "completed" {
+            return Err(format!("{} has not ended: {}", run.name, run.html_url));
+        }
+        let id = run.id;
         let mut before: Vec<Job> = Vec::new();
-        for earlier in 1..attempt {
+        for earlier in 1..run.run_attempt {
             before.extend(listed(root, &format!("runs/{id}/attempts/{earlier}/jobs"))?);
         }
-        for job in listed(root, &format!("runs/{id}/jobs"))? {
-            let failed_before = before
-                .iter()
-                .filter(|it| it.name == job.name && it.id != job.id)
-                .filter(|it| !matches!(it.conclusion.as_deref(), Some("success" | "skipped")))
-                .count();
-            found.push(Found {
-                workflow: workflow.clone(),
-                job,
-                failed_before,
-            });
-        }
+        found.extend(of_run(
+            &run,
+            &before,
+            listed(root, &format!("runs/{id}/jobs"))?,
+        ));
     }
-    if found.is_empty() {
+    if !found.iter().any(|it| it.cited) {
         return Err(format!(
-            "GitHub has no run of {commit} but a pull request's"
+            "GitHub has no run of {commit} but a pull request's or one started by hand"
         ));
     }
     Ok(found)
+}
+
+/// The `jobs` of `run`, with how often each had ended without a pass in
+/// `before`, the jobs of its earlier attempts. A run that did not pass with no
+/// job that did not stands as a job of its own.
+fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
+    const FINE: [&str; 3] = ["success", "skipped", "neutral"];
+    let is_fine = |conclusion: &Option<String>| {
+        conclusion
+            .as_deref()
+            .is_some_and(|conclusion| FINE.contains(&conclusion))
+    };
+    let found = |job: Job, failed_before| Found {
+        workflow: run.name.clone(),
+        cited: matches!(run.event.as_str(), "push" | "release" | "schedule"),
+        job,
+        failed_before,
+    };
+    let blamed = jobs.iter().any(|job| !is_fine(&job.conclusion));
+    let mut all: Vec<Found> = jobs
+        .into_iter()
+        .map(|job| {
+            // An attempt lists again the jobs it did not run again: one end
+            // is counted once.
+            let ends: std::collections::BTreeSet<&Option<String>> = before
+                .iter()
+                .filter(|it| it.name == job.name && it.id != job.id)
+                .filter(|it| !is_fine(&it.conclusion) && it.completed_at != job.completed_at)
+                .map(|it| &it.completed_at)
+                .collect();
+            let failed_before = ends.len();
+            found(job, failed_before)
+        })
+        .collect();
+    if !blamed && !is_fine(&run.conclusion) {
+        let job = Job {
+            id: run.id,
+            name: "the run itself".to_owned(),
+            conclusion: Some(
+                run.conclusion
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_owned()),
+            ),
+            completed_at: None,
+            html_url: run.html_url.clone(),
+        };
+        all.push(found(job, 0));
+    }
+    all
 }
 
 /// The jobs a path of the Actions API lists.
@@ -670,5 +822,83 @@ fn gh(root: &Path, arguments: &[&str]) -> Result<String, String> {
             "gh: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Found, Job, Started, ended, of_run};
+
+    fn job(name: &str, conclusion: &str, at: &str, id: u64) -> Job {
+        Job {
+            id,
+            name: name.to_owned(),
+            conclusion: Some(conclusion.to_owned()),
+            completed_at: Some(at.to_owned()),
+            html_url: String::new(),
+        }
+    }
+
+    fn run(event: &str, conclusion: &str) -> Started {
+        Started {
+            id: 1,
+            name: "CI".to_owned(),
+            event: event.to_owned(),
+            status: "completed".to_owned(),
+            conclusion: Some(conclusion.to_owned()),
+            run_attempt: 3,
+            html_url: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_run_that_failed_with_no_job_to_blame_is_told_of() {
+        let failed = |found: Vec<Found>| ended(&found).expect("all ended").failed;
+        let run = run("push", "startup_failure");
+        assert_eq!(
+            failed(of_run(&run, &[], Vec::new())),
+            ["CI: the run itself"]
+        );
+        let jobs = vec![job("a", "failure", "1", 2), job("b", "success", "1", 3)];
+        assert_eq!(failed(of_run(&run, &[], jobs)), ["CI: a"]);
+    }
+
+    #[test]
+    fn a_job_that_passed_only_when_run_again_is_told_of_and_each_end_counted_once() {
+        // The second attempt lists b's first end again, under another id.
+        let before = [
+            job("a", "failure", "1", 2),
+            job("b", "failure", "2", 3),
+            job("b", "failure", "2", 5),
+        ];
+        let now = vec![
+            job("a", "success", "3", 4),
+            job("b", "success", "4", 6),
+            job("c", "success", "1", 7),
+        ];
+        let found = of_run(&run("push", "success"), &before, now);
+        let counts: Vec<usize> = found.iter().map(|it| it.failed_before).collect();
+        assert_eq!(counts, [1, 1, 0]);
+        assert_eq!(ended(&found).expect("all ended").again, ["CI: a", "CI: b"]);
+    }
+
+    #[test]
+    fn a_run_started_by_hand_is_counted_and_not_cited() {
+        let jobs = || vec![job("a", "failure", "1", 2)];
+        let by_hand = of_run(&run("workflow_dispatch", "failure"), &[], jobs());
+        assert!(!by_hand[0].cited);
+        assert_eq!(ended(&by_hand).expect("all ended").failed, ["CI: a"]);
+        assert!(of_run(&run("push", "failure"), &[], jobs())[0].cited);
+    }
+
+    #[test]
+    fn systems_are_listed_as_a_sentence_lists_them() {
+        for (names, words) in [
+            (&["Linux"][..], "Linux"),
+            (&["Linux", "Windows"], "Linux and Windows"),
+            (&["Linux", "Windows", "macOS"], "Linux, Windows and macOS"),
+        ] {
+            assert_eq!(super::in_words(names), words);
+        }
     }
 }

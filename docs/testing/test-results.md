@@ -11,9 +11,13 @@ results are on pages made for a reader who does not know the code:
 
 `docs/assurance/checks.toml`, written by hand, says what each check looks at.
 `cargo xtask results record <page> <commit>` looks each one up in the CI runs of
-that commit, and records nothing unless every one ran and passed. A page keeps
-the words a check had when its result was recorded. What is found wrong with a
-result later is added to its page as a correction.
+that commit, and records nothing unless every one ran and passed, and every run
+of the commit has ended. Checks can also be asked for by name: the page then
+holds those alone, and the command says what is wrong with one that is refused.
+A page keeps the words a check had when its result was recorded. The command
+lists the checks whose file has changed since the commit, so that somebody reads
+their words against the earlier file. What is found wrong with a result later is
+added to its page as a correction.
 
 ## What a page holds, and why
 
@@ -38,7 +42,7 @@ page holds was chosen on 25 December 2026 from these, each read at its source:
 | The result | 17025 7.8.2.1 m; in-toto `result`; SSDF PW.8.2 |
 | What it does not show | SCCG EV.5, EV.6 |
 | A check that had failed before it passed, and what was found wrong later | 17025 7.8.2.1 n; 29119-3 7.4.3 |
-| How all the commit's other checks ended, so that nobody takes a choice of passes for the whole | 29119-3 7.4.2; in-toto `failedTests` |
+| How all the commit's other checks ended, but those of pull requests, and which passed only when run again, so that nobody takes a choice of passes for the whole | 29119-3 7.4.2; in-toto `failedTests` |
 | That the results are of this version alone | 17025 7.8.2.1 l |
 | Who did the testing, and that nobody independent did | 17025 7.8.2.1 b |
 | The run on GitHub | in-toto `url`; SCCG EV.4 |

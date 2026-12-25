@@ -35,9 +35,10 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
 }
 
 /// The lines of `text` that dial, but for comments and the file's own test
-/// module, its last item.
+/// module, which is its last item when it is written in it. One in a file of
+/// its own (`mod tests;`) ends nothing here.
 fn dialling(text: &str) -> Vec<(usize, &str)> {
-    let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+    let text = text.split("#[cfg(test)]\nmod tests {").next().unwrap_or("");
     text.lines()
         .enumerate()
         .map(|(number, line)| (number + 1, line.trim()))
@@ -82,4 +83,7 @@ fn a_line_that_dials_is_found_and_a_comment_or_a_test_is_not() {
         [(2, "let a = TcpStream::connect(to);")],
         "only the code's own line"
     );
+    // The tests in a file of their own: what follows their name is code.
+    let text = "#[cfg(test)]\nmod tests;\nlet a = TcpStream::connect(to);";
+    assert_eq!(dialling(text), [(3, "let a = TcpStream::connect(to);")]);
 }
