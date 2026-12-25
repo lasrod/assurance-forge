@@ -97,7 +97,8 @@ pub struct From {
     pub says: Vec<String>,
     /// Read from the run somebody started by hand, for a job that no other
     /// run of the commit has. The page says so, and two such runs are
-    /// refused, so that nobody runs it until it passes.
+    /// refused. The same run tried again is taken, and the page says that it
+    /// was; a run deleted on GitHub leaves no trace.
     #[serde(default)]
     pub by_hand: bool,
 }
@@ -663,10 +664,20 @@ fn ended(jobs: &[Found]) -> Result<Jobs, String> {
 ///
 /// When none ran, or several did and `from` names one.
 fn named<'a>(jobs: &'a [Found], from: &From) -> Result<Vec<&'a Found>, String> {
+    let is_it = |it: &Found| it.workflow == from.workflow && like(&it.job.name, &from.job);
+    let ran_by_itself = jobs
+        .iter()
+        .any(|it| it.cited && is_it(it) && it.job.conclusion.as_deref() != Some("skipped"));
+    if from.by_hand && ran_by_itself {
+        return Err(format!(
+            "the job {} also ran by itself: read that one, not the one by hand",
+            from.job
+        ));
+    }
     let all: Vec<&Found> = jobs
         .iter()
         .filter(|it| if from.by_hand { it.by_hand } else { it.cited })
-        .filter(|it| it.workflow == from.workflow && like(&it.job.name, &from.job))
+        .filter(|it| is_it(it))
         .collect();
     let ran: Vec<&Found> = all
         .iter()
@@ -931,7 +942,11 @@ mod tests {
         let found = named(&all, &from(true)).expect("the run by hand");
         assert_eq!(found[0].job.id, 2);
         assert!(named(&all, &from(false)).is_err());
-        // Run again until it passed: neither is taken.
+        // One that ran by itself too, whatever came out, is not read by hand.
+        let mut both = all.clone();
+        both.extend(of("push", "failure", 4));
+        assert!(named(&both, &from(true)).is_err());
+        // Two runs by hand: neither is taken.
         all.extend(of("workflow_dispatch", "failure", 3));
         assert!(named(&all, &from(true)).is_err());
     }

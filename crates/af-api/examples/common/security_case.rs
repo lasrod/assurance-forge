@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch12).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch12).",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -1085,8 +1085,11 @@ fn architecture() -> Node {
                                     ),
                                     Goal(
                                         "G1.1.3.3",
-                                        "On Windows, the webview of a release build connects to nothing outside the computer when the application is started and left alone.",
+                                        "On Windows, the webview of a release build connects to nothing outside the computer in the first 90 seconds after the application is started and left alone.",
                                         vec![
+                                            Context(
+                                                "The release build tested shows a test page in place of the interface.",
+                                            ),
                                             Context(
                                                 "The webview itself is kept up to date by the system's own updater, which is not part of the application.",
                                             ),
@@ -1098,7 +1101,7 @@ fn architecture() -> Node {
                                     ),
                                     Undeveloped(
                                         "G1.1.3.6",
-                                        "On Windows, the webview connects to nothing outside the computer while the application is used.",
+                                        "On Windows, the webview connects to nothing outside the computer while the application is used, or left open for longer.",
                                         vec![],
                                     ),
                                     Undeveloped(
@@ -2285,7 +2288,7 @@ fn supply_chain() -> Node {
                                     ),
                                     Goal(
                                         "G1.6.12",
-                                        "The installers claim no file type but .sacm.",
+                                        "The installers are set up to claim no file type but .sacm.",
                                         vec![
                                             Context(
                                                 "Threat RL5, its first part: a package claims another tool's files.",
@@ -2307,11 +2310,19 @@ fn supply_chain() -> Node {
                                             Context(
                                                 "Threat RL5, its second part: a package leaves another tool's file associations changed.",
                                             ),
+                                            Context(
+                                                "What opened .sacm files: the program set for .sacm in the user's own file type settings, held there as plain text. A choice made with Windows' \"Always use this app\" is kept elsewhere, and is not covered.",
+                                            ),
                                             Solution(
                                                 "Test result: installing and removing the application on Windows leaves what opened .sacm files as it was.",
                                                 "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left",
                                             ),
                                         ],
+                                    ),
+                                    Undeveloped(
+                                        "G1.6.14",
+                                        "Removing the application on macOS and Linux leaves what opened .sacm files as it was before.",
+                                        vec![],
                                     ),
                                     Goal(
                                         "G1.6.6",

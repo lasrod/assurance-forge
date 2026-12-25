@@ -2139,9 +2139,9 @@ says = ["test the_nsis_hooks_are_wired_and_name_the_sacm_association ... ok"]
 [[check]]
 evidence = "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left"
 title = "Installing and removing the application on Windows leaves what opened .sacm files as it was"
-checked = "An installer for Windows was made, and the application was installed and removed with it nine times over, each time from another start: with nothing set to open .sacm files, with another program set to open them, with the application installed twice, and with another program taking the files over while the application was installed."
-expected = "After each removal, the Windows settings for .sacm files are as they were before, or as another program set them in the meantime. Nothing of the application is left in them."
-limits = "The installer was made from the code of this version, with an empty page in place of the interface. It is not the installer that users download. Only the settings for .sacm files were looked at, for the one user who installed it, and on Windows alone."
+checked = "An installer for Windows was made, and the application was installed and removed with it in nine cases. Among them: nothing was set to open .sacm files, another program was set to open them, the application was installed twice, another program took the files over while it was installed, the setting was deleted while it was installed, and leftovers of an earlier installation were there."
+expected = "After each removal, the Windows settings for .sacm files are as they were before, or as another program set them in the meantime. Nothing of the application is left in them, nor of an earlier installation."
+limits = "The installer was made from the code of this version, with an empty page in place of the interface. It is not the installer that users download. Only the user's own settings for .sacm files were looked at, on Windows alone. A program the user chose with \"Always use this app\" is kept elsewhere and was not looked at. A setting not held as plain text was not tried, and the installer is known not to keep one."
 only = "release"
 
 [[check.from]]
