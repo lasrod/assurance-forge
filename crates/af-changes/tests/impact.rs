@@ -98,7 +98,7 @@ fn a_new_control_unit_asks_for_five_reports_and_what_rests_on_them() {
             .filter(|report| report.state == State::LookAgain)
     };
     let solutions: usize = again().map(|report| report.evidence.len()).sum();
-    assert_eq!(solutions, 10);
+    assert_eq!(solutions, 11);
     let shown = document(&example());
     let shown = view(&shown, "en");
     let goals: std::collections::BTreeSet<&str> = again()

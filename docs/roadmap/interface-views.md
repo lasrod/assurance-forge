@@ -63,12 +63,26 @@ rule more: `App.tsx` imports no view.
 Each is a pull request with no change a user can see, checked by the tests the
 Overview has now.
 
-1. **The Overview's state moves to `overview/`** as it stands, behind one
-   component. `App` still names it. This is most of the work, and useful even
+1. **Built.** **The Overview's state moves to `overview/`** as it stands, behind
+   one component, `OverviewCentre`. `App` still names it. This is most of the work, and useful even
    if nothing follows.
-2. **The type of a centre view, and the list** (IV1 to IV5, IV7). The switch,
+2. **Built.** **The type of a centre view, and the list** (IV1 to IV5, IV7). The switch,
    the View menu and what covers the canvas read the list. A test gives `App` a
    second view, made for the test, and shows it, hides it and keeps its state.
+   As built:
+   - The type is `CentreView` in `ui/src/shared/centreView.ts`, the list
+     `ui/src/views.ts`, and the Overview's entry `ui/src/overview/view.ts`.
+   - A view is given more than IV4 names: the case's title, outline and
+     packages, which `App` has read already, and the review, as one named
+     part with what the Overview reads and changes of it. The change file is
+     a part of its own until step 3.
+   - The review report and the status line word some decisions as the
+     Overview does; those words stay in `messages.ts`.
+   - `App` still knows by its id the view a change file is shown in. Step 3
+     takes that out.
+   - The second view is `ui/src/testView.tsx`, in the browser tests' build
+     alone, so that the real application and core are what is tested
+     (`ui/e2e/centre-views.spec.ts`).
 3. **Menu entries as data** (IV6), with Open Change File… first.
 4. **The worker and its core** (IV8). By itself; it can come before or after
    the others.

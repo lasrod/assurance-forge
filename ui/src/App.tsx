@@ -113,6 +113,7 @@ import {
 } from './design';
 import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { quoting, slot } from './shared/caseText';
+import type { CentreView } from './shared/centreView';
 import {
   choosePanels,
   isPanel,
@@ -178,10 +179,6 @@ import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { useImport } from './modules/useImport';
-import { OverviewView } from './overview/OverviewView';
-import { type ChangeShown } from './overview/ChangeView';
-import { suggestedElsewhere } from './overview/change';
-import { useImpact, useOverview } from './overview/useOverview';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
 import {
@@ -229,6 +226,11 @@ const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** The diagram among the views of the centre: what every one returns to. */
+const DIAGRAM = 'diagram';
+/** The view a change file is shown in, until a view brings its menu entries itself (docs/roadmap/interface-views.md, IV6). */
+const CHANGE_FILE_VIEW = 'overview';
+
 /** The id of the name, in the status bar's chip, of the pattern's copy shown. */
 const COPY_NAME_ID = 'af-pattern-copy-name';
 
@@ -240,12 +242,15 @@ const COPY_NAME_ID = 'af-pattern-copy-name';
 export function App({
   start,
   initialLanguage,
+  views,
   progress,
   japaneseProgress,
   facesWait,
 }: {
   start: (language: Language) => Promise<Core>;
   initialLanguage: Language;
+  /** The views of the centre (views.ts), the same while the application runs. */
+  views: readonly CentreView[];
   progress?: StartProgress;
   /** The Japanese faces fetched after the start (#1124). */
   japaneseProgress?: StartProgress;
@@ -275,23 +280,22 @@ export function App({
   // asked for since, or another file, takes that back: the diagram arriving
   // later must not take the focus from where the user went (#883 review).
   const focusOnShow = useRef<{ package: string | null } | null>(null);
-  // The Assurance Overview in place of the diagram (#1488). Held with the
-  // file it was chosen for, so another file opens in its diagram. An element
-  // or a package shown from elsewhere is shown in the diagram, which comes
-  // back for it, also when it was the one shown or selected already.
-  const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
+  // The view in place of the diagram (views.ts), such as the overview (#1488).
+  // Held with the file it was chosen for, so another file opens in its
+  // diagram. An element or a package shown from elsewhere is shown in the
+  // diagram, which comes back for it, also when it was the one shown or
+  // selected already.
+  const [centre, setCentre] = useState<{ view: string; of: typeof opened } | null>(null);
   // A change file held beside the file it was opened for (#1489), counted so
-  // that another in its place is read, which of the two is shown, the reports
-  // opened, and the reasons typed for a decision and not recorded, which
-  // looking at the evidence in the diagram keeps.
-  const [changes, setChanges] = useState<{ of: typeof opened; at: number; shown: ChangeShown; opened: ReadonlySet<string>; drafts: ReadonlyMap<string, string> } | null>(null);
+  // that another in its place is read. What the user makes of it is the overview's.
+  const [changes, setChanges] = useState<{ of: typeof opened; at: number } | null>(null);
   const showPackage = (id: string | null) => {
-    setOverviewOf(null);
+    setCentre(null);
     focusOnShow.current = null;
     return doc.showPackage(id);
   };
   const showArchitecture = (id: string | null) => {
-    setOverviewOf(null);
+    setCentre(null);
     focusOnShow.current = null;
     return doc.showArchitecture(id);
   };
@@ -302,7 +306,7 @@ export function App({
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow: selectInView, refitIfFitted, followEdit } =
     view;
   const selectAndShow = (id: string) => {
-    setOverviewOf(null);
+    setCentre(null);
     selectInView(id);
   };
   // While a key moves the selection on the canvas, what is read for it
@@ -989,36 +993,23 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
-  // The overview (#1488) is of an argument, not of a pattern or its copy.
-  const hasOverview = diagram !== null && !isPattern && shownCopy === null;
-  const overviewShown = hasOverview && overviewOf === opened;
-  const showOverview = (shown: boolean) => setOverviewOf(shown ? opened : null);
+  const viewsOffered = diagram === null ? [] : views.filter((each) => each.offered({ pattern: isPattern, copy: shownCopy !== null }));
+  const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
+  /** A view by its id, or the diagram. */
+  const showView = (id: string) => setCentre(id === DIAGRAM ? null : { view: id, of: opened });
   useEffect(() => {
-    setOverviewOf(null);
+    setCentre(null);
   }, [selected, navigatorRow, shownPackage, shownArchitecture, proposalOpen, opened]);
   // A place or an element to connect is chosen on the canvas, which nothing
-  // may cover then: neither the overview nor the contract table.
+  // may cover then: neither a view nor the contract table.
   useEffect(() => {
     if (moving === null) return;
-    setOverviewOf(null);
+    setCentre(null);
     setTableOf(null);
   }, [moving]);
-  const overviewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
-  const overview = useOverview(core, overviewShown, overviewVersion);
-  const changesHeld = changes !== null && changes.of === opened;
-  const impact = useImpact(core, overviewShown && changesHeld, `${overviewVersion}|${changes?.at ?? 0}`);
-  // Not while the file held is still read: which are for another change is not known until then.
-  const otherSuggestions = useMemo(() => (changesHeld && !impact ? [] : suggestedElsewhere(review?.suggestions ?? [], changesHeld ? impact : null)), [changesHeld, impact, review?.suggestions]);
-  // The overview opened for a change file takes the focus once it says what it affects.
-  const changeFocus = useRef(false);
-  useEffect(() => {
-    const heading = changeFocus.current && impact ? document.getElementById('overview-change') : null;
-    if (!heading) return;
-    changeFocus.current = false;
-    heading.focus();
-  }, [impact, overview]);
+  const viewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
   // What covers the canvas, which stays as it was beneath it.
-  const canvasCovered = tableShown || overviewShown;
+  const canvasCovered = tableShown || centreShown !== null;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
   // Another module's Goal drawn here is not its own (#1624).
   const hasTopGoal = useMemo(() => {
@@ -1900,7 +1891,7 @@ export function App({
   showInRef.current = showIn;
   // A row of the contract table that shows its element in this package's
   // diagram goes with the table: the canvas takes the focus once uncovered.
-  // So does an element of the overview (#1488).
+  // So does an element of a view, such as the overview (#1488).
   const rowLeft = useRef(false);
   useEffect(() => {
     if (!canvasCovered && rowLeft.current) focusCanvas();
@@ -1918,7 +1909,7 @@ export function App({
     const already = pkg === shownPackage && !shownArchitecture;
     focusOnShow.current = already ? null : asked;
     if (already && !canvasCovered) focusCanvas();
-    // The overview leaves with this choice: the canvas takes the focus once uncovered.
+    // A view leaves with this choice: the canvas takes the focus once uncovered.
     else if (already && !tableShown) rowLeft.current = true;
     void showing.then((done) => {
       if (!done && focusOnShow.current === asked) focusOnShow.current = null;
@@ -1984,9 +1975,9 @@ export function App({
     }
     focusWhenShown(null, showIn(id, null));
   };
-  /** An element chosen in the overview (#1488): shown in the diagram, which takes the focus. */
-  const showFromOverview = (id: string) => {
-    showOverview(false);
+  /** An element chosen in a view (#1488): shown in the diagram, which takes the focus. */
+  const showFromView = (id: string) => {
+    showView(DIAGRAM);
     setContractForm('diagram');
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
     if (drawn || (shownPackage === null && !shownArchitecture)) {
@@ -1994,8 +1985,8 @@ export function App({
       selectAndShow(id);
     } else focusWhenShown(null, showIn(id, null));
   };
-  const showModuleFromOverview = (id: string) => {
-    showOverview(false);
+  const showModuleFromView = (id: string) => {
+    showView(DIAGRAM);
     setContractForm('diagram');
     if (id === shownPackage && !shownArchitecture) rowLeft.current = true;
     else focusWhenShown(id, showPackage(id));
@@ -2341,9 +2332,8 @@ export function App({
   const changesInput = useRef<HTMLInputElement>(null);
   const showChanges = async (read: Parameters<typeof openChangesWith>[0]) => {
     if (!(await openChangesWith(read))) return;
-    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1, shown: 'change', opened: new Set(), drafts: new Map() }));
-    changeFocus.current = true;
-    showOverview(true);
+    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1 }));
+    showView(CHANGE_FILE_VIEW);
   };
   const openChanges = () => {
     const dialog = core?.openChangesDialog;
@@ -2904,7 +2894,7 @@ export function App({
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
-        changes={{ reason: !hasFile ? t('changesNoFile') : hasOverview ? null : t('changesNotHere'), onOpen: openChanges }}
+        changes={{ reason: !hasFile ? t('changesNoFile') : viewsOffered.some((each) => each.id === CHANGE_FILE_VIEW) ? null : t('changesNotHere'), onOpen: openChanges }}
         onLinkedFiles={hasFile && linkedFiles.files.length > 0 ? linkedFiles.show : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
@@ -2943,7 +2933,11 @@ export function App({
         onDevelopmentChange={setDevelopment}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
-        overview={hasOverview ? { shown: overviewShown, onChange: showOverview } : null}
+        centre={{
+          views: views.map((each) => ({ id: each.id, name: each.words[language].viewName, letter: each.words.en.viewName, offered: viewsOffered.includes(each) })),
+          shown: centreShown ?? DIAGRAM,
+          onChange: showView,
+        }}
         element={
           hasFile
             ? {
@@ -3112,16 +3106,16 @@ export function App({
               // Beside the zoom controls, not over the diagram: a prompt on
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
-                {hasOverview && (
-                  <SegmentedControl<'overview' | 'diagram'>
+                {viewsOffered.length > 0 && (
+                  <SegmentedControl
                     legend={t('overviewView')}
                     name="centre-view"
                     options={[
-                      { value: 'overview', label: t('overview') },
-                      { value: 'diagram', label: t('diagram') },
+                      ...viewsOffered.map((each) => ({ value: each.id, label: each.words[language].viewName })),
+                      { value: DIAGRAM, label: t('diagram') },
                     ]}
-                    value={overviewShown ? 'overview' : 'diagram'}
-                    onChange={(view) => showOverview(view === 'overview')}
+                    value={centreShown ?? DIAGRAM}
+                    onChange={showView}
                   />
                 )}
                 {!canvasCovered && <ZoomBar
@@ -3136,7 +3130,7 @@ export function App({
                       onToggle: () => (legendShown ? changePanels({ ...panelChoicesNow.current, legend: false }, []) : showPanel('legend')),
                     }}
                   />}
-                {shownContract && !shownArchitecture && !overviewShown && (
+                {shownContract && !shownArchitecture && centreShown === null && (
                   <span className="af-contract-form" data-testid="contract-form">
                     <SegmentedControl<'diagram' | 'table'>
                       legend={t('contractForm')}
@@ -3720,7 +3714,7 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
-              // Under the contract table or the overview it takes no focus, unseen (#1256).
+              // Under the contract table or a view it takes no focus, unseen (#1256).
               covered={canvasCovered}
               label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               describedBy={shownCopy ? COPY_NAME_ID : undefined}
@@ -3781,69 +3775,44 @@ export function App({
               onKeysMoving={setKeysMoving}
               nameOfLine={nameOfLine}
             />
-            {overviewShown && core && (
-              <OverviewView
-                core={core}
-                overview={overview}
-                outline={outline}
-                descriptions={descriptions}
-                packages={packages}
-                title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
-                version={overviewVersion}
-                t={t}
-                onShow={showFromOverview}
-                onModule={showModuleFromOverview}
-                onProblems={() => showPanel('problems')}
-                // Not while a proposal is shown, when the core refuses a request.
-                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
-                others={{
-                  suggestions: otherSuggestions,
-                  client: (name) => clientName(name, t),
-                  dismiss: ({ report, question, name, suggestion }) => findings.dismissOn({ artifact: report, question, name }, suggestion),
-                }}
-                unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
-                change={
-                  changesHeld && impact
-                    ? {
-                        impact,
-                        shown: changes.shown,
-                        onShown: (shown) => setChanges((now) => now && { ...now, shown }),
-                        onClose: () => {
-                          setChanges(null);
-                          void closeChanges();
-                        },
-                        opened: changes.opened,
-                        onOpen: (id) =>
-                          setChanges((now) => {
-                            if (!now) return now;
-                            const next = new Set(now.opened);
-                            if (!next.delete(id)) next.add(id);
-                            return { ...now, opened: next };
-                          }),
-                        deciding: {
-                          decide: findings.decideOn,
-                          undecide: findings.undecideOn,
-                          accept: findings.acceptOn,
-                          dismiss: findings.dismissOn,
-                          client: (name) => clientName(name, t),
-                          drafts: changes.drafts,
-                          onDraft: (question, reason) =>
-                            setChanges((now) => {
-                              if (!now) return now;
-                              const next = new Map(now.drafts);
-                              if (reason === null) next.delete(question);
-                              else next.set(question, reason);
-                              return { ...now, drafts: next };
-                            }),
-                          recordedAs,
-                          time: (at) => new Date(at).toLocaleString(language),
-                        },
-                      }
-                    : null
-                }
-              />
-            )}
-            {tableShown && !overviewShown && (
+            {core &&
+              views.map(({ id, Component }) => (
+                <Component
+                  // Another file starts it anew.
+                  key={`${id}|${opened}`}
+                  core={core}
+                  shown={centreShown === id}
+                  version={viewVersion}
+                  language={language}
+                  selected={selected}
+                  title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
+                  outline={outline}
+                  descriptions={descriptions}
+                  packages={packages}
+                  showElement={showFromView}
+                  showModule={showModuleFromView}
+                  openPanel={showPanel}
+                  review={{
+                    suggestions: review?.suggestions,
+                    decide: findings.decideOn,
+                    undecide: findings.undecideOn,
+                    accept: findings.acceptOn,
+                    dismiss: findings.dismissOn,
+                    recordedAs,
+                    // Not while a proposal is shown, when the core refuses a request.
+                    ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
+                    unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
+                  }}
+                  changeFile={{
+                    at: changes?.of === opened ? changes.at : 0,
+                    close: () => {
+                      setChanges(null);
+                      void closeChanges();
+                    },
+                  }}
+                />
+              ))}
+            {tableShown && centreShown === null && (
               <ContractTableView
                 table={shownTable?.contract === shownPackage ? shownTable : null}
                 t={t}

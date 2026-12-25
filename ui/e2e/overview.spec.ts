@@ -51,8 +51,8 @@ test('the overview says what is to be resolved, not finished and reviewed, and t
   await expect(group(page, 'Not finished')).toContainText('1 decided gap');
   await expect(group(page, 'Not finished').getByRole('listitem')).toHaveCount(1);
   await expect(group(page, 'Not finished').getByRole('button', { name: /^G9/ })).toBeVisible();
-  await expect(group(page, 'Reviewed with SCCG')).toContainText('0 of 53 reviewed');
-  await expect(group(page, 'Reviewed with SCCG')).toContainText('53 never reviewed');
+  await expect(group(page, 'Reviewed with SCCG')).toContainText('0 of 54 reviewed');
+  await expect(group(page, 'Reviewed with SCCG')).toContainText('54 never reviewed');
   await expect(pictures(page)).toHaveCount(3);
   // The zoom acts on the diagram, which is covered.
   await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
@@ -65,12 +65,12 @@ test('the overview follows an agent’s review as it is filed', async ({ page })
   await opened(page);
   await choice(page, 'Overview').check();
   const reviewed = group(page, 'Reviewed with SCCG');
-  await expect(reviewed).toContainText('0 of 53 reviewed');
+  await expect(reviewed).toContainText('0 of 54 reviewed');
   await review(page, 'G1');
-  await expect(reviewed).toContainText('1 of 53 reviewed');
+  await expect(reviewed).toContainText('1 of 54 reviewed');
   await review(page, 'G2', 1);
-  await expect(reviewed).toContainText('1 of 53 reviewed');
-  await expect(reviewed).toContainText('1 partly reviewed, 51 never reviewed');
+  await expect(reviewed).toContainText('1 of 54 reviewed');
+  await expect(reviewed).toContainText('1 partly reviewed, 52 never reviewed');
   // The review filed takes the user nowhere.
   await expect(overview(page)).toBeVisible();
 });

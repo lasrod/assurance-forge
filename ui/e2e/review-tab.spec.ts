@@ -332,8 +332,8 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
 test('Checked counts what a review can check: not an away goal, which is reviewed where it belongs (#1490)', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore an example' }).click();
-  // 54 nodes, two of them away goals, and an ACP's description.
-  await expect(page.getByText('54 nodes, 51 edges')).toBeVisible();
+  // 55 nodes, two of them away goals, and an ACP's description.
+  await expect(page.getByText('55 nodes, 52 edges')).toBeVisible();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
-  await expect(panel(page).getByRole('radio', { name: 'Checked 0/53', exact: true })).toBeVisible();
+  await expect(panel(page).getByRole('radio', { name: 'Checked 0/54', exact: true })).toBeVisible();
 });

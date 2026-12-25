@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { exceptions } from './boundaries.js';
+import { centreViews, exceptions } from './boundaries.js';
 
 const ui = fileURLToPath(new URL('..', import.meta.url));
 const src = join(ui, 'src');
@@ -35,6 +35,9 @@ test('an import across a boundary is refused, and says what to do', async () => 
     ['review/x.ts', "export { createTauriCore } from '../core/tauriCore';", /ask the core through Core\.ts/],
     ['review/x.ts', "import { useDocument } from '../document/useDocument';", /above every feature/],
     ['review/x.ts', "import { useReview } from '../document/reads';", /above every feature/],
+    ['App.tsx', "import { overview } from './overview/view';", /given to App in the list/],
+    ['App.tsx', "import { views } from './views';", /by main\.tsx alone/],
+    ['shell/x.ts', "import { views } from '../views';", /by main\.tsx alone/],
     ['shared/x.ts', "import { a } from '../review/findings';", /shared\/ stands under the features/],
     ['core/x.ts', "import { t } from '../i18n/messages';", /imports no other folder/],
     ['canvas/x.ts', "export * from '../panels/terms';", /canvas\/ stands under the features/],
@@ -52,6 +55,12 @@ test('an import across a boundary is refused, and says what to do', async () => 
     assert.equal(messages.length, 1, `${file}: ${text}`);
     assert.match(messages[0], says);
   }
+});
+
+test('every view in the list is a folder the rule knows', () => {
+  const listed = [...readFileSync(join(src, 'views.ts'), 'utf8').matchAll(/from '\.\/(\w+)\/view'/g)].map((match) => match[1]);
+  assert.ok(listed.length > 0);
+  assert.deepEqual(listed.sort(), [...centreViews.folders].sort());
 });
 
 test('what is outside the page is used in core/ alone', async () => {

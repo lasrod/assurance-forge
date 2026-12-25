@@ -77,8 +77,8 @@ fn the_example_has_one_decided_gap_and_no_review() {
     assert_eq!(
         all.counts,
         OverviewCounts {
-            elements: 53,
-            never: 53,
+            elements: 54,
+            never: 54,
             gaps: 1,
             ..OverviewCounts::default()
         }
@@ -91,7 +91,7 @@ fn the_example_has_one_decided_gap_and_no_review() {
     assert_eq!(
         modules,
         [
-            ("Braking function", 27),
+            ("Braking function", 28),
             ("Hazard analysis", 9),
             ("Brake FMEA", 17)
         ]
@@ -156,7 +156,7 @@ fn an_element_is_reviewed_once_every_pass_has_filed_and_stays_so() {
         Some(OverviewReview::Reviewed)
     );
     let counts = overview(&mut core).counts;
-    assert_eq!((counts.reviewed, counts.partly, counts.never), (1, 0, 52));
+    assert_eq!((counts.reviewed, counts.partly, counts.never), (1, 0, 53));
     // The review's finding is a finding, not a warning too.
     assert_eq!((counts.findings, counts.warnings), (1, 0));
 
