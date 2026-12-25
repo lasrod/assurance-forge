@@ -278,6 +278,8 @@ export type Said =
   | { kind: 'findingsRestored' }
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9). */
   | { kind: 'proposalShown'; id: string; decided?: ProposalDecided }
+  /** Undo asked straight after Reject and open next: those rejected stay so (RT9). */
+  | { kind: 'rejectionStays'; ids: readonly string[] }
   | { kind: 'proposalClosed'; id: string }
   | ProposalAccepted
   | ProposalRejected

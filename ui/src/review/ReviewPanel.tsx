@@ -1107,6 +1107,8 @@ export function ReviewPanel({
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
     const rejectsNext = rejectsToNext(chosenProposal);
+    // `detail`: the second press of a double click on an "open next" lands on
+    // whichever button of the next proposal is in its place, and does nothing.
     return (
       <>
         {toNext && (
@@ -1124,23 +1126,23 @@ export function ReviewPanel({
             data-testid="review-proposal-accept"
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
-            onClick={() => !waits && after === null && !nothing && actions.proposals.accept(id)}
+            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
         )}
         {offers.includes('openPattern') && (
-          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} reason={t('checking')} onClick={() => !checking && actions.proposals.openPattern(id)}>
+          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} reason={t('checking')} onClick={(event) => event.detail <= 1 && !checking && actions.proposals.openPattern(id)}>
             {t('proposalOpenPattern')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
-          <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={() => !waits && actions.proposals.acceptChain(id)}>
+          <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
           </Button>
         )}
         {offers.includes('remake') && (
-          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} reason={t('checking')} onClick={() => !waits && check(id)}>
+          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && check(id)}>
             {t('proposalRemake')}
           </Button>
         )}
@@ -1151,7 +1153,7 @@ export function ReviewPanel({
           </Button>
         )}
         {offers.includes('reject') && !rejectsNext && (
-          <Button data-testid="review-proposal-reject" unavailable={checking} reason={t('checking')} onClick={() => acting && actions.proposals.reject(id)}>
+          <Button data-testid="review-proposal-reject" unavailable={checking} reason={t('checking')} onClick={(event) => event.detail <= 1 && acting && actions.proposals.reject(id)}>
             {t('proposalReject')}
           </Button>
         )}

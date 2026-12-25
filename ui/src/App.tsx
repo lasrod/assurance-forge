@@ -458,7 +458,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -864,6 +864,15 @@ export function App({
     [furtherDescriptionWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
+  // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
+  // the decision rather than a change of the proposal it opened (RT9).
+  const undoDecisionLatest = useRef(undoDecision);
+  undoDecisionLatest.current = undoDecision;
+  const undoAsAsked = useCallback(() => {
+    void undoDecisionLatest.current().then((done) => {
+      if (!done) undo();
+    });
+  }, [undo]);
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
@@ -2558,7 +2567,7 @@ export function App({
       if (command) {
         event.preventDefault();
         if (event.repeat && editsPending()) return;
-        if (command === 'undo' && history?.canUndo) undo();
+        if (command === 'undo' && history?.canUndo) undoAsAsked();
         if (command === 'redo' && history?.canRedo) redo();
         return;
       }
@@ -2575,7 +2584,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, undo, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -2901,7 +2910,7 @@ export function App({
         onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
-        onUndo={undo}
+        onUndo={undoAsAsked}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
         onExample={openExample}
