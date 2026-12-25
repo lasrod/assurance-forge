@@ -393,7 +393,7 @@ describe('the next proposal to decide on (RT9)', () => {
     const all = [waiting('P13', 'P8'), waiting('P8'), waiting('P12', 'P8'), waiting('P9')];
     expect(nextProposal(listed, 'P9', all)).toBe('P8');
     expect(nextProposal(listed, 'P8', all)).toBe('P12');
-    const accepted = [waiting('P13'), waiting('P8', null, { status: { status: 'accepted', by: null, at: 0 } }), waiting('P12', null, { status: { status: 'accepted', by: null, at: 0 } }), waiting('P9')];
+    const accepted = [waiting('P13'), waiting('P8', null, { status: { status: 'accepted', by: null, at: 0, revision: null } }), waiting('P12', null, { status: { status: 'accepted', by: null, at: 0, revision: null } }), waiting('P9')];
     expect(nextProposal(listed, 'P12', accepted)).toBe('P9');
     expect(nextProposal(listed, 'P9', accepted)).toBe('P13');
   });
