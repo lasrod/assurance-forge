@@ -1,0 +1,15 @@
+{
+  "pages": {
+    "0.5.0": {
+      "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
+      "passed": {
+        "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
+          "date": "2026-12-22",
+          "jobs": [
+            "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461360507"
+          ]
+        }
+      }
+    }
+  }
+}

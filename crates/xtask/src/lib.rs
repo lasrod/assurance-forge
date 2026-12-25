@@ -7,7 +7,8 @@
 //! commands (`rebuild`), with `af-rebuild`; and the SCCG catalogue checked
 //! against its release's attestation and hashes (`sccg_verify`); and the
 //! crates against the boundaries recorded for them (`architecture`); what a commit
-//! asks to be looked at again in the security case (`assurance`); and what a
+//! asks to be looked at again in the security case (`assurance`); the pages of
+//! test results that case cites (`results`); and what a
 //! contributor runs: what the machine lacks, and the checks CI runs
 //! (`develop`, `areas`).
 
@@ -22,4 +23,5 @@ pub mod licences;
 pub mod mcp_reference;
 pub mod plugin_repository;
 pub mod rebuild;
+pub mod results;
 pub mod sccg_verify;

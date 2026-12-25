@@ -1,0 +1,104 @@
+# The checks whose results the security case cites, in the words of a reader
+# who does not know the code. `cargo xtask results record <page> <commit>` looks
+# each one's result up in the CI runs of a commit of main and writes
+# docs/assurance/results/<page>.md; the results are never written by hand.
+#
+# evidence  what does the checking, as path#name: what the case's generator and
+#           docs/assurance/baseline.json know the evidence by
+# title     what a pass shows, as a sentence without its full stop
+# checked   what was checked, in plain words
+# limits    what a pass does not show
+# from      the CI jobs it is read from, and the lines each must have printed;
+#           a line that ends with * need only begin so
+
+[[check]]
+evidence = ".github/workflows/ci.yml#rust"
+title = "The core builds for a platform that has no files and no network"
+checked = "The core is the part of Assurance Forge that holds a safety case and changes it. Every part of it was built for WebAssembly without an operating system, a platform that offers no files, network, threads or clock."
+limits = "A build alone does not rule out a call that would only fail when the program runs. The check that each part uses only what the architecture allows looks for such calls."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+says = ["[core] cargo build -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown"]
+
+[[check]]
+evidence = "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries"
+title = "Each part of the program uses only what the architecture allows it"
+checked = "The architecture lists, for each part of the program, which other parts and which outside libraries it may use, and which parts may not reach files, the network, threads or the clock. The source code of every part was read and compared with that list."
+limits = "It reads the project's own source code. What a library does inside is not read."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+says = ["test the_crates_hold_their_boundaries ... ok"]
+
+[[check]]
+evidence = "Cargo.toml#workspace.lints.rust"
+title = "The project's own code has no unsafe Rust"
+checked = "Rust lets a programmer switch off some of its memory safety in code marked unsafe. The project forbids that, and the compiler refuses any part that has such code. Every part of the program was compiled with this rule, and each was checked to be under it."
+limits = "It covers the project's own code. Libraries the program uses may have unsafe code."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+says = [
+  "[core] cargo clippy --workspace --exclude af-connect-app --exclude af-desktop --exclude af-window --all-targets -- -D warnings",
+  "test the_crates_hold_their_boundaries ... ok",
+]
+
+[[check.from]]
+workflow = "CI"
+job = "Desktop (Windows build and smoke test)"
+says = ["[desktop] cargo clippy -p af-connect-app -p af-desktop -p af-window --all-targets -- -D warnings"]
+
+[[check]]
+evidence = ".github/scripts/check_tauri_config.py#check_capability"
+title = "The page in the desktop application is given only the basic permissions"
+checked = "The desktop application shows its interface as a page inside a window. The framework it is built on, Tauri, gives that page only the permissions the application lists. The list was checked to hold Tauri's basic set, core:default, and nothing more, for the main window alone and for no page from the internet. The check was also given lists that break each of these rules, and refused every one."
+limits = "It does not cover the application's own commands, which need no permission from this list."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+says = [
+  "Tauri configuration: each program's CSP, and *",
+  "test_the_repository_capabilities_pass (test_check_tauri_config.Capabilities.test_the_repository_capabilities_pass) ... ok",
+  "test_a_permission_beyond_core_default_is_refused (test_check_tauri_config.Capabilities.test_a_permission_beyond_core_default_is_refused) ... ok",
+  "test_a_scope_on_a_permission_is_refused (test_check_tauri_config.Capabilities.test_a_scope_on_a_permission_is_refused) ... ok",
+  "test_a_remote_url_is_refused (test_check_tauri_config.Capabilities.test_a_remote_url_is_refused) ... ok",
+  "test_another_window_or_webview_is_refused (test_check_tauri_config.Capabilities.test_another_window_or_webview_is_refused) ... ok",
+]
+
+[[check]]
+evidence = "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection"
+title = "The project's own code opens no network connection"
+checked = "The source code of every part of the program was searched for the usual ways to open a connection to another computer, send it data or look up its address. None was found."
+limits = "The search is by name, so an unusual way could be missed. It reads the project's own source code, not what a library or the system's web view does."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+says = ["test no_crate_of_the_project_opens_a_connection ... ok"]
+
+[[check]]
+evidence = "deny.toml#bans"
+title = "No library for web requests is used, but for the one Tauri brings"
+checked = "The list of all the libraries the program is built from was compared with the project's list of forbidden ones, which has the common libraries for making web requests. One of them, reqwest, is allowed only as a part of Tauri, the framework of the desktop application."
+limits = "It finds the forbidden libraries by name. It does not show that Tauri makes no web request with the one it brings."
+
+[[check.from]]
+workflow = "Security"
+job = "Rust dependencies (cargo-deny)"
+says = ["advisories ok, bans ok, licenses ok, sources ok"]
+
+[[check]]
+evidence = ".github/workflows/ci.yml#desktop"
+title = "On Windows, the desktop application's web view connected to nothing outside the computer"
+checked = "The desktop application was built as it is for a release, started on Windows and left open for 90 seconds, while the web view it shows its interface in recorded every connection it made. All of them were to the computer itself."
+limits = "It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux."
+
+[[check.from]]
+workflow = "CI"
+job = "Desktop (Windows build and smoke test)"
+says = ["network-check: the webview of the release build made no connection beyond the computer"]
