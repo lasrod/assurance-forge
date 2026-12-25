@@ -10,8 +10,8 @@ name: Web application
 #                                                     last daily deploy and
 #                                                     its CI and Security
 #                                                     runs passed
-#   production   https://app.assurance-forge.com     a published release,
-#                                                     from its tag, when no
+#   production   https://app.assurance-forge.com     a published release:
+#                                                     the site it holds, when no
 #                                                     later one is published
 #                                                     and its CI and Security
 #                                                     runs passed, once the
@@ -20,8 +20,11 @@ name: Web application
 # Safe in a public repository: the job that builds holds no secret and a
 # read-only token; a job of its own attests what it built; and only the
 # deploy jobs, each in a GitHub Environment, see the Cloudflare token. They
-# check out nothing and build nothing: each deploys the attested file,
-# verified against this workflow and the commit, as it is. `daily` takes
+# check out nothing and build nothing: each deploys an attested file as it
+# is, verified against the commit and the workflow that built it. For daily
+# that is this one. A release's site is built once, by the Release workflow,
+# and kept with the release: production deploys that file (#1688), and
+# nothing is built here. `daily` takes
 # deploys from main only and `production` from release tags only, with the
 # maintainer as its required reviewer: both set in GitHub, as
 # docs/security/web-hosting.md says. No pull_request_target: a pull request,
@@ -61,7 +64,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What this run builds, and whether it deploys: a release when its tag is
+  # What this run is of, and whether it deploys: a release when its tag is
   # the workspace's version, on main, no older than the latest published
   # release, and its commit passed its checks; main when it changed since
   # the last daily deploy and its checks passed. Checks still running, as
@@ -79,12 +82,18 @@ jobs:
       deploy: ${{ steps.decide.outputs.deploy }}
       version: ${{ steps.decide.outputs.version }}
       agents-release: ${{ steps.agents.outputs.release }}
+      node: ${{ steps.node.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # main's history, to see that a release's tag is on it.
           fetch-depth: 0
           persist-credentials: false
+      # For the deploy jobs, which check nothing out: the version pinned.
+      - id: node
+        run: |
+          version=$(cat .node-version)
+          echo "version=${version:?.node-version is empty}" >> "$GITHUB_OUTPUT"
       - id: decide
         name: Decide
         env:
@@ -127,7 +136,7 @@ jobs:
               { echo "::error::the tag's commit $SHA is not on main"; exit 1; }
             # Production serves the latest release, pre-releases included
             # (before 1.0 every release is one): an older one published
-            # after it, a 0.3.2 fix after 0.4.1, is built and not deployed.
+            # after it, a 0.3.2 fix after 0.4.1, is not deployed.
             gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | {tag_name, draft} | tojson' > "$RUNNER_TEMP/releases.jsonl"
             if ! node deploy/web/site.mjs release "$REF_NAME" < "$RUNNER_TEMP/releases.jsonl"; then
               echo "::warning::$REF_NAME is older than the latest published release: app. keeps that one"
@@ -181,14 +190,13 @@ jobs:
   # The site, from a clean checkout: the core as WebAssembly, the interface's
   # production build naming itself (version.json), the header file beside it
   # and what deploys it, packed into one file. contents: read and no secret,
-  # on a pull request as on main.
+  # on a pull request as on main. Not for a release, which holds its own.
   build:
     name: Build the site
     needs: gate
+    if: needs.gate.outputs.channel != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    outputs:
-      node: ${{ steps.node.outputs.version }}
     permissions:
       contents: read
     env:
@@ -200,11 +208,6 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      # For the deploy jobs, which check nothing out: the version pinned.
-      - id: node
-        run: |
-          version=$(cat .node-version)
-          echo "version=${version:?.node-version is empty}" >> "$GITHUB_OUTPUT"
       - run: rustup toolchain install   # what rust-toolchain.toml names
       # Checked against taiki-e's manifest of SHA-256s.
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
@@ -239,9 +242,7 @@ jobs:
         env:
           COMMIT: ${{ github.sha }}
         run: |
-          expect=()
-          if [ "$CHANNEL" = release ]; then expect=(--version "$VERSION"); fi
-          node deploy/web/site.mjs stage --dist ui/dist --out "$RUNNER_TEMP/site" --channel "$CHANNEL" --commit "$COMMIT" "${expect[@]}"
+          node deploy/web/site.mjs stage --dist ui/dist --out "$RUNNER_TEMP/site" --channel "$CHANNEL" --commit "$COMMIT"
           # The Worker's configuration read by the Wrangler that deploys it,
           # with nothing uploaded: no token here.
           pnpm --dir "$RUNNER_TEMP/site" install --frozen-lockfile --ignore-workspace
@@ -249,19 +250,9 @@ jobs:
             WRANGLER_SEND_METRICS=false pnpm --dir "$RUNNER_TEMP/site" exec wrangler deploy --env "$env" --dry-run --no-autoconfig
           done
           rm -rf "$RUNNER_TEMP/site/node_modules" "$RUNNER_TEMP/site/.wrangler"
-          # The site and what deploys it, nothing left by the dry run.
-          extra=$(ls -A "$RUNNER_TEMP/site" | grep -vxE 'public|wrangler\.jsonc|package\.json|pnpm-lock\.yaml|site\.mjs' || true)
-          if [ -n "$extra" ]; then
-            echo "::error::the staged site holds more than it deploys: $extra"
-            exit 1
-          fi
-          # One file, the same bytes for the same commit: its entries sorted,
-          # owned by no one, dated by the commit.
           mkdir -p "$RUNNER_TEMP/out"
           name="assurance-forge-web-$VERSION-$CHANNEL-${COMMIT::12}.tar.gz"
-          stamp=$(git show -s --format=%ct HEAD)
-          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -C "$RUNNER_TEMP/site" -cf - . |
-            gzip -n -9 > "$RUNNER_TEMP/out/$name"
+          sh deploy/web/pack.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/out/$name"
           cd "$RUNNER_TEMP/out"
           sha256sum "$name" > SHA256SUMS
           {
@@ -345,7 +336,7 @@ jobs:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ needs.build.outputs.node }}
+          node-version: ${{ needs.gate.outputs.node }}
           package-manager-cache: false
       # Wrangler, at the version and with the integrity the site's lockfile
       # names; no package's install script runs.
@@ -363,12 +354,13 @@ jobs:
       # deploy (ASVS 5.0, #920).
       - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180
 
-  # app.assurance-forge.com: a published release, from its tag. The
+  # app.assurance-forge.com: a published release, the site it holds, which
+  # the Release workflow built from its tag, attested and put on it. The
   # environment takes deploys from release tags only, each approved by the
   # maintainer; its secrets are the token and the account.
   deploy-production:
     name: Deploy the release
-    needs: [gate, build, attest]
+    needs: gate
     if: >-
       needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'release' &&
       github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
@@ -381,33 +373,31 @@ jobs:
       group: web-deploy-production
       cancel-in-progress: false
     permissions:
-      attestations: read # to verify the site's attestation
+      contents: read # to download the release's site
+      attestations: read # to verify its attestation
     env:
       ENVIRONMENT: production
       ORIGIN: https://app.assurance-forge.com
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-site
-          path: ${{ runner.temp }}/out
-      - name: The attested site, as built
-        working-directory: ${{ runner.temp }}/out
+      - name: The release's site, as released
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          sha256sum --strict -c SHA256SUMS
-          file=$(ls ./*.tar.gz)
-          gh attestation verify "$file" --repo "$GH_REPO" \
-            --signer-workflow "$GH_REPO/.github/workflows/web.yml" \
+          file="assurance-forge-$TAG-web.tar.gz"
+          gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"
+          gh attestation verify "$RUNNER_TEMP/out/$file" --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
             --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           mkdir -p "$GITHUB_WORKSPACE/site"
-          tar -xzf "$file" -C "$GITHUB_WORKSPACE/site"
+          tar -xzf "$RUNNER_TEMP/out/$file" -C "$GITHUB_WORKSPACE/site"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: site/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ needs.build.outputs.node }}
+          node-version: ${{ needs.gate.outputs.node }}
           package-manager-cache: false
       - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
       - name: Deploy
