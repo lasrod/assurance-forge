@@ -1,7 +1,7 @@
 {
-  "commit": "6ace7f982ae757683a9297a566074580b85b1277",
+  "commit": "859960b1badcc02b8ae9f18fa2f4f33e147cb9b5",
   "commits": {
-    "6ace7f982ae757683a9297a566074580b85b1277": {
+    "859960b1badcc02b8ae9f18fa2f4f33e147cb9b5": {
       ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused": "L178",
       ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused": "L156",
       ".github/workflows/ci.yml#desktop": "L394",
@@ -63,7 +63,7 @@
       "crates/af-link/tests/link.rs#several_applications_are_counted_and_none_chosen": "L174",
       "crates/af-link/tests/link.rs#the_folder_the_record_and_the_socket_are_the_users_alone": "L197",
       "crates/af-link/tests/link.rs#the_pipe_and_the_record_are_the_users_alone": "L676",
-      "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable": "L65",
+      "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable": "L72",
       "crates/af-mcp/src/web.rs#a_released_af_mcp_lets_in_only_the_deployed_sites": "L901",
       "crates/af-mcp/tests/cited_file.rs#a_file_missing_too_large_or_not_text_is_refused": "L434",
       "crates/af-mcp/tests/cited_file.rs#a_link_to_another_computers_share_is_refused_before_it_is_followed": "L387",
@@ -141,15 +141,15 @@
     }
   },
   "results": {
-    "commit": "6ace7f982ae757683a9297a566074580b85b1277",
+    "commit": "859960b1badcc02b8ae9f18fa2f4f33e147cb9b5",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/workflows/ci.yml#rust": "docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network",
-      "Cargo.toml#workspace.lints.rust": "docs/assurance/results/main.md#the-projects-own-code-has-no-unsafe-rust",
+      "Cargo.toml#workspace.lints.rust": "docs/assurance/results/main.md#the-projects-own-rust-code-has-no-unsafe-code",
       "crates/af-desktop/packaging/network-check.mjs#read": "docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer",
-      "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "docs/assurance/results/main.md#each-part-of-the-program-uses-only-what-the-architecture-allows-it",
-      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.5.0.md#the-projects-own-code-opens-no-network-connection",
-      "deny.toml#bans": "docs/assurance/results/main.md#no-library-for-web-requests-is-used-but-for-the-one-tauri-brings"
+      "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets",
+      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection",
+      "deny.toml#bans": "docs/assurance/results/main.md#no-common-rust-library-for-web-requests-is-used-but-for-the-ones-tauri-brings"
     }
   }
 }
