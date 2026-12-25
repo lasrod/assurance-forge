@@ -63,8 +63,8 @@ rule more: `App.tsx` imports no view.
 Each is a pull request with no change a user can see, checked by the tests the
 Overview has now.
 
-1. **The Overview's state moves to `overview/`** as it stands, behind one
-   component. `App` still names it. This is most of the work, and useful even
+1. **Built.** **The Overview's state moves to `overview/`** as it stands, behind
+   one component, `OverviewCentre`. `App` still names it. This is most of the work, and useful even
    if nothing follows.
 2. **The type of a centre view, and the list** (IV1 to IV5, IV7). The switch,
    the View menu and what covers the canvas read the list. A test gives `App` a

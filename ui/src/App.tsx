@@ -178,10 +178,7 @@ import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
 import { useImport } from './modules/useImport';
-import { OverviewView } from './overview/OverviewView';
-import { type ChangeShown } from './overview/ChangeView';
-import { suggestedElsewhere } from './overview/change';
-import { useImpact, useOverview } from './overview/useOverview';
+import { OverviewCentre } from './overview/OverviewCentre';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
 import {
@@ -281,10 +278,8 @@ export function App({
   // back for it, also when it was the one shown or selected already.
   const [overviewOf, setOverviewOf] = useState<typeof opened | null>(null);
   // A change file held beside the file it was opened for (#1489), counted so
-  // that another in its place is read, which of the two is shown, the reports
-  // opened, and the reasons typed for a decision and not recorded, which
-  // looking at the evidence in the diagram keeps.
-  const [changes, setChanges] = useState<{ of: typeof opened; at: number; shown: ChangeShown; opened: ReadonlySet<string>; drafts: ReadonlyMap<string, string> } | null>(null);
+  // that another in its place is read. What the user makes of it is the overview's.
+  const [changes, setChanges] = useState<{ of: typeof opened; at: number } | null>(null);
   const showPackage = (id: string | null) => {
     setOverviewOf(null);
     focusOnShow.current = null;
@@ -1004,19 +999,6 @@ export function App({
     setTableOf(null);
   }, [moving]);
   const overviewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
-  const overview = useOverview(core, overviewShown, overviewVersion);
-  const changesHeld = changes !== null && changes.of === opened;
-  const impact = useImpact(core, overviewShown && changesHeld, `${overviewVersion}|${changes?.at ?? 0}`);
-  // Not while the file held is still read: which are for another change is not known until then.
-  const otherSuggestions = useMemo(() => (changesHeld && !impact ? [] : suggestedElsewhere(review?.suggestions ?? [], changesHeld ? impact : null)), [changesHeld, impact, review?.suggestions]);
-  // The overview opened for a change file takes the focus once it says what it affects.
-  const changeFocus = useRef(false);
-  useEffect(() => {
-    const heading = changeFocus.current && impact ? document.getElementById('overview-change') : null;
-    if (!heading) return;
-    changeFocus.current = false;
-    heading.focus();
-  }, [impact, overview]);
   // What covers the canvas, which stays as it was beneath it.
   const canvasCovered = tableShown || overviewShown;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
@@ -2341,8 +2323,7 @@ export function App({
   const changesInput = useRef<HTMLInputElement>(null);
   const showChanges = async (read: Parameters<typeof openChangesWith>[0]) => {
     if (!(await openChangesWith(read))) return;
-    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1, shown: 'change', opened: new Set(), drafts: new Map() }));
-    changeFocus.current = true;
+    setChanges((held) => ({ of: opened, at: (held?.at ?? 0) + 1 }));
     showOverview(true);
   };
   const openChanges = () => {
@@ -3781,68 +3762,37 @@ export function App({
               onKeysMoving={setKeysMoving}
               nameOfLine={nameOfLine}
             />
-            {overviewShown && core && (
-              <OverviewView
-                core={core}
-                overview={overview}
-                outline={outline}
-                descriptions={descriptions}
-                packages={packages}
-                title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
-                version={overviewVersion}
-                t={t}
-                onShow={showFromOverview}
-                onModule={showModuleFromOverview}
-                onProblems={() => showPanel('problems')}
-                // Not while a proposal is shown, when the core refuses a request.
-                onAsk={core.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
-                others={{
-                  suggestions: otherSuggestions,
-                  client: (name) => clientName(name, t),
-                  dismiss: ({ report, question, name, suggestion }) => findings.dismissOn({ artifact: report, question, name }, suggestion),
-                }}
-                unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
-                change={
-                  changesHeld && impact
-                    ? {
-                        impact,
-                        shown: changes.shown,
-                        onShown: (shown) => setChanges((now) => now && { ...now, shown }),
-                        onClose: () => {
-                          setChanges(null);
-                          void closeChanges();
-                        },
-                        opened: changes.opened,
-                        onOpen: (id) =>
-                          setChanges((now) => {
-                            if (!now) return now;
-                            const next = new Set(now.opened);
-                            if (!next.delete(id)) next.add(id);
-                            return { ...now, opened: next };
-                          }),
-                        deciding: {
-                          decide: findings.decideOn,
-                          undecide: findings.undecideOn,
-                          accept: findings.acceptOn,
-                          dismiss: findings.dismissOn,
-                          client: (name) => clientName(name, t),
-                          drafts: changes.drafts,
-                          onDraft: (question, reason) =>
-                            setChanges((now) => {
-                              if (!now) return now;
-                              const next = new Map(now.drafts);
-                              if (reason === null) next.delete(question);
-                              else next.set(question, reason);
-                              return { ...now, drafts: next };
-                            }),
-                          recordedAs,
-                          time: (at) => new Date(at).toLocaleString(language),
-                        },
-                      }
-                    : null
-                }
-              />
-            )}
+            <OverviewCentre
+              // Another file starts it anew.
+              key={opened}
+              core={core}
+              shown={overviewShown}
+              outline={outline}
+              descriptions={descriptions}
+              packages={packages}
+              title={packages.find((item) => item.theCase)?.name ?? fileName ?? ''}
+              version={overviewVersion}
+              t={t}
+              onShow={showFromOverview}
+              onModule={showModuleFromOverview}
+              onProblems={() => showPanel('problems')}
+              // Not while a proposal is shown, when the core refuses a request.
+              onAsk={core?.agents && !proposalOpen ? (id) => (agentsReach ? startAskReview(id) : agentLink.show()) : null}
+              unopened={besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null}
+              changeAt={changes?.of === opened ? changes.at : 0}
+              onCloseChange={() => {
+                setChanges(null);
+                void closeChanges();
+              }}
+              suggestions={review?.suggestions}
+              decide={findings.decideOn}
+              undecide={findings.undecideOn}
+              accept={findings.acceptOn}
+              dismiss={findings.dismissOn}
+              client={(name) => clientName(name, t)}
+              recordedAs={recordedAs}
+              time={(at) => new Date(at).toLocaleString(language)}
+            />
             {tableShown && !overviewShown && (
               <ContractTableView
                 table={shownTable?.contract === shownPackage ? shownTable : null}
