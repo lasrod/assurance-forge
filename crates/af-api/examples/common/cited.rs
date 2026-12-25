@@ -106,10 +106,6 @@ pub fn results_at(
     accepted: impl Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, String>, String> {
     #[derive(Deserialize)]
-    struct Record {
-        pages: BTreeMap<String, Page>,
-    }
-    #[derive(Deserialize)]
     struct Page {
         commit: String,
         passed: BTreeMap<String, Passed>,
@@ -120,9 +116,20 @@ pub fn results_at(
         date: String,
     }
     let read = |path: &str| file_at(root, commit, path);
-    let record: Record = serde_json::from_str(&read("docs/assurance/results.json")?)
-        .map_err(|error| error.to_string())?;
-    if let Some(page) = record.pages.get(release)
+    let listed = git(root, &["ls-tree", "--name-only", commit, "--", RESULTS])?;
+    let mut pages: BTreeMap<String, Page> = BTreeMap::new();
+    for path in listed.lines() {
+        let name = path
+            .strip_prefix(RESULTS)
+            .and_then(|file| file.strip_suffix(".json"))
+            .filter(|name| !name.ends_with(".sigstore"));
+        if let Some(name) = name {
+            let page =
+                serde_json::from_str(&read(path)?).map_err(|error| format!("{path}: {error}"))?;
+            pages.insert(name.to_owned(), page);
+        }
+    }
+    if let Some(page) = pages.get(release)
         && page.commit != released
     {
         return Err(format!(
@@ -132,7 +139,7 @@ pub fn results_at(
     }
     // By evidence, the page to cite: the first by rank, then the newest.
     let mut chosen: BTreeMap<&str, ((u8, &str), &str, &str)> = BTreeMap::new();
-    for (name, page) in &record.pages {
+    for (name, page) in &pages {
         for (evidence, passed) in &page.passed {
             let rank = match name.as_str() {
                 name if name == release => 2,
@@ -162,16 +169,25 @@ pub fn results_at(
 ///
 /// When it is not there, or git cannot say.
 pub fn file_at(root: &Path, commit: &str, path: &str) -> Result<String, String> {
+    git(
+        root,
+        &["show", "--end-of-options", &format!("{commit}:{path}")],
+    )
+    .map_err(|error| format!("{path}: {error}"))
+}
+
+/// What git answers in the clone at `root`.
+fn git(root: &Path, arguments: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["show", "--end-of-options", &format!("{commit}:{path}")])
+        .args(arguments)
         .output()
         .map_err(|error| format!("git: {error}"))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
-    String::from_utf8(output.stdout).map_err(|error| format!("{path}: {error}"))
+    String::from_utf8(output.stdout).map_err(|error| error.to_string())
 }
 
 /// The part of the page GitHub shows of a file that `location`, `path#name`,

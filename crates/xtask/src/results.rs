@@ -5,8 +5,10 @@
 //!
 //! A reader of the case opens a result in plain words, not the code of a test
 //! (decided on 25 December 2026, SD17 of `docs/roadmap/security-1-0.md`).
-//! [`CHECKS`], written by hand, says what each check looks at; [`RECORD`],
-//! written by `record` alone, holds what CI said. A check that failed, did
+//! [`CHECKS`], written by hand, says what each check looks at; each page's
+//! record, `<page>.json` beside it, written by `record` alone, holds what CI
+//! said. The workflow [`SIGNER`] makes a record on GitHub and signs it;
+//! `cargo xtask results verify` checks the signatures (#1666). A check that failed, did
 //! not run, or did not print what shows that it ran is refused, so no page
 //! says that it passed. GitHub keeps a run's log for 90 days, so a page is
 //! recorded within that time; the page and the record stay. What a page
@@ -21,10 +23,16 @@ use serde::{Deserialize, Serialize};
 
 /// What is checked, from the repository's root.
 pub const CHECKS: &str = "docs/assurance/checks.toml";
-/// What CI said, from the repository's root.
-pub const RECORD: &str = "docs/assurance/results.json";
-/// The folder of the pages.
+/// The folder of the pages, `<page>.md`, with what CI said for each,
+/// `<page>.json`, and that file's signature, `<page>.sigstore.json`.
 pub const PAGES: &str = "docs/assurance/results";
+/// The end of a signature's file name.
+const SIGNATURE: &str = ".sigstore.json";
+/// The workflow that makes and signs a record. It is the only one accepted,
+/// and its runs are no checks of a commit.
+pub const SIGNER: &str = ".github/workflows/results.yml";
+/// What a signature says of a record: in-toto's Test Result.
+const PREDICATE: &str = "https://in-toto.io/attestation/test-result/v0.1";
 
 const REPOSITORY: &str = "https://github.com/lasrod/assurance-forge";
 
@@ -104,8 +112,7 @@ pub struct From {
 }
 
 /// What CI said, by page.
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Default)]
 pub struct Record {
     pub pages: BTreeMap<String, Page>,
 }
@@ -114,6 +121,8 @@ pub struct Record {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
+    /// Its own name: a record signed for one page is not another's.
+    pub page: String,
     pub commit: String,
     /// The day it was last recorded, UTC.
     pub made: String,
@@ -213,13 +222,174 @@ pub fn checks(text: &str) -> Result<Vec<Check>, String> {
     Ok(file.check)
 }
 
-/// Reads the record.
+/// Reads the record of each page.
 ///
 /// # Errors
 ///
-/// When it cannot be read.
-pub fn record(text: &str) -> Result<Record, String> {
-    serde_json::from_str(text).map_err(|error| format!("{RECORD}: {error}"))
+/// When one cannot be read.
+pub fn record(root: &Path) -> Result<Record, String> {
+    let mut all = Record::default();
+    let folder =
+        std::fs::read_dir(root.join(PAGES)).map_err(|error| format!("{PAGES}: {error}"))?;
+    for file in folder {
+        let file = file.map_err(|error| format!("{PAGES}: {error}"))?;
+        let file = file.file_name().to_string_lossy().into_owned();
+        if file.ends_with(SIGNATURE) {
+            continue;
+        }
+        if let Some(name) = file.strip_suffix(".json") {
+            let path = format!("{PAGES}/{file}");
+            let page: Page = std::fs::read_to_string(root.join(&path))
+                .map_err(|error| error.to_string())
+                .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
+                .map_err(|error| format!("{path}: {error}"))?;
+            if page.page != name {
+                return Err(format!("{path} is the record of the page {}", page.page));
+            }
+            all.pages.insert(name.to_owned(), page);
+        }
+    }
+    Ok(all)
+}
+
+/// Whether the record of the page `name` has a signature beside it.
+#[must_use]
+pub fn is_signed(root: &Path, name: &str) -> bool {
+    root.join(PAGES)
+        .join(format!("{name}{SIGNATURE}"))
+        .is_file()
+}
+
+/// What the signature of the page `name` says of it, as in-toto's Test Result
+/// has it: the commit tested, which holds the workflows too, where GitHub
+/// shows its checks, and the checks that passed.
+///
+/// # Errors
+///
+/// When the page has no record.
+pub fn predicate(root: &Path, name: &str) -> Result<String, String> {
+    let record = record(root)?;
+    let page = record
+        .pages
+        .get(name)
+        .ok_or_else(|| format!("{PAGES}/{name}.json is not there"))?;
+    let said = serde_json::json!({
+        "result": "PASSED",
+        "configuration": [{
+            "uri": format!("git+{REPOSITORY}@{}", page.commit),
+            "digest": { "gitCommit": page.commit },
+        }],
+        "url": format!("{REPOSITORY}/commit/{}/checks", page.commit),
+        "passedTests": page.passed.keys().collect::<Vec<_>>(),
+    });
+    serde_json::to_string_pretty(&said)
+        .map(|text| text + "\n")
+        .map_err(|error| error.to_string())
+}
+
+/// What `gh` is asked to check the record of the page `name` by.
+#[must_use]
+pub fn verifying(name: &str) -> Vec<String> {
+    let mut asked = vec![
+        "attestation".to_owned(),
+        "verify".to_owned(),
+        format!("{PAGES}/{name}.json"),
+        "--bundle".to_owned(),
+        format!("{PAGES}/{name}{SIGNATURE}"),
+    ];
+    let signer = format!("{REPOSITORY}/{SIGNER}@refs/heads/main");
+    for (option, value) in [
+        ("--repo", "lasrod/assurance-forge"),
+        ("--cert-identity", signer.as_str()),
+        ("--source-ref", "refs/heads/main"),
+        ("--predicate-type", PREDICATE),
+        ("--format", "json"),
+    ] {
+        asked.extend([option.to_owned(), value.to_owned()]);
+    }
+    asked.push("--deny-self-hosted-runners".to_owned());
+    asked
+}
+
+/// Whether what `gh` said of a signature, `answer`, is of the page `name` and
+/// says `predicate` of it: `gh` itself compares the file's digest alone.
+///
+/// # Errors
+///
+/// Why it is not.
+pub fn stated(name: &str, predicate: &str, answer: &str) -> Result<(), String> {
+    let read = |text: &str| {
+        serde_json::from_str::<serde_json::Value>(text).map_err(|error| error.to_string())
+    };
+    let answer = read(answer)?;
+    let [one] = answer.as_array().map(Vec::as_slice).unwrap_or_default() else {
+        return Err("not one signature".to_owned());
+    };
+    let statement = &one["verificationResult"]["statement"];
+    let subjects: Vec<_> = statement["subject"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|subject| subject["name"].as_str().unwrap_or_default())
+        .collect();
+    if subjects != [format!("{name}.json")] {
+        return Err(format!("the signature is of {}", subjects.join(", ")));
+    }
+    if statement["predicate"] != read(predicate)? {
+        return Err("the signature says something else than the record".to_owned());
+    }
+    Ok(())
+}
+
+/// Checks that each record is one the workflow [`SIGNER`] made on `main` for
+/// that page, by its signature, and answers with their pages. A release's is
+/// of the commit its tag names.
+///
+/// # Errors
+///
+/// Every page whose record has no signature, or not its own.
+pub fn verify(root: &Path) -> Result<Vec<String>, String> {
+    let record = record(root)?;
+    if record.pages.is_empty() {
+        return Err(format!("{PAGES} has no record"));
+    }
+    let mut wrong = Vec::new();
+    for (name, page) in &record.pages {
+        if !matches!(name.as_str(), "main" | "weekly")
+            && let Err(error) = released(root, name, &page.commit)
+        {
+            wrong.push(error);
+            continue;
+        }
+        if !is_signed(root, name) {
+            wrong.push(format!("{PAGES}/{name}.json has no signature"));
+            continue;
+        }
+        let output = Command::new("gh")
+            .current_dir(root)
+            .args(verifying(name))
+            .output()
+            .map_err(|error| format!("gh: {error}"))?;
+        let is_it = if output.status.success() {
+            stated(
+                name,
+                &predicate(root, name)?,
+                &String::from_utf8_lossy(&output.stdout),
+            )
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        };
+        if let Err(error) = is_it {
+            wrong.push(format!(
+                "{PAGES}/{name}.json could not be verified: {error}"
+            ));
+        }
+    }
+    if wrong.is_empty() {
+        Ok(record.pages.into_keys().collect())
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 /// Whether `job`, whose log is `log`, shows that what `from` names passed.
@@ -273,16 +443,17 @@ fn version(name: &str) -> String {
     }
 }
 
-/// The page `name`: each result it has, in the order of `checks`.
+/// The page `name`: each result it has, in the order of `checks`, and how a
+/// reader checks its record when it `is_signed`.
 ///
 /// # Errors
 ///
 /// When it has a result of a check that is not there.
-pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String> {
+pub fn page(name: &str, page: &Page, checks: &[Check], is_signed: bool) -> Result<String, String> {
     for evidence in page.passed.keys() {
         if !checks.iter().any(|check| check.evidence == *evidence) {
             return Err(format!(
-                "{RECORD}: {name} has {evidence}, no check of {CHECKS}"
+                "{PAGES}/{name}.json has {evidence}, no check of {CHECKS}"
             ));
         }
     }
@@ -310,7 +481,7 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
     let mut out = format!(
         "# Test results: {version}\n\n\
          <!-- Made by `cargo xtask results` from docs/assurance/checks.toml and \
-         docs/assurance/results.json. Do not edit. -->\n\n\
+         docs/assurance/results/{name}.json. Do not edit. -->\n\n\
          What was checked of Assurance Forge, and what came out, for a reader of its \
          security case.\n\n\
          | | |\n|---|---|\n\
@@ -383,6 +554,17 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             passed.expected,
             passed.limits,
             links.join(", "),
+        );
+    }
+    if is_signed {
+        // Writing to a String does not fail.
+        let _ = write!(
+            out,
+            "\n## Where these results come from\n\n\
+             The record behind this page, [{name}.json]({name}.json), was made on GitHub's \
+             computers from what GitHub says of the runs, and signed there. Anyone can check \
+             that it has not been changed since: \
+             [how to check a page](../../testing/test-results.md#checking-a-page).\n"
         );
     }
     out.push_str(
@@ -461,13 +643,16 @@ pub fn write(root: &Path) -> Result<Vec<String>, String> {
         std::fs::read_to_string(root.join(path)).map_err(|error| format!("{path}: {error}"))
     };
     let checks = checks(&read(CHECKS)?)?;
-    let record = record(&read(RECORD)?)?;
+    let record = record(root)?;
     corrected(&record, &checks)?;
     let mut written = Vec::new();
     for (name, results) in &record.pages {
         let path = format!("{PAGES}/{name}.md");
-        std::fs::write(root.join(&path), page(name, results, &checks)?)
-            .map_err(|error| format!("{path}: {error}"))?;
+        std::fs::write(
+            root.join(&path),
+            page(name, results, &checks, is_signed(root, name))?,
+        )
+        .map_err(|error| format!("{path}: {error}"))?;
         written.push(path);
     }
     Ok(written)
@@ -494,11 +679,9 @@ pub fn look_up(
         if !name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(safe) {
             return Err(format!("{name} is no page: main, weekly or a release"));
         }
-        let tagged = crate::assurance::commit(root, &format!("refs/tags/{name}"))?;
-        if tagged != commit {
-            return Err(format!("release {name} is {tagged}, not {commit}"));
-        }
+        released(root, name, commit)?;
     }
+    is_on_main(root, commit)?;
     let text =
         std::fs::read_to_string(root.join(CHECKS)).map_err(|error| format!("{CHECKS}: {error}"))?;
     let checks = checks(&text)?;
@@ -514,12 +697,7 @@ pub fn look_up(
     {
         return Err(format!("{} is not for the page {name}", check.evidence));
     }
-    let path = root.join(RECORD);
-    let mut held = match std::fs::read_to_string(&path) {
-        Ok(text) => record(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record::default(),
-        Err(error) => return Err(format!("{RECORD}: {error}")),
-    };
+    let mut held = record(root)?;
     let mut passed = BTreeMap::new();
     if !only.is_empty()
         && let Some(page) = held.pages.remove(name)
@@ -532,7 +710,7 @@ pub fn look_up(
         }
         passed = page.passed;
     }
-    let jobs = jobs(root, commit)?;
+    let jobs = jobs(root, name, commit)?;
     let mut logs: BTreeMap<u64, String> = BTreeMap::new();
     let mut wrong = Vec::new();
     let mut changed = Vec::new();
@@ -585,20 +763,50 @@ pub fn look_up(
     if !wrong.is_empty() {
         return Err(format!("nothing is recorded:\n{}", wrong.join("\n")));
     }
-    held.pages.insert(
-        name.to_owned(),
-        Page {
-            commit: commit.to_owned(),
-            made: gh(root, &["--jq", "now | todate | .[:10]", "rate_limit"])?
-                .trim()
-                .to_owned(),
-            jobs: ended(&jobs)?,
-            passed,
-        },
-    );
-    let text = serde_json::to_string_pretty(&held).map_err(|error| error.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|error| format!("{RECORD}: {error}"))?;
+    let page = Page {
+        page: name.to_owned(),
+        commit: commit.to_owned(),
+        made: gh(root, &["--jq", "now | todate | .[:10]", "rate_limit"])?
+            .trim()
+            .to_owned(),
+        jobs: ended(&jobs)?,
+        passed,
+    };
+    let text = serde_json::to_string_pretty(&page).map_err(|error| error.to_string())?;
+    let path = format!("{PAGES}/{name}.json");
+    std::fs::write(root.join(&path), text + "\n").map_err(|error| format!("{path}: {error}"))?;
+    // A signature there is of the record before.
+    let signature = root.join(PAGES).join(format!("{name}{SIGNATURE}"));
+    if signature.exists() {
+        std::fs::remove_file(&signature)
+            .map_err(|error| format!("{PAGES}/{name}{SIGNATURE}: {error}"))?;
+    }
     Ok(changed)
+}
+
+/// Whether the tag of the release `name` is at `commit`.
+fn released(root: &Path, name: &str, commit: &str) -> Result<(), String> {
+    let tagged = crate::assurance::commit(root, &format!("refs/tags/{name}"))?;
+    if tagged == commit {
+        Ok(())
+    } else {
+        Err(format!("release {name} is {tagged}, not {commit}"))
+    }
+}
+
+/// Whether `commit` is on `main`, as the clone last had it from GitHub: on
+/// another branch, whoever may push it says what its runs do and print.
+fn is_on_main(root: &Path, commit: &str) -> Result<(), String> {
+    let status = Command::new("git")
+        .current_dir(root)
+        .args(["merge-base", "--is-ancestor", commit, "origin/main"])
+        .status()
+        .map_err(|error| format!("git: {error}"))?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(1) => Err(format!("{commit} is not on main")),
+        _ => Err("git cannot say whether the commit is on main".to_owned()),
+    }
 }
 
 /// Whether the file of `evidence` is not as it was at `commit`.
@@ -732,28 +940,48 @@ struct Started {
     id: u64,
     name: String,
     event: String,
+    /// The branch or the tag it is of.
+    head_branch: Option<String>,
+    /// The workflow's file.
+    path: String,
     status: String,
     conclusion: Option<String>,
     run_attempt: u64,
     html_url: String,
 }
 
-/// The jobs of the project's runs at `commit`, but those of a pull request,
-/// whose files are not the commit's alone.
+impl Started {
+    /// Whether it says something of its commit: not a pull request's, whose
+    /// files are not the commit's alone, nor one that records results, which
+    /// may be what asks.
+    fn counts(&self) -> bool {
+        !self.event.starts_with("pull_request") && self.path.split('@').next() != Some(SIGNER)
+    }
+
+    /// Whether a result for the page `page` may be read from it: a run of
+    /// `main` or of the release's tag, whose workflow is then main's too. On
+    /// another branch, whoever pushed it says what it does.
+    fn is_of(&self, page: &str) -> bool {
+        matches!(self.head_branch.as_deref(), Some(of) if of == "main" || of == page)
+    }
+}
+
+/// The jobs of the project's runs at `commit`, with which of them
+/// the page `page` may cite.
 ///
 /// # Errors
 ///
 /// When a run has not ended: GitHub does not list a job before those it
 /// waits for have ended.
-fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
-    let select = ".workflow_runs[] | {id, name, event, status, conclusion, run_attempt, html_url} \
-                  | tojson";
+fn jobs(root: &Path, page: &str, commit: &str) -> Result<Vec<Found>, String> {
+    let select = ".workflow_runs[] | {id, name, event, head_branch, path, status, conclusion, \
+                  run_attempt, html_url} | tojson";
     let query = api(&format!("runs?head_sha={commit}&per_page=100"));
     let runs = gh(root, &["--paginate", "--jq", select, &query])?;
     let mut found = Vec::new();
     for run in runs.lines() {
         let run: Started = serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
-        if run.event.starts_with("pull_request") {
+        if !run.counts() {
             continue;
         }
         if run.status != "completed" {
@@ -766,13 +994,14 @@ fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
         }
         found.extend(of_run(
             &run,
+            page,
             &before,
             listed(root, &format!("runs/{id}/jobs"))?,
         ));
     }
     if !found.iter().any(|it| it.cited) {
         return Err(format!(
-            "GitHub has no run of {commit} but a pull request's or one started by hand"
+            "GitHub has no run of {commit} on main but a pull request's or one started by hand"
         ));
     }
     Ok(found)
@@ -781,7 +1010,7 @@ fn jobs(root: &Path, commit: &str) -> Result<Vec<Found>, String> {
 /// The `jobs` of `run`, with how often each had ended without a pass in
 /// `before`, the jobs of its earlier attempts. A run that did not pass with no
 /// job that did not stands as a job of its own.
-fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
+fn of_run(run: &Started, page: &str, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
     const FINE: [&str; 3] = ["success", "skipped", "neutral"];
     let is_fine = |conclusion: &Option<String>| {
         conclusion
@@ -790,8 +1019,8 @@ fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
     };
     let found = |job: Job, failed_before| Found {
         workflow: run.name.clone(),
-        cited: matches!(run.event.as_str(), "push" | "release" | "schedule"),
-        by_hand: run.event == "workflow_dispatch",
+        cited: run.is_of(page) && matches!(run.event.as_str(), "push" | "release" | "schedule"),
+        by_hand: run.is_of(page) && run.event == "workflow_dispatch",
         job,
         failed_before,
     };
@@ -874,6 +1103,8 @@ mod tests {
             id: 1,
             name: "CI".to_owned(),
             event: event.to_owned(),
+            head_branch: Some("main".to_owned()),
+            path: ".github/workflows/ci.yml".to_owned(),
             status: "completed".to_owned(),
             conclusion: Some(conclusion.to_owned()),
             run_attempt: 3,
@@ -886,11 +1117,11 @@ mod tests {
         let failed = |found: Vec<Found>| ended(&found).expect("all ended").failed;
         let run = run("push", "startup_failure");
         assert_eq!(
-            failed(of_run(&run, &[], Vec::new())),
+            failed(of_run(&run, "main", &[], Vec::new())),
             ["CI: the run itself"]
         );
         let jobs = vec![job("a", "failure", "1", 2), job("b", "success", "1", 3)];
-        assert_eq!(failed(of_run(&run, &[], jobs)), ["CI: a"]);
+        assert_eq!(failed(of_run(&run, "main", &[], jobs)), ["CI: a"]);
     }
 
     #[test]
@@ -906,7 +1137,7 @@ mod tests {
             job("b", "success", "4", 6),
             job("c", "success", "1", 7),
         ];
-        let found = of_run(&run("push", "success"), &before, now);
+        let found = of_run(&run("push", "success"), "main", &before, now);
         let counts: Vec<usize> = found.iter().map(|it| it.failed_before).collect();
         assert_eq!(counts, [1, 1, 0]);
         assert_eq!(ended(&found).expect("all ended").again, ["CI: a", "CI: b"]);
@@ -915,10 +1146,10 @@ mod tests {
     #[test]
     fn a_run_started_by_hand_is_counted_and_not_cited() {
         let jobs = || vec![job("a", "failure", "1", 2)];
-        let by_hand = of_run(&run("workflow_dispatch", "failure"), &[], jobs());
+        let by_hand = of_run(&run("workflow_dispatch", "failure"), "main", &[], jobs());
         assert!(!by_hand[0].cited);
         assert_eq!(ended(&by_hand).expect("all ended").failed, ["CI: a"]);
-        assert!(of_run(&run("push", "failure"), &[], jobs())[0].cited);
+        assert!(of_run(&run("push", "failure"), "main", &[], jobs())[0].cited);
     }
 
     #[test]
@@ -933,6 +1164,7 @@ mod tests {
         let of = |event, conclusion, id| {
             of_run(
                 &run(event, conclusion),
+                "main",
                 &[],
                 vec![job("a", conclusion, "1", id)],
             )
@@ -960,5 +1192,35 @@ mod tests {
         ] {
             assert_eq!(super::in_words(names), words);
         }
+    }
+
+    #[test]
+    fn a_run_of_another_branch_or_of_the_recording_itself_does_not_count() {
+        let run = |event: &str, of: &str, path: &str| Started {
+            id: 1,
+            name: "CI".to_owned(),
+            event: event.to_owned(),
+            head_branch: Some(of.to_owned()),
+            path: path.to_owned(),
+            status: "completed".to_owned(),
+            conclusion: Some("success".to_owned()),
+            run_attempt: 1,
+            html_url: String::new(),
+        };
+        let ci = ".github/workflows/ci.yml";
+        assert!(run("push", "main", ci).is_of("main"));
+        assert!(run("push", "0.7.0", ci).is_of("0.7.0"));
+        assert!(run("push", "main", ci).is_of("0.7.0"));
+        assert!(!run("push", "0.7.0", ci).is_of("main"));
+        let passed = || vec![job("Rust", "success", "2026-12-25", 1)];
+        for event in ["push", "workflow_dispatch"] {
+            let forged = of_run(&run(event, "forged", ci), "main", &[], passed());
+            assert!(!forged[0].cited && !forged[0].by_hand, "{event}");
+            // It is counted among the commit's checks all the same.
+            assert!(run(event, "forged", ci).counts());
+        }
+        assert!(of_run(&run("push", "main", ci), "main", &[], passed())[0].cited);
+        assert!(!run("pull_request", "main", ci).counts());
+        assert!(!run("workflow_dispatch", "main", super::SIGNER).counts());
     }
 }

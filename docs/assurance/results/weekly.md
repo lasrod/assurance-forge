@@ -1,6 +1,6 @@
 # Test results: the weekly run
 
-<!-- Made by `cargo xtask results` from docs/assurance/checks.toml and docs/assurance/results.json. Do not edit. -->
+<!-- Made by `cargo xtask results` from docs/assurance/checks.toml and docs/assurance/results/weekly.json. Do not edit. -->
 
 What was checked of Assurance Forge, and what came out, for a reader of its security case.
 

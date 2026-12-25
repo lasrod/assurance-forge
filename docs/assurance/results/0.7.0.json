@@ -1,0 +1,146 @@
+{
+  "page": "0.7.0",
+  "commit": "a663d6bcf17515897276c571bd99a62e87ee033c",
+  "made": "2026-12-25",
+  "jobs": {
+    "passed": 82,
+    "skipped": 6,
+    "failed": [],
+    "again": []
+  },
+  "passed": {
+    ".github/workflows/release.yml#assemble": {
+      "title": "Every file of the release has a checksum that was read back and fits",
+      "checked": "A checksum is a short number that changes when a file does. One was written for every file of the release, and each file was then compared with its own.",
+      "expected": "Every file is there, and every checksum fits.",
+      "limits": "A checksum shows that a file has not changed since, not that it is safe.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Checksums and manifest",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160086471185",
+          "failed_before": 0
+        }
+      ]
+    },
+    ".github/workflows/release.yml#build": {
+      "title": "Each installer was built from exactly the released version of the files",
+      "checked": "On a clean computer for each system, the files of the released version were fetched and the installer built from them.",
+      "expected": "The installers for Windows, macOS and Linux are built without an error, each from the version that has the release's name.",
+      "limits": "It does not show that a second build would give the same bytes.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Package (windows)",
+          "on": "Windows",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160079792268",
+          "failed_before": 0
+        },
+        {
+          "job": "Package (macos)",
+          "on": "macOS",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160079792286",
+          "failed_before": 0
+        },
+        {
+          "job": "Package (linux)",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160079792305",
+          "failed_before": 0
+        }
+      ]
+    },
+    ".github/workflows/release.yml#release": {
+      "title": "Every file of the release has a signed proof of where it was built",
+      "checked": "GitHub signs a statement that says which version of the project a file was built from, and by which automatic steps. One was made for every file of the release.",
+      "expected": "The statement is signed for all the files, and the release holds each of them.",
+      "limits": "Whoever downloads a file must check its proof to have the benefit of it.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Attest and draft the release",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160087041228",
+          "failed_before": 0
+        }
+      ]
+    },
+    ".github/workflows/web.yml#deploy-production": {
+      "title": "The released web application is served at its own address with every security setting",
+      "checked": "After the release was put on app.assurance-forge.com, the site was asked which version it serves and which security settings it sends.",
+      "expected": "It serves exactly the release, and sends each security setting as it is written in the project's file.",
+      "limits": "It was true when the release was deployed, and is not asked again later. The security settings were read on the start page. For other files, only the file type was checked. A weakness in the hosting's encryption settings gives a warning and does not fail this check.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Deploy the release",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51783620104/job/160091175440",
+          "failed_before": 0
+        }
+      ]
+    },
+    "crates/af-desktop/packaging/association-cycle.ps1#Assert-Left": {
+      "title": "Installing and removing the application on Windows leaves what opened .sacm files as it was",
+      "checked": "An installer for Windows was made, and the application was installed and removed with it in nine cases. Among them: nothing was set to open .sacm files, another program was set to open them, the application was installed twice, another program took the files over while it was installed, the setting was deleted while it was installed, and leftovers of an earlier installation were there.",
+      "expected": "After each removal, the Windows settings for .sacm files are as they were before, or as another program set them in the meantime. Nothing of the application is left in them, nor of an earlier installation.",
+      "limits": "The installer was made from the code of this version, with an empty page in place of the interface. It is not the installer that users download. Only the user's own settings for .sacm files were looked at, on Windows alone. A program the user chose with \"Always use this app\" is kept elsewhere and was not looked at. A setting not held as plain text was not tried, and the installer is known not to keep one.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Desktop package (Windows)",
+          "on": "Windows",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51792045519/job/160115533997",
+          "failed_before": 0,
+          "by_hand": true
+        }
+      ]
+    },
+    "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header": {
+      "title": "The check made after a deployment notices a wrong version or a missing setting",
+      "checked": "After each deployment, a check asks the site which version it serves and which security settings it sends. That check was tried on pretended sites: a correct one, one that serves an old version, one without its policy, and some that send a file as the wrong type.",
+      "expected": "The correct site passes, and each of the others is reported.",
+      "limits": "The sites were pretended. The real one is a result of its own.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Build the site",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51783620104/job/160088671067",
+          "failed_before": 0
+        }
+      ]
+    },
+    "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin": {
+      "title": "The web application's security settings allow no script or connection from elsewhere",
+      "checked": "A web site sends security settings, called headers, with every page. The file that holds those of the web application was compared with the project's rules.",
+      "expected": "Scripts may come only from the site itself. The page may connect only to the site itself and to the agent program on the user's own computer, and no other site may show it in a frame.",
+      "limits": "It reads the file the settings are kept in. What the site really sends is a result of its own.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Build the site",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51783620104/job/160088671067",
+          "failed_before": 0
+        }
+      ]
+    },
+    "ui/scripts/release.test.mjs#a-release-missing-a-file-or-with-a-file-sha256sums-does-not-hold-or-one-it-holds-not-there-is-refused": {
+      "title": "A release with a missing file, or whose files and checksums do not match, is refused",
+      "checked": "The check that a release is complete was given a complete one, and ones where a file was not built, was missing, had no checksum, or had a checksum but was not there.",
+      "expected": "The complete release passes, and each of the others is refused with the name of the file.",
+      "limits": "The releases were made up for the test. An extra file that has a checksum was not tried.",
+      "date": "2026-12-25",
+      "runs": [
+        {
+          "job": "Version and notes",
+          "on": "Linux",
+          "url": "https://github.com/lasrod/assurance-forge/actions/runs/51780840462/job/160079685450",
+          "failed_before": 0
+        }
+      ]
+    }
+  }
+}

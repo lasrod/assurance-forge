@@ -182,6 +182,6 @@ CI fails while one of these is not what its source makes:
 | `docs/reference/mcp.md` | What an agent sees over MCP, in `af-agent` and `af-session` | `cargo xtask mcp-reference` |
 | `crates/af-api/bindings/api.ts` | `af-api`'s contract | `AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings` |
 | `docs/af/` | The viewer, the drawing, the export's words, the samples, the version | `node ui/website/files.mjs` |
-| `docs/assurance/results/` | `docs/assurance/checks.toml` and what CI said, in `docs/assurance/results.json` | `cargo xtask results`; to look up what CI said at a commit of `main`, `cargo xtask results record <page> <commit>`, within 90 days |
+| `docs/assurance/results/` | `docs/assurance/checks.toml` and what CI said, in each page's `.json` there | `cargo xtask results`. What CI said of a commit of `main`, or of a release, is recorded and signed on GitHub within 90 days ([how](../testing/test-results.md#how-a-page-is-made)); `cargo xtask results record <page> <commit>` tries it here, unsigned |
 | `docs/assurance/links.json` | Where the case's evidence is at a commit that stays in the repository, needed when evidence is added or renamed | `cargo run -p af-api --example security_case -- --link <commit>`, then the row below |
 | `docs/assurance/security-1-0.sacm` | Its generator | `cargo run -p af-api --example security_case` |
