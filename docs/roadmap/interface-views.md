@@ -1,0 +1,93 @@
+# The interface's views as parts that are added
+
+**Authority: plan, decided.** Tracked in #1669. Written on 25 December 2026
+from the code at `79910a2e`, and agreed by the maintainer the same day, to be
+built before 1.0. Nothing here changes what a user sees.
+
+## The need
+
+A view of the case, such as the Overview, should be a part that can be written,
+tested and added by itself. Today it is spread through the workspace.
+
+`ui/src/App.tsx` has 4,678 lines. To add the Overview to it took:
+
+- its state (which opening it is shown for, the change file held, the drafts of
+  decisions), and the effects that close it;
+- its entry in the switch over the diagram, and in the View menu;
+- its element over the canvas, with about 65 lines of properties;
+- its words among all others in `i18n/messages.ts`.
+
+The next view would add the same again. The boundaries say a new feature's
+state starts in the feature's folder ([boundaries](../architecture/boundaries.md)),
+and there is no way yet for the rest of it to follow.
+
+With views as parts:
+
+- a view is found, changed and removed in one folder;
+- `App.tsx` gets smaller, and does not grow with each view;
+- an application built from this code can show views of its own without changing
+  `App.tsx`.
+
+## Decisions
+
+| | Decision | Why |
+|---|---|---|
+| IV1 | **A view is a value**: its id, its words, when it is offered, and a component. `App` is given the list of them, and names none | One place to read what a view is. `App` handles every view the same way |
+| IV2 | **The list is made in one file**, `ui/src/views.ts`, which only `main.tsx` imports, and is fixed while the application runs | An application with other views passes another list. A fixed list needs no registration, order of loading or removal |
+| IV3 | **The first kind is a centre view**: what stands in place of the diagram. The Overview is the first in the list. The diagram is not in it, as every other view returns to it | The Overview exists and has tests, so they show the change breaks nothing. Panels are a list inside `App` already, and can follow in a step of their own |
+| IV4 | **A view is given a small, named set**: the core, the revision, the interface's language, the selection, whether it is shown, and what it may ask for: show an element, show a module, open a panel | What a view may do to the workspace can be read in one type. Handing it everything `App` holds would move the tangle, not end it |
+| IV5 | **Its component is there while a file is open**, and draws nothing and asks the core nothing while hidden. Another file starts it anew | Its state is its own and outlives a look at the diagram, as the Overview's change file must |
+| IV6 | **A menu entry of a view is data**: the menu, the words, and an action. Choosing it shows the view and tells it the action | Review ▸ Open Change File… is this today, by hand. The menu bar keeps the order and the rules of MB1 to MB9 |
+| IV7 | **A view brings its words**, in English and Japanese, as one value whose type fails to compile when a language lacks one | As `messages.ts` holds them now. Words more than one part uses stay there |
+| IV8 | **The worker is told which core to load.** `wasm.worker.ts` becomes a few lines that name the compiled core and hand it to code that serves any with the same calls | The code that carries calls is apart from the file it loads, and can be tested with a small one |
+| IV9 | **No promise between releases.** This is the interface's inside, as [compatibility](../engineering/compatibility.md) says of the page's TypeScript | A public interface for plugins would have to be kept, and nobody has asked for one |
+
+## What a view must not do
+
+The rules stand for every view: the libSACM document is the only model, and a
+view derives from it; a change is a command to the core; the core sends codes
+and the view words them; DATUM comes in through `design/`. The lint rule
+`af/boundaries` reads a view's folder as it reads any feature's, and gets one
+rule more: `App.tsx` imports no view.
+
+## Left out
+
+| Left out | Why |
+|---|---|
+| Views loaded while the application runs, from a file or an address | Code from outside in a page that holds a safety case. Not wanted |
+| A view that holds work not saved | None does. The question before closing (`useSaveGuard`) knows the case and the review; making those two a list belongs with the first view that needs a third |
+| Splitting the rest of `App.tsx` | Worth doing, and larger. This takes out one feature whole |
+
+## Steps
+
+Each is a pull request with no change a user can see, checked by the tests the
+Overview has now.
+
+1. **The Overview's state moves to `overview/`** as it stands, behind one
+   component. `App` still names it. This is most of the work, and useful even
+   if nothing follows.
+2. **The type of a centre view, and the list** (IV1 to IV5, IV7). The switch,
+   the View menu and what covers the canvas read the list. A test gives `App` a
+   second view, made for the test, and shows it, hides it and keeps its state.
+3. **Menu entries as data** (IV6), with Open Change File… first.
+4. **The worker and its core** (IV8). By itself; it can come before or after
+   the others.
+
+What to watch:
+
+- **Focus.** Showing and leaving the Overview moves the focus with care
+  (WCAG 2.4.3), partly in `App`. The end-to-end tests of the Overview and of
+  the change file cover it, and each step runs them in all three browsers.
+- **Start-up** (step 4). The worker tells how far the download is and why it
+  failed (#1110, #1382), and a bundler must see the file's name written out.
+- **Speed.** A hidden view must not ask the core at each edit.
+
+Every step is class 2 but the new rule for `App.tsx`'s imports, a boundary, in
+step 2 (class 3), approved with this plan.
+
+## When
+
+Now, well before 1.0 (9 February 2027). This page first proposed to wait until
+after it, as the steps touch the interface's largest file and show a user
+nothing. The maintainer chose to start: a fault then has weeks to show, not
+days. No step is merged in the last two weeks before the release.

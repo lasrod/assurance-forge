@@ -137,6 +137,7 @@ nav:
       - "Languages: a case in English and one more language": roadmap/languages.md
       - "Responsiveness on large cases": roadmap/responsiveness.md
       - "Rebuilding the samples by hand: finding what a user cannot make": roadmap/rebuild-testing.md
+      - "The interface's views as parts that are added": roadmap/interface-views.md
     - Registers and guidance:
       - "Milestone 3: registers and guidance": roadmap/milestone-3.md
       - "Milestone 3, step 1: terminology": roadmap/milestone-3-terminology.md
