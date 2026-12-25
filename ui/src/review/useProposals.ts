@@ -286,6 +286,31 @@ export function useProposals({
   // case. Asked again before it is shown, only what was asked last is.
   const previewWanted = useRef<{ id: string | null; node: string | null; accepted?: ProposalAccepted } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
+  /**
+   * The proposal opened after an accept, at the revision it was shown at.
+   * Until something is edited, the accept is the last thing the user did:
+   * Undo takes that back, not a change of the proposal just opened (RT9).
+   */
+  const openedAfter = useRef<{ id: string; revision: number } | null>(null);
+  const undoingAccept = useRef(false);
+  /** Undoes the accept the proposal shown was opened after; answers false when there is none, for Undo to do as it does. */
+  const undoAccept = async (): Promise<boolean> => {
+    // Undo pressed again before the first is answered takes back no more.
+    if (undoingAccept.current) return true;
+    const after = openedAfter.current;
+    if (after === null) return false;
+    undoingAccept.current = true;
+    try {
+      const now = await doc.settledHistory();
+      openedAfter.current = null;
+      if (now?.proposal !== after.id || now.revision !== after.revision) return false;
+      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: after.id }, followEdit);
+      if (closed === 'applied') doc.undo(followEdit);
+      return true;
+    } finally {
+      undoingAccept.current = false;
+    }
+  };
   const preview = (id: string | null, node: string | null, accepted?: ProposalAccepted): Promise<void> => {
     previewWanted.current = { id, node, accepted };
     if (previewRun.current) return previewRun.current;
@@ -328,7 +353,17 @@ export function useProposals({
           if (next.id === null) continue;
           // Opened after an accept, what was accepted is still said (RT9).
           const said: DocumentState | undefined = next.accepted ? { kind: 'proposalShown', id: next.id, accepted: next.accepted } : undefined;
-          const opened = await proposal((each) => each.openProposal(next.id ?? ''), said, followEdit);
+          const id = next.id;
+          openedAfter.current = null;
+          const opened = await proposal(
+            async (each) => {
+              const result = await each.openProposal(id);
+              if (next.accepted && result.result === 'shown') openedAfter.current = { id, revision: result.revision };
+              return result;
+            },
+            said,
+            followEdit,
+          );
           if (opened !== 'applied') forget();
         }
       } finally {
@@ -410,6 +445,7 @@ export function useProposals({
     acceptChain,
     rejectProposal,
     answeredOpen,
+    undoAccept,
     proposalActions,
   };
 }

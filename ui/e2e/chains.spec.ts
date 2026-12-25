@@ -284,3 +284,23 @@ test('Accept and open next chooses one the accept made stale, to be checked firs
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(page.getByTestId('review-proposal-accept-next')).toBeVisible();
 });
+
+test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  const changes = await page.getByTestId('proposal-commands').textContent();
+  expect(changes).not.toBe('Changes: 0');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Undone.');
+  // The case is as it was before P4; the review is left, as Undo leaves it (PP5).
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?,|$)/ }).first().click();
+  await expect(page.getByTestId('element-statement')).not.toHaveValue('Unintended braking is detected within 50 ms.');
+  // P1 has all its changes.
+  await choose(page, 'P1');
+  await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
