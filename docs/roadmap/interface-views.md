@@ -1,6 +1,6 @@
 # The interface's views as parts that are added
 
-**Authority: plan, decided.** Tracked in #1669. Written on 25 December 2026
+**Authority: plan, decided and built.** Tracked in #1669. Written on 25 December 2026
 from the code at `79910a2e`, and agreed by the maintainer the same day, to be
 built before 1.0. Nothing here changes what a user sees.
 
@@ -93,8 +93,14 @@ Overview has now.
      passes on only the two commands of the document that hold and close it.
    - Review is the one menu a view can add to. Another is a line in the type
      and a place in the menu bar, when a view needs it.
-4. **The worker and its core** (IV8). By itself; it can come before or after
-   the others.
+4. **Built.** **The worker and its core** (IV8). As built:
+   - `ui/src/core/serveCore.ts` serves a compiled core: its download, its
+     calls, its end when a call traps. `wasm.worker.ts` names the core's file,
+     its glue and the export module, and hands them over.
+   - The worker's tests give it a core of their own, and no longer replace
+     the compiled one's file.
+   - The page's side needed no change: `loadingWorker` and `createWasmCore`
+     take what makes the worker, and make this one where none is given.
 
 What to watch:
 

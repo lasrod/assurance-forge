@@ -1,4 +1,4 @@
-// The browser's core as its worker answers the page (wasm.worker.ts): the
+// The browser's core as its worker answers the page (serveCore.ts): the
 // calls of `Core` that reach af-wasm, with the recovery copy beside them in
 // the worker (P5 of docs/roadmap/responsiveness.md). The page keeps what only
 // it can do (wasmCore.ts): downloads, recent files, the agents' stand-in.

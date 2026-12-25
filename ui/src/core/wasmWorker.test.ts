@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WasmCore } from '../wasm/af_wasm';
-import type { Pack } from './wasmCalls';
+import { packing, serveCore, trapped, type CompiledCore } from './serveCore';
 import type { Answer, Call, Loading, Lost, Phase, Poisoned } from './workerLink';
 
 /** What the stand-in core was told was saved: the case's revisions, the review's. */
@@ -41,49 +41,46 @@ vi.mock('./webRecovery', async (original) => {
   };
 });
 
-// af-wasm stood in: its diagram traps, as a Rust panic does in WebAssembly.
-vi.mock('../wasm/af_wasm', () => ({
-  default: async () => undefined,
-  WasmCore: class {
-    diagram(): string {
-      throw new WebAssembly.RuntimeError('unreachable');
-    }
-    history(): string {
-      return JSON.stringify({ revision: 1, canUndo: false, canRedo: false, modified: false });
-    }
-    // An open in its phases, each told as it starts (RS9).
-    openWatched(_bytes: Uint8Array, tell: (phase: string) => void): string {
-      for (const phase of ['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']) tell(phase);
-      return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
-    }
-    newCase(): string {
-      return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
-    }
-    write(): string {
-      return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
-    }
-    // Saved, nothing is left for a recovery copy to keep.
-    recoveryCopy(): string {
-      return JSON.stringify({ result: 'remove', revision: 1 });
-    }
-    markSaved(revision: number): boolean {
-      saves.push(revision);
-      return revision === 1;
-    }
-    // The review's revision starts again with each case: 1 in the first and the second.
-    reviewRevision(): number {
-      return review.revision;
-    }
-    writeReview(): string {
-      return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
-    }
-    markReviewSaved(revision: number): boolean {
-      if (revision !== review.revision) return false;
-      reviewSaves.push(revision);
-      return true;
-    }
-  },
-}));
+/** A core stood in for af-wasm's: its diagram traps, as a Rust panic does in WebAssembly. */
+class StandIn {
+  diagram(): string {
+    throw new WebAssembly.RuntimeError('unreachable');
+  }
+  history(): string {
+    return JSON.stringify({ revision: 1, canUndo: false, canRedo: false, modified: false });
+  }
+  // An open in its phases, each told as it starts (RS9).
+  openWatched(_bytes: Uint8Array, tell: (phase: string) => void): string {
+    for (const phase of ['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']) tell(phase);
+    return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
+  }
+  newCase(): string {
+    return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
+  }
+  write(): string {
+    return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
+  }
+  // Saved, nothing is left for a recovery copy to keep.
+  recoveryCopy(): string {
+    return JSON.stringify({ result: 'remove', revision: 1 });
+  }
+  markSaved(revision: number): boolean {
+    saves.push(revision);
+    return revision === 1;
+  }
+  // The review's revision starts again with each case: 1 in the first and the second.
+  reviewRevision(): number {
+    return review.revision;
+  }
+  writeReview(): string {
+    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
+  }
+  markReviewSaved(revision: number): boolean {
+    if (revision !== review.revision) return false;
+    reviewSaves.push(revision);
+    return true;
+  }
+}
 
 /** The worker's scope, in the test: the answers it posts. */
 type Posted = Answer | Lost | Poisoned | Phase | Loading;
@@ -97,8 +94,6 @@ const scope = globalThis as unknown as {
     postMessage(message: Posted): void;
   };
 };
-let trapped: (error: unknown) => boolean;
-let packing: (core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>) => Pack;
 
 // The core's WebAssembly, as the worker downloads it: ten bytes in two pieces.
 const fetched = vi.hoisted(() => ({ count: 0 }));
@@ -116,7 +111,12 @@ beforeAll(async () => {
     return new Response(body, { headers: { 'content-type': 'application/wasm', 'content-length': '10' } });
   });
   scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void posted.push(message) };
-  ({ trapped, packing } = await import('./wasm.worker'));
+  serveCore({
+    url: new URL('http://localhost:4174/assets/stand_in_bg.wasm'),
+    init: async () => undefined,
+    Core: StandIn as unknown as CompiledCore['Core'],
+    packer: {} as CompiledCore['packer'],
+  });
 });
 
 const answerTo = (id: number) => posted.find((message): message is Answer => 'id' in message && message.id === id);
