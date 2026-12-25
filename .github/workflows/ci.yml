@@ -284,6 +284,13 @@ jobs:
       - run: pnpm --dir ui wasm
       - if: matrix.browser == 'chromium' && matrix.shard == 1
         run: pnpm --dir ui check
+      # A licence neither deny.toml allows nor ui/scripts/release.mjs names is
+      # found here, not at the release (#1686).
+      - if: matrix.browser == 'chromium' && matrix.shard == 1
+        shell: bash
+        run: |
+          pnpm --dir ui licenses list --prod --json > "$RUNNER_TEMP/pnpm-licences.json"
+          node ui/scripts/release.mjs licences "$RUNNER_TEMP/pnpm-licences.json" "$RUNNER_TEMP/ui-licences.json"
       # The production build, and that no test-only switch reached it
       # (scripts/check-dist.mjs; TM3, GP15).
       - if: matrix.browser == 'chromium' && matrix.shard == 1
