@@ -326,13 +326,35 @@ fn the_challenger_may_call_only_what_the_pass_reviewer_may() {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
-            .unwrap_or_else(|| panic!("frontmatter"));
+            .unwrap_or_else(|error| panic!("{error}"));
         distribution::agent_tools(&keys["tools"], distribution::NAME)
             .unwrap_or_else(|tool| panic!("{tool}"))
             .into_iter()
             .collect::<BTreeSet<_>>()
     };
     assert_eq!(read("challenger"), read("pass-reviewer"));
+}
+
+/// Every agent of the plugin names only tools af-mcp has.
+#[test]
+fn each_agent_of_the_plugin_names_only_af_mcps_tools() {
+    let folder = root().join(distribution::PLUGIN).join("agents");
+    let listed = listed();
+    let mut agents = 0;
+    for entry in std::fs::read_dir(folder).unwrap_or_else(|e| panic!("{e}")) {
+        let path = entry.unwrap_or_else(|e| panic!("{e}")).path();
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
+        let text = text.replace("\r\n", "\n");
+        let (keys, _) = distribution::frontmatter(&text).unwrap_or_else(|error| panic!("{error}"));
+        let tools = distribution::agent_tools(&keys["tools"], distribution::NAME)
+            .unwrap_or_else(|tool| panic!("{tool}"));
+        for (server, tool) in tools {
+            assert_eq!(server, distribution::NAME, "{}", path.display());
+            assert!(listed.contains(&tool), "{}: {tool}", path.display());
+        }
+        agents += 1;
+    }
+    assert!(agents > 0);
 }
 
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
@@ -350,7 +372,7 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
-        .unwrap_or_else(|| panic!("frontmatter"));
+        .unwrap_or_else(|error| panic!("{error}"));
     let tools = distribution::agent_tools(&keys["tools"], distribution::NAME)
         .unwrap_or_else(|tool| panic!("{tool}"));
     let listed = listed();

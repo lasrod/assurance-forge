@@ -601,34 +601,44 @@ const SKILL_KEYS: &[&str] = &["name", "description"];
 /// An agent's frontmatter keys. No `memory`: it brings tools that read and
 /// write files.
 const AGENT_KEYS: &[&str] = &["name", "description", "tools", "model"];
+/// The characters beyond ASCII's that the skills and agents may have.
+const SIGNS: &[char] = &['§', '…'];
 /// A skill's description, at most.
 const SKILL_DESCRIPTION_MOST: usize = 1536;
 
-/// A Markdown file's frontmatter, as one line per key, and its body. `None`
-/// when it has none, a key twice, or a line that is not `key: value` as YAML
-/// too reads it: Claude Code gives an agent whose frontmatter it cannot read
-/// every tool.
-pub fn frontmatter(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
-    let rest = text.strip_prefix("---\n")?;
-    let end = rest.find("\n---\n")?;
+/// A Markdown file's frontmatter, as one line per key, and its body.
+///
+/// # Errors
+///
+/// When it has none, a key twice, or a line that is not `key: value` as
+/// Claude Code too reads it: it gives an agent whose frontmatter it cannot
+/// read every tool, and ends the frontmatter at a `---` in a value.
+pub fn frontmatter(text: &str) -> Result<(BTreeMap<String, String>, &str), String> {
+    let rest = text.strip_prefix("---\n").ok_or("no frontmatter")?;
+    let end = rest.find("\n---\n").ok_or("no end of the frontmatter")?;
     let mut keys = BTreeMap::new();
     for line in rest[..end].split('\n') {
-        let (key, value) = line.split_once(": ")?;
+        let (key, value) = line
+            .split_once(": ")
+            .filter(|(key, _)| {
+                !key.is_empty() && key.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
+            })
+            .ok_or_else(|| format!("{line:?} is not key: value"))?;
         // A plain text: it starts with no sign of YAML's, and holds nothing
         // that would end it or start another key.
-        let is_plain = value.starts_with(|c: char| c.is_ascii_alphanumeric())
-            && !value.contains(": ")
-            && !value.contains(" #")
-            && !value.ends_with([':', ' ']);
-        if !key.chars().all(|c| c.is_ascii_alphabetic())
-            || key.is_empty()
-            || !is_plain
-            || keys.insert(key.to_owned(), value.to_owned()).is_some()
+        if !value.starts_with(|c: char| c.is_ascii_alphanumeric())
+            || [": ", " #", "---"].iter().any(|sign| value.contains(sign))
+            || value.ends_with([':', ' '])
         {
-            return None;
+            return Err(format!(
+                "the value of {key} is to start with a letter or a digit, without quotes, and to have no \": \", \" #\" or \"---\""
+            ));
+        }
+        if keys.insert(key.to_owned(), value.to_owned()).is_some() {
+            return Err(format!("{key} is there twice"));
         }
     }
-    Some((keys, &rest[end + 5..]))
+    Ok((keys, &rest[end + 5..]))
 }
 
 /// The MCP tools a plugin's agent may call, as `tools` names them: each
@@ -841,18 +851,34 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             continue;
         }
         let body_text = text(each);
-        // YAML ends a line where Rust does not, at a carriage return, so a
-        // key could stand unseen behind one.
-        if body_text
+        // Plain characters alone: YAML ends a line at some that Rust does
+        // not, so a key could stand unseen behind one, and others hide a
+        // text from who reviews it.
+        if let Some(sign) = body_text
             .chars()
-            .any(|c| c != '\n' && (c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+            .find(|c| !matches!(c, ' '..='~' | '\n') && !SIGNS.contains(c))
         {
-            problems.push(format!("{path}: a character that does not show"));
+            problems.push(format!(
+                "{path}: the character {sign:?} is not one used here"
+            ));
             continue;
         }
-        let Some((keys, body)) = frontmatter(&body_text) else {
-            problems.push(format!("{path}: no frontmatter of key: value lines"));
-            continue;
+        // As Claude Code loads a skill it runs a command after `!`, puts in
+        // what `$` names (which can make such a command) and the file after
+        // `@`. None of the three is needed, so none may stand here at all.
+        for sign in ['!', '$', '@'] {
+            if body_text.contains(sign) {
+                problems.push(format!(
+                    "{path}: a {sign}, which Claude Code may act on as it loads the file"
+                ));
+            }
+        }
+        let (keys, body) = match frontmatter(&body_text) {
+            Ok(read) => read,
+            Err(error) => {
+                problems.push(format!("{path}: {error}"));
+                continue;
+            }
         };
         let allowed = if skill.is_some() {
             SKILL_KEYS
@@ -901,16 +927,6 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 }
             } else {
                 problems.push(format!("{path}: no tools, which gives it every tool"));
-            }
-        }
-        // As Claude Code loads a skill it runs a command after `!`, puts in
-        // what `$` names (which can make such a command) and the file after
-        // `@`. None of the three is needed, so none may stand here at all.
-        for sign in ['!', '$', '@'] {
-            if body.contains(sign) {
-                problems.push(format!(
-                    "{path}: a {sign}, which Claude Code may act on as it loads the file"
-                ));
             }
         }
         // The rules every skill and agent states (RA10, RA15).
@@ -1576,37 +1592,67 @@ mod tests {
             ("agents/pass-reviewer.md", "memory"),
             ("agents/pass-reviewer.md", "skills"),
         ] {
-            let refused = with(path, &format!("{key}: user"));
-            assert_eq!(refused.len(), 1, "{path} {key}: {refused:?}");
+            assert_eq!(
+                with(path, &format!("{key}: user")),
+                vec![format!("{path}: {key} is not a key here")]
+            );
         }
         // What YAML reads otherwise than one plain text for one key.
         for line in [
             "description: \"one\" pass of a node",
             "description: one: two",
             "description: one # two",
+            "description: one --- two",
+            "description: one---",
             "description: [one]",
-            "description:",
-            "  memory: user",
-            "\"memory\": user",
-            "model: inherit",
         ] {
-            assert_eq!(
-                with("agents/pass-reviewer.md", line),
-                vec!["agents/pass-reviewer.md: no frontmatter of key: value lines"],
-                "{line}"
+            let refused = with("agents/pass-reviewer.md", line);
+            assert_eq!(refused.len(), 1, "{line}: {refused:?}");
+            assert!(
+                refused[0].starts_with(
+                    "agents/pass-reviewer.md: the value of description is to start with"
+                ),
+                "{refused:?}"
             );
         }
-        for hidden in ["\r", "\u{85}", "\u{2028}"] {
+        for line in ["description:", "  memory: user", "\"memory\": user"] {
+            assert_eq!(
+                with("agents/pass-reviewer.md", line),
+                vec![format!(
+                    "agents/pass-reviewer.md: {line:?} is not key: value"
+                )]
+            );
+        }
+        assert_eq!(
+            with("agents/pass-reviewer.md", "model: inherit"),
+            vec!["agents/pass-reviewer.md: model is there twice"]
+        );
+        for hidden in [
+            '\r',
+            '\t',
+            '\u{85}',
+            '\u{2028}',
+            '\u{200b}',
+            '\u{202e}',
+            '\u{e0041}',
+        ] {
             assert_eq!(
                 broken("agents/pass-reviewer.md", &|t| t.replacen(
                     "\nmodel:",
                     &format!("{hidden}memory: user\nmodel:"),
                     1
                 )),
-                vec!["agents/pass-reviewer.md: a character that does not show"],
-                "{hidden:?}"
+                vec![format!(
+                    "agents/pass-reviewer.md: the character {hidden:?} is not one used here"
+                )]
             );
         }
+        assert!(
+            with("skills/review/SKILL.md", "description: one --- !`whoami`").contains(
+                &"skills/review/SKILL.md: a !, which Claude Code may act on as it loads the file"
+                    .to_owned()
+            )
+        );
         for tools in [
             "mcp__other",
             "mcp__*",
