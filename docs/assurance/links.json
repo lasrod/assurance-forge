@@ -145,5 +145,9 @@
       "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "L135",
       "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "L50"
     }
+  },
+  "results": {
+    "commit": "b04bca7aa09fadc9374a62fecbdd9d1cd0182bda",
+    "at": {}
   }
 }

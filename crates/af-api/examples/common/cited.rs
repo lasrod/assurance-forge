@@ -8,6 +8,9 @@
 //! the part of the page each name is at there, a line or a heading's anchor.
 //! It is made by `cargo run -p af-api --example security_case -- --link
 //! <commit>`, never by hand.
+//!
+//! A check whose result is on a page of results (`cargo xtask results`) is
+//! cited there, in plain words, and not in its code (SD17).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,15 +34,32 @@ pub struct Links {
     pub commit: String,
     /// By commit, by `path#name`: the part of the page it is at.
     pub commits: BTreeMap<String, BTreeMap<String, String>>,
+    /// The evidence cited by its result.
+    pub results: Results,
+}
+
+/// Where the results are.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Results {
+    /// The commit whose pages of results the case cites: the pages are
+    /// written after the commit the results are of.
+    pub commit: String,
+    /// By `path#name`: the page and the heading there.
+    pub at: BTreeMap<String, String>,
 }
 
 impl Links {
-    /// The address of `location`, `path#name`, at `commit`.
+    /// The address of `location`, `path#name`: of its result, where it has
+    /// one, else of itself at `commit`.
     ///
     /// # Errors
     ///
     /// When it was not looked up there.
     pub fn address(&self, commit: &str, location: &str) -> Result<String, String> {
+        if let Some(at) = self.results.at.get(location) {
+            return Ok(format!("{BLOB}/{}/{at}", self.results.commit));
+        }
         let part = self
             .commits
             .get(commit)
@@ -63,6 +83,66 @@ impl Links {
 pub fn links() -> Result<Links, String> {
     serde_json::from_str(include_str!("../../../../docs/assurance/links.json"))
         .map_err(|error| format!("{LINKS}: {error}"))
+}
+
+/// Where each result is at `commit`, by the evidence it is of: on the page of
+/// `release`, the baseline's, where that has it; else on that of main,
+/// unless it is `accepted`, evidence the baseline holds to its release.
+///
+/// # Errors
+///
+/// When the pages, their record or their checks are not there, or do not
+/// agree.
+#[allow(dead_code)] // The example looks them up; the test reads what it wrote.
+pub fn results_at(
+    root: &Path,
+    commit: &str,
+    release: &str,
+    accepted: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<String, String>, String> {
+    #[derive(Deserialize)]
+    struct Checks {
+        check: Vec<Check>,
+    }
+    #[derive(Deserialize)]
+    struct Check {
+        evidence: String,
+        title: String,
+    }
+    #[derive(Deserialize)]
+    struct Record {
+        pages: BTreeMap<String, Page>,
+    }
+    #[derive(Deserialize)]
+    struct Page {
+        passed: BTreeMap<String, serde_json::Value>,
+    }
+    let read = |path: &str| file_at(root, commit, path);
+    let checks: Checks =
+        toml::from_str(&read("docs/assurance/checks.toml")?).map_err(|error| error.to_string())?;
+    let record: Record = serde_json::from_str(&read("docs/assurance/results.json")?)
+        .map_err(|error| error.to_string())?;
+    let mut found = BTreeMap::new();
+    for check in checks.check {
+        let has = |page: &&str| {
+            record
+                .pages
+                .get(*page)
+                .is_some_and(|page| page.passed.contains_key(&check.evidence))
+        };
+        let pages: &[&str] = if accepted(&check.evidence) {
+            &[release]
+        } else {
+            &[release, "main"]
+        };
+        let Some(page) = pages.iter().copied().find(has) else {
+            continue;
+        };
+        let path = format!("docs/assurance/results/{page}.md");
+        let heading = part(&format!("{path}#{}", anchor(&check.title)), read)?;
+        found.insert(check.evidence, format!("{path}#{heading}"));
+    }
+    Ok(found)
 }
 
 /// The file `path` at `commit`, as git holds it.

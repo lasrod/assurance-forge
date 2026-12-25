@@ -47,6 +47,8 @@ use super::cited::{Links, links};
 /// covers (#1503).
 #[derive(Deserialize)]
 pub struct Baseline {
+    #[allow(dead_code)] // The example finds its page of results by it.
+    pub release: String,
     pub commit: String,
     pub date: String,
     pub inputs: Vec<BaselineInput>,
@@ -1018,11 +1020,11 @@ fn architecture() -> Node {
                                 "Checked in two ways: the core's crates name no interface that does input or output, and they build for wasm32-unknown-unknown, where there is none to call.",
                             ),
                             Solution(
-                                "CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change to the Rust code.",
+                                "Test result: the core builds for a platform that has no files and no network.",
                                 ".github/workflows/ci.yml#rust",
                             ),
                             Solution(
-                                "The test that each crate uses only what the architecture allows it.",
+                                "Test result: each part of the program uses only what the architecture allows it.",
                                 "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries",
                             ),
                         ],
@@ -1035,7 +1037,7 @@ fn architecture() -> Node {
                                 "First-party code: every crate of this repository's workspace. A dependency's unsafe code is not meant; it is fuzzed where it reads untrusted input (G1.5.3).",
                             ),
                             Solution(
-                                "The workspace's Rust lints, unsafe_code = \"forbid\", which every crate takes.",
+                                "Test result: the project's own code has no unsafe Rust.",
                                 "Cargo.toml#workspace.lints.rust",
                             ),
                         ],
@@ -1057,21 +1059,26 @@ fn architecture() -> Node {
                                     Goal(
                                         "G1.1.3.1",
                                         "The page in the desktop application is given no plugin that reaches the network: its capabilities are core:default alone, with no remote URL.",
-                                        vec![Solution(
-                                            "The Desktop configuration job's check of each capability the page is given.",
-                                            ".github/scripts/check_tauri_config.py#check_capability",
-                                        )],
+                                        vec![
+                                            Context(
+                                                "core:default is Tauri's own default set of permissions: app, event, image, menu, path, resources, tray, webview and window. It includes no plugin, such as Tauri's HTTP or WebSocket plugin. Source: Tauri's Core Permissions reference, https://v2.tauri.app/reference/acl/core-permissions/.",
+                                            ),
+                                            Solution(
+                                                "Test result: the page in the desktop application is given only the basic permissions.",
+                                                ".github/scripts/check_tauri_config.py#check_capability",
+                                            ),
+                                        ],
                                     ),
                                     Goal(
                                         "G1.1.3.2",
                                         "No crate of the project's makes an outbound connection.",
                                         vec![
                                             Solution(
-                                                "The test that no line of the crates' sources opens a connection, sends a datagram or looks a host up.",
+                                                "Test result: the project's own code opens no network connection.",
                                                 "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection",
                                             ),
                                             Solution(
-                                                "The Security workflow's refusal of an HTTP client among the dependencies, but for the one Tauri links.",
+                                                "Test result: no library for web requests is used, but for the one Tauri brings.",
                                                 "deny.toml#bans",
                                             ),
                                         ],
@@ -1084,7 +1091,7 @@ fn architecture() -> Node {
                                                 "The webview itself is kept up to date by the system's own updater, which is not part of the application.",
                                             ),
                                             Solution(
-                                                "The Desktop job's check of the running release build, which reads WebView2's own network log of 90 seconds.",
+                                                "Test result: on Windows, the desktop application's web view connected to nothing outside the computer.",
                                                 ".github/workflows/ci.yml#desktop",
                                             ),
                                         ],

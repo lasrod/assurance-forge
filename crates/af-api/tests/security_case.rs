@@ -143,6 +143,15 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
         let [location] = row.locations.as_slice() else {
             panic!("{:?}: {} locations", row.identifier, row.locations.len());
         };
+        given.push(location.text.clone());
+        // By its result, where that is on a page of results.
+        let results = format!(
+            "https://github.com/lasrod/assurance-forge/blob/{}/docs/assurance/results/",
+            links.results.commit
+        );
+        if location.text.starts_with(&results) {
+            continue;
+        }
         // Cited at the release its artifact says, when it says one.
         let commit = row
             .artifacts
@@ -157,13 +166,13 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
             row.identifier,
             location.text
         );
-        given.push(location.text.clone());
     }
     // Every address looked up is one the case gives, and no other.
     let mut looked_up: Vec<String> = links
         .commits
         .iter()
         .flat_map(|(commit, parts)| parts.keys().map(move |location| (commit, location)))
+        .chain(links.results.at.keys().map(|it| (&links.commit, it)))
         .map(|(commit, location)| links.address(commit, location).expect("looked up"))
         .collect();
     given.sort();
@@ -180,7 +189,18 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
 fn each_address_is_where_its_commit_has_it() {
     let links = links().unwrap_or_else(|error| panic!("{error}"));
     let mut wrong = Vec::new();
-    for (commit, parts) in &links.commits {
+    // A result is cited as its page and the heading there.
+    let results = links
+        .results
+        .at
+        .values()
+        .map(|at| {
+            let (_, heading) = at.split_once('#').expect("a heading");
+            (at.clone(), heading.to_owned())
+        })
+        .collect();
+    let of_results = (&links.results.commit, &results);
+    for (commit, parts) in links.commits.iter().chain([of_results]) {
         if let Err(error) = file_at(&root(), commit, "Cargo.toml") {
             assert!(
                 std::env::var_os("AF_CITED_COMMITS").is_none(),
