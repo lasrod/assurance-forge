@@ -119,7 +119,7 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
       <name lang="en" content="Time budget" />
-      <description xmi:id="d_J1"><content><value lang="en" content="100 ms to detect a failure and 200 ms for the backup to reach 5.0 m/s² make up the 300 ms of SG1. The pedal switch needs no detection, so it has the whole 300 ms." /><value lang="ja" content="故障の検出に 100 ms、バックアップが 5.0 m/s² に達するまでに 200 ms、合わせて SG1 の 300 ms となる。ペダルのスイッチは検出を必要としないため、300 ms すべてを使える。" /></content></description>
+      <description xmi:id="d_J1"><content><value lang="en" content="100 ms to detect a failure and 200 ms for the backup to reach 5.0 m/s² make up the 300 ms of SG1. The pedal switch is a second way, should a failure not be detected: SG1 does not rest on it, and it has the whole 300 ms." /><value lang="ja" content="故障の検出に 100 ms、バックアップが 5.0 m/s² に達するまでに 200 ms、合わせて SG1 の 300 ms となる。ペダルのスイッチは、故障が検出されなかった場合の第 2 の手段である。SG1 の達成はこれに依存せず、300 ms すべてを使える。" /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
       <name lang="en" content="Failures are detected" />
