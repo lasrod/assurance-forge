@@ -79,6 +79,20 @@ function isLetter(event: KeyboardEvent, letter: string): boolean {
   return latin ? event.key.toLowerCase() === letter : event.code === `Key${letter.toUpperCase()}`;
 }
 
+/** The key that swaps the case's two languages (#1690), the same on every platform; a Mac's keyboard may want Fn with it. */
+export const LANGUAGE_SHORTCUT = 'F8';
+
+/**
+ * Whether `event` is the language key, or null: `held` for a held key's
+ * repeats, which swap nothing. Not while an IME composes: some browsers say
+ * so only by the key code 229.
+ */
+export function languageShortcutOf(event: KeyboardEvent): 'swap' | 'held' | null {
+  if (event.key !== LANGUAGE_SHORTCUT || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return null;
+  if (event.isComposing || event.keyCode === 229) return null;
+  return event.repeat ? 'held' : 'swap';
+}
+
 /** Edit ▸ Undo's shortcut as the menu shows it: `⌘Z` on macOS, `Ctrl+Z` elsewhere. */
 export function undoShortcut(mac = MAC): string {
   return mac ? '⌘Z' : 'Ctrl+Z';

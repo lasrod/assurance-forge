@@ -784,11 +784,9 @@ impl Core {
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
             review_revision: open.review.revision(),
-            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
-                |file| {
-                    convert::pattern_file(file, open.session.document(), &open.view, &self.language)
-                },
-            ),
+            pattern: af_gsn::pattern::pattern(open.session.document(), &open.reads).map(|file| {
+                convert::pattern_file(file, open.session.document(), &open.view, &open.reads)
+            }),
             rebasing: u32::try_from(open.review.waiting()).unwrap_or(u32::MAX),
             read_only: open.read_only.then(|| gsn_metamodel::READ_ONLY.to_owned()),
         }

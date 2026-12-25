@@ -217,6 +217,7 @@ const FORWARDED: Record<Forwarded, true> = {
   dismissSuggestion: true,
   acceptSuggestion: true,
   setLanguage: true,
+  readIn: true,
   setSharedLeaves: true,
   setStyle: true,
 };

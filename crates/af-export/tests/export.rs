@@ -97,6 +97,7 @@ fn text_a_subset_cannot_shape_as_measured_is_refused() {
         title: "t",
         description: "d",
         language: "en",
+        texts: None,
     };
     // Ligatures and kerning are carried.
     let (engine, diagram) = stating("The first office: AVATAR.");
@@ -121,6 +122,7 @@ fn exported(engine: &Engine, view: &af_gsn::view::View, diagram: &Diagram, theme
         title: "Case <one> & \"two\"",
         description: "Goals: 3.",
         language: "en",
+        texts: None,
     };
     let titles = |node: &af_layout::DiagramNode| {
         view.nodes

@@ -177,6 +177,13 @@ impl WasmCore {
         self.core.set_language(language);
     }
 
+    /// Reads the open case in `language`, one of its two (#1690). Answers
+    /// whether the diagram may have changed.
+    #[wasm_bindgen(js_name = readIn)]
+    pub fn read_in(&mut self, language: &str) -> bool {
+        self.core.read_in(language)
+    }
+
     /// View ▸ Draw shared elements once (#996): a shared leaf drawn once,
     /// or under each node that uses it. Answers whether the diagram changes.
     #[wasm_bindgen(js_name = setSharedLeaves)]

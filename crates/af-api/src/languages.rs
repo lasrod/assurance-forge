@@ -7,10 +7,73 @@ use crate::{Core, Kept, gsn_metamodel};
 use af_gsn::{commands, view};
 
 impl Core {
-    /// The language texts are read in: the interface language, or on a
-    /// file the one af-mcp opened the case in (#806).
+    /// The interface language, or on a file the one af-mcp opened the case
+    /// in (#806): what an agent reads the case in, and what a write that
+    /// names no language is made in.
     pub fn language(&self) -> &str {
         &self.language
+    }
+
+    /// The language the open case's texts are read in, on the diagram and in
+    /// every view the page is given (#1690); with nothing open, the
+    /// interface language.
+    pub fn reads(&self) -> &str {
+        self.open
+            .as_ref()
+            .map_or(&self.language, |open| &open.reads)
+    }
+
+    /// Reads the open case in `language`, one of its two
+    /// ([`Core::edit_languages`]), as the panels' switch and its key choose
+    /// (#1690): the view and the diagram are derived again at the same
+    /// revision, since nothing of the case changes, and nothing is undone. A
+    /// text not held in it falls back as LG5 says. Kept until the case is
+    /// closed, whatever the interface language becomes. Answers whether what
+    /// is shown may have changed: `false` when it was read in it already, or
+    /// nothing is open.
+    pub fn read_in(&mut self, language: &str) -> bool {
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
+        open.reads_chosen = true;
+        self.reads_now(language.to_owned())
+    }
+
+    /// The language a case starts in ([`af_terms::text::EditLanguages::start`]),
+    /// while the page has not said one.
+    pub(crate) fn start_reading(&mut self) {
+        let Some(open) = self.open.as_ref().filter(|open| !open.reads_chosen) else {
+            return;
+        };
+        let document = open.session.document();
+        // A new pattern starts as a file does: its names are English.
+        let new = open.no_file && !af_gsn::pattern::is_pattern(document);
+        let start = af_terms::text::EditLanguages::start(document, &self.language, new);
+        self.reads_now(start);
+    }
+
+    fn reads_now(&mut self, language: String) -> bool {
+        let Some(open) = self.open.as_mut().filter(|open| open.reads != language) else {
+            return false;
+        };
+        open.reads = language;
+        // The measurements are kept: they are by text, and only the texts in
+        // the other language are new.
+        self.layout += 1;
+        open.linked.draw(&open.reads);
+        open.view = view::view_linked(open.session.document(), &open.reads, &open.linked.linked());
+        open.agents_view = None;
+        open.diagram = None;
+        open.faces_wanted = false;
+        // The problem list stays until the document or the review changes:
+        // it is the same in every language. What else is made from the view
+        // goes.
+        let listed = std::mem::take(&mut open.kept.listed);
+        open.kept = Kept {
+            listed,
+            ..Kept::default()
+        };
+        true
     }
 
     /// The languages the open case's texts are held in (#806;
@@ -43,6 +106,7 @@ impl Core {
         let two = af_terms::text::EditLanguages::chosen(document, &self.language, &open.second);
         Some(contract::EditLanguages {
             interface: self.language.clone(),
+            reads: open.reads.clone(),
             english: two.english,
             second: two.second,
             others: two.others,
@@ -56,8 +120,8 @@ impl Core {
     /// session, `en` for English alone, else the interface language
     /// (#1322). What its texts are written in is read with it, in the
     /// interface's checks and in an agent's alike, and proposals are made
-    /// with it (LG7); what they are read in stays the interface language
-    /// (LG5).
+    /// with it (LG7); what they are read in is another choice
+    /// ([`Core::reads`]).
     pub(crate) fn fallback(&self) -> String {
         match self.open.as_ref() {
             Some(open) => open.second.fallback(&self.language).to_owned(),
@@ -185,30 +249,21 @@ impl Core {
         element.name()?.lang().map(str::to_owned)
     }
 
-    /// Changes the interface language, which changes the node text (T3).
-    /// The open document's view and diagram are derived again; its revision
-    /// stays, since the document has not changed.
+    /// Changes the interface language. The open case is read in the language
+    /// it was (#1690), unless the page has not said one yet: it then starts
+    /// in this one, as a case opened in it does. Its second language may be
+    /// another now (LG4), so the page reads again what it shows: a new
+    /// layout of the same revision.
     pub fn set_language(&mut self, language: &str) {
         if language == self.language {
             return;
         }
         self.language = language.to_owned();
-        // The measurements are kept: they are by text, and only the texts in
-        // the other language are new.
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
-            open.linked.draw(&self.language);
-            open.view = view::view_linked(
-                open.session.document(),
-                &self.language,
-                &open.linked.linked(),
-            );
-            open.diagram = None;
-            open.faces_wanted = false;
-            // The problem list stays until the document or the review
-            // changes, as it did; what it is made from again goes.
-            open.kept = Kept::default();
+            open.agents_view = None;
         }
+        self.start_reading();
     }
 
     /// The texts of the open case that have no language, and, with

@@ -13,10 +13,28 @@ import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './sec
 import { secondField } from '../properties/fieldFocus';
 import type { MessageKey } from '../i18n/messages';
 import type { CaseDocument } from '../document/useDocument';
-import { startSide, type LanguageSide, type LanguageView } from './languageView';
+import { sideOf, tagOf, type LanguageSide, type LanguageView } from './languageView';
 import { UNTAGGED_UNCHANGED } from './languages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * Tells the core which language the case is read in (#1690): once for each
+ * file, which makes it a choice a change of the interface's language leaves;
+ * whenever another is wanted than it was last told, as the case may not have
+ * been read in that yet, or could not be; and whenever it reads another, as
+ * after a copy restored. Not while another file is opening, `busy`, which it
+ * would be told of instead: the case still open after that is told then.
+ */
+export function useToldLanguage({ wanted, reads, opened, busy, tell }: { wanted: string | null; reads: string | undefined; opened: number; busy: boolean; tell: (language: string) => void }) {
+  const told = useRef<{ file: number; language: string } | null>(null);
+  useEffect(() => {
+    if (busy || wanted === null) return;
+    if (told.current?.file === opened && told.current.language === wanted && reads === wanted) return;
+    told.current = { file: opened, language: wanted };
+    tell(wanted);
+  }, [wanted, reads, opened, busy, tell]);
+}
 
 export function useCaseLanguages({
   core,
@@ -27,7 +45,7 @@ export function useCaseLanguages({
   editLanguages,
   takeEditLanguages,
   languagesOf,
-  isNew,
+  keepPlace,
   followEdit,
   t,
   doc,
@@ -40,28 +58,34 @@ export function useCaseLanguages({
   takeEditLanguages: (next: EditLanguages) => void;
   /** The file `editLanguages` was last answered for, as `opened` counts them. */
   languagesOf: number | null;
-  /** Whether the file open is a case just made, with no text in it yet. */
-  isNew: () => boolean;
+  /** Keeps the view in place as the diagram is laid out in the other language. */
+  keepPlace: ReturnType<typeof useViewport>['keepPlace'];
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   t: T;
-  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged'>;
+  doc: Pick<CaseDocument, 'sayNews' | 'tagUntagged' | 'readIn' | 'opening'>;
 }) {
-  // The language switch (#1454): it starts once for each file, as the core
-  // says the languages it holds. After that a change of the interface's
+  // The language switch (#1454): it starts once for each file, on the
+  // language the core reads it in (`Core.readIn`). After that a change of the interface's
   // language, an edit, an undo or a proposal never moves it.
   const [edited, setEdited] = useState<{ file: number; side: LanguageSide } | null>(null);
-  const newNow = useRef(isNew);
-  newNow.current = isNew;
   useLayoutEffect(() => {
     if (!editLanguages || languagesOf !== opened) return;
     setEdited((now) => {
-      if (now?.file !== opened) return { file: opened, side: startSide(editLanguages, newNow.current()) };
+      if (now?.file !== opened) return { file: opened, side: sideOf(editLanguages.reads, editLanguages) ?? 'english' };
       // The second language is gone: English is what is left.
       return now.side === 'second' && editLanguages.second === null ? { file: opened, side: 'english' } : now;
     });
   }, [editLanguages, languagesOf, opened]);
   const languageOn: LanguageSide = edited?.file === opened ? edited.side : 'english';
   const chooseLanguage = useCallback((side: LanguageSide) => setEdited({ file: opened, side }), [opened]);
+  // The core reads the case in it (#1690), and so the diagram, the Navigator
+  // and all else that quotes it follow.
+  const { readIn } = doc;
+  const inPlace = useRef(keepPlace);
+  inPlace.current = keepPlace;
+  const wanted = editLanguages && languagesOf === opened && edited?.file === opened ? tagOf(edited.side, editLanguages) : null;
+  const tell = useCallback((language: string) => void readIn(language, (before, next) => inPlace.current(before, next)), [readIn]);
+  useToldLanguage({ wanted, reads: editLanguages?.reads, opened, busy: doc.opening !== null, tell });
   const [replacing, setReplacing] = useState<string | null>(null);
   const languageView = useMemo<LanguageView>(
     () => ({ on: languageOn, choose: chooseLanguage, replacing, replace: setReplacing }),

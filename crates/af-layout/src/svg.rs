@@ -276,8 +276,13 @@ pub struct Words<'a> {
     pub title: &'a str,
     /// `<desc>`: what the diagram holds.
     pub description: &'a str,
-    /// The language of the words and of the case's text drawn, a BCP 47 tag.
+    /// The language of the words, a BCP 47 tag, and of the case's text drawn
+    /// where `texts` names no other.
     pub language: &'a str,
+    /// The language the case's text is drawn in, where it is not the
+    /// words' (#1690): the drawing is then in it, and its `<title>` and
+    /// `<desc>` in the words'.
+    pub texts: Option<&'a str>,
 }
 
 /// The `id` of the drawing's `<title>` and `<desc>`.
@@ -295,6 +300,18 @@ pub fn drawing(
     titles: impl Fn(&DiagramNode) -> Option<String>,
 ) -> Element {
     let b = diagram.bounds;
+    let language = words.texts.unwrap_or(words.language);
+    let said = |name: &str, id: &str, text: &str| {
+        let element = Element::new(name).with("id", id);
+        if language == words.language {
+            element.text(text)
+        } else {
+            element
+                .with("lang", words.language)
+                .with("xml:lang", words.language)
+                .text(text)
+        }
+    };
     let mut svg = Element::new("svg")
         .with("xmlns", "http://www.w3.org/2000/svg")
         .with(
@@ -306,20 +323,12 @@ pub fn drawing(
         .with("class", "af-diagram")
         .with("role", "img")
         .with("aria-labelledby", format!("{TITLE_ID} {DESCRIPTION_ID}"))
-        .with("lang", words.language)
-        .with("xml:lang", words.language)
+        .with("lang", language)
+        .with("xml:lang", language)
         // A line's spaces are drawn as the layout measured them.
         .with("xml:space", "preserve")
-        .child(
-            Element::new("title")
-                .with("id", TITLE_ID)
-                .text(words.title),
-        )
-        .child(
-            Element::new("desc")
-                .with("id", DESCRIPTION_ID)
-                .text(words.description),
-        )
+        .child(said("title", TITLE_ID, words.title))
+        .child(said("desc", DESCRIPTION_ID, words.description))
         .child(rect("af-ground", b));
     let mut edges = Element::new("g").with("class", "af-edges");
     for edge in &diagram.edges {

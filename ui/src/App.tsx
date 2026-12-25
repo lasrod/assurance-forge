@@ -49,6 +49,7 @@ import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
 import { sideOf, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
+import { useLanguageKey } from './languages/useLanguageKey';
 import { PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
@@ -324,7 +325,7 @@ export function App({
     focusOnShow.current = null;
   }, [opened]);
   const view = useViewport(diagram, opened);
-  const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow: selectInView, refitIfFitted, followEdit } =
+  const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow: selectInView, refitIfFitted, keepPlace, followEdit } =
     view;
   const selectAndShow = (id: string) => {
     setCentre(null);
@@ -340,8 +341,6 @@ export function App({
   const details = useDetails(core, restingSelected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
   const [editLanguages, takeEditLanguages, languagesOf] = useEditLanguages(core, diagram, opened);
-  // The case just made and not yet written in, by the count of files opened (#1449).
-  const madeNew = useRef<number | null>(null);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -1013,7 +1012,7 @@ export function App({
     return () => {
       current = false;
     };
-  }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
+  }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language, editLanguages?.reads]);
   const viewsOffered = diagram === null ? [] : views.filter((each) => each.offered({ pattern: isPattern, copy: shownCopy !== null }));
   const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
   /** A view by its id, or the diagram. */
@@ -1036,7 +1035,7 @@ export function App({
     setCentre(null);
     setTableOf(null);
   }, [moving]);
-  const viewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`;
+  const viewVersion = `${diagram?.revision ?? 0}|${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}|${editLanguages?.reads ?? ''}`;
   // What covers the canvas, which stays as it was beneath it.
   const canvasCovered = tableShown || centreShown !== null;
   // The module shown has its top goal: a Goal that no support line reaches (#1453, MB2).
@@ -1858,7 +1857,8 @@ export function App({
   }, [selected, argument]);
 
   // File ▸ Second language… (#1322), and the texts with no language (#1307).
-  const { languageView, secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, languagesOf, isNew: () => madeNew.current === opened, followEdit, t, doc });
+  const { languageView, secondAsk, setSecondAsk, secondChosen, setSecondChosen, startSecond, secondDone, secondUndo, untaggedAsk, setUntaggedAsk, startUntagged, untaggedCount, untaggedDone } = useCaseLanguages({ core, opened, selected, shownRevision, proposalOpen, editLanguages, takeEditLanguages, languagesOf, keepPlace, followEdit, t, doc });
+  const languageAnnounced = useLanguageKey({ view: languageView, languages: languagesOf === opened ? editLanguages : null, t });
   chooseLanguageRef.current = languageView.choose;
   // A glossary added (#1602): its row in the Glossary tab, focused, where its terms are added.
   const showGlossaryMade = (id: string) => {
@@ -2492,7 +2492,6 @@ export function App({
     if (!diagram || fileName !== asked.name) return;
     const goals = diagram.diagram.nodes.filter((node) => node.kind === 'goal');
     if (diagram.diagram.nodes.length !== 1 || goals.length !== 1) return;
-    madeNew.current = opened;
     setSelected(goals[0].id);
     setStatementWanted(goals[0].id);
     showPanelRef.current('elementProperties');
@@ -4476,6 +4475,10 @@ export function App({
         {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not; whole, though only its name changed. */}
         <span className="af-visually-hidden" aria-live="polite" aria-atomic="true" data-testid="pattern-copy-announced">
           {shownCopySaid}
+        </span>
+        {/* The language F8 chose (#1690): said again for each press, though the words may be the same. */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="language-announced">
+          {languageAnnounced && <span key={languageAnnounced.at}>{languageAnnounced.text}</span>}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewRequest.announced}

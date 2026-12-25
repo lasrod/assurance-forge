@@ -93,6 +93,8 @@ fn texts(values: &[(Option<&str>, &str)], shown: Option<u32>) -> LangText {
 #[test]
 fn issue_837_japanese_interface_english_text_keeps_the_english() {
     let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    // As the switch's Japanese reads it (#1690).
+    core.read_in(JA);
     // The second language is the interface's: the case holds no other.
     let two = core.edit_languages().expect("open");
     assert_eq!(
@@ -148,6 +150,7 @@ fn issue_837_japanese_interface_english_text_keeps_the_english() {
 #[test]
 fn the_page_writes_in_the_interface_language_until_it_chooses() {
     let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    core.read_in(JA);
     applied(core.set_text("G1", TextField::Statement, "システムは安全である"));
     let element = core.element("G1").expect("G1");
     assert_eq!(element.statement_texts.values.len(), 2);
@@ -165,6 +168,7 @@ fn the_page_writing_in_the_interface_language_is_not_refused() {
         r#"<value lang="en" content="The system is safe"/><value lang="de" content="Das System ist sicher"/>"#,
     );
     let mut core = opened(german.as_bytes(), JA);
+    core.read_in(JA);
     let two = core.edit_languages().expect("open");
     assert_eq!(two.second.as_deref(), Some("de"));
     refused(
@@ -419,7 +423,8 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .expect("setup");
-    let core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    core.read_in(JA);
     let PatternFormResult::Form { form } = core.pattern_form(&pattern) else {
         panic!("not a form")
     };
@@ -476,6 +481,7 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     // A new pattern an agent proposes: its name and intent in their
     // languages, as the Review tab shows them.
     let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    core.read_in(JA);
     let state = state(&mut core);
     let filed = core.answer(
         Request::Propose(af_agent::ProposeRequest {

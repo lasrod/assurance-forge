@@ -40,7 +40,7 @@ impl Core {
 
     fn element_details(&self, id: &str) -> Option<ElementDetails> {
         let open = self.open.as_ref()?;
-        let copy_view = copy_view(open.session.document(), id, &self.language);
+        let copy_view = copy_view(open.session.document(), id, &open.reads);
         let read_only = copy_view.is_some();
         let view = copy_view.as_ref().unwrap_or(&open.view);
         // What refuses each edit: for a node of the copy, that it is the
@@ -162,16 +162,17 @@ impl Core {
                 })
                 .flatten()
                 .map(|refusal| refusal.code().to_owned()),
-            participant: af_gsn::pattern::participant(open.session.document(), id, &self.language),
-            instance: af_gsn::pattern::instance_of(open.session.document(), id, &self.language)
-                .map(|instance| contract::ElementInstance {
+            participant: af_gsn::pattern::participant(open.session.document(), id, &open.reads),
+            instance: af_gsn::pattern::instance_of(open.session.document(), id, &open.reads).map(
+                |instance| contract::ElementInstance {
                     package: instance.package,
                     name: instance.name,
                     identifier: instance.identifier,
                     version: instance.version,
                     element: instance.element,
                     element_identifier: instance.element_identifier,
-                }),
+                },
+            ),
             participant_refusal: refused(if described.is_some() {
                 Some(commands::Refusal::NotANode)
             } else if node.kind == view::NodeKind::Choice {
@@ -204,13 +205,13 @@ impl Core {
                     texts_of,
                     commands::TextField::Statement,
                 ),
-                &self.language,
+                &open.reads,
             ),
             // An away element's are the cited element's (W62), shown read
             // only (#1364).
             further_descriptions: commands::further_descriptions(open.session.document(), texts_of)
                 .iter()
-                .map(|values| convert::lang_text(open.session.document(), values, &self.language))
+                .map(|values| convert::lang_text(open.session.document(), values, &open.reads))
                 .collect(),
             further_description_keys: commands::further_description_ids(
                 open.session.document(),
@@ -229,7 +230,7 @@ impl Core {
                     id,
                     commands::TextField::Participant,
                 ),
-                &self.language,
+                &open.reads,
             ),
             multiplicity_label_texts: convert::lang_text(
                 open.session.document(),
@@ -238,17 +239,17 @@ impl Core {
                     id,
                     commands::TextField::MultiplicityLabel,
                 ),
-                &self.language,
+                &open.reads,
             ),
             codes: codes(view, id),
             term: node.term.as_ref().and_then(|of| {
                 let document = open.session.document();
-                let term = af_terms::term(document, document.get(&of.term)?, &self.language)?;
+                let term = af_terms::term(document, document.get(&of.term)?, &open.reads)?;
                 Some(contract::ElementTerm {
                     definition_texts: convert::lang_text(
                         document,
                         &convert::description_values(document.get(&of.term)),
-                        &self.language,
+                        &open.reads,
                     ),
                     name: term.label().to_owned(),
                     // Its label is its name's, or, with none, its text's,
@@ -367,7 +368,7 @@ impl Core {
     pub fn relationship(&self, id: &str) -> Option<RelationshipDetails> {
         let open = self.open.as_ref()?;
         // A line of a pattern's copy is drawn in the pattern's view (TP14).
-        let copy_view = copy_view(open.session.document(), id, &self.language);
+        let copy_view = copy_view(open.session.document(), id, &open.reads);
         let view = copy_view.as_ref().unwrap_or(&open.view);
         let edge = view.edges.iter().find(|edge| edge.relationship == id)?;
         let document = open.session.document();
@@ -426,7 +427,7 @@ impl Core {
             description_texts: convert::lang_text(
                 document,
                 &commands::text_values(document, id, commands::TextField::Statement),
-                &self.language,
+                &open.reads,
             ),
             // Written on the case's view, as its declaration is cleared.
             description_refusal: if open.read_only {
@@ -579,7 +580,7 @@ impl Core {
                             open.session.document(),
                             element,
                             af_gsn::pattern::PatternTopic::Version,
-                            &self.language,
+                            &open.reads,
                         )
                     })
                     .flatten(),
@@ -593,7 +594,7 @@ impl Core {
                             open.session.document(),
                             element.id().as_str(),
                         ),
-                        &self.language,
+                        &open.reads,
                     )
                 }),
                 case_module: case_modules.contains(element.id().as_str()),

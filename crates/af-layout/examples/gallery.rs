@@ -434,6 +434,7 @@ fn run() -> Result<(), String> {
             title: name,
             description: shows,
             language,
+            texts: None,
         };
         // A fixture the export refuses is reported with the rest, not the end of the run.
         let kilobytes = match picture(&engine, &view, &diagram, &report, &words) {

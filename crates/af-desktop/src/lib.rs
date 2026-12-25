@@ -609,6 +609,7 @@ pub fn run(args: Args) -> i32 {
             commands::quit,
             commands::close_heard,
             commands::set_language,
+            commands::read_in,
             commands::set_shared_leaves,
                 commands::showing::guidelines,
                 commands::set_style

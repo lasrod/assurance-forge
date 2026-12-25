@@ -157,7 +157,7 @@ impl Core {
         let (Some(open), Some(engine)) = (self.open.as_mut(), self.engine.as_mut()) else {
             return Ok(None);
         };
-        let language = &self.language;
+        let language = &open.reads;
         // Known to want them: not laid out again to learn it (#1124).
         if open.diagram.is_none() && open.faces_wanted {
             return Err(FacesWanted);
@@ -271,7 +271,7 @@ impl Core {
             };
             // TP14: a pattern package of the case shows the pattern's
             // diagram, read only.
-            if view::pattern_view(open.session.document(), id, &self.language).is_some() {
+            if view::pattern_view(open.session.document(), id, &open.reads).is_some() {
                 return self.show_view(package, false);
             }
             if view::holds_modules(element) && !view::has_argument_view(element) {

@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { CANVAS_KEYS, shownKeys, type CanvasCommand } from '../canvas/keys';
 import { Button, Dialog, PropertyGrid, PropertyRow } from '../design';
 import type { MessageKey } from '../i18n/messages';
-import { applyShortcut, isMac, newCaseShortcut, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { applyShortcut, isMac, LANGUAGE_SHORTCUT, newCaseShortcut, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -78,6 +78,7 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     ...(savesAs ? [{ id: 'saveAs', words: named('saveAs'), keys: [saveAsShortcut(mac)] }] : []),
     { id: 'undo', words: named('undo'), keys: [undoShortcut(mac)] },
     { id: 'redo', words: named('redo'), keys: [redoShortcut(mac)] },
+    { id: 'language', words: t('keysLanguage'), keys: [LANGUAGE_SHORTCUT] },
     { id: 'menuBar', words: t('keysMenuBar'), keys: ['F10'] },
     // A notice, and the message with Undo after a change, take no focus by themselves: DATUM's F6 reaches them.
     { id: 'notice', words: t('keysNotice'), keys: ['F6'] },

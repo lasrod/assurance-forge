@@ -147,6 +147,9 @@ pub struct Module {
 /// [`page`]'s `modules`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
+    /// The language the case's texts are read and drawn in, where it is not
+    /// the words' (#1690): [`svg::Words::texts`].
+    pub texts: Option<String>,
     /// Each node's description: its statement, as T3 reads it in the
     /// export's language and Element Properties names it.
     pub descriptions: bool,
@@ -1310,7 +1313,7 @@ pub fn page(
             .chain(pieces.iter().map(|piece| &piece.diagram))
             .collect::<Vec<_>>(),
     )?;
-    let drawings = drawings(&shown, language);
+    let drawings = drawings(&shown, language, reading.texts.as_deref());
     let mut data = data(main, modules, &drawings, language, reading);
     if let Value::Object(data) = &mut data
         && !pieces.is_empty()
@@ -1365,6 +1368,7 @@ pub(crate) fn legend_data(pieces: &[af_layout::legend::Piece], language: &str) -
         title: "",
         description: "",
         language,
+        texts: None,
     };
     Value::Array(
         pieces
@@ -1415,9 +1419,9 @@ fn renamed_groups(element: &mut Element) {
 }
 
 /// Each of `shown` drawn by [`svg::drawing`] with its title and
-/// description in `language`, each node titled as [`crate::node_title`]
-/// says.
-pub(crate) fn drawings(shown: &[&Shown<'_>], language: &str) -> Vec<Element> {
+/// description in `language`, its text in `texts` where that is another,
+/// each node titled as [`crate::node_title`] says.
+pub(crate) fn drawings(shown: &[&Shown<'_>], language: &str, texts: Option<&str>) -> Vec<Element> {
     shown
         .iter()
         .map(|each| {
@@ -1432,6 +1436,7 @@ pub(crate) fn drawings(shown: &[&Shown<'_>], language: &str) -> Vec<Element> {
                 title: each.title,
                 description: each.description,
                 language,
+                texts,
             };
             svg::drawing(each.diagram, &words, titles)
         })

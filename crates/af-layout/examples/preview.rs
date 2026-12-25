@@ -43,6 +43,7 @@ fn run() -> Result<(), String> {
         title: &input,
         description: "",
         language: &language,
+        texts: None,
     };
     let titles = |node: &af_layout::DiagramNode| {
         view.nodes

@@ -97,7 +97,7 @@ impl WasmCore {
 
     /// The review packet of `node`, with the user's `intent` (PK1).
     /// `PacketResult` as JSON.
-    pub fn packet(&self, node: &str, intent: Option<String>) -> Result<String, JsError> {
+    pub fn packet(&mut self, node: &str, intent: Option<String>) -> Result<String, JsError> {
         json(&self.core.packet(node, intent.as_deref()))
     }
 

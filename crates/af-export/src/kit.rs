@@ -215,7 +215,7 @@ pub fn kit(
             .chain(pieces.iter().map(|piece| &piece.diagram))
             .collect::<Vec<_>>(),
     )?;
-    let drawings = page::drawings(&shown, language);
+    let drawings = page::drawings(&shown, language, reading.texts.as_deref());
     let mut data = page::data(main, modules, &drawings, language, reading);
     // The legend (#1320): the symbols the views draw.
     if let Value::Object(data) = &mut data
@@ -251,6 +251,7 @@ pub fn kit(
             title: main.title,
             description: main.description,
             language,
+            texts: reading.texts.as_deref(),
         },
         notice,
         titles,

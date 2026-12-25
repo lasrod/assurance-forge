@@ -65,10 +65,9 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   await expect(english).toHaveAttribute('lang', 'en');
   // Each field is named by its language, in the interface's language.
   await expect(english).toHaveAccessibleName('説明 EN（英語）');
-  // The diagram shows the English, the interface being Japanese: said on that field (LG5).
-  await expect(page.getByTestId('element-statement-shown')).toContainText('表示中');
-  await expect(english).toHaveAccessibleDescription(/図に表示中/);
-  // In Japanese, an empty field, and the English under it, read only.
+  // The diagram is read in English, as the switch starts there: nothing to say of it (LG5, #1690).
+  await expect(page.getByTestId('element-statement-shown')).toHaveCount(0);
+  // In Japanese, an empty field, and the English under it, read only, which the diagram still shows.
   await showLanguage(page, 'JA');
   const held = page.getByTestId('element-statement-held');
   await expect(english).toHaveCount(0);
@@ -511,9 +510,9 @@ test('a case in English, German and French: German is the second language, Frenc
   await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('Description DE, German');
   await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'de');
   await expect(others).toHaveCount(2);
-  // G3 holds German alone: the diagram shows it, and its field says so (LG5).
+  // G3 holds German alone: read in English, the diagram shows it, and its row says so (LG5).
   await select(page, 'G3');
-  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleDescription(/Shown in the diagram/);
+  await expect(page.getByTestId('element-statement-second')).not.toHaveAccessibleDescription(/Shown in the diagram/);
   await showLanguage(page, 'EN');
   await expect(page.getByTestId('element-statement')).toHaveValue('');
   await expect(page.getByTestId('element-statement-held')).toContainText('Shown');

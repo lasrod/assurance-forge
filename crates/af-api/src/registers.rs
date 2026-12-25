@@ -410,14 +410,12 @@ impl Core {
         let shown = open
             .package
             .as_deref()
-            .and_then(|package| shown_view(document, &open.view, package, &self.language));
+            .and_then(|package| shown_view(document, &open.view, package, &open.reads));
         // Every pattern's copy in the case, shown or not: Element Properties
         // reads a node of one from its own view (`element_details`).
         let copies: Vec<view::View> = af_terms::scope::pattern_packages(document)
             .iter()
-            .filter_map(|package| {
-                view::pattern_view(document, package.id().as_str(), &self.language)
-            })
+            .filter_map(|package| view::pattern_view(document, package.id().as_str(), &open.reads))
             .collect();
         let mut texts: Vec<String> = Vec::new();
         for view in std::iter::once(&open.view)
@@ -447,7 +445,7 @@ impl Core {
         let open = self.open.as_ref()?;
         let document = open.session.document();
         let rows =
-            af_registers::evidence::evidence(open.session.document(), &open.view, &self.language)
+            af_registers::evidence::evidence(open.session.document(), &open.view, &open.reads)
                 .into_iter()
                 .map(|row| contract::EvidenceRow {
                     id: row.id,
@@ -484,7 +482,7 @@ impl Core {
                                     .and_then(|resource| resource.location())
                                     .map(|values| values.values().to_vec())
                                     .unwrap_or_default(),
-                                &self.language,
+                                &open.reads,
                             ),
                             resource: location.resource,
                             text: location.text,
@@ -519,7 +517,7 @@ impl Core {
                 .collect();
         Some(contract::EvidenceRegister {
             revision: self.revision,
-            language: self.language.clone(),
+            language: open.reads.clone(),
             rows,
         })
     }
@@ -670,7 +668,7 @@ impl Core {
     pub fn citable_evidence(&self) -> Option<contract::CitableEvidence> {
         let open = self.open.as_ref()?;
         let rows =
-            af_registers::evidence::citable(open.session.document(), &open.view, &self.language)
+            af_registers::evidence::citable(open.session.document(), &open.view, &open.reads)
                 .into_iter()
                 .map(|row| contract::CitableRow {
                     id: row.id,
@@ -694,7 +692,7 @@ impl Core {
                 .collect();
         Some(contract::CitableEvidence {
             revision: self.revision,
-            language: self.language.clone(),
+            language: open.reads.clone(),
             rows,
         })
     }
@@ -862,7 +860,7 @@ impl Core {
             id: node.id,
             identifier: node.identifier,
         };
-        let rows = af_registers::cse::claims(open.session.document(), &open.view, &self.language)
+        let rows = af_registers::cse::claims(open.session.document(), &open.view, &open.reads)
             .into_iter()
             .map(|claim| contract::CseClaim {
                 node: side(claim.node),
@@ -935,7 +933,7 @@ impl Core {
             .count();
         Some(contract::CseRegister {
             revision: self.revision,
-            language: self.language.clone(),
+            language: open.reads.clone(),
             modular: modules > 1,
             rows,
         })

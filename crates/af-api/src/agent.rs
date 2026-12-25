@@ -55,6 +55,14 @@ pub(crate) struct Filings {
     assessments: BTreeSet<(String, String, u64)>,
 }
 
+/// What the user is shown of the case, put aside while an agent's request is
+/// answered in the interface language (#1690).
+struct Reading {
+    language: String,
+    view: af_gsn::view::View,
+    kept: crate::Kept,
+}
+
 impl Filings {
     /// What a read leaves out: the ids and the marks, not the findings as
     /// they were filed, which only [`Sessions::as_filed`] compares.
@@ -1073,11 +1081,16 @@ impl Core {
         // While the user has a proposal open, the application shows the
         // case as it leaves it; an agent reads the case (DL11), and files
         // against it (AU5). The catalogue needs no case.
-        let shown = if matches!(request, Request::Guidelines(_)) {
-            None
+        let of_case = !matches!(request, Request::Guidelines(_));
+        // Read in the interface language, whichever of the case's two the
+        // user is reading it in (#1690): a swap on the screen changes nothing
+        // an agent is told.
+        let reading = if of_case {
+            self.interface_in_view()
         } else {
-            self.case_in_view()
+            None
         };
+        let shown = if of_case { self.case_in_view() } else { None };
         let before = self.open.as_ref().map(|open| open.review.revision());
         let answer = self.answer_on(request, context, gate);
         if let Some(shown) = shown {
@@ -1090,7 +1103,56 @@ impl Core {
                 open.problems = None;
             }
         }
+        if let Some(reading) = reading {
+            self.reading_in_view(reading);
+        }
         answer
+    }
+
+    /// Puts the case read in the interface language in the place of the
+    /// language it is shown in (#1690), and gives back what was shown, kept
+    /// aside for [`Self::reading_in_view`]. `None` when it is read in that
+    /// already: nothing is moved.
+    fn interface_in_view(&mut self) -> Option<Reading> {
+        let language = self.language.clone();
+        let open = self.open.as_mut().filter(|open| open.reads != language)?;
+        open.linked.draw(&language);
+        // With a proposal open, the case's view is put in its place next
+        // (`case_in_view`), in this language: this one is not read.
+        let view = if open.proposed.is_some() {
+            open.view.clone()
+        } else {
+            open.agents_view
+                .take()
+                .unwrap_or_else(|| open.linked.view(open.session.document(), &language))
+        };
+        let mut kept = std::mem::take(&mut open.kept);
+        // The problem list and what it is made of are the same in every
+        // language: they stay, but for a proposal's, which is not the case's.
+        if open.proposed.is_none() {
+            open.kept.listed = std::mem::take(&mut kept.listed);
+        }
+        Some(Reading {
+            language: std::mem::replace(&mut open.reads, language),
+            view: std::mem::replace(&mut open.view, view),
+            kept,
+        })
+    }
+
+    /// Puts back what [`Self::interface_in_view`] put aside.
+    fn reading_in_view(&mut self, reading: Reading) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let view = std::mem::replace(&mut open.view, reading.view);
+        let listed = std::mem::take(&mut open.kept.listed);
+        open.kept = reading.kept;
+        if open.proposed.is_none() {
+            open.agents_view = Some(view);
+            open.kept.listed = listed;
+        }
+        open.reads = reading.language;
+        open.linked.draw(&open.reads);
     }
 
     /// Puts the case's session in the place of the open proposal's, with
@@ -1098,12 +1160,11 @@ impl Core {
     /// kept aside for [`Self::proposal_in_view`]. `None` when no proposal
     /// is open: nothing is moved.
     fn case_in_view(&mut self) -> Option<(af_gsn::view::View, Option<contract::Problems>)> {
-        let language = self.language.clone();
         let open = self.open.as_mut()?;
         let proposed = open.proposed.as_mut()?;
         std::mem::swap(&mut open.session, &mut proposed.case);
         open.kept = crate::Kept::default();
-        let view = open.linked.view(open.session.document(), &language);
+        let view = open.linked.view(open.session.document(), &open.reads);
         Some((
             std::mem::replace(&mut open.view, view),
             open.problems.take(),

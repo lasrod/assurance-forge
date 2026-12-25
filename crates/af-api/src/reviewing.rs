@@ -207,7 +207,7 @@ impl Core {
         // Read back before it is given out, as the case's write is (S1): a
         // report that would not open again is never marked saved.
         let reads = af_sccg::built_in().is_ok_and(|catalogue| {
-            let view = open.linked.view(case, &self.language);
+            let view = open.linked.view(case, &open.reads);
             af_review::report::read(
                 &bytes,
                 af_review::Case {
@@ -297,7 +297,7 @@ impl Core {
         // the review, and any proposal open, as they are.
         let read = {
             let case = open.case().document();
-            let view = open.linked.view(case, &self.language);
+            let view = open.linked.view(case, &open.reads);
             af_review::report::read_saved(
                 bytes,
                 af_review::Case {
@@ -410,7 +410,7 @@ impl Core {
         let case_view = open
             .proposed
             .as_ref()
-            .map(|proposed| open.linked.view(proposed.case.document(), &self.language));
+            .map(|proposed| open.linked.view(proposed.case.document(), &open.reads));
         let against = open.case().document();
         // What the proposals others are built on leave, so an element one
         // of those created is named in the changes of one built on it (AU4).
@@ -433,7 +433,7 @@ impl Core {
                 let (_, document) = left.pop()?;
                 Some((
                     after.clone(),
-                    (open.linked.view(&document, &self.language), document),
+                    (open.linked.view(&document, &open.reads), document),
                 ))
             })
             .collect();
@@ -520,7 +520,7 @@ impl Core {
                         made.checking = checking;
                         made.reopens =
                             af_review::Review::reopens(proposal, &|made| open.session.undone(made));
-                        made.pattern = pattern_files.proposed(proposal, &self.language);
+                        made.pattern = pattern_files.proposed(proposal, &open.reads);
                         // Why, only while it is stale: one held so and undone
                         // back is current, and keeps its reason unshown (AU2).
                         let held = if checking {
@@ -984,9 +984,29 @@ impl Core {
     }
 
     /// The review packet of the node `node`, as the case is shown, in the
-    /// interface language, with the user's `intent`, if any (PK1, PK6).
-    pub fn packet(&self, node: &str, intent: Option<&str>) -> contract::PacketResult {
-        self.packet_for(node, intent, None, &std::collections::BTreeSet::new())
+    /// interface language, with the user's `intent`, if any (PK1, PK6): as
+    /// an agent is given it, whichever language the case is read in (#1690).
+    pub fn packet(&mut self, node: &str, intent: Option<&str>) -> contract::PacketResult {
+        let language = &self.language;
+        let shown = self
+            .open
+            .as_mut()
+            .filter(|open| open.reads != *language)
+            .map(|open| {
+                open.linked.draw(language);
+                let view = open.linked.view(open.session.document(), language);
+                (
+                    std::mem::replace(&mut open.reads, language.clone()),
+                    std::mem::replace(&mut open.view, view),
+                )
+            });
+        let packet = self.packet_for(node, intent, None, &std::collections::BTreeSet::new());
+        if let (Some(open), Some((reads, view))) = (self.open.as_mut(), shown) {
+            open.linked.draw(&reads);
+            open.reads = reads;
+            open.view = view;
+        }
+        packet
     }
 
     /// The packet of `node` read for the review that filed `current`,
@@ -1011,7 +1031,7 @@ impl Core {
             view: &open.view,
             catalogue,
         };
-        let glossary = af_terms::glossary(document, &self.language);
+        let glossary = af_terms::glossary(document, &open.reads);
         let sources = af_review::Sources {
             glossary: &glossary,
             review: &open.review,

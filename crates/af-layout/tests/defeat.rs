@@ -228,6 +228,7 @@ fn the_svg_export_draws_every_cross_over_the_node_s_text() {
         title: "Defeat",
         description: "The defeat fixture",
         language: "en",
+        texts: None,
     };
     let mut svg = String::new();
     af_layout::svg::drawing(&diagram, &words, |_| None).write(&mut svg);

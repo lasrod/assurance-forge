@@ -112,6 +112,11 @@ export function facesOnDemand(core: Core, faces: () => Promise<void>, wait?: { b
       if (language === 'ja') faces().catch(() => undefined);
       return core.setLanguage(language);
     },
+    readIn: async (language) => {
+      // As above: the diagram of the texts read in Japanese will want them.
+      if (language.split('-')[0].toLowerCase() === 'ja') faces().catch(() => undefined);
+      return core.readIn(language);
+    },
     japaneseFaces: faces,
   };
 }

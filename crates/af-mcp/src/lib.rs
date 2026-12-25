@@ -933,11 +933,11 @@ impl Server {
             ),
             None => core.own_language(),
         };
-        core.set_language(
-            language
-                .as_deref()
-                .unwrap_or(af_terms::text::DEFAULT_LANGUAGE),
-        );
+        let reads = language
+            .as_deref()
+            .unwrap_or(af_terms::text::DEFAULT_LANGUAGE);
+        core.set_language(reads);
+        core.read_in(reads);
         // The files it cites by `href`, beside it (modular-files plan SF2):
         // read only inside a folder this server is allowed (SF6).
         self.link_files(&mut core, &path);

@@ -29,7 +29,7 @@ fn opened(bytes: &[u8], language: &str) -> Core {
     core
 }
 
-fn packet(core: &Core, node: &str, intent: Option<&str>) -> ReviewPacket {
+fn packet(core: &mut Core, node: &str, intent: Option<&str>) -> ReviewPacket {
     match core.packet(node, intent) {
         PacketResult::Packet { packet, .. } => *packet,
         PacketResult::Refused { code, arguments } => panic!("refused {code} {arguments:?}"),
@@ -52,8 +52,8 @@ fn code(result: ReviewResult) -> String {
 
 #[test]
 fn pk6_the_packet_as_shown_and_as_json() {
-    let core = opened(&sample(), "en");
-    let g3 = packet(&core, "G3", None);
+    let mut core = opened(&sample(), "en");
+    let g3 = packet(&mut core, "G3", None);
     assert_eq!(g3.node.id, "G3");
     assert_eq!(g3.node.identifier.as_deref(), Some("G3"));
     assert_eq!(
@@ -115,14 +115,14 @@ fn pk6_the_packet_as_shown_and_as_json() {
     // it runs.
     assert_eq!(precheck.id, "check-explicit-strategy");
     assert_eq!(precheck.result, "clear");
-    let g1 = packet(&core, "G1", None);
+    let g1 = packet(&mut core, "G1", None);
     assert_eq!(g1.prechecks[0].result, "clear");
 }
 
 #[test]
 fn pk6_the_intent_is_in_the_packet_and_refusals_are_codes() {
-    let core = opened(&sample(), "en");
-    let with = packet(&core, "G2", Some("Wet roads?"));
+    let mut core = opened(&sample(), "en");
+    let with = packet(&mut core, "G2", Some("Wet roads?"));
     let intent = with
         .packages
         .last()
@@ -136,7 +136,7 @@ fn pk6_the_intent_is_in_the_packet_and_refusals_are_codes() {
         core.packet("nothing", None),
         PacketResult::Refused { code, .. } if code == "AF-REVIEW-001"
     ));
-    let closed = Core::without_fonts(Style::default(), "en");
+    let mut closed = Core::without_fonts(Style::default(), "en");
     assert!(matches!(
         closed.packet("G1", None),
         PacketResult::Refused { code, .. } if code == "AF-REVIEW-010"
@@ -147,7 +147,7 @@ fn pk6_the_intent_is_in_the_packet_and_refusals_are_codes() {
 fn pk2_the_packet_follows_the_interface_language() {
     let mut core = opened(&sample(), "en");
     core.set_language("ja");
-    let g1 = packet(&core, "G1", None);
+    let g1 = packet(&mut core, "G1", None);
     assert!(
         g1.json
             .contains("AEB 機能はその ODD の範囲で十分に安全である。"),

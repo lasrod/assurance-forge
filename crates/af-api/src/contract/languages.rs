@@ -16,9 +16,14 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EditLanguages {
-    /// The interface language, which a text not held in it falls back from
-    /// (LG5), and which chooses the second language (LG4).
+    /// The interface language, which chooses the second language (LG4).
     pub interface: String,
+    /// The language the case's texts are read in now, on the diagram and in
+    /// every view (#1690; `Core::read_in`): one of the two, which a text not
+    /// held in it falls back from (LG5). Optional in TypeScript, as
+    /// `second_from` is.
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<String>"))]
+    pub reads: String,
     /// English: the first English tag the texts are held in (`en-GB` in a
     /// case written so), else `en` (LG3).
     pub english: String,

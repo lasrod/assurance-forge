@@ -26,6 +26,13 @@ describe('the fields of a text (LG2)', () => {
     expect(fields.tagged).toBe(true);
   });
 
+  it('a case read in Japanese marks no Japanese text, and an English one it falls back to, whatever the interface (#1690)', () => {
+    const read: EditLanguages = { ...ja('en'), reads: 'ja' };
+    const both = textFields(text([{ lang: 'en', text: 'Stops.' }, { lang: 'ja', text: '止まる。' }], 1), read);
+    expect([both.english.shown, both.second?.shown]).toEqual([false, false]);
+    expect(textFields(text([{ lang: 'en', text: 'Stops.' }], 0), read).english.shown).toBe(true);
+  });
+
   it('the field shown in the interface language carries no mark', () => {
     const fields = textFields(text([{ lang: 'en', text: 'Stops.' }, { lang: 'ja', text: '止まる。' }], 1), ja());
     expect(fields.english.shown).toBe(false);
