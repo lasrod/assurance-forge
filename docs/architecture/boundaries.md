@@ -45,7 +45,8 @@ reads each import with them:
 - **DATUM and its icons** come in through `design/`, and Tauri through
   `core/tauriCore.ts`. A package that is not listed is refused.
 - **The core** is asked through `core/Core.ts`. The compiled core is loaded in
-  `core/`, and the two adapters are chosen between in `main.tsx`.
+  `core/`, and the two adapters are chosen between in
+  `application.tsx`, which starts the application in a page.
 - **The folders below the features** (`core/`, `fonts/`, `design/`, `i18n/`,
   `shared/`, `canvas/`) do not import a feature. `viewer/`, a program of its
   own, imports three modules by name.
@@ -57,7 +58,7 @@ reads each import with them:
   `App.tsx`.
 - **A view of the centre**, what stands in place of the diagram, is a folder
   with a `view.ts` that says what `shared/centreView.ts` asks. `views.ts` lists
-  them, `main.tsx` alone hands the list to `App`, and `App.tsx` imports none. A
+  them, `main.tsx` alone hands the list to `startApplication`, and `App.tsx` imports none. A
   new view is a line in `views.ts` and its folder in the rule's `centreViews`.
   What it adds to a menu is an entry in its `view.ts`, not a line of the menu bar.
 - **The open document**: in `document/`, `useDocument.ts` holds what is on

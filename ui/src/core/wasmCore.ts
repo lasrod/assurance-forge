@@ -307,7 +307,8 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
  * download (#1110). `japanese` fetches the two Japanese faces, for a core
  * started without them (#1124): it is asked once a layout wants them, and
  * what it gives is handed to the core, as a setting is, before the layout
- * is asked again.
+ * is asked again. `make` makes every worker after `loadingWorker`'s: the
+ * one it was given, or the core started after a Cancel would be another.
  */
 export async function createWasmCore(
   fonts: FontBytes,
@@ -316,6 +317,7 @@ export async function createWasmCore(
   heard?: (download: CoreDownload) => void,
   japanese?: () => Promise<{ regular: Uint8Array; semiBold: Uint8Array }>,
   wait?: ReturnType<typeof createFacesWait>,
+  make: () => Port = newWorker,
 ): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
   const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
@@ -336,7 +338,7 @@ export async function createWasmCore(
       : given
         ? () => given
         : () => {
-            const made = first ?? newWorker();
+            const made = first ?? make();
             first = null;
             return made;
           };
