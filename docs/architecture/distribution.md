@@ -92,11 +92,13 @@ The **Web application** workflow (`.github/workflows/web.yml`) builds the
 interface from this repository and Cloudflare serves it as static assets
 from a Worker with no script (`deploy/web/`): each night's build of `main`,
 when it changed since the last daily deploy and its CI and Security runs
-passed, at `daily.assurance-forge.com`, and each published release, from
-its tag, when no later release is published and its CI and Security runs
+passed, at `daily.assurance-forge.com`, and each published release, the
+site it holds, when no later release is published and its CI and Security runs
 passed, once the maintainer approves, at `app.assurance-forge.com`: two
 origins, so each keeps its browser storage apart. The job that builds holds
-no secret and a read-only token; a job of its own attests the site; the two
+no secret and a read-only token; a job of its own attests the site; a release's site is
+built once, by the **Release** workflow, and kept with the release with its
+SBOM, checksum and attestation (#1688); the two
 deploy jobs, each in its GitHub Environment, alone see the Cloudflare token,
 check out nothing, and deploy the attested file after verifying it. Every
 response carries the headers of `deploy/web/_headers` (a CSP of

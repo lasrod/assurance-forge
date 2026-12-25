@@ -8,7 +8,9 @@
 //! - the gate lets a release older than the latest published one, or one
 //!   whose commit has not passed its checks, through to production;
 //! - a job that sees a secret, or deploys, loses its GitHub Environment,
-//!   checks out code, or deploys without the attested site;
+//!   checks out code, or deploys without the attested site: for daily the one
+//!   this run built, for production the one the published release holds, which
+//!   the Release workflow built from the same tag and commit (#1688);
 //! - the Cloudflare token reaches any job but the two deploys, each in its
 //!   own environment;
 //! - `deploy/web/_headers` loses the CSP, `frame-ancestors 'none'`, the
@@ -222,16 +224,64 @@ fn jobs(text: &str) -> Vec<Job<'_>> {
     jobs
 }
 
-/// The two deploys: the job, the environment it must run in, and what its
-/// condition must hold.
-const DEPLOYS: [(&str, &str, &str); 2] = [
-    ("deploy-daily", "daily", "github.ref == 'refs/heads/main'"),
-    (
-        "deploy-production",
-        "production",
-        "github.event_name == 'release'",
-    ),
+/// A deploy: the job, the environment it must run in, what its condition
+/// must hold, the job it must come after, the workflow that must have built
+/// the site it deploys, and how it gets that site.
+struct Deploy {
+    id: &'static str,
+    environment: &'static str,
+    condition: &'static str,
+    after: &'static str,
+    signer: &'static str,
+    from: &'static str,
+}
+
+const DEPLOYS: [Deploy; 2] = [
+    Deploy {
+        id: "deploy-daily",
+        environment: "daily",
+        condition: "github.ref == 'refs/heads/main'",
+        after: "attest",
+        signer: "web.yml",
+        from: "actions/download-artifact@",
+    },
+    Deploy {
+        id: "deploy-production",
+        environment: "production",
+        condition: "github.event_name == 'release'",
+        after: "gate",
+        signer: "release.yml",
+        from: "gh release download \"$TAG\"",
+    },
 ];
+
+/// How a deploy verifies its site: signed by `signer`, for the ref and the
+/// commit of this run, on GitHub's own runners.
+fn verifies(job: &Job, signer: &str) -> bool {
+    let script = job.lines.join("\n");
+    let Some(at) = script.find("gh attestation verify ") else {
+        return false;
+    };
+    let mut command = String::new();
+    for line in script[at..].lines() {
+        let line = line.trim();
+        let Some(more) = line.strip_suffix('\\') else {
+            command.push_str(line);
+            break;
+        };
+        command.push_str(more);
+    }
+    [
+        "--repo \"$GH_REPO\"",
+        &format!("--signer-workflow \"$GH_REPO/.github/workflows/{signer}\""),
+        "--source-ref \"$GITHUB_REF\"",
+        "--source-digest \"$GITHUB_SHA\"",
+        "--deny-self-hosted-runners",
+    ]
+    .iter()
+    .all(|part| command.contains(part))
+        && !command.contains("||")
+}
 
 /// What the workflows break of the 8 December decision, each a sentence.
 fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
@@ -322,7 +372,14 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         if !(deploys || secret) {
             continue;
         }
-        let Some((_, environment, condition)) = DEPLOYS.iter().find(|(id, _, _)| *id == job.id)
+        let Some(Deploy {
+            environment,
+            condition,
+            after,
+            signer,
+            from,
+            ..
+        }) = DEPLOYS.iter().find(|deploy| deploy.id == job.id)
         else {
             problems.push(format!(
                 "{WEB}: job {} {}: only the deploy jobs may",
@@ -340,7 +397,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         if job.names("actions/checkout") {
             problems.push(format!("{WEB}: job {} checks out code", job.id));
         }
-        if !job.needs().contains("attest") || !job.names("gh attestation verify") {
+        if !job.needs().contains(after) || !job.names(from) || !verifies(job, signer) {
             problems.push(format!(
                 "{WEB}: job {} deploys without verifying the attested site",
                 job.id
@@ -363,7 +420,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             }
         }
     }
-    for (id, _, _) in DEPLOYS {
+    for Deploy { id, .. } in DEPLOYS {
         if !jobs
             .iter()
             .any(|job| job.id == id && job.names("secrets.CLOUDFLARE_API_TOKEN"))
@@ -566,7 +623,7 @@ fn a_deploy_that_reads_the_node_version_from_a_checkout_fails() {
     // nothing else shows this before the night's deploy.
     fires(
         workflow_problems(&with_web(
-            "          node-version: ${{ needs.build.outputs.node }}",
+            "          node-version: ${{ needs.gate.outputs.node }}",
             "          node-version-file: .node-version",
         )),
         "reads a file of a checkout it does not have",
@@ -613,6 +670,36 @@ fn a_secret_in_another_job_or_a_deploy_without_the_attestation_fails() {
         )),
         "job deploy-production's condition lacks github.event_name == 'release'",
     );
+}
+
+#[test]
+fn a_release_deployed_from_anything_but_its_own_attested_site_fails() {
+    let expected = "job deploy-production deploys without verifying the attested site";
+    for (from, to) in [
+        // Built by another workflow, or of another tag or commit.
+        ("workflows/release.yml\" \\", "workflows/web.yml\" \\"),
+        (
+            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\" --source-digest \"$GITHUB_SHA\"",
+            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\"",
+        ),
+        (
+            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\"",
+            "release.yml\" \\\n           ",
+        ),
+        // Not the file on the release.
+        ("gh release download \"$TAG\"", "gh run download"),
+        (
+            "gh attestation verify \"$RUNNER_TEMP/out/$file\"",
+            "true \"$RUNNER_TEMP/out/$file\"",
+        ),
+        // Before the gate has said that it may be.
+        (
+            "    needs: gate\n    if: >-\n",
+            "    needs: prepare\n    if: >-\n",
+        ),
+    ] {
+        fires(workflow_problems(&with_web(from, to)), expected);
+    }
 }
 
 #[test]

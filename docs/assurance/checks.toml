@@ -692,8 +692,8 @@ limits = "It reads the file the settings are kept in. What the site really sends
 only = "release"
 
 [[check.from]]
-workflow = "Web application"
-job = "Build the site"
+workflow = "Release"
+job = "Web application"
 on = "Linux"
 says = ["✔ the header file holds SD16 and nothing off the origin (*ms)"]
 
@@ -731,8 +731,8 @@ limits = "The sites were pretended. The real one is a result of its own."
 only = "release"
 
 [[check.from]]
-workflow = "Web application"
-job = "Build the site"
+workflow = "Release"
+job = "Web application"
 on = "Linux"
 says = ["✔ the deployed site is checked for its commit and every header (*ms)"]
 

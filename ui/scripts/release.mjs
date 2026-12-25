@@ -538,9 +538,11 @@ const PACKAGE_SUFFIX = { windows: '-setup.exe', macos: '.dmg', linux: '.deb' };
  * (#1321, step 1 of docs/roadmap/agent-clients.md); each one's SBOM; and
  * the licence texts that go with af-mcp alone, which the others hold (#1510).
  * Named `assurance-forge-<version>-<system>-<processor>`, as the bundle
- * is (DI2; `cargo xtask distribution`).
+ * is (DI2; `cargo xtask distribution`). For `web`, the web application's
+ * site and its SBOM, which no processor names (#1688).
  */
 export function releaseFiles({ version, system, target }) {
+  if (system === 'web') return [`${SLUG}-${version}-web.tar.gz`, `${SLUG}-${version}-web.tar.gz.cdx.json`];
   const suffix = PACKAGE_SUFFIX[system];
   if (!suffix) throw new Error(`no package for the system ${system}`);
   const processor = /^([^-]+)-/.exec(target ?? '')?.[1];

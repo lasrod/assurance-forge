@@ -32,6 +32,7 @@ available, with **Reload**; the page never reloads by itself (#1568).
 | `deploy/web/_headers` | The response headers: the one file the hosting is made from (SD16) |
 | `deploy/web/wrangler.jsonc` | The Worker: static assets only, two environments, no routes, no `workers.dev` address and no preview URLs |
 | `deploy/web/package.json`, `pnpm-lock.yaml` | Wrangler, pinned, with its own lockfile |
+| `deploy/web/pack.sh` | Packs the staged site into one file, the same bytes for the same commit |
 | `deploy/web/site.mjs` | Checks the header file, stages the site from `ui/dist`, and checks the deployed site |
 | `ui/vite.config.ts` | Names the build (`__AF_BUILD__`, `version.json`, from `AF_BUILD_CHANNEL`, and `AF_AGENTS_RELEASE` for the release af-mcp is downloaded from); with `AF_PREVIEW_HEADERS=1`, `vite preview` sends the header file's headers |
 
@@ -41,7 +42,7 @@ A run goes like this:
    release is deployed when its tag is the workspace's version and on
    `main`, no release of a later version is published (SemVer precedence,
    `node deploy/web/site.mjs release`: a 0.3.2 fix published after 0.4.1
-   is built and not deployed, and app. keeps 0.4.1; a pre-release counts,
+   is not deployed, and app. keeps 0.4.1; a pre-release counts,
    since before 1.0 every release is one), and its commit's latest **CI**
    and **Security** runs on the push to `main` passed (otherwise the run
    fails: re-run it once they have). `main` is deployed when its commit is
@@ -49,7 +50,11 @@ A run goes like this:
    **CI** and **Security** runs on the push to `main` passed; otherwise the
    run builds and stops, and its summary says that daily was not deployed.
    Either way, checks still running are waited for, up to 105 minutes.
-2. **Build the site** (`build`; `contents: read`, no secret, no cache). The
+2. **Build the site** (`build`; `contents: read`, no secret, no cache). Not
+   for a release: the **Release** workflow built its site from the tag in the
+   same way, and the release holds it (`assurance-forge-<version>-web.tar.gz`)
+   with its SBOM, checksum and attestation, so that what `app.` serves is kept
+   with the release and is not a second build (#1688). For `main`: the
    core as WebAssembly, the interface's production build, checked for
    test-only switches and named by its channel, and the site staged:
    `public/` (the build and `_headers`) with the Worker's configuration,
@@ -57,12 +62,13 @@ A run goes like this:
    nothing uploaded, and packed into one `.tar.gz` (entries sorted, owned by
    no one, dated by the commit) with its `SHA256SUMS`.
 3. **Attest the site** (`attest`; `id-token` and `attestations` only). Only
-   for a run that deploys. GitHub's build provenance for the `.tar.gz`.
+   for a run that deploys what it built. GitHub's build provenance for the `.tar.gz`.
 4. **Deploy** (`deploy-daily` or `deploy-production`; the only jobs that see
    the Cloudflare token, each in its GitHub Environment). They check out
-   nothing and build nothing: the `.tar.gz` is read back against
-   `SHA256SUMS`, its attestation verified with `gh attestation verify`
-   against this workflow, the ref and the commit, unpacked, and deployed with
+   nothing and build nothing: the `.tar.gz`, daily's from this run and
+   production's downloaded from the release, has its attestation verified
+   with `gh attestation verify` against the workflow that built it, the ref
+   and the commit, is unpacked, and deployed with
    the Wrangler of its lockfile (no install scripts). Then `site.mjs live`
    checks that the site serves this commit's `version.json` and every header
    of the file's `/*` rule.
