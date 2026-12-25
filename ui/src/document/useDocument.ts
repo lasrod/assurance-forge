@@ -43,6 +43,7 @@ import { besideEdit } from '../shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
 import type { Language } from '../i18n/messages';
 import type { TextOutcome } from '../properties/textDraft';
+import { languageAsks } from './languageAsks';
 import type { Edits, EditKind } from './edits';
 import { useKnownCause } from '../shell/useSiteUpdate';
 import { relayoutFailed, showInstead, type DocumentState, type EditShown, type Opening, REVIEW_NOT_ANSWERED } from './documentState';
@@ -491,32 +492,32 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * at the same revision, as for a text size. `follow` moves the view with
    * the new layout, before it is drawn.
    */
-  const readAsked = useRef(0);
+  const [askLanguage] = useState(languageAsks);
   const readIn = useCallback(
     async (tag: string, follow: (before: DiagramAt | null, next: DiagramAt) => void) => {
       if (!core) return;
       const request = latest.current;
-      const mine = (readAsked.current += 1);
-      // Another asked for since is what is drawn, not this one before it.
-      const wanted = () => request === latest.current && mine === readAsked.current;
-      try {
-        if (!(await core.readIn(tag)) || !wanted()) return;
-        const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), core.history(), core.packages()]);
-        if (!wanted()) return;
-        const before = diagramRef.current;
-        if (next && newerDiagram(before, next, shown.current) === next) follow(before, next);
-        showRelayout(next);
-        if (rows && rows.revision === shown.current) setOutline(rows);
-        // The names of the modules and a pattern's own description, as with the diagram.
-        if (past.revision === shown.current) {
-          setPackages(held);
-          setHistory((now) => (now === null || now.revision === past.revision ? past : now));
-        }
-      } catch (error) {
-        if (wanted()) setState(relayoutFailed(error));
-      }
+      await askLanguage({
+        current: () => request === latest.current,
+        tell: () => core.readIn(tag),
+        draw: async (wanted) => {
+          const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), core.history(), core.packages()]);
+          if (!wanted()) return false;
+          const before = diagramRef.current;
+          if (next && newerDiagram(before, next, shown.current) === next) follow(before, next);
+          showRelayout(next);
+          if (rows && rows.revision === shown.current) setOutline(rows);
+          // The names of the modules and a pattern's own description, as with the diagram.
+          if (past.revision === shown.current) {
+            setPackages(held);
+            setHistory((now) => (now === null || now.revision === past.revision ? past : now));
+          }
+          return true;
+        },
+        fail: (error) => setState(relayoutFailed(error)),
+      });
     },
-    [core, showRelayout, setOutline],
+    [core, askLanguage, showRelayout, setOutline],
   );
 
   // View ▸ Draw shared elements once (#996): given to the core before a

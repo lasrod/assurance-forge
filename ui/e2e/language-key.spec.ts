@@ -223,6 +223,16 @@ test('the focus stays with the switch, its (?) and a text’s menu', async ({ pa
   expect(key!.x - (group!.x + group!.width)).toBeLessThan(24);
 });
 
+test('pressed faster than the diagram is drawn, all end in the same language', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G2');
+  for (let press = 0; press < 5; press += 1) await page.keyboard.press('F8');
+  await shows(page, 'JA');
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press('F8');
+  await shows(page, 'JA');
+  await expect(second(page)).toHaveValue(JAPANESE);
+});
+
 test('a held key swaps once, and none while an input method composes', async ({ page, browserName }) => {
   await opened(page);
   await select(page, 'G2');
