@@ -327,7 +327,7 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
             "\n## {}\n\n**Passed** on {}, on {}.\n",
             passed.title,
             day(&passed.date),
-            systems.join(" and "),
+            in_words(&systems),
         );
         let failed: usize = passed.runs.iter().map(|run| run.failed_before).sum();
         if failed > 0 {
@@ -362,6 +362,14 @@ pub fn page(name: &str, page: &Page, checks: &[Check]) -> Result<String, String>
          stays.\n",
     );
     Ok(out)
+}
+
+/// The names as a sentence has them: "Linux, Windows and macOS".
+fn in_words(names: &[&str]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
 }
 
 /// `2026-12-25` as `25 December 2026`; anything else as it is.
@@ -670,5 +678,19 @@ fn gh(root: &Path, arguments: &[&str]) -> Result<String, String> {
             "gh: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn systems_are_listed_as_a_sentence_lists_them() {
+        for (names, words) in [
+            (&["Linux"][..], "Linux"),
+            (&["Linux", "Windows"], "Linux and Windows"),
+            (&["Linux", "Windows", "macOS"], "Linux, Windows and macOS"),
+        ] {
+            assert_eq!(super::in_words(names), words);
+        }
     }
 }
