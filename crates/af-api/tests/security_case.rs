@@ -219,16 +219,27 @@ fn each_address_is_where_its_commit_has_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A CI job checks more than one thing: a Solution citing it for another of
-/// them would be given this result.
+/// A Solution says the result it opens in the result's own words. A CI job
+/// checks more than one thing: a Solution citing it for another of them would
+/// otherwise be given this result.
 #[test]
-fn a_result_is_of_one_solution_alone() {
+fn a_solution_says_the_result_it_opens() {
     let links = links().unwrap_or_else(|error| panic!("{error}"));
-    let locations = security_case::locations();
-    for location in links.results.at.keys() {
-        let citing = locations.iter().filter(|it| *it == location).count();
-        assert_eq!(citing, 1, "{location}");
+    let core = opened(&committed());
+    let mut wrong = Vec::new();
+    for row in core.evidence().expect("open").rows {
+        let address = &row.locations[0].text;
+        let heading = links.results.at.values().find_map(|at| {
+            let (_, heading) = at.split_once('#')?;
+            address.ends_with(at.as_str()).then_some(heading)
+        });
+        let statement = row.statement.unwrap_or_default();
+        let said = statement.strip_prefix("Test result: ").map(anchor);
+        if said.as_deref() != heading {
+            wrong.push(format!("{:?}: {statement} opens {address}", row.identifier));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

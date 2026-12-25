@@ -1696,7 +1696,7 @@
       </taggedValue>
       <description xmi:id="description_166">
         <content>
-          <value lang="en" content="Test result: each part of the program uses only what the architecture allows it." />
+          <value lang="en" content="Test result: the parts of the program keep to the boundaries the architecture sets." />
         </content>
       </description>
     </argumentElement>
@@ -1750,7 +1750,7 @@
       </taggedValue>
       <description xmi:id="description_169">
         <content>
-          <value lang="en" content="Test result: the project's own code has no unsafe Rust." />
+          <value lang="en" content="Test result: the project's own Rust code has no unsafe code." />
         </content>
       </description>
     </argumentElement>
@@ -1926,7 +1926,7 @@
       </taggedValue>
       <description xmi:id="description_178">
         <content>
-          <value lang="en" content="Test result: the project's own code opens no network connection." />
+          <value lang="en" content="Test result: the project's own Rust code opens no network connection." />
         </content>
       </description>
     </argumentElement>
@@ -1945,7 +1945,7 @@
       </taggedValue>
       <description xmi:id="description_179">
         <content>
-          <value lang="en" content="Test result: no library for web requests is used, but for the one Tauri brings." />
+          <value lang="en" content="Test result: no common Rust library for web requests is used, but for the ones Tauri brings." />
         </content>
       </description>
     </argumentElement>

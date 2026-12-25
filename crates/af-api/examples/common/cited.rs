@@ -25,6 +25,10 @@ pub const LINKS: &str = "docs/assurance/links.json";
 /// The repository's pages of its files.
 const BLOB: &str = "https://github.com/lasrod/assurance-forge/blob";
 
+/// Where the pages of results are.
+#[allow(dead_code)] // The example alone looks for them.
+pub const RESULTS: &str = "docs/assurance/results/";
+
 /// `docs/assurance/links.json`.
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -86,63 +90,70 @@ pub fn links() -> Result<Links, String> {
 }
 
 /// Where each result is at `commit`, by the evidence it is of: on the page of
-/// `release`, the baseline's, where that has it; else on that of main,
-/// unless it is `accepted`, evidence the baseline holds to its release.
+/// the baseline's release, where that has it, and nowhere else for evidence
+/// the baseline holds to that release (`accepted`); else on that of main, or
+/// on the page that has its newest result.
 ///
 /// # Errors
 ///
-/// When the pages, their record or their checks are not there, or do not
-/// agree.
+/// When the pages or their record are not there or do not agree, or the
+/// release's page is of another commit than the baseline's.
 #[allow(dead_code)] // The example looks them up; the test reads what it wrote.
 pub fn results_at(
     root: &Path,
     commit: &str,
-    release: &str,
+    (release, released): (&str, &str),
     accepted: impl Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, String>, String> {
-    #[derive(Deserialize)]
-    struct Checks {
-        check: Vec<Check>,
-    }
-    #[derive(Deserialize)]
-    struct Check {
-        evidence: String,
-        title: String,
-    }
     #[derive(Deserialize)]
     struct Record {
         pages: BTreeMap<String, Page>,
     }
     #[derive(Deserialize)]
     struct Page {
-        passed: BTreeMap<String, serde_json::Value>,
+        commit: String,
+        passed: BTreeMap<String, Passed>,
+    }
+    #[derive(Deserialize)]
+    struct Passed {
+        title: String,
+        date: String,
     }
     let read = |path: &str| file_at(root, commit, path);
-    let checks: Checks =
-        toml::from_str(&read("docs/assurance/checks.toml")?).map_err(|error| error.to_string())?;
     let record: Record = serde_json::from_str(&read("docs/assurance/results.json")?)
         .map_err(|error| error.to_string())?;
-    let mut found = BTreeMap::new();
-    for check in checks.check {
-        let has = |page: &&str| {
-            record
-                .pages
-                .get(*page)
-                .is_some_and(|page| page.passed.contains_key(&check.evidence))
-        };
-        let pages: &[&str] = if accepted(&check.evidence) {
-            &[release]
-        } else {
-            &[release, "main"]
-        };
-        let Some(page) = pages.iter().copied().find(has) else {
-            continue;
-        };
-        let path = format!("docs/assurance/results/{page}.md");
-        let heading = part(&format!("{path}#{}", anchor(&check.title)), read)?;
-        found.insert(check.evidence, format!("{path}#{heading}"));
+    if let Some(page) = record.pages.get(release)
+        && page.commit != released
+    {
+        return Err(format!(
+            "the page of {release} is of {}, and the baseline of {released}",
+            page.commit
+        ));
     }
-    Ok(found)
+    // By evidence, the page to cite: the first by rank, then the newest.
+    let mut chosen: BTreeMap<&str, ((u8, &str), &str, &str)> = BTreeMap::new();
+    for (name, page) in &record.pages {
+        for (evidence, passed) in &page.passed {
+            let rank = match name.as_str() {
+                name if name == release => 2,
+                _ if accepted(evidence) => continue,
+                "main" => 1,
+                _ => 0,
+            };
+            let order = (rank, passed.date.as_str());
+            if chosen.get(evidence.as_str()).is_none_or(|it| it.0 < order) {
+                chosen.insert(evidence, (order, name, &passed.title));
+            }
+        }
+    }
+    chosen
+        .into_iter()
+        .map(|(evidence, (_, page, title))| {
+            let path = format!("{RESULTS}{page}.md");
+            let heading = part(&format!("{path}#{}", anchor(title)), read)?;
+            Ok((evidence.to_owned(), format!("{path}#{heading}")))
+        })
+        .collect()
 }
 
 /// The file `path` at `commit`, as git holds it.

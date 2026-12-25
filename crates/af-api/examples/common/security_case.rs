@@ -1024,7 +1024,7 @@ fn architecture() -> Node {
                                 ".github/workflows/ci.yml#rust",
                             ),
                             Solution(
-                                "Test result: each part of the program uses only what the architecture allows it.",
+                                "Test result: the parts of the program keep to the boundaries the architecture sets.",
                                 "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries",
                             ),
                         ],
@@ -1037,7 +1037,7 @@ fn architecture() -> Node {
                                 "First-party code: every crate of this repository's workspace. A dependency's unsafe code is not meant; it is fuzzed where it reads untrusted input (G1.5.3).",
                             ),
                             Solution(
-                                "Test result: the project's own code has no unsafe Rust.",
+                                "Test result: the project's own Rust code has no unsafe code.",
                                 "Cargo.toml#workspace.lints.rust",
                             ),
                         ],
@@ -1074,11 +1074,11 @@ fn architecture() -> Node {
                                         "No crate of the project's makes an outbound connection.",
                                         vec![
                                             Solution(
-                                                "Test result: the project's own code opens no network connection.",
+                                                "Test result: the project's own Rust code opens no network connection.",
                                                 "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection",
                                             ),
                                             Solution(
-                                                "Test result: no library for web requests is used, but for the one Tauri brings.",
+                                                "Test result: no common Rust library for web requests is used, but for the ones Tauri brings.",
                                                 "deny.toml#bans",
                                             ),
                                         ],

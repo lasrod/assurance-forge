@@ -41,7 +41,12 @@ fn link(name: &str, results: Option<&str>) -> Result<PathBuf, String> {
     let baseline = security_case::baseline()?;
     let accepted = |location: &str| baseline.evidence.iter().any(|it| it.location == location);
     let locations = security_case::locations();
-    let mut at = cited::results_at(&root, &results_commit, &baseline.release, accepted)?;
+    let mut at = cited::results_at(
+        &root,
+        &results_commit,
+        (&baseline.release, &baseline.commit),
+        accepted,
+    )?;
     at.retain(|location, _| locations.contains(&location.as_str()));
     let mut links = cited::Links {
         commit: commit.clone(),
@@ -131,11 +136,30 @@ fn run() -> Result<PathBuf, String> {
             .join(security_case::PATH)
     });
     if let Some((commit, _)) = &pin {
-        let cited = cited::links()?.commit;
-        if cited != *commit {
+        let links = cited::links()?;
+        let cited = &links.commit;
+        if cited != commit {
             return Err(format!(
                 "the case cites the files of {cited}, not of the release pinned: run this with \
                  --link {commit} first"
+            ));
+        }
+        // What main or a weekly run said is not of the release.
+        let page = format!(
+            "{}{}.md#",
+            cited::RESULTS,
+            security_case::baseline()?.release
+        );
+        let others: Vec<&String> = links
+            .results
+            .at
+            .values()
+            .filter(|at| !at.starts_with(&page))
+            .collect();
+        if !others.is_empty() {
+            return Err(format!(
+                "a case pinned to a release cites the results of that release alone, not \
+                 {others:?}: record them on its page, and run this with --link"
             ));
         }
     }
