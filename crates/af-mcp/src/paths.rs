@@ -255,6 +255,7 @@ mod tests {
     use super::{Beside, beside};
     #[cfg(windows)]
     use super::{Resolved, link_reachable, reachable, resolve};
+    use crate::tried::tried;
     #[cfg(windows)]
     use std::path::{Path, PathBuf};
 
@@ -333,7 +334,7 @@ mod tests {
         let linked = std::os::unix::fs::symlink(outside.join("y.json"), &report).is_ok();
         #[cfg(windows)]
         let linked = std::os::windows::fs::symlink_file(outside.join("y.json"), &report).is_ok();
-        if linked {
+        if tried(linked, "a link") {
             assert_eq!(beside(&report, &allowed), Beside::Link);
         }
         let _ = std::fs::remove_dir_all(&root);
