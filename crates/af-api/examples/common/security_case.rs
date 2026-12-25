@@ -1180,7 +1180,7 @@ fn data() -> Node {
                         "Opening a malformed or hostile case file does not harm the user's computer or other files.",
                         vec![
                             Context(
-                                "Malformed: not well-formed XML, or not SACM 2.3 as it is read strictly. Hostile: made to do harm.",
+                                "Malformed: the file is broken, or breaks the rules of the format of a case file. Hostile: made to do harm.",
                             ),
                             Context(
                                 "Harm: the file runs code, reads or changes other files, starts a program, or makes the application or the computer unusable. A case file is read as data and never run.",

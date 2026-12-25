@@ -1,7 +1,7 @@
 {
-  "commit": "a305ae2fe63612e68ab6e601577c9f63c91ac43a",
+  "commit": "902ab0d3dbba5122e56f254381cfd2e3e981bc79",
   "commits": {
-    "a305ae2fe63612e68ab6e601577c9f63c91ac43a": {
+    "902ab0d3dbba5122e56f254381cfd2e3e981bc79": {
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
       "docs/roadmap/security-1-0.md#steps": "steps",
@@ -18,6 +18,7 @@
       "docs/security/owasp.md#samm-2-where-the-project-stands": "samm-2-where-the-project-stands",
       "docs/security/owasp.md#what-is-checked-and-where": "what-is-checked-and-where",
       "docs/security/threat-model.md#712s-ten-threats": "712s-ten-threats",
+      "docs/security/threat-model.md#b1-the-users-files": "b1-the-users-files",
       "docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue": "b10-dependencies-datum-and-the-catalogue",
       "docs/security/threat-model.md#b11-the-build-and-release-path": "b11-the-build-and-release-path",
       "docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary": "b3-the-system-webview-and-the-native-boundary",
@@ -32,7 +33,7 @@
     }
   },
   "results": {
-    "commit": "a305ae2fe63612e68ab6e601577c9f63c91ac43a",
+    "commit": "902ab0d3dbba5122e56f254381cfd2e3e981bc79",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -62,8 +63,12 @@
       "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not": "docs/assurance/results/main.md#a-recovery-copy-of-an-unknown-version-or-format-is-refused",
       "crates/af-api/src/tests.rs#bytes_that_read_back_as_another_document_are_not_given_out": "docs/assurance/results/main.md#a-save-that-would-change-the-case-is-noticed",
       "crates/af-api/tests/agent.rs#a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it": "docs/assurance/results/main.md#a-finding-is-marked-with-the-ai-tool-that-filed-it",
+      "crates/af-api/tests/core.rs#a_case_over_the_node_limit_is_refused": "docs/assurance/results/main.md#a-case-file-with-more-than-a-million-parts-is-refused",
       "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it": "docs/assurance/results/main.md#a-case-file-over-the-size-limit-is-refused",
       "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused": "docs/assurance/results/main.md#a-case-file-that-defines-its-own-text-shortcuts-is-refused",
+      "crates/af-api/tests/core.rs#a_file_past_the_read_limits_is_refused": "docs/assurance/results/main.md#a-case-file-with-too-many-levels-is-refused",
+      "crates/af-api/tests/core.rs#a_refusal_carries_its_arguments": "docs/assurance/results/main.md#a-case-file-that-gives-two-elements-the-same-identifier-is-refused",
+      "crates/af-api/tests/core.rs#a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram": "docs/assurance/results/main.md#a-case-file-that-breaks-off-in-the-middle-is-refused",
       "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves": "docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered",
       "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied": "docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work",
       "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read": "docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused",
