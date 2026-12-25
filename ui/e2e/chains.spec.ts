@@ -56,13 +56,9 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await about.click();
   await expect(await toggletipSaid(page.getByTestId('review-proposal-after-tip'))).toHaveText('Accepted with P1 or after it.');
   await page.keyboard.press('Escape');
-  // Not on its own: with P1, or after it. Unavailable, saying why when tried (RV6).
-  const accept = page.getByTestId('review-proposal-accept');
-  await expect(accept).toHaveAttribute('aria-disabled', 'true');
-  await expect(accept).toHaveAccessibleDescription('Accepted with P1, or once P1 is accepted.');
-  await accept.click({ force: true });
-  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Accepted with P1, or once P1 is accepted.' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Not on its own: with P1, which the button says in Accept…'s place (#1649).
+  await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-accept-needed')).toHaveText('Accept P1 and P2…');
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept-next')).toHaveCount(0);
   // The one it is built on is a click away (RT9); previewed as it is chosen, it accepts the chain from the bar.
@@ -71,10 +67,10 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(heading(page)).toBeFocused();
   await expect(banner(page)).toContainText('Previewing P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
-  await expect(chain).toHaveText('Accept P1 and the 2 after it');
+  await expect(chain).toHaveText('Accept P1 and the 2 after it…');
   await chain.click();
   const dialog = page.getByRole('dialog', { name: 'Accept P1 and the 2 after it' });
-  await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText(['P1', 'P2', 'P3']);
+  await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText([/^P1 · Adds a new Goal/, /^P2 · Adds a new Solution/, /^P3 · Sets the statement/]);
   // Undo is said after, not before (DPr1, DPr2).
   await expect(dialog).not.toContainText('Undo');
   await dialog.getByTestId('proposal-accept-confirm').click();
@@ -196,7 +192,9 @@ test('previewed, one built on another shows that one changes as its, and is not 
   await choose(page, 'P2');
   await expect(banner(page)).toContainText('Previewing P2');
   await expect(page.getByTestId('proposal-legend-theirs')).toContainText('changed by P1, which it is built on');
-  await expect(page.getByTestId('review-proposal-accept')).toBeDisabled();
+  // Only with P1 (#1649).
+  await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-accept-needed')).toBeVisible();
   // The Goal P1 adds is marked as P1's, the Solution as P2's own.
   const drawn = await hook(page);
   expect(drawn.proposed?.theirs?.length ?? 0).toBeGreaterThan(0);
@@ -302,6 +300,22 @@ test('the Proposals filter lists each under the one it is built on, and Reject a
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(heading(page)).toBeFocused();
   await expect(row(page, 'P4')).toHaveCount(0);
+});
+
+test('one built on another is accepted with what it needs, as one change, and nothing built on it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P2');
+  await expect(banner(page)).toContainText('Previewing P2');
+  await page.getByTestId('review-proposal-accept-needed').click();
+  const dialog = page.getByRole('dialog', { name: 'Accept P1 and P2' });
+  await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText([/^P1 · Adds a new Goal/, /^P2 · Adds a new Solution/]);
+  await dialog.getByTestId('proposal-accept-confirm').click();
+  await expect(page.getByTestId('status')).toContainText('P1, P2');
+  await expect(rows(page)).toHaveCount(1);
+  // P3 needs nothing more, and is accepted alone.
+  await choose(page, 'P3');
+  await expect(page.getByTestId('review-proposal-accept')).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('review-proposal-accept-needed')).toHaveCount(0);
 });
 
 test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {

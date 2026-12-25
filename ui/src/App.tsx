@@ -73,7 +73,7 @@ import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } 
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
 import { reviewName } from './core/reviewFile';
-import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './review/ProposalBanner';
+import { acceptNeededWords, AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './review/ProposalBanner';
 import { undoable } from './shell/statusUndo';
 import { messageKey, nameWords, packageNamed, saidAtControl, statusShown, statusWords } from './shell/statusWords';
 import {
@@ -165,6 +165,8 @@ import { FindingDialog } from './review/FindingDialog';
 import { PacketDialog } from './review/PacketDialog';
 import { loadReviewer, saveReviewer } from './review/reviewer';
 import { reviewModifiedTip } from './shell/saveWords';
+import { proposalSummary } from './review/proposalWords';
+import { acceptedWith } from './review/reviewQueue';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
 import { touching, type TermName } from './review/proposalWords';
@@ -3986,20 +3988,28 @@ export function App({
           />
         )}
         {hasFile &&
-          deciding?.how === 'acceptChain' &&
+          (deciding?.how === 'acceptChain' || deciding?.how === 'acceptNeeded') &&
           (() => {
-            const chain = review?.proposals.find((each) => each.id === deciding.id)?.chain ?? [];
+            const needed = deciding.how === 'acceptNeeded' ? acceptedWith(deciding.id, review?.proposals ?? [], review?.open ?? null) : null;
+            // No longer to be accepted so, the review read again since: nothing to ask.
+            if (deciding.how === 'acceptNeeded' && needed === null) return null;
+            const chain = needed ?? review?.proposals.find((each) => each.id === deciding.id)?.chain ?? [];
             return (
               <AcceptProposalDialog
                 key={`chain-${deciding.id}`}
                 id={deciding.id}
                 chain={chain}
+                title={needed ? acceptNeededWords(needed, t) : undefined}
+                summaryOf={(id) => {
+                  const each = review?.proposals.find((proposal) => proposal.id === id);
+                  return each ? proposalSummary(each, t, reviewWords.termName) : '';
+                }}
                 finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
                 open
                 t={t}
                 recorded={recordedAs}
                 checking={reviewFreshness === 'checking'}
-                onAccept={(resolve) => acceptChain(deciding.id, resolve)}
+                onAccept={(resolve) => acceptChain(chain, resolve)}
                 onCancel={() => setDeciding(null)}
               />
             );

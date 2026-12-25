@@ -650,6 +650,13 @@
     display: inline-flex;
   }
 
+  /* What accepting several together accepts, in order: each says its id, so no marker. */
+  .af-proposal-chain {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   /* What the marks on the diagram mean: a solid outline for what the
      proposal adds, a dashed one for what it changes, in its colour. */
   .af-proposal-legend {

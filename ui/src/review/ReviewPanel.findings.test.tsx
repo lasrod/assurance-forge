@@ -69,7 +69,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, acceptNeeded: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([

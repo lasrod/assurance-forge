@@ -1265,7 +1265,8 @@ impl Review {
     }
 
     /// Accepts the chain `ids` (AU4): the first, built on none, then each
-    /// built on the one before, as [`Review::chain`] gives them; the user
+    /// built on the one before: as [`Review::chain`] gives them, or one and
+    /// all it needs, also where others are built on those (#1649). The user
     /// confirmed this list, and one built on the last since is not in it.
     /// Each is made again on what the one before leaves, and the case
     /// becomes what the last leaves, as one command undo takes back. Each
@@ -1392,16 +1393,17 @@ impl Review {
 
     /// Checks that `ids` may be accepted as a chain on `case` (AU4), before
     /// anything is closed or changed: each undecided and current, the first
-    /// built on none, each built on the one before and in the chain.
+    /// built on none, each built on the one before. Another may be built on
+    /// one of them too (#1649): it is not of the chain, and is made against
+    /// what the one it is built on leaves.
     ///
     /// # Errors
     ///
     /// As [`Review::accept_chain`] refuses before it runs a command.
     pub fn chain_acceptable(&self, ids: &[String], case: &Document) -> Result<(), Refusal> {
-        let Some(first) = ids.first() else {
+        if ids.is_empty() {
             return Err(Refusal::new(PROPOSAL_UNKNOWN, Vec::new()));
-        };
-        let chain = self.chain(first);
+        }
         for (index, id) in ids.iter().enumerate() {
             let proposal = self
                 .proposal(id)
@@ -1411,7 +1413,7 @@ impl Review {
                 return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.clone()]));
             }
             let expected = index.checked_sub(1).map(|before| &ids[before]);
-            if proposal.after.as_ref() != expected || chain.get(index) != Some(id) {
+            if proposal.after.as_ref() != expected {
                 let mut arguments = vec![id.clone()];
                 arguments.extend(proposal.after.clone());
                 return Err(Refusal::new(PROPOSAL_AFTER, arguments));

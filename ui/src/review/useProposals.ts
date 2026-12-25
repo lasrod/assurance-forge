@@ -13,6 +13,7 @@ import { narrowedBy, sharingChanged } from '../modules/moduleSharing';
 import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { acceptedWith } from './reviewQueue';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
 import type { CaseDocument } from '../document/useDocument';
@@ -74,10 +75,16 @@ export function useProposals({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram, proposalOpen]);
   // Accept… or Reject… asked of a proposal.
-  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
+  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' | 'acceptNeeded' } | null>(null);
   useEffect(() => {
     setDeciding(null);
   }, [opened]);
+  // Asked of one that can no longer be accepted with those it needs, the
+  // review read again since: closed, not to come back by itself later.
+  const neededGone = deciding?.how === 'acceptNeeded' && acceptedWith(deciding.id, review?.proposals ?? [], review?.open ?? null) === null;
+  useEffect(() => {
+    if (neededGone) setDeciding(null);
+  }, [neededGone]);
   const proposal = doc.proposal;
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef(false);
@@ -236,10 +243,9 @@ export function useProposals({
     const said = await acceptOne(id, answeredOpen(id) !== null ? t('proposalResolvedNote', { id }) : null);
     return said && !saveNeedsSaying(said) ? said : null;
   };
-  /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
-  const acceptChain = (id: string, resolve: boolean) => {
+  /** Accepts `chain`, each built on the one before, as the dialog listed it (AU4, #1649). */
+  const acceptChain = (chain: string[], resolve: boolean) => {
     setDeciding(null);
-    const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
     if (chain.length === 0) return;
     const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
     const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
@@ -400,6 +406,7 @@ export function useProposals({
     acceptNow,
     rejectNow: (id) => rejectProposal(id, ''),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
+    acceptNeeded: (id) => setDeciding({ id, how: 'acceptNeeded' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     openPattern: (id) => openProposedPattern(id),
     setWhy: async (id, why) => {

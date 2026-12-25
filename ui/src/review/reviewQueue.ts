@@ -85,6 +85,25 @@ export function nextProposal(listed: readonly string[], from: string, proposals:
   return onward.find(ready) ?? null;
 }
 
+/**
+ * What `id` is accepted with (#1649): every proposal it is built on, the
+ * first built on none, then `id`, each built on the one before. Null when
+ * it is built on none, or one of them cannot be accepted: decided, gone,
+ * stale, or changing nothing. `open` is the one previewed, which its own
+ * edits do not make stale.
+ */
+export function acceptedWith(id: string, proposals: readonly ReviewProposal[], open: string | null): string[] | null {
+  const line: string[] = [];
+  for (let next: string | null = id; next !== null; ) {
+    const proposal = proposals.find((each) => each.id === next);
+    if (!proposal || line.includes(proposal.id)) return null;
+    if (!proposalWaits(proposal) || (proposal.state !== 'current' && proposal.id !== open) || proposal.pattern !== null || proposal.changes.length === 0) return null;
+    line.unshift(proposal.id);
+    next = proposal.after;
+  }
+  return line.length > 1 ? line : null;
+}
+
 export interface QueueOptions {
   filter: ReviewFilter;
   /** Resolved findings, those whose element is gone, and accepted or rejected proposals too. */

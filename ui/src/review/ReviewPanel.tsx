@@ -24,6 +24,7 @@ import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { acceptNeededWords } from './ProposalBanner';
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
@@ -32,6 +33,7 @@ import type { ProposalAccepted, ProposalDecided, ProposalRejected } from '../doc
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 import { caseText, langOf } from '../shared/caseText';
 import {
+  acceptedWith,
   nextProposal,
   challengeGroups,
   changedSince,
@@ -95,6 +97,8 @@ export interface ProposalActions {
   reject: (id: string) => void;
   /** Asks to accept the chain from `id`, it and those built on it in a line (AU4). */
   acceptChain: (id: string) => void;
+  /** Asks to accept `id` with every one it is built on (#1649). */
+  acceptNeeded: (id: string) => void;
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
   remove: (id: string) => Promise<Removal>;
@@ -1107,6 +1111,7 @@ export function ReviewPanel({
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
     const rejectsNext = rejectsToNext(chosenProposal);
+    const needed = offers.includes('accept') && after !== null ? acceptedWith(id, proposals, open) : null;
     // `detail`: the second press of a double click on an "open next" lands on
     // whichever button of the next proposal is in its place, and does nothing.
     return (
@@ -1118,7 +1123,13 @@ export function ReviewPanel({
             {t('proposalAcceptNext')}
           </Button>
         )}
-        {offers.includes('accept') && (
+        {needed && (
+          // In Accept…'s place, which one built on another cannot have alone (#1649).
+          <Button variant="primary" data-testid="review-proposal-accept-needed" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptNeeded(id)}>
+            {acceptNeededWords(needed, t)}
+          </Button>
+        )}
+        {offers.includes('accept') && !needed && (
           // Not alone after another, nor with nothing to accept: unavailable,
           // saying why when tried (RV6).
           <Button
