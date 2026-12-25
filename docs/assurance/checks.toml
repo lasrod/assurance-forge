@@ -212,10 +212,10 @@ says = ["test tests::a_file_that_grows_past_its_cap_after_its_length_was_read_is
 
 [[check]]
 evidence = "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap"
-title = "The desktop application and the agent program read whole files only up to a limit"
+title = "The main code of the desktop application and the agent program reads whole files only up to a limit"
 checked = "The source code of the desktop application, the agent program af-mcp and the link between them was searched, by name, for the usual ways to read a whole file without a limit."
 expected = "None of them is found outside the code's own tests."
-limits = "The search is by name, so an unusual way could be missed. What a library reads is not searched."
+limits = "The search is by name, so an unusual way could be missed. The part that connects AI tools is not searched: it reads those tools' settings files in another way. What a library reads is not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -237,10 +237,10 @@ says = ["test the_shells_read_no_file_whole_but_through_a_cap ... ok"]
 
 [[check]]
 evidence = "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it"
-title = "A review report with anything wrong or unknown in it is refused"
+title = "A review report with a mistake or an unknown part in its form is refused"
 checked = "A correct review report was changed in one way at a time: broken text, another format, an unknown version, an unknown field, a value of the wrong kind, the same id twice, an unknown command, a missing field, and others like them."
 expected = "The unchanged report is read, and each changed one is refused with the reason that fits."
-limits = "It covers the kinds of change listed in the test. Fuzzing tries random ones."
+limits = "It covers the kinds of change listed in the test. A finding made with another version of the guidelines is read, even if it names a part of the review that is not known, and is marked as out of date. Fuzzing tries random changes."
 
 [[check.from]]
 workflow = "CI"
@@ -313,7 +313,7 @@ says = ["test a_copy_over_its_cap_is_refused_and_one_at_it_read ... ok"]
 [[check]]
 evidence = "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits"
 title = "Every sample case that can be saved reads back the same"
-checked = "Each sample case that the application can open and save was opened, written and read again. Each of the project's own samples was then edited, written and read again too."
+checked = "Each sample case that the application can open and save was opened, written and read again. At least eleven of the project's own samples were also edited, written and read again."
 expected = "What is read back before the edit is the same case that was opened, and what is written after the edit opens again and writes to exactly the same bytes."
 limits = "It covers the samples and one set of edits, not every possible case."
 
@@ -500,10 +500,10 @@ says = ["  ok * [webkit] › *recovery.spec.ts:* › a copy a crash left is offe
 
 [[check]]
 evidence = "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"
-title = "The page cannot name a file for the desktop application to read or write"
+title = "No command the page can use asks for the place of a file, apart from listed exceptions"
 checked = "The interface is a page that asks the desktop application to do things through a fixed set of commands. The source code of every command was read for anything the page sends that could be used as the place of a file."
-expected = "No command takes one, apart from a written list of exceptions, each with the reason why it is never used as a place."
-limits = "Whether a reason in the list is right was judged by a person, not by this check."
+expected = "No command takes anything whose kind or name says that it is the place of a file, apart from a written list of exceptions, each with the reason why it is never used as a place."
+limits = "The check goes by kinds and names. A text with another name, in a command whose name does not say that it handles files, is not noticed. Whether a reason in the list is right was judged by a person."
 
 [[check.from]]
 workflow = "CI"
@@ -522,7 +522,7 @@ evidence = "ui/eslint.config.js#no-restricted-properties"
 title = "The interface's code uses none of the browser functions that turn text into page content"
 checked = "Text from a case that is put into the page as HTML could carry a script. The interface's source code was searched for seven browser functions that do so, such as innerHTML."
 expected = "None of them is used."
-limits = "The search is by name, in the project's own code. The libraries the interface uses are not searched."
+limits = "The search is by name, in the project's own code. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -538,7 +538,7 @@ evidence = "ui/eslint.config.js#no-restricted-syntax"
 title = "The interface's code uses none of the other ways to put text into the page as HTML"
 checked = "The interface's source code was searched for the way its framework, React, offers to put HTML into the page, for frames made from text, and for document.write."
 expected = "None of them is used."
-limits = "The search is by the way the code is written, in the project's own code. The libraries the interface uses are not searched."
+limits = "The search is by the way the code is written, in the project's own code. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -551,10 +551,10 @@ says = [
 
 [[check]]
 evidence = "ui/eslint.config.js#no-new-func"
-title = "The interface's code never runs text as a program"
-checked = "The interface's source code was searched for the ways a page can run text as a program: eval, new Function, and text given to a timer."
+title = "The interface's code uses none of the usual ways to run text as a program"
+checked = "The interface's source code was searched for the ways a page can run text as a program: eval, new Function, and text written in the code and given to a timer."
 expected = "None of them is used."
-limits = "The search is by name, in the project's own code. The libraries the interface uses are not searched."
+limits = "The search is by name, in the project's own code. Text that a timer gets from elsewhere while the program runs is not noticed. A line that a developer has marked as an exception passes. The small script that runs while the application starts, and the libraries the interface uses, are not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -601,7 +601,7 @@ evidence = "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-lin
 title = "The web application works without breaking its own security settings"
 checked = "In a browser that enforces the web application's security settings, a case was opened, a diagram exported and the link to an AI agent turned on."
 expected = "The browser reports no attempt that the settings forbid, and the link goes to the user's own computer."
-limits = "It covers these three uses. It shows that the settings do not get in the way, not that they stop an attack."
+limits = "It covers these three uses. It shows that the settings do not get in the way, not that they stop an attack. The page came from a test server that sends the same settings, not from the real site."
 
 [[check.from]]
 workflow = "CI"
@@ -640,7 +640,7 @@ evidence = ".github/workflows/web.yml#deploy-production"
 title = "The released web application is served at its own address with every security setting"
 checked = "After the release was put on app.assurance-forge.com, the site was asked which version it serves and which security settings it sends."
 expected = "It serves exactly the release, and sends each security setting as it is written in the project's file."
-limits = "It was true when the release was deployed. It is not asked again later."
+limits = "It was true when the release was deployed, and is not asked again later. The security settings were read on the start page. For other files, only the file type was checked. A weakness in the hosting's encryption settings gives a warning and does not fail this check."
 only = "release"
 
 [[check.from]]
@@ -651,10 +651,10 @@ says = ["site: https://app.assurance-forge.com serves * with every header of the
 
 [[check]]
 evidence = "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december"
-title = "Only the approved steps can put a new version on the web application's addresses"
+title = "The project's own files let only the approved steps put a new version on the web application's addresses"
 checked = "The files that describe how the web application is built and put on its two addresses were read and compared with the project's decisions."
-expected = "Only the two deployment steps have the key to the hosting, each step uses only a site whose origin is proven, the build has no key, and a release is deployed only when its checks have passed."
-limits = "It reads the files in the project. The settings at the hosting company and on GitHub are not read."
+expected = "Only the two deployment steps have the key to the hosting, and the build has none. Each step first checks the proof of where the site was built. The released site is deployed only for a release, and only when its checks have passed."
+limits = "It looks for the expected words in the project's files, and deploys nothing. The settings at the hosting company and on GitHub are not read, so it does not show that someone with access to those accounts could not put up another version."
 
 [[check.from]]
 workflow = "CI"
@@ -728,7 +728,7 @@ says = ["test svg::tests::text_and_attributes_are_escaped_and_characters_xml_for
 evidence = "ui/src/viewer/locations.test.ts#is-text-when-its-scheme-runs-or-embeds-something-or-is-not-one-of-the-three"
 title = "In an exported page, an address that could run something is not a link"
 checked = "Eleven addresses that would run a script, open a file or start another program were given to the part of the exported page that makes links."
-expected = "None of them becomes a link: each is shown as text."
+expected = "None of them is accepted as a link."
 limits = "It covers these eleven addresses."
 
 [[check.from]]
@@ -780,10 +780,10 @@ says = ["test what_is_not_a_web_address_is_refused_before_the_case_is_read ... o
 
 [[check]]
 evidence = "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source"
-title = "Beside those in the case, the desktop application opens only two fixed web addresses"
+title = "The desktop application's list of its own web addresses holds only two"
 checked = "The list of the product's own web addresses was read, and an address that is not on it was asked for."
 expected = "The list holds the guidelines' licence and the project's source code, and nothing else. The other address is refused."
-limits = "It says nothing of the addresses in a case, which are a result of their own."
+limits = "Beside the list, the application also opens links of a fixed form from its list of changes. Those, and the addresses in a case, are results of their own."
 
 [[check.from]]
 workflow = "CI"
@@ -837,7 +837,7 @@ evidence = "ui/src/core/webRecovery.test.ts#removes-the-copy-of-changes-given-up
 title = "The web application removes its recovery copy once the work is saved or given up"
 checked = "A recovery copy was kept twice. The first time the changes were given up, and the second time they were saved."
 expected = "The copy is gone both times."
-limits = "It uses a stand-in for the browser's storage."
+limits = "It uses stand-ins for the browser's storage and for the part that holds the case. That the application takes these steps when a user saves or gives up is not shown here."
 
 [[check.from]]
 workflow = "CI"
@@ -878,7 +878,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folde
 title = "A review report is not written outside the allowed folders"
 checked = "A case was opened in an allowed folder. The folder was then replaced by a link to a folder that is not allowed, and the agent asked to save its review."
 expected = "The save is refused, and nothing appears in the other folder."
-limits = "It covers a folder replaced before the save starts. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+limits = "It covers a folder replaced before the save starts. On a computer that does not let the test make a link, nothing is checked, and the result does not say so."
 
 [[check.from]]
 workflow = "CI"
@@ -903,7 +903,7 @@ evidence = "crates/af-files/src/lib.rs#a_link_is_replaced_not_written_through"
 title = "Saving to a name that is a link leaves the linked file alone"
 checked = "A file was saved under a name that was a link to another file. The same was done with a link waiting at the name of the temporary file a save uses."
 expected = "The other file keeps its content both times, and the new content is in a file of its own."
-limits = "It tests the function that saves files. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+limits = "It tests the function that saves files. On a computer that does not let the test make a link, nothing is checked, and the result does not say so."
 
 [[check.from]]
 workflow = "CI"
@@ -925,10 +925,10 @@ says = ["test tests::a_link_is_replaced_not_written_through ... ok"]
 
 [[check]]
 evidence = "crates/af-mcp/tests/stdio.rs#no_sequence_of_af_mcps_tools_on_a_file_changes_the_case"
-title = "Nothing an agent can call changes a case file"
+title = "When the agent program works on a file, nothing an agent calls changes the case"
 checked = "With three sample cases, every tool the agent program offers was called three times in each of three mixed orders. After each call, every file in the folder was compared with what it was at the start."
 expected = "No file has changed, but for the review report that is saved beside a case."
-limits = "It covers these orders and samples, with the agent program working on a file and not in the application."
+limits = "It covers these orders and samples, with the agent program working on a file and not in the application. Calls that were refused count too: only filing a finding and saving the review had to succeed at least once."
 
 [[check.from]]
 workflow = "CI"
@@ -953,7 +953,7 @@ evidence = "crates/af-agent/tests/tools.rs#every_tool_takes_a_closed_object_and_
 title = "Every tool an agent can call says exactly which inputs it takes"
 checked = "The description of every tool was read."
 expected = "Each one lists its inputs and allows no other."
-limits = "It reads the descriptions. That each tool also refuses an unknown input is not tried here."
+limits = "It reads the descriptions, and only their outer level: what is inside an input made of several parts is not looked at. That each tool also refuses an unknown input is not tried here."
 
 [[check.from]]
 workflow = "CI"
@@ -1003,7 +1003,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#a_cases_text_comes_back_only_in_the_fie
 title = "Text from a case reaches an agent only where case text is expected"
 checked = "Text in a case could be written to look like instructions to an AI agent. Sample cases and their reviews had every text marked, and every tool was then called, on a file and in the application. Each answer, and the agent program's log, was searched for the marks."
 expected = "The marks appear only in the parts of an answer that are meant for the case's content, and nowhere else."
-limits = "It shows where the text appears. It does not show that an AI model will never follow it."
+limits = "It shows where the text appears. It does not show that an AI model will never follow it. The application was a stand-in, without its window."
 
 [[check.from]]
 workflow = "CI"
@@ -1053,7 +1053,7 @@ evidence = "crates/af-link/tests/link.rs#a_wrong_token_or_another_instance_is_no
 title = "A program without the right key cannot connect to the desktop application"
 checked = "The agent program connects to the desktop application with a secret key that the application makes. A connection was tried with a wrong key, and with the name of another running copy of the application."
 expected = "Both are refused, and the right key is let in."
-limits = "A program that can read the user's own files can read the key, and is then let in."
+limits = "A program that can read the user's own files can read the key, and is then let in. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1101,9 +1101,9 @@ says = ["test a_token_is_compared_whole ... ok"]
 [[check]]
 evidence = "crates/af-link/tests/link.rs#the_pipe_and_the_record_are_the_users_alone"
 title = "On Windows, no other user can reach the connection and its key"
-checked = "The desktop application was given its connection for agents. Windows was then asked who may use the connection, and who may read the file with the key."
+checked = "The part of the desktop application that makes the connection for agents was started. Windows was then asked who may use the connection, and who may read the file with the key."
 expected = "Windows names the user and its own system account, and nobody else."
-limits = "An administrator of the computer can change these rights."
+limits = "An administrator of the computer can change these rights. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1116,7 +1116,7 @@ evidence = "crates/af-link/tests/link.rs#a_remote_client_is_rejected"
 title = "On Windows, the connection for agents refuses other computers"
 checked = "The connection was tried the way another computer on the network would reach it."
 expected = "It is refused."
-limits = "It was tried from the same computer, through its network name. Where file sharing is off, the test cannot try it and is left out, and the result does not say so."
+limits = "It was tried from the same computer, through its network name. Where file sharing is off, the test cannot try it and is left out, and the result does not say so. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1127,9 +1127,9 @@ says = ["test a_remote_client_is_rejected ... ok"]
 [[check]]
 evidence = "crates/af-link/tests/link.rs#the_folder_the_record_and_the_socket_are_the_users_alone"
 title = "On Linux and macOS, only the user can reach the connection and its key"
-checked = "The desktop application was given its connection for agents. The rights to its folder, to the file with the key and to the connection were then read."
+checked = "The part of the desktop application that makes the connection for agents was started. The rights to its folder, to the file with the key and to the connection were then read."
 expected = "Each gives access to the user alone."
-limits = "An administrator of the computer has access all the same."
+limits = "An administrator of the computer has access all the same. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1189,10 +1189,10 @@ says = ["test filing_is_asked_apart_and_always_is_kept_for_the_client ... ok"]
 
 [[check]]
 evidence = "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes"
-title = "Turning agents off ends the connection and withdraws what was allowed"
+title = "Turning agents off stops listening for them and withdraws the permission to read"
 checked = "An agent was allowed to read the case, and agents were then turned off in the desktop application."
-expected = "The application no longer listens for agents, and the permission to read is gone."
-limits = "AI tools the user has always allowed to file stay on that list, for when agents are turned on again."
+expected = "The application reports that it no longer listens for agents, and the permission to read is gone."
+limits = "No agent tried to use its connection afterwards. Only the permission to read was tried. AI tools the user has always allowed to file stay on that list, for when agents are turned on again."
 
 [[check.from]]
 workflow = "CI"
@@ -1286,7 +1286,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#a_read_is_tried_again_and_a_change_is_n
 title = "A change is never sent twice when the connection breaks"
 checked = "The connection to the application was broken while an agent filed a finding, and again while it read the review."
 expected = "The finding is sent once, and the agent is told that it may or may not have arrived. The reading is tried once more, and answered."
-limits = "It covers one tool that changes something and one that reads."
+limits = "It covers one tool that changes something and one that reads. The application was a stand-in, without its window."
 
 [[check.from]]
 workflow = "CI"
@@ -1310,8 +1310,8 @@ says = ["test a_read_is_tried_again_and_a_change_is_never_sent_twice ... ok"]
 evidence = "crates/af-mcp/tests/web.rs#only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in"
 title = "Another web site cannot connect to the agent program"
 checked = "The agent program listens on the user's computer for the web application. Connections were tried as another site, as another program on the computer, as a page with no address, and under a false computer name."
-expected = "Each is refused and logged. Only the web application's own addresses are let in."
-limits = "A program on the computer that is not a browser can pretend to be the web application. It still needs the pairing code."
+expected = "Each is refused and logged. The web application's address is let in, and so is one that was added when the program was started."
+limits = "A program on the computer that is not a browser can pretend to be the web application. It still needs the pairing code. Of the web application's two addresses, one was tried."
 
 [[check.from]]
 workflow = "CI"
@@ -1511,7 +1511,7 @@ evidence = "crates/af-mcp/tests/cited_file.rs#a_link_to_another_computers_share_
 title = "On Windows, a link to another computer is refused before it is followed"
 checked = "Following such a link would offer the user's sign-in to the other computer. Links to shared folders on other computers were placed inside an allowed folder, and an agent asked for files through them."
 expected = "Each is refused, and too quickly for the other computer to have been contacted."
-limits = "That it was not contacted is judged by the time. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+limits = "That it was not contacted is judged by the time. Links the computer does not let the test make are left out. If it can make none, nothing is checked. The result does not say so in either case."
 
 [[check.from]]
 workflow = "CI"
@@ -1573,8 +1573,8 @@ says = ["test over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_insi
 evidence = "crates/af-mcp/tests/cited_file.rs#a_file_missing_too_large_or_not_text_is_refused"
 title = "A cited file that is missing, too large or not text is refused"
 checked = "An agent asked for cited files that do not exist, that are one byte over the limit of 1 MiB, that are not text, such as a PDF, and for one on a web site."
-expected = "Each is refused with its reason, and the web site is not contacted. A text file of exactly the largest size is read."
-limits = "It covers the kinds of file listed in the test."
+expected = "Each is refused with its reason. A text file of exactly the largest size is read."
+limits = "It covers the kinds of file listed in the test. That the web site is not contacted is not measured."
 
 [[check.from]]
 workflow = "CI"
@@ -1668,7 +1668,7 @@ evidence = "crates/af-link/tests/link.rs#find_takes_the_one_that_answers_and_rem
 title = "The agent program connects only to an application that is really running"
 checked = "The agent program looked for the application where none was running, where a crash had left a trace of one, and where one was running."
 expected = "It finds only the running one, and removes the trace the crash left."
-limits = "It covers one application at a time."
+limits = "It covers one application at a time. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1716,9 +1716,9 @@ says = ["test several_applications_are_counted_and_none_chosen ... ok"]
 [[check]]
 evidence = "crates/af-agent/tests/tools.rs#the_tool_list_is_held"
 title = "No tool lets an agent accept, reject or apply a proposal"
-checked = "The list of everything an agent can ask Assurance Forge to do was compared with a fixed list that a person has read."
-expected = "The two lists are the same, tool for tool, and none of the tools accepts, rejects or applies a proposal."
-limits = "It compares the names of the tools. What each tool does is shown by other results."
+checked = "The list of everything an agent can ask Assurance Forge to do was compared with a fixed list kept in the project."
+expected = "The two lists are the same, tool for tool. The fixed list has no tool named for accepting, rejecting or applying a proposal."
+limits = "It compares the names of the tools. What each one does is shown by other results."
 
 [[check.from]]
 workflow = "CI"
@@ -1860,8 +1860,8 @@ says = ["test mf8_a_findings_client_is_kept ... ok"]
 [[check]]
 evidence = "crates/af-api/tests/agent.rs#a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it"
 title = "A finding is marked with the AI tool that filed it"
-checked = "An agent filed a finding on what it had been given to read. The review and the list of problems were then read."
-expected = "Both name the agent. A page of the review from before the filing is refused, so that the agent reads it again."
+checked = "An agent filed a finding on what it had been given to read. The review and the list of problems were then read. The case was then changed, and the agent tried to file from what it had read before."
+expected = "Both name the agent. The filing from before the change is refused, so that the agent reads the case again. So is a page of the review from before a later filing."
 limits = "The name is the one the agent gives itself."
 
 [[check.from]]
@@ -1950,7 +1950,7 @@ evidence = ".github/workflows/security.yml#cargo-deny"
 title = "No Rust library with a known vulnerability is used"
 checked = "The exact versions of all the Rust libraries the program is built from were compared with the public list of known vulnerabilities, RustSec. It was also checked that one library that nobody maintains any more, chrono, is in no part of the program."
 expected = "No library has a known vulnerability or has been withdrawn, and chrono is not used."
-limits = "It covers what was known that day. Two warnings about older Linux libraries that the program uses only indirectly are not reported here, and are listed with their reasons in the project."
+limits = "It covers what was known that day. A warning that a library is unsafe in some uses, or no longer maintained, is reported here only for libraries the program uses directly. Two are known among the others, both on Linux: glib, which has a memory safety fault, and proc-macro-error, which nobody maintains. The check against OSV lists both as exceptions, with the reasons."
 
 [[check.from]]
 workflow = "Security"
@@ -1979,7 +1979,7 @@ evidence = ".github/workflows/security.yml#osv-scanner"
 title = "No library with an unexplained known vulnerability is used"
 checked = "The exact versions of all the libraries, those in Rust and those of the interface, the website and the deployment, were compared with OSV, a public database of known vulnerabilities."
 expected = "None has a known vulnerability, but for the exceptions the project has written down."
-limits = "It covers what was known that day. There are three exceptions, each with a reason and an end date: chrono, which is not used, and two older libraries used on Linux alone, glib and proc-macro-error."
+limits = "It covers what was known that day. There are three exceptions, each with a reason and an end date. glib, in the Linux application, has a known memory safety fault in a part the project's own code does not use. proc-macro-error, used only to build the Linux application, and chrono, which is not used, are no longer maintained."
 
 [[check.from]]
 workflow = "Security"
@@ -1995,7 +1995,7 @@ says = [
 evidence = ".github/workflows/security.yml#sbom"
 title = "A list of all the parts the software is made of was made"
 checked = "A software bill of materials lists every library a program is built from. One was made for each part of the program, for the interface, for the website and for what deploys the web application."
-expected = "All the lists are made, and that of the agents' connection has a library that only Windows uses, which shows that every system is covered."
+expected = "The lists are made without an error. That of the agents' connection has a library that only Windows uses, which shows that the lists are not of Linux alone."
 limits = "The lists are kept for 90 days. Those of a release are kept with it."
 
 [[check.from]]
@@ -2006,6 +2006,7 @@ says = [
   "*af-desktop.cdx.json",
   "*ui.cdx.json",
   "*web-deploy.cdx.json",
+  "*website.cdx.json",
 ]
 
 [[check]]
@@ -2035,9 +2036,9 @@ says = ["test sg1_the_built_in_catalogue_is_the_pinned_release ... ok"]
 
 [[check]]
 evidence = "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for"
-title = "A damaged or unknown version of the review guidelines is refused"
+title = "Damaged review guidelines, or ones in an unknown format, are refused"
 checked = "The guidelines were changed in one way at a time: another version of their format, a review without its subject, a guideline left out or named twice, and others like them."
-expected = "The unchanged guidelines are read, and each changed version is refused."
+expected = "The unchanged guidelines are read, and so are ones in a later small revision of the same format. Every other changed version is refused."
 limits = "It covers the kinds of change listed in the test. A changed wording would not be noticed here."
 
 [[check.from]]
@@ -2086,9 +2087,9 @@ says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
 [[check]]
 evidence = ".github/workflows/security.yml#gitleaks"
 title = "No password or key was found in the project's files or their history"
-checked = "Every version of every file in the project, on all its branches, was searched for what looks like a password or a secret key."
+checked = "The history of the project's files, on all its branches, was searched for what looks like a password or a secret key."
 expected = "None is found, but for what the project has listed as harmless, each with a reason."
-limits = "The search is by pattern, so a secret of an unusual form could be missed."
+limits = "The search is by pattern, so a secret of an unusual form could be missed. Pictures, fonts, office documents, programs and some lists of libraries are skipped by the tool."
 
 [[check.from]]
 workflow = "Security"
@@ -2099,9 +2100,9 @@ says = ["*no leaks found*"]
 [[check]]
 evidence = ".github/scripts/check_tauri_config.py#check_packages"
 title = "The installers have no update channel and claim only their own file type"
-checked = "An update channel could replace the application, and a claim to a file type could take over another tool's files. The settings the installers are made from were read. The check was also tried on settings that break its rules."
-expected = "There is no update channel, and .sacm is the only file type claimed. The settings that break a rule are refused."
-limits = "It reads the settings, and not the finished installers."
+checked = "An update channel could replace the application, and a claim to a file type could take over another tool's files. The settings the installers are made from were read. The check of file types was also tried on settings for the Linux package that break its rules."
+expected = "The settings turn on no update channel, and .sacm is the only file type claimed. The Linux settings that break a rule are refused."
+limits = "It reads the settings, and not the finished installers or the program's code. The rule against an update channel was not itself tried on settings that break it."
 
 [[check.from]]
 workflow = "Security"
@@ -2117,10 +2118,10 @@ says = [
 
 [[check]]
 evidence = "crates/af-desktop/tests/packaging.rs#the_nsis_hooks_are_wired_and_name_the_sacm_association"
-title = "The Windows installer's own steps concern the .sacm file type alone"
-checked = "The Windows installer has steps that put back what .sacm files opened with before. The file with those steps, and the settings that point to it, were read."
-expected = "All four steps are there, and they name the .sacm file type and no other."
-limits = "It reads the steps. It does not install or remove the application."
+title = "The Windows installer's steps for file types are set up for .sacm"
+checked = "The Windows installer has steps of its own. Some put back what .sacm files opened with before. The file with those steps, and the settings that point to it, were read."
+expected = "All four steps are there. The one file type the application claims is .sacm, and the steps use the same name for it as the settings do."
+limits = "It reads the steps, and does not install or remove the application. It does not check that the steps do nothing else. They also replace the agent program, and when the application is removed they take that program out of the settings of the user's AI tools."
 
 [[check.from]]
 workflow = "CI"
@@ -2161,10 +2162,10 @@ says = ["test the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools .
 
 [[check]]
 evidence = "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused"
-title = "A plugin with a wrong or extra part would be noticed"
+title = "A plugin with a stray file, a wrong name or a wrong start command would be noticed"
 checked = "The plugin was changed in one way at a time, such as a stray file, a wrong name, or a start command that is not the agent program."
 expected = "Each changed plugin is refused with the reason."
-limits = "It covers the changes listed in the test. An extra start-up action in the plugin's settings is not noticed."
+limits = "It covers the changes listed in the test. Two things are not noticed: an action that starts by itself, added to the plugin's settings or to a skill, and another source of tools added to the plugin's settings."
 
 [[check.from]]
 workflow = "CI"
@@ -2282,10 +2283,10 @@ says = [
 
 [[check]]
 evidence = "ui/scripts/release.test.mjs#a-release-missing-a-file-or-with-a-file-sha256sums-does-not-hold-or-one-it-holds-not-there-is-refused"
-title = "A release with a missing or an extra file is refused"
+title = "A release with a missing file, or whose files and checksums do not match, is refused"
 checked = "The check that a release is complete was given a complete one, and ones where a file was not built, was missing, had no checksum, or had a checksum but was not there."
 expected = "The complete release passes, and each of the others is refused with the name of the file."
-limits = "The releases were made up for the test."
+limits = "The releases were made up for the test. An extra file that has a checksum was not tried."
 only = "release"
 
 [[check.from]]
@@ -2299,7 +2300,7 @@ evidence = ".github/workflows/security.yml#codeql"
 title = "The project's code was analysed for security mistakes"
 checked = "GitHub's analysis tool, CodeQL, read the whole Rust and TypeScript code with its larger set of security rules."
 expected = "The analysis runs to its end for both languages, and its findings are handed over to the project."
-limits = "It passes also when the analysis finds something: what it finds is a list on GitHub that a person decides on. A tool like this does not find every mistake."
+limits = "It passes also when the analysis finds something: what it finds is a list on GitHub that a person decides on. A tool like this does not find every mistake. Scripts in other languages, and the files that describe the automatic steps, are not read. This run was made once the change was in the main version. That each change is analysed before that is a rule set on GitHub, which this does not show."
 
 [[check.from]]
 workflow = "Security"
@@ -2367,9 +2368,9 @@ says = ["Done * runs in * second(s)"]
 [[check]]
 evidence = "ui/scripts/check-dist.mjs#switchesIn"
 title = "The built interface has none of the switches made for the tests"
-checked = "The tests use hidden switches, such as one for a pretended agent. The interface was built as it is for a release, and every file of it was searched for their names."
+checked = "The tests use hidden switches, such as one for a pretended agent. The interface was built much as it is for a release, and its scripts, pages, styles and other text files were searched for their names."
 expected = "None of the names is found."
-limits = "It finds the switches on its list. One that nobody added to the list would be missed."
+limits = "It finds the switches on its list. One that nobody added to the list would be missed. The compiled core of the program, images and fonts are not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -2379,10 +2380,10 @@ says = ["check-dist: * files, no test-only switch"]
 
 [[check]]
 evidence = "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable"
-title = "The released programs ignore the settings made for the tests"
+title = "The desktop application and the agent program ignore the settings made for the tests"
 checked = "The tests can change some limits through settings of the computer. The source code of the desktop application, the agent program and the link between them was searched for each place that reads such a setting."
 expected = "There is one such place, and it is left out of every build but the one for the tests."
-limits = "The search is by name, so an unusual way could be missed."
+limits = "The search is by name, so an unusual way could be missed. The separate program that connects AI tools, Assurance Forge Connect, is not searched."
 
 [[check.from]]
 workflow = "CI"
@@ -2405,9 +2406,9 @@ says = ["test the_release_build_reads_no_test_variable ... ok"]
 [[check]]
 evidence = ".github/workflows/ci.yml#desktop"
 title = "On Windows, a release build keeps its page locked down while it runs"
-checked = "The desktop application was built as for a release and started with a page that tries what it must not do: send a form, change its base address, load an object, show itself in a frame, and open the developer tools. It was also built without the setting that a release needs."
+checked = "The desktop application was built as for a release and started with a page that tries what it must not do: send a form, change its base address, load an object, show itself in a frame, and open the developer tools. A build in the state of a release that lacks a needed setting was also tried."
 expected = "Everything the page tries is blocked, and there are no developer tools to open. The build without the setting is refused, so that no release can load a page from the development server."
-limits = "It was tried on Windows alone."
+limits = "It was tried on Windows alone, with a page made for the check and not the real interface. Loading a script from elsewhere, or connecting elsewhere, was not tried, nor were the key and the menu that open developer tools."
 
 [[check.from]]
 workflow = "CI"
@@ -2477,7 +2478,7 @@ evidence = "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no
 title = "Assurance Forge finds no problem in this case"
 checked = "This security case was opened in Assurance Forge, and its list of problems was read."
 expected = "The list is empty."
-limits = "The application checks the form of a case, such as missing links and undefined abbreviations. It does not judge whether the argument convinces."
+limits = "The application checks the form of a case, such as missing links and undefined abbreviations. Claims that have no evidence yet, and challenges to the argument, are not counted as problems, and this case has both. It does not judge whether the argument convinces."
 
 [[check.from]]
 workflow = "CI"
@@ -2521,3 +2522,22 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test the_security_case_is_what_its_generator_makes ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/address.rs#a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does"
+title = "A link from the application's list of changes opens only when it has one of the expected forms"
+checked = "The desktop application was asked to open three links of the forms its list of changes uses, and seventeen that are nearly right, such as one that carries extra text or goes to another project."
+expected = "The three are let through, and each of the others is refused."
+limits = "It covers these addresses. That the browser opens the page is not shown here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does ... ok"]

@@ -1192,11 +1192,11 @@ fn data() -> Node {
                                 "crates/af-files/src/lib.rs#a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused",
                             ),
                             Solution(
-                                "Test result: the desktop application and the agent program read whole files only up to a limit.",
+                                "Test result: the main code of the desktop application and the agent program reads whole files only up to a limit.",
                                 "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap",
                             ),
                             Solution(
-                                "Test result: a review report with anything wrong or unknown in it is refused.",
+                                "Test result: a review report with a mistake or an unknown part in its form is refused.",
                                 "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it",
                             ),
                             Solution(
@@ -1280,7 +1280,7 @@ fn data() -> Node {
                             Term("FL7"),
                             Term("TM2"),
                             Solution(
-                                "Test result: the page cannot name a file for the desktop application to read or write.",
+                                "Test result: no command the page can use asks for the place of a file, apart from listed exceptions.",
                                 "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
                             ),
                         ],
@@ -1309,7 +1309,7 @@ fn data() -> Node {
                                                 "ui/eslint.config.js#no-restricted-syntax",
                                             ),
                                             Solution(
-                                                "Test result: the interface's code never runs text as a program.",
+                                                "Test result: the interface's code uses none of the usual ways to run text as a program.",
                                                 "ui/eslint.config.js#no-new-func",
                                             ),
                                         ],
@@ -1363,7 +1363,7 @@ fn data() -> Node {
                                 "The web application has two origins: daily.assurance-forge.com, live since 12 December 2026, serves the daily build, and app.assurance-forge.com, live since release 0.5.0, the released one (decision SD20). A browser keeps the storage of each origin apart from every other's (A2).",
                             ),
                             Solution(
-                                "Test result: only the approved steps can put a new version on the web application's addresses.",
+                                "Test result: the project's own files let only the approved steps put a new version on the web application's addresses.",
                                 "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december",
                             ),
                             Solution(
@@ -1416,8 +1416,12 @@ fn data() -> Node {
                                 "crates/af-desktop/tests/address.rs#what_is_not_a_web_address_is_refused_before_the_case_is_read",
                             ),
                             Solution(
-                                "Test result: beside those in the case, the desktop application opens only two fixed web addresses.",
+                                "Test result: the desktop application's list of its own web addresses holds only two.",
                                 "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source",
+                            ),
+                            Solution(
+                                "Test result: a link from the application's list of changes opens only when it has one of the expected forms.",
+                                "crates/af-desktop/tests/address.rs#a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does",
                             ),
                         ],
                     ),
@@ -1442,7 +1446,7 @@ fn data() -> Node {
                                 "Threat NB8: a script in the page has the desktop change another program's settings. What remains: such a script could connect or disconnect af-mcp without the user's confirmation; what an agent then reads is still asked.",
                             ),
                             Solution(
-                                "Test result: the page cannot name a file for the desktop application to read or write.",
+                                "Test result: no command the page can use asks for the place of a file, apart from listed exceptions.",
                                 "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
                             ),
                         ],
@@ -1527,7 +1531,7 @@ fn agents() -> Node {
                             Term("MC3"),
                             Term("MF7"),
                             Solution(
-                                "Test result: nothing an agent can call changes a case file.",
+                                "Test result: when the agent program works on a file, nothing an agent calls changes the case.",
                                 "crates/af-mcp/tests/stdio.rs#no_sequence_of_af_mcps_tools_on_a_file_changes_the_case",
                             ),
                         ],
@@ -1636,7 +1640,7 @@ fn agents() -> Node {
                                 "crates/af-agent/tests/grants.rs#filing_is_asked_apart_and_always_is_kept_for_the_client",
                             ),
                             Solution(
-                                "Test result: turning agents off ends the connection and withdraws what was allowed.",
+                                "Test result: turning agents off stops listening for them and withdraws the permission to read.",
                                 "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes",
                             ),
                         ],
@@ -2060,7 +2064,7 @@ fn development() -> Node {
                                 "ui/scripts/check-dist.mjs#switchesIn",
                             ),
                             Solution(
-                                "Test result: the released programs ignore the settings made for the tests.",
+                                "Test result: the desktop application and the agent program ignore the settings made for the tests.",
                                 "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable",
                             ),
                         ],
@@ -2215,7 +2219,7 @@ fn supply_chain() -> Node {
                                                 "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release",
                                             ),
                                             Solution(
-                                                "Test result: a damaged or unknown version of the review guidelines is refused.",
+                                                "Test result: damaged review guidelines, or ones in an unknown format, are refused.",
                                                 "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for",
                                             ),
                                         ],
@@ -2270,7 +2274,7 @@ fn supply_chain() -> Node {
                                                 ".github/scripts/check_tauri_config.py#check_packages",
                                             ),
                                             Solution(
-                                                "Test result: the Windows installer's own steps concern the .sacm file type alone.",
+                                                "Test result: the Windows installer's steps for file types are set up for .sacm.",
                                                 "crates/af-desktop/tests/packaging.rs#the_nsis_hooks_are_wired_and_name_the_sacm_association",
                                             ),
                                         ],
@@ -2288,7 +2292,7 @@ fn supply_chain() -> Node {
                                                 "crates/af-mcp/tests/distribution.rs#the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools",
                                             ),
                                             Solution(
-                                                "Test result: a plugin with a wrong or extra part would be noticed.",
+                                                "Test result: a plugin with a stray file, a wrong name or a wrong start command would be noticed.",
                                                 "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused",
                                             ),
                                             Solution(
@@ -2326,7 +2330,7 @@ fn supply_chain() -> Node {
                                                 ".github/workflows/release.yml#release",
                                             ),
                                             Solution(
-                                                "Test result: a release with a missing or an extra file is refused.",
+                                                "Test result: a release with a missing file, or whose files and checksums do not match, is refused.",
                                                 "ui/scripts/release.test.mjs#a-release-missing-a-file-or-with-a-file-sha256sums-does-not-hold-or-one-it-holds-not-there-is-refused",
                                             ),
                                         ],
@@ -2339,7 +2343,7 @@ fn supply_chain() -> Node {
                                                 "Threats HO1 and HO2: a pull request or a workflow step reaches the host's token, or a build nobody approved reaches the released site. The maintainer's approval and the branch and tag rules are settings in GitHub, which no test reads.",
                                             ),
                                             Solution(
-                                                "Test result: only the approved steps can put a new version on the web application's addresses.",
+                                                "Test result: the project's own files let only the approved steps put a new version on the web application's addresses.",
                                                 "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december",
                                             ),
                                         ],
