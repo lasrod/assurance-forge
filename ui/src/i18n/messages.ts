@@ -690,9 +690,7 @@ const en = {
   drawSharedOnce: 'Draw shared elements once',
   // The centre's switch (#1488), and a change file (#1489); the overview's own words are in overview/words.ts.
   overviewView: 'Shown in the centre',
-  openChanges: 'Open Change File…',
-  changesNoFile: 'Open a file first.',
-  changesNotHere: 'Not for a pattern or its copy.',
+  viewEntryNoFile: 'Open a file first.',
   changesOpened: '{name}: {again} to look at again, {unknown} not known.',
   changesNotOpened: 'The change file was not opened. {reason}',
   changesClosed: 'Change file closed.',
@@ -3621,9 +3619,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   drawSharedOnce: '共有要素を一度だけ描く',
   // The centre's switch (#1488), and a change file (#1489); the overview's own words are in overview/words.ts.
   overviewView: '中央の表示',
-  openChanges: '変更ファイルを開く…',
-  changesNoFile: '先にファイルを開いてください。',
-  changesNotHere: 'パターンとその写しには使えません。',
+  viewEntryNoFile: '先にファイルを開いてください。',
   changesOpened: '{name}: 見直すもの {again}、不明なもの {unknown}。',
   changesNotOpened: '変更ファイルは開かれませんでした。{reason}',
   changesClosed: '変更ファイルを閉じました。',

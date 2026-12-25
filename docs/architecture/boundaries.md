@@ -59,6 +59,7 @@ reads each import with them:
   with a `view.ts` that says what `shared/centreView.ts` asks. `views.ts` lists
   them, `main.tsx` alone hands the list to `App`, and `App.tsx` imports none. A
   new view is a line in `views.ts` and its folder in the rule's `centreViews`.
+  What it adds to a menu is an entry in its `view.ts`, not a line of the menu bar.
 - **The open document**: in `document/`, `useDocument.ts` holds what is on
   screen and sends each change; `reads.ts` reads what the core derives from the case; and a command
   goes in the group of what it changes, such as `useEvidenceCommands.ts`,

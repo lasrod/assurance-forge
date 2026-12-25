@@ -104,6 +104,8 @@ test('a report is decided on in the review: still valid with its reason takes it
   await expect(again).toContainText('14 goals rest on them');
   // Escape leaves the decision as it is; taking it back asks for one again.
   await again.getByRole('button', { name: 'Decide Again' }).click();
+  // It has the focus a frame later.
+  await expect(decision.getByRole('textbox', { name: 'Reason' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(report).toBeFocused();
   await expect(report).toContainText('Needs an update');

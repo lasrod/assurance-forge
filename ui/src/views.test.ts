@@ -47,3 +47,13 @@ describe.each(views.map((view) => [view.id, view.words] as const))('the words of
     expect(countsNotNamed(en)).toEqual([]);
   });
 });
+
+const entries = views.flatMap((view) => (view.entries ?? []).map((entry) => [`${view.id}-${entry.action}`, entry.words] as const));
+
+it('gives each menu entry an action of its own in its view', () => {
+  expect(new Set(entries.map(([id]) => id)).size).toBe(entries.length);
+});
+
+it.each(entries)('words the menu entry %s in at most 25 words', (_, { en }) => {
+  expect(overLong(en)).toEqual({});
+});

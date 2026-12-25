@@ -37,7 +37,7 @@ With views as parts:
 | IV3 | **The first kind is a centre view**: what stands in place of the diagram. The Overview is the first in the list. The diagram is not in it, as every other view returns to it | The Overview exists and has tests, so they show the change breaks nothing. Panels are a list inside `App` already, and can follow in a step of their own |
 | IV4 | **A view is given a small, named set**: the core, the revision, the interface's language, the selection, whether it is shown, and what it may ask for: show an element, show a module, open a panel | What a view may do to the workspace can be read in one type. Handing it everything `App` holds would move the tangle, not end it |
 | IV5 | **Its component is there while a file is open**, and draws nothing and asks the core nothing while hidden. Another file starts it anew | Its state is its own and outlives a look at the diagram, as the Overview's change file must |
-| IV6 | **A menu entry of a view is data**: the menu, the words, and an action. Choosing it shows the view and tells it the action | Review ▸ Open Change File… is this today, by hand. The menu bar keeps the order and the rules of MB1 to MB9 |
+| IV6 | **A menu entry of a view is data**: the menu, the words, and an action. Choosing it tells the view the action, and the view shows itself once it has something to show | Review ▸ Open Change File… is this today, by hand. The menu bar keeps the order and the rules of MB1 to MB9 |
 | IV7 | **A view brings its words**, in English and Japanese, as one value whose type fails to compile when a language lacks one | As `messages.ts` holds them now. Words more than one part uses stay there |
 | IV8 | **The worker is told which core to load.** `wasm.worker.ts` becomes a few lines that name the compiled core and hand it to code that serves any with the same calls | The code that carries calls is apart from the file it loads, and can be tested with a small one |
 | IV9 | **No promise between releases.** This is the interface's inside, as [compatibility](../engineering/compatibility.md) says of the page's TypeScript | A public interface for plugins would have to be kept, and nobody has asked for one |
@@ -75,15 +75,24 @@ Overview has now.
    - A view is given more than IV4 names: the case's title, outline and
      packages, which `App` has read already, and the review, as one named
      part with what the Overview reads and changes of it. The change file is
-     a part of its own until step 3.
+     a part of its own.
    - The review report and the status line word some decisions as the
      Overview does; those words stay in `messages.ts`.
-   - `App` still knows by its id the view a change file is shown in. Step 3
-     takes that out.
    - The second view is `ui/src/testView.tsx`, in the browser tests' build
      alone, so that the real application and core are what is tested
      (`ui/e2e/centre-views.spec.ts`).
-3. **Menu entries as data** (IV6), with Open Change File… first.
+3. **Built.** **Menu entries as data** (IV6), with Open Change File… first. As built:
+   - An entry is `CentreViewEntry` in `ui/src/shared/centreView.ts`: the menu,
+     the action, and its name with why it is unavailable where its view is not
+     offered. With no file open every entry says the same.
+   - The view is not shown at once, as this page first said: a dialog
+     cancelled, or a file refused, leaves the user where they were, as before.
+   - The action is called within the user's press, as a browser opens a file
+     dialog only then.
+   - Which change file is held, and choosing one, moved to `overview/`; `App`
+     passes on only the two commands of the document that hold and close it.
+   - Review is the one menu a view can add to. Another is a line in the type
+     and a place in the menu bar, when a view needs it.
 4. **The worker and its core** (IV8). By itself; it can come before or after
    the others.
 
