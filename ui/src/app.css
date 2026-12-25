@@ -777,6 +777,7 @@
 
   .af-glossary-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--datum-space-4);
   }
 

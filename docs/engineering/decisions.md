@@ -48,7 +48,7 @@ in progress, or one of which a part waits.
 | A1 to A11 | [Assurance claim points](../roadmap/milestone-2-acps.md) | 27 November to 5 December 2026 | built |
 | F1 to F6 | [Repairs](../roadmap/milestone-2-repair.md) | 28 November 2026 | built |
 | M1 to M5 | [Milestone 3 as a whole](../roadmap/milestone-3.md) | 28 November 2026 | built |
-| L1 to L9 | [The glossary](../roadmap/milestone-3-terminology.md) | each in its row | built |
+| L1 to L10 | [The glossary](../roadmap/milestone-3-terminology.md) | each in its row | built |
 | EV1 to EV13 | [The evidence register](../roadmap/milestone-3-evidence.md) | 30 November 2026 | built |
 | CS1 to CS11 | [Claims supported by evidence](../roadmap/milestone-3-cse.md); CS7 amended by CA-1 to CA-9 | each in its row | built |
 | CA-1 to CA-9 | [The same register, for an assessment](../roadmap/cse-assessment.md) | 15 December 2026 | the page |

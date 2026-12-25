@@ -3,8 +3,9 @@
 // puts it in another dock, and would take what is typed here along (#1243).
 
 import { useEffect, useRef, useState } from 'react';
-import type { EditLanguages, GlossaryPackage } from '../core/Core';
+import type { EditLanguages, GlossaryCategory, GlossaryPackage } from '../core/Core';
 import { Button, Dialog, Field, HelpTip, ListBox, languageName } from '../design';
+import { LabelledRow } from '../properties/LabelledRow';
 import { DialogForm } from '../shared/DialogForm';
 import type { MessageKey } from '../i18n/messages';
 import { primary } from '../languages/languages';
@@ -38,6 +39,7 @@ export function AddTermDialog({
   t,
   place,
   ask,
+  category,
   checking,
   languages,
   side,
@@ -49,6 +51,8 @@ export function AddTermDialog({
   place: GlossaryPackage | null;
   /** The glossaries to choose from, or null when there is no question. */
   ask: GlossaryPackage[] | null;
+  /** The category selected, which the term goes in too when it goes in its glossary (#1657). */
+  category: (GlossaryCategory & { packageId: string }) | null;
   /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
   checking: boolean;
   /** The case's two languages, and the one the definition is written in. */
@@ -152,6 +156,13 @@ export function AddTermDialog({
               onChange={setPicked}
             />
           </div>
+        )}
+        {category && (
+          <LabelledRow label={t('glossaryCategory')}>
+            <p className="af-text-value" data-testid="add-term-category">
+              {category.packageId !== packageId ? t('glossaryNoCategory') : category.name !== null ? caseText(category.name, category.nameLanguage) : category.id}
+            </p>
+          </LabelledRow>
         )}
       </DialogForm>
     </Dialog>
