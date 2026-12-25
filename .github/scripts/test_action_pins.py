@@ -57,6 +57,13 @@ class Pins(unittest.TestCase):
             '- ? "us\\',
             '- {name: "a #b", uses: a/b@v1}',
             '  # b", uses: a/b@v1}',  # the end of a text begun on the line before
+            "- *step : a/b@v1",  # an alias of a text spelt over two lines
+            "- *step: a/b@v1",
+            "- {*step : a/b@v1}",
+            """  # 3", "${{ 'uses' }}": a/b@v1}""",
+            "    uses: ./.github/workflows/build",  # a folder with an action
+            "- uses: ./.github/workflows/own.yml",  # a step's: checked out there
+            "        uses: ./.github/workflows/own.yml",
             "# a comment\u2028- uses: a/b@v1",  # YAML may end a line there
             "# a comment\r- uses: a/b@v1",
         ]:

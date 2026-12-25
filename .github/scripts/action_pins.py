@@ -9,8 +9,10 @@ that one.
 
     python .github/scripts/action_pins.py
 
-Only lines written as they are here are read, and any other line that has the
-word `uses` is refused, not passed over. Needs git and the network; no token.
+Only lines written as they are here are read. Any other line that has the word
+`uses`, or a key whose word is written elsewhere, is refused, not passed over;
+a comment may have the word, but not as a key. What a `run:` step fetches and
+runs is not read. Needs git and the network; no token.
 
 Its tests: `python -m unittest discover -s .github/scripts`.
 """
@@ -38,13 +40,18 @@ PIN = re.compile(
     rf"\s*(?:- )?uses: (?P<repository>{NAME}/{NAME})(?:/{NAME})*"
     r"@(?P<commit>[0-9a-f]{40}) # (?P<version>v\d+\.\d+\.\d+|[a-z]+)"
 )
-OWN_WORKFLOW = re.compile(rf"\s*(?:- )?uses: \./\.github/workflows/{NAME}")
+# A job's, by its place: a step that names a path here runs an action, which
+# another step may have put there.
+OWN_WORKFLOW = re.compile(rf" {{4}}uses: \./\.github/workflows/{NAME}\.ya?ml")
 # The word as a key may be spelt or placed otherwise: with escapes in double
-# quotes, or after a "?" with its colon on the next line.
-OTHER_KEY = re.compile(r"\\[xuU][0-9A-Fa-f]|(?:^|[\s{\[,])\?(?:\s|$)")
+# quotes, after a "?" with its colon on the next line, or as an alias, "*word :".
+OTHER_KEY = re.compile(
+    r"\\[xuU][0-9A-Fa-f]|(?:^|[\s{\[,])(?:\?(?:\s|$)|\*[^\s,\[\]{}]+\s*:(?:\s|$))"
+)
 WORD = re.compile(r"(?<![\w-])uses(?![\w-])")
-# A line that starts with # may be inside a quoted text, and not a comment.
-IN_A_COMMENT = re.compile(r"(?<![\w-])uses[\"']?\s*:")
+# A line that starts with # may be inside a quoted text, and not a comment. The
+# word is a key there before a colon, or at the end of a ${{ }}.
+IN_A_COMMENT = re.compile(r"(?<![\w-])uses[\"']?\s*(?::|\}\})")
 
 Pin = tuple[str, str, str]  # repository, commit, version
 
@@ -132,7 +139,7 @@ def main() -> int:
     for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
         here, refused = pins(path.read_text(encoding="utf-8"))
         found |= here
-        wrong += [f"{path.name}, {line}: write it as `uses: owner/action@<commit> # v1.2.3`" for line in refused]
+        wrong += [f"{path.name}, {line}: write it as `uses: owner/action@<commit> # v1.2.3`, or in other words" for line in refused]
     listed = sorted(found)
     with ThreadPoolExecutor(8) as several:
         for pin, said in zip(listed, several.map(lambda pin: problem(pin, ask_tags, ask_history), listed)):
