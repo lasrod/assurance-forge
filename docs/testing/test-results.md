@@ -44,7 +44,11 @@ ended:
    `<page>.json` in `docs/assurance/results/`, and the signature,
    `attestation.json`, beside it as `<page>.sigstore.json`.
 4. Run `cargo xtask results`, which makes the page, and
-   `cargo xtask results verify`.
+   `cargo xtask results verify`. Commit and push them.
+5. Have the security case open the new pages:
+   `cargo run -p af-api --example security_case -- --link <that commit> --results <that commit>`,
+   then the same without either. A test fails while the case opens other
+   pages than these.
 
 `cargo xtask results record <page> <commit>` does the first step on a person's
 computer, to see whether it would succeed. Its record is not signed.
@@ -65,7 +69,7 @@ gh attestation verify docs/assurance/results/main.json \
   --deny-self-hosted-runners
 ```
 
-The file's first line must name the page you mean: `gh` does not look at that.
+The `page` at the start of the file must be the page you mean: `gh` does not look at that.
 `cargo xtask results verify` does, for every page, and compares what the
 signature says with the record. That the page says what
 its record says is held by a test. What was found wrong later is added to the
