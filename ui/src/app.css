@@ -2450,9 +2450,12 @@
   /* The key that does the same (#1690), right after the switch, as the
      welcome page shows a button's. */
   .af-language-key {
-    font: inherit;
     font-size: var(--datum-type-metadata-size);
     color: var(--datum-text-secondary);
+  }
+
+  .af-language-key > kbd {
+    font: inherit;
   }
 
   /* Beside its label in a narrow panel too, where DATUM's grid stacks: on
