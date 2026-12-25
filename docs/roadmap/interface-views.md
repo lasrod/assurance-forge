@@ -101,6 +101,11 @@ Overview has now.
      the compiled one's file.
    - The page's side needed no change: `loadingWorker` and `createWasmCore`
      take what makes the worker, and make this one where none is given.
+   - Since then the start is `startApplication` in `ui/src/application.tsx`,
+     given the views and, where the core is another, what makes its worker:
+     an application's own entry page is `main.tsx`'s few lines. A core started
+     after Cancel stopped an open comes from the same worker; it was always
+     this one's.
 
 What to watch:
 

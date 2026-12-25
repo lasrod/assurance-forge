@@ -356,6 +356,21 @@ describe('the browser core on the page', () => {
     ]);
   });
 
+  it('starts the core after a cancel by what made the first worker, not by its own', async () => {
+    const workers = [fakePort(), fakePort()];
+    let made = 0;
+    const make = () => workers[made++].port;
+    const starting = createWasmCore(fonts, 'en', loadingWorker(() => undefined, make), undefined, undefined, undefined, make);
+    const [first, second] = workers;
+    first.answer({ id: first.sent[1].id, ok: true, value: undefined });
+    const core = await starting;
+    void core.open(new Uint8Array([1]), 'case.sacm');
+    await core.cancelOpen();
+    expect(first.terminated()).toBe(true);
+    expect(made).toBe(2);
+    expect(second.sent[0].method).toBe('start');
+  });
+
   it('hears the phases of the last open sent alone, not of one given up for another, and counts again in a new worker', async () => {
     const workers = [fakePort(), fakePort()];
     let made = 0;

@@ -32,10 +32,10 @@ export const foundations = {
 export const compiled = { wasm: 'core', 'wasm-export': 'core' };
 
 /** The two implementations of the core's interface, chosen between when the application starts. */
-export const adapters = { modules: ['core/tauriCore', 'core/wasmCore', 'core/wasm.worker'], from: ['core/', 'main.tsx'] };
+export const adapters = { modules: ['core/tauriCore', 'core/wasmCore', 'core/wasm.worker'], from: ['core/', 'application.tsx'] };
 
 /** The workspace, and the open document it holds: nothing takes code from them, though it may name their types. */
-export const workspace = { modules: ['App', 'main', 'document/'], from: ['App.tsx', 'main.tsx', 'document/'] };
+export const workspace = { modules: ['App', 'application', 'main', 'document/'], from: ['App.tsx', 'application.tsx', 'main.tsx', 'document/'] };
 
 /** The views of the centre, each a folder, and the list of them: `App.tsx` is given the list and names no view. */
 export const centreViews = { folders: ['overview'], list: 'views', from: ['main.tsx', 'views.test.ts'] };
@@ -52,7 +52,7 @@ export const outside = ['../../crates/af-api/bindings/'];
 /** Each departure from the lists above: `file` imports or uses `names`, and why. */
 export const exceptions = [
   { file: 'App.tsx', names: 'core/tauriCore', why: 'asks inDesktop, not the adapter' },
-  { file: 'main.tsx', names: 'fetch', why: 'reads the measured faces of its own build' },
+  { file: 'application.tsx', names: 'fetch', why: 'reads the measured faces of its own build' },
   { file: 'document/useDocument.ts', names: 'fetch', why: 'reads the example and the samples of its own build' },
   { file: 'shell/AboutDialog.tsx', names: 'fetch', why: 'reads licences.json of its own build' },
   { file: 'shell/whatsNew.ts', names: 'fetch', why: 'reads changelog.json of its own build' },
@@ -80,7 +80,7 @@ function refusal(file, from, onlyTypes) {
     return 'a view of the centre is given to App in the list, views.ts: ask it through shared/centreView.ts';
   }
   if (from === centreViews.list && !centreViews.from.includes(file)) {
-    return 'the list of views is given to App by main.tsx alone';
+    return 'the list of views is given to the application by main.tsx alone';
   }
   const may = foundations[folder];
   if (may && other !== folder && from !== 'testHook' && !may.some((place) => from === place || from.startsWith(`${place}/`))) {
