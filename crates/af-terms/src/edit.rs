@@ -177,7 +177,7 @@ pub struct Definition<'a> {
 /// AF-TERM-001 for an empty text, AF-TERM-002 for one another term is
 /// written as, AF-TERM-007 for a package that is no `TerminologyPackage`,
 /// AF-TERM-008 when none is named and the file has several; AF-TERM-006 for
-/// a category that is none.
+/// a category that is none, AF-EDIT-103 for one of a pattern's copy.
 pub fn add_term(
     document: &mut Document,
     place: Place<'_>,
@@ -300,7 +300,9 @@ pub fn set_term_categories(
 }
 
 /// The ids of `categories`, each once, in order: each one of `named`, which
-/// is kept as it is, or a `Category` of the document (AF-TERM-006).
+/// is kept as it is, or a `Category` of the document (AF-TERM-006), and not
+/// one of a pattern's copy in a case, whose glossary is its own (TP5,
+/// AF-EDIT-103).
 fn category_ids(
     document: &Document,
     named: &[ElementId],
@@ -309,13 +311,14 @@ fn category_ids(
     let mut seen = BTreeSet::new();
     let mut ids = Vec::new();
     for category in categories {
-        let kept = named.iter().any(|id| id.as_str() == category);
-        if !kept
-            && document
+        if !named.iter().any(|id| id.as_str() == category) {
+            let found = document
                 .get(category.as_str())
-                .is_none_or(|element| element.kind() != SacmKind::Category)
-        {
-            return Err(Refusal::NotACategory);
+                .filter(|element| element.kind() == SacmKind::Category)
+                .ok_or(Refusal::NotACategory)?;
+            if crate::scope::pattern_package_of(document, found).is_some() {
+                return Err(Refusal::InPatternPackage);
+            }
         }
         if seen.insert(category.as_str()) {
             ids.push(ElementId::from(category.as_str()));

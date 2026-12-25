@@ -415,6 +415,14 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     ]);
   });
 
+  it('names a category the proposal adds, where a later change puts a term in it', () => {
+    const made = proposal('P1', [
+      change('addCategory', [], { texts: ['Methods'], created: ['tp_new', 'cat_new'] }),
+      change('addTerm', [node('cat_new', null)], { texts: ['', 'SOTIF'], created: ['term_1'] }),
+    ]);
+    expect(proposalWords(made, en, noTerms)[1]).toBe('Adds a term under Methods');
+  });
+
   it('keeps a text set on what an ACP made as a line of its own, and quotes a term’s name and text', () => {
     const lines = proposalLines(
       proposal('P1', [

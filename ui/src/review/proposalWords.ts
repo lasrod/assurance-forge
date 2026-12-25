@@ -26,6 +26,17 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  */
 export type TermName = (id: string) => string | { name: string; language: string | null } | null;
 
+/** `termName`, which also names a category the proposal itself adds, as it adds it: the glossary shown does not have it yet (#1657). */
+function withAdded(proposal: ReviewProposal, termName: TermName): TermName {
+  const made = new Map<string, { name: string; language: string | null }>();
+  for (const change of proposal.changes) {
+    // Last: a glossary made for it comes before it.
+    const id = change.command === 'addCategory' ? change.created.at(-1) : undefined;
+    if (id !== undefined && change.texts[0]) made.set(id, { name: change.texts[0], language: textLanguage(change, 0) ?? null });
+  }
+  return (id) => termName(id) ?? made.get(id) ?? null;
+}
+
 /** What a `setText` sets, in words. */
 const SET_TEXT: Record<TextField, MessageKey> = {
   identifier: 'proposalChangeSetIdentifier',
@@ -434,6 +445,7 @@ function addedTexts(proposal: ReviewProposal) {
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
   const { madeBy, setOn, setIn, named } = addedTexts(proposal);
+  const nameOf = withAdded(proposal, termName);
   const added = new Set<string>();
   // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
   const lines: ProposalLine[] = [];
@@ -454,7 +466,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         quoted.push({ text, language });
         return `${QUOTE}${quoted.length - 1}${QUOTE}`;
       };
-      let words = wordsWith(change, t, termName, node, quote);
+      let words = wordsWith(change, t, nameOf, node, quote);
       let quotes = quotesOf(change, t);
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
@@ -488,9 +500,10 @@ function cut(words: string, links: ReadonlyArray<{ node: string; label: string }
 export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
   // A node an earlier change added is named by the identifier the proposal gives it, as in its detail.
   const { named } = addedTexts(proposal);
+  const nameOf = withAdded(proposal, termName);
   const added = new Set<string>();
   return proposal.changes.map((change) => {
-    const words = wordsWith(change, t, termName, plainNode(t, added, named));
+    const words = wordsWith(change, t, nameOf, plainNode(t, added, named));
     change.created.forEach((id) => added.add(id));
     return words;
   });

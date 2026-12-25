@@ -149,6 +149,45 @@ fn w40_a_term_is_added_in_its_categories_in_the_same_step() {
 }
 
 #[test]
+fn a_term_goes_in_no_category_of_a_patterns_copy() {
+    use sacm::edit;
+    let mut document = sample("terms.sacm.xmi");
+    let case = document
+        .roots()
+        .find(|root| root.kind() == ElementKind::AssuranceCasePackage)
+        .map(|root| root.id().clone())
+        .expect("a case");
+    let name = sacm::model::LangString::new;
+    // A pattern's copy is an abstract package in the case (TP5).
+    let copy = edit::CreateAssuranceCasePackage::new(case, name("Copy")).with_id("copy");
+    edit::apply(&mut document, copy).expect("a package");
+    let of_copy = edit::CreateTerminologyPackage::new("copy", name("Its own")).with_id("tp_copy");
+    edit::apply(&mut document, of_copy).expect("a glossary");
+    let category = edit::CreateCategory::new("tp_copy", name("Method")).with_id("cat_copy");
+    edit::apply(&mut document, category).expect("a category");
+    let is_abstract = edit::SetFlag::new("copy", sacm::model::Flag::IsAbstract, true);
+    edit::apply(&mut document, is_abstract).expect("a pattern's");
+    let before = document.clone();
+    let categories = ["cat_copy".to_owned()];
+    assert_eq!(
+        refusal(add_term(
+            &mut document,
+            place(Some("tp_core")),
+            "",
+            "fault",
+            None,
+            &categories
+        )),
+        Refusal::InPatternPackage
+    );
+    assert_eq!(
+        refusal(set_term_categories(&mut document, "term_odd", &categories)),
+        Refusal::InPatternPackage
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
 fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
     // Several packages and none chosen: asked for (L1).
     let mut document = sample("terms.sacm.xmi");
