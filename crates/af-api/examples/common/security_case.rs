@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch9) and glib (Ch14).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch9) and glib (Ch16).",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -823,6 +823,11 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             (
                 "RL6",
                 "Threat: the Claude Code plugin or the Claude Desktop bundle gives an agent more than af-mcp's tools, or hooks that run by themselves.",
+                "docs/security/threat-model.md#b11-the-build-and-release-path",
+            ),
+            (
+                "RL7",
+                "Threat: someone outside the project gets harmful code into it, by a pull request, or by an issue or comment that tells an agent to write it.",
                 "docs/security/threat-model.md#b11-the-build-and-release-path",
             ),
         ],
@@ -2458,6 +2463,89 @@ fn supply_chain() -> Node {
                                             Solution(
                                                 "Test result: the project's own files let only the approved steps put a new version on the web application's addresses.",
                                                 "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december",
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.6.15",
+                                        "Nobody outside the project can add code to Assurance Forge without the maintainer's approval.",
+                                        vec![
+                                            Term("RL7"),
+                                            Context(
+                                                "Outside the project: everyone but the maintainer, the AI agents the maintainer runs under the same GitHub account, and the project's own automation. Anyone can read the public code, copy it and suggest a change.",
+                                            ),
+                                            Context(
+                                                "The maintainer's approval: the maintainer has read every line of the change, approves that version in a review on GitHub, and merges it in person. The rule is of 25 December 2026. Five changes by another contributor were merged before it, in April 2026, for the earlier C++ application; seven lines of the project's front page are what is left of them.",
+                                            ),
+                                            Strategy(
+                                                "Argument over the ways in: writing to the repository, a suggested change, and an issue or comment that an agent reads.",
+                                                vec![
+                                                    Goal(
+                                                        "G1.6.16",
+                                                        "Only the maintainer's GitHub account and the project's automation can write to the repository.",
+                                                        vec![
+                                                            Context(
+                                                                "Who can write is a setting in GitHub, which no test reads. The project's governance states it, and the page's history shows when it was changed.",
+                                                            ),
+                                                            Solution(
+                                                                "The project's governance: who holds the repository, and how a change reaches the main version.",
+                                                                "GOVERNANCE.md#roles",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.6.17",
+                                                        "The check of a pull request from outside passes only for a version the maintainer has approved.",
+                                                        vec![
+                                                            Context(
+                                                                "The check shows what is waiting and stops a mistake. A pull request can change the check for its own run, so what keeps the code out is that only the maintainer's account can merge it (G1.6.16).",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: a change suggested from outside the project does not pass by itself.",
+                                                                ".github/scripts/test_outside.py#test_one_from_outside_fails",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the maintainer's approval counts for the version it was given to, and for no other.",
+                                                                ".github/scripts/test_outside.py#test_one_the_maintainer_approves_passes_at_that_commit_alone",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.6.18",
+                                                        "The tool agents read issues and pull requests with leaves out what someone outside wrote, unless it is an issue the maintainer has accepted.",
+                                                        vec![
+                                                            Context(
+                                                                "The project's written rules tell agents to use this tool and no other. That an agent does so is not shown.",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: an issue from outside is hidden from agents until the maintainer accepts it.",
+                                                                ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: an issue that is changed after the maintainer accepted it is no longer accepted.",
+                                                                ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: a comment from outside is hidden from agents.",
+                                                                ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                ],
+                                            ),
+                                            Challenge(
+                                                "Harmful code that is hidden well may pass the checks and the maintainer's reading, and nobody independent reviews it.",
+                                                vec![Solution(
+                                                    "The threat model's row RL7, with its residual risk.",
+                                                    "docs/security/threat-model.md#b11-the-build-and-release-path",
+                                                )],
+                                            ),
+                                            Challenge(
+                                                "Someone who takes over the maintainer's GitHub account can add code, and an agent that breaks its rules can approve and merge a change, because it uses the same account.",
+                                                vec![Solution(
+                                                    "The threat model's row RL7, with its residual risk.",
+                                                    "docs/security/threat-model.md#b11-the-build-and-release-path",
+                                                )],
                                             ),
                                         ],
                                     ),

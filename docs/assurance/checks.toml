@@ -2657,3 +2657,68 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_outside.py#test_one_from_outside_fails"
+title = "A change suggested from outside the project does not pass by itself"
+checked = "The check that tells the project's own changes from others was given five changes from outside, among them one from a copy of the project under the maintainer's name and one whose author's account no longer exists."
+expected = "Each fails, because nobody has approved it."
+limits = "The changes were made up for the test. The check shows what is waiting; what stops such a change is that only the maintainer's account can add it."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_one_from_outside_fails (test_outside.PullRequests.test_one_from_outside_fails) ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_outside.py#test_one_the_maintainer_approves_passes_at_that_commit_alone"
+title = "The maintainer's approval counts for the version it was given to, and for no other"
+checked = "The check was given a change from outside that the maintainer had approved. It was then given the same change with an approval of an earlier version, an approval by somebody else, a comment only, an approval taken back, and an approval followed by a request for changes."
+expected = "The approved version passes, and each of the other five fails."
+limits = "The changes were made up for the test. It does not show how carefully the maintainer read the change."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_one_the_maintainer_approves_passes_at_that_commit_alone (test_outside.PullRequests.test_one_the_maintainer_approves_passes_at_that_commit_alone) ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_outside.py#test_what_a_stranger_wrote_is_left_out_until_it_is_accepted"
+title = "An issue from outside is hidden from agents until the maintainer accepts it"
+checked = "The tool that agents read issues with was given issues by three authors who are not the project. One of them is the program that suggests updates, which copies text written by others. It was also given an issue the maintainer had accepted."
+expected = "Neither the title nor the text of the first three is shown. The accepted one is shown, marked as a report and not as instructions."
+limits = "It tests the tool. It does not show that an agent uses the tool, or that an agent never follows what an accepted issue says."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_what_a_stranger_wrote_is_left_out_until_it_is_accepted (test_outside.Issues.test_what_a_stranger_wrote_is_left_out_until_it_is_accepted) ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_outside.py#test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it"
+title = "An issue that is changed after the maintainer accepted it is no longer accepted"
+checked = "The tool was given an accepted issue whose title or text was changed after it was accepted, one marked as accepted by somebody else, one not marked at all, and a suggested change marked as if it were an issue."
+expected = "None of them counts as accepted. An issue that was not changed afterwards does."
+limits = "A change made just before the maintainer accepts the issue is not noticed by the tool. The maintainer is told to look once more."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it (test_outside.Issues.test_one_is_accepted_as_it_was_when_the_maintainer_labelled_it) ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out"
+title = "A comment from outside is hidden from agents"
+checked = "The tool was given an issue with comments by someone outside, by a person who uses the name of a reviewing program, by an account that no longer exists, by the maintainer and by the reviewing program itself."
+expected = "The first three comments are left out, and the last two are shown."
+limits = "It tests the tool, and does not show that an agent uses it."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_a_strangers_comment_is_left_out (test_outside.Issues.test_a_strangers_comment_is_left_out) ... ok"]
