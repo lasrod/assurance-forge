@@ -2256,7 +2256,7 @@ fn supply_chain() -> Node {
                                 vec![
                                     Goal(
                                         "G1.6.1",
-                                        "Every crate and npm package is pinned in a lockfile and checked for known vulnerabilities on every change.",
+                                        "Every crate and npm package that Assurance Forge is built with is pinned in a lockfile and checked for known vulnerabilities on every change.",
                                         vec![
                                             Context(
                                                 "Threats DE1 and DE2: a vulnerable, unmaintained or substituted crate or npm package.",

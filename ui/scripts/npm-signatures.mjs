@@ -8,21 +8,22 @@
 // has, so a hash changed in the lockfile fails as a package changed in the
 // registry does. DATUM's packages must also have a provenance attestation
 // that says GitHub built them from DATUM's repository, checked by
-// `gh attestation verify` (needs `gh`, signed in). How many of the others have
+// `gh attestation verify` (needs `gh`, signed in), and be there at all. How many of the others have
 // one is only counted. Nothing is installed, and only names go out.
 
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(import.meta.dirname, '../..');
 const LOCKFILES = ['ui/pnpm-lock.yaml', 'ui/website/pnpm-lock.yaml', 'deploy/web/pnpm-lock.yaml'];
 const REGISTRY = 'https://registry.npmjs.org';
-const DATUM = /^@assurance-forge\/datum-/;
+const DATUM = /^@assurance-forge\//;
 const DATUM_REPOSITORY = 'lasrod/datum-ui';
+const DATUM_WORKFLOW = `${DATUM_REPOSITORY}/.github/workflows/release.yml`;
 
 /**
  * npm's signing keys, kept here and not asked of the registry, which could
@@ -38,19 +39,97 @@ export const KEYS = {
     'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY6Ya7W++7aUPzvMTrezH6Ycx3c+HOKYCcNGybJZSCJq/fd7Qa8uuAKtdIkUQtQiEKERhAmE5lMMJhP8OkDOa2g==',
 };
 
-/** The packages of a pnpm lockfile: `[{ name, version, integrity }]`. An entry without a hash, or from elsewhere than the registry, throws. */
+// The lines pnpm writes in a lockfile, and no others: read so, and not as any
+// YAML may be written, a text that pnpm would read in another way than this
+// script is refused, not misread. A value is whole on its line.
+const NAME = String.raw`(?:@[\w.~-]+\/)?[\w.~-]+`;
+const KEY = String.raw`(?:'${NAME}'|[\w.~-]+)`;
+const VERSION = String.raw`\d+\.\d+\.\d+(?:[-+][\w.+-]+)?`;
+const PEERS = String.raw`(?:\([^\s'"]+\))?`;
+const SCALAR = String.raw`(?:'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[\w.^~*<>=][^{}[\]#&]*)`;
+const FLOW = String.raw`(?:'[^']*'|"[^"\\]*"|[\w.^~*<>=][^'"{}[\],:#&]*)`;
+const line = (pattern) => new RegExp(`^(?:${pattern})$`);
+const TOP = line(String.raw`lockfileVersion: '9\.0'|(?:settings|overrides|importers|packages|snapshots):`);
+const LINES = {
+  settings: { 2: line(String.raw`\w+: (?:true|false)`) },
+  overrides: { 2: line(`${KEY}: ${VERSION}`) },
+  importers: {
+    2: line(String.raw`\.:`),
+    4: line('(?:dependencies|devDependencies|optionalDependencies):'),
+    6: line(`${KEY}:`),
+    8: line(`specifier: ${SCALAR}|version: ${VERSION}${PEERS}`),
+  },
+  packages: {
+    2: line(`(?:'${NAME}@${VERSION}'|[\\w.~-]+@${VERSION}):`),
+    4: line(
+      [
+        String.raw`resolution: \{integrity: sha512-[A-Za-z0-9+/]+={0,2}\}`,
+        String.raw`(?:cpu|os|libc): \[[\w!, -]+\]`,
+        String.raw`engines: \{(?:${KEY}: ${FLOW}(?:, )?)+\}`,
+        'hasBin: true',
+        `deprecated: ${SCALAR}`,
+        'peerDependencies:',
+        'peerDependenciesMeta:',
+      ].join('|'),
+    ),
+    6: line(`${KEY}: ${SCALAR}|${KEY}:`),
+    8: line('optional: true'),
+  },
+  snapshots: {
+    2: line(`(?:'${NAME}@${VERSION}${PEERS}'|[\\w.~-]+@${VERSION}${PEERS}):(?: \\{\\})?`),
+    4: line('(?:dependencies|optionalDependencies|transitivePeerDependencies):|optional: true'),
+    6: line(`${KEY}: ${VERSION}${PEERS}|- ${KEY}`),
+  },
+};
+
+/** The packages of a pnpm lockfile: `[{ name, version, integrity }]`. One with a line pnpm does not write, a package that is not the registry's with a sha512 hash, or one under another's name throws. */
 export function lockedPackages(lockfile) {
-  const section = /^packages:\r?\n([\s\S]*?)(?=^\S|(?![\s\S]))/m.exec(lockfile);
-  if (!section) throw new Error('the lockfile has no packages');
-  return section[1]
-    .split(/\r?\n(?= {2}\S)/)
-    .filter((entry) => entry.trim() !== '')
-    .map((entry) => {
-      const key = /^\s*'?(@?[^@'\s]+)@([^'\s]+?)'?:\s*$/m.exec(entry.trim().split(/\r?\n/)[0]);
-      const integrity = /^ {4}resolution: \{integrity: (sha512-[A-Za-z0-9+/=]+)\}\s*$/m.exec(entry);
-      if (!key || !integrity) throw new Error(`not a package of the registry with a sha512 hash: ${entry.trim().split(/\r?\n/).slice(0, 2).join(' ')}`);
-      return { name: key[1], version: key[2], integrity: integrity[1] };
-    });
+  const refuse = (number, text, why) => {
+    throw new Error(`line ${number} of the lockfile, ${why}: ${text.trim()}`);
+  };
+  const lines = lockfile.split(/\r?\n/);
+  const packages = new Map();
+  const used = [];
+  const seen = new Set();
+  // The lines a line stands under, by their indentation.
+  let above = [];
+  lines.forEach((text, at) => {
+    const number = at + 1;
+    // What some reader takes for the end of a line, or nobody sees.
+    if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) refuse(number, JSON.stringify(text), 'a hidden character');
+    if (text === '') return;
+    const indent = text.length - text.trimStart().length;
+    const own = text.slice(indent);
+    above = above.filter((one) => one.indent < indent);
+    const parent = above.at(-1);
+    const isWritten = indent === 0 ? TOP.test(own) : LINES[above[0]?.key]?.[indent]?.test(own);
+    if (!isWritten) refuse(number, text, 'not one that pnpm writes for a package of the registry');
+    if (indent > 0 && (parent.indent !== indent - 2 || !parent.opens)) refuse(number, text, 'not under what it belongs to');
+    const key = own.replace(/:(?: .*)?$/, '').replaceAll("'", '');
+    const path = [...above.map((one) => one.key), key].join('\n');
+    if (seen.has(path)) refuse(number, text, 'there twice');
+    seen.add(path);
+    above.push({ indent, key, opens: own.endsWith(':') });
+    const section = above[0].key;
+    if (section === 'packages' && indent === 2) {
+      const split = key.lastIndexOf('@');
+      packages.set(key, { name: key.slice(0, split), version: key.slice(split + 1), integrity: undefined });
+    }
+    if (section === 'packages' && indent === 4 && key === 'resolution') packages.get(parent.key).integrity = own.slice('resolution: {integrity: '.length, -1);
+    if (section === 'snapshots' && indent === 2) used.push([number, text, key.replace(/\(.*$/, '')]);
+    if (section === 'snapshots' && indent === 6 && !own.startsWith('- ')) used.push([number, text, `${key}@${own.replace(/^.*?: /, '').replace(/\(.*$/, '')}`]);
+    if (section === 'importers' && indent === 8 && key === 'version') used.push([number, text, `${parent.key}@${own.slice('version: '.length).replace(/\(.*$/, '')}`]);
+  });
+  if (packages.size === 0) throw new Error('the lockfile has no packages');
+  for (const [number, text, key] of used) if (!packages.has(key)) refuse(number, text, 'of a package that is not among the packages');
+  for (const [key, { integrity }] of packages) if (!integrity) throw new Error(`${key}: no hash in the lockfile`);
+  return [...packages.values()];
+}
+
+/** The DATUM packages a `package.json` asks for that are not among the locked ones. */
+export function missingDatum(manifest, locked) {
+  const asked = ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((group) => Object.keys(manifest[group] ?? {}));
+  return asked.filter((name) => DATUM.test(name) && !locked.some((one) => one.name === name));
 }
 
 /** Why the registry's `dist` of a package does not stand for the one locked, or null. */
@@ -81,9 +160,22 @@ async function ask(path, as = 'json') {
   }
 }
 
-/** Why a DATUM package is not one that DATUM's repository built on GitHub, or null. */
+/** Runs `gh`, again when it fails: it fetches Sigstore's roots, which may not answer. */
+async function gh(args) {
+  for (let turn = 1; ; turn += 1) {
+    try {
+      execFileSync('gh', args, { stdio: 'pipe' });
+      return;
+    } catch (error) {
+      if (turn >= 3) throw new Error(String(error.stderr ?? '').trim() || error.message);
+      await new Promise((done) => setTimeout(done, turn * 2_000));
+    }
+  }
+}
+
+/** Why a DATUM package is not one that DATUM's release workflow built on GitHub from the version's tag, or null. */
 async function provenanceProblem({ name, version, integrity }) {
-  const { attestations } = await ask(`-/npm/v1/attestations/${name.replace('/', '%2f')}@${version}`);
+  const { attestations } = await ask(`-/npm/v1/attestations/${name.replaceAll('/', '%2f')}@${version}`);
   const bundle = attestations.find(({ predicateType }) => predicateType === 'https://slsa.dev/provenance/v1')?.bundle;
   if (!bundle) return `${name}@${version}: no provenance`;
   const tarball = await ask(`${name}/-/${name.split('/')[1]}-${version}.tgz`, 'bytes');
@@ -93,10 +185,11 @@ async function provenanceProblem({ name, version, integrity }) {
     const [file, beside] = [join(folder, 'package.tgz'), join(folder, 'bundle.json')];
     writeFileSync(file, tarball);
     writeFileSync(beside, JSON.stringify(bundle));
-    execFileSync('gh', ['attestation', 'verify', file, '--bundle', beside, '--digest-alg', 'sha512', '--repo', DATUM_REPOSITORY], { stdio: 'pipe' });
+    const from = ['--repo', DATUM_REPOSITORY, '--signer-workflow', DATUM_WORKFLOW, '--source-ref', `refs/tags/v${version}`, '--deny-self-hosted-runners'];
+    await gh(['attestation', 'verify', file, '--bundle', beside, '--digest-alg', 'sha512', ...from]);
     return null;
   } catch (error) {
-    return `${name}@${version}: its provenance is not ${DATUM_REPOSITORY}'s: ${String(error.stderr ?? error.message).trim()}`;
+    return `${name}@${version}: could not be verified as built by ${DATUM_WORKFLOW} from v${version}: ${error.message}`;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -104,23 +197,31 @@ async function provenanceProblem({ name, version, integrity }) {
 
 async function main(lockfiles) {
   const locked = new Map();
+  const problems = [];
   for (const path of lockfiles) {
-    for (const one of lockedPackages(readFileSync(resolve(root, path), 'utf8'))) locked.set(`${one.name}@${one.version} ${one.integrity}`, one);
+    const file = resolve(root, path);
+    const packages = lockedPackages(readFileSync(file, 'utf8'));
+    for (const one of packages) locked.set(`${one.name}@${one.version} ${one.integrity}`, one);
+    const manifest = JSON.parse(readFileSync(join(dirname(file), 'package.json'), 'utf8'));
+    for (const name of missingDatum(manifest, packages)) problems.push(`${name}: in ${path}'s package.json and not locked`);
   }
   const waiting = [...locked.values()];
   const count = waiting.length;
-  const problems = [];
   let withProvenance = 0;
   let datum = 0;
+  const check = async (one) => {
+    const { dist } = await ask(`${one.name.replaceAll('/', '%2f')}/${one.version}`);
+    if (dist?.attestations?.provenance) withProvenance += 1;
+    const problem = signatureProblem(one, dist);
+    if (problem || !DATUM.test(one.name)) return problem;
+    datum += 1;
+    return provenanceProblem(one);
+  };
   const work = async () => {
     for (let one = waiting.pop(); one; one = waiting.pop()) {
-      const { dist } = await ask(`${one.name.replace('/', '%2f')}/${one.version}`);
-      let problem = signatureProblem(one, dist);
-      if (dist?.attestations?.provenance) withProvenance += 1;
-      if (DATUM.test(one.name)) {
-        datum += 1;
-        problem ??= await provenanceProblem(one);
-      }
+      // A package that cannot be asked about is a problem beside the others.
+      const { name, version } = one;
+      const problem = await check(one).catch((error) => `${name}@${version}: ${error.message}`);
       if (problem) problems.push(problem);
     }
   };
