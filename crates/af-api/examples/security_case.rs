@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! cargo run -p af-api --example security_case -- [<out>] [--pin <commit> <YYYY-MM-DD>]
+//! cargo run -p af-api --example security_case -- --link <commit>
 //! ```
 //!
 //! The argument is `examples/common/security_case.rs`: change it there and
@@ -11,20 +12,72 @@
 //! generator differ. `--pin` is for the release checkpoint (SR15): each
 //! Solution then cites an artifact whose version is the release commit and
 //! whose date is the release's (SD17). It is refused until a person has moved
-//! `docs/assurance/baseline.json` to that release (#1503).
+//! `docs/assurance/baseline.json` to that release (#1503), and until the
+//! case cites that release's files.
+//!
+//! `--link` looks up where each piece of evidence is at a commit, and writes
+//! `docs/assurance/links.json`, from which the case gives its address there.
+//! The commit must stay in the repository: one on `main`, or on a branch
+//! that is merged with a merge commit. Then run this again without it. It is
+//! needed when a piece of evidence is added or renamed, and for a release.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "common/cited.rs"]
+mod cited;
 #[path = "common/security_case.rs"]
 mod security_case;
+
+/// Writes where each piece of evidence is at `name`, a commit, and at the
+/// baseline's what the baseline names.
+fn link(name: &str) -> Result<PathBuf, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["rev-parse", "--verify", "--end-of-options"])
+        .arg(format!("{name}^{{commit}}"))
+        .output()
+        .map_err(|error| format!("git: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("--link: {name} is not a commit here"));
+    }
+    let commit = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let baseline = security_case::baseline()?;
+    let mut links = cited::Links {
+        commit: commit.clone(),
+        ..Default::default()
+    };
+    for location in security_case::locations() {
+        let named = baseline.evidence.iter().any(|it| it.location == location);
+        let at = if named { &baseline.commit } else { &commit };
+        let part = cited::part(location, |path| cited::file_at(&root, at, path))
+            .map_err(|error| format!("{location} at {at}: {error}"))?;
+        links
+            .commits
+            .entry(at.clone())
+            .or_default()
+            .insert(location.to_owned(), part);
+    }
+    let text = serde_json::to_string_pretty(&links).map_err(|error| error.to_string())?;
+    let out = root.join(cited::LINKS);
+    std::fs::write(&out, text + "\n").map_err(|error| format!("{}: {error}", out.display()))?;
+    Ok(out)
+}
 
 fn run() -> Result<PathBuf, String> {
     let mut args = std::env::args().skip(1);
     let mut out = None;
     let mut pin = None;
     while let Some(arg) = args.next() {
-        if arg == "--pin" {
+        if arg == "--link" {
+            let commit = args.next().ok_or("--link takes a commit")?;
+            return match args.next() {
+                None => link(&commit),
+                Some(more) => Err(format!("unexpected argument: {more}")),
+            };
+        } else if arg == "--pin" {
             let commit = args.next().ok_or("--pin takes a commit and a date")?;
             let date = args.next().ok_or("--pin takes a commit and a date")?;
             if !(commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())) {
@@ -49,6 +102,15 @@ fn run() -> Result<PathBuf, String> {
             .join("../..")
             .join(security_case::PATH)
     });
+    if let Some((commit, _)) = &pin {
+        let cited = cited::links()?.commit;
+        if cited != *commit {
+            return Err(format!(
+                "the case cites the files of {cited}, not of the release pinned: run this with \
+                 --link {commit} first"
+            ));
+        }
+    }
     let xmi = security_case::make(
         pin.as_ref()
             .map(|(commit, date)| security_case::Pin { commit, date }),

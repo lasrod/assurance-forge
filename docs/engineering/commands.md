@@ -182,4 +182,5 @@ CI fails while one of these is not what its source makes:
 | `docs/reference/mcp.md` | What an agent sees over MCP, in `af-agent` and `af-session` | `cargo xtask mcp-reference` |
 | `crates/af-api/bindings/api.ts` | `af-api`'s contract | `AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings` |
 | `docs/af/` | The viewer, the drawing, the export's words, the samples, the version | `node ui/website/files.mjs` |
+| `docs/assurance/links.json` | Where the case's evidence is at a commit that stays in the repository, needed when evidence is added or renamed | `cargo run -p af-api --example security_case -- --link <commit>`, then the row below |
 | `docs/assurance/security-1-0.sacm` | Its generator | `cargo run -p af-api --example security_case` |

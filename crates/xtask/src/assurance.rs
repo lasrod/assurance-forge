@@ -25,6 +25,9 @@ use serde::Deserialize;
 pub const BASELINE: &str = "docs/assurance/baseline.json";
 /// The security case's.
 pub const CASE: &str = "docs/assurance/security-1-0.sacm";
+/// Where on GitHub the case's evidence is, by commit and `path#name`
+/// (`crates/af-api/examples/common/cited.rs`).
+const LINKS: &str = include_str!("../../../docs/assurance/links.json");
 /// Where the change file is written, for the application to open.
 pub const CHANGES: &str = "target/assurance/changes.json";
 /// What begins the key of a crate `Cargo.lock` locks; any other is a path.
@@ -327,7 +330,7 @@ pub fn report(
     let view = view(&document, "en");
     let file = af_changes::read(changes).map_err(|error| format!("the change file: {error}"))?;
     let impact = af_changes::impact(&document, &view, &file);
-    let located = located(&document, &view);
+    let located = located(&document, &view)?;
     for evidence in &baseline.evidence {
         let is = |report: &ReportImpact| {
             named(baseline, report, &located).is_some_and(|it| it.location == evidence.location)
@@ -342,12 +345,33 @@ pub fn report(
     Ok(markdown(baseline, &file, &impact, &view, &located, checks))
 }
 
-/// Where each Solution is, by its SACM id.
-fn located(document: &Document, view: &View) -> BTreeMap<String, String> {
-    evidence(document, view, "en")
+/// Where each Solution is, by its SACM id: as `path#name`, as the baseline
+/// says it, where the case gives its address.
+fn located(document: &Document, view: &View) -> Result<BTreeMap<String, String>, String> {
+    #[derive(Deserialize)]
+    struct Links {
+        commits: BTreeMap<String, BTreeMap<String, String>>,
+    }
+    let links: Links = serde_json::from_str(LINKS)
+        .map_err(|error| format!("docs/assurance/links.json: {error}"))?;
+    let mut names = BTreeMap::new();
+    for (commit, parts) in &links.commits {
+        for (location, part) in parts {
+            let path = location.split('#').next().unwrap_or_default();
+            names.insert(
+                format!("https://github.com/lasrod/assurance-forge/blob/{commit}/{path}#{part}"),
+                location,
+            );
+        }
+    }
+    Ok(evidence(document, view, "en")
         .into_iter()
-        .filter_map(|row| Some((row.id, row.locations.into_iter().next()?.text)))
-        .collect()
+        .filter_map(|row| {
+            let address = row.locations.into_iter().next()?.text;
+            let name = names.get(&address).map(|name| (*name).clone());
+            Some((row.id, name.unwrap_or(address)))
+        })
+        .collect())
 }
 
 fn markdown(
