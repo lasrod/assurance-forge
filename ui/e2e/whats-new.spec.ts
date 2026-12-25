@@ -100,6 +100,12 @@ test('Tab through its links never leaves the focus out of sight, at 400 % zoom',
   await version(page).click();
   // The build's own, from its top: a list made for the test did not show it.
   await expect(dialog(page).getByRole('link').first()).toBeVisible();
+  // From the newest release on: what is not released yet may hold a single
+  // entry, and too few links to go through.
+  const newest = dialog(page).getByRole('button', { name: /^\d+\.\d+\.\d+/ }).first();
+  if ((await newest.getAttribute('aria-expanded')) !== 'true') await newest.click();
+  await expect(newest).toHaveAttribute('aria-expanded', 'true');
+  await newest.focus();
   // Safari's own Tab passes links by; with Alt it takes them.
   const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   let links = 0;

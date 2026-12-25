@@ -5014,7 +5014,7 @@ fn an_away_goal_is_not_reviewable_in_the_outline() {
     core.open(&testdata("sacm/assurance-forge-braking-example.sacm.xmi"));
     let outline = core.outline().unwrap_or_else(|| panic!("open"));
     let own: Vec<_> = outline.rows.iter().filter(|row| !row.reference).collect();
-    assert_eq!(own.len(), 54);
+    assert_eq!(own.len(), 55);
     let not: Vec<_> = own
         .iter()
         .filter(|row| !row.reviewable)
@@ -5046,7 +5046,7 @@ fn the_overview_pictures_are_the_modules_with_their_identifiers_alone() {
         .iter()
         .map(|picture| (picture.id.clone(), picture.diagram.nodes.len()))
         .collect();
-    let expected: Vec<_> = modules.into_iter().zip([28, 9, 17]).collect();
+    let expected: Vec<_> = modules.into_iter().zip([29, 9, 17]).collect();
     assert_eq!(shown, expected);
     // CG1 is defeated, and G9 undeveloped: the picture says so, as it gives A1 and J1 their letters.
     let marked: Vec<_> = pictures[0]

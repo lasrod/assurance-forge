@@ -32,6 +32,7 @@ when it cuts the holding current of the backup valve, until the car brakes at
 |---|---|
 | Failures linked to SG3 with the air below 0 °C | No frost during the tests. Planned as winter test WT-01 |
 | The backup with the air below 0 °C | As above. Its fluid, which the cold makes slower, was cooled to −20 °C instead |
+| The travel switch with the pedal pressed more slowly, or already pressed when a failure comes | The driver first has to press past 60 mm, and how soon differs from driver to driver |
 
 ## Table 5: Stops with a failure linked to SG3
 Each of the 17 failures FMEA-BRK-12 links to SG3 was switched on in the car
@@ -45,3 +46,16 @@ how long braking was more than 20 % below the request.
 | Electric actuators | 5 | 60 | 210 ms | 300 ms |
 
 Air from 0 °C to +45 °C, dry and wet road, up to 130 km/h. None over the limit.
+
+## Table 6: Stops brought on by the pedal travel switch
+The electric brakes were switched off, and the control unit was made to report
+nothing and to keep the holding current of the backup valve on. Only the travel
+switch, at 60 mm, could stop the current. The time runs from the pedal position
+that requests 5.0 m/s², 25 mm, until the car brakes at 5.0 m/s². The robot
+pressed the pedal at 400 mm/s, as in an emergency stop.
+
+| Brake fluid | Stops | Slowest | Limit |
+|---|---|---|---|
+| −20 °C | 48 | 259 ms | 300 ms |
+| +20 °C | 48 | 224 ms | 300 ms |
+| +45 °C | 48 | 210 ms | 300 ms |

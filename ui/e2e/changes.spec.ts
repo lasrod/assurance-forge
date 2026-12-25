@@ -37,7 +37,7 @@ test('a change file shows the reports to look at again, why, and what is not kno
   await expect(head.getByRole('heading')).toBeFocused();
   await expect(group(page, 'Changed').getByRole('listitem').first()).toContainText('4.2 → 4.3');
   const again = group(page, 'Evidence to look at again');
-  await expect(again).toContainText('5 reports, cited by 10 evidence items');
+  await expect(again).toContainText('5 reports, cited by 11 evidence items');
   await expect(again).toContainText('14 goals rest on them');
   await expect(group(page, 'Not affected').getByRole('button', { name: /RR-31/ })).toBeVisible();
   await expect(group(page, 'Not known')).toContainText('2 reports');
