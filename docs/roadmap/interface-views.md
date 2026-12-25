@@ -1,8 +1,8 @@
 # The interface's views as parts that are added
 
-**Authority: plan, proposed.** Tracked in #1669. Written on 25 December 2026 from the code at
-`79910a2e`. IV1 to IV9 wait for the maintainer. Nothing here changes what a
-user sees.
+**Authority: plan, decided.** Tracked in #1669. Written on 25 December 2026
+from the code at `79910a2e`, and agreed by the maintainer the same day, to be
+built before 1.0. Nothing here changes what a user sees.
 
 ## The need
 
@@ -28,7 +28,7 @@ With views as parts:
 - an application built from this code can show views of its own without changing
   `App.tsx`.
 
-## Proposed
+## Decisions
 
 | | Decision | Why |
 |---|---|---|
@@ -83,11 +83,11 @@ What to watch:
 - **Speed.** A hidden view must not ask the core at each edit.
 
 Every step is class 2 but the new rule for `App.tsx`'s imports, a boundary, in
-step 2 (class 3): agreeing to this plan approves it.
+step 2 (class 3), approved with this plan.
 
-## For the maintainer
+## When
 
-1. Are IV1 to IV9 as you want them?
-2. When? Proposed: after 1.0. The steps change nothing a user sees and touch the
-   interface's largest file, a poor trade just before a release. Step 1 could
-   come earlier if work on the Overview needs it.
+Now, well before 1.0 (9 February 2027). This page first proposed to wait until
+after it, as the steps touch the interface's largest file and show a user
+nothing. The maintainer chose to start: a fault then has weeks to show, not
+days. No step is merged in the last two weeks before the release.
