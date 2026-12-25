@@ -100,7 +100,14 @@ export function useProposals({
    * would close it, and shown again if the accept is refused. Answers
    * whether the accept was made.
    */
-  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
+  const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
+    const running = accepting(ids, said, accept);
+    acceptRun.current = running;
+    return running;
+  };
+  /** The accept on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
+  const acceptRun = useRef<Promise<unknown> | null>(null);
+  const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const marked = new Set<string>();
     for (const id of ids) {
       for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
@@ -122,13 +129,18 @@ export function useProposals({
     let refused: DocumentState = { kind: 'relayoutFailed' };
     const outcome = await proposal(
       async (on) => {
-        if (nodes.length === 0) return accept(on);
+        if (nodes.length === 0) {
+          const result = await accept(on);
+          if (result.result === 'applied') said.made = result.revision;
+          return result;
+        }
         const read = (id: string) => on.element(id).catch(() => null);
         const before = await Promise.all(nodes.map(read));
         const result = await accept(on);
         if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
         if (result.result !== 'applied') return result;
         made = result.revision;
+        said.made = result.revision;
         const after = await Promise.all(nodes.map(read));
         // An away element is reported once what it cites is not public:
         // one made public by the same accept is not, nor one it removed.
@@ -279,6 +291,7 @@ export function useProposals({
     if (previewRun.current) return previewRun.current;
     const running = (async () => {
       try {
+        await acceptRun.current?.catch(() => undefined);
         for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
           previewWanted.current = null;
           const on = core;

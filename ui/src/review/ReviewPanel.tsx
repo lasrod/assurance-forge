@@ -478,6 +478,7 @@ export function ReviewPanel({
   request = null,
   freshness = 'current',
   proposalsChecking = false,
+  caseRevision = null,
   described = null,
 }: {
   review: Review | null;
@@ -519,6 +520,8 @@ export function ReviewPanel({
    * and is not previewed, accepted or made again until it is made.
    */
   proposalsChecking?: boolean;
+  /** The case's revision on screen: an edit or an undo after an accept is seen by it (RT9). */
+  caseRevision?: number | null;
   /**
    * The proposal previewed, and the relationships it gives other premises
    * that keep their description, by the identifier of what each is to
@@ -724,6 +727,7 @@ export function ReviewPanel({
     lastOpen.current = open;
     if (open === null || open === before || previewing.current > 0 || open === askedFor.current) return;
     askedFor.current = open;
+    setOpenNext(null);
     setChosen(itemKey('proposal', open));
   }, [open]);
 
@@ -791,12 +795,14 @@ export function ReviewPanel({
   // The one opened so, until it is shown: not accepted before it is seen.
   const [arriving, setArriving] = useState<string | null>(null);
   const accepting = useRef(false);
+  const [acceptUnderway, setAcceptUnderway] = useState(false);
   const listedProposals = () =>
     shownLists.current.flat(2).flatMap((key) => (key.startsWith('proposal:') ? [key.slice('proposal:'.length)] : []));
   const acceptAndOpenNext = (id: string) => {
     // A second click or press before the first is answered accepts nothing more.
     if (accepting.current) return;
     accepting.current = true;
+    setAcceptUnderway(true);
     const listed = listedProposals();
     setOpenNext({ from: id, listed, said: null });
     // The bar's button goes with what is accepted: focus waits on its heading.
@@ -810,11 +816,21 @@ export function ReviewPanel({
       )
       .finally(() => {
         accepting.current = false;
+        setAcceptUnderway(false);
       });
   };
   const nextHeading = useRef<string | null>(null);
   useEffect(() => {
     if (openNext === null || openNext.said === null || !acting) return;
+    // The case edited or the accept undone since, another proposal opened, or
+    // a text being written elsewhere: the user has gone on to something else.
+    const made = openNext.said.made;
+    const at = document.activeElement;
+    const writing = at instanceof HTMLElement && at.matches('input:not([type="radio"], [type="checkbox"]), textarea') && !panelRoot.current?.contains(at);
+    if ((made !== undefined && caseRevision !== null && caseRevision > made) || (open !== null && open !== openNext.from) || writing) {
+      setOpenNext(null);
+      return;
+    }
     const from = proposals.find((each) => each.id === openNext.from);
     if ((from && proposalWaits(from)) || proposals.some((each) => proposalWaits(each) && each.checking)) return;
     const next = nextProposal(openNext.listed, openNext.from, proposals);
@@ -883,6 +899,8 @@ export function ReviewPanel({
     if (!proposalWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
     if (filter === 'findings' || filter === 'challenges' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
+    // The link followed goes with its detail: focus goes on to what it opened.
+    nextHeading.current = id;
     choose(itemKey('proposal', id), false);
     setPane('detail');
   };
@@ -1078,13 +1096,14 @@ export function ReviewPanel({
     const { id, after } = chosenProposal;
     const nothing = chosenProposal.changes.length === 0 && chosenProposal.pattern === null;
     // Being made again on the case: what needs it made waits for it.
-    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null;
+    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || acceptUnderway;
     const toNext = acceptsToNext(chosenProposal);
     return (
       <>
         {toNext && (
           // No question asked, and the next one opened: for going through many (RT9).
-          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={() => !waits && acceptAndOpenNext(id)}>
+          // The next one's button is in the same place: a double click accepts one, not the next unread.
+          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && acceptAndOpenNext(id)}>
             {t('proposalAcceptNext')}
           </Button>
         )}

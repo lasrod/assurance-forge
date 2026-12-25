@@ -3625,6 +3625,7 @@ export function App({
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}
+                      caseRevision={diagram?.revision ?? null}
                       described={proposingShown ? { id: proposingShown.id, identifiers: proposingShown.described } : null}
                       request={
                         reviewAsk && reviewProgress ? (

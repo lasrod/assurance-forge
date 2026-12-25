@@ -4199,7 +4199,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   proposalCheckingTagInPattern: 'パターンで確認中',
   proposalAnswersTag: '指摘 {finding} への対応',
   proposalAnswers: '対応する指摘',
-  proposalBuiltOnRow: '前提となる提案',
+  proposalBuiltOnRow: '土台となる提案',
   proposalWhyTag: '理由: {why}',
   proposalWhyHeading: '提案の理由',
   proposalWhyEdit: '理由を書く…',

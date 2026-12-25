@@ -18,13 +18,15 @@ export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
 /**
  * Proposals accepted; `modules`, how the public marks they set changed
  * what modules share (MX16, #753); `saved`, how the save that followed
- * went, with Save when I accept a proposal on (SG9 of the agent save plan).
+ * went, with Save when I accept a proposal on (SG9 of the agent save plan);
+ * `made`, the revision of the case the accept made.
  */
 export interface ProposalAccepted {
   kind: 'proposalAccepted';
   ids: readonly string[];
   modules?: ModuleSharing[];
   saved?: SaveResult;
+  made?: number;
 }
 
 /**

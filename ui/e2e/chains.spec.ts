@@ -67,6 +67,8 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(page.getByTestId('review-proposal-accept-next')).toHaveCount(0);
   // The one it is built on is a click away (RT9); previewed as it is chosen, it accepts the chain from the bar.
   await detail.getByTestId('review-proposal-built-on').getByRole('button', { name: 'P1' }).click();
+  await expect(heading(page)).toContainText('Proposal P1');
+  await expect(heading(page)).toBeFocused();
   await expect(banner(page)).toContainText('Previewing P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
   await expect(chain).toHaveText('Accept P1 and the 2 after it');
@@ -254,6 +256,17 @@ test('Accept and open next, with Show done on and the detail alone shown', async
   await expect(heading(page)).toContainText('Proposal P2');
   await expect(heading(page)).toBeFocused();
   await expect(banner(page)).toContainText('Previewing P2');
+});
+
+test('a double click on Accept and open next accepts one, not the next unread', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P1');
+  // The second press lands once the next one is shown, its button in the same place.
+  await page.getByTestId('review-proposal-accept-next').dblclick({ delay: 150 });
+  await expect(banner(page)).toContainText('Previewing P2');
+  await expect(page.getByTestId('review-proposal-accept-next')).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(row(page, 'P2')).toHaveCount(1);
+  await expect(page.getByTestId('status')).toContainText('Proposal P1 accepted.');
 });
 
 test('Accept and open next chooses one the accept made stale, to be checked first', async ({ page }) => {

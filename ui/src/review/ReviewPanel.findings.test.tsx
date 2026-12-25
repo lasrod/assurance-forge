@@ -476,7 +476,7 @@ describe('Accept and open next (RT9)', () => {
       preview: async (id) => void previewed.push(id),
       acceptNow: async (id) => {
         asked.push(id);
-        return outcome === 'made' ? { kind: 'proposalAccepted', ids: [id] } : null;
+        return outcome === 'made' ? { kind: 'proposalAccepted', ids: [id], made: 2 } : null;
       },
     },
   });
@@ -536,6 +536,19 @@ describe('Accept and open next (RT9)', () => {
     show({ actions: using }, holding(one('P1', { status: accepted }), one('P2'), one('P3')));
     await act(async () => {});
     expect(heading()?.textContent).toContain('P3');
+  });
+
+  it('opens nothing once the accept is undone or the case edited, or another proposal opened', async () => {
+    const after = holding(one('P1', { status: accepted }), one('P2'));
+    let using = await accept('P1', holding(one('P1'), one('P2')));
+    show({ actions: using, caseRevision: 3 }, after);
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    using = await accept('P2', holding(one('P1'), one('P2')));
+    show({ actions: using, caseRevision: 2 }, { ...holding(one('P1'), one('P2', { status: accepted }), one('P9')), open: 'P9' } as unknown as Review);
+    await act(async () => {});
+    expect(previewed).toEqual([]);
+    expect(heading()?.textContent).toContain('P9');
   });
 
   it('is offered only while another can be accepted after it', async () => {
