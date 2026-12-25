@@ -9,6 +9,8 @@ import { initialLanguage, type Language } from './i18n/messages';
 import { answerCause, errorOf, fileOf, startCause, type StartCause } from './core/startCause';
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
 import type { CoreDownload, Port } from './core/workerLink';
+import { testView } from './testView';
+import { views } from './views';
 import './app.css';
 
 /** The sizes of the files every start downloads, as the build found them (vite.config.ts); 0 where it found none. */
@@ -146,11 +148,14 @@ async function start(language: Language) {
   return prepared.module.createWasmCore(fonts, language, first, prepared.heard, japaneseLater, facesWait);
 }
 
+// The browser tests add a view of their own (e2e/centre-views.spec.ts).
+const shownViews = import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).get('views') === 'test' ? [...views, testView] : views;
+
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App start={start} initialLanguage={language} progress={progress} japaneseProgress={japaneseProgress} facesWait={facesWait} />
+      <App start={start} initialLanguage={language} views={shownViews} progress={progress} japaneseProgress={japaneseProgress} facesWait={facesWait} />
     </StrictMode>,
   );
 }

@@ -37,6 +37,9 @@ export const adapters = { modules: ['core/tauriCore', 'core/wasmCore', 'core/was
 /** The workspace, and the open document it holds: nothing takes code from them, though it may name their types. */
 export const workspace = { modules: ['App', 'main', 'document/'], from: ['App.tsx', 'main.tsx', 'document/'] };
 
+/** The views of the centre, each a folder, and the list of them: `App.tsx` is given the list and names no view. */
+export const centreViews = { folders: ['overview'], list: 'views', from: ['main.tsx', 'views.test.ts'] };
+
 /** What reaches outside the page, and the files that may. `core/` may use them all. */
 export const platform = {
   names: ['EventSource', 'RTCPeerConnection', 'SharedWorker', 'WebSocket', 'WebTransport', 'Worker', 'XMLHttpRequest', 'caches', 'fetch', 'indexedDB', 'sendBeacon', 'showDirectoryPicker', 'showOpenFilePicker', 'showSaveFilePicker'],
@@ -72,6 +75,12 @@ function refusal(file, from, onlyTypes) {
   }
   if (isIn(from, workspace.modules) && !isIn(file, workspace.from)) {
     return 'the workspace is above every feature: take what is needed as a property, or move it below both';
+  }
+  if (file === 'App.tsx' && centreViews.folders.includes(other)) {
+    return 'a view of the centre is given to App in the list, views.ts: ask it through shared/centreView.ts';
+  }
+  if (from === centreViews.list && !centreViews.from.includes(file)) {
+    return 'the list of views is given to App by main.tsx alone';
   }
   const may = foundations[folder];
   if (may && other !== folder && from !== 'testHook' && !may.some((place) => from === place || from.startsWith(`${place}/`))) {

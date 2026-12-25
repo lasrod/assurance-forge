@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { ChangeImpact, Core, Diagram, Overview } from '../core/Core';
 
-export function useOverview(core: Core | null, shown: boolean, version: string): Overview | null {
+export function useOverview(core: Core, shown: boolean, version: string): Overview | null {
   const [read, setRead] = useState<Overview | null>(null);
   useEffect(() => {
     if (!core || !shown) {
@@ -50,7 +50,7 @@ export function usePictures(core: Core, ids: readonly string[], version: string)
 }
 
 /** What the change file held affects (#1489), again at each `version`; null while `held` is false, or with nothing read yet. */
-export function useImpact(core: Core | null, held: boolean, version: string): ChangeImpact | null {
+export function useImpact(core: Core, held: boolean, version: string): ChangeImpact | null {
   const [read, setRead] = useState<ChangeImpact | null>(null);
   useEffect(() => {
     if (!core || !held) {

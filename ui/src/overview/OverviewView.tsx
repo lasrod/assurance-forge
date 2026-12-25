@@ -10,7 +10,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, OutlineDescription, OutlineRow, Package } from '../core/Core';
 import { Button, ChevronDown, HelpTip } from '../design';
-import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item, type Named } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
@@ -19,13 +18,12 @@ import { describedAcps } from '../canvas/draw';
 import { LARGEST, Picture, marksOf } from './Picture';
 import { SteadyFocus } from './SteadyFocus';
 import { usePictures } from './useOverview';
-
-type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+import type { OverviewWord, T } from './words';
 
 /** How many a list shows before it is asked for all. */
 const FIRST = 5;
 
-const HEADINGS: Record<Concern, MessageKey> = {
+const HEADINGS: Record<Concern, OverviewWord> = {
   error: 'overviewErrors',
   warning: 'overviewWarnings',
   finding: 'overviewFindings',
@@ -252,20 +250,20 @@ export function OverviewView({ core, overview, outline, descriptions, packages, 
 
   if (!overview || !read || !marks) {
     return (
-      <section className="af-overview" aria-label={t('overview')} aria-busy="true" data-testid="overview">
+      <section className="af-overview" aria-label={t('viewName')} aria-busy="true" data-testid="overview">
         {slow && <p>{t('overviewReading')}</p>}
       </section>
     );
   }
   const reviewed = (of: OverviewCounts) => t('overviewReviewed', { reviewed: of.reviewed, count: of.elements });
-  const found: [number, MessageKey][] = [
+  const found: [number, OverviewWord][] = [
     [counts.errors, 'overviewErrorCount'],
     [counts.warnings, 'overviewWarningCount'],
     [counts.findings, 'overviewFindingCount'],
     [counts.unanswered, 'overviewUnansweredCount'],
   ];
   const unplaced = overview.unplacedErrors + overview.unplacedWarnings;
-  const list = (said: readonly [number, MessageKey][]) =>
+  const list = (said: readonly [number, OverviewWord][]) =>
     said
       .filter(([count]) => count > 0)
       .map(([count, key]) => t(key, { count }))
@@ -385,7 +383,7 @@ export function OverviewView({ core, overview, outline, descriptions, packages, 
     rows(claim.row.id, <RowName row={claim.row} />, claim.row.identifier, claim.counts, claim.nodes, () => read.claimsUnder(claim.row.id), depth, () => onShow(claim.row.id), t('overviewShowInDiagram'), under);
 
   return (
-    <section className="af-overview" aria-label={t('overview')} data-testid="overview" data-revision={overview.revision} data-form={pictured ? 'pictures' : 'table'} {...focusKept}>
+    <section className="af-overview" aria-label={t('viewName')} data-testid="overview" data-revision={overview.revision} data-form={pictured ? 'pictures' : 'table'} {...focusKept}>
       <header className="af-overview-head">
         <h2>{title}</h2>
         <p>

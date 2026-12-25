@@ -5,32 +5,25 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ChangeMark } from '../canvas/draw';
-import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, ChangeVerdict, KeptSuggestion, OutlineRow } from '../core/Core';
+import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, KeptSuggestion, OutlineRow } from '../core/Core';
 import { Button, ChevronDown, Field, SegmentedControl } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
+import type { CentreViewReview } from '../shared/centreView';
 import { before, citedFor, openOf, reportsOf, settled, thingsOf, unknownOf, unsure, type Thing } from './change';
-
-type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+import type { T } from './words';
 
 const FIRST = 5;
 
 export type ChangeShown = 'change' | 'review';
 
 /** What a person decides of a report, and takes back: each answers why it was refused, or null. */
-export interface Deciding {
-  decide: (report: ChangeReport, verdict: ChangeVerdict, reason: string) => Promise<string | null>;
-  undecide: (report: ChangeReport) => Promise<string | null>;
-  /** Decides as an agent suggested, or takes that away: the one read, never one in its place. */
-  accept: (report: ChangeReport, suggestion: ChangeSuggestion) => Promise<string | null>;
-  dismiss: (report: ChangeReport, suggestion: ChangeSuggestion) => Promise<string | null>;
+export interface Deciding extends Pick<CentreViewReview, 'decide' | 'undecide' | 'accept' | 'dismiss' | 'recordedAs'> {
   /** An agent's client as people are shown it. */
   client: (name: string) => string;
   /** The reasons typed and not recorded, each by the question it answers: one given for a change is never another's. */
   drafts: ReadonlyMap<string, string>;
   onDraft: (question: string, reason: string | null) => void;
-  /** Who it is recorded as, with what changes that. */
-  recordedAs: ReactNode;
   time: (at: number) => string;
 }
 
@@ -99,7 +92,7 @@ function Few<Item>({ items, t, children }: { items: readonly Item[]; t: T; child
 }
 
 /** How much is not known, in words; never "0 reports" while something else is not. */
-export function unknownWords({ reports, others }: ReturnType<typeof unknownOf>, t: T): string {
+export function unknownWords({ reports, others }: ReturnType<typeof unknownOf>, t: (key: MessageKey, values?: Record<string, string | number>) => string): string {
   return [...(reports > 0 || others === 0 ? [t('changesReports', { count: reports })] : []), ...(others > 0 ? [t('changesOthers', { count: others })] : [])].join(t('overviewListComma'));
 }
 
