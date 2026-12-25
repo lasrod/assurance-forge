@@ -954,7 +954,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#a_path_out_of_the_allowed_folders_is_re
 title = "An agent cannot open a case outside the folders the user allowed"
 checked = "The agent program, af-mcp, was allowed one folder. An agent then asked it for a case in another folder: by its full path, by a path that climbs out of the allowed folder, and through a link placed inside it."
 expected = "Each request is refused, and the linked case is not listed. A case inside the folder opens."
-limits = "It covers these ways out. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+limits = "It covers these ways out."
 
 [[check.from]]
 workflow = "CI"
@@ -979,7 +979,7 @@ evidence = "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folde
 title = "A review report is not written outside the allowed folders"
 checked = "A case was opened in an allowed folder. The folder was then replaced by a link to a folder that is not allowed, and the agent asked to save its review."
 expected = "The save is refused, and nothing appears in the other folder."
-limits = "It covers a folder replaced before the save starts. On a computer that does not let the test make a link, nothing is checked, and the result does not say so."
+limits = "It covers a folder replaced before the save starts."
 
 [[check.from]]
 workflow = "CI"
@@ -1004,7 +1004,7 @@ evidence = "crates/af-files/src/lib.rs#a_link_is_replaced_not_written_through"
 title = "Saving to a name that is a link leaves the linked file alone"
 checked = "A file was saved under a name that was a link to another file. The same was done with a link waiting at the name of the temporary file a save uses."
 expected = "The other file keeps its content both times, and the new content is in a file of its own."
-limits = "It tests the function that saves files. On a computer that does not let the test make a link, nothing is checked, and the result does not say so."
+limits = "It tests the function that saves files."
 
 [[check.from]]
 workflow = "CI"
@@ -1217,7 +1217,7 @@ evidence = "crates/af-link/tests/link.rs#a_remote_client_is_rejected"
 title = "On Windows, the connection for agents refuses other computers"
 checked = "The connection was tried the way another computer on the network would reach it."
 expected = "It is refused."
-limits = "It was tried from the same computer, through its network name. Where file sharing is off, the test cannot try it and is left out, and the result does not say so. The application was a stand-in that uses the same connection code."
+limits = "It was tried from the same computer, through its network name. The application was a stand-in that uses the same connection code."
 
 [[check.from]]
 workflow = "CI"
@@ -1587,7 +1587,7 @@ evidence = "crates/af-mcp/tests/cited_file.rs#a_way_out_of_the_allowed_folders_i
 title = "An agent cannot read a cited file outside the allowed folders"
 checked = "A case can refer to files. An agent asked for files outside the folder the user allowed: by a path that climbs out, by a full path, through links, and on another computer."
 expected = "Each is refused, a file that exists in the same way as one that does not, and no other computer is contacted."
-limits = "It covers these ways out. That no computer is contacted is judged by the time the refusal takes. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+limits = "It covers these ways out. That no computer is contacted is judged by the time the refusal takes."
 
 [[check.from]]
 workflow = "CI"
@@ -1612,7 +1612,7 @@ evidence = "crates/af-mcp/tests/cited_file.rs#a_link_to_another_computers_share_
 title = "On Windows, a link to another computer is refused before it is followed"
 checked = "Following such a link would offer the user's sign-in to the other computer. Links to shared folders on other computers were placed inside an allowed folder, and an agent asked for files through them."
 expected = "Each is refused, and too quickly for the other computer to have been contacted."
-limits = "That it was not contacted is judged by the time. Links the computer does not let the test make are left out. If it can make none, nothing is checked. The result does not say so in either case."
+limits = "That it was not contacted is judged by the time."
 
 [[check.from]]
 workflow = "CI"
@@ -2278,10 +2278,10 @@ says = ["test the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools .
 
 [[check]]
 evidence = "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused"
-title = "A plugin with a stray file, a wrong name or a wrong start command would be noticed"
-checked = "The plugin was changed in one way at a time, such as a stray file, a wrong name, or a start command that is not the agent program."
+title = "A plugin that gives an agent more than the agent program's tools would be noticed"
+checked = "The plugin was changed in one way at a time: an action that starts by itself, another source of tools, a start command that is not the agent program, a command hidden in its instructions, a stray file, and others like them."
 expected = "Each changed plugin is refused with the reason."
-limits = "It covers the changes listed in the test. Two things are not noticed: an action that starts by itself, added to the plugin's settings or to a skill, and another source of tools added to the plugin's settings."
+limits = "It covers the changes listed in the test. What the plugin asks an agent to do in plain words is read by a person and an agent, and not by this check."
 
 [[check.from]]
 workflow = "CI"

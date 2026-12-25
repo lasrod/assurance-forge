@@ -1066,14 +1066,25 @@ fn listed(root: &Path, path: &str) -> Result<Vec<Job>, String> {
         .collect()
 }
 
-/// What `gh api` answers.
+/// The flag without which a newer `gh` refuses to give out a log that holds
+/// the terminal's colour codes; an older one does not know it.
+const COLOURED: &str = "--allow-escape-sequences";
+
+/// What `gh api` answers. Nothing of it is shown on a terminal as it is.
 fn gh(root: &Path, arguments: &[&str]) -> Result<String, String> {
-    let output = Command::new("gh")
-        .current_dir(root)
-        .arg("api")
-        .args(arguments)
-        .output()
-        .map_err(|error| format!("gh: {error}"))?;
+    let ask = |more: &[&str]| {
+        Command::new("gh")
+            .current_dir(root)
+            .arg("api")
+            .args(more)
+            .args(arguments)
+            .output()
+            .map_err(|error| format!("gh: {error}"))
+    };
+    let mut output = ask(&[])?;
+    if !output.status.success() && String::from_utf8_lossy(&output.stderr).contains(COLOURED) {
+        output = ask(&[COLOURED])?;
+    }
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
