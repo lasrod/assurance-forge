@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch16) is accepted.",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), and the review of this case (G1.8.5). The fault in glib on Linux (Ch15) is accepted.",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -2411,19 +2411,12 @@ fn supply_chain() -> Node {
                                                 "crates/af-mcp/tests/distribution.rs#the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools",
                                             ),
                                             Solution(
-                                                "Test result: a plugin with a stray file, a wrong name or a wrong start command would be noticed.",
+                                                "Test result: a plugin that gives an agent more than the agent program's tools would be noticed.",
                                                 "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused",
                                             ),
                                             Solution(
                                                 "Test result: the bundle for Claude Desktop starts the agent program and offers only its tools.",
                                                 "crates/af-mcp/tests/distribution.rs#the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list",
-                                            ),
-                                            Challenge(
-                                                "The check of the plugin does not refuse hooks in its manifest or in a skill, nor another MCP server in its manifest.",
-                                                vec![Solution(
-                                                    "The threat model's row RL6, with its residual risk.",
-                                                    "docs/security/threat-model.md#b11-the-build-and-release-path",
-                                                )],
                                             ),
                                         ],
                                     ),

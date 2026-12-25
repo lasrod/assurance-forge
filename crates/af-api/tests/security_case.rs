@@ -236,6 +236,47 @@ fn each_address_is_where_its_commit_has_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The pages of results the case opens, at the commit it names, are the ones
+/// here, whose signatures CI verifies: else a reader is shown a page nobody
+/// verified, or not the correction made since.
+#[test]
+fn the_pages_the_case_opens_are_those_whose_signatures_are_verified() {
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
+    let commit = &links.results.commit;
+    if let Err(error) = file_at(&root(), commit, "Cargo.toml") {
+        assert!(
+            std::env::var_os("AF_CITED_COMMITS").is_none(),
+            "{commit}: {error}"
+        );
+        eprintln!("{commit} is not in this clone: its pages are not compared");
+        return;
+    }
+    let pages: std::collections::BTreeSet<&str> = links
+        .results
+        .at
+        .values()
+        .filter_map(|at| at.split_once(".md#").map(|(page, _)| page))
+        .collect();
+    assert!(!pages.is_empty(), "the case opens no page of results");
+    let mut wrong = Vec::new();
+    for page in pages {
+        for kind in ["md", "json", "sigstore.json"] {
+            let path = format!("{page}.{kind}");
+            let here = std::fs::read_to_string(root().join(&path))
+                .map(|text| text.replace("\r\n", "\n"))
+                .map_err(|error| error.to_string());
+            if here.is_err() || here.ok() != file_at(&root(), commit, &path).ok() {
+                wrong.push(path);
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "not as the case opens them at {commit}: {wrong:?}. Commit and push them, then \
+         `cargo run -p af-api --example security_case -- --link <that commit> --results <that commit>`, and again without either"
+    );
+}
+
 /// A Solution says the result it opens in the result's own words. A CI job
 /// checks more than one thing: a Solution citing it for another of them would
 /// otherwise be given this result.
