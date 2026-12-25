@@ -1,7 +1,7 @@
 {
-  "commit": "4b581ec8cf10be17fe9858ba0e7f66fbf02b4002",
+  "commit": "c4ae6347348f53fe92c0f3f767dc659bb196a10e",
   "commits": {
-    "4b581ec8cf10be17fe9858ba0e7f66fbf02b4002": {
+    "c4ae6347348f53fe92c0f3f767dc659bb196a10e": {
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
       "docs/roadmap/security-1-0.md#steps": "steps",
@@ -28,15 +28,10 @@
       "docs/security/threat-model.md#the-inventories": "the-inventories",
       "docs/security/threat-model.md#the-security-architecture-and-the-threat-model": "the-security-architecture-and-the-threat-model",
       "docs/security/threat-model.md#threats-by-boundary": "threats-by-boundary"
-    },
-    "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a": {
-      ".github/workflows/security.yml#cargo-deny": "L40",
-      "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "L91",
-      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "L135"
     }
   },
   "results": {
-    "commit": "4b581ec8cf10be17fe9858ba0e7f66fbf02b4002",
+    "commit": "c4ae6347348f53fe92c0f3f767dc659bb196a10e",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -48,6 +43,7 @@
       ".github/workflows/release.yml#assemble": "docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits",
       ".github/workflows/release.yml#build": "docs/assurance/results/0.7.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files",
       ".github/workflows/release.yml#release": "docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built",
+      ".github/workflows/security.yml#cargo-deny": "docs/assurance/results/0.5.0.md#no-rust-library-with-a-known-vulnerability-is-used",
       ".github/workflows/security.yml#codeql": "docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes",
       ".github/workflows/security.yml#fuzz": "docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail",
       ".github/workflows/security.yml#fuzz-targets": "docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass",
@@ -70,6 +66,7 @@
       "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves": "docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered",
       "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied": "docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work",
       "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read": "docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused",
+      "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same",
       "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project",
       "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes": "docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes",
       "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem": "docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case",
@@ -83,6 +80,7 @@
       "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page": "docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions",
       "crates/af-desktop/tests/link.rs#a_preview_is_a_read_and_files_nothing": "docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing",
       "crates/af-desktop/tests/link.rs#agents_turned_on_and_off_are_logged": "docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log",
+      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "docs/assurance/results/0.5.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows",
       "crates/af-desktop/tests/link.rs#an_agent_saves_what_the_user_accepted_once_they_allow_it": "docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted",
       "crates/af-desktop/tests/link.rs#grants_and_filings_are_logged_without_the_cases_text": "docs/assurance/results/main.md#what-an-agent-was-allowed-and-what-it-filed-is-logged-without-the-cases-text",
       "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes": "docs/assurance/results/main.md#turning-agents-off-stops-listening-for-them-and-withdraws-the-permission-to-read",

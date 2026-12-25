@@ -4,8 +4,11 @@ Evidence in the [security case](../assurance/security-1-0.sacm) points to a
 result that passed, not to the code of a test (decided by the maintainer on
 25 December 2026, SD17 of the [security plan](../roadmap/security-1-0.md)). The
 results are on pages made for a reader who does not know the code:
-[the development version](../assurance/results/main.md) and
-[release 0.5.0](../assurance/results/0.5.0.md).
+[the development version](../assurance/results/main.md),
+[the weekly checks](../assurance/results/weekly.md),
+[release 0.7.0](../assurance/results/0.7.0.md), for what only a release can
+show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
+case holds to that release.
 
 ## How a page is made
 

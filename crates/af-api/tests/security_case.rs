@@ -179,7 +179,24 @@ fn each_solution_gives_the_address_of_its_evidence_at_a_commit() {
     given.dedup();
     looked_up.sort();
     assert_eq!(given, looked_up);
-    assert!(links.commits.contains_key(&baseline.commit));
+    // What the baseline names is of its release: the release's page of
+    // results, or a file as the release has it.
+    let page = format!("docs/assurance/results/{}.md#", baseline.release);
+    for evidence in &baseline.evidence {
+        let location = &evidence.location;
+        let of_release = match links.results.at.get(location) {
+            Some(at) => at.starts_with(&page),
+            None => links
+                .commits
+                .get(&baseline.commit)
+                .is_some_and(|parts| parts.contains_key(location)),
+        };
+        assert!(
+            of_release,
+            "{location} is not cited at {}",
+            baseline.release
+        );
+    }
 }
 
 /// Where the commits cited are in the clone, as CI fetches them (it sets

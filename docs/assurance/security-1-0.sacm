@@ -2194,31 +2194,31 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_1">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_2">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-parts-of-the-program-keep-to-the-boundaries-the-architecture-sets" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_3">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-projects-own-rust-code-has-no-unsafe-code" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-projects-own-rust-code-has-no-unsafe-code" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_4">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_5">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.5.0.md#the-projects-own-rust-code-opens-no-network-connection" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_1" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2249,79 +2249,79 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_6">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-common-rust-library-for-web-requests-is-used-but-for-the-ones-tauri-brings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-common-rust-library-for-web-requests-is-used-but-for-the-ones-tauri-brings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_7">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_8">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#threats-by-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#threats-by-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_9">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#the-inventories" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#the-inventories" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_10">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#the-security-architecture-and-the-threat-model" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_11">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-case-file-that-defines-its-own-text-shortcuts-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-case-file-that-defines-its-own-text-shortcuts-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_12">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-case-file-over-the-size-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-case-file-over-the-size-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_13">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-file-that-grows-past-its-limit-while-it-is-being-read-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-file-that-grows-past-its-limit-while-it-is-being-read-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_14">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-main-code-of-the-desktop-application-and-the-agent-program-reads-whole-files-only-up-to-a-limit" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-main-code-of-the-desktop-application-and-the-agent-program-reads-whole-files-only-up-to-a-limit" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_15">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-review-report-with-a-mistake-or-an-unknown-part-in-its-form-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-review-report-with-a-mistake-or-an-unknown-part-in-its-form-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_16">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-recovery-copy-of-an-unknown-version-or-format-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-recovery-copy-of-an-unknown-version-or-format-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_17">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-recovery-copy-over-its-size-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_18">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a/crates/af-api/tests/save.rs#L91" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.5.0.md#every-sample-case-that-can-be-saved-reads-back-the-same" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_3" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2484,283 +2484,283 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_19">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-save-that-would-change-the-case-is-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-save-that-would-change-the-case-is-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_20">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#text-that-a-case-file-cannot-hold-is-refused-when-it-is-entered" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_21">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#saving-over-a-file-replaces-all-of-it-and-leaves-nothing-beside-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#saving-over-a-file-replaces-all-of-it-and-leaves-nothing-beside-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_22">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-file-that-another-program-changed-is-not-overwritten-by-a-save" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-file-that-another-program-changed-is-not-overwritten-by-a-save" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_23">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#restoring-a-recovery-copy-gives-back-exactly-the-unsaved-work" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_24">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-recovery-copy-of-an-older-file-is-never-saved-over-the-newer-one-unasked" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-recovery-copy-of-an-older-file-is-never-saved-over-the-newer-one-unasked" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_25">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#after-a-crash-the-web-application-offers-the-unsaved-work-and-undo-takes-it-back" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#after-a-crash-the-web-application-offers-the-unsaved-work-and-undo-takes-it-back" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_26">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_27">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-browser-functions-that-turn-text-into-page-content" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-browser-functions-that-turn-text-into-page-content" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_28">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-other-ways-to-put-text-into-the-page-as-html" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-other-ways-to-put-text-into-the-page-as-html" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_29">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-usual-ways-to-run-text-as-a-program" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-interfaces-code-uses-none-of-the-usual-ways-to-run-text-as-a-program" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_30">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_31">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#the-web-applications-security-settings-allow-no-script-or-connection-from-elsewhere" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#the-web-applications-security-settings-allow-no-script-or-connection-from-elsewhere" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_32">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-web-application-works-without-breaking-its-own-security-settings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-web-application-works-without-breaking-its-own-security-settings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_33">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#the-check-made-after-a-deployment-notices-a-wrong-version-or-a-missing-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#the-check-made-after-a-deployment-notices-a-wrong-version-or-a-missing-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_34">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_35">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_36">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#the-released-web-application-is-served-at-its-own-address-with-every-security-setting" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_37">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b7-browser-storage" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b7-browser-storage" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_38">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-interactive-page" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-interactive-page" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_39">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-picture" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#text-in-a-case-cannot-become-a-script-in-an-exported-picture" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_40">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#in-an-exported-page-an-address-that-could-run-something-is-not-a-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#in-an-exported-page-an-address-that-could-run-something-is-not-a-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_41">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-a-web-address-the-case-does-not-have" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-a-web-address-the-case-does-not-have" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_42">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-anything-but-a-web-address" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-application-refuses-to-open-anything-but-a-web-address" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_43">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-applications-list-of-its-own-web-addresses-holds-only-two" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-applications-list-of-its-own-web-addresses-holds-only-two" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_44">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-link-from-the-applications-list-of-changes-opens-only-when-it-has-one-of-the-expected-forms" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-link-from-the-applications-list-of-changes-opens-only-when-it-has-one-of-the-expected-forms" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_45">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-applications-window-refuses-to-show-any-other-page" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_46">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-command-the-page-can-use-asks-for-the-place-of-a-file-apart-from-listed-exceptions" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_47">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-web-application-remembers-ten-recent-files-at-most" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-web-application-remembers-ten-recent-files-at-most" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_48">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-web-application-removes-its-recovery-copy-once-the-work-is-saved-or-given-up" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-web-application-removes-its-recovery-copy-once-the-work-is-saved-or-given-up" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_49">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_50">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agent-cannot-open-a-case-outside-the-folders-the-user-allowed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agent-cannot-open-a-case-outside-the-folders-the-user-allowed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_51">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_52">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#saving-to-a-name-that-is-a-link-leaves-the-linked-file-alone" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#saving-to-a-name-that-is-a-link-leaves-the-linked-file-alone" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_53">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#when-the-agent-program-works-on-a-file-nothing-an-agent-calls-changes-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#when-the-agent-program-works-on-a-file-nothing-an-agent-calls-changes-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_54">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#every-tool-an-agent-can-call-says-exactly-which-inputs-it-takes" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#every-tool-an-agent-can-call-says-exactly-which-inputs-it-takes" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_55">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agent-that-asks-for-more-than-the-limit-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agent-that-asks-for-more-than-the-limit-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_56">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#text-from-a-case-reaches-an-agent-only-where-case-text-is-expected" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#text-from-a-case-reaches-an-agent-only-where-case-text-is-expected" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_57">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_58">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_59">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-program-without-the-right-key-cannot-connect-to-the-desktop-application" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-program-without-the-right-key-cannot-connect-to-the-desktop-application" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_60">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-whole-key-is-compared-not-a-part-of-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-whole-key-is-compared-not-a-part-of-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_61">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-windows-no-other-user-can-reach-the-connection-and-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-windows-no-other-user-can-reach-the-connection-and-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_62">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-windows-the-connection-for-agents-refuses-other-computers" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-windows-the-connection-for-agents-refuses-other-computers" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_63">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-linux-and-macos-only-the-user-can-reach-the-connection-and-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-linux-and-macos-only-the-user-can-reach-the-connection-and-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_64">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b5-af-mcp-and-the-desktop-over-af-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_65">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a/crates/af-desktop/tests/link.rs#L135" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.5.0.md#in-the-desktop-application-an-agent-reads-and-files-only-what-the-user-allows" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_11" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -2890,343 +2890,343 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_66">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-permission-to-file-findings-is-asked-for-separately-and-holds-for-one-ai-tool-only" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-permission-to-file-findings-is-asked-for-separately-and-holds-for-one-ai-tool-only" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_67">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#turning-agents-off-stops-listening-for-them-and-withdraws-the-permission-to-read" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#turning-agents-off-stops-listening-for-them-and-withdraws-the-permission-to-read" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_68">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-connection-that-says-nothing-is-closed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-connection-that-says-nothing-is-closed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_69">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#too-many-connections-at-once-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#too-many-connections-at-once-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_70">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-message-over-the-size-limit-closes-the-connection" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-message-over-the-size-limit-closes-the-connection" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_71">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_72">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#another-web-site-cannot-connect-to-the-agent-program" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#another-web-site-cannot-connect-to-the-agent-program" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_73">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-released-agent-program-accepts-only-the-projects-two-web-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-released-agent-program-accepts-only-the-projects-two-web-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_74">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-wrong-pairing-code-is-refused-and-five-wrong-tries-end-the-code" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-wrong-pairing-code-is-refused-and-five-wrong-tries-end-the-code" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_75">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-pairing-code-that-is-not-used-in-time-stops-working" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-pairing-code-that-is-not-used-in-time-stops-working" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_76">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-agent-program-listens-for-the-web-application-only-after-pairing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-agent-program-listens-for-the-web-application-only-after-pairing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_77">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#in-the-web-application-an-agent-reads-and-files-only-what-the-user-allows" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#in-the-web-application-an-agent-reads-and-files-only-what-the-user-allows" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_78">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#too-many-unfinished-connections-to-the-agent-program-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#too-many-unfinished-connections-to-the-agent-program-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_79">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_80">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agent-cannot-read-a-cited-file-outside-the-allowed-folders" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agent-cannot-read-a-cited-file-outside-the-allowed-folders" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_81">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-windows-a-link-to-another-computer-is-refused-before-it-is-followed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-windows-a-link-to-another-computer-is-refused-before-it-is-followed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_82">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-permission-to-read-cited-files-is-asked-for-separately-and-ends-with-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-permission-to-read-cited-files-is-asked-for-separately-and-ends-with-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_83">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#in-the-desktop-application-cited-files-are-read-only-after-the-user-allows-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#in-the-desktop-application-cited-files-are-read-only-after-the-user-allows-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_84">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-cited-file-that-is-missing-too-large-or-not-text-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-cited-file-that-is-missing-too-large-or-not-text-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_85">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-cited-text-file-reaches-the-agent-as-content-of-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-cited-text-file-reaches-the-agent-as-content-of-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_86">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-permission-to-save-is-asked-for-separately-and-ends-with-the-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-permission-to-save-is-asked-for-separately-and-ends-with-the-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_87">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agents-save-writes-only-what-the-user-has-accepted" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_88">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-agent-program-connects-only-to-an-application-that-is-really-running" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-agent-program-connects-only-to-an-application-that-is-really-running" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_89">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#when-several-applications-run-the-agent-program-does-not-choose-one" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#when-several-applications-run-the-agent-program-does-not-choose-one" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_90">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-tool-lets-an-agent-accept-reject-or-apply-a-proposal" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-tool-lets-an-agent-accept-reject-or-apply-a-proposal" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_91">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-proposal-cannot-hold-an-action-that-belongs-to-the-user" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-proposal-cannot-hold-an-action-that-belongs-to-the-user" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_92">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-persons-proposal-changes-the-case-only-when-it-is-accepted" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-persons-proposal-changes-the-case-only-when-it-is-accepted" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_93">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agents-proposal-changes-the-case-only-when-the-user-accepts-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agents-proposal-changes-the-case-only-when-the-user-accepts-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_94">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#an-agent-that-only-tries-out-a-proposal-files-nothing" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_95">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-saved-review-says-which-ai-tool-filed-a-finding" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-saved-review-says-which-ai-tool-filed-a-finding" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_96">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-finding-is-marked-with-the-ai-tool-that-filed-it" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-finding-is-marked-with-the-ai-tool-that-filed-it" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_97">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#turning-agents-on-and-off-is-written-to-the-security-log" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_98">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#what-an-agent-was-allowed-and-what-it-filed-is-logged-without-the-cases-text" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#what-an-agent-was-allowed-and-what-it-filed-is-logged-without-the-cases-text" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_99">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-agent-program-logs-each-call-and-each-refusal-and-never-its-key" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-agent-program-logs-each-call-and-each-refusal-and-never-its-key" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_100">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#ai-risks-and-known-limitations" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#ai-risks-and-known-limitations" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_101">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/guide.md#the-grants" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/guide.md#the-grants" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_102">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/guide.md#what-an-agents-review-is-and-is-not" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_103">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/guide.md#removing-what-the-application-keeps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/guide.md#removing-what-the-application-keeps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_104">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/roadmap/security-1-0.md#steps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/roadmap/security-1-0.md#steps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_105">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_106">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/asvs-5-l2.md#the-count" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/asvs-5-l2.md#the-count" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_107">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_108">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-projects-code-was-analysed-for-security-mistakes" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_109">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#what-is-checked-and-where" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#what-is-checked-and-where" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_110">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/weekly.md#ten-minutes-of-random-input-made-none-of-the-five-readers-fail" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_111">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-random-input-tests-are-ready-to-run-and-the-known-inputs-pass" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_112">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-built-interface-has-none-of-the-switches-made-for-the-tests" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-built-interface-has-none-of-the-switches-made-for-the-tests" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_113">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-desktop-application-and-the-agent-program-ignore-the-settings-made-for-the-tests" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-desktop-application-and-the-agent-program-ignore-the-settings-made-for-the-tests" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_114">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#on-windows-a-release-build-keeps-its-page-locked-down-while-it-runs" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#on-windows-a-release-build-keeps-its-page-locked-down-while-it-runs" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_115">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-weaker-policy-for-the-desktop-applications-page-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-weaker-policy-for-the-desktop-applications-page-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_116">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#turning-on-developer-tools-in-a-release-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#turning-on-developer-tools-in-a-release-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_117">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#owasp-top-10-for-llm-applications-2025" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_118">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_119">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#samm-2-where-the-project-stands" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#samm-2-where-the-project-stands" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_120">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_121">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_122">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a/.github/workflows/security.yml#L40" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.5.0.md#no-rust-library-with-a-known-vulnerability-is-used" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_16" version="fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a" date="2026-12-22">
@@ -3345,181 +3345,181 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_123">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#every-rust-library-comes-from-the-official-library-site" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#every-rust-library-comes-from-the-official-library-site" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_124">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-library-with-an-unexplained-known-vulnerability-is-used" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-library-with-an-unexplained-known-vulnerability-is-used" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_125">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-list-of-all-the-parts-the-software-is-made-of-was-made" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-list-of-all-the-parts-the-software-is-made-of-was-made" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_126">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-the-intended-version" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-review-guidelines-built-into-the-application-are-the-intended-version" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_127">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#damaged-review-guidelines-or-ones-in-an-unknown-format-are-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#damaged-review-guidelines-or-ones-in-an-unknown-format-are-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_128">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#every-outside-step-in-the-projects-automation-is-fixed-to-one-exact-version" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#every-outside-step-in-the-projects-automation-is-fixed-to-one-exact-version" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_129">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#no-password-or-key-was-found-in-the-projects-files-or-their-history" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#no-password-or-key-was-found-in-the-projects-files-or-their-history" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_130">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-installers-have-no-update-channel-and-claim-only-their-own-file-type" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_131">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-windows-installers-steps-for-file-types-are-set-up-for-sacm" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-windows-installers-steps-for-file-types-are-set-up-for-sacm" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_132">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-reviewing-agent-in-the-plugin-may-only-read-a-case-and-file-findings" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-reviewing-agent-in-the-plugin-may-only-read-a-case-and-file-findings" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_133">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#a-plugin-with-a-stray-file-a-wrong-name-or-a-wrong-start-command-would-be-noticed" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#a-plugin-with-a-stray-file-a-wrong-name-or-a-wrong-start-command-would-be-noticed" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_134">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-bundle-for-claude-desktop-starts-the-agent-program-and-offers-only-its-tools" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-bundle-for-claude-desktop-starts-the-agent-program-and-offers-only-its-tools" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_135">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b11-the-build-and-release-path" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b11-the-build-and-release-path" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_136">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#each-installer-was-built-from-exactly-the-released-version-of-the-files" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_137">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-checksum-that-was-read-back-and-fits" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_138">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#every-file-of-the-release-has-a-signed-proof-of-where-it-was-built" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_139">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/0.7.0.md#a-release-with-a-missing-file-or-whose-files-and-checksums-do-not-match-is-refused" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/0.7.0.md#a-release-with-a-missing-file-or-whose-files-and-checksums-do-not-match-is-refused" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_140">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-projects-own-files-let-only-the-approved-steps-put-a-new-version-on-the-web-applications-addresses" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_141">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_142">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#b3-the-system-webview-and-the-native-boundary" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_143">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/roadmap/security-1-0.md#after-10" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/roadmap/security-1-0.md#after-10" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_144">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#712s-ten-threats" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#712s-ten-threats" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_145">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/threat-model.md#gaps" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/threat-model.md#gaps" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_146">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/asvs-5-l2.md#where-the-gaps-go" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/asvs-5-l2.md#where-the-gaps-go" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_147">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_148">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/security/owasp.md#owasp-mcp-top-10-by-risk" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_149">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/SECURITY.md#remediation-time-frames" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/SECURITY.md#remediation-time-frames" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_150">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#every-piece-of-evidence-in-this-case-exists-in-the-project" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_151">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#assurance-forge-finds-no-problem-in-this-case" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_152">
       <name />
       <location>
-        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/4b581ec8cf10be17fe9858ba0e7f66fbf02b4002/docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes" />
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c4ae6347348f53fe92c0f3f767dc659bb196a10e/docs/assurance/results/main.md#the-file-of-this-case-is-exactly-what-the-projects-generator-makes" />
       </location>
     </artifactElement>
   </artifactPackage>
