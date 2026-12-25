@@ -1844,11 +1844,11 @@ fn accountability() -> Node {
                                                 "Decisions RA10 and DL9: only the user accepts, no MCP tool does, and a proposal holds no Undo, Redo, Restore or Accept.",
                                             ),
                                             Solution(
-                                                "The test that holds the tool list.",
+                                                "Test result: no tool lets an agent accept, reject or apply a proposal.",
                                                 "crates/af-agent/tests/tools.rs#the_tool_list_is_held",
                                             ),
                                             Solution(
-                                                "The test that a proposal does not hold Undo, Redo, Restore or Accept.",
+                                                "Test result: a proposal cannot hold an action that belongs to the user.",
                                                 "crates/af-review/tests/proposals.rs#pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept",
                                             ),
                                         ],
@@ -1861,15 +1861,15 @@ fn accountability() -> Node {
                                                 "A proposal here is a person's, or one an agent filed. Previewed and closed, it leaves the case as it was. Whether it is a good one is the user's to judge: the application shows what it would change.",
                                             ),
                                             Solution(
-                                                "The browser test that a person's proposal, previewed and closed, leaves the case as it was, and only Accept applies it.",
+                                                "Test result: a person's proposal changes the case only when it is accepted.",
                                                 "ui/e2e/proposal-boundary.spec.ts#a-persons-proposal-previewed-and-closed-leaves-the-case-as-it-was-and-only-accept-applies-it",
                                             ),
                                             Solution(
-                                                "The browser test that a proposal an agent filed, previewed and closed, leaves the case as it was, and only Accept applies it.",
+                                                "Test result: an agent's proposal changes the case only when the user accepts it.",
                                                 "ui/e2e/proposal-boundary.spec.ts#a-proposal-an-agent-filed-previewed-and-closed-leaves-the-case-as-it-was-and-only-accept-applies-it",
                                             ),
                                             Solution(
-                                                "The test that a preview is a read and files nothing.",
+                                                "Test result: an agent that only tries out a proposal files nothing.",
                                                 "crates/af-desktop/tests/link.rs#a_preview_is_a_read_and_files_nothing",
                                             ),
                                         ],
@@ -1888,11 +1888,11 @@ fn accountability() -> Node {
                                                 "Decisions MF8 and MF13: each filing names the agent's client, and carries the state of the case it was made from.",
                                             ),
                                             Solution(
-                                                "The test that a finding's client is kept in the review report.",
+                                                "Test result: a saved review says which AI tool filed a finding.",
                                                 "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept",
                                             ),
                                             Solution(
-                                                "The test that a finding is filed from its packet with its client, and checked against it.",
+                                                "Test result: a finding is marked with the AI tool that filed it.",
                                                 "crates/af-api/tests/agent.rs#a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it",
                                             ),
                                         ],
@@ -1909,15 +1909,15 @@ fn accountability() -> Node {
                                                 "Recorded, by decision SD13: Agents (MCP) turned on or off, connections, grants and filings.",
                                             ),
                                             Solution(
-                                                "The test that Agents (MCP) turned on and off is logged.",
+                                                "Test result: turning agents on and off is written to the security log.",
                                                 "crates/af-desktop/tests/link.rs#agents_turned_on_and_off_are_logged",
                                             ),
                                             Solution(
-                                                "The test that grants and filings are logged without the case's text.",
+                                                "Test result: what an agent was allowed and what it filed is logged, without the case's text.",
                                                 "crates/af-desktop/tests/link.rs#grants_and_filings_are_logged_without_the_cases_text",
                                             ),
                                             Solution(
-                                                "The test that af-mcp's log is JSON lines in the same form, naming each refusal and never the token.",
+                                                "Test result: the agent program logs each call and each refusal, and never its key.",
                                                 "crates/af-mcp/tests/stdio.rs#af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token",
                                             ),
                                         ],
@@ -2022,7 +2022,7 @@ fn development() -> Node {
                         "Every change is analysed for security defects before it reaches main.",
                         vec![
                             Solution(
-                                "The CodeQL job, security-extended, on Rust and TypeScript.",
+                                "Test result: the project's code was analysed for security mistakes.",
                                 ".github/workflows/security.yml#codeql",
                             ),
                             Solution(
@@ -2040,11 +2040,11 @@ fn development() -> Node {
                                 "The readers: of a case file, a review report, a recovery copy, af-mcp's arguments and af-link's lines.",
                             ),
                             Solution(
-                                "The Fuzzing job, weekly and by hand, ten minutes a target.",
+                                "Test result: ten minutes of random input made none of the five readers fail.",
                                 ".github/workflows/security.yml#fuzz",
                             ),
                             Solution(
-                                "The Fuzz targets job, which builds the targets and runs each over its seeds on every change.",
+                                "Test result: the random-input tests are ready to run, and the known inputs pass.",
                                 ".github/workflows/security.yml#fuzz-targets",
                             ),
                         ],
@@ -2056,11 +2056,11 @@ fn development() -> Node {
                             Term("PG5"),
                             Term("TM3"),
                             Solution(
-                                "The check that fails when the built interface names a test-only switch.",
+                                "Test result: the built interface has none of the switches made for the tests.",
                                 "ui/scripts/check-dist.mjs#switchesIn",
                             ),
                             Solution(
-                                "The test that the release build of the shells reads no test variable.",
+                                "Test result: the released programs ignore the settings made for the tests.",
                                 "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable",
                             ),
                         ],
@@ -2078,15 +2078,15 @@ fn development() -> Node {
                                 "The running release build is checked on Windows alone; macOS and Linux are sent the same policy and built with the same features.",
                             ),
                             Solution(
-                                "The Desktop job, which checks that a release build without custom-protocol does not compile, and starts a release build whose page tries a form, a base address, a frame of itself and the devtools.",
+                                "Test result: on Windows, a release build keeps its page locked down while it runs.",
                                 ".github/workflows/ci.yml#desktop",
                             ),
                             Solution(
-                                "The configuration check's test that a policy without each directive at 'none' is refused.",
+                                "Test result: a weaker policy for the desktop application's page would be noticed.",
                                 ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused",
                             ),
                             Solution(
-                                "The configuration check's test that turning on Tauri's devtools feature is refused.",
+                                "Test result: turning on developer tools in a release would be noticed.",
                                 ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused",
                             ),
                         ],
@@ -2178,15 +2178,15 @@ fn supply_chain() -> Node {
                                                 "A crate's licence and source are checked on every change too.",
                                             ),
                                             Solution(
-                                                "The cargo-deny job, with its check that chrono is in no build.",
+                                                "Test result: no Rust library with a known vulnerability is used.",
                                                 ".github/workflows/security.yml#cargo-deny",
                                             ),
                                             Solution(
-                                                "cargo-deny's configuration of where crates may come from: crates.io alone.",
+                                                "Test result: every Rust library comes from the official library site.",
                                                 "deny.toml#sources",
                                             ),
                                             Solution(
-                                                "The osv-scanner job, over the lockfiles.",
+                                                "Test result: no library with an unexplained known vulnerability is used.",
                                                 ".github/workflows/security.yml#osv-scanner",
                                             ),
                                         ],
@@ -2197,7 +2197,7 @@ fn supply_chain() -> Node {
                                         vec![
                                             Term("software bill of materials"),
                                             Solution(
-                                                "The job that makes it, in the CycloneDX format.",
+                                                "Test result: a list of all the parts the software is made of was made.",
                                                 ".github/workflows/security.yml#sbom",
                                             ),
                                         ],
@@ -2211,11 +2211,11 @@ fn supply_chain() -> Node {
                                                 "It is built in from its release, and checked as the catalogue's contract requires.",
                                             ),
                                             Solution(
-                                                "The test that the built-in catalogue is the SCCG release the submodule is pinned to.",
+                                                "Test result: the review guidelines built into the application are the intended version.",
                                                 "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release",
                                             ),
                                             Solution(
-                                                "The test that each check refuses what it is for.",
+                                                "Test result: a damaged or unknown version of the review guidelines is refused.",
                                                 "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for",
                                             ),
                                         ],
@@ -2225,11 +2225,11 @@ fn supply_chain() -> Node {
                                         "The GitHub Actions the workflows use are pinned to commits.",
                                         vec![
                                             Context(
-                                                "Threat DE4: an action changes under CI. The Scorecard job reports an action that is not pinned, on main and weekly; it does not stop a change.",
+                                                "Threat DE4: an action changes under CI. A test refuses an action that is not pinned; for a change to a workflow alone, its job is not one a merge waits for.",
                                             ),
                                             Solution(
-                                                "The OpenSSF Scorecard job, with its check of pinned dependencies.",
-                                                ".github/workflows/security.yml#scorecard",
+                                                "Test result: every outside step in the project's automation is fixed to one exact version.",
+                                                "crates/xtask/tests/workflows.rs#every_action_a_workflow_uses_is_pinned_to_a_commit",
                                             ),
                                         ],
                                     ),
@@ -2253,7 +2253,7 @@ fn supply_chain() -> Node {
                                         vec![
                                             Term("RL1"),
                                             Solution(
-                                                "The gitleaks job.",
+                                                "Test result: no password or key was found in the project's files or their history.",
                                                 ".github/workflows/security.yml#gitleaks",
                                             ),
                                         ],
@@ -2266,11 +2266,11 @@ fn supply_chain() -> Node {
                                                 "Threats RL4 and RL5: an update channel replaces the application, or a package claims or leaves changed another tool's file associations.",
                                             ),
                                             Solution(
-                                                "The Desktop configuration job's check of the packages' configuration.",
-                                                ".github/workflows/security.yml#tauri-config",
+                                                "Test result: the installers have no update channel and claim only their own file type.",
+                                                ".github/scripts/check_tauri_config.py#check_packages",
                                             ),
                                             Solution(
-                                                "The test that the NSIS hooks are wired and name the .sacm association.",
+                                                "Test result: the Windows installer's own steps concern the .sacm file type alone.",
                                                 "crates/af-desktop/tests/packaging.rs#the_nsis_hooks_are_wired_and_name_the_sacm_association",
                                             ),
                                         ],
@@ -2284,15 +2284,15 @@ fn supply_chain() -> Node {
                                             ),
                                             Term("RL6"),
                                             Solution(
-                                                "The test that the pass reviewer may call only af-mcp's reading and filing tools.",
+                                                "Test result: the reviewing agent in the plugin may only read a case and file findings.",
                                                 "crates/af-mcp/tests/distribution.rs#the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools",
                                             ),
                                             Solution(
-                                                "The test that a plugin that breaks the reference or its rules is refused.",
+                                                "Test result: a plugin with a wrong or extra part would be noticed.",
                                                 "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused",
                                             ),
                                             Solution(
-                                                "The test that the bundle's manifest starts af-mcp, which answers with its tools.",
+                                                "Test result: the bundle for Claude Desktop starts the agent program and offers only its tools.",
                                                 "crates/af-mcp/tests/distribution.rs#the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list",
                                             ),
                                             Challenge(
@@ -2314,19 +2314,19 @@ fn supply_chain() -> Node {
                                                 "Checked with: a SHA-256 checksum and GitHub's artifact attestation for each file, and a software bill of materials for each package and each file that holds af-mcp (decisions SD18 and SD19). In use since release 0.4.0-alpha.1. The web application is built and attested by a workflow of its own.",
                                             ),
                                             Solution(
-                                                "The job that builds each system's package from a checkout of the tag.",
+                                                "Test result: each installer was built from exactly the released version of the files.",
                                                 ".github/workflows/release.yml#build",
                                             ),
                                             Solution(
-                                                "The job that puts the systems' files together, and writes and reads back their checksums.",
+                                                "Test result: every file of the release has a checksum that was read back and fits.",
                                                 ".github/workflows/release.yml#assemble",
                                             ),
                                             Solution(
-                                                "The job that attests every file and drafts the release.",
+                                                "Test result: every file of the release has a signed proof of where it was built.",
                                                 ".github/workflows/release.yml#release",
                                             ),
                                             Solution(
-                                                "The test that a release missing a file, or whose checksums and files differ, is refused.",
+                                                "Test result: a release with a missing or an extra file is refused.",
                                                 "ui/scripts/release.test.mjs#a-release-missing-a-file-or-with-a-file-sha256sums-does-not-hold-or-one-it-holds-not-there-is-refused",
                                             ),
                                         ],
@@ -2469,7 +2469,7 @@ fn this_case() -> Node {
                         "G1.8.1",
                         "Every Solution of this case names an artifact that is in the repository: a file, a test's function, a workflow's job or a section of a page.",
                         vec![Solution(
-                            "The test that every evidence location in this case names what is in the repository.",
+                            "Test result: every piece of evidence in this case exists in the project.",
                             "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository",
                         )],
                     ),
@@ -2481,7 +2481,7 @@ fn this_case() -> Node {
                                 "Found by the application: what it checks of the file, of GSN, of the glossary and of the evidence, and SCCG's pre-checks. An undeveloped claim and a challenge are no problem in its list.",
                             ),
                             Solution(
-                                "The test that the security case opens with no problem.",
+                                "Test result: Assurance Forge finds no problem in this case.",
                                 "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem",
                             ),
                         ],
@@ -2490,7 +2490,7 @@ fn this_case() -> Node {
                         "G1.8.3",
                         "This case is made by the core's own commands from its generator, and the file is what the generator makes now.",
                         vec![Solution(
-                            "The test that the security case is what its generator makes.",
+                            "Test result: the file of this case is exactly what the project's generator makes.",
                             "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes",
                         )],
                     ),

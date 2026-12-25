@@ -483,19 +483,19 @@ limits = "It covers one sample case and one edit."
 [[check.from]]
 workflow = "CI"
 job = "Interface (chromium *)"
-on = "Chromium, on Windows"
+on = "Chromium (Windows)"
 says = ["  ok * [chromium] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
 
 [[check.from]]
 workflow = "CI"
 job = "Interface (firefox *)"
-on = "Firefox, on Windows"
+on = "Firefox (Windows)"
 says = ["  ok * [firefox] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
 
 [[check.from]]
 workflow = "CI"
 job = "Interface (webkit *)"
-on = "WebKit, on Windows"
+on = "WebKit (Windows)"
 says = ["  ok * [webkit] › *recovery.spec.ts:* › a copy a crash left is offered on open; Restore makes one change that Undo takes back (*s)"]
 
 [[check]]
@@ -606,19 +606,19 @@ limits = "It covers these three uses. It shows that the settings do not get in t
 [[check.from]]
 workflow = "CI"
 job = "Interface (chromium *)"
-on = "Chromium, on Windows"
+on = "Chromium (Windows)"
 says = ["  ok * [chromium] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
 
 [[check.from]]
 workflow = "CI"
 job = "Interface (firefox *)"
-on = "Firefox, on Windows"
+on = "Firefox (Windows)"
 says = ["  ok * [firefox] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
 
 [[check.from]]
 workflow = "CI"
 job = "Interface (webkit *)"
-on = "WebKit, on Windows"
+on = "WebKit (Windows)"
 says = ["  ok * [webkit] › *csp.spec.ts:* › opening a case, exporting and dialling the web link break no rule of the CSP (*s)"]
 
 [[check]]
@@ -1712,3 +1712,812 @@ workflow = "CI"
 job = "Rust tests (macos-latest)"
 on = "macOS"
 says = ["test several_applications_are_counted_and_none_chosen ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/tools.rs#the_tool_list_is_held"
+title = "No tool lets an agent accept, reject or apply a proposal"
+checked = "The list of everything an agent can ask Assurance Forge to do was compared with a fixed list that a person has read."
+expected = "The two lists are the same, tool for tool, and none of the tools accepts, rejects or applies a proposal."
+limits = "It compares the names of the tools. What each tool does is shown by other results."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_tool_list_is_held ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_tool_list_is_held ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_tool_list_is_held ... ok"]
+
+[[check]]
+evidence = "crates/af-review/tests/proposals.rs#pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept"
+title = "A proposal cannot hold an action that belongs to the user"
+checked = "A proposal is a list of edits. One was given an edit and also the restoring of a recovery copy, which is for the user alone."
+expected = "The proposal is refused with that action, and accepted with the edit alone."
+limits = "The action tried is Restore. The others the rule covers are not tried one by one."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept ... ok"]
+
+[[check]]
+evidence = "ui/e2e/proposal-boundary.spec.ts#a-persons-proposal-previewed-and-closed-leaves-the-case-as-it-was-and-only-accept-applies-it"
+title = "A person's proposal changes the case only when it is accepted"
+checked = "In the web application, a person made a proposal, looked at its preview and closed it, twice, and then accepted it. After each step the case was read."
+expected = "The case is unchanged after each preview, and changes when Accept is pressed."
+limits = "It covers one proposal that changes one text."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *proposal-boundary.spec.ts:* › a person's proposal, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *proposal-boundary.spec.ts:* › a person's proposal, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *proposal-boundary.spec.ts:* › a person's proposal, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check]]
+evidence = "ui/e2e/proposal-boundary.spec.ts#a-proposal-an-agent-filed-previewed-and-closed-leaves-the-case-as-it-was-and-only-accept-applies-it"
+title = "An agent's proposal changes the case only when the user accepts it"
+checked = "In the web application, an agent filed a proposal. The user looked at its preview and closed it, twice, and then accepted it. After each step the case was read."
+expected = "The case is unchanged when the proposal arrives and after each preview, and changes when the user presses Accept."
+limits = "It covers one proposal that changes one text. The agent was a stand-in."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium *)"
+on = "Chromium (Windows)"
+says = ["  ok * [chromium] › *proposal-boundary.spec.ts:* › a proposal an agent filed, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (firefox *)"
+on = "Firefox (Windows)"
+says = ["  ok * [firefox] › *proposal-boundary.spec.ts:* › a proposal an agent filed, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (webkit *)"
+on = "WebKit (Windows)"
+says = ["  ok * [webkit] › *proposal-boundary.spec.ts:* › a proposal an agent filed, previewed and closed, leaves the case as it was, and only Accept applies it (*s)"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#a_preview_is_a_read_and_files_nothing"
+title = "An agent that only tries out a proposal files nothing"
+checked = "An agent that was allowed to read the case, and not to file, asked what a proposal would do."
+expected = "It gets an answer, no proposal is filed, and the user is asked nothing."
+limits = "It covers one proposal, in the desktop application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_preview_is_a_read_and_files_nothing ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_preview_is_a_read_and_files_nothing ... ok"]
+
+[[check]]
+evidence = "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept"
+title = "A saved review says which AI tool filed a finding"
+checked = "A review with a finding from an AI tool and one from a person was saved and opened again."
+expected = "The first finding still names the tool, and the second names none."
+limits = "The name is the one the tool gives itself."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test mf8_a_findings_client_is_kept ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test mf8_a_findings_client_is_kept ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test mf8_a_findings_client_is_kept ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/agent.rs#a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it"
+title = "A finding is marked with the AI tool that filed it"
+checked = "An agent filed a finding on what it had been given to read. The review and the list of problems were then read."
+expected = "Both name the agent. A page of the review from before the filing is refused, so that the agent reads it again."
+limits = "The name is the one the agent gives itself."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#agents_turned_on_and_off_are_logged"
+title = "Turning agents on and off is written to the security log"
+checked = "In the desktop application, agents were turned on and off, and the log was read. Turning them on was also tried when it could not succeed, and when they were on already."
+expected = "The log has one line for on and one for off, each with its time, and none for what changed nothing."
+limits = "The log is a file the user can change."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test agents_turned_on_and_off_are_logged ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test agents_turned_on_and_off_are_logged ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#grants_and_filings_are_logged_without_the_cases_text"
+title = "What an agent was allowed and what it filed is logged, without the case's text"
+checked = "In the desktop application, an agent asked to read and to file, was allowed both, and filed a finding. The log was then read."
+expected = "Each permission, the refused try and the filing have a line with the time and the agent. No text of the case, of the finding or of its file's name is in the log."
+limits = "It covers one agent and one finding. The log is a file the user can change."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test grants_and_filings_are_logged_without_the_cases_text ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test grants_and_filings_are_logged_without_the_cases_text ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token"
+title = "The agent program logs each call and each refusal, and never its key"
+checked = "Several calls were made to the agent program, among them some it refuses, on a file and through the application. Its log was then read."
+expected = "Each call has a line of its own with the agent, and each refusal its reason. The secret key for the connection is not in the log."
+limits = "The agent program hands its log to the AI tool that started it. Whether it is kept is up to that tool."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token ... ok"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#cargo-deny"
+title = "No Rust library with a known vulnerability is used"
+checked = "The exact versions of all the Rust libraries the program is built from were compared with the public list of known vulnerabilities, RustSec. It was also checked that one library that nobody maintains any more, chrono, is in no part of the program."
+expected = "No library has a known vulnerability or has been withdrawn, and chrono is not used."
+limits = "It covers what was known that day. Two warnings about older Linux libraries that the program uses only indirectly are not reported here, and are listed with their reasons in the project."
+
+[[check.from]]
+workflow = "Security"
+job = "Rust dependencies (cargo-deny)"
+on = "Linux"
+says = [
+  "advisories ok, bans ok, licenses ok, sources ok",
+  "chrono is in no build of the workspace",
+]
+
+[[check]]
+evidence = "deny.toml#sources"
+title = "Every Rust library comes from the official library site"
+checked = "For each Rust library the program is built from, the place it is fetched from was read."
+expected = "All of them come from crates.io, the official site for Rust libraries."
+limits = "It says where a library comes from, not that the library is safe."
+
+[[check.from]]
+workflow = "Security"
+job = "Rust dependencies (cargo-deny)"
+on = "Linux"
+says = ["advisories ok, bans ok, licenses ok, sources ok"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#osv-scanner"
+title = "No library with an unexplained known vulnerability is used"
+checked = "The exact versions of all the libraries, those in Rust and those of the interface, the website and the deployment, were compared with OSV, a public database of known vulnerabilities."
+expected = "None has a known vulnerability, but for the exceptions the project has written down."
+limits = "It covers what was known that day. There are three exceptions, each with a reason and an end date: chrono, which is not used, and two older libraries used on Linux alone, glib and proc-macro-error."
+
+[[check.from]]
+workflow = "Security"
+job = "Known vulnerabilities (osv-scanner)"
+on = "Linux"
+says = [
+  "Scanned */Cargo.lock file and found * packages",
+  "Scanned */ui/pnpm-lock.yaml file and found * packages",
+  "No issues found",
+]
+
+[[check]]
+evidence = ".github/workflows/security.yml#sbom"
+title = "A list of all the parts the software is made of was made"
+checked = "A software bill of materials lists every library a program is built from. One was made for each part of the program, for the interface, for the website and for what deploys the web application."
+expected = "All the lists are made, and that of the agents' connection has a library that only Windows uses, which shows that every system is covered."
+limits = "The lists are kept for 90 days. Those of a release are kept with it."
+
+[[check.from]]
+workflow = "Security"
+job = "SBOM (CycloneDX)"
+on = "Linux"
+says = [
+  "*af-desktop.cdx.json",
+  "*ui.cdx.json",
+  "*web-deploy.cdx.json",
+]
+
+[[check]]
+evidence = "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release"
+title = "The review guidelines built into the application are the intended version"
+checked = "The guidelines the application reviews a case against, SCCG, are built into it. Their version, their number and some of their content were read."
+expected = "They are version 0.12.2, with its 46 guidelines and 7 kinds of review."
+limits = "It compares the version and counts, not every word."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test sg1_the_built_in_catalogue_is_the_pinned_release ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test sg1_the_built_in_catalogue_is_the_pinned_release ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test sg1_the_built_in_catalogue_is_the_pinned_release ... ok"]
+
+[[check]]
+evidence = "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for"
+title = "A damaged or unknown version of the review guidelines is refused"
+checked = "The guidelines were changed in one way at a time: another version of their format, a review without its subject, a guideline left out or named twice, and others like them."
+expected = "The unchanged guidelines are read, and each changed version is refused."
+limits = "It covers the kinds of change listed in the test. A changed wording would not be noticed here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test sg2_each_check_refuses_what_it_is_for ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test sg2_each_check_refuses_what_it_is_for ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test sg2_each_check_refuses_what_it_is_for ... ok"]
+
+[[check]]
+evidence = "crates/xtask/tests/workflows.rs#every_action_a_workflow_uses_is_pinned_to_a_commit"
+title = "Every outside step in the project's automation is fixed to one exact version"
+checked = "The project is built and checked by automatic steps on GitHub, many of them written by others. The files that describe them were read for every step from outside."
+expected = "Each names one exact version by its commit, which its author cannot change afterwards."
+limits = "It covers the steps the project names itself, not what those steps use in turn, nor the container images some of them run."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test every_action_a_workflow_uses_is_pinned_to_a_commit ... ok"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#gitleaks"
+title = "No password or key was found in the project's files or their history"
+checked = "Every version of every file in the project, on all its branches, was searched for what looks like a password or a secret key."
+expected = "None is found, but for what the project has listed as harmless, each with a reason."
+limits = "The search is by pattern, so a secret of an unusual form could be missed."
+
+[[check.from]]
+workflow = "Security"
+job = "Secrets in the history (gitleaks)"
+on = "Linux"
+says = ["*no leaks found*"]
+
+[[check]]
+evidence = ".github/scripts/check_tauri_config.py#check_packages"
+title = "The installers have no update channel and claim only their own file type"
+checked = "An update channel could replace the application, and a claim to a file type could take over another tool's files. The settings the installers are made from were read. The check was also tried on settings that break its rules."
+expected = "There is no update channel, and .sacm is the only file type claimed. The settings that break a rule are refused."
+limits = "It reads the settings, and not the finished installers."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = [
+  "Tauri configuration: each program's CSP, and *",
+  "test_the_repository_configuration_passes (test_check_tauri_config.LinuxPackages.test_the_repository_configuration_passes) ... ok",
+  "test_another_glob_is_refused (test_check_tauri_config.LinuxPackages.test_another_glob_is_refused) ... ok",
+  "test_default_applications_are_refused_anywhere (test_check_tauri_config.LinuxPackages.test_default_applications_are_refused_anywhere) ... ok",
+  "test_connect_claims_no_file_and_loads_its_own_page (test_check_tauri_config.LinuxPackages.test_connect_claims_no_file_and_loads_its_own_page) ... ok",
+]
+
+[[check]]
+evidence = "crates/af-desktop/tests/packaging.rs#the_nsis_hooks_are_wired_and_name_the_sacm_association"
+title = "The Windows installer's own steps concern the .sacm file type alone"
+checked = "The Windows installer has steps that put back what .sacm files opened with before. The file with those steps, and the settings that point to it, were read."
+expected = "All four steps are there, and they name the .sacm file type and no other."
+limits = "It reads the steps. It does not install or remove the application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_nsis_hooks_are_wired_and_name_the_sacm_association ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_nsis_hooks_are_wired_and_name_the_sacm_association ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/distribution.rs#the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools"
+title = "The reviewing agent in the plugin may only read a case and file findings"
+checked = "The plugin for Claude Code has an agent that reviews a case. The list of what that agent may use was read."
+expected = "It names only Assurance Forge's own tools for reading and for filing findings, and none for proposing changes, opening another case or saving."
+limits = "The AI tool enforces the list, and this result does not show that it does."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools ... ok"]
+
+[[check]]
+evidence = "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused"
+title = "A plugin with a wrong or extra part would be noticed"
+checked = "The plugin was changed in one way at a time, such as a stray file, a wrong name, or a start command that is not the agent program."
+expected = "Each changed plugin is refused with the reason."
+limits = "It covers the changes listed in the test. An extra start-up action in the plugin's settings is not noticed."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test distribution::tests::a_plugin_that_breaks_the_reference_or_its_rules_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test distribution::tests::a_plugin_that_breaks_the_reference_or_its_rules_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test distribution::tests::a_plugin_that_breaks_the_reference_or_its_rules_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/distribution.rs#the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list"
+title = "The bundle for Claude Desktop starts the agent program and offers only its tools"
+checked = "The bundle was put together as it is for a release and started as its settings say. It was then asked for its tools."
+expected = "The agent program answers, and its tools are exactly those the bundle lists."
+limits = "It was started by the test, not by Claude Desktop."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list ... ok"]
+
+[[check]]
+evidence = ".github/workflows/release.yml#build"
+title = "Each installer was built from exactly the released version of the files"
+checked = "On a clean computer for each system, the files of the released version were fetched and the installer built from them."
+expected = "The installers for Windows, macOS and Linux are built without an error, each from the version that has the release's name."
+limits = "It does not show that a second build would give the same bytes."
+only = "release"
+
+[[check.from]]
+workflow = "Release"
+job = "Package (windows)"
+on = "Windows"
+says = [
+  "*refs/tags/*^{commit}*",
+  "check-dist: * files, no test-only switch",
+]
+
+[[check.from]]
+workflow = "Release"
+job = "Package (macos)"
+on = "macOS"
+says = [
+  "*refs/tags/*^{commit}*",
+  "check-dist: * files, no test-only switch",
+]
+
+[[check.from]]
+workflow = "Release"
+job = "Package (linux)"
+on = "Linux"
+says = [
+  "*refs/tags/*^{commit}*",
+  "check-dist: * files, no test-only switch",
+]
+
+[[check]]
+evidence = ".github/workflows/release.yml#assemble"
+title = "Every file of the release has a checksum that was read back and fits"
+checked = "A checksum is a short number that changes when a file does. One was written for every file of the release, and each file was then compared with its own."
+expected = "Every file is there, and every checksum fits."
+limits = "A checksum shows that a file has not changed since, not that it is safe."
+only = "release"
+
+[[check.from]]
+workflow = "Release"
+job = "Checksums and manifest"
+on = "Linux"
+says = [
+  "SHA256SUMS: * files",
+  "*-windows-x86_64-*: OK",
+  "*-linux-x86_64.deb: OK",
+  "*-macos-aarch64.dmg: OK",
+]
+
+[[check]]
+evidence = ".github/workflows/release.yml#release"
+title = "Every file of the release has a signed proof of where it was built"
+checked = "GitHub signs a statement that says which version of the project a file was built from, and by which automatic steps. One was made for every file of the release."
+expected = "The statement is signed for all the files, and the release holds each of them."
+limits = "Whoever downloads a file must check its proof to have the benefit of it."
+only = "release"
+
+[[check.from]]
+workflow = "Release"
+job = "Attest and draft the release"
+on = "Linux"
+says = [
+  "Attestation created for * subjects",
+  "*Attestation uploaded to repository*",
+]
+
+[[check]]
+evidence = "ui/scripts/release.test.mjs#a-release-missing-a-file-or-with-a-file-sha256sums-does-not-hold-or-one-it-holds-not-there-is-refused"
+title = "A release with a missing or an extra file is refused"
+checked = "The check that a release is complete was given a complete one, and ones where a file was not built, was missing, had no checksum, or had a checksum but was not there."
+expected = "The complete release passes, and each of the others is refused with the name of the file."
+limits = "The releases were made up for the test."
+only = "release"
+
+[[check.from]]
+workflow = "Release"
+job = "Version and notes"
+on = "Linux"
+says = ["✔ a release missing a file, or with a file SHA256SUMS does not hold, or one it holds not there, is refused (*ms)"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#codeql"
+title = "The project's code was analysed for security mistakes"
+checked = "GitHub's analysis tool, CodeQL, read the whole Rust and TypeScript code with its larger set of security rules."
+expected = "The analysis runs to its end for both languages, and its findings are handed over to the project."
+limits = "It passes also when the analysis finds something: what it finds is a list on GitHub that a person decides on. A tool like this does not find every mistake."
+
+[[check.from]]
+workflow = "Security"
+job = "CodeQL (rust)"
+on = "Linux"
+says = ["*Analysis upload status is complete.*"]
+
+[[check.from]]
+workflow = "Security"
+job = "CodeQL (javascript-typescript)"
+on = "Linux"
+says = ["*Analysis upload status is complete.*"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#fuzz"
+title = "Ten minutes of random input made none of the five readers fail"
+checked = "Five parts of the program read what others may have written: a case file, a review report, a recovery copy, an agent's request and a message over the connection for agents. Each was fed changed and random input for ten minutes, while a tool watched its use of memory."
+expected = "None of them crashes, misuses memory, takes more than 30 seconds for one input or uses more than 2 GB."
+limits = "Ten minutes each is a sample. It does not show that no input exists that would make one fail."
+only = "weekly"
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzzing (xmi_open)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzzing (review_report)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzzing (recovery_copy)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzzing (mcp_arguments)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzzing (link_lines)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check]]
+evidence = ".github/workflows/security.yml#fuzz-targets"
+title = "The random-input tests are ready to run, and the known inputs pass"
+checked = "The five tests that feed random input to the program were built, and each was run once over its collection of known inputs."
+expected = "All five are built, and none of the known inputs makes the program fail."
+limits = "No random input is tried here. That is a result of its own, made each week."
+
+[[check.from]]
+workflow = "Security"
+job = "Fuzz targets (build and seeds)"
+on = "Linux"
+says = ["Done * runs in * second(s)"]
+
+[[check]]
+evidence = "ui/scripts/check-dist.mjs#switchesIn"
+title = "The built interface has none of the switches made for the tests"
+checked = "The tests use hidden switches, such as one for a pretended agent. The interface was built as it is for a release, and every file of it was searched for their names."
+expected = "None of the names is found."
+limits = "It finds the switches on its list. One that nobody added to the list would be missed."
+
+[[check.from]]
+workflow = "CI"
+job = "Interface (chromium 1/4)"
+on = "Windows"
+says = ["check-dist: * files, no test-only switch"]
+
+[[check]]
+evidence = "crates/af-link/tests/test_variables.rs#the_release_build_reads_no_test_variable"
+title = "The released programs ignore the settings made for the tests"
+checked = "The tests can change some limits through settings of the computer. The source code of the desktop application, the agent program and the link between them was searched for each place that reads such a setting."
+expected = "There is one such place, and it is left out of every build but the one for the tests."
+limits = "The search is by name, so an unusual way could be missed."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_release_build_reads_no_test_variable ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_release_build_reads_no_test_variable ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_release_build_reads_no_test_variable ... ok"]
+
+[[check]]
+evidence = ".github/workflows/ci.yml#desktop"
+title = "On Windows, a release build keeps its page locked down while it runs"
+checked = "The desktop application was built as for a release and started with a page that tries what it must not do: send a form, change its base address, load an object, show itself in a frame, and open the developer tools. It was also built without the setting that a release needs."
+expected = "Everything the page tries is blocked, and there are no developer tools to open. The build without the setting is refused, so that no release can load a page from the development server."
+limits = "It was tried on Windows alone."
+
+[[check.from]]
+workflow = "CI"
+job = "Desktop (Windows build and smoke test)"
+on = "Windows"
+says = [
+  "csp-check: base-uri, object-src, form-action and frame-ancestors 'none' hold in the release build, and it has no devtools to open",
+  "error: a release build of af-desktop needs `--features custom-protocol`*",
+]
+
+[[check]]
+evidence = ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused"
+title = "A weaker policy for the desktop application's page would be noticed"
+checked = "The check of the page's policy was given policies that lack one of four required rules, or have it in a weaker form."
+expected = "Each of the eight weaker policies is refused, and the correct one passes."
+limits = "It tests the check. The policy itself is a result of its own."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = ["test_a_policy_without_each_directive_at_none_is_refused (test_check_tauri_config.ContentSecurityPolicy.test_a_policy_without_each_directive_at_none_is_refused) ... ok"]
+
+[[check]]
+evidence = ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused"
+title = "Turning on developer tools in a release would be noticed"
+checked = "Developer tools would let someone look into the page and change it. The check of the desktop application's settings was given seven settings files that turn them on in different ways."
+expected = "Each is refused, and the project's own files pass."
+limits = "It covers these seven ways."
+
+[[check.from]]
+workflow = "Security"
+job = "Desktop configuration (CSP, capabilities)"
+on = "Linux"
+says = [
+  "test_a_manifest_that_turns_devtools_on_is_refused (test_check_tauri_config.Devtools.test_a_manifest_that_turns_devtools_on_is_refused) ... ok",
+  "test_the_repository_manifests_pass (test_check_tauri_config.Devtools.test_the_repository_manifests_pass) ... ok",
+]
+
+[[check]]
+evidence = "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository"
+title = "Every piece of evidence in this case exists in the project"
+checked = "For each piece of evidence in this security case, the file it comes from was opened and the named part looked for."
+expected = "Every part is found."
+limits = "It shows that the evidence is there, not that it supports its claim. That is for a reader to judge."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test every_evidence_location_in_the_security_case_names_what_is_in_the_repository ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test every_evidence_location_in_the_security_case_names_what_is_in_the_repository ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test every_evidence_location_in_the_security_case_names_what_is_in_the_repository ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem"
+title = "Assurance Forge finds no problem in this case"
+checked = "This security case was opened in Assurance Forge, and its list of problems was read."
+expected = "The list is empty."
+limits = "The application checks the form of a case, such as missing links and undefined abbreviations. It does not judge whether the argument convinces."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_security_case_opens_with_no_problem ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_security_case_opens_with_no_problem ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_security_case_opens_with_no_problem ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes"
+title = "The file of this case is exactly what the project's generator makes"
+checked = "This security case is made by a program. It was made again and compared with the file in the project, and then opened and saved once more."
+expected = "The three are the same, byte for byte."
+limits = "It shows that nobody has changed the file by hand, not that the argument is right."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_security_case_is_what_its_generator_makes ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_security_case_is_what_its_generator_makes ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_security_case_is_what_its_generator_makes ... ok"]
