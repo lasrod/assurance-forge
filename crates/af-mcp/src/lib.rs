@@ -1685,8 +1685,12 @@ impl From<rmcp::model::Implementation> for Client {
 }
 
 #[cfg(test)]
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
+#[cfg(test)]
 mod tests {
     use super::{Read, Server, ask_once, log, outcome_line, read_report, read_resolved};
+    use crate::tried::tried;
     use af_api::contract::LinkedState;
 
     #[test]
@@ -1864,7 +1868,10 @@ mod tests {
             }
         };
         let mut ways = Vec::new();
-        if std::os::windows::fs::symlink_dir(share(51), &folder).is_ok() {
+        if tried(
+            std::os::windows::fs::symlink_dir(share(51), &folder).is_ok(),
+            "a link",
+        ) {
             ways.push(("a link", not_refused_at_once()));
             let _ = std::fs::remove_dir(&folder);
         }
@@ -1881,12 +1888,12 @@ mod tests {
                 .output()
                 .is_ok_and(|made| made.status.success())
             && std::fs::remove_dir(&onward).is_ok()
-            && std::os::windows::fs::symlink_dir(share(52), &onward).is_ok();
-        if junction {
+            && tried(
+                std::os::windows::fs::symlink_dir(share(52), &onward).is_ok(),
+                "a link",
+            );
+        if tried(junction, "a junction to a link") {
             ways.push(("a junction to a link", not_refused_at_once()));
-        }
-        if ways.is_empty() {
-            eprintln!("no link could be made here: skipped");
         }
         let _ = std::fs::remove_dir_all(&root);
         let wrong: Vec<_> = ways.iter().filter(|(_, wrong)| wrong.is_some()).collect();
@@ -1915,12 +1922,8 @@ mod tests {
         let made = std::os::unix::fs::symlink(&case, &linked).is_ok();
         #[cfg(windows)]
         let made = std::os::windows::fs::symlink_file(&case, &linked).is_ok();
-        if made {
+        if tried(made, "a link") {
             assert_eq!(read_resolved(&linked, 64), Read::Link);
-        } else {
-            eprintln!(
-                "no symbolic link made: skipped (Windows gives the right only to some users)"
-            );
         }
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1941,15 +1944,11 @@ mod tests {
         let linked = std::os::unix::fs::symlink(&elsewhere, &report).is_ok();
         #[cfg(windows)]
         let linked = std::os::windows::fs::symlink_file(&elsewhere, &report).is_ok();
-        if linked {
+        if tried(linked, "a link") {
             let refused = read_report(&report, &report)
                 .err()
                 .map(|refusal| refusal.code);
             assert_eq!(refused.as_deref(), Some("AF-MCP-002"));
-        } else {
-            eprintln!(
-                "no symbolic link made: skipped (Windows gives the right only to some users)"
-            );
         }
         let _ = std::fs::remove_dir_all(&folder);
     }

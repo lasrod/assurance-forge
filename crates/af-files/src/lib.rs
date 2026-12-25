@@ -288,6 +288,9 @@ fn opened_as(attributes: u32, name_surrogate: bool) -> Opened {
 /// Whether a reparse tag names another file (`IsReparseTagNameSurrogate`,
 /// `winnt.h`).
 #[cfg(test)]
+#[path = "../tests/common/tried.rs"]
+mod tried;
+#[cfg(test)]
 fn name_surrogate(tag: u32) -> bool {
     tag & 0x2000_0000 != 0
 }
@@ -298,6 +301,7 @@ mod tests {
         Capped, Here, read_bounded, read_capped, read_here, replace_whole, replace_with,
         write_whole,
     };
+    use crate::tried::tried;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
 
@@ -421,7 +425,7 @@ mod tests {
         let linked = std::os::unix::fs::symlink(target, link).is_ok();
         #[cfg(windows)]
         let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
-        linked
+        tried(linked, "a link")
     }
 
     #[test]
@@ -431,9 +435,6 @@ mod tests {
         assert!(std::fs::write(&elsewhere, b"kept").is_ok());
         let file = folder.join("case.review.json");
         if !link_file(&elsewhere, &file) {
-            eprintln!(
-                "no symbolic link made: skipped (Windows gives the right only to some users)"
-            );
             let _ = std::fs::remove_dir_all(&folder);
             return;
         }
@@ -468,9 +469,6 @@ mod tests {
         assert!(read_here(&folder, 6).is_err(), "a folder is not read");
         let link = folder.join("linked.review.json");
         if !link_file(&file, &link) {
-            eprintln!(
-                "no symbolic link made: skipped (Windows gives the right only to some users)"
-            );
             let _ = std::fs::remove_dir_all(&folder);
             return;
         }

@@ -2,6 +2,10 @@
 //! a call answered with the token, a wrong token or another instance not,
 //! records that no longer answer removed, several applications told apart.
 
+#[cfg(windows)]
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -723,8 +727,7 @@ fn a_remote_client_is_rejected() {
         .write(true)
         .open(control.replacen(r"\\.\", r"\\localhost\", 1))
         .is_ok();
-    if !reached {
-        eprintln!("no pipe is reached through localhost here (file sharing is off): skipped");
+    if !tried::tried(reached, "a pipe through this computer's file sharing") {
         return;
     }
     let dir = folder("remote");
