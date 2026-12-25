@@ -1,7 +1,7 @@
 {
-  "commit": "1c84a95e9a80289198612378c1df25ad2a8fdae3",
+  "commit": "f60750d14b88e69e1d197acb49a015cfb511e4c7",
   "commits": {
-    "1c84a95e9a80289198612378c1df25ad2a8fdae3": {
+    "f60750d14b88e69e1d197acb49a015cfb511e4c7": {
       "GOVERNANCE.md#roles": "roles",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -12,6 +12,9 @@
       "docs/security/guide.md#removing-what-the-application-keeps": "removing-what-the-application-keeps",
       "docs/security/guide.md#the-grants": "the-grants",
       "docs/security/guide.md#what-an-agents-review-is-and-is-not": "what-an-agents-review-is-and-is-not",
+      "docs/security/maintainer-account.md#what-is-done-if-it-happens": "what-is-done-if-it-happens",
+      "docs/security/maintainer-account.md#what-is-still-possible": "what-is-still-possible",
+      "docs/security/maintainer-account.md#what-makes-it-unlikely": "what-makes-it-unlikely",
       "docs/security/owasp.md#ai-risks-and-known-limitations": "ai-risks-and-known-limitations",
       "docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice": "nist-ssdf-sp-800-218-by-practice",
       "docs/security/owasp.md#owasp-mcp-top-10-by-risk": "owasp-mcp-top-10-by-risk",
@@ -34,7 +37,7 @@
     }
   },
   "results": {
-    "commit": "1c84a95e9a80289198612378c1df25ad2a8fdae3",
+    "commit": "f60750d14b88e69e1d197acb49a015cfb511e4c7",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",

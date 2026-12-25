@@ -2523,31 +2523,31 @@ fn supply_chain() -> Node {
                                                                 "Test result: a comment from outside is hidden from agents.",
                                                                 ".github/scripts/test_outside.py#test_a_strangers_comment_is_left_out",
                                                             ),
-                                                            Goal(
-                                                                "G1.6.19",
-                                                                "Signing in to the maintainer's GitHub account takes more than a password, and the maintainer's computer is encrypted and locks itself.",
-                                                                vec![
-                                                                    Context(
-                                                                        "These are settings of the maintainer's account and computer, which no test reads. The evidence is the maintainer's own statement, with its date.",
-                                                                    ),
-                                                                    Solution(
-                                                                        "The maintainer's statement: what makes a takeover of the account unlikely.",
-                                                                        "docs/security/maintainer-account.md#what-makes-it-unlikely",
-                                                                    ),
-                                                                ],
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.6.19",
+                                                        "Signing in to the maintainer's GitHub account takes more than a password, and the maintainer's computer is encrypted and locks itself.",
+                                                        vec![
+                                                            Context(
+                                                                "These are settings of the maintainer's account and computer, which no test reads. The evidence is the maintainer's own statement, with its date.",
                                                             ),
-                                                            Goal(
-                                                                "G1.6.20",
-                                                                "If the maintainer's account or computer is taken over, there are written steps to shut the intruder out, find what was changed and undo it.",
-                                                                vec![
-                                                                    Context(
-                                                                        "The steps have not been practised.",
-                                                                    ),
-                                                                    Solution(
-                                                                        "The maintainer's statement: what is done if the account is taken over.",
-                                                                        "docs/security/maintainer-account.md#what-is-done-if-it-happens",
-                                                                    ),
-                                                                ],
+                                                            Solution(
+                                                                "The maintainer's statement: what makes a takeover of the account unlikely.",
+                                                                "docs/security/maintainer-account.md#what-makes-it-unlikely",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.6.20",
+                                                        "If the maintainer's account or computer is taken over, there are written steps to shut the intruder out, find what was changed and undo it.",
+                                                        vec![
+                                                            Context(
+                                                                "The steps have not been practised.",
+                                                            ),
+                                                            Solution(
+                                                                "The maintainer's statement: what is done if the account is taken over.",
+                                                                "docs/security/maintainer-account.md#what-is-done-if-it-happens",
                                                             ),
                                                         ],
                                                     ),
