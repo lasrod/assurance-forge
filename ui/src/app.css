@@ -297,15 +297,20 @@
   }
 
   /* The zoom controls above the canvas, as DATUM's diagram composition has them. */
+  /* Two groups: the zoom's controls, then the Legend's toggle, which shows a
+     panel and not the view (#1320). A gap parts them, not a margin, which
+     would indent the group that wraps. */
   .af-zoom-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-zoom-bar-group {
     display: flex;
     align-items: center;
     gap: var(--datum-space-4);
-  }
-
-  /* The Legend's toggle shows a panel, not the view: a group of its own after Fit (#1320). */
-  .af-zoom-bar-panels {
-    margin-inline-start: var(--datum-space-8);
   }
 
   /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
@@ -602,13 +607,23 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The centre's header: the zoom controls, then what a move in progress
-     asks of the user. */
+  /* The centre's header: the views, the zoom controls, then what a move in
+     progress asks of the user. Whole groups wrap onto another row where they
+     do not fit, as a DATUM toolbar's do (#1703, WCAG 1.4.10). At the row's
+     top, so a banner of several lines moves no control under the pointer. */
   .af-centre-header {
     display: flex;
-    align-items: center;
-    gap: var(--datum-space-16);
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--datum-space-4) var(--datum-space-16);
     min-inline-size: 0;
+  }
+
+  /* A banner stays beside the controls while there is room to read it there,
+     and wraps its own words; with less, a row of its own takes less height
+     from the diagram than a narrow column would. */
+  .af-centre-header > :is(.af-move-banner, .af-proposal-banner) {
+    flex: 1 1 24rem;
   }
 
   /* It wraps rather than cut its instruction (#1324): with Choose from
@@ -683,6 +698,8 @@
 
   .af-move-prompt {
     min-inline-size: 0;
+    /* One line is as high as the controls beside it, and level with their words. */
+    padding-block: calc((var(--datum-control-height) - 1lh) / 2);
     overflow-wrap: anywhere;
     font-weight: var(--datum-font-weight-semibold);
   }
