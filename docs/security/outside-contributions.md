@@ -25,8 +25,8 @@ accepted.
 
 Every change goes through the tests, a search for security defects, for known
 vulnerabilities in the libraries used, and for passwords and keys. An AI agent
-reviews it, and the maintainer decides on what carries most risk. No independent
-person reviews the code.
+reviews it, and the maintainer decides on what carries most risk. The maintainer
+also reads code now and then; that is not what the project mainly relies on.
 
 ## How you know that what you download is that code
 
@@ -38,7 +38,7 @@ was built from. [How to check it](guide.md) is in the security guide.
 
 - **Harm in the project's own work.** An AI agent can make a mistake, or be
   misled by something it reads, and the checks and the review can miss it. The
-  project has one maintainer, and no independent reviewer yet.
+  maintainer reads code now and then, not every line.
 - **The maintainer's account being taken over.** Whoever holds it can add code.
   [How it is protected](maintainer-account.md), and what is done if it happens,
   has a page of its own.

@@ -2567,7 +2567,7 @@ fn supply_chain() -> Node {
                                                 ],
                                             ),
                                             Challenge(
-                                                "Harmful code may still come in through a library or tool the project uses, or through an AI agent's own work, and pass the checks and the agents' review. No independent person reviews the code.",
+                                                "Harmful code may still come in through a library or tool the project uses, or through an AI agent's own work, and pass the checks and the agents' review.",
                                                 vec![Solution(
                                                     "The threat model's row RL7, with its residual risk.",
                                                     "docs/security/threat-model.md#b11-the-build-and-release-path",
