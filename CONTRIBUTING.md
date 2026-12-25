@@ -5,6 +5,16 @@ Read the [README](README.md) for what Assurance Forge is and
 it. How decisions are made, and who holds which role, is in
 [`GOVERNANCE.md`](GOVERNANCE.md).
 
+## If you are not the maintainer
+
+You are welcome, and what you send is read by a person. The maintainer reads
+your issue before work on it starts, and every line of your pull request before
+its checks run, and merges it in person. Until then the check **Outside
+contribution accepted** waits or fails: that is no fault of yours. A new commit is read
+again. Small pull requests, with every part explained, are read soonest, and it
+is best to open an issue first. The rule and its reason:
+[What comes from outside](GOVERNANCE.md#what-comes-from-outside).
+
 ## Principles
 
 - **The user's argument is theirs.** SACM XMI is the source of truth. The tool

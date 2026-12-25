@@ -25,6 +25,28 @@ In doubt between two, take the higher. The class adds to
 [how a change reaches `main`](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#how-a-change-reaches-main);
 it gives no agent leave to merge.
 
+## A change from outside
+
+A pull request from anyone but the maintainer, the maintainer's agents and the
+project's automation is **at least class 3, whatever it changes**, and the
+maintainer reads every line and merges it in person
+([governance](https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#what-comes-from-outside)).
+The maintainer looks for these before the checks are allowed to run:
+
+- a workflow, a build script, a test or an install hook that would run something
+  on GitHub's machines or on a developer's;
+- a new or changed dependency, or a lock file that changes more than its
+  manifest does;
+- network use, a program started, a file read or written, or `unsafe`, where the
+  change does not need it;
+- text that is encoded, minified, generated or invisible, and binary files;
+- instructions to an agent, in `AGENTS.md`, `CLAUDE.md`, `.claude/`, a comment or
+  a test file;
+- a check, a test or a rule made weaker, and any part that the description does
+  not explain.
+
+A part nobody can explain is not merged.
+
 ## Three kinds of review, never mixed up
 
 | | Who | Said as |

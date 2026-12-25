@@ -110,5 +110,7 @@ what, and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), and [GOVERNANCE.md](GOVERNANCE.md) for
-how decisions are made and who holds which role. Security reports go through
+how decisions are made and who holds which role. Who can change the code, and
+how a stranger's change is kept from doing harm, is in
+[Can anyone add code to Assurance Forge?](docs/security/outside-contributions.md) Security reports go through
 [SECURITY.md](SECURITY.md); questions through [SUPPORT.md](SUPPORT.md).

@@ -1,0 +1,57 @@
+# What comes from outside the project (GOVERNANCE.md): an issue is labelled
+# `outside`, and a pull request fails here until the maintainer has read it and
+# approved the commit they read in a review. After approving, the maintainer
+# runs the check again: it asks GitHub for the reviews each time.
+#
+# No `pull_request_target` (docs/security/web-hosting.md). A pull request from
+# a fork can therefore change this file for its own run: the check shows what is
+# waiting and stops a mistake, while what keeps a stranger's code out is that
+# only the maintainer can merge.
+name: Outside contributions
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Outside contribution accepted
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The script as main has it, not as the pull request does. A branch of
+      # this repository is the project's own: nobody else can push one.
+      - if: github.event.pull_request.head.repo.full_name != github.repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - if: github.event.pull_request.head.repo.full_name != github.repository
+        run: python3 .github/scripts/outside.py gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  label:
+    name: Label an issue from outside
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/outside.py label
+        env:
+          GH_TOKEN: ${{ github.token }}
