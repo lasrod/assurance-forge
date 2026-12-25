@@ -291,20 +291,24 @@ export function App({
   const hasDiagram = diagram !== null;
   const [viewWorks, setViewWorks] = useState<{ of: typeof opened; works: ReadonlyMap<string, ViewWork> } | null>(null);
   const works = useMemo(() => (hasDiagram && viewWorks?.of === opened ? [...viewWorks.works.values()] : []), [hasDiagram, viewWorks, opened]);
-  const [viewHolds] = useState(
+  // The same for a view as long as the file is open, so that it may be what an effect of the view's depends on.
+  const viewHolds = useMemo(
     () =>
       new Map(
-        views.map((each) => [
-          each.id,
-          (of: typeof opened, work: ViewWork | null) =>
+        views.map(({ id }) => [
+          id,
+          (work: ViewWork | null) =>
             setViewWorks((now) => {
-              const works = new Map(now?.of === of ? now.works : []);
-              if (work) works.set(each.id, work);
-              else works.delete(each.id);
-              return { of, works };
+              const held = now?.of === opened ? now.works : new Map<string, ViewWork>();
+              if ((held.get(id) ?? null) === work) return now;
+              const works = new Map(held);
+              if (work) works.set(id, work);
+              else works.delete(id);
+              return { of: opened, works };
             }),
         ]),
       ),
+    [views, opened],
   );
   const showPackage = (id: string | null) => {
     setCentre(null);
@@ -1015,13 +1019,14 @@ export function App({
   /** A view by its id, or the diagram. */
   const showView = (id: string) => setCentre(id === DIAGRAM ? null : { view: id, of: opened });
   // The element a view selects while it stays: until it is the one selected,
-  // no change on the way there leaves the view.
-  const viewSelects = useRef<string | null>(null);
+  // no change on the way there leaves the view. Another choice made
+  // meanwhile, or another file, ends the wait for it.
+  const viewSelects = useRef<{ id: string; of: typeof opened } | null>(null);
   useEffect(() => {
-    if (viewSelects.current !== null) {
-      if (viewSelects.current === selected) viewSelects.current = null;
-      return;
-    }
+    const asked = viewSelects.current;
+    const coming = asked !== null && wanted.current?.view === true && wanted.current.id === asked.id;
+    if (!coming) viewSelects.current = null;
+    if (asked?.of === opened && (coming || asked.id === selected)) return;
     setCentre(null);
   }, [selected, navigatorRow, shownPackage, shownArchitecture, proposalOpen, opened]);
   // A place or an element to connect is chosen on the canvas, which nothing
@@ -1895,7 +1900,8 @@ export function App({
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
   // `after`, when given, is done in place of selecting `id` once the package is shown.
-  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void } | null>(null);
+  // `view`: asked by a view that stays, which selects it beneath.
+  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void; view?: boolean } | null>(null);
   /** Answers whether the package is shown: false at once when it is shown already, as no new diagram will come. */
   const showIn = (id: string, pkg: string | null, field?: TypedField, after?: () => void): Promise<boolean> => {
     // The package is shown already: no new diagram will come. Its
@@ -2011,19 +2017,26 @@ export function App({
   };
   /** An element chosen in a view that stays: selected beneath it, in the whole case where the diagram shown does not draw it. */
   const selectFromView = (id: string) => {
-    if (id !== selected) viewSelects.current = id;
+    // The whole case is on its way for another: this one is selected in it.
+    if (wanted.current?.view) {
+      wanted.current.id = id;
+      viewSelects.current = { id, of: opened };
+      return;
+    }
+    if (id !== selected) viewSelects.current = { id, of: opened };
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
     if (drawn || (shownPackage === null && !shownArchitecture)) {
       selectInView(id);
       return;
     }
-    viewSelects.current = id;
+    viewSelects.current = { id, of: opened };
     focusOnShow.current = null;
-    wanted.current = { id, package: null, after: () => selectInView(id) };
+    const asked = { id, package: null, view: true };
+    wanted.current = asked;
     void doc.showPackage(null).then((done) => {
-      if (done) return;
-      if (wanted.current?.id === id) wanted.current = null;
-      if (viewSelects.current === id) viewSelects.current = null;
+      if (done || wanted.current !== asked) return;
+      wanted.current = null;
+      viewSelects.current = null;
     });
   };
   const showModuleFromView = (id: string) => {
@@ -2042,6 +2055,7 @@ export function App({
     // of its elements: nothing is selected, then or later.
     if (shownArchitecture) return;
     if (asked.after) asked.after();
+    else if (asked.view) selectInView(asked.id);
     else selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
     // Only once the diagram asked for is the one shown.
@@ -3816,7 +3830,7 @@ export function App({
                   descriptions={descriptions}
                   packages={packages}
                   select={selectFromView}
-                  holds={(work) => viewHolds.get(id)!(opened, work)}
+                  holds={viewHolds.get(id)!}
                   showElement={showFromView}
                   showModule={showModuleFromView}
                   openPanel={showPanel}

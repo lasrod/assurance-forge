@@ -67,7 +67,9 @@ describe('before changes are lost', () => {
 
   it('what each view holds is asked about in turn, before the review and the case', async () => {
     const work = (name: string): ViewWork => ({ name, save: async () => true });
-    await show({ modified: true, reviewModified: true, works: [work('one'), work('two')] });
+    await show({ reviewModified: true, works: [work('one'), work('two')] });
+    // The case is changed by what a view saves.
+    settledHistory.mockResolvedValue({ modified: true, reviewModified: true });
     await act(async () => hook.guard(then));
     for (const name of ['one', 'two']) {
       expect(hook.unsavedView?.work.name).toBe(name);

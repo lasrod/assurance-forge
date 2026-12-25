@@ -89,24 +89,31 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
+  const { settledHistory } = doc;
   /** Asks about what each view holds, the review and then the case, as `reviewModified` and `modified` say, before `then`. */
   const ask = useCallback((modified: boolean, reviewModified: boolean, then: (asked: Asked) => void) => {
     const held = worksNow.current;
-    const on = () => then({ modified, reviewModified, viewsHeld: held.length > 0 });
-    const unsavedThen = () => {
-      if (modified) setUnsaved(() => on);
-      else on();
-    };
-    const reviewThen = () => {
+    const rest = (modified: boolean, reviewModified: boolean) => {
+      const on = () => then({ modified, reviewModified, viewsHeld: held.length > 0 });
+      const unsavedThen = () => {
+        if (modified) setUnsaved(() => on);
+        else on();
+      };
       if (reviewModified) setLosing(() => unsavedThen);
       else unsavedThen();
     };
-    held.reduceRight((after, work) => () => setUnsavedView({ work, then: after }), reviewThen)();
-  }, []);
+    if (held.length === 0) return rest(modified, reviewModified);
+    // Read again after: a view's save may have changed either.
+    const restNow = () =>
+      void settledHistory().then(
+        (past) => rest(past?.modified ?? modified, past?.reviewModified ?? reviewModified),
+        () => rest(modified, reviewModified),
+      );
+    held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), restNow)();
+  }, [settledHistory]);
   const guard = useCallback((then: (asked: Asked) => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
   // `guard`, once the edits on their way are answered: a text field left by
   // the click that asked has sent its text, and is asked about.
-  const { settledHistory } = doc;
   const guardSettled = useCallback(
     (then: (asked: Asked) => void) =>
       void settledHistory().then(

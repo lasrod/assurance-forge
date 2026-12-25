@@ -101,6 +101,17 @@ test('an element it selects is in Element Properties, and the view stays with th
   expect((await hook(page)).drawn.nodes).toBe(whole);
   await expect(view(page)).toBeVisible();
   await expect(select).toBeFocused();
+  // Asked for while the whole case is still on its way, the one asked for last is selected, and the view stays.
+  await page.getByRole('treeitem', { name: /^Hazard analysis/ }).first().click();
+  await expect.poll(async () => (await hook(page)).drawn.nodes).toBeLessThan(whole);
+  await choice(page, 'Test view').check();
+  await view(page).evaluate((of) => {
+    for (const name of ['Select the last', 'Select the first']) [...of.querySelectorAll('button')].find((each) => each.textContent === name)!.click();
+  });
+  await expect.poll(async () => (await hook(page)).drawn.nodes).toBe(whole);
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  expect((await hook(page)).selected).not.toBe(last);
+  await expect(view(page)).toBeVisible();
   // And the next choice leaves it again.
   await page.getByRole('treeitem', { name: /Goal G2/ }).first().click();
   await expect(view(page)).toBeHidden();

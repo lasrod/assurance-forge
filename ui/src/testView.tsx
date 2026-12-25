@@ -22,9 +22,7 @@ function TestView({ core, shown, actions, show, version, title, outline, select,
   const [held, setHeld] = useState(false);
   useEffect(() => {
     holds(held ? { name: 'the count', save: async () => (setHeld(false), true) } : null);
-    // The same, but in name: another each time App draws.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [held]);
+  }, [holds, held]);
   if (!shown) return null;
   const last = outline[outline.length - 1];
   return (
@@ -33,6 +31,7 @@ function TestView({ core, shown, actions, show, version, title, outline, select,
       <Button onClick={() => setCount((now) => now + 1)}>Count {count}</Button>
       <Button onClick={() => showElement(last.id)}>Show the last</Button>
       <Button onClick={() => select(last.id)}>Select the last</Button>
+      <Button onClick={() => select(outline[0].id)}>Select the first</Button>
       <Button onClick={() => setHeld(true)}>{held ? 'Held' : 'Hold'}</Button>
     </section>
   );
