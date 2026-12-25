@@ -102,10 +102,9 @@ test('a name in the other language is read only until it is replaced, and F2 goe
 
 test('a category is added in the language the switch is on, in words of it, ready to type over', async ({ page }) => {
   await glossary(page);
-  await page.getByRole('radio', { name: 'Categories' }).click();
   await item(page, 'CoreTerms').click();
   await radio(page, GLOSSARY, 'JA').check();
-  await page.getByTestId('glossary-add').click();
+  await page.getByTestId('glossary-add-category').click();
   const name = page.getByTestId('glossary-category-name');
   await expect(name).toBeFocused();
   await expect(name).toHaveValue('カテゴリ');
@@ -191,10 +190,9 @@ test('F2 on a glossary named in a third language goes to the command that replac
 
 test('with German as the second language, a category is added in English, and the switch moves to it', async ({ page }) => {
   await changed(page, (text) => text.replaceAll('lang="ja"', 'lang="de"'));
-  await page.getByRole('radio', { name: 'Categories' }).click();
   await item(page, 'CoreTerms').click();
   await radio(page, GLOSSARY, 'DE').check();
-  await page.getByTestId('glossary-add').click();
+  await page.getByTestId('glossary-add-category').click();
   await expect(page.getByTestId('glossary-category-name')).toBeFocused();
   await expect(page.getByTestId('glossary-category-name')).toHaveValue('Category');
   await expect(radio(page, GLOSSARY, 'EN')).toBeChecked();
@@ -202,7 +200,7 @@ test('with German as the second language, a category is added in English, and th
 
 test('a category’s name is marked with its own language, in the list and in the term’s detail', async ({ page }) => {
   await changed(page, (text) => text.replace('<name content="Scope" />', '<name lang="ja" content="範囲" />'));
-  await expect(item(page, 'ODD').locator('[lang="ja"]')).toHaveText('範囲');
+  await expect(item(page, '範囲').locator('[lang="ja"]')).toHaveText('範囲');
   await item(page, 'ODD').click();
   await expect(page.getByTestId('glossary-term-categories').locator('[lang="ja"]')).toHaveText('範囲');
 });

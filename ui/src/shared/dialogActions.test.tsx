@@ -75,7 +75,7 @@ const catalogue = {
 } as unknown as Guidelines;
 const participant = (id: string) => ({ id, identifier: id, refusal: null }) as never;
 
-const term = (open: boolean) => <AddTermDialog open={open} t={t} place={null} ask={null} checking={false} languages={ENGLISH_ONLY} side="english" onCancel={none} onAdd={held} />;
+const term = (open: boolean) => <AddTermDialog open={open} t={t} place={null} ask={null} category={null} checking={false} languages={ENGLISH_ONLY} side="english" onCancel={none} onAdd={held} />;
 
 /** Each dialog ready to be confirmed, and its action. */
 const DIALOGS: [string, ReactElement, string][] = [

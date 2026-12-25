@@ -173,7 +173,7 @@ import { touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
-import { GlossaryPanel, termLabel, termLabelLanguage, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal, type TermMade } from './panels/GlossaryPanel';
+import { GlossaryPanel, termLabel, termLabelLanguage, termPlace, type GlossaryActions, type GlossaryReveal, type TermMade } from './panels/GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './panels/terms';
 import { Welcome, type WelcomeChoice } from './shell/Welcome';
 import { ContractTableView } from './modules/ContractTableView';
@@ -533,7 +533,6 @@ export function App({
       return described.get(id) ?? review?.findings.find((finding) => finding.node.id === id)?.filedAgainst.identifier ?? id;
     },
   };
-  const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
   const forgetReveal = useCallback(() => setGlossaryReveal(null), []);
@@ -2130,7 +2129,6 @@ export function App({
   // there; from Element Properties the focus goes to the term.
   const openTerm = (term: string, from: { node?: string; focus: boolean }) => {
     if (from.node) setSelected(from.node);
-    setGlossaryMode('terms');
     setGlossarySelected(term);
     setGlossaryReveal({ term, focus: from.focus });
     showPanel('glossary');
@@ -2609,6 +2607,10 @@ export function App({
     // With no glossary in the file, one is made: said after (DG3).
     const answer = await glossaryActions.addTerm(packageId, text, definition, definedIn, !(glossary?.packages ?? []).some((held) => held.addable));
     if (answer.element) {
+      // Added with a category selected, in the glossary it is of: in that category (#1657). A second
+      // edit, said as one, so that the Undo beside it is not taken for the term's.
+      const category = glossary?.packages.find((held) => held.id === packageId)?.categories.find((each) => each.id === glossarySelected);
+      if (category) await glossaryActions.setTermCategories(answer.element, [category.id]);
       if (opening !== termOpenings.current) return null;
       setAddingTerm(false);
       setGlossarySelected(answer.element);
@@ -3538,8 +3540,6 @@ export function App({
                     <GlossaryPanel
                       glossary={glossary}
                       t={t}
-                      mode={glossaryMode}
-                      onMode={setGlossaryMode}
                       selected={glossarySelected}
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
@@ -4152,6 +4152,7 @@ export function App({
             open={addingTerm}
             t={t}
             {...termPlace(glossary, glossarySelected)}
+            category={glossary?.packages.flatMap((held) => held.categories.map((each) => ({ ...each, packageId: held.id }))).find((each) => each.id === glossarySelected) ?? null}
             checking={glossaryFreshness === 'checking'}
             languages={editLanguages ?? ENGLISH_ONLY}
             side={languageView.on}

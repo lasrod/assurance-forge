@@ -834,7 +834,7 @@ tests = [
 [[capability]]
 id = "AF-ENG-010"
 title = "Glossary"
-description = "The Glossary tab lists the case's glossaries with their terms and categories, which are added, changed and removed there. Another glossary is added, and each is renamed, there or in the Case Explorer."
+description = "The Glossary tab lists the case's glossaries, each term under its categories. Terms and categories are added, changed and removed there. Another glossary is added, and each is renamed, there or in the Case Explorer."
 status = "available"
 milestone = 3
 tests = [

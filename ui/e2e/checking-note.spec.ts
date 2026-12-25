@@ -68,7 +68,7 @@ for (const [width, language] of [
     await opened(page, width, language);
     await selectG3(page);
     await page.getByRole('button', { name: language === 'en' ? 'Glossary' : '用語集', exact: true }).click();
-    await unmoved(page, [page.getByTestId('glossary-add'), page.getByTestId('glossary-remove')]);
+    await unmoved(page, [page.getByTestId('glossary-add'), page.getByTestId('glossary-add-category'), page.getByTestId('glossary-remove')]);
   });
 
   test(`Problems: the note moves neither the filters nor the list, at ${width} px in ${language}`, async ({ page }) => {

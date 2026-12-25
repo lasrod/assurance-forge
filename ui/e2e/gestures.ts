@@ -179,23 +179,21 @@ export class Gestures {
     throw new Error(`${id} is not drawn in ${module ?? 'any module'}`);
   }
 
-  /** The row in the Glossary tab of a glossary (`p`), a term (`t`) or a category (`c`). */
+  /** The row in the Glossary tab of a glossary (`p`), a term (`t`, its first) or a category (`c`). */
   private listed(kind: 'p' | 't' | 'c', id: string): Locator {
-    return this.page.getByTestId('glossary-list').locator(`[role="treeitem"][data-value="${kind}:${id}"]`);
+    return this.page.getByTestId('glossary-list').locator(`[role="treeitem"]:is([data-value="${kind}:${id}"], [data-value^="${kind}:${id} "])`).first();
   }
 
-  /** The Glossary tab open, showing its terms or its categories. */
-  private async glossary(shows: 'Terms' | 'Categories'): Promise<Locator> {
+  /** The Glossary tab open. */
+  private async glossary(): Promise<Locator> {
     const panel = this.page.getByTestId('glossary-panel');
     if (!(await panel.isVisible())) await this.page.getByRole('button', { name: 'Glossary', exact: true }).click();
-    const radio = panel.getByRole('radio', { name: shows, exact: true });
-    if (!(await radio.isChecked())) await radio.check({ force: true });
     return panel;
   }
 
   /** Selects a row of the Glossary tab, so that its fields are beside the list. */
-  private async selectListed(kind: 'p' | 't' | 'c', id: string, shows: 'Terms' | 'Categories' = kind === 'c' ? 'Categories' : 'Terms'): Promise<void> {
-    await this.glossary(shows);
+  private async selectListed(kind: 'p' | 't' | 'c', id: string): Promise<void> {
+    await this.glossary();
     const row = this.listed(kind, id);
     if ((await row.getAttribute('aria-selected')) !== 'true') await row.click();
     await expect(row).toHaveAttribute('aria-selected', 'true');
@@ -705,7 +703,10 @@ export class Gestures {
     },
     addTerm: async ({ package: into, text }) => {
       if (into !== null) await this.selectListed('p', String(into));
-      await (await this.glossary('Terms')).getByTestId('glossary-add').click();
+      const panel = await this.glossary();
+      // Not with a category selected, which the term would go in, as a second edit (#1657).
+      if ((await panel.locator('[role="treeitem"][data-value^="c:"][aria-selected="true"]').count()) > 0) await panel.locator('[role="treeitem"][data-value^="p:"]').first().click();
+      await panel.getByTestId('glossary-add').click();
       await this.dialog().getByTestId('add-term-text').fill(String(text));
       await this.dialog().getByTestId('add-term-confirm').click();
       await expect(this.dialog()).toBeHidden();
@@ -719,10 +720,10 @@ export class Gestures {
     },
     // The interface adds a category under a name of its own, to be typed over: two undo steps.
     addCategory: async ({ package: into, name, language }) => {
-      const panel = await this.glossary('Categories');
+      const panel = await this.glossary();
       const before = (await revision(this.page))!;
-      if (into !== null) await this.selectListed('p', String(into), 'Categories');
-      await panel.getByTestId('glossary-add').click();
+      if (into !== null) await this.selectListed('p', String(into));
+      await panel.getByTestId('glossary-add-category').click();
       await this.reached(before + 1, 'the category added');
       await expect(panel.locator('[role="treeitem"][data-value^="c:"][aria-selected="true"]')).toBeVisible();
       await this.typeName('glossary-category-name', name, language ?? 'en', true);

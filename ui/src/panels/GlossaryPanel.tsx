@@ -1,9 +1,10 @@
 // The Glossary tab of the bottom dock (milestone 3, step 1, G2): the case's
-// terms, grouped by package, and its categories, with the selected one's
-// details beside them. Terms and categories are added, changed and removed
-// here, and glossaries added and renamed (#1602), each one command. What is removed while something still uses it is
-// refused, and the refusal names what uses it (L9). The list and the detail
-// are side by side; in a narrow dock, one at a time. In a file open
+// terms, under the categories they are in, by glossary (#1657), with the
+// selected one's details beside them. Terms and categories are added, changed
+// and removed here, and glossaries added and renamed (#1602), each one
+// command. What is removed while something still uses it is refused, and the
+// refusal names what uses it (L9). The list and the detail are side by side;
+// in a narrow dock, one at a time. In a file open
 // read-only (a GSN Metamodel file, GF-1), nothing is added, changed or
 // removed: the commands are unavailable with the reason, and the detail shows
 // the values (#972).
@@ -19,10 +20,8 @@ import {
   Menu,
   MenuItem,
   MenuSection,
-  MenuSeparator,
   Plus,
   ReferenceLink,
-  SegmentedControl,
   Trash2,
   Tree,
   type TreeNode,
@@ -37,17 +36,12 @@ import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
 import { FIELDS_OF } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
+import { packageRows, placesOf, rowFor, type Row, type TermRow } from './glossaryTree';
 import type { GlossaryAnswer } from '../document/documentState';
 import { actionable, type Freshness } from '../shell/checking';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
-
-/** What the list shows. */
-export type GlossaryMode = 'terms' | 'categories';
-
-/** A row of the list: a package, a term or a category, by SACM id. */
-type Row = `p:${string}` | `t:${string}` | `c:${string}`;
 
 /** How many uses a refusal names before it says how many more. */
 const NAMED_USES = 5;
@@ -162,8 +156,6 @@ export interface TermMade {
 export function GlossaryPanel({
   glossary,
   t,
-  mode,
-  onMode,
   selected,
   onSelect,
   actions,
@@ -181,8 +173,6 @@ export function GlossaryPanel({
 }: {
   glossary: Glossary | null;
   t: T;
-  mode: GlossaryMode;
-  onMode: (mode: GlossaryMode) => void;
   /** The SACM id of the package, term or category selected. */
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -237,88 +227,121 @@ export function GlossaryPanel({
   const pkg = packages.find((entry) => entry.id === selected) ?? null;
   const separator = t('listSeparator');
 
-  // The list's rows: packages are branches, open unless closed.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const nodes: TreeNode<Row>[] = packages.map((entry) => {
-    const children: TreeNode<Row>[] =
-      mode === 'terms'
-        ? entry.terms.map((each) => ({
-            value: `t:${each.id}`,
-            label: caseText(termLabel(each), termLabelLanguage(each), termLabel(each)),
-            textValue: termLabel(each),
-            // A pattern's parameter is marked as one (TP5), before its categories.
-            // Its kind apart from the list of its categories, which a category named alike would join.
-            meta:
-              each.parameter || each.categories.length > 0 ? (
-                <>
-                  {each.parameter && t('glossaryParameter')}
-                  {each.parameter && each.categories.length > 0 && ' · '}
-                  {categoryNames(termCategories(each, packages), separator)}
-                </>
-              ) : undefined,
-          }))
-        : entry.categories.map((each) => ({
-            value: `c:${each.id}`,
-            label: each.name !== null ? caseText(each.name, each.nameLanguage, each.name) : each.id,
-            textValue: each.name ?? each.id,
-            meta: String(each.uses),
-          }));
+  // The list's rows: glossaries and categories are branches, open unless closed.
+  const [closed, setClosed] = useState<ReadonlySet<Row>>(new Set());
+  const tree = packageRows(packages);
+  const rowPlaces = placesOf(tree);
+  const termNode = ({ row: value, term: each }: TermRow, pkg: GlossaryPackage): TreeNode<Row> => {
+    // Its categories in this glossary are the rows it is under; one of another's is said beside it.
+    const away = termCategories(each, packages).filter((named) => !pkg.categories.some((own) => own.id === named.id));
     return {
-      value: `p:${entry.id}`,
-      label: entry.name !== null ? caseText(entry.name, entry.nameLanguage, entry.name) : t('glossaryPackageUnnamed'),
-      textValue: entry.name ?? t('glossaryPackageUnnamed'),
-      meta: String(children.length),
-      children,
+      value,
+      label: caseText(termLabel(each), termLabelLanguage(each), termLabel(each)),
+      textValue: termLabel(each),
+      // A pattern's parameter is marked as one (TP5), before its categories.
+      // Its kind apart from the list of its categories, which a category named alike would join.
+      meta:
+        each.parameter || away.length > 0 ? (
+          <>
+            {each.parameter && t('glossaryParameter')}
+            {each.parameter && away.length > 0 && ' · '}
+            {categoryNames(away, separator)}
+          </>
+        ) : undefined,
     };
-  });
-  const expanded = new Set<Row>(packages.filter((entry) => !closed.has(entry.id)).map((entry) => `p:${entry.id}` as Row));
-  const row: Row | null = term && mode === 'terms' ? `t:${term.term.id}` : category && mode === 'categories' ? `c:${category.category.id}` : pkg ? `p:${pkg.id}` : null;
+  };
+  const nodes: TreeNode<Row>[] = tree.map(({ pkg: entry, categories: held, others }) => ({
+    value: `p:${entry.id}`,
+    label: entry.name !== null ? caseText(entry.name, entry.nameLanguage, entry.name) : t('glossaryPackageUnnamed'),
+    textValue: entry.name ?? t('glossaryPackageUnnamed'),
+    // Its terms, each once, however many categories it is in.
+    meta: t('glossaryTermCount', { count: entry.terms.length }),
+    children: [
+      ...held.map(({ row: value, category: each, terms: inIt }): TreeNode<Row> => ({
+        value,
+        label: each.name !== null ? caseText(each.name, each.nameLanguage, each.name) : each.id,
+        textValue: each.name ?? each.id,
+        meta: t('glossaryTermCount', { count: inIt.length }),
+        children: inIt.map((found) => termNode(found, entry)),
+      })),
+      ...others.map((found) => termNode(found, entry)),
+    ],
+  }));
+  const branches = [...rowPlaces.keys()].filter((value) => !value.startsWith('t:'));
+  const expanded = new Set<Row>(branches.filter((value) => !closed.has(value)));
+  // A term in several categories has a row in each: the one it was chosen on is the one selected.
+  const [chosen, setChosen] = useState<Row | null>(null);
+  const row = rowFor(rowPlaces, selected, chosen);
+  /** Opens every branch above `value`, so that it is seen. */
+  const openAbove = (value: Row) => {
+    const above = rowPlaces.get(value)?.above ?? [];
+    setClosed((before) => (above.some((each) => before.has(each)) ? new Set([...before].filter((each) => !above.includes(each))) : before));
+  };
+  // Selected from elsewhere, or moved to another category: its row is opened
+  // to, before it is drawn. Closed over afterwards, it stays closed.
+  const above = row === null ? null : [row, ...(rowPlaces.get(row)?.above ?? [])].join('\n');
+  const [openedTo, setOpenedTo] = useState<string | null>(null);
+  if (above !== openedTo) {
+    setOpenedTo(above);
+    if (row !== null) openAbove(row);
+  }
 
   // One pane at a time in a narrow dock: the list, or the detail.
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
-  // The selected row is kept in view, whoever chose it.
+  // The selected row is kept in view, whoever chose it, and when it moves.
   useEffect(() => {
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [row]);
+  }, [row, above]);
 
-  // A term opened from the canvas or Element Properties: its package open,
-  // its detail shown where the panes are one at a time, its row in view, and
-  // the focus on it when asked: on its row, or on the way back to the list
+  // A term opened from the canvas or Element Properties: the branches above it
+  // open, its detail shown where the panes are one at a time, its row in view,
+  // and the focus on it when asked: on its row, or on the way back to the list
   // when the list is not shown.
-  const [focusRow, setFocusRow] = useState<string | null>(null);
-  const holder = reveal ? packages.find((entry) => entry.terms.some((each) => each.id === reveal.term)) : undefined;
+  const [bring, setBring] = useState<{ id: string; focus: boolean } | null>(null);
   useEffect(() => {
     if (!reveal || !glossary) return;
     // Handled once: the owner forgets it, so a panel shown again later does
     // not open it again.
     onRevealed?.();
-    if (!holder) return;
-    setClosed((before) => {
-      if (!before.has(holder.id)) return before;
-      const next = new Set(before);
-      next.delete(holder.id);
-      return next;
-    });
+    if (!glossary.packages.some((entry) => entry.terms.some((each) => each.id === reveal.term))) return;
     setPane('detail');
-    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-    setFocusRow(reveal.focus ? reveal.term : null);
-  }, [reveal, holder, glossary, onRevealed]);
+    setBring({ id: reveal.term, focus: reveal.focus });
+  }, [reveal, glossary, onRevealed]);
   // Once its row is there: in view, and focused when asked.
-  const focusHolder = focusRow ? packages.find((entry) => entry.terms.some((each) => each.id === focusRow)) : undefined;
-  // A glossary just added is a row of its own (#1602).
-  const focusValue = focusRow && `${packages.some((entry) => entry.id === focusRow) ? 'p' : 't'}:${focusRow}`;
+  const bringRow = bring && rowFor(rowPlaces, bring.id, chosen);
+  const bringHidden = bringRow !== null && (rowPlaces.get(bringRow)?.above ?? []).some((each) => closed.has(each));
   useEffect(() => {
-    if (!focusRow || !focusValue) return;
-    const shown = list.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(focusValue)}"]`);
-    if (!shown && focusHolder && closed.has(focusHolder.id)) return;
-    setFocusRow(null);
-    if (shown && shown.getClientRects().length > 0) {
-      shown.scrollIntoView?.({ block: 'nearest' });
-      shown.focus();
-    } else detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
-  }, [focusRow, focusValue, focusHolder, closed, pane]);
+    if (!bring) return;
+    if (bringRow !== null && bringHidden) {
+      openAbove(bringRow);
+      return;
+    }
+    setBring(null);
+    const shown = bringRow === null ? null : list.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(bringRow)}"]`);
+    const seen = shown != null && shown.getClientRects().length > 0;
+    if (seen) shown.scrollIntoView?.({ block: 'nearest' });
+    if (!bring.focus) return;
+    if (seen) shown.focus();
+    else detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openAbove is made anew with each glossary, and is called for the row above alone
+  }, [bring, bringRow, bringHidden, pane]);
+
+  // The selected term moved to another row, as its categories changed or an
+  // undo took that back: the focus, which was on the row that went, follows.
+  const before = useRef<{ id: string | null; row: Row | null }>({ id: null, row: null });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { id: selected, row };
+    if (selected === null || row === null || was.id !== selected || was.row === null || was.row === row || rowPlaces.has(was.row)) return;
+    if (list.current?.contains(document.activeElement)) setBring({ id: selected, focus: true });
+  }, [selected, row, rowPlaces]);
+  /** Opens a term or a category from a link in the detail, which goes with it: the focus on its row. */
+  const open = (id: string) => {
+    onSelect(id);
+    setBring({ id, focus: true });
+  };
 
   // A removal refused because something uses it: shown by its subject until
   // the selection or the revision changes.
@@ -330,13 +353,11 @@ export function GlossaryPanel({
   useEffect(() => {
     if (!focus || focus.id !== selected) return;
     // Added with its definition (#1586), nothing waits to be typed: its row,
-    // in its package opened, once the glossary holds it.
+    // with the branches above it open, once the glossary holds it.
     if (focus.field === null) {
-      const holds = glossary?.packages.find((entry) => entry.id === focus.id || entry.terms.some((each) => each.id === focus.id));
-      if (!holds) return;
+      if (!glossary?.packages.some((entry) => entry.id === focus.id || entry.terms.some((each) => each.id === focus.id))) return;
       setFocus(null);
-      setClosed((before) => (before.has(holds.id) ? new Set([...before].filter((id) => id !== holds.id)) : before));
-      setFocusRow(focus.id);
+      setBring({ id: focus.id, focus: true });
       return;
     }
     const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
@@ -380,22 +401,28 @@ export function GlossaryPanel({
     });
   };
 
-  const remove = () => {
+  /** Removes what `target` shows; `fromList` by a key on it, and the focus then goes to the row that takes its place. */
+  const remove = (target: Row | null = row, fromList = false) => {
     if (!acting) return;
-    const id = mode === 'terms' ? term?.term.id : category?.category.id;
-    if (!id) return;
-    const name = term && mode === 'terms' ? termLabel(term.term) : (category?.category.name ?? id);
+    const place = target === null ? undefined : rowPlaces.get(target);
+    const id = place?.id;
+    const term = terms.find((entry) => entry.term.id === id);
+    const category = categories.find((entry) => entry.category.id === id);
+    if (!place || !id || !(term || category)) return;
+    const name = term ? termLabel(term.term) : (category?.category.name ?? id);
     // Its name's language; a category named by its id, none (#1190).
-    const language = term && mode === 'terms' ? termLabelLanguage(term.term) : category?.category.name != null ? category.category.nameLanguage : undefined;
-    const run = mode === 'terms' ? actions.removeTerm(id, name, language) : actions.removeCategory(id, name, language);
+    const language = term ? termLabelLanguage(term.term) : category?.category.name != null ? category.category.nameLanguage : undefined;
+    const run = term ? actions.removeTerm(id, name, language) : actions.removeCategory(id, name, language);
     void run.then(async (answer) => {
       if (answer.outcome === 'applied') {
-        // The next of its package takes its place, or the one before, or
-        // the package: where an add goes stays where the user was.
-        const holder = mode === 'terms' ? term?.pkg : category?.pkg;
-        const siblings = holder ? (mode === 'terms' ? holder.terms : holder.categories).map((each) => each.id) : [];
-        const at = siblings.indexOf(id);
-        onSelect(siblings[at + 1] ?? siblings[at - 1] ?? holder?.id ?? null);
+        // The next of its kind beside it takes its place, or the one before,
+        // or what it was under: where an add goes stays where the user was.
+        const at = place.beside.indexOf(target!);
+        const next = place.beside[at + 1] ?? place.beside[at - 1] ?? place.above[0] ?? null;
+        const nextId = next === null ? null : (rowPlaces.get(next)?.id ?? null);
+        setChosen(next);
+        onSelect(nextId);
+        if (fromList && nextId !== null) setBring({ id: nextId, focus: true });
         setInUse(null);
         return;
       }
@@ -404,21 +431,27 @@ export function GlossaryPanel({
       if (found) setInUse({ element: id, uses: found.uses, revision: found.revision });
     });
   };
-  const removable = mode === 'terms' ? term !== null : category !== null;
+  const removable = term !== null || category !== null;
 
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.target instanceof HTMLInputElement) return;
-    if (event.key === 'Delete' && removable && editable) {
+    // The row with the focus, which is not the selected one when its branch was closed over that.
+    const on = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset.value as Row | undefined;
+    const target = on !== undefined && rowPlaces.has(on) ? on : row;
+    if (target === null) return;
+    if (event.key === 'Delete' && !target.startsWith('p:') && editable) {
       event.preventDefault();
-      remove();
-    } else if ((event.key === 'Enter' || event.key === 'F2') && selected) {
+      select(target);
+      remove(target, true);
+    } else if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
+      select(target);
       setPane('detail');
       // After the detail is shown: its first field; in a file open read-only, which has none, the way
       // back to the list where the list is no longer shown (#972), else the focus stays in it.
       requestAnimationFrame(() => {
         // A glossary's or a category's name in the other language: shown in it first, as Element Properties' (#1454).
-        const held = row?.startsWith('t:') ? null : detail.current?.querySelector<HTMLElement>('[data-testid$="-name-held"][data-side]');
+        const held = target.startsWith('t:') ? null : detail.current?.querySelector<HTMLElement>('[data-testid$="-name-held"][data-side]');
         if (held && languageView) flushSync(() => languageView.choose(held.dataset.side as LanguageSide));
         // Not the choice of the language shown, above it.
         const field = detail.current?.querySelector<HTMLElement>('input:not([type="radio"]), textarea')
@@ -438,35 +471,22 @@ export function GlossaryPanel({
   };
 
   const select = (value: Row) => {
-    onSelect(value.slice(2));
+    setChosen(value);
+    onSelect(rowPlaces.get(value)?.id ?? null);
   };
 
-  const empty = mode === 'terms' ? terms.length === 0 : categories.length === 0;
+  const empty = terms.length === 0 && categories.length === 0;
   return (
     <div className="af-glossary" data-pane={pane} data-revision={glossary?.revision} data-testid="glossary-panel">
       <div className="af-glossary-bar">
-        <SegmentedControl
-          legend={t('glossaryShow')}
-          showLegend={false}
-          options={[
-            { value: 'terms', label: t('glossaryTerms') },
-            { value: 'categories', label: t('glossaryCategories') },
-          ]}
-          value={mode}
-          onChange={(next) => {
-            onMode(next);
-            setPane('list');
-          }}
-        />
         <CheckingSlot freshness={freshness} t={t} />
         <span className="af-glossary-actions">
-          {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={onAddTerm} unavailable={held} reason={heldReason} data-testid="glossary-add">
-              {t('glossaryAddTerm')}
-            </Button>
-          ) : places ? (
+          <Button icon={<Plus />} onClick={onAddTerm} unavailable={held} reason={heldReason} data-testid="glossary-add">
+            {t('glossaryAddTerm')}
+          </Button>
+          {places ? (
             <Menu label={t('glossaryChoosePackage')} trigger={
-                <Button icon={<Plus />} unavailable={held} reason={heldReason} data-testid="glossary-add">
+                <Button icon={<Plus />} unavailable={held} reason={heldReason} data-testid="glossary-add-category">
                   {t('glossaryAddCategory')}
                 </Button>
               } onAction={addCategory}>
@@ -477,15 +497,15 @@ export function GlossaryPanel({
               ))}
             </Menu>
           ) : (
-            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={held} reason={heldReason} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={held} reason={heldReason} data-testid="glossary-add-category">
               {t('glossaryAddCategory')}
             </Button>
           )}
           <Button
             icon={<Trash2 />}
-            onClick={remove}
+            onClick={() => remove()}
             unavailable={!removable || held}
-            reason={readOnly ?? t(checking ? 'checking' : mode === 'terms' ? 'glossaryRemoveTermMissing' : 'glossaryRemoveCategoryMissing')}
+            reason={readOnly ?? t(checking ? 'checking' : 'glossaryRemoveMissing')}
             data-testid="glossary-remove"
           >
             {t('remove')}
@@ -501,7 +521,7 @@ export function GlossaryPanel({
           data-testid="glossary-list"
         >
           {packages.length === 0 ? (
-            <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryNone' : 'glossaryNoCategories')}</p>
+            <p className="datum-meta af-dock-empty">{t('glossaryNone')}</p>
           ) : (
             <Tree
               label={t('glossary')}
@@ -509,7 +529,7 @@ export function GlossaryPanel({
               selected={row}
               onSelect={select}
               expanded={expanded}
-              onExpandedChange={(open) => setClosed(new Set(packages.filter((entry) => !open.has(`p:${entry.id}`)).map((entry) => entry.id)))}
+              onExpandedChange={(open) => setClosed(new Set(branches.filter((value) => !open.has(value))))}
             />
           )}
         </div>
@@ -522,28 +542,16 @@ export function GlossaryPanel({
           </Button>
           {shownInUse && <InUse uses={shownInUse.uses} t={t} separator={separator} onUse={(use) => {
             if (use.kind === 'node') actions.showNode(use.element);
-            else if (use.kind === 'term') {
-              onMode('terms');
-              onSelect(use.element);
-            } else if (use.kind === 'category') {
-              onMode('categories');
-              onSelect(use.element);
-            }
+            else if (use.kind !== 'other') open(use.element);
           }} />}
           <LanguageViewContext.Provider value={languageView ?? null}>
             {/* Not over a name read only alone, which it would not change. */}
-            {languageView && row !== null && (term !== null && mode === 'terms' || editable) && (pkg === null || pkg.addable) && (
+            {languageView && row !== null && (term !== null || editable) && (pkg === null || pkg.addable) && (
               <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="glossary-language-switch" />
             )}
-            {mode === 'terms' && term ? (
-              <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onManage={() => {
-                onMode('categories');
-                onSelect(term.pkg.id);
-              }} onCategory={(id) => {
-                onMode('categories');
-                onSelect(id);
-              }} />
-            ) : mode === 'categories' && category ? (
+            {term ? (
+              <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onCategory={open} />
+            ) : category ? (
               <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
                 {!editable ? (
                   category.category.name !== null ? (
@@ -572,7 +580,7 @@ export function GlossaryPanel({
                   />
                 )}
                 <LabelledRow label={t('glossaryCategoryUses')}>
-                  <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
+                  <p className="af-text-value" data-testid="glossary-category-uses">{tree.flatMap((entry) => entry.categories).find((each) => each.category.id === category.category.id)?.terms.length ?? 0}</p>
                 </LabelledRow>
               </div>
             ) : pkg ? (
@@ -604,7 +612,7 @@ export function GlossaryPanel({
             ) : (
               packages.length > 0 && (
                 <p className="datum-meta af-dock-empty">
-                  {t(mode === 'terms' ? (empty ? 'glossaryNone' : 'glossaryChoose') : empty ? 'glossaryNoCategories' : 'glossaryChooseCategory')}
+                  {t(empty ? 'glossaryNone' : 'glossaryChoose')}
                 </p>
               )
             )}
@@ -660,7 +668,6 @@ function TermDetail({
   editable,
   languages,
   onUndo,
-  onManage,
   onCategory,
 }: {
   term: GlossaryTerm;
@@ -678,7 +685,6 @@ function TermDetail({
   editable: boolean;
   languages: EditLanguages;
   onUndo: (revision: number) => unknown;
-  onManage: () => void;
   /** Opens one of the term's categories. */
   onCategory: (id: string) => void;
 }) {
@@ -764,10 +770,11 @@ function TermDetail({
           </span>
           <Menu
             label={t('glossaryTermCategories')}
-            trigger={<Button variant="ghost" data-testid="glossary-categories-menu">{t('glossaryChange')}</Button>}
-            onAction={(id) => {
-              if (id === 'manage') onManage();
-            }}
+            trigger={
+              <Button variant="ghost" unavailable={offered.length === 0} reason={t('glossaryNoCategories')} data-testid="glossary-categories-menu">
+                {t('glossaryChange')}
+              </Button>
+            }
           >
             {offered.length > 0 && (
               <MenuSection
@@ -788,8 +795,6 @@ function TermDetail({
                 ))}
               </MenuSection>
             )}
-            {offered.length > 0 && <MenuSeparator />}
-            <MenuItem id="manage">{t('glossaryManageCategories')}</MenuItem>
           </Menu>
         </span>
       </LabelledRow>
