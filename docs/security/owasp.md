@@ -236,14 +236,14 @@ gives a level, SSDF what is done.
 | PW.9 Configure software to have secure settings by default | met | Agents (MCP) off until turned on (DL5); af-mcp opens nothing on a file until given a folder (MF3, DI3); the desktop's CSP and capabilities (**Desktop configuration** job): `an_agent_reads_and_files_only_as_the_user_lets_it`, `both_revisions_list_the_tools_with_their_schemas` | |
 | RV.1 Identify and confirm vulnerabilities on an ongoing basis | met | Private reporting ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md)); cargo-deny, osv-scanner, CodeQL and gitleaks on every change and weekly; Dependabot; code scanning triaged ([above](#what-is-checked-and-where)) | |
 | RV.2 Assess, prioritize, and remediate vulnerabilities | met | Severity (SD6) and time frames (SD22, SECURITY.md); each exception with its reach, issue and date (SD7); each alert with an issue or a reason | |
-| RV.3 Analyze vulnerabilities to identify their root causes | partly | An input that once failed a fuzz target is kept as a test (SD12); a finding becomes an issue, its fix a test seen failing first | No recorded process for finding the root cause behind several findings, or for changing the way of working after one (RV.3.2 to RV.3.4); proposed to stay so (SS2; #1182) |
+| RV.3 Analyze vulnerabilities to identify their root causes | partly | Each fault's issue is closed with its cause, where else it was looked for, and what catches it from now on; before each release the faults since the last are read side by side, and what comes back changes how the project works ([the cause behind a security fault](causes.md)). An input that once failed a fuzz target is kept as a test (SD12) | Begun on 25 December 2026: no release has followed it yet (#1182) |
 
 Proposed, for the user to confirm or change:
 
 | | Proposed | Why |
 |---|---|---|
 | SS1 | **No security training programme** (PO.2.2) while the project has one maintainer | The rules agents work under (`AGENTS.md`) and the recorded decisions are the guidance; a programme is for a team |
-| SS2 | **No root-cause process beyond an issue and a test per finding** (RV.3.2 to RV.3.4) while the project has one maintainer | Each finding already becomes an issue, and its fix a test seen failing first; a process across findings has too few findings to work on yet |
+| SS2 | **Not proposed any more** (25 December 2026): [the cause behind a security fault](causes.md) is looked for, as the maintainer asked | RV.3 is met once a release has followed it |
 
 ## OWASP MCP Top 10, by risk
 

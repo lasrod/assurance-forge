@@ -907,11 +907,6 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
                 "docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice",
             ),
             (
-                "SS2",
-                "Proposed, not yet decided: no root-cause process beyond an issue and a test for each finding while the project has one maintainer.",
-                "docs/security/owasp.md#nist-ssdf-sp-800-218-by-practice",
-            ),
-            (
                 "SD3",
                 "Decision: the standards that 1.0 is measured against.",
                 "docs/roadmap/security-1-0.md#decisions",
@@ -2182,7 +2177,7 @@ fn development() -> Node {
                         "G1.5.6",
                         "Each practice of NIST SSDF 1.1 not met in full has its gap accepted in writing.",
                         vec![Context(
-                            "The gaps are recorded in the assessment. Proposed but not yet accepted: no security training programme (SS1) and no root-cause process beyond an issue and a test for each finding (SS2).",
+                            "The gaps are recorded in the assessment. Proposed but not yet accepted: no security training programme (SS1).",
                         )],
                     ),
                     Goal(
