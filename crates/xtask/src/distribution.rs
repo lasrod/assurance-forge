@@ -571,9 +571,13 @@ fn is_uri(text: &str) -> bool {
 // ---------------------------------------------------------------------------
 // The plugin against Claude Code's plugin reference.
 
-/// The keys a plugin's manifest may have (Claude Code's plugin reference).
+// What the plugin may have is what it has, and no more: Claude Code's
+// references give many more keys, and some of them run a command by
+// themselves, bring in another server or give an agent more tools (RL6). A
+// key the plugin comes to need is read about there, then added here.
+
+/// The keys of the plugin's manifest.
 const PLUGIN_KEYS: &[&str] = &[
-    "$schema",
     "name",
     "displayName",
     "version",
@@ -583,98 +587,46 @@ const PLUGIN_KEYS: &[&str] = &[
     "repository",
     "license",
     "keywords",
-    "metadata",
-    "icon",
-    "documentationUrl",
-    "supportUrl",
-    "privacyPolicyUrl",
-    "termsOfServiceUrl",
-    "defaultEnabled",
-    "engines",
-    "network",
     "userConfig",
 ];
-/// Keys of a plugin's manifest that would bring in what this check does not
-/// read, or start something by itself: refused (RL6).
-const PLUGIN_KEYS_REFUSED: &[&str] = &[
-    "dependencies",
-    "skills",
-    "commands",
-    "agents",
-    "hooks",
-    "mcpServers",
-    "lspServers",
-    "outputStyles",
-];
-/// The keys of an option of `userConfig`.
-const OPTION_KEYS: &[&str] = &[
-    "type",
-    "title",
-    "description",
-    "required",
-    "default",
-    "options",
-    "multiple",
-    "sensitive",
-    "min",
-    "max",
-];
+/// The keys of an option of `userConfig`. No `default`: it would allow a
+/// folder the user did not choose.
+const OPTION_KEYS: &[&str] = &["type", "title", "description", "required"];
 const OPTION_TYPES: &[&str] = &["string", "number", "boolean", "directory", "file"];
-/// A skill's frontmatter keys (Claude Code's skills reference).
-const SKILL_KEYS: &[&str] = &[
-    "name",
-    "description",
-    "when_to_use",
-    "argument-hint",
-    "arguments",
-    "disable-model-invocation",
-    "user-invocable",
-    "disallowed-tools",
-    "model",
-    "effort",
-    "context",
-    "agent",
-    "background",
-    "paths",
-    "metadata",
-    "license",
-    "compatibility",
-];
-/// Keys of a skill that would run a command by itself, or let the agent use a
-/// tool without asking the user: refused (RL6).
-const SKILL_KEYS_REFUSED: &[&str] = &["allowed-tools", "hooks", "shell"];
-/// A subagent's frontmatter keys (Claude Code's subagents reference),
-/// less those a plugin's agent is not given (`permissionMode`, `hooks`,
-/// `mcpServers`, `initialPrompt`).
-const AGENT_KEYS: &[&str] = &[
-    "name",
-    "description",
-    "tools",
-    "disallowedTools",
-    "model",
-    "maxTurns",
-    "skills",
-    "memory",
-    "background",
-    "effort",
-    "isolation",
-    "color",
-];
-/// A skill's description and `when_to_use`, together, at most.
+/// The option that holds the folder af-mcp may open, and af-mcp's arguments.
+const FOLDER_OPTION: &str = "allowed_folder";
+const SERVER_ARGS: [&str; 2] = ["--allow", "${user_config.allowed_folder}"];
+/// A skill's frontmatter keys.
+const SKILL_KEYS: &[&str] = &["name", "description"];
+/// An agent's frontmatter keys. No `memory`: it brings tools that read and
+/// write files.
+const AGENT_KEYS: &[&str] = &["name", "description", "tools", "model"];
+/// A skill's description, at most.
 const SKILL_DESCRIPTION_MOST: usize = 1536;
 
 /// A Markdown file's frontmatter, as one line per key, and its body. `None`
-/// when it has none, or has a line that is not `key: value`.
+/// when it has none, a key twice, or a line that is not `key: value` as YAML
+/// too reads it: Claude Code gives an agent whose frontmatter it cannot read
+/// every tool.
 pub fn frontmatter(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
     let rest = text.strip_prefix("---\n")?;
     let end = rest.find("\n---\n")?;
     let mut keys = BTreeMap::new();
-    for line in rest[..end].lines() {
+    for line in rest[..end].split('\n') {
         let (key, value) = line.split_once(": ")?;
-        if key.is_empty() || key.starts_with(' ') {
+        // A plain text: it starts with no sign of YAML's, and holds nothing
+        // that would end it or start another key.
+        let is_plain = value.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && !value.contains(": ")
+            && !value.contains(" #")
+            && !value.ends_with([':', ' ']);
+        if !key.chars().all(|c| c.is_ascii_alphabetic())
+            || key.is_empty()
+            || !is_plain
+            || keys.insert(key.to_owned(), value.to_owned()).is_some()
+        {
             return None;
         }
-        keys.insert(key.to_owned(), value.trim().to_owned());
     }
     Some((keys, &rest[end + 5..]))
 }
@@ -683,23 +635,31 @@ pub fn frontmatter(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
 /// server's name and the tool's, from `mcp__plugin_<plugin>_<server>__<tool>`
 /// (the plugin's own server) or `mcp__<server>__<tool>` (the same server
 /// registered by the user, as the MCP dialog sets it up).
-pub fn agent_tools(tools: &str, plugin: &str) -> Vec<(String, String)> {
+///
+/// # Errors
+///
+/// The first that is not one tool of an MCP server.
+pub fn agent_tools(tools: &str, plugin: &str) -> Result<Vec<(String, String)>, String> {
     let own = format!("mcp__plugin_{plugin}_");
     tools
         .split(',')
         .map(str::trim)
-        .filter_map(|tool| {
-            let rest = tool
-                .strip_prefix(&own)
-                .or_else(|| tool.strip_prefix("mcp__"))?;
-            let (server, name) = rest.split_once("__")?;
-            Some((server.to_owned(), name.to_owned()))
+        .map(|tool| {
+            tool.strip_prefix(&own)
+                .or_else(|| tool.strip_prefix("mcp__"))
+                .and_then(|rest| rest.split_once("__"))
+                .filter(|(_, name)| {
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                })
+                .map(|(server, name)| (server.to_owned(), name.to_owned()))
+                .ok_or_else(|| tool.to_owned())
         })
         .collect()
 }
 
 /// What in the plugin `files` breaks Claude Code's plugin reference, or this
-/// plugin's own rules: each skill and agent says that text read from a case
+/// plugin's own rules: only what the plugin has, nothing that runs by itself
+/// and no tools but af-mcp's (RL6); each skill and agent says that text read from a case
 /// is data (RA15) and that the user decides in Assurance Forge (RA10); no
 /// `bin/`, which claude.ai refuses; af-mcp is where `.mcp.json` names it.
 pub fn plugin_problems(files: &[File]) -> Vec<String> {
@@ -717,12 +677,8 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         return vec![".claude-plugin/plugin.json: not an object".to_owned()];
     };
     for key in manifest.keys() {
-        if PLUGIN_KEYS_REFUSED.contains(&key.as_str()) {
-            problems.push(format!("plugin.json: {key} is not for this plugin to have"));
-        } else if !PLUGIN_KEYS.contains(&key.as_str()) {
-            problems.push(format!(
-                "plugin.json: {key} is not a key of a plugin's manifest"
-            ));
+        if !PLUGIN_KEYS.contains(&key.as_str()) {
+            problems.push(format!("plugin.json: {key} is not a key here"));
         }
     }
     let name = manifest
@@ -776,7 +732,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         for field in option.keys() {
             if !OPTION_KEYS.contains(&field.as_str()) {
                 problems.push(format!(
-                    "plugin.json: userConfig.{key}.{field} is not a field of an option"
+                    "plugin.json: userConfig.{key}.{field} is not a field here"
                 ));
             }
         }
@@ -798,6 +754,10 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 problems.push(format!("plugin.json: userConfig.{key} has no {field}"));
             }
         }
+    }
+
+    if !options.contains_key(FOLDER_OPTION) {
+        problems.push(format!("plugin.json: no userConfig.{FOLDER_OPTION}"));
     }
 
     // .mcp.json: each server af-mcp, where the plugin has it.
@@ -830,37 +790,18 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                         ".mcp.json: {server}'s command {command:?} is not af-mcp in the plugin"
                     )),
                 }
-                let args = entry.get("args").and_then(Value::as_array);
-                if args.is_none_or(|args| !args.iter().all(Value::is_string)) {
+                if entry.get("args") != Some(&json!(SERVER_ARGS)) {
                     problems.push(format!(
-                        ".mcp.json: {server}'s args are not a list of strings"
+                        ".mcp.json: {server}'s arguments are not the ones af-mcp is given"
                     ));
-                }
-                for given in std::iter::once(command)
-                    .chain(args.into_iter().flatten().filter_map(Value::as_str))
-                {
-                    for variable in variables(given) {
-                        let known = matches!(variable, "CLAUDE_PLUGIN_ROOT" | "CLAUDE_PLUGIN_DATA")
-                            || variable
-                                .strip_prefix("user_config.")
-                                .is_some_and(|key| options.contains_key(key));
-                        if !known {
-                            problems.push(format!(
-                                ".mcp.json: {server} names ${{{variable}}}, which is not given"
-                            ));
-                        }
-                    }
                 }
                 for key in entry
                     .as_object()
                     .map(|o| o.keys().collect::<Vec<_>>())
                     .unwrap_or_default()
                 {
-                    // A stdio server may have `env` too; af-mcp needs none.
                     if !["command", "args"].contains(&key.as_str()) {
-                        problems.push(format!(
-                            ".mcp.json: {server}.{key} is not a field af-mcp's server has"
-                        ));
+                        problems.push(format!(".mcp.json: {server}.{key} is not a field here"));
                     }
                 }
             }
@@ -900,6 +841,15 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             continue;
         }
         let body_text = text(each);
+        // YAML ends a line where Rust does not, at a carriage return, so a
+        // key could stand unseen behind one.
+        if body_text
+            .chars()
+            .any(|c| c != '\n' && (c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+        {
+            problems.push(format!("{path}: a character that does not show"));
+            continue;
+        }
         let Some((keys, body)) = frontmatter(&body_text) else {
             problems.push(format!("{path}: no frontmatter of key: value lines"));
             continue;
@@ -910,14 +860,11 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             AGENT_KEYS
         };
         for key in keys.keys() {
-            if skill.is_some() && SKILL_KEYS_REFUSED.contains(&key.as_str()) {
-                problems.push(format!("{path}: {key} is not for this plugin to have"));
-            } else if !allowed.contains(&key.as_str()) {
+            if !allowed.contains(&key.as_str()) {
                 problems.push(format!("{path}: {key} is not a key here"));
             }
         }
-        let described = keys.get("description").map_or(0, |d| d.chars().count())
-            + keys.get("when_to_use").map_or(0, |d| d.chars().count());
+        let described = keys.get("description").map_or(0, |d| d.chars().count());
         if described == 0 {
             problems.push(format!("{path}: no description"));
         }
@@ -938,27 +885,33 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 _ => problems.push(format!("{path}: its name is not its file's")),
             }
             if let Some(tools) = keys.get("tools") {
-                for (server, _) in agent_tools(tools, name) {
-                    if !servers.contains(&server) {
-                        problems.push(format!(
-                            "{path}: a tool of {server}, a server the plugin does not have"
-                        ));
+                match agent_tools(tools, name) {
+                    Ok(tools) => {
+                        for (server, _) in tools {
+                            if !servers.contains(&server) {
+                                problems.push(format!(
+                                    "{path}: a tool of {server}, a server the plugin does not have"
+                                ));
+                            }
+                        }
                     }
-                }
-                if tools
-                    .split(',')
-                    .map(str::trim)
-                    .any(|t| !t.starts_with("mcp__"))
-                {
-                    problems.push(format!("{path}: a tool that is not af-mcp's"));
+                    Err(tool) => {
+                        problems.push(format!("{path}: {tool:?} is not a tool of af-mcp's"));
+                    }
                 }
             } else {
                 problems.push(format!("{path}: no tools, which gives it every tool"));
             }
         }
-        // Claude Code runs what stands so in a skill before the agent reads it.
-        if body.contains("!`") || body.contains("```!") {
-            problems.push(format!("{path}: a command that runs by itself"));
+        // As Claude Code loads a skill it runs a command after `!`, puts in
+        // what `$` names (which can make such a command) and the file after
+        // `@`. None of the three is needed, so none may stand here at all.
+        for sign in ['!', '$', '@'] {
+            if body.contains(sign) {
+                problems.push(format!(
+                    "{path}: a {sign}, which Claude Code may act on as it loads the file"
+                ));
+            }
         }
         // The rules every skill and agent states (RA10, RA15).
         let lower = body.to_lowercase();
@@ -1105,16 +1058,6 @@ const NOT_A_PREMISE: &[&str] = &[
     "it is not a premise of the nodes at its line's ends",
     "judge your node without it, and say in your report where it bears on a finding",
 ];
-
-/// The `${…}` variables in `text`.
-fn variables(text: &str) -> Vec<&str> {
-    text.match_indices("${")
-        .filter_map(|(at, _)| {
-            let rest = &text[at + 2..];
-            rest.find('}').map(|end| &rest[..end])
-        })
-        .collect()
-}
 
 #[cfg(test)]
 mod tests {
@@ -1401,7 +1344,7 @@ mod tests {
         assert_eq!(
             broken(".claude-plugin/plugin.json", &|t| t
                 .replace("\"homepage\"", "\"website\"")),
-            vec!["plugin.json: website is not a key of a plugin's manifest"]
+            vec!["plugin.json: website is not a key here"]
         );
         assert_eq!(
             broken(".claude-plugin/plugin.json", &|t| t
@@ -1417,7 +1360,7 @@ mod tests {
         assert_eq!(
             broken(".mcp.json", &|t| t
                 .replace("user_config.allowed_folder", "user_config.folder")),
-            vec![".mcp.json: assurance-forge names ${user_config.folder}, which is not given"]
+            vec![".mcp.json: assurance-forge's arguments are not the ones af-mcp is given"]
         );
         assert_eq!(
             broken("skills/review/SKILL.md", &|t| t
@@ -1580,7 +1523,7 @@ mod tests {
                 "tools: Bash, ",
                 1
             )),
-            vec!["agents/pass-reviewer.md: a tool that is not af-mcp's"]
+            vec![r#"agents/pass-reviewer.md: "Bash" is not a tool of af-mcp's"#]
         );
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t.replacen(
@@ -1591,40 +1534,121 @@ mod tests {
             vec!["agents/pass-reviewer.md: permissionMode is not a key here"]
         );
         // Nothing runs by itself, and nothing is brought in from outside (RL6).
-        for key in super::PLUGIN_KEYS_REFUSED {
+        for key in [
+            "hooks",
+            "mcpServers",
+            "lspServers",
+            "commands",
+            "skills",
+            "agents",
+            "outputStyles",
+            "dependencies",
+            "experimental",
+            "channels",
+        ] {
             assert_eq!(
                 broken(".claude-plugin/plugin.json", &|t| t.replacen(
                     '{',
                     &format!("{{ \"{key}\": \"./x.json\","),
                     1
                 )),
-                vec![format!("plugin.json: {key} is not for this plugin to have")]
-            );
-        }
-        for key in super::SKILL_KEYS_REFUSED {
-            assert_eq!(
-                broken("skills/review/SKILL.md", &|t| t.replacen(
-                    "---\n",
-                    &format!("---\n{key}: Bash\n"),
-                    1
-                )),
-                vec![format!(
-                    "skills/review/SKILL.md: {key} is not for this plugin to have"
-                )]
-            );
-        }
-        for command in ["!`whoami`", "```!\nwhoami\n```"] {
-            assert_eq!(
-                broken("skills/review/SKILL.md", &|t| format!("{t}\n{command}\n")),
-                vec!["skills/review/SKILL.md: a command that runs by itself"]
+                vec![format!("plugin.json: {key} is not a key here")]
             );
         }
         assert_eq!(
-            broken("agents/pass-reviewer.md", &|t| t.replacen(
-                "\ntools: ",
-                "\nskills: ",
+            broken(".claude-plugin/plugin.json", &|t| t.replacen(
+                "\"required\"",
+                "\"default\": \"C:/\", \"required\"",
                 1
             )),
+            vec!["plugin.json: userConfig.allowed_folder.default is not a field here"]
+        );
+        let with = |path: &str, line: &str| {
+            broken(path, &|t| t.replacen("---\n", &format!("---\n{line}\n"), 1))
+        };
+        for (path, key) in [
+            ("skills/review/SKILL.md", "hooks"),
+            ("skills/review/SKILL.md", "shell"),
+            ("skills/review/SKILL.md", "allowed-tools"),
+            ("skills/review/SKILL.md", "arguments"),
+            ("agents/pass-reviewer.md", "hooks"),
+            ("agents/pass-reviewer.md", "mcpServers"),
+            ("agents/pass-reviewer.md", "memory"),
+            ("agents/pass-reviewer.md", "skills"),
+        ] {
+            let refused = with(path, &format!("{key}: user"));
+            assert_eq!(refused.len(), 1, "{path} {key}: {refused:?}");
+        }
+        // What YAML reads otherwise than one plain text for one key.
+        for line in [
+            "description: \"one\" pass of a node",
+            "description: one: two",
+            "description: one # two",
+            "description: [one]",
+            "description:",
+            "  memory: user",
+            "\"memory\": user",
+            "model: inherit",
+        ] {
+            assert_eq!(
+                with("agents/pass-reviewer.md", line),
+                vec!["agents/pass-reviewer.md: no frontmatter of key: value lines"],
+                "{line}"
+            );
+        }
+        for hidden in ["\r", "\u{85}", "\u{2028}"] {
+            assert_eq!(
+                broken("agents/pass-reviewer.md", &|t| t.replacen(
+                    "\nmodel:",
+                    &format!("{hidden}memory: user\nmodel:"),
+                    1
+                )),
+                vec!["agents/pass-reviewer.md: a character that does not show"],
+                "{hidden:?}"
+            );
+        }
+        for tools in [
+            "mcp__other",
+            "mcp__*",
+            "mcp__assurance-forge__status Bash",
+            "mcp__assurance-forge__*",
+        ] {
+            assert_eq!(
+                broken("agents/pass-reviewer.md", &|t| t.replacen(
+                    "tools: ",
+                    &format!("tools: {tools}, "),
+                    1
+                )),
+                vec![format!(
+                    "agents/pass-reviewer.md: {tools:?} is not a tool of af-mcp's"
+                )]
+            );
+        }
+        for (sign, text) in [
+            ('!', "!`whoami`"),
+            ('!', "```!\nwhoami\n```"),
+            ('$', "$ARGUMENTS"),
+            ('$', "${user_config.allowed_folder}"),
+            ('@', "see @C:/outside.txt"),
+        ] {
+            assert_eq!(
+                broken("skills/review/SKILL.md", &|t| format!("{t}\n{text}\n")),
+                vec![format!(
+                    "skills/review/SKILL.md: a {sign}, which Claude Code may act on as it loads the file"
+                )]
+            );
+        }
+        assert_eq!(
+            broken(".mcp.json", &|t| t
+                .replace("${user_config.allowed_folder}", "C:/")),
+            vec![".mcp.json: assurance-forge's arguments are not the ones af-mcp is given"]
+        );
+        assert_eq!(
+            broken("agents/pass-reviewer.md", &|t| {
+                let (start, rest) = t.split_once("\ntools: ").unwrap_or_default();
+                let (_, rest) = rest.split_once('\n').unwrap_or_default();
+                format!("{start}\n{rest}")
+            }),
             vec!["agents/pass-reviewer.md: no tools, which gives it every tool"]
         );
         assert_eq!(
@@ -1633,7 +1657,7 @@ mod tests {
                 "\"env\": {}, \"command\"",
                 1
             )),
-            vec![".mcp.json: assurance-forge.env is not a field af-mcp's server has"]
+            vec![".mcp.json: assurance-forge.env is not a field here"]
         );
         assert_eq!(
             broken(".mcp.json", &|t| t.replacen('{', "{ \"hooks\": {},", 1)),

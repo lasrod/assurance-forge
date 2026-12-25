@@ -328,6 +328,7 @@ fn the_challenger_may_call_only_what_the_pass_reviewer_may() {
         let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
             .unwrap_or_else(|| panic!("frontmatter"));
         distribution::agent_tools(&keys["tools"], distribution::NAME)
+            .unwrap_or_else(|tool| panic!("{tool}"))
             .into_iter()
             .collect::<BTreeSet<_>>()
     };
@@ -350,7 +351,8 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     .unwrap_or_else(|e| panic!("{e}"));
     let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
         .unwrap_or_else(|| panic!("frontmatter"));
-    let tools = distribution::agent_tools(&keys["tools"], distribution::NAME);
+    let tools = distribution::agent_tools(&keys["tools"], distribution::NAME)
+        .unwrap_or_else(|tool| panic!("{tool}"));
     let listed = listed();
     let reviewing: BTreeSet<&str> = [
         "status",
