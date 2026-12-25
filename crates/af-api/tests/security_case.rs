@@ -1,7 +1,7 @@
 //! The security assurance case (SR14, SD21 of `docs/roadmap/security-1-0.md`)
 //! at `docs/assurance/security-1-0.sacm`: it is what its generator
-//! (`examples/common/security_case.rs`) makes; it opens with no problem but
-//! those it reports on purpose, SCCG's pre-checks among the checks; and
+//! (`examples/common/security_case.rs`) makes; it opens with no problem,
+//! SCCG's pre-checks among the checks; and
 //! every Solution's location names an artifact that is in the repository.
 
 #[path = "../examples/common/security_case.rs"]
@@ -46,13 +46,6 @@ fn the_security_case_is_what_its_generator_makes() {
     }
 }
 
-/// SCCG's pre-check that a piece of evidence names a source that changes
-/// (EV.8), with nothing that fixes its state. Until the release checkpoint
-/// pins every Solution to the release commit (G1.8.4, SR15), the evidence
-/// is not fixed, and EV.8 says so wherever its words find a source that
-/// changes: the case reports it on purpose. Pinned, it is gone.
-const STATE_FIXED: &str = "check-evidence-state-fixed";
-
 /// Each problem as its source, its code and the node it is about.
 fn listed(core: &mut Core) -> Vec<(ProblemSource, String, String)> {
     core.problems()
@@ -71,19 +64,26 @@ fn listed(core: &mut Core) -> Vec<(ProblemSource, String, String)> {
 }
 
 #[test]
-fn the_security_case_opens_with_no_problem_but_those_it_reports_on_purpose() {
+fn the_security_case_opens_with_no_problem() {
     // Undeveloped claims and challenges are no problem in the list: they
-    // are what GSN v3 has them for. SCCG's pre-checks are among the
-    // checks: only EV.8, until the case is pinned.
-    let mut core = opened(&committed());
-    let others: Vec<_> = listed(&mut core)
+    // are what GSN v3 has them for. SCCG's pre-checks, and the glossary's,
+    // are among the checks: every abbreviation and code has its term.
+    for case in [committed(), pinned()] {
+        let problems = listed(&mut opened(&case));
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+}
+
+#[test]
+fn each_part_of_the_security_case_is_a_module_the_top_one_cites() {
+    let core = opened(&committed());
+    let modules: Vec<_> = core
+        .packages()
         .into_iter()
-        .filter(|(source, code, _)| !(*source == ProblemSource::Guidelines && code == STATE_FIXED))
+        .filter(|package| package.opens)
         .collect();
-    assert!(others.is_empty(), "{others:#?}");
-    // Pinned as at the release, every pre-check finds nothing.
-    let problems = listed(&mut opened(&pinned()));
-    assert!(problems.is_empty(), "{problems:#?}");
+    assert_eq!(modules.len(), 1 + security_case::modules().len());
+    assert_eq!(security_case::modules().len(), 8);
 }
 
 /// The case pinned to the baseline's release, as the release checkpoint pins

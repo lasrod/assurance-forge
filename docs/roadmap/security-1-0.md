@@ -734,7 +734,7 @@ environments.
 ### SD21. The security assurance case
 
 Decided: in this repository, at `docs/assurance/security-1-0.sacm`. G1 and
-its sub-claims G1.1 to G1.8 (#712 §7) are developed as far as the evidence
+its eight parts, G1.1 to G1.8, are developed as far as the evidence
 goes, and the rest is marked undeveloped; its evidence nodes locate tests
 and reports at the release commit.
 
@@ -745,6 +745,30 @@ in this repository or the examples submodule. An argument kept with the
 code it argues about changes with it, and claims shown as undeveloped are
 honest evidence of what 1.0 does not yet show. Whether an agent builds it
 over MCP (#657) is still the user's to say.
+
+The eight parts are the architecture (G1.1), the user's data (G1.2), the agents'
+access (G1.3), human accountability (G1.4), how the software is developed
+(G1.5), what it is made of and how it ships (G1.6), what is left (G1.7), and
+the case itself (G1.8). G1.1 to G1.4 are about the product: how it is built,
+what it protects, and the two things an AI-assisted tool adds, an agent's access
+and a person's responsibility. G1.5 and G1.6 are about how it is made and
+delivered, G1.7 about what the others leave open, and G1.8 about whether the
+case can be relied on.
+
+On 24 December 2026 the maintainer asked for the case in modules, with the
+contexts and the glossary it lacked: G1 is the top module, and G1.1 to G1.8 a
+module each, cited from it by an away goal. The threats and decisions it names
+are terms of its glossary.
+
+On 25 December 2026 the maintainer accepted 28 proposals from an agent's review
+of the case against SCCG. G1 now claims security alone. Two goals beside the
+eight parts state the two conditions that "sufficiently" sets: every threat is
+answered or accepted in writing (G1.9), and every requirement of ASVS Level 2
+that applies is met or accepted (G1.10). Nine claims stay undeveloped: those two;
+the system's webview on macOS and Linux (G1.1.3.4); connections by a dependency
+(G1.1.3.5); acceptance of SSDF's gaps (G1.5.6); a check that each Solution shows
+what its goal claims (G1.8.6); and three that wait for the release (G1.7.4,
+G1.8.4 and G1.8.5).
 
 ### SD22. Remediation time frames
 
