@@ -154,4 +154,6 @@ The maintainer releases; a release is built by the **Release** workflow
    once the maintainer approves.
 
 To make it again, delete the draft (not the tag) and re-run the workflow's
-failed or all jobs on the tag.
+failed or all jobs on the tag. That is for a draft alone: a published release is
+not changed, and what is wrong with it is put right in the next one. With
+GitHub's immutable releases on (#1688), GitHub refuses the change too.
