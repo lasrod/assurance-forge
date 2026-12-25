@@ -119,6 +119,8 @@ export function AcceptProposalDialog({
   id,
   finding,
   chain = [],
+  title,
+  summaryOf,
   pattern = false,
   open,
   t,
@@ -132,6 +134,10 @@ export function AcceptProposalDialog({
   pattern?: boolean;
   /** Accepted as a chain (AU4): it and those built on it, in order, each with its changes in a line. */
   chain?: readonly string[];
+  /** What accepting `chain` is called, as the button that asked says it. */
+  title?: string;
+  /** What a proposal of `chain` changes, in a line. */
+  summaryOf?: (id: string) => ReactNode;
   /** The open finding it answers, if any. */
   finding: string | null;
   open: boolean;
@@ -146,7 +152,7 @@ export function AcceptProposalDialog({
   const [resolve, setResolve] = useState(true);
   return (
     <Dialog
-      title={chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id })}
+      title={title ?? (chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id }))}
       // The title asks it; Undo is said after (UT3). A new pattern says where it goes, which describes the
       // dialog; otherwise nothing does, not the list or the checkbox (#1148).
       description={pattern ? <span data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</span> : undefined}
@@ -167,8 +173,9 @@ export function AcceptProposalDialog({
       {chain.length > 1 && (
         <ul data-testid="proposal-accept-chain">
           {chain.map((each) => (
-            <li key={each} className="datum-mono">
-              {each}
+            <li key={each}>
+              <span className="datum-mono">{each}</span>
+              {summaryOf && <> · {summaryOf(each)}</>}
             </li>
           ))}
         </ul>
@@ -184,6 +191,12 @@ export function AcceptProposalDialog({
       {recorded}
     </Dialog>
   );
+}
+
+/** What accepting the last of `needed` with the others, which it is built on, is called (#1649). */
+export function acceptNeededWords(needed: readonly string[], t: T): string {
+  const id = needed.at(-1) ?? '';
+  return needed.length === 2 ? t('proposalAcceptTwo', { first: needed[0] ?? '', id }) : t('proposalAcceptNeeded', { id, count: needed.length - 1 });
 }
 
 /** Rejects a proposal, with an optional note of why (PP6). */

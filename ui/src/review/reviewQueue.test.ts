@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
-import { checkedByNode, coverage, doneCount, elementGroups, nextProposal, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { acceptedWith, checkedByNode, coverage, doneCount, elementGroups, nextProposal, queue, waitingCounts, type QueueOptions } from './reviewQueue';
 import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
@@ -428,5 +428,26 @@ describe('the Proposals filter’s order (#1649)', () => {
     const shown = queue(review([], fork), proposals);
     const nodes: Record<string, string> = { P9: 'G1', P17: 'G2', P13: 'G3', P24: 'G4', P28: 'G5' };
     expect(elementGroups(shown, (each) => nodes[each.id]!, []).map((group) => `${group.node}: ${group.rows.length}`)).toEqual(['G1: 1', 'G2: 4']);
+  });
+});
+
+describe('what a proposal is accepted with (#1649)', () => {
+  const change = [{ command: 'setText' }] as unknown as ReviewProposal['changes'];
+  const one = (id: string, after: string | null, more: Partial<ReviewProposal> = {}) => proposal(id, { after, changes: change, pattern: null, ...more });
+  const fork = [one('P17', null), one('P24', 'P17'), one('P25', 'P17'), one('P28', 'P24')];
+
+  it('is every one it is built on, the first first, also in a fork', () => {
+    expect(acceptedWith('P28', fork, null)).toEqual(['P17', 'P24', 'P28']);
+    expect(acceptedWith('P25', fork, null)).toEqual(['P17', 'P25']);
+    expect(acceptedWith('P17', fork, null)).toBeNull();
+  });
+
+  it('is nothing while one of them cannot be accepted', () => {
+    const having = (more: Partial<ReviewProposal>) => fork.map((each) => (each.id === 'P17' ? { ...each, ...more } : each));
+    expect(acceptedWith('P28', having({ state: 'stale' }), null)).toBeNull();
+    expect(acceptedWith('P28', having({ state: 'stale' }), 'P17')).not.toBeNull();
+    expect(acceptedWith('P28', having({ changes: [] }), null)).toBeNull();
+    expect(acceptedWith('P28', having({ status: { status: 'rejected', by: null, at: 1, note: null } }), null)).toBeNull();
+    expect(acceptedWith('P28', fork.slice(1), null)).toBeNull();
   });
 });

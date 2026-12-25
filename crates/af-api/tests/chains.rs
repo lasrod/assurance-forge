@@ -1102,3 +1102,105 @@ fn issue_1439_built_on_a_tagging_proposal_it_may_write_in_that_language() {
         Some("de")
     );
 }
+
+/// A Solution under `goal`, built on `after`, with its statement: the
+/// proposal's id.
+fn worded_solution(core: &mut Core, goal: &str, text: &str, after: &str) -> String {
+    let add = serde_json::json!({ "command": "add", "parent": goal, "kind": "Solution", "package": null, "as": "s" });
+    propose(
+        core,
+        &serde_json::json!([add, { "command": "setText", "element": "$s", "field": "Statement",
+            "text": text, "language": "en" }]),
+        Some(after),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"))
+    .0
+}
+
+/// The statements of the case's Solutions that `texts` holds, sorted.
+fn worded(core: &Core, texts: &[&str]) -> Vec<String> {
+    let mut found: Vec<String> = core
+        .outline()
+        .unwrap_or_else(|| panic!("setup: no outline"))
+        .rows
+        .into_iter()
+        .filter_map(|row| statement(core, &row.id))
+        .filter(|text| texts.contains(&text.as_str()))
+        .collect();
+    found.sort();
+    found
+}
+
+/// #1649: where two are built on one, either is accepted with the one it
+/// needs, as one undo step; the other stays, and is accepted after them.
+#[test]
+fn au4_in_a_fork_one_is_accepted_with_what_it_needs_and_the_other_after() {
+    const TEXTS: [&str; 2] = ["Pedal test report.", "Wiring analysis."];
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let first = worded_solution(&mut core, &goal, TEXTS[0], &p1);
+    let second = worded_solution(&mut core, &goal, TEXTS[1], &p1);
+    // Down from P1 no chain is offered: it stops at the fork.
+    assert!(of(&core, &p1).chain.is_empty());
+    let with = [p1.clone(), second.clone()];
+    assert!(!matches!(
+        core.accept_chain(&with, &[None, None], None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(worded(&core, &TEXTS), strings(&[TEXTS[1]]));
+    assert!(matches!(of(&core, &first).status, ProposalStatus::Open));
+    // The other is made again beside it, its Solution another one.
+    assert!(!matches!(
+        core.accept_proposal(&first, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(worded(&core, &TEXTS), strings(&TEXTS));
+    // Two steps: the first undo leaves what was accepted together.
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    assert_eq!(worded(&core, &TEXTS), strings(&[TEXTS[1]]));
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    assert!(core.element(&goal).is_none());
+}
+
+/// #1649: the other of a fork that changes the same text is held stale, and
+/// never writes over what was accepted; two built on one are not a line.
+#[test]
+fn au4_in_a_fork_the_other_that_changes_the_same_is_stale() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let word = |core: &mut Core, text: &str| {
+        propose(
+            core,
+            &serde_json::json!([{ "command": "setText", "element": goal, "field": "Statement",
+                "text": text, "language": "en" }]),
+            Some(&p1),
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"))
+        .0
+    };
+    let first = word(&mut core, "Only the driver brakes.");
+    let second = word(&mut core, "The driver alone commands braking.");
+    let nones = [None, None, None];
+    assert_eq!(
+        refused(core.accept_chain(
+            &[p1.clone(), first.clone(), second.clone()],
+            &nones,
+            None,
+            AT
+        )),
+        "AF-REVIEW-032"
+    );
+    assert!(!matches!(
+        core.accept_chain(&[p1.clone(), second], &nones[..2], None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        refused(core.accept_proposal(&first, None, None, AT)),
+        "AF-REVIEW-013"
+    );
+    assert_eq!(of(&core, &first).state, ProposalState::Stale);
+    assert_eq!(
+        statement(&core, &goal).as_deref(),
+        Some("The driver alone commands braking.")
+    );
+}
