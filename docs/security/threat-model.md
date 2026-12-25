@@ -321,7 +321,10 @@ whatever its name, strictly, its content deciding (AS2), but where the
 
 Residual risk: the recovery copy and the review report lie beside the case,
 in plain form, as safe as its folder; a copy that could not be read is kept
-until the user removes it (R7).
+until the user removes it (R7). A case from someone else that is read without
+fault can still say what is false, or hold a link to a harmful website, which
+opens when the user chooses it: Assurance Forge checks a file's form, not whether
+what it says is true or where a link leads.
 
 ### B2. The page and the core
 

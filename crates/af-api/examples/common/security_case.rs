@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch13).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), a case file that freezes the application (G1.2.15), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch9) and glib (Ch14).",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -1170,50 +1170,218 @@ fn data() -> Node {
                 "Argument over the threats of access, modification and loss at each boundary of the threat model the user's data crosses: the user's files (B1), the page and the core (B2), the system's webview (B3), browser storage (B7) and exports (B9).",
                 vec![
                     Context(
-                        "By boundary: G1.2.1 to G1.2.5 are of the user's files, against modification and loss, and in G1.2.5 access; G1.2.6 is of the page, against access and modification; G1.2.7 is of browser storage, against access; and G1.2.8 is of exports, against script that reaches their reader.",
+                        "By boundary: G1.2.13 is of a case file from someone else, against harm to the user's computer and files; G1.2.2 to G1.2.5 are of the user's files, against modification and loss, and in G1.2.5 access; G1.2.7 is of browser storage, against access; and G1.2.8 is of exports, against script that reaches their reader.",
                     ),
                     Context(
                         "Argued elsewhere: the boundaries an agent meets (B4 to B6), in Agents (G1.3); and threat NB1, a vulnerability in the webview or in Tauri, by A2 for the webview and by G1.6.1 for Tauri.",
                     ),
                     Goal(
-                        "G1.2.1",
-                        "A case file, a review report or a recovery copy that declares an entity, is over its cap or does not read strictly is refused.",
+                        "G1.2.13",
+                        "Opening a malformed or hostile case file does not harm the user's computer or other files.",
                         vec![
-                            Term("review report"),
-                            Term("recovery copy"),
                             Context(
-                                "Threats FL1, FL2 and FL6: a file that declares entities to read another file or to expand without end, one large or deep enough to exhaust memory, and a review report whose fields are taken for something else.",
+                                "Malformed: not well-formed XML, or not SACM 2.3 as it is read strictly. Hostile: made to do harm.",
                             ),
                             Context(
-                                "Over its cap: larger than the size a reader takes. The file's length is asked first, and it is never read past the cap.",
+                                "Harm: the file runs code, reads or changes other files, starts a program, or makes the application or the computer unusable. A case file is read as data and never run.",
                             ),
-                            Solution(
-                                "Test result: a case file that defines its own text shortcuts is refused.",
-                                "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused",
+                            Strategy(
+                                "Argument over what such a file could try: to be read though it is malformed or past the limits, to use a memory fault in the reader, to have its text run as script, to have a program or another page opened, and to freeze the application.",
+                                vec![
+                                    Goal(
+                                        "G1.2.1",
+                                        "A case file, a review report or a recovery copy that declares an entity, is over its cap or does not read strictly is refused.",
+                                        vec![
+                                            Term("review report"),
+                                            Term("recovery copy"),
+                                            Context(
+                                                "Threats FL1, FL2 and FL6: a file that declares entities to read another file or to expand without end, one large or deep enough to exhaust memory, and a review report whose fields are taken for something else.",
+                                            ),
+                                            Context(
+                                                "Over its cap: larger than the size a reader takes, or, for a case file, nested more than 256 levels deep or with more than a million nodes. The file's length is asked first, and it is never read past the cap.",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file that breaks off in the middle is refused.",
+                                                "crates/af-api/tests/core.rs#a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file that gives two elements the same identifier is refused.",
+                                                "crates/af-api/tests/core.rs#a_refusal_carries_its_arguments",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file with too many levels is refused.",
+                                                "crates/af-api/tests/core.rs#a_file_past_the_read_limits_is_refused",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file with more than a million parts is refused.",
+                                                "crates/af-api/tests/core.rs#a_case_over_the_node_limit_is_refused",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file that defines its own text shortcuts is refused.",
+                                                "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused",
+                                            ),
+                                            Solution(
+                                                "Test result: a case file over the size limit is refused.",
+                                                "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it",
+                                            ),
+                                            Solution(
+                                                "Test result: a file that grows past its limit while it is being read is refused.",
+                                                "crates/af-files/src/lib.rs#a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused",
+                                            ),
+                                            Solution(
+                                                "Test result: the main code of the desktop application and the agent program reads whole files only up to a limit.",
+                                                "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap",
+                                            ),
+                                            Solution(
+                                                "Test result: a review report with a mistake or an unknown part in its form is refused.",
+                                                "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it",
+                                            ),
+                                            Solution(
+                                                "Test result: a recovery copy of an unknown version or format is refused.",
+                                                "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not",
+                                            ),
+                                            Solution(
+                                                "Test result: a recovery copy over its size limit is refused.",
+                                                "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read",
+                                            ),
+                                        ],
+                                    ),
+                                    Away("G1.1.2"),
+                                    Goal(
+                                        "G1.2.14",
+                                        "Ten minutes of random input found no case file that crashes the reader or misuses memory.",
+                                        vec![
+                                            Context(
+                                                "Libraries the reader uses may have unsafe code (threat NB3). G1.5.3 argues the same for every reader of untrusted input.",
+                                            ),
+                                            Solution(
+                                                "Test result: ten minutes of random input made none of the five readers fail.",
+                                                ".github/workflows/security.yml#fuzz",
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.2.6",
+                                        "No script reaches the page from a case's text, or from anywhere but the built interface.",
+                                        vec![
+                                            Term("PG1"),
+                                            Strategy(
+                                                "Argument over what could bring script into the page: the interface's own code, and the content security policy each shell gives the page.",
+                                                vec![
+                                                    Context(
+                                                        "Not argued here: a harmful npm package. It would be part of the built interface, so the content security policy would let it run. G1.6.1 argues that packages are pinned and checked for known vulnerabilities; a harmful package not yet known as one remains a risk.",
+                                                    ),
+                                                    Goal(
+                                                        "G1.2.6.1",
+                                                        "The interface puts no HTML made from data into the page, and evaluates no text as script.",
+                                                        vec![
+                                                            Solution(
+                                                                "Test result: the interface's code uses none of the browser functions that turn text into page content.",
+                                                                "ui/eslint.config.js#no-restricted-properties",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the interface's code uses none of the other ways to put text into the page as HTML.",
+                                                                "ui/eslint.config.js#no-restricted-syntax",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the interface's code uses none of the usual ways to run text as a program.",
+                                                                "ui/eslint.config.js#no-new-func",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.2.6.2",
+                                                        "The desktop application's page is held to a content security policy of default-src 'self', with no unsafe-eval and no remote source.",
+                                                        vec![
+                                                            Term("content security policy"),
+                                                            Solution(
+                                                                "Test result: the desktop application's page may load and run only what comes with the application.",
+                                                                ".github/scripts/check_tauri_config.py#check_csp",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                    Goal(
+                                                        "G1.2.6.3",
+                                                        "The web application is served with a content security policy and security headers that let the page run no script from another origin, and connect to nothing but its own origin and the web link.",
+                                                        vec![
+                                                            Context(
+                                                                "Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers.",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the web application's security settings allow no script or connection from elsewhere.",
+                                                                "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the web application works without breaking its own security settings.",
+                                                                "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-link-break-no-rule-of-the-csp",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the check made after a deployment notices a wrong version or a missing setting.",
+                                                                "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header",
+                                                            ),
+                                                            Solution(
+                                                                "Test result: the released web application is served at its own address with every security setting.",
+                                                                ".github/workflows/web.yml#deploy-production",
+                                                            ),
+                                                        ],
+                                                    ),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.2.9",
+                                        "The page can have the desktop open only a web address the open case holds, or one of the product's own.",
+                                        vec![
+                                            Context(
+                                                "Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme.",
+                                            ),
+                                            Solution(
+                                                "Test result: the desktop application refuses to open a web address the case does not have.",
+                                                "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused",
+                                            ),
+                                            Solution(
+                                                "Test result: the desktop application refuses to open anything but a web address.",
+                                                "crates/af-desktop/tests/address.rs#what_is_not_a_web_address_is_refused_before_the_case_is_read",
+                                            ),
+                                            Solution(
+                                                "Test result: the desktop application's list of its own web addresses holds only two.",
+                                                "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source",
+                                            ),
+                                            Solution(
+                                                "Test result: a link from the application's list of changes opens only when it has one of the expected forms.",
+                                                "crates/af-desktop/tests/address.rs#a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does",
+                                            ),
+                                        ],
+                                    ),
+                                    Goal(
+                                        "G1.2.10",
+                                        "The desktop's window goes to no page but the interface's own.",
+                                        vec![
+                                            Context(
+                                                "Threat NB6: a link, a form or a script takes the window to a page that looks like the application. That the window is made with the guard the tests check is held by review, and was checked once in the running application.",
+                                            ),
+                                            Solution(
+                                                "Test result: the desktop application's window refuses to show any other page.",
+                                                "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else",
+                                            ),
+                                        ],
+                                    ),
+                                    Undeveloped(
+                                        "G1.2.15",
+                                        "A case file within the limits does not freeze the application.",
+                                        vec![Context(
+                                            "How long a file just under the limits takes to open is not measured.",
+                                        )],
+                                    ),
+                                ],
                             ),
-                            Solution(
-                                "Test result: a case file over the size limit is refused.",
-                                "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it",
-                            ),
-                            Solution(
-                                "Test result: a file that grows past its limit while it is being read is refused.",
-                                "crates/af-files/src/lib.rs#a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused",
-                            ),
-                            Solution(
-                                "Test result: the main code of the desktop application and the agent program reads whole files only up to a limit.",
-                                "crates/af-files/tests/whole_reads.rs#the_shells_read_no_file_whole_but_through_a_cap",
-                            ),
-                            Solution(
-                                "Test result: a review report with a mistake or an unknown part in its form is refused.",
-                                "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it",
-                            ),
-                            Solution(
-                                "Test result: a recovery copy of an unknown version or format is refused.",
-                                "crates/af-api/src/recovery.rs#an_envelope_reads_back_and_a_later_version_or_another_format_does_not",
-                            ),
-                            Solution(
-                                "Test result: a recovery copy over its size limit is refused.",
-                                "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read",
+                            Challenge(
+                                "A valid case file can still mislead its reader, or link to a harmful website.",
+                                vec![Solution(
+                                    "The threat model's residual risk of the user's files.",
+                                    "docs/security/threat-model.md#b1-the-users-files",
+                                )],
                             ),
                         ],
                     ),
@@ -1294,75 +1462,6 @@ fn data() -> Node {
                         ],
                     ),
                     Goal(
-                        "G1.2.6",
-                        "No script reaches the page from a case's text, or from anywhere but the built interface.",
-                        vec![
-                            Term("PG1"),
-                            Strategy(
-                                "Argument over what could bring script into the page: the interface's own code, and the content security policy each shell gives the page.",
-                                vec![
-                                    Context(
-                                        "Not argued here: a harmful npm package. It would be part of the built interface, so the content security policy would let it run. G1.6.1 argues that packages are pinned and checked for known vulnerabilities; a harmful package not yet known as one remains a risk.",
-                                    ),
-                                    Goal(
-                                        "G1.2.6.1",
-                                        "The interface puts no HTML made from data into the page, and evaluates no text as script.",
-                                        vec![
-                                            Solution(
-                                                "Test result: the interface's code uses none of the browser functions that turn text into page content.",
-                                                "ui/eslint.config.js#no-restricted-properties",
-                                            ),
-                                            Solution(
-                                                "Test result: the interface's code uses none of the other ways to put text into the page as HTML.",
-                                                "ui/eslint.config.js#no-restricted-syntax",
-                                            ),
-                                            Solution(
-                                                "Test result: the interface's code uses none of the usual ways to run text as a program.",
-                                                "ui/eslint.config.js#no-new-func",
-                                            ),
-                                        ],
-                                    ),
-                                    Goal(
-                                        "G1.2.6.2",
-                                        "The desktop application's page is held to a content security policy of default-src 'self', with no unsafe-eval and no remote source.",
-                                        vec![
-                                            Term("content security policy"),
-                                            Solution(
-                                                "Test result: the desktop application's page may load and run only what comes with the application.",
-                                                ".github/scripts/check_tauri_config.py#check_csp",
-                                            ),
-                                        ],
-                                    ),
-                                    Goal(
-                                        "G1.2.6.3",
-                                        "The web application is served with a content security policy and security headers that let the page run no script from another origin, and connect to nothing but its own origin and the web link.",
-                                        vec![
-                                            Context(
-                                                "Decision SD16 names the headers. The hosting sends them from one file, deploy/web/_headers.",
-                                            ),
-                                            Solution(
-                                                "Test result: the web application's security settings allow no script or connection from elsewhere.",
-                                                "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin",
-                                            ),
-                                            Solution(
-                                                "Test result: the web application works without breaking its own security settings.",
-                                                "ui/e2e/csp.spec.ts#opening-a-case-exporting-and-dialling-the-web-link-break-no-rule-of-the-csp",
-                                            ),
-                                            Solution(
-                                                "Test result: the check made after a deployment notices a wrong version or a missing setting.",
-                                                "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header",
-                                            ),
-                                            Solution(
-                                                "Test result: the released web application is served at its own address with every security setting.",
-                                                ".github/workflows/web.yml#deploy-production",
-                                            ),
-                                        ],
-                                    ),
-                                ],
-                            ),
-                        ],
-                    ),
-                    Goal(
                         "G1.2.7",
                         "The project puts only its own builds on the web application's two addresses.",
                         vec![
@@ -1405,44 +1504,6 @@ fn data() -> Node {
                             Solution(
                                 "Test result: in an exported page, an address that could run something is not a link.",
                                 "ui/src/viewer/locations.test.ts#is-text-when-its-scheme-runs-or-embeds-something-or-is-not-one-of-the-three",
-                            ),
-                        ],
-                    ),
-                    Goal(
-                        "G1.2.9",
-                        "The page can have the desktop open only a web address the open case holds, or one of the product's own.",
-                        vec![
-                            Context(
-                                "Threat NB5: the page has the desktop open an address of its choosing, or a program through a scheme.",
-                            ),
-                            Solution(
-                                "Test result: the desktop application refuses to open a web address the case does not have.",
-                                "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused",
-                            ),
-                            Solution(
-                                "Test result: the desktop application refuses to open anything but a web address.",
-                                "crates/af-desktop/tests/address.rs#what_is_not_a_web_address_is_refused_before_the_case_is_read",
-                            ),
-                            Solution(
-                                "Test result: the desktop application's list of its own web addresses holds only two.",
-                                "crates/af-desktop/tests/address.rs#the_products_own_addresses_are_a_fixed_list_holding_the_licence_and_the_source",
-                            ),
-                            Solution(
-                                "Test result: a link from the application's list of changes opens only when it has one of the expected forms.",
-                                "crates/af-desktop/tests/address.rs#a_changelogs_link_opens_by_its_exact_shape_and_nothing_near_it_does",
-                            ),
-                        ],
-                    ),
-                    Goal(
-                        "G1.2.10",
-                        "The desktop's window goes to no page but the interface's own.",
-                        vec![
-                            Context(
-                                "Threat NB6: a link, a form or a script takes the window to a page that looks like the application. That the window is made with the guard the tests check is held by review, and was checked once in the running application.",
-                            ),
-                            Solution(
-                                "Test result: the desktop application's window refuses to show any other page.",
-                                "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else",
                             ),
                         ],
                     ),
@@ -1499,7 +1560,7 @@ fn agents() -> Node {
             Term("agent"),
             Term("af-mcp"),
             Context(
-                "Two limits: a case's text can still mislead the user's agent (Ch3), which the maintainer accepted in writing; and a process of the user's that holds the token and forges a granted client's name gets that client's grants (Ch4), which the security policy puts out of scope.",
+                "Two limits: a case's text can still mislead the user's agent (Ch4), which the maintainer accepted in writing; and a process of the user's that holds the token and forges a granted client's name gets that client's grants (Ch5), which the security policy puts out of scope.",
             ),
             Strategy(
                 "Argument over the threat model's boundaries an agent meets: af-mcp on stdio and the folders allowed to it (B4), af-link to the desktop (B5), and the web link to the page (B6).",
@@ -1767,7 +1828,7 @@ fn agents() -> Node {
                         "A cited file reaches an agent only as text, within a size limit, and marked as the case's content.",
                         vec![
                             Context(
-                                "Threats MC12, MC13 and MC15: a cited file is too large, attacks a parser, or is written to mislead the agent. That the agent then treats the text as content is not claimed (Ch3).",
+                                "Threats MC12, MC13 and MC15: a cited file is too large, attacks a parser, or is written to mislead the agent. That the agent then treats the text as content is not claimed (Ch4).",
                             ),
                             Solution(
                                 "Test result: a cited file that is missing, too large or not text is refused.",

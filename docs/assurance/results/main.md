@@ -8,7 +8,7 @@ What was checked of Assurance Forge, and what came out, for a reader of its secu
 |---|---|
 | What was tested | Assurance Forge, the development version, at commit [f1e2d24b](https://github.com/lasrod/assurance-forge/commit/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5) |
 | Report | main-f1e2d24b, made on 25 December 2026 |
-| Results in this report | 109, all passed |
+| Results in this report | 113, all passed |
 | All the automatic checks of this commit, but those of pull requests | 39 passed, none failed, 4 not needed and skipped |
 | Who did the testing | The project itself, automatically, on GitHub's computers. No independent tester took part |
 
@@ -97,6 +97,54 @@ The results are of this commit alone, and say nothing of a later version. A resu
 **What this does not show.** It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux.
 
 **To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505800). What does the checking: [crates/af-desktop/packaging/network-check.mjs](https://github.com/lasrod/assurance-forge/blob/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5/crates/af-desktop/packaging/network-check.mjs).
+
+## A case file that breaks off in the middle is refused
+
+**Passed** on 25 December 2026, on Linux, Windows and macOS.
+
+**What was checked.** With a sample case open, a file that stops in the middle of its first element was opened.
+
+**What counts as a pass.** The file is refused, the message says where in the file the fault is, and no case is open afterwards.
+
+**What this does not show.** It covers one broken file. The random-input tests try many more.
+
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505933), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505899). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5/crates/af-api/tests/core.rs).
+
+## A case file that gives two elements the same identifier is refused
+
+**Passed** on 25 December 2026, on Linux, Windows and macOS.
+
+**What was checked.** A file that is correct XML, but has two claims with the same identifier, was opened.
+
+**What counts as a pass.** The file is refused, and the message names the identifier and the line.
+
+**What this does not show.** It covers one rule of the many a case file must follow.
+
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505933), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505899). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5/crates/af-api/tests/core.rs).
+
+## A case file with too many levels is refused
+
+**Passed** on 25 December 2026, on Linux, Windows and macOS.
+
+**What was checked.** A case file with 300 elements inside one another was opened. The limit is 256.
+
+**What counts as a pass.** The file is refused.
+
+**What this does not show.** It does not try a file at the limit itself, nor show how long one just under it takes.
+
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505933), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505899). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5/crates/af-api/tests/core.rs).
+
+## A case file with more than a million parts is refused
+
+**Passed** on 25 December 2026, on Linux, Windows and macOS.
+
+**What was checked.** A case file with a million and one small elements was opened. The limit is a million.
+
+**What counts as a pass.** The file is refused, and for that reason.
+
+**What this does not show.** It does not show how much memory or time a file just under the limit takes.
+
+**To look closer.** The run on GitHub: [Rust (fmt, clippy, test, wasm)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505870), [Rust tests (windows-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505933), [Rust tests (macos-latest)](https://github.com/lasrod/assurance-forge/actions/runs/51772323624/job/160052505899). What does the checking: [crates/af-api/tests/core.rs](https://github.com/lasrod/assurance-forge/blob/f1e2d24bde1fc83e3edb8100ec4d0780e7d7c6d5/crates/af-api/tests/core.rs).
 
 ## A case file that defines its own text shortcuts is refused
 

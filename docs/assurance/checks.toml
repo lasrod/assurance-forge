@@ -137,6 +137,106 @@ on = "Windows"
 says = ["network-check: the webview of the release build made no connection beyond the computer"]
 
 [[check]]
+evidence = "crates/af-api/tests/core.rs#a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram"
+title = "A case file that breaks off in the middle is refused"
+checked = "With a sample case open, a file that stops in the middle of its first element was opened."
+expected = "The file is refused, the message says where in the file the fault is, and no case is open afterwards."
+limits = "It covers one broken file. The random-input tests try many more."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_refusal_carries_its_arguments"
+title = "A case file that gives two elements the same identifier is refused"
+checked = "A file that is correct XML, but has two claims with the same identifier, was opened."
+expected = "The file is refused, and the message names the identifier and the line."
+limits = "It covers one rule of the many a case file must follow."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_refusal_carries_its_arguments ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_refusal_carries_its_arguments ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_refusal_carries_its_arguments ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_file_past_the_read_limits_is_refused"
+title = "A case file with too many levels is refused"
+checked = "A case file with 300 elements inside one another was opened. The limit is 256."
+expected = "The file is refused."
+limits = "It does not try a file at the limit itself, nor show how long one just under it takes."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_file_past_the_read_limits_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_file_past_the_read_limits_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_file_past_the_read_limits_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-api/tests/core.rs#a_case_over_the_node_limit_is_refused"
+title = "A case file with more than a million parts is refused"
+checked = "A case file with a million and one small elements was opened. The limit is a million."
+expected = "The file is refused, and for that reason."
+limits = "It does not show how much memory or time a file just under the limit takes."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_case_over_the_node_limit_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_case_over_the_node_limit_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_case_over_the_node_limit_is_refused ... ok"]
+
+[[check]]
 evidence = "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused"
 title = "A case file that defines its own text shortcuts is refused"
 checked = "XML files can define shortcuts, called entities, that pull in another file or grow until the computer runs out of memory. Four case files were opened: one that only declares a document type, one with a shortcut, one with a shortcut to another file on the computer, and one whose shortcuts multiply."
