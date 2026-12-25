@@ -7,9 +7,9 @@ suggest a change. Only one person, the maintainer, can put a change into it.
 
 1. **It waits outside.** The suggestion is a copy in the stranger's own account.
    Nothing in Assurance Forge has changed.
-2. **It is marked as coming from outside.** A check on it stays red until the
-   maintainer has accepted that exact version. If the stranger changes anything
-   afterwards, it is red again.
+2. **It is told apart as coming from outside.** A check on it does not pass until
+   the maintainer has approved that exact version. If the stranger changes
+   anything afterwards, the new version needs its own approval.
 3. **The maintainer reads every line,** and looks for code that could do harm.
    What nobody can explain is not accepted.
 4. **It goes through the same checks as every other change:** the tests, a search

@@ -1,6 +1,7 @@
 # What comes from outside the project (GOVERNANCE.md): an issue is labelled
 # `outside`, and a pull request fails here until the maintainer has read it and
-# given it the label `accepted`, at the commit they read.
+# approved the commit they read in a review. After approving, the maintainer
+# runs the check again: it asks GitHub for the reviews each time.
 #
 # No `pull_request_target` (docs/security/web-hosting.md). A pull request from
 # a fork can therefore change this file for its own run: the check shows what is
@@ -12,7 +13,7 @@ on:
   issues:
     types: [opened, edited, reopened]
   pull_request:
-    types: [opened, reopened, synchronize, labeled]
+    types: [opened, reopened, synchronize]
 
 permissions:
   contents: read
@@ -23,6 +24,9 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       # The script as main has it, not as the pull request does. A branch of
       # this repository is the project's own: nobody else can push one.
@@ -33,6 +37,8 @@ jobs:
           persist-credentials: false
       - if: github.event.pull_request.head.repo.full_name != github.repository
         run: python3 .github/scripts/outside.py gate
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   label:
     name: Label an issue from outside
