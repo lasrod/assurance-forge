@@ -219,6 +219,18 @@ fn each_address_is_where_its_commit_has_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A CI job checks more than one thing: a Solution citing it for another of
+/// them would be given this result.
+#[test]
+fn a_result_is_of_one_solution_alone() {
+    let links = links().unwrap_or_else(|error| panic!("{error}"));
+    let locations = security_case::locations();
+    for location in links.results.at.keys() {
+        let citing = locations.iter().filter(|it| *it == location).count();
+        assert_eq!(citing, 1, "{location}");
+    }
+}
+
 #[test]
 fn the_anchor_is_mkdocs() {
     assert_eq!(anchor("#712's ten threats"), "712s-ten-threats");

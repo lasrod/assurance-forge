@@ -1092,7 +1092,7 @@ fn architecture() -> Node {
                                             ),
                                             Solution(
                                                 "Test result: on Windows, the desktop application's web view connected to nothing outside the computer.",
-                                                ".github/workflows/ci.yml#desktop",
+                                                "crates/af-desktop/packaging/network-check.mjs#read",
                                             ),
                                         ],
                                     ),

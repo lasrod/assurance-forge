@@ -1,12 +1,10 @@
 {
-  "commit": "b04bca7aa09fadc9374a62fecbdd9d1cd0182bda",
+  "commit": "6ace7f982ae757683a9297a566074580b85b1277",
   "commits": {
-    "b04bca7aa09fadc9374a62fecbdd9d1cd0182bda": {
-      ".github/scripts/check_tauri_config.py#check_capability": "L394",
-      ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused": "L176",
-      ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused": "L154",
-      ".github/workflows/ci.yml#desktop": "L382",
-      ".github/workflows/ci.yml#rust": "L59",
+    "6ace7f982ae757683a9297a566074580b85b1277": {
+      ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused": "L178",
+      ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused": "L156",
+      ".github/workflows/ci.yml#desktop": "L394",
       ".github/workflows/release.yml#assemble": "L372",
       ".github/workflows/release.yml#build": "L122",
       ".github/workflows/release.yml#release": "L459",
@@ -19,7 +17,6 @@
       ".github/workflows/security.yml#scorecard": "L316",
       ".github/workflows/security.yml#tauri-config": "L167",
       ".github/workflows/web.yml#deploy-production": "L369",
-      "Cargo.toml#workspace.lints.rust": "L14",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "crates/af-agent/tests/grants.rs#filing_is_asked_apart_and_always_is_kept_for_the_client": "L97",
       "crates/af-agent/tests/grants.rs#reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case": "L330",
@@ -32,12 +29,12 @@
       "crates/af-api/tests/agent.rs#a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it": "L356",
       "crates/af-api/tests/core.rs#a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it": "L279",
       "crates/af-api/tests/core.rs#a_case_with_a_doctype_or_an_entity_is_refused": "L255",
-      "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves": "L2526",
+      "crates/af-api/tests/core.rs#a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves": "L2558",
       "crates/af-api/tests/recovery.rs#a_copy_of_every_sample_edited_restores_to_the_document_copied": "L83",
       "crates/af-api/tests/recovery.rs#a_copy_over_its_cap_is_refused_and_one_at_it_read": "L339",
-      "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "L111",
-      "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes": "L34",
-      "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem": "L67",
+      "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_security_case_names_what_is_in_the_repository": "L116",
+      "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_generator_makes": "L39",
+      "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem": "L72",
       "crates/af-desktop/src/tests/copies.rs#a_copy_of_other_content_is_flagged_and_save_asks_where": "L1062",
       "crates/af-desktop/src/tests/saving.rs#a_file_changed_on_disk_since_it_was_opened_is_not_overwritten": "L86",
       "crates/af-desktop/tests/address.rs#an_address_the_case_does_not_hold_is_refused": "L40",
@@ -89,15 +86,13 @@
       "crates/af-mcp/tests/web.rs#only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in": "L601",
       "crates/af-mcp/tests/web.rs#the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing": "L823",
       "crates/af-review/tests/proposals.rs#pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept": "L620",
-      "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept": "L997",
-      "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it": "L755",
+      "crates/af-review/tests/reports.rs#mf8_a_findings_client_is_kept": "L998",
+      "crates/af-review/tests/reports.rs#rr3_each_refusal_fires_and_the_report_reads_without_it": "L756",
       "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release": "L19",
       "crates/af-sccg/tests/catalogue.rs#sg2_each_check_refuses_what_it_is_for": "L93",
       "crates/af-window/src/guard.rs#the_page_may_not_go_anywhere_else": "L113",
       "crates/xtask/src/distribution.rs#a_plugin_that_breaks_the_reference_or_its_rules_is_refused": "L1347",
-      "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "L27",
       "crates/xtask/tests/web_hosting.rs#the_hosting_holds_the_decisions_of_5_and_8_december": "L437",
-      "deny.toml#bans": "L38",
       "deny.toml#sources": "L58",
       "deploy/web/site.test.mjs#the-deployed-site-is-checked-for-its-commit-and-every-header": "L150",
       "deploy/web/site.test.mjs#the-header-file-holds-sd16-and-nothing-off-the-origin": "L25",
@@ -142,12 +137,19 @@
     "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a": {
       ".github/workflows/security.yml#cargo-deny": "L40",
       "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": "L91",
-      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "L135",
-      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "L50"
+      "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": "L135"
     }
   },
   "results": {
-    "commit": "b04bca7aa09fadc9374a62fecbdd9d1cd0182bda",
-    "at": {}
+    "commit": "6ace7f982ae757683a9297a566074580b85b1277",
+    "at": {
+      ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
+      ".github/workflows/ci.yml#rust": "docs/assurance/results/main.md#the-core-builds-for-a-platform-that-has-no-files-and-no-network",
+      "Cargo.toml#workspace.lints.rust": "docs/assurance/results/main.md#the-projects-own-code-has-no-unsafe-rust",
+      "crates/af-desktop/packaging/network-check.mjs#read": "docs/assurance/results/main.md#on-windows-the-desktop-applications-web-view-connected-to-nothing-outside-the-computer",
+      "crates/xtask/tests/architecture.rs#the_crates_hold_their_boundaries": "docs/assurance/results/main.md#each-part-of-the-program-uses-only-what-the-architecture-allows-it",
+      "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": "docs/assurance/results/0.5.0.md#the-projects-own-code-opens-no-network-connection",
+      "deny.toml#bans": "docs/assurance/results/main.md#no-library-for-web-requests-is-used-but-for-the-one-tauri-brings"
+    }
   }
 }
