@@ -1507,15 +1507,15 @@ fn agents() -> Node {
                                 "On a file: af-mcp reads the case from the disk, with no application open.",
                             ),
                             Solution(
-                                "The test that a path out of the allowed folders is refused.",
+                                "Test result: an agent cannot open a case outside the folders the user allowed.",
                                 "crates/af-mcp/tests/stdio.rs#a_path_out_of_the_allowed_folders_is_refused",
                             ),
                             Solution(
-                                "The test that a review report is not written through a folder linked out.",
+                                "Test result: a review report is not written outside the allowed folders.",
                                 "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folder_linked_out",
                             ),
                             Solution(
-                                "The test that a link is replaced, never written through.",
+                                "Test result: saving to a name that is a link leaves the linked file alone.",
                                 "crates/af-files/src/lib.rs#a_link_is_replaced_not_written_through",
                             ),
                         ],
@@ -1527,7 +1527,7 @@ fn agents() -> Node {
                             Term("MC3"),
                             Term("MF7"),
                             Solution(
-                                "The test that calls every tool in seeded sequences and compares each file in the folder after each call.",
+                                "Test result: nothing an agent can call changes a case file.",
                                 "crates/af-mcp/tests/stdio.rs#no_sequence_of_af_mcps_tools_on_a_file_changes_the_case",
                             ),
                         ],
@@ -1543,11 +1543,11 @@ fn agents() -> Node {
                                 "Strictly and bounded: an unknown or wrong argument is refused, not ignored, and a limit over its cap is refused, not cut down.",
                             ),
                             Solution(
-                                "The test that every tool takes a closed object and answers one.",
+                                "Test result: every tool an agent can call says exactly which inputs it takes.",
                                 "crates/af-agent/tests/tools.rs#every_tool_takes_a_closed_object_and_answers_one",
                             ),
                             Solution(
-                                "The test that limits over their caps are refused, not cut down.",
+                                "Test result: an agent that asks for more than the limit is refused.",
                                 "crates/af-agent/tests/tools.rs#limits_over_their_caps_are_refused_not_cut_down",
                             ),
                         ],
@@ -1563,11 +1563,11 @@ fn agents() -> Node {
                                 "Decisions MF10 and MF12: no description, instruction or refusal carries a case's text, and nor does af-mcp's log.",
                             ),
                             Solution(
-                                "The test that a case's text comes back only in the fields that carry it, on a file and over af-link, its log among them.",
+                                "Test result: text from a case reaches an agent only where case text is expected.",
                                 "crates/af-mcp/tests/stdio.rs#a_cases_text_comes_back_only_in_the_fields_that_carry_it",
                             ),
                             Solution(
-                                "The test that a tool's name cannot forge a line of af-mcp's log.",
+                                "Test result: an agent cannot write a false line into the log.",
                                 "crates/af-mcp/tests/stdio.rs#a_tool_name_cannot_forge_a_line_of_the_log",
                             ),
                             Challenge(
@@ -1588,23 +1588,23 @@ fn agents() -> Node {
                                 "Threats LK1, LK2 and LK10: another user's process, a remote one or one without the token connects, or another account reads the token.",
                             ),
                             Solution(
-                                "The test that a wrong token or another instance is not let in.",
+                                "Test result: a program without the right key cannot connect to the desktop application.",
                                 "crates/af-link/tests/link.rs#a_wrong_token_or_another_instance_is_not_let_in",
                             ),
                             Solution(
-                                "The test that a token is compared whole.",
+                                "Test result: the whole key is compared, not a part of it.",
                                 "crates/af-link/tests/link.rs#a_token_is_compared_whole",
                             ),
                             Solution(
-                                "The Windows test that reads the pipe's and the instance record's access lists back.",
+                                "Test result: on Windows, no other user can reach the connection and its key.",
                                 "crates/af-link/tests/link.rs#the_pipe_and_the_record_are_the_users_alone",
                             ),
                             Solution(
-                                "The Windows test that a remote client is rejected.",
+                                "Test result: on Windows, the connection for agents refuses other computers.",
                                 "crates/af-link/tests/link.rs#a_remote_client_is_rejected",
                             ),
                             Solution(
-                                "The Linux and macOS test that the folder, the record and the socket are the user's alone.",
+                                "Test result: on Linux and macOS, only the user can reach the connection and its key.",
                                 "crates/af-link/tests/link.rs#the_folder_the_record_and_the_socket_are_the_users_alone",
                             ),
                             Challenge(
@@ -1628,15 +1628,15 @@ fn agents() -> Node {
                                 "Decisions DL5 to DL7: Agents (MCP) is off until the user turns it on, reading and filing are asked apart, for each client, and turning it off ends what was granted for the session.",
                             ),
                             Solution(
-                                "The test that an agent reads and files only as the user lets it.",
+                                "Test result: in the desktop application, an agent reads and files only what the user allows.",
                                 "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it",
                             ),
                             Solution(
-                                "The test that filing is asked apart from reading, and Always is kept for the client.",
+                                "Test result: a permission to file findings is asked for separately and holds for one AI tool only.",
                                 "crates/af-agent/tests/grants.rs#filing_is_asked_apart_and_always_is_kept_for_the_client",
                             ),
                             Solution(
-                                "The test that turned off, the link stops and what was granted goes.",
+                                "Test result: turning agents off ends the connection and withdraws what was allowed.",
                                 "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes",
                             ),
                         ],
@@ -1650,19 +1650,19 @@ fn agents() -> Node {
                                 "Threats LK7 and LK8: a change is made twice when the link drops, or the application is worn down by a connection that never greets, by many at once, or by a line without end.",
                             ),
                             Solution(
-                                "The test that a connection that never greets is closed in time and told.",
+                                "Test result: a connection that says nothing is closed.",
                                 "crates/af-link/tests/link.rs#a_connection_that_never_greets_is_closed_in_time_and_told",
                             ),
                             Solution(
-                                "The test that one connection more than the limit is closed unread and told.",
+                                "Test result: too many connections at once are refused.",
                                 "crates/af-link/tests/link.rs#one_connection_more_than_the_limit_is_closed_unread_and_told",
                             ),
                             Solution(
-                                "The test that a line of the limit is read, and one longer closes the connection.",
+                                "Test result: a message over the size limit closes the connection.",
                                 "crates/af-link/tests/link.rs#a_line_of_the_limit_is_read_and_one_longer_closes_the_connection",
                             ),
                             Solution(
-                                "The test that a read is tried again and a change is never sent twice.",
+                                "Test result: a change is never sent twice when the connection breaks.",
                                 "crates/af-mcp/tests/stdio.rs#a_read_is_tried_again_and_a_change_is_never_sent_twice",
                             ),
                         ],
@@ -1680,31 +1680,31 @@ fn agents() -> Node {
                                 "Decision SD20 puts the web link in 1.0 only if its plan is decided by mid-January 2027. Three choices of the plan are built and still marked proposed: where and when af-mcp listens (WL4), that a paired page answers first (WL7), and how the browser's own question is told (WL10).",
                             ),
                             Solution(
-                                "The test that only an allowed origin, to the loopback host at the root, is let in.",
+                                "Test result: another web site cannot connect to the agent program.",
                                 "crates/af-mcp/tests/web.rs#only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in",
                             ),
                             Solution(
-                                "The test that a released af-mcp lets in only the deployed sites.",
+                                "Test result: a released agent program accepts only the project's two web addresses.",
                                 "crates/af-mcp/src/web.rs#a_released_af_mcp_lets_in_only_the_deployed_sites",
                             ),
                             Solution(
-                                "The test that a wrong code is refused, and after five wrong proofs the page dropped.",
+                                "Test result: a wrong pairing code is refused, and five wrong tries end the code.",
                                 "crates/af-mcp/tests/web.rs#a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped",
                             ),
                             Solution(
-                                "The test that a code no page used in time expires.",
+                                "Test result: a pairing code that is not used in time stops working.",
                                 "crates/af-mcp/tests/web.rs#a_code_no_page_used_in_time_expires",
                             ),
                             Solution(
-                                "The test that nothing listens before pair.",
+                                "Test result: the agent program listens for the web application only after pairing.",
                                 "crates/af-mcp/tests/web.rs#nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused",
                             ),
                             Solution(
-                                "The test that the page answers once the user lets the agent read and file, and applies nothing.",
+                                "Test result: in the web application, an agent reads and files only what the user allows.",
                                 "crates/af-mcp/tests/web.rs#the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing",
                             ),
                             Solution(
-                                "The test that four handshakes are held at once and a fifth closed unread.",
+                                "Test result: too many unfinished connections to the agent program are refused.",
                                 "crates/af-mcp/tests/web.rs#four_handshakes_are_held_at_once_and_a_fifth_closed_unread",
                             ),
                             Challenge(
@@ -1724,11 +1724,11 @@ fn agents() -> Node {
                                 "Threats MC11 and MC16: the location a case cites leads out of the allowed folders, or to another computer.",
                             ),
                             Solution(
-                                "The test that a way out of the allowed folders is refused.",
+                                "Test result: an agent cannot read a cited file outside the allowed folders.",
                                 "crates/af-mcp/tests/cited_file.rs#a_way_out_of_the_allowed_folders_is_refused",
                             ),
                             Solution(
-                                "The test that a link to another computer's share is refused before it is followed.",
+                                "Test result: on Windows, a link to another computer is refused before it is followed.",
                                 "crates/af-mcp/tests/cited_file.rs#a_link_to_another_computers_share_is_refused_before_it_is_followed",
                             ),
                         ],
@@ -1741,11 +1741,11 @@ fn agents() -> Node {
                                 "Threats LK12 and MC14: reading the case is taken as leave to read its files, or a case from someone else cites a sensitive file. On a file, without the application, the folders the user allowed are the consent.",
                             ),
                             Solution(
-                                "The test that reading cited files is asked apart and never kept beyond the case.",
+                                "Test result: a permission to read cited files is asked for separately and ends with the case.",
                                 "crates/af-agent/tests/grants.rs#reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case",
                             ),
                             Solution(
-                                "The test that over the desktop link the user is asked once, and af-mcp reads inside its folders.",
+                                "Test result: in the desktop application, cited files are read only after the user allows it.",
                                 "crates/af-mcp/tests/cited_file.rs#over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders",
                             ),
                         ],
@@ -1758,11 +1758,11 @@ fn agents() -> Node {
                                 "Threats MC12, MC13 and MC15: a cited file is too large, attacks a parser, or is written to mislead the agent. That the agent then treats the text as content is not claimed (Ch3).",
                             ),
                             Solution(
-                                "The test that a file missing, too large or not text is refused.",
+                                "Test result: a cited file that is missing, too large or not text is refused.",
                                 "crates/af-mcp/tests/cited_file.rs#a_file_missing_too_large_or_not_text_is_refused",
                             ),
                             Solution(
-                                "The test that a text file a Solution or a Context cites is read as data.",
+                                "Test result: a cited text file reaches the agent as content of the case.",
                                 "crates/af-mcp/tests/cited_file.rs#a_text_file_a_solution_or_a_context_cites_is_read_as_data",
                             ),
                         ],
@@ -1775,11 +1775,11 @@ fn agents() -> Node {
                                 "Threat LK11: an agent writes the user's files without their leave, or what they did not accept. Only the desktop application lets an agent save.",
                             ),
                             Solution(
-                                "The test that saving is asked apart and never kept beyond the case.",
+                                "Test result: a permission to save is asked for separately and ends with the case.",
                                 "crates/af-agent/tests/grants.rs#saving_is_asked_apart_and_never_kept_beyond_the_case",
                             ),
                             Solution(
-                                "The test that an agent saves what the user accepted once they allow it.",
+                                "Test result: an agent's save writes only what the user has accepted.",
                                 "crates/af-desktop/tests/link.rs#an_agent_saves_what_the_user_accepted_once_they_allow_it",
                             ),
                         ],
@@ -1792,11 +1792,11 @@ fn agents() -> Node {
                                 "Threat LK6: af-mcp talks to a stale record, a reused process id, or the wrong one of several applications.",
                             ),
                             Solution(
-                                "The test that the application that answers is taken, and records that do not answer are removed.",
+                                "Test result: the agent program connects only to an application that is really running.",
                                 "crates/af-link/tests/link.rs#find_takes_the_one_that_answers_and_removes_records_that_do_not",
                             ),
                             Solution(
-                                "The test that several applications are counted and none chosen.",
+                                "Test result: when several applications run, the agent program does not choose one.",
                                 "crates/af-link/tests/link.rs#several_applications_are_counted_and_none_chosen",
                             ),
                         ],

@@ -847,3 +847,868 @@ says = [
   "*✓*src/core/webRecovery.test.ts *tests*",
   "*Test Files*passed*",
 ]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_path_out_of_the_allowed_folders_is_refused"
+title = "An agent cannot open a case outside the folders the user allowed"
+checked = "The agent program, af-mcp, was allowed one folder. An agent then asked it for a case in another folder: by its full path, by a path that climbs out of the allowed folder, and through a link placed inside it."
+expected = "Each request is refused, and the linked case is not listed. A case inside the folder opens."
+limits = "It covers these ways out. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_path_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_path_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_path_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folder_linked_out"
+title = "A review report is not written outside the allowed folders"
+checked = "A case was opened in an allowed folder. The folder was then replaced by a link to a folder that is not allowed, and the agent asked to save its review."
+expected = "The save is refused, and nothing appears in the other folder."
+limits = "It covers a folder replaced before the save starts. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_report_is_not_written_through_a_folder_linked_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_report_is_not_written_through_a_folder_linked_out ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_report_is_not_written_through_a_folder_linked_out ... ok"]
+
+[[check]]
+evidence = "crates/af-files/src/lib.rs#a_link_is_replaced_not_written_through"
+title = "Saving to a name that is a link leaves the linked file alone"
+checked = "A file was saved under a name that was a link to another file. The same was done with a link waiting at the name of the temporary file a save uses."
+expected = "The other file keeps its content both times, and the new content is in a file of its own."
+limits = "It tests the function that saves files. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test tests::a_link_is_replaced_not_written_through ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test tests::a_link_is_replaced_not_written_through ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test tests::a_link_is_replaced_not_written_through ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#no_sequence_of_af_mcps_tools_on_a_file_changes_the_case"
+title = "Nothing an agent can call changes a case file"
+checked = "With three sample cases, every tool the agent program offers was called three times in each of three mixed orders. After each call, every file in the folder was compared with what it was at the start."
+expected = "No file has changed, but for the review report that is saved beside a case."
+limits = "It covers these orders and samples, with the agent program working on a file and not in the application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test no_sequence_of_af_mcps_tools_on_a_file_changes_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test no_sequence_of_af_mcps_tools_on_a_file_changes_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test no_sequence_of_af_mcps_tools_on_a_file_changes_the_case ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/tools.rs#every_tool_takes_a_closed_object_and_answers_one"
+title = "Every tool an agent can call says exactly which inputs it takes"
+checked = "The description of every tool was read."
+expected = "Each one lists its inputs and allows no other."
+limits = "It reads the descriptions. That each tool also refuses an unknown input is not tried here."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test every_tool_takes_a_closed_object_and_answers_one ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test every_tool_takes_a_closed_object_and_answers_one ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test every_tool_takes_a_closed_object_and_answers_one ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/tools.rs#limits_over_their_caps_are_refused_not_cut_down"
+title = "An agent that asks for more than the limit is refused"
+checked = "An agent may ask for up to 200 items at a time. The function that checks this was given 200, 201 and 0. It was also given a bookmark for the next page that belongs to another tool or to an older version of the case."
+expected = "200 is accepted. The others are refused, and none is quietly changed to an allowed number."
+limits = "It tests the function, not each tool that uses it."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test limits_over_their_caps_are_refused_not_cut_down ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test limits_over_their_caps_are_refused_not_cut_down ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test limits_over_their_caps_are_refused_not_cut_down ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_cases_text_comes_back_only_in_the_fields_that_carry_it"
+title = "Text from a case reaches an agent only where case text is expected"
+checked = "Text in a case could be written to look like instructions to an AI agent. Sample cases and their reviews had every text marked, and every tool was then called, on a file and in the application. Each answer, and the agent program's log, was searched for the marks."
+expected = "The marks appear only in the parts of an answer that are meant for the case's content, and nowhere else."
+limits = "It shows where the text appears. It does not show that an AI model will never follow it."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_cases_text_comes_back_only_in_the_fields_that_carry_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_cases_text_comes_back_only_in_the_fields_that_carry_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_cases_text_comes_back_only_in_the_fields_that_carry_it ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_tool_name_cannot_forge_a_line_of_the_log"
+title = "An agent cannot write a false line into the log"
+checked = "The agent program was called with a tool name that holds line breaks and hidden characters, made to look like a line of its log, and with a name of 1,000 letters."
+expected = "Each is refused and logged on one line of its own, with nothing hidden in it, and the long name is cut."
+limits = "It covers the name of a tool. Other texts in the log are a result of their own."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_tool_name_cannot_forge_a_line_of_the_log ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_tool_name_cannot_forge_a_line_of_the_log ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_tool_name_cannot_forge_a_line_of_the_log ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#a_wrong_token_or_another_instance_is_not_let_in"
+title = "A program without the right key cannot connect to the desktop application"
+checked = "The agent program connects to the desktop application with a secret key that the application makes. A connection was tried with a wrong key, and with the name of another running copy of the application."
+expected = "Both are refused, and the right key is let in."
+limits = "A program that can read the user's own files can read the key, and is then let in."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_wrong_token_or_another_instance_is_not_let_in ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_wrong_token_or_another_instance_is_not_let_in ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_wrong_token_or_another_instance_is_not_let_in ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#a_token_is_compared_whole"
+title = "The whole key is compared, not a part of it"
+checked = "The function that compares keys was given the same key, one that differs in its last letter, one cut short, and an empty one."
+expected = "Only the same key is accepted."
+limits = "It tests the function with short examples. How long a comparison takes is not measured."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_token_is_compared_whole ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_token_is_compared_whole ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_token_is_compared_whole ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#the_pipe_and_the_record_are_the_users_alone"
+title = "On Windows, no other user can reach the connection and its key"
+checked = "The desktop application was given its connection for agents. Windows was then asked who may use the connection, and who may read the file with the key."
+expected = "Windows names the user and its own system account, and nobody else."
+limits = "An administrator of the computer can change these rights."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_pipe_and_the_record_are_the_users_alone ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#a_remote_client_is_rejected"
+title = "On Windows, the connection for agents refuses other computers"
+checked = "The connection was tried the way another computer on the network would reach it."
+expected = "It is refused."
+limits = "It was tried from the same computer, through its network name. Where file sharing is off, the test cannot try it and is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_remote_client_is_rejected ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#the_folder_the_record_and_the_socket_are_the_users_alone"
+title = "On Linux and macOS, only the user can reach the connection and its key"
+checked = "The desktop application was given its connection for agents. The rights to its folder, to the file with the key and to the connection were then read."
+expected = "Each gives access to the user alone."
+limits = "An administrator of the computer has access all the same."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_folder_the_record_and_the_socket_are_the_users_alone ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_folder_the_record_and_the_socket_are_the_users_alone ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it"
+title = "In the desktop application, an agent reads and files only what the user allows"
+checked = "An agent asked the desktop application to read the open case and to file findings, before and after the user had answered."
+expected = "Before the user allows it, the agent is not even told the name of the case. What is allowed for one session does not hold for another, and reading, filing and saving are asked separately."
+limits = "It covers one sample case, with the user's answers given by the test and not in the window."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_agent_reads_and_files_only_as_the_user_lets_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_agent_reads_and_files_only_as_the_user_lets_it ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/grants.rs#filing_is_asked_apart_and_always_is_kept_for_the_client"
+title = "A permission to file findings is asked for separately and holds for one AI tool only"
+checked = "An AI tool asked to file findings, and the answer was Always. The case was then replaced by another, and a second tool asked too."
+expected = "The answer is kept for the first tool, and the other one must ask. The permission to file gives no permission to read."
+limits = "A tool is known by the name it gives, and another program could give the same name."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test filing_is_asked_apart_and_always_is_kept_for_the_client ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test filing_is_asked_apart_and_always_is_kept_for_the_client ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test filing_is_asked_apart_and_always_is_kept_for_the_client ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#turned_off_the_link_stops_and_what_was_granted_goes"
+title = "Turning agents off ends the connection and withdraws what was allowed"
+checked = "An agent was allowed to read the case, and agents were then turned off in the desktop application."
+expected = "The application no longer listens for agents, and the permission to read is gone."
+limits = "AI tools the user has always allowed to file stay on that list, for when agents are turned on again."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test turned_off_the_link_stops_and_what_was_granted_goes ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test turned_off_the_link_stops_and_what_was_granted_goes ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#a_connection_that_never_greets_is_closed_in_time_and_told"
+title = "A connection that says nothing is closed"
+checked = "A program connected to the desktop application's side of the connection and stayed silent."
+expected = "The connection is closed when the time is up and not before, the event is reported, and a proper connection is still let in."
+limits = "The time was shortened for the test."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_connection_that_never_greets_is_closed_in_time_and_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_connection_that_never_greets_is_closed_in_time_and_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_connection_that_never_greets_is_closed_in_time_and_told ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#one_connection_more_than_the_limit_is_closed_unread_and_told"
+title = "Too many connections at once are refused"
+checked = "With the limit set to two connections, a third was made."
+expected = "The third is closed at once and reported. When one of the two ends, a new one is let in."
+limits = "The limit was lowered for the test."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test one_connection_more_than_the_limit_is_closed_unread_and_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test one_connection_more_than_the_limit_is_closed_unread_and_told ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test one_connection_more_than_the_limit_is_closed_unread_and_told ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#a_line_of_the_limit_is_read_and_one_longer_closes_the_connection"
+title = "A message over the size limit closes the connection"
+checked = "A message of exactly the largest size, 16 MiB, was sent to the desktop application's side of the connection, and then one that is one byte longer."
+expected = "The first is read to its end. The second closes the connection and gets no answer."
+limits = "It does not show how much memory a message of the largest size takes."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_line_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_line_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_line_of_the_limit_is_read_and_one_longer_closes_the_connection ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/stdio.rs#a_read_is_tried_again_and_a_change_is_never_sent_twice"
+title = "A change is never sent twice when the connection breaks"
+checked = "The connection to the application was broken while an agent filed a finding, and again while it read the review."
+expected = "The finding is sent once, and the agent is told that it may or may not have arrived. The reading is tried once more, and answered."
+limits = "It covers one tool that changes something and one that reads."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_read_is_tried_again_and_a_change_is_never_sent_twice ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_read_is_tried_again_and_a_change_is_never_sent_twice ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_read_is_tried_again_and_a_change_is_never_sent_twice ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in"
+title = "Another web site cannot connect to the agent program"
+checked = "The agent program listens on the user's computer for the web application. Connections were tried as another site, as another program on the computer, as a page with no address, and under a false computer name."
+expected = "Each is refused and logged. Only the web application's own addresses are let in."
+limits = "A program on the computer that is not a browser can pretend to be the web application. It still needs the pairing code."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/src/web.rs#a_released_af_mcp_lets_in_only_the_deployed_sites"
+title = "A released agent program accepts only the project's two web addresses"
+checked = "The list of web addresses built into the agent program was read, as it is in a release and as it is during development."
+expected = "A release has app.assurance-forge.com and daily.assurance-forge.com alone. The addresses used during development are in a development build only."
+limits = "A user can add an address when starting the program."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test web::tests::a_released_af_mcp_lets_in_only_the_deployed_sites ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test web::tests::a_released_af_mcp_lets_in_only_the_deployed_sites ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test web::tests::a_released_af_mcp_lets_in_only_the_deployed_sites ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped"
+title = "A wrong pairing code is refused, and five wrong tries end the code"
+checked = "Pages tried to connect with wrong pairing codes, five times in all. A page with the right code then tried."
+expected = "Every wrong try is refused. After the fifth, the right code is refused too, until the user pairs again. No code is written to the log."
+limits = "It covers tries one after another, not many at the same time."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#a_code_no_page_used_in_time_expires"
+title = "A pairing code that is not used in time stops working"
+checked = "A pairing code was given to the agent program, and a page used it after the time was up."
+expected = "The page is refused, and the agent is told that the code has expired."
+limits = "The time was shortened to one second for the test."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_code_no_page_used_in_time_expires ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_code_no_page_used_in_time_expires ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_code_no_page_used_in_time_expires ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused"
+title = "The agent program listens for the web application only after pairing"
+checked = "The agent program was started, and its port on the computer was tried before pairing, after a code of the wrong form, and after a correct one."
+expected = "Nothing answers until a code of the right form has been given."
+limits = "It looks at one port, the one the web application uses."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing"
+title = "In the web application, an agent reads and files only what the user allows"
+checked = "An agent paired with a page asked to read the open case, to file a finding and a proposal, to save, and to read the files the case refers to."
+expected = "Nothing of the case is given before the user allows it, and filing is asked for separately. What is filed changes nothing in the case. Saving and reading other files are refused."
+limits = "The page was a stand-in for the web application, with the same core."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/web.rs#four_handshakes_are_held_at_once_and_a_fifth_closed_unread"
+title = "Too many unfinished connections to the agent program are refused"
+checked = "Four connections were opened to the agent program that said nothing, and then twenty-one more."
+expected = "The four are held, and each of the others is closed at once. When the four have timed out, a page can connect again."
+limits = "A program that keeps opening connections can still keep a page from connecting."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test four_handshakes_are_held_at_once_and_a_fifth_closed_unread ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test four_handshakes_are_held_at_once_and_a_fifth_closed_unread ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test four_handshakes_are_held_at_once_and_a_fifth_closed_unread ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/cited_file.rs#a_way_out_of_the_allowed_folders_is_refused"
+title = "An agent cannot read a cited file outside the allowed folders"
+checked = "A case can refer to files. An agent asked for files outside the folder the user allowed: by a path that climbs out, by a full path, through links, and on another computer."
+expected = "Each is refused, a file that exists in the same way as one that does not, and no other computer is contacted."
+limits = "It covers these ways out. That no computer is contacted is judged by the time the refusal takes. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_way_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_way_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_way_out_of_the_allowed_folders_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/cited_file.rs#a_link_to_another_computers_share_is_refused_before_it_is_followed"
+title = "On Windows, a link to another computer is refused before it is followed"
+checked = "Following such a link would offer the user's sign-in to the other computer. Links to shared folders on other computers were placed inside an allowed folder, and an agent asked for files through them."
+expected = "Each is refused, and too quickly for the other computer to have been contacted."
+limits = "That it was not contacted is judged by the time. On a computer that does not let the test make a link, that part is left out, and the result does not say so."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_link_to_another_computers_share_is_refused_before_it_is_followed ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/grants.rs#reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case"
+title = "A permission to read cited files is asked for separately and ends with the case"
+checked = "An AI tool that was allowed to read the case asked to read the files it refers to. The user's different answers were tried, and the case was then replaced by another."
+expected = "Reading the case does not allow reading its files. The permission holds for a session or while the case is open, and never longer."
+limits = "It tests the rules for permissions, not the window that asks."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/cited_file.rs#over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders"
+title = "In the desktop application, cited files are read only after the user allows it"
+checked = "An agent connected to the desktop application asked for files that the open case refers to."
+expected = "The user is asked first for the case and then for its files. After that a file inside the allowed folders is read, and one outside is still refused. Another session must ask again."
+limits = "The application was a stand-in with the same rules, without its window."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/cited_file.rs#a_file_missing_too_large_or_not_text_is_refused"
+title = "A cited file that is missing, too large or not text is refused"
+checked = "An agent asked for cited files that do not exist, that are one byte over the limit of 1 MiB, that are not text, such as a PDF, and for one on a web site."
+expected = "Each is refused with its reason, and the web site is not contacted. A text file of exactly the largest size is read."
+limits = "It covers the kinds of file listed in the test."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_file_missing_too_large_or_not_text_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_file_missing_too_large_or_not_text_is_refused ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_file_missing_too_large_or_not_text_is_refused ... ok"]
+
+[[check]]
+evidence = "crates/af-mcp/tests/cited_file.rs#a_text_file_a_solution_or_a_context_cites_is_read_as_data"
+title = "A cited text file reaches the agent as content of the case"
+checked = "An agent asked for text files that a case refers to, one of them in Japanese."
+expected = "The answer holds exactly the file's text, in the part meant for content, with the file and the node it belongs to."
+limits = "It does not show that an AI model will never follow instructions written in such a file."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test a_text_file_a_solution_or_a_context_cites_is_read_as_data ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test a_text_file_a_solution_or_a_context_cites_is_read_as_data ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test a_text_file_a_solution_or_a_context_cites_is_read_as_data ... ok"]
+
+[[check]]
+evidence = "crates/af-agent/tests/grants.rs#saving_is_asked_apart_and_never_kept_beyond_the_case"
+title = "A permission to save is asked for separately and ends with the case"
+checked = "An AI tool that was allowed to read the case asked to save it. The user's different answers were tried, and the case was then replaced by another."
+expected = "Reading does not allow saving, and saving does not allow filing. The permission holds for a session or while the case is open, and never longer."
+limits = "It tests the rules for permissions, not the window that asks."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test saving_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test saving_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test saving_is_asked_apart_and_never_kept_beyond_the_case ... ok"]
+
+[[check]]
+evidence = "crates/af-desktop/tests/link.rs#an_agent_saves_what_the_user_accepted_once_they_allow_it"
+title = "An agent's save writes only what the user has accepted"
+checked = "A user edited a case and had a proposal open that was not accepted. An agent asked to save."
+expected = "The user is asked first. The saved file has the user's edit and nothing of the open proposal."
+limits = "It covers one edit and one open proposal, in the desktop application."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test an_agent_saves_what_the_user_accepted_once_they_allow_it ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test an_agent_saves_what_the_user_accepted_once_they_allow_it ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#find_takes_the_one_that_answers_and_removes_records_that_do_not"
+title = "The agent program connects only to an application that is really running"
+checked = "The agent program looked for the application where none was running, where a crash had left a trace of one, and where one was running."
+expected = "It finds only the running one, and removes the trace the crash left."
+limits = "It covers one application at a time."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test find_takes_the_one_that_answers_and_removes_records_that_do_not ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test find_takes_the_one_that_answers_and_removes_records_that_do_not ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test find_takes_the_one_that_answers_and_removes_records_that_do_not ... ok"]
+
+[[check]]
+evidence = "crates/af-link/tests/link.rs#several_applications_are_counted_and_none_chosen"
+title = "When several applications run, the agent program does not choose one"
+checked = "The agent program looked for the application while two were running."
+expected = "It says that there are two and connects to neither. When one ends, it finds the other."
+limits = "The two were made by the test, in one program."
+
+[[check.from]]
+workflow = "CI"
+job = "Rust (fmt, clippy, test, wasm)"
+on = "Linux"
+says = ["test several_applications_are_counted_and_none_chosen ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (windows-latest)"
+on = "Windows"
+says = ["test several_applications_are_counted_and_none_chosen ... ok"]
+
+[[check.from]]
+workflow = "CI"
+job = "Rust tests (macos-latest)"
+on = "macOS"
+says = ["test several_applications_are_counted_and_none_chosen ... ok"]
