@@ -106,8 +106,9 @@ The maintainer releases; a release is built by the **Release** workflow
 (`.github/workflows/release.yml`, SR12 of
 [Security for 1.0](docs/roadmap/security-1-0.md)), never on a machine.
 
-1. A release pull request sets the version in `Cargo.toml` and
-   `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), writes its
+1. A release pull request sets the version in `Cargo.toml` and in the
+   `tauri.conf.json` of `crates/af-desktop` and `crates/af-connect-app`
+   (`0.4.0-alpha.1`: no `v`), writes its
    section in `CHANGELOG.md` from the fragments
    (`cargo xtask changelog release 0.4.0-alpha.1 YYYY-MM-DD`, which removes
    them), makes
