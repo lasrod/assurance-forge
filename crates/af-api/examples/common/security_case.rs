@@ -161,7 +161,7 @@ pub fn argument() -> Node {
                 "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches.",
             ),
             Context(
-                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch12).",
+                "Not yet established: this is the claim for the release checkpoint. Still open are connections by the webview while the application is used, or left open for longer, on Windows (G1.1.3.6) and on macOS and Linux (G1.1.3.4), acceptance of what stays open (G1.7.4), evidence tied to the release (G1.8.4), the review of this case (G1.8.5), ASVS 15.2.1 (Ch8) and glib (Ch13).",
             ),
             Strategy(
                 "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets.",
@@ -2275,14 +2275,21 @@ fn supply_chain() -> Node {
                                     ),
                                     Goal(
                                         "G1.6.5",
-                                        "The installers are set up with no update channel.",
+                                        "The installers are set up so that the application does not update itself.",
                                         vec![
                                             Context(
-                                                "Threat RL4: an update channel replaces the application.",
+                                                "Threat RL4: someone who takes over an automatic update could replace the application on every user's computer. Without one, a new version is installed only when the user chooses to.",
                                             ),
                                             Solution(
                                                 "Test result: the installers have no update channel and claim only their own file type.",
                                                 ".github/scripts/check_tauri_config.py#check_packages",
+                                            ),
+                                            Challenge(
+                                                "Without automatic updates, a user who does not hear of a new release keeps running a version with known faults.",
+                                                vec![Solution(
+                                                    "The security guide on installing, which says that the application does not tell of a new release.",
+                                                    "docs/security/guide.md#installing",
+                                                )],
                                             ),
                                         ],
                                     ),
