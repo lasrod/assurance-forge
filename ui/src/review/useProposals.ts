@@ -13,6 +13,7 @@ import { narrowedBy, sharingChanged } from '../modules/moduleSharing';
 import type { MessageKey } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { acceptedWith } from './reviewQueue';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { afterGoneWords, proposalWords, type TermName } from './proposalWords';
 import type { CaseDocument } from '../document/useDocument';
@@ -78,6 +79,12 @@ export function useProposals({
   useEffect(() => {
     setDeciding(null);
   }, [opened]);
+  // Asked of one that can no longer be accepted with those it needs, the
+  // review read again since: closed, not to come back by itself later.
+  const neededGone = deciding?.how === 'acceptNeeded' && acceptedWith(deciding.id, review?.proposals ?? [], review?.open ?? null) === null;
+  useEffect(() => {
+    if (neededGone) setDeciding(null);
+  }, [neededGone]);
   const proposal = doc.proposal;
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef(false);
@@ -293,6 +300,42 @@ export function useProposals({
   // case. Asked again before it is shown, only what was asked last is.
   const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
+  /**
+   * The proposal opened after a decision, at the revision it was shown at.
+   * Until something is edited, the decision is the last thing the user did:
+   * Undo is of that, not of a change of the proposal just opened (RT9).
+   */
+  const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided } | null>(null);
+  const undoingDecision = useRef(false);
+  /**
+   * Undoes the accept the proposal shown was opened after, or says that the
+   * rejection stays, which the core does not take back. Answers false when
+   * there is neither, for Undo to do as it does.
+   */
+  const undoDecision = async (): Promise<boolean> => {
+    // Undo pressed again before the first is answered takes back no more.
+    if (undoingDecision.current) return true;
+    const after = openedAfter.current;
+    if (after === null) return false;
+    undoingDecision.current = true;
+    try {
+      const now = await doc.settledHistory();
+      if (now?.proposal !== after.id || now.revision !== after.revision) {
+        openedAfter.current = null;
+        return false;
+      }
+      if (after.decided.kind === 'proposalRejected') {
+        doc.say({ kind: 'rejectionStays', ids: after.decided.ids });
+        return true;
+      }
+      openedAfter.current = null;
+      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: after.id }, followEdit);
+      if (closed === 'applied') doc.undo(followEdit);
+      return true;
+    } finally {
+      undoingDecision.current = false;
+    }
+  };
   const preview = (id: string | null, node: string | null, decided?: ProposalDecided): Promise<void> => {
     previewWanted.current = { id, node, decided };
     if (previewRun.current) return previewRun.current;
@@ -334,8 +377,19 @@ export function useProposals({
           }
           if (next.id === null) continue;
           // Opened after a decision, what was decided is still said (RT9).
-          const said: DocumentState | undefined = next.decided ? { kind: 'proposalShown', id: next.id, decided: next.decided } : undefined;
-          const opened = await proposal((each) => each.openProposal(next.id ?? ''), said, followEdit);
+          const { decided } = next;
+          const said: DocumentState | undefined = decided ? { kind: 'proposalShown', id: next.id, decided } : undefined;
+          const id = next.id;
+          openedAfter.current = null;
+          const opened = await proposal(
+            async (each) => {
+              const result = await each.openProposal(id);
+              if (decided && result.result === 'shown') openedAfter.current = { id, revision: result.revision, decided };
+              return result;
+            },
+            said,
+            followEdit,
+          );
           if (opened !== 'applied') forget();
         }
       } finally {
@@ -419,6 +473,7 @@ export function useProposals({
     acceptChain,
     rejectProposal,
     answeredOpen,
+    undoDecision,
     proposalActions,
   };
 }

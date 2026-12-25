@@ -150,9 +150,11 @@ export function AcceptProposalDialog({
   onCancel: () => void;
 }) {
   const [resolve, setResolve] = useState(true);
+  const asked = title ?? (chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id }));
   return (
     <Dialog
-      title={title ?? (chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id }))}
+      // As the button that opened it, without its dots.
+      title={asked.replace(/…$/, '')}
       // The title asks it; Undo is said after (UT3). A new pattern says where it goes, which describes the
       // dialog; otherwise nothing does, not the list or the checkbox (#1148).
       description={pattern ? <span data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</span> : undefined}
@@ -169,16 +171,16 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      {/* A chain lists what it accepts. */}
+      {/* A chain lists what it accepts, in that order; the role is said as Safari drops a list with no marker. */}
       {chain.length > 1 && (
-        <ul data-testid="proposal-accept-chain">
+        <ol role="list" className="af-proposal-chain" data-testid="proposal-accept-chain">
           {chain.map((each) => (
             <li key={each}>
               <span className="datum-mono">{each}</span>
               {summaryOf && <> · {summaryOf(each)}</>}
             </li>
           ))}
-        </ul>
+        </ol>
       )}
       {finding && (
         <Checkbox

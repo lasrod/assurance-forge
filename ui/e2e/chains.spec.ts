@@ -67,7 +67,7 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(heading(page)).toBeFocused();
   await expect(banner(page)).toContainText('Previewing P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
-  await expect(chain).toHaveText('Accept P1 and the 2 after it');
+  await expect(chain).toHaveText('Accept P1 and the 2 after it…');
   await chain.click();
   const dialog = page.getByRole('dialog', { name: 'Accept P1 and the 2 after it' });
   await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText([/^P1 · Adds a new Goal/, /^P2 · Adds a new Solution/, /^P3 · Sets the statement/]);
@@ -316,4 +316,52 @@ test('one built on another is accepted with what it needs, as one change, and no
   await choose(page, 'P3');
   await expect(page.getByTestId('review-proposal-accept')).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('review-proposal-accept-needed')).toHaveCount(0);
+});
+
+test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-accept-next').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  const changes = await page.getByTestId('proposal-commands').textContent();
+  expect(changes).not.toBe('Changes: 0');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Undone.');
+  // The case is as it was before P4; the review is left, as Undo leaves it (PP5).
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?,|$)/ }).first().click();
+  await expect(page.getByTestId('element-statement')).not.toHaveValue('Unintended braking is detected within 50 ms.');
+  // P1 has all its changes.
+  await choose(page, 'P1');
+  await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
+
+test('Undo straight after Reject and open next changes nothing, and says where the rejected one is', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  const changes = await page.getByTestId('proposal-commands').textContent();
+  // Pressed twice, it takes nothing out of P1 either.
+  for (let press = 0; press < 2; press += 1) {
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.getByTestId('status')).toHaveText('Nothing undone. Still rejected: proposal P4. View ▸ Show done lists it.');
+  }
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
+
+test('a double click on Reject and open next asks nothing of the next', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-reject-next').dblclick({ delay: 150 });
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page, 'P1')).toHaveCount(1);
 });
