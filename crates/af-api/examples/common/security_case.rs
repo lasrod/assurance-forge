@@ -2527,7 +2527,7 @@ fn supply_chain() -> Node {
                                                     ),
                                                     Goal(
                                                         "G1.6.19",
-                                                        "Signing in to the maintainer's GitHub account takes more than a password, and the maintainer's computer is encrypted and locks itself.",
+                                                        "Signing in to the maintainer's GitHub account takes more than a password, and the maintainer's computer locks itself and has an encrypted system disk.",
                                                         vec![
                                                             Context(
                                                                 "These are settings of the maintainer's account and computer, which no test reads. The evidence is the maintainer's own statement, with its date.",
@@ -2540,7 +2540,7 @@ fn supply_chain() -> Node {
                                                     ),
                                                     Goal(
                                                         "G1.6.20",
-                                                        "If the maintainer's account or computer is taken over, there are written steps to shut the intruder out, find what was changed and undo it.",
+                                                        "If the maintainer's GitHub account is taken over, there are written steps to shut the intruder out, find what was changed and undo it.",
                                                         vec![
                                                             Context(
                                                                 "The steps have not been practised.",

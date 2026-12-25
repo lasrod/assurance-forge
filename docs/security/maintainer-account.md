@@ -24,25 +24,38 @@ settings of an account and a computer, which no test of the project reads.
   history cannot be rewritten while the project's rules on GitHub are in force.
   Whoever holds the account can change those rules.
 - **A published release cannot be altered,** from the first release after 0.7.0.
-  A harmful one would have to be a new release, which everyone can see.
+  A harmful version of those would have to be a new release, which everyone can
+  see. The files of 0.7.0 and earlier releases can still be replaced by whoever
+  holds the account.
 
 ## What is done if it happens
 
 From another device, in this order:
 
-1. **Shut the intruder out.** Change the password, sign out every session, and
-   remove every access token, key and authorized application that the account
-   has. If that fails, ask GitHub's support to lock the account.
-2. **Replace the secrets** that the account could use: those with which the web
+1. **Shut the intruder out of the account.** Change the password and sign out
+   every session. Remove every access token, key and authorized application, and
+   every email address, passkey and second factor that is not the maintainer's.
+   Make new recovery codes. If any of this fails, ask GitHub's support to lock
+   the account.
+2. **Close what was opened in the projects.** Remove every collaborator, deploy
+   key, installed application, webhook and runner that the maintainer did not
+   add.
+3. **Replace the secrets** that the account could use: those with which the web
    application and the website are published.
-3. **Find what was done.** Read the account's security log on GitHub, which
-   shows sign-ins and changes of settings, and compare the code, the project's
-   rules, its workflows and its releases with the last state known to be good.
-   The code's history alone is not enough: the intruder's changes carry the
-   maintainer's name.
-4. **Undo it.** Take the changes back, put the last good web application back,
+4. **If the computer was taken or broken into,** sign it out of the other
+   services it was signed in to, the web host and the maintainer's email first,
+   and change their passwords. A computer that comes back is erased before it is
+   used again.
+5. **Find what was done,** in every project and package the account can publish:
+   Assurance Forge, its plugin for AI agents, libSACM and DATUM. Read the
+   account's security log on GitHub, which shows sign-ins and changes of
+   settings. Compare the code, the rules, the workflows and the releases, with
+   the files of the older ones, with the last state known to be good. The code's
+   history alone is not enough: the intruder's changes carry the maintainer's
+   name.
+6. **Undo it.** Take the changes back, put the last good web application back,
    and withdraw a harmful release.
-5. **Tell the users** in a security advisory: which versions are affected, since
+7. **Tell the users** in a security advisory: which versions are affected, since
    when, and what to do.
 
 These steps have not been practised.
