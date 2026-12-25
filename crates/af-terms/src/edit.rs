@@ -169,19 +169,22 @@ pub struct Definition<'a> {
 /// the package `place` names; with none named, to the file's one
 /// `TerminologyPackage`, or to a new one, named `place.new_package_name`, in
 /// the file's first `AssuranceCasePackage` (a root when it has none) when it
-/// has none. The text is held without the space around it.
+/// has none. The text is held without the space around it. It names
+/// `categories` as [`set_term_categories`] sets them, in the same step (#1657).
 ///
 /// # Errors
 ///
 /// AF-TERM-001 for an empty text, AF-TERM-002 for one another term is
 /// written as, AF-TERM-007 for a package that is no `TerminologyPackage`,
-/// AF-TERM-008 when none is named and the file has several.
+/// AF-TERM-008 when none is named and the file has several; AF-TERM-006 for
+/// a category that is none, AF-EDIT-103 for one of a pattern's copy.
 pub fn add_term(
     document: &mut Document,
     place: Place<'_>,
     name: &str,
     text: &str,
     definition: Option<Definition<'_>>,
+    categories: &[String],
 ) -> Result<Made, TermError> {
     let text = text.trim();
     if text.is_empty() {
@@ -191,6 +194,7 @@ pub fn add_term(
         return Err(Refusal::TextTaken.into());
     }
     let package = package_for(document, place.package)?;
+    let categories = category_ids(document, &[], categories)?;
     let name = new_name(name);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
@@ -204,9 +208,12 @@ pub fn add_term(
         if let Some(definition) = definition.filter(|definition| !definition.text.trim().is_empty())
         {
             tx.apply(CreateDescription::new(
-                term,
+                term.clone(),
                 LangString::new(definition.text).with_lang(definition.language),
             ))?;
+        }
+        if !categories.is_empty() {
+            tx.apply(SetReferences::new(term, ReferenceEnd::Category, categories))?;
         }
         Ok(())
     })
@@ -280,27 +287,44 @@ pub fn set_term_categories(
     categories: &[String],
 ) -> Result<Option<BatchMutation>, TermError> {
     let term = term(document, id)?;
-    let mut seen = BTreeSet::new();
-    let mut ids: Vec<ElementId> = Vec::new();
-    let named = term.references(ReferenceEnd::Category);
-    for category in categories {
-        let kept = named.iter().any(|id| id.as_str() == category);
-        if !kept
-            && document
-                .get(category.as_str())
-                .is_none_or(|element| element.kind() != SacmKind::Category)
-        {
-            return Err(Refusal::NotACategory.into());
-        }
-        if seen.insert(category.as_str()) {
-            ids.push(ElementId::from(category.as_str()));
-        }
-    }
+    let ids = category_ids(
+        document,
+        term.references(ReferenceEnd::Category),
+        categories,
+    )?;
     if term.references(ReferenceEnd::Category) == ids.as_slice() {
         return Ok(None);
     }
     let operation = SetReferences::new(term.id().clone(), ReferenceEnd::Category, ids);
     apply(document, Some(operation.into()))
+}
+
+/// The ids of `categories`, each once, in order: each one of `named`, which
+/// is kept as it is, or a `Category` of the document (AF-TERM-006), and not
+/// one of a pattern's copy in a case, whose glossary is its own (TP5,
+/// AF-EDIT-103).
+fn category_ids(
+    document: &Document,
+    named: &[ElementId],
+    categories: &[String],
+) -> Result<Vec<ElementId>, Refusal> {
+    let mut seen = BTreeSet::new();
+    let mut ids = Vec::new();
+    for category in categories {
+        if !named.iter().any(|id| id.as_str() == category) {
+            let found = document
+                .get(category.as_str())
+                .filter(|element| element.kind() == SacmKind::Category)
+                .ok_or(Refusal::NotACategory)?;
+            if crate::scope::pattern_package_of(document, found).is_some() {
+                return Err(Refusal::InPatternPackage);
+            }
+        }
+        if seen.insert(category.as_str()) {
+            ids.push(ElementId::from(category.as_str()));
+        }
+    }
+    Ok(ids)
 }
 
 /// W42: adds a `Category` named `name` to the package `place` names, chosen

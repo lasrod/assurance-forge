@@ -728,6 +728,7 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         "",
         "{plain}",
         None,
+        &[],
     )
     .expect("added");
     let before = written(&document);

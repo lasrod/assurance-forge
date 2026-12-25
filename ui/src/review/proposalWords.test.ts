@@ -415,12 +415,21 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     ]);
   });
 
+  it('names a category the proposal adds, where a later change puts a term in it', () => {
+    const made = proposal('P1', [
+      change('addCategory', [], { texts: ['Methods'], created: ['tp_new', 'cat_new'] }),
+      change('addTerm', [node('cat_new', null)], { texts: ['', 'SOTIF'], created: ['term_1'] }),
+    ]);
+    expect(proposalWords(made, en, noTerms)[1]).toBe('Adds a term under Methods');
+  });
+
   it('keeps a text set on what an ACP made as a line of its own, and quotes a term’s name and text', () => {
     const lines = proposalLines(
       proposal('P1', [
         change('addAcp', [node('r1'), node('g', 'G2'), node('s', 'S1')], { created: ['acp_claim', 'tv'] }),
         change('setText', [node('acp_claim', null)], { field: 'statement', texts: ['The split is complete.'] }),
         change('addTerm', [], { texts: ['Hazard', 'A potential source of harm.'], created: ['term_1'] }),
+        change('addTerm', [node('cat_1', null)], { texts: ['', 'fault'], created: ['term_2'] }),
       ]),
       en,
       noTerms,
@@ -429,6 +438,8 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
       { words: 'Sets the statement of a node this proposal adds', quotes: ['The split is complete.'] },
       { words: 'Adds a term', quotes: ['Hazard', 'A potential source of harm.'] },
+      // In a category: which one is said, by its id where it has no name.
+      { words: 'Adds a term under cat_1', quotes: ['fault'] },
     ]);
   });
 });

@@ -159,6 +159,7 @@ impl Core {
     /// empty) in `language`, one of the two ([`Core::edit_languages`]; else
     /// `AF-EDIT-127`), to the terminology package `package`, or to the
     /// file's one; with none, to a new one named `new_package_name` (W40).
+    /// It is put in `categories`, each a category (AF-TERM-006, #1657).
     /// One undo step. The term is the element answered.
     pub fn add_term(
         &mut self,
@@ -167,6 +168,7 @@ impl Core {
         text: &str,
         definition: &str,
         language: &str,
+        categories: &[String],
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -186,7 +188,10 @@ impl Core {
             text: definition,
             language: &language,
         });
-        match open.session.add_term(place, "", text, definition) {
+        match open
+            .session
+            .add_term(place, "", text, definition, categories)
+        {
             Ok((made, record)) => self.changed(&record, Some(made.element)),
             Err(error) => term_refused(&error),
         }

@@ -313,6 +313,7 @@ impl Session {
                 text,
                 definition,
                 language,
+                categories,
             } => {
                 let place = Place {
                     package: package.as_deref(),
@@ -322,7 +323,7 @@ impl Session {
                     text: definition,
                     language: language.as_deref().unwrap_or("en"),
                 });
-                Some(term(self.add_term(place, name, text, definition))?.1)
+                Some(term(self.add_term(place, name, text, definition, categories))?.1)
             }
             Command::SetTermText {
                 element,

@@ -404,6 +404,7 @@ fn every_command() -> Vec<Command> {
             text: s("brake"),
             definition: String::new(),
             language: None,
+            categories: Vec::new(),
         },
         Command::SetTermText {
             element: s("t1"),

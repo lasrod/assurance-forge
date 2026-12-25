@@ -2841,7 +2841,7 @@ impl Made<'_> {
                 let id = added(
                     &format!("the term {term}"),
                     self.core
-                        .add_term(Some(&package), "", term, definition, "en"),
+                        .add_term(Some(&package), "", term, definition, "en", &[]),
                 )?;
                 match self.core.set_term_text(&id, TermField::Source, source) {
                     EditResult::Applied { .. } | EditResult::Unchanged => {}

@@ -2588,7 +2588,7 @@ export function App({
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
-    addTerm: (packageId, text, definition, language, newGlossary) => doc.addTerm(packageId, t('glossary'), text, definition, language, newGlossary, followEdit),
+    addTerm: (packageId, text, definition, language, categories, newGlossary) => doc.addTerm(packageId, t('glossary'), text, definition, language, categories, newGlossary, followEdit),
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
@@ -2604,13 +2604,11 @@ export function App({
   /** Add term's answer: the term made is shown in the Glossary tab, focused, or its definition ready to type in when it was given none; why it was not, in words, or null. */
   const addTerm = async (packageId: string | null, text: string, definition: string, definedIn: string): Promise<string | null> => {
     const opening = termOpenings.current;
+    // With a category selected, of the glossary it goes in: in that category, in the one step (#1657).
+    const category = glossary?.packages.find((held) => held.id === packageId)?.categories.find((each) => each.id === glossarySelected);
     // With no glossary in the file, one is made: said after (DG3).
-    const answer = await glossaryActions.addTerm(packageId, text, definition, definedIn, !(glossary?.packages ?? []).some((held) => held.addable));
+    const answer = await glossaryActions.addTerm(packageId, text, definition, definedIn, category ? [category.id] : [], !(glossary?.packages ?? []).some((held) => held.addable));
     if (answer.element) {
-      // Added with a category selected, in the glossary it is of: in that category (#1657). A second
-      // edit, said as one, so that the Undo beside it is not taken for the term's.
-      const category = glossary?.packages.find((held) => held.id === packageId)?.categories.find((each) => each.id === glossarySelected);
-      if (category) await glossaryActions.setTermCategories(answer.element, [category.id]);
       if (opening !== termOpenings.current) return null;
       setAddingTerm(false);
       setGlossarySelected(answer.element);

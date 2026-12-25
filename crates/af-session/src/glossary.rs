@@ -45,9 +45,17 @@ impl Session {
         name: &str,
         text: &str,
         definition: Option<terms::Definition<'_>>,
+        categories: &[String],
     ) -> Result<(Made, ChangeRecord), TermError> {
         let before = self.document.clone();
-        let made = terms::add_term(&mut self.document, place, name, text, definition)?;
+        let made = terms::add_term(
+            &mut self.document,
+            place,
+            name,
+            text,
+            definition,
+            categories,
+        )?;
         let command = Command::AddTerm {
             package: place.package.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
@@ -55,6 +63,7 @@ impl Session {
             text: text.to_owned(),
             definition: definition.map_or_else(String::new, |given| given.text.to_owned()),
             language: definition.map(|given| given.language.to_owned()),
+            categories: categories.to_vec(),
         };
         let record = self.made(before, command, &made.mutation)?;
         Ok((made, record))

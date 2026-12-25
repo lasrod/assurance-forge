@@ -1688,6 +1688,10 @@ pub(crate) fn proposal(
                 elements: match &step.command {
                     Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
                     Command::UsePattern { goal, .. } => goal.iter().cloned().map(element).collect(),
+                    // A new term names its categories, not the glossary (#1657).
+                    Command::AddTerm { categories, .. } => {
+                        categories.iter().cloned().map(element).collect()
+                    }
                     // A line by its relationship, then the node its lines
                     // leave (its Strategy, or else its conclusion) and its
                     // premises, as a refusal names it, from the first of

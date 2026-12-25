@@ -105,7 +105,7 @@ fn a_glossary_is_added_in_one_undo_step_and_takes_a_term() {
     assert_eq!(added.name.as_deref(), Some("規格"));
     assert_eq!(added.name_language.as_deref(), Some("ja"));
     assert!(added.addable && added.terms.is_empty() && added.categories.is_empty());
-    let term = applied(core.add_term(Some(&made), "", "SOTIF", "", "en")).expect("a term");
+    let term = applied(core.add_term(Some(&made), "", "SOTIF", "", "en", &[])).expect("a term");
     assert_eq!(listed(&core, &made).terms[0].id, term);
     assert!(listed(&core, "tp").terms.is_empty());
     applied(core.undo());
@@ -251,4 +251,25 @@ fn an_agents_glossary_is_refused_as_a_persons_is() {
         assert_eq!(refusal.arguments[..2], ["1".to_owned(), code.to_owned()]);
         assert!(af_agent::meanings::meaning(code).is_some(), "{code}");
     }
+}
+
+#[test]
+fn an_agent_proposes_a_term_in_a_category_it_adds_and_the_change_names_it() {
+    let mut core = opened();
+    propose(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "addCategory", "package": "tp", "newPackageName": "", "name": "Methods", "as": "methods" }),
+            serde_json::json!({ "command": "addTerm", "package": "tp", "newPackageName": "", "text": "SOTIF", "categories": ["$methods"] }),
+        ],
+    )
+    .expect("filed");
+    let filed = core.review().expect("a review").proposals.remove(0);
+    // The category alone, not the glossary: what the user is told of it.
+    let named: Vec<&str> = filed.changes[1]
+        .elements
+        .iter()
+        .map(|element| element.id.as_str())
+        .collect();
+    assert_eq!(named, [filed.changes[0].created[0].as_str()]);
 }

@@ -363,7 +363,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             // The node's own module when none is named (W107, #1361).
             Some("setPublic") => &["module"],
             // A term needs its text alone (#1586).
-            Some("addTerm") => &["name", "definition", "language"],
+            Some("addTerm") => &["name", "definition", "language", "categories"],
             _ => &[],
         };
         for field in left_out {
@@ -373,6 +373,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             let of = &variant["properties"][field]["type"];
             let expected = if *field == "asContext" {
                 "boolean"
+            } else if *field == "categories" {
+                "array"
             } else {
                 "string"
             };
