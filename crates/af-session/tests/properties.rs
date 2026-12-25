@@ -312,6 +312,11 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             text: "brake".to_owned(),
             definition: ["Slows the car.", ""][choices.below(2)].to_owned(),
             language: flag.then(|| "ja".to_owned()),
+            categories: if flag {
+                vec![names.kept(&[Sacm::Category], choices)]
+            } else {
+                Vec::new()
+            },
         },
         30 => Command::SetTermText {
             element: names.kept(&[Sacm::Term, Sacm::Expression], choices),

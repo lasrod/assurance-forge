@@ -179,8 +179,12 @@ async function edits(core: Core): Promise<void> {
     await did(core.removeLine(line.relationship, ends, revision));
   }
 
-  const term = await did(core.addTerm(null, 'Glossary', 'free from unacceptable risk', 'With no risk that is unacceptable.', 'en'));
+  const term = await did(core.addTerm(null, 'Glossary', 'free from unacceptable risk', 'With no risk that is unacceptable.', 'en', []));
   const category = await did(core.addCategory(null, 'Glossary', 'Safety terms', 'en'));
+  if (category !== null) {
+    const within = await did(core.addTerm(null, 'Glossary', 'residual risk', '', 'en', [category]));
+    if (within !== null) await did(core.removeTerm(within));
+  }
   if (term !== null && category !== null) {
     await did(core.setTermText(term, 'definition', '受容できないリスクがないこと', 'ja'));
     await did(core.setTermCategories(term, [category]));

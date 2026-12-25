@@ -506,7 +506,7 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
     applied(core.set_text_in("G1", TextField::Statement, "安全である", JA));
     applied(core.set_text_in("G1", TextField::Identifier, "G9", JA));
-    applied(core.add_term(None, "Glossary", "hazard", "危害の源", JA));
+    applied(core.add_term(None, "Glossary", "hazard", "危害の源", JA, &[]));
     applied(core.add_module(None, "Braking"));
     let review = core.review().expect("review");
     let languages: Vec<_> = review.proposals[0]

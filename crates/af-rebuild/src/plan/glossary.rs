@@ -115,6 +115,7 @@ impl Planner<'_> {
                 text,
                 definition: String::new(),
                 language: None,
+                categories: Vec::new(),
             }
         };
         self.step(format!("term {id}"), command, Made::Term(id.clone()));

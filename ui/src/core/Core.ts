@@ -669,7 +669,7 @@ export interface Core {
    * one named `newPackageName`. Refused with AF-TERM-008 when the file has
    * several and none is named.
    */
-  addTerm(packageId: string | null, newPackageName: string, text: string, definition: string, language: string): Promise<EditResult>;
+  addTerm(packageId: string | null, newPackageName: string, text: string, definition: string, language: string, categories: string[]): Promise<EditResult>;
   /**
    * Sets the name, text, definition or source of a term: a definition in
    * `language`, one of `editLanguages` (LG1), a name taking it (LG6).

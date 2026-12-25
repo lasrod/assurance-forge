@@ -144,6 +144,7 @@ impl WasmCore {
         text: &str,
         definition: &str,
         language: &str,
+        categories: Vec<String>,
     ) -> Result<String, JsError> {
         json(&self.core.add_term(
             package.as_deref(),
@@ -151,6 +152,7 @@ impl WasmCore {
             text,
             definition,
             language,
+            &categories,
         ))
     }
 

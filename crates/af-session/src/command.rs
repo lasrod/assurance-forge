@@ -502,6 +502,10 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(with = "String")]
         language: Option<String>,
+        /// The SACM ids of its categories, in order, an id given twice kept
+        /// once; left out for none. Each must be a category (AF-TERM-006).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        categories: Vec<String>,
     },
     /// Set the name, text, definition or source of the term `element` (W41).
     SetTermText {
@@ -1122,9 +1126,12 @@ impl Command {
                 ..
             } => vec![relationship, claim],
             Command::Renumber { elements } => elements.iter_mut().collect(),
-            Command::AddTerm { package, .. } | Command::AddCategory { package, .. } => {
-                package.iter_mut().collect()
-            }
+            Command::AddTerm {
+                package,
+                categories,
+                ..
+            } => package.iter_mut().chain(categories).collect(),
+            Command::AddCategory { package, .. } => package.iter_mut().collect(),
             Command::SetTermCategories {
                 element,
                 categories,

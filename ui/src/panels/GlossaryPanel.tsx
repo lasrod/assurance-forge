@@ -48,7 +48,7 @@ const NAMED_USES = 5;
 
 export interface GlossaryActions {
   /** `newGlossary` when the file has none: one is made for the term, and the status says so. */
-  addTerm: (packageId: string | null, text: string, definition: string, language: string, newGlossary: boolean) => Promise<GlossaryAnswer>;
+  addTerm: (packageId: string | null, text: string, definition: string, language: string, categories: string[], newGlossary: boolean) => Promise<GlossaryAnswer>;
   /** A definition in `language`, one of the two (LG2); a name taking it (LG6). `onMade` hears the revision it made. */
   setTermText: (id: string, field: TermField, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;

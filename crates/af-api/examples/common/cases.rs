@@ -406,7 +406,7 @@ pub fn variant(
             // added by the glossary's command (W40).
             for index in 0..stress.terms {
                 let text = phrase(index, language);
-                match core.add_term(None, "Glossary", &text, "", "en") {
+                match core.add_term(None, "Glossary", &text, "", "en", &[]) {
                     EditResult::Applied { .. } => {}
                     other => return Err(format!("term {text}: {other:?}")),
                 }

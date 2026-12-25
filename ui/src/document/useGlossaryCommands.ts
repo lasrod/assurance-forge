@@ -39,12 +39,12 @@ export function useGlossaryCommands({ coreRef, shown, edit }: Pick<Edits, 'coreR
   );
   /**
    * Adds a term written `text`, defined as `definition` in `language`, to
-   * `packageId` or the file's one (W40); `newGlossary` when the file has none, and the status says one
+   * `packageId` or the file's one, in `categories` (W40); `newGlossary` when the file has none, and the status says one
    * was made for it.
    */
   const addTerm = useCallback(
-    (packageId: string | null, newPackageName: string, text: string, definition: string, language: string, newGlossary: boolean, onShown: EditShown) =>
-      glossaryEdit((on) => on.addTerm(packageId, newPackageName, text, definition, language), onShown, {
+    (packageId: string | null, newPackageName: string, text: string, definition: string, language: string, categories: string[], newGlossary: boolean, onShown: EditShown) =>
+      glossaryEdit((on) => on.addTerm(packageId, newPackageName, text, definition, language, categories), onShown, {
         kind: 'termAdded',
         name: text.trim(),
         // A term's text is in no language (LG7).

@@ -602,6 +602,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("addTerm", "name"),
     ("addTerm", "definition"),
     ("addTerm", "language"),
+    ("addTerm", "categories"),
 ];
 
 /// `propose`: a group of the editor's commands, filed as a proposal for the

@@ -396,8 +396,8 @@ export function createWasmCalls(
     proposing: async () => checked(() => parse<Proposing>(core.proposing())),
     termUses: async () => checked(() => parse<TermUses>(core.termUses())),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
-    addTerm: async (packageId, newPackageName, text, definition, language) =>
-      answered<EditResult>(core.addTerm(packageId ?? undefined, newPackageName, text, definition, language)),
+    addTerm: async (packageId, newPackageName, text, definition, language, categories) =>
+      answered<EditResult>(core.addTerm(packageId ?? undefined, newPackageName, text, definition, language, categories)),
     setTermText: async (id, field, text, language) => answered<EditResult>(core.setTermText(id, field, text, language)),
     setTermCategories: async (id, categories) => answered<EditResult>(core.setTermCategories(id, categories)),
     removeTerm: async (id) => answered<EditResult>(core.removeTerm(id)),

@@ -19,6 +19,7 @@ pub(crate) fn add_term(
     text: String,
     definition: String,
     language: String,
+    categories: Vec<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     Ok(lock(&state)?.core.add_term(
@@ -27,6 +28,7 @@ pub(crate) fn add_term(
         &text,
         &definition,
         &language,
+        &categories,
     ))
 }
 

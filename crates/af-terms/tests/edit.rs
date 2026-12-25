@@ -73,6 +73,7 @@ fn w40_a_term_is_added_to_the_package_chosen_as_a_term() {
         " Fault ",
         " fault ",
         None,
+        &[],
     )
     .expect("added");
     let back = strict(&document);
@@ -89,8 +90,15 @@ fn w40_a_term_is_added_to_the_package_chosen_as_a_term() {
         Some(made.element.as_str())
     );
     // No name: none is written, and the term is shown by its text (L2).
-    let unnamed =
-        add_term(&mut document, place(Some("tp_core")), "", "SOTIF", None).expect("added");
+    let unnamed = add_term(
+        &mut document,
+        place(Some("tp_core")),
+        "",
+        "SOTIF",
+        None,
+        &[],
+    )
+    .expect("added");
     assert_eq!(
         term(&glossary(&strict(&document), "en"), &unnamed.element).name,
         None
@@ -98,11 +106,54 @@ fn w40_a_term_is_added_to_the_package_chosen_as_a_term() {
 }
 
 #[test]
+fn w40_a_term_is_added_in_its_categories_in_the_same_step() {
+    let mut document = sample("terms.sacm.xmi");
+    let categories = ["cat_risk", "cat_scope", "cat_risk"].map(str::to_owned);
+    let definition = af_terms::edit::Definition {
+        text: "An abnormal condition.",
+        language: "en",
+    };
+    let made = add_term(
+        &mut document,
+        place(Some("tp_core")),
+        "",
+        "fault",
+        Some(definition),
+        &categories,
+    )
+    .expect("added");
+    let found = glossary(&strict(&document), "en");
+    let added = term(&found, &made.element);
+    let named: Vec<&str> = added.categories.iter().map(|c| c.id.as_str()).collect();
+    // In the order given, each once.
+    assert_eq!(named, ["cat_risk", "cat_scope"]);
+    assert_eq!(added.definition.as_deref(), Some("An abnormal condition."));
+
+    // No category, a term or an id the file does not have: nothing is added.
+    for wrong in ["term_odd", "gone"] {
+        let mut document = sample("terms.sacm.xmi");
+        let categories = ["cat_risk", wrong].map(str::to_owned);
+        assert_eq!(
+            refusal(add_term(
+                &mut document,
+                place(Some("tp_core")),
+                "",
+                "fault",
+                None,
+                &categories
+            )),
+            Refusal::NotACategory
+        );
+        assert_eq!(document, sample("terms.sacm.xmi"));
+    }
+}
+
+#[test]
 fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
     // Several packages and none chosen: asked for (L1).
     let mut document = sample("terms.sacm.xmi");
     assert_eq!(
-        refusal(add_term(&mut document, place(None), "", "fault", None)),
+        refusal(add_term(&mut document, place(None), "", "fault", None, &[])),
         Refusal::ChoosePackage
     );
     // An interface, or anything else, is no place for one.
@@ -112,7 +163,8 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
             place(Some("G1")),
             "",
             "fault",
-            None
+            None,
+            &[]
         )),
         Refusal::NotAPackage
     );
@@ -122,7 +174,8 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
             place(Some("tp_core")),
             "",
             "  ",
-            None
+            None,
+            &[]
         )),
         Refusal::TextEmpty
     );
@@ -133,7 +186,8 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
             place(Some("tp_core")),
             "",
             "ISO 26262",
-            None
+            None,
+            &[]
         )),
         Refusal::TextTaken
     );
@@ -141,7 +195,7 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
 
     // One package: it.
     let mut one = sample("acps.sacm.xmi");
-    let first = add_term(&mut one, place(None), "", "fault", None).expect("added");
+    let first = add_term(&mut one, place(None), "", "fault", None, &[]).expect("added");
     let made = one
         .get(first.element.as_str())
         .and_then(|term| term.parent())
@@ -157,7 +211,7 @@ fn w40_the_package_is_the_one_the_file_has_or_a_new_one_or_asked_for() {
         Some("Glossary")
     );
     // The next goes into the one made.
-    let second = add_term(&mut one, place(None), "", "hazard", None).expect("added");
+    let second = add_term(&mut one, place(None), "", "hazard", None, &[]).expect("added");
     let back = strict(&one);
     let found = glossary(&back, "en");
     assert_eq!(found.packages.len(), 1);
@@ -396,8 +450,15 @@ fn w110_a_glossary_is_added_empty_beside_the_others_and_takes_terms() {
     );
     assert_eq!(element.children().count(), 0);
     // A term goes in it, by its id.
-    let term = add_term(&mut document, place(Some(&made.element)), "", "SOTIF", None)
-        .expect("a term in it");
+    let term = add_term(
+        &mut document,
+        place(Some(&made.element)),
+        "",
+        "SOTIF",
+        None,
+        &[],
+    )
+    .expect("a term in it");
     let found = glossary(&strict(&document), "en");
     let held = found
         .packages

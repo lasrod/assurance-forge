@@ -221,7 +221,10 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'foldStrategy':
       return t('proposalChangeFold', { node: node(a) });
     case 'addTerm':
-      return t('proposalChangeAddTerm');
+      // Its categories by name, else by id (#1657).
+      return change.elements.length === 0
+        ? t('proposalChangeAddTerm')
+        : t('proposalChangeAddTermIn', { categories: change.elements.map((each) => term(each) ?? clean(each.id)).join(t('listSeparator')) });
     case 'declareParameter':
       // Its token, then its definition, as the command gives them (W79).
       return t('proposalChangeDeclareParameter', { token: texts[0] ?? '' });

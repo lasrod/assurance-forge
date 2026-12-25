@@ -233,6 +233,14 @@ test('a term added with a category selected goes in it, though it is closed', as
   await expect(item(page, 'fault')).toBeFocused();
   await expect(item(page, 'fault')).toHaveAttribute('aria-level', '3');
   await expect(page.getByTestId('glossary-term-categories')).toHaveText('Risk');
+  // One step: said as the term added, and one undo takes it away whole.
+  await expect(status(page)).toHaveText('Term fault added.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(item(page, 'fault')).toHaveCount(0);
+  await expect(risk).toHaveText(/^Risk\s*2 terms$/);
+  await page.keyboard.press('ControlOrMeta+y');
+  await expect(item(page, 'fault')).toHaveAttribute('aria-level', '3');
   // In the other glossary, chosen in the dialog, there is no such category.
   await risk.click();
   await page.getByTestId('glossary-add').click();

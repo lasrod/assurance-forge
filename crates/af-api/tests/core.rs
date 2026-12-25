@@ -2427,7 +2427,7 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
         element: Some(added),
         revision,
         ..
-    } = core.add_term(Some("tp_core"), "Glossary", "fault", "", "en")
+    } = core.add_term(Some("tp_core"), "Glossary", "fault", "", "en", &[])
     else {
         panic!("not added");
     };
@@ -2438,7 +2438,7 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
     );
     // Several packages and none chosen: asked for.
     assert_eq!(
-        core.add_term(None, "Glossary", "x", "", "en"),
+        core.add_term(None, "Glossary", "x", "", "en", &[]),
         EditResult::Refused {
             code: "AF-TERM-008".to_owned()
         }
@@ -2466,6 +2466,38 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
     assert!(term(&core, &added).is_some_and(|t| t.definition.is_none()));
     core.undo();
     assert!(term(&core, &added).is_none());
+
+    // Added in a category: one step, taken back and made again whole (#1657).
+    let risk = ["cat_risk".to_owned()];
+    let EditResult::Applied {
+        element: Some(within),
+        ..
+    } = core.add_term(Some("tp_core"), "Glossary", "fault", "x", "en", &risk)
+    else {
+        panic!("not added");
+    };
+    let in_risk = |core: &Core| {
+        term(core, &within).is_some_and(|t| t.categories.iter().any(|c| c.id == "cat_risk"))
+    };
+    assert!(in_risk(&core));
+    core.undo();
+    assert!(term(&core, &within).is_none());
+    core.redo();
+    assert!(in_risk(&core));
+    core.undo();
+    assert_eq!(
+        core.add_term(
+            Some("tp_core"),
+            "Glossary",
+            "fault",
+            "",
+            "en",
+            &["term_odd".to_owned()]
+        ),
+        EditResult::Refused {
+            code: "AF-TERM-006".to_owned()
+        }
+    );
 
     // What uses a term, as the interface words it.
     let uses = core
@@ -2535,8 +2567,8 @@ fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
             core.set_text("G1", TextField::Identifier, text),
             core.set_text("G1", TextField::Name, text),
             core.set_text("G1", TextField::Statement, text),
-            core.add_term(Some("tp_core"), "Glossary", text, "", "en"),
-            core.add_term(Some("tp_core"), "Glossary", "fault", text, "en"),
+            core.add_term(Some("tp_core"), "Glossary", text, "", "en", &[]),
+            core.add_term(Some("tp_core"), "Glossary", "fault", text, "en", &[]),
             core.set_term_text("term_odd", TermField::Name, text),
             core.set_term_text("term_odd", TermField::Text, text),
             core.set_term_text("term_odd", TermField::Definition, text),
@@ -5160,7 +5192,7 @@ fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
             .find(|term| term.value == "fault")
     };
     assert_eq!(
-        core.add_term(Some("tp_core"), "Glossary", "fault", "x", "fr"),
+        core.add_term(Some("tp_core"), "Glossary", "fault", "x", "fr", &[]),
         EditResult::Refused {
             code: "AF-EDIT-127".to_owned()
         }
@@ -5171,7 +5203,8 @@ fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
             "Glossary",
             "fault",
             "An abnormal condition.",
-            "en"
+            "en",
+            &[]
         ),
         EditResult::Applied { .. }
     ));
