@@ -124,7 +124,9 @@ The maintainer releases; a release is built by the **Release** workflow
    them), makes
    the capabilities and the website's files again, and adds the files every
    later version is to read (`cargo run -p af-api --example kept`,
-   [docs/testing/compatibility.md](docs/testing/compatibility.md)). Its description
+   [docs/testing/compatibility.md](docs/testing/compatibility.md)).
+   [The OWASP page](docs/security/owasp.md#how-this-page-is-kept-current) is read
+   again, statuses and gaps. Its description
    answers the four points of
    [At a release](docs/engineering/compatibility.md#at-a-release): what breaks,
    what a user does about it, the test of each changed format, and the

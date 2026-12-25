@@ -2072,7 +2072,7 @@ fn development() -> Node {
                 "Appropriate: every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing, and every practice of NIST SSDF 1.1 is met, or its gap is recorded and accepted in writing.",
             ),
             Context(
-                "NIST SSDF 1.1 is met in part: 10 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), verifying a release's integrity (PS.2), reviewing the design (PW.2) and testing the software (PW.8). The assessment G1.5.1 cites names each gap.",
+                "NIST SSDF 1.1 is met in part: 7 of its 19 practices are assessed as partly met, among them protecting the code (PS.1), reviewing the design (PW.2), reusing well-secured software (PW.4) and reviewing the code (PW.7). The assessment G1.5.1 cites names each gap.",
             ),
             Strategy(
                 "Argument over the security requirements assessed, the checks on each change to main, the checks run on a schedule, and how the build that ships is hardened.",
