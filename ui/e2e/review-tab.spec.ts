@@ -97,7 +97,9 @@ test('Show done and Selected element only', async ({ page }) => {
   await filled(page);
   // P2 rejected: done, hidden until asked for.
   await rows(page).filter({ hasText: 'P2 ·' }).click();
-  await page.getByTestId('review-proposal-reject').click();
+  // Others wait: Reject…, which asks why, is under More (#1649).
+  await page.getByTestId('review-proposal-more').click();
+  await page.getByRole('menuitem', { name: 'Reject…' }).click();
   await page.getByTestId('proposal-reject-confirm').click();
   await expect(rows(page)).toHaveCount(3);
   await page.getByTestId('review-view').click();

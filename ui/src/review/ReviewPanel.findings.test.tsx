@@ -69,7 +69,7 @@ const actions: ReviewActions = {
   remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, accept: none, acceptNow: async () => null, rejectNow: async () => null, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -461,7 +461,7 @@ describe('a proposal removed (#1054)', () => {
 
 describe('Accept and open next (RT9)', () => {
   const change = { command: 'setText', elements: [], texts: [], fields: [], created: [] } as unknown as ReviewProposal['changes'][number];
-  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [], changes: [change], ...more }) as unknown as ReviewProposal;
+  const one = (id: string, more: Partial<ReviewProposal> = {}) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [], builtOnIt: [], changes: [change], ...more }) as unknown as ReviewProposal;
   const accepted = { status: 'accepted', by: null, at: 1 } as unknown as ReviewProposal['status'];
   const holding = (...proposals: ReviewProposal[]) => ({ ...review, findings: [], proposals }) as unknown as Review;
   const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
@@ -549,6 +549,32 @@ describe('Accept and open next (RT9)', () => {
     await act(async () => {});
     expect(previewed).toEqual([]);
     expect(heading()?.textContent).toContain('P9');
+  });
+
+  it('Reject and open next does the same, and asks first where others are built on it', async () => {
+    const rejected: string[] = [];
+    previewed = [];
+    const base = accepting('made');
+    const using = { ...base, proposals: { ...base.proposals, rejectNow: async (id: string) => (rejected.push(id), { kind: 'proposalRejected' as const, ids: [id] }) } };
+    const none = { builtOnIt: [] };
+    show({ actions: using }, holding(one('P1', { builtOnIt: ['P3'] }), one('P2', none), one('P3', { ...none, after: 'P1' })));
+    act(() => row('P1').click());
+    await act(async () => {});
+    const next = () => host.querySelector<HTMLElement>('[data-testid="review-proposal-reject-next"]');
+    expect(next()).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal-reject"]')).not.toBeNull();
+    act(() => row('P2').click());
+    await act(async () => {});
+    // Reject…, which asks why, is under More.
+    expect(host.querySelector('[data-testid="review-proposal-reject"]')).toBeNull();
+    previewed = [];
+    act(() => next()!.click());
+    await act(async () => {});
+    show({ actions: using }, holding(one('P1', { builtOnIt: ['P3'] }), one('P2', { ...none, status: { status: 'rejected', by: null, at: 1, note: null } }), one('P3', { ...none, after: 'P1' })));
+    await act(async () => {});
+    expect(rejected).toEqual(['P2']);
+    expect(previewed).toEqual(['P1']);
+    expect(document.activeElement).toBe(heading());
   });
 
   it('is offered only while another can be accepted after it', async () => {

@@ -285,6 +285,25 @@ test('Accept and open next chooses one the accept made stale, to be checked firs
   await expect(page.getByTestId('review-proposal-accept-next')).toBeVisible();
 });
 
+test('the Proposals filter lists each under the one it is built on, and Reject and open next goes on down it', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await panel(page).getByRole('radio', { name: 'Proposals 4' }).click();
+  await expect(rows(page)).toHaveText([/^P1 · /, /^P2 · /, /^P3 · /, /^P4 · /]);
+  for (const [id, level] of [['P2', '2'], ['P3', '3']] as const) await expect(row(page, id)).toHaveAttribute('data-level', level);
+  // Others are built on P1: its rejection asks about them.
+  await choose(page, 'P1');
+  await expect(page.getByTestId('review-proposal-reject-next')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-reject')).toBeVisible();
+  await choose(page, 'P4');
+  await expect(banner(page)).toContainText('Previewing P4');
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P4 rejected. Previewing proposal P1: your edits go into it, not the case.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(heading(page)).toBeFocused();
+  await expect(row(page, 'P4')).toHaveCount(0);
+});
+
 test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
   await opened(page);
   await fourth(page, 'G5');
@@ -303,4 +322,32 @@ test('Undo straight after Accept and open next takes back what was accepted, not
   // P1 has all its changes.
   await choose(page, 'P1');
   await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
+
+test('Undo straight after Reject and open next changes nothing, and says where the rejected one is', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(heading(page)).toBeFocused();
+  const changes = await page.getByTestId('proposal-commands').textContent();
+  // Pressed twice, it takes nothing out of P1 either.
+  for (let press = 0; press < 2; press += 1) {
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.getByTestId('status')).toHaveText('Nothing undone. Still rejected: proposal P4. View ▸ Show done lists it.');
+  }
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('proposal-commands')).toHaveText(changes ?? '');
+});
+
+test('a double click on Reject and open next asks nothing of the next', async ({ page }) => {
+  await opened(page);
+  await fourth(page, 'G5');
+  await choose(page, 'P4');
+  await page.getByTestId('review-proposal-reject-next').dblclick({ delay: 150 });
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(page, 'P1')).toHaveCount(1);
 });

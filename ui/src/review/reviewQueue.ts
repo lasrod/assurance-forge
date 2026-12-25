@@ -15,8 +15,15 @@ export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'challenges' | 'ag
 /** How findings are ordered: by element in the argument's order, by guideline, or by kind of doubt (CR10). */
 export type ReviewOrder = 'node' | 'guideline' | 'doubt';
 
-/** A row of the list: a finding or a proposal, at level 1, or 2 under the finding it answers. */
-export type QueueItem = { kind: 'finding'; finding: ReviewFinding; level: 1 } | { kind: 'proposal'; proposal: ReviewProposal; level: 1 | 2 };
+/** The deepest a proposal is indented under those it is built on: what DATUM's list draws. */
+const DEEPEST = 4;
+
+/**
+ * A row of the list: a finding or a proposal, at level 1, or 2 under the
+ * finding it answers; under the Proposals filter, one deeper than the
+ * proposal it is built on (#1649).
+ */
+export type QueueItem = { kind: 'finding'; finding: ReviewFinding; level: 1 } | { kind: 'proposal'; proposal: ReviewProposal; level: 1 | 2 | 3 | 4 };
 
 /**
  * A finding waits on the user while open and its node is in the case: a
@@ -143,6 +150,19 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
     rows.push({ kind: 'finding', finding, level: 1 });
     for (const proposal of proposals) if (under(proposal) === finding) rows.push({ kind: 'proposal', proposal, level: 2 });
   };
+  // Proposals alone: each followed by those built on it, so that down the
+  // list each can be accepted after those above it (#1649). Under one that
+  // waits as it does; built on one not listed, it stands in its own place.
+  if (filter === 'proposals') {
+    const parentOf = (proposal: ReviewProposal) => proposals.find((each) => each.id === proposal.after && proposalWaits(each) && proposalWaits(proposal));
+    const place = (proposal: ReviewProposal, depth: number) => {
+      rows.push({ kind: 'proposal', proposal, level: Math.min(depth, DEEPEST) as 1 | 2 | 3 | 4 });
+      for (const each of proposals) if (parentOf(each) === proposal) place(each, depth + 1);
+    };
+    const first = proposals.filter((each) => parentOf(each) === undefined);
+    for (const proposal of [...first.filter(proposalWaits), ...first.filter((each) => !proposalWaits(each))]) place(proposal, 1);
+    return rows;
+  }
   // What waits first: proposals that answer no finding shown, then findings.
   for (const proposal of loose.filter(proposalWaits)) rows.push({ kind: 'proposal', proposal, level: 1 });
   for (const finding of findings.filter(findingWaits)) add(finding);
@@ -164,7 +184,8 @@ export interface ElementGroup {
  * The rows of the By-element order under their elements (#1031): a finding
  * under its element; a proposal under the element of the finding it
  * answers, of `findings`, whether it stands under that finding or not; any
- * other under the first element it names that is drawn (`proposalNode`).
+ * other under the first element it names that is drawn (`proposalNode`). One
+ * indented stays under the element of the row it is indented under.
  * The groups come in the order of their first rows, so what waits stays
  * first and the argument's order holds among them; within a group, the rows
  * keep the list's order.
@@ -177,8 +198,8 @@ export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposa
     return finding && finding.state.state !== 'orphaned' ? finding.node.id : null;
   };
   for (const row of rows) {
-    const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level === 2 ? last : (answered(row.proposal) ?? proposalNode(row.proposal));
-    if (row.kind === 'finding') last = node;
+    const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level > 1 ? last : (answered(row.proposal) ?? proposalNode(row.proposal));
+    if (row.level === 1) last = node;
     const group = groups.get(node);
     if (group) group.push(row);
     else groups.set(node, [row]);

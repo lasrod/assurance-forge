@@ -458,7 +458,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoAccept, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -864,12 +864,12 @@ export function App({
     [furtherDescriptionWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
-  // Edit ▸ Undo and Ctrl+Z: straight after Accept and open next, the accept
-  // rather than a change of the proposal it opened (RT9).
-  const undoAcceptLatest = useRef(undoAccept);
-  undoAcceptLatest.current = undoAccept;
+  // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
+  // the decision rather than a change of the proposal it opened (RT9).
+  const undoDecisionLatest = useRef(undoDecision);
+  undoDecisionLatest.current = undoDecision;
   const undoAsAsked = useCallback(() => {
-    void undoAcceptLatest.current().then((done) => {
+    void undoDecisionLatest.current().then((done) => {
       if (!done) undo();
     });
   }, [undo]);

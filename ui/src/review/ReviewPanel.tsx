@@ -28,7 +28,7 @@ import { RecordedAs } from './ReviewerDialog';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
 import { applyKeyShortcuts, isApplyShortcut } from '../shell/shortcuts';
-import type { ProposalAccepted } from '../document/documentState';
+import type { ProposalAccepted, ProposalDecided, ProposalRejected } from '../document/documentState';
 import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 import { caseText, langOf } from '../shared/caseText';
 import {
@@ -82,7 +82,7 @@ export interface ProposalActions {
    * and selects `node` once it is shown; with null, goes back to the case
    * (RT9). Answered once what was asked last is shown.
    */
-  preview: (id: string | null, node: string | null, accepted?: ProposalAccepted) => Promise<void>;
+  preview: (id: string | null, node: string | null, decided?: ProposalDecided) => Promise<void>;
   accept: (id: string) => void;
   /**
    * Accepts with no question, resolving the finding it answers (RT9).
@@ -90,6 +90,8 @@ export interface ProposalActions {
    * refused, or its save was, and nothing else is to be opened.
    */
   acceptNow: (id: string) => Promise<ProposalAccepted | null>;
+  /** Rejects with no question and no reason, for the next to be opened (#1649); null when it was refused. */
+  rejectNow: (id: string) => Promise<ProposalRejected | null>;
   reject: (id: string) => void;
   /** Asks to accept the chain from `id`, it and those built on it in a line (AU4). */
   acceptChain: (id: string) => void;
@@ -712,10 +714,10 @@ export function ReviewPanel({
   // elsewhere.
   const previewing = useRef(0);
   const askedFor = useRef<string | null>(null);
-  const toDiagram = (id: string | null, node: string | null, accepted?: ProposalAccepted) => {
+  const toDiagram = (id: string | null, node: string | null, decided?: ProposalDecided) => {
     previewing.current += 1;
     askedFor.current = id;
-    return actions.proposals.preview(id, node, accepted).finally(() => {
+    return actions.proposals.preview(id, node, decided).finally(() => {
       previewing.current -= 1;
     });
   };
@@ -742,10 +744,10 @@ export function ReviewPanel({
   /**
    * Chooses the item `key`: a proposal that waits is previewed, anything
    * else goes back to the case (RT9). With `select`, its node is selected,
-   * once the proposal is shown when it is previewed. `accepted` is what was
-   * accepted just before, said with it.
+   * once the proposal is shown when it is previewed. `decided` is what was
+   * accepted or rejected just before, said with it.
    */
-  const choose = (key: string, select: boolean, accepted?: ProposalAccepted): Promise<void> | undefined => {
+  const choose = (key: string, select: boolean, decided?: ProposalDecided): Promise<void> | undefined => {
     // A choice forgets the row a removal was to choose, and the proposal to open after an accept.
     setChooseNext(null);
     setOpenNext(null);
@@ -769,7 +771,7 @@ export function ReviewPanel({
       return;
     }
     // Its node is selected once what it is on is shown.
-    return toDiagram(shown === 'case' ? null : shown.preview, node, accepted);
+    return toDiagram(shown === 'case' ? null : shown.preview, node, decided);
   };
   // The row now in a removed one's place, chosen once the review read again
   // no longer holds the removed one (#1054): the removal's answer comes
@@ -786,37 +788,36 @@ export function ReviewPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, chooseNext]);
   /**
-   * Accept and open next (RT9): the proposal accepted, and the proposals
-   * listed as it was. `said` is null until the accept is answered. The next
+   * Accept, or Reject, and open next (RT9): the proposal decided on, and the proposals
+   * listed as it was. `said` is null until that is answered. The next
    * is chosen from the review read after it, once those that wait are made
    * again on the case as it now is: before, one may be shown as it no longer is.
    */
-  const [openNext, setOpenNext] = useState<{ from: string; listed: string[]; said: ProposalAccepted | null } | null>(null);
+  const [openNext, setOpenNext] = useState<{ from: string; listed: string[]; said: ProposalDecided | null } | null>(null);
   // The one opened so, until it is shown: not accepted before it is seen.
   const [arriving, setArriving] = useState<string | null>(null);
-  const accepting = useRef(false);
-  const [acceptUnderway, setAcceptUnderway] = useState(false);
+  const deciding = useRef(false);
+  const [underway, setUnderway] = useState(false);
   const listedProposals = () =>
     shownLists.current.flat(2).flatMap((key) => (key.startsWith('proposal:') ? [key.slice('proposal:'.length)] : []));
-  const acceptAndOpenNext = (id: string) => {
-    // A second click or press before the first is answered accepts nothing more.
-    if (accepting.current) return;
-    accepting.current = true;
-    setAcceptUnderway(true);
+  const decideAndOpenNext = (id: string, decide: (id: string) => Promise<ProposalDecided | null>) => {
+    // A second click or press before the first is answered decides nothing more.
+    if (deciding.current) return;
+    deciding.current = true;
+    setUnderway(true);
     const listed = listedProposals();
     setOpenNext({ from: id, listed, said: null });
-    // The bar's button goes with what is accepted: focus waits on its heading.
+    // The bar's button goes with what is decided: focus waits on its heading.
     heading()?.focus();
-    void actions.proposals
-      .acceptNow(id)
+    void decide(id)
       .then(
         // Unless another item was chosen meanwhile, which is then kept.
         (said) => setOpenNext((now) => (now?.from === id && said ? { ...now, said } : null)),
         () => setOpenNext(null),
       )
       .finally(() => {
-        accepting.current = false;
-        setAcceptUnderway(false);
+        deciding.current = false;
+        setUnderway(false);
       });
   };
   const nextHeading = useRef<string | null>(null);
@@ -824,7 +825,7 @@ export function ReviewPanel({
     if (openNext === null || openNext.said === null || !acting) return;
     // The case edited or the accept undone since, another proposal opened, or
     // a text being written elsewhere: the user has gone on to something else.
-    const made = openNext.said.made;
+    const made = openNext.said.kind === 'proposalAccepted' ? openNext.said.made : undefined;
     const at = document.activeElement;
     const writing = at instanceof HTMLElement && at.matches('input:not([type="radio"], [type="checkbox"]), textarea') && !panelRoot.current?.contains(at);
     if ((made !== undefined && caseRevision !== null && caseRevision > made) || (open !== null && open !== openNext.from) || writing) {
@@ -944,7 +945,7 @@ export function ReviewPanel({
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),
-            row.level === 1 && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
+            (row.level === 1 || filter === 'proposals') && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
             row.proposal.by,
             row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
           ]),
@@ -1089,6 +1090,13 @@ export function ReviewPanel({
   /** Whether the proposal chosen can be accepted alone and another opened: not a new pattern, which opens in place of the case. */
   const acceptsToNext = (each: ReviewProposal) =>
     proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0 && nextProposal(listedProposals(), each.id, proposals) !== null;
+  /**
+   * Whether the proposal chosen can be rejected with no question and another
+   * opened (#1649): not one others are built on, as its rejection leaves
+   * them stale, and Reject… asks about them.
+   */
+  const rejectsToNext = (each: ReviewProposal) =>
+    proposalOffers(each, open).includes('reject') && each.changes.length > 0 && each.pattern === null && each.builtOnIt.length === 0 && nextProposal(listedProposals(), each.id, proposals) !== null;
   /** What can be done to the proposal chosen (PP6, PP7, AU4). */
   const proposalBar = (chosenProposal: ReviewProposal) => {
     const offers = proposalOffers(chosenProposal, open);
@@ -1096,14 +1104,17 @@ export function ReviewPanel({
     const { id, after } = chosenProposal;
     const nothing = chosenProposal.changes.length === 0 && chosenProposal.pattern === null;
     // Being made again on the case: what needs it made waits for it.
-    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || acceptUnderway;
+    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
+    const rejectsNext = rejectsToNext(chosenProposal);
+    // `detail`: the second press of a double click on an "open next" lands on
+    // whichever button of the next proposal is in its place, and does nothing.
     return (
       <>
         {toNext && (
           // No question asked, and the next one opened: for going through many (RT9).
           // The next one's button is in the same place: a double click accepts one, not the next unread.
-          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && acceptAndOpenNext(id)}>
+          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.acceptNow)}>
             {t('proposalAcceptNext')}
           </Button>
         )}
@@ -1115,28 +1126,34 @@ export function ReviewPanel({
             data-testid="review-proposal-accept"
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
-            onClick={() => !waits && after === null && !nothing && actions.proposals.accept(id)}
+            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
         )}
         {offers.includes('openPattern') && (
-          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} reason={t('checking')} onClick={() => !checking && actions.proposals.openPattern(id)}>
+          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} reason={t('checking')} onClick={(event) => event.detail <= 1 && !checking && actions.proposals.openPattern(id)}>
             {t('proposalOpenPattern')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
-          <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={() => !waits && actions.proposals.acceptChain(id)}>
+          <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
           </Button>
         )}
         {offers.includes('remake') && (
-          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} reason={t('checking')} onClick={() => !waits && check(id)}>
+          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && check(id)}>
             {t('proposalRemake')}
           </Button>
         )}
-        {offers.includes('reject') && (
-          <Button data-testid="review-proposal-reject" unavailable={checking} reason={t('checking')} onClick={() => acting && actions.proposals.reject(id)}>
+        {rejectsNext && (
+          // Reject…, which asks why, is then under More: the bar keeps to one of the two.
+          <Button data-testid="review-proposal-reject-next" unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.rejectNow)}>
+            {t('proposalRejectNext')}
+          </Button>
+        )}
+        {offers.includes('reject') && !rejectsNext && (
+          <Button data-testid="review-proposal-reject" unavailable={checking} reason={t('checking')} onClick={(event) => event.detail <= 1 && acting && actions.proposals.reject(id)}>
             {t('proposalReject')}
           </Button>
         )}
@@ -1147,8 +1164,14 @@ export function ReviewPanel({
             onAction={(action, anchor) => {
               if (action === 'remove') ask('remove', anchor as Element | null);
               if (action === 'why') ask('why', anchor as Element | null);
+              if (action === 'reject' && acting) actions.proposals.reject(id);
             }}
           >
+            {rejectsNext ? (
+              <MenuItem id="reject" unavailable={checking} reason={t('checking')}>
+                {t('proposalReject')}
+              </MenuItem>
+            ) : null}
             {offers.includes('why') ? (
               <MenuItem id="why" unavailable={checking} reason={t('checking')} data-testid="review-proposal-why-edit">
                 {t('proposalWhyEdit')}
