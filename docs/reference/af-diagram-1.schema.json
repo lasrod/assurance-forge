@@ -65,7 +65,7 @@
     },
     "legend": {
       "type": "array",
-      "description": "The legend (#1320): each GSN symbol the argument views draw, once, in the legend's order (af_layout::legend), as a code the viewer words as the app does (DX23), with its drawing made by the drawing's own code. Absent when the views draw none of them; never the architecture view's symbols.",
+      "description": "The legend (#1320): each symbol the argument and architecture views draw, once, in the legend's order (af_layout::legend), as a code the viewer words as the app does (DX23), with its drawing made by the drawing's own code. Absent when the views draw none of them. Written before #1683, it holds none of the architecture view's.",
       "items": { "$ref": "#/$defs/legendEntry" }
     }
   },
@@ -75,7 +75,7 @@
       "required": ["symbol", "group", "drawing"],
       "properties": {
         "symbol": { "type": "string", "description": "The symbol's code, as the core's LegendSymbol: goal, strategy, supportedBy, awayGoal, contractReference, assuranceClaimPoint, challenge, defeated and the others." },
-        "group": { "type": "string", "enum": ["elements", "relationships", "decorators", "modules", "confidence"], "description": "The group it is listed under." },
+        "group": { "type": "string", "enum": ["elements", "relationships", "decorators", "modules", "architecture", "confidence"], "description": "The group it is listed under." },
         "drawing": { "$ref": "#/$defs/element", "description": "The symbol drawn as an SVG tree, hidden from assistive technology (aria-hidden) and holding no id: its name and meaning are the viewer's words beside it." }
       }
     },

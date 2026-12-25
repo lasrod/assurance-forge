@@ -411,12 +411,15 @@
     {
       "id": "AF-PLAT-111",
       "title": "A legend of GSN's symbols",
-      "description": "A Legend panel, off at first and turned on from View ▸ Panels or its button beside Fit, lists GSN's symbols and arrows, the ones the diagram shown draws or all of them, each drawn as the diagram draws it with its name and meaning, in English and Japanese; the exported page and the website kit carry a Legend of the symbols their diagrams draw.",
+      "description": "A Legend panel, off at first and turned on from View ▸ Panels or its button beside Fit, lists GSN's symbols and arrows, those of the architecture view among them, the ones the diagram shown draws or all of them, each drawn as the diagram draws it with its name and meaning, in English and Japanese; the exported page and the website kit carry a Legend of the symbols their diagrams draw.",
       "status": "available",
       "milestone": 1,
       "tests": [
         "crates/af-layout/tests/legend.rs::each_piece_is_well_formed_and_draws_its_own_symbol",
+        "crates/af-layout/tests/legend.rs::the_legend_lists_exactly_what_an_architecture_view_draws",
         "crates/af-api/tests/legend.rs::in_this_case_is_what_the_diagram_shown_draws",
+        "crates/af-api/tests/legend.rs::in_the_architecture_view_in_this_case_is_exactly_what_it_draws",
+        "crates/af-api/tests/export.rs::the_page_s_legend_lists_the_architecture_view_s_symbols",
         "crates/af-api/tests/export.rs::the_page_carries_the_legend_of_the_symbols_its_diagram_draws",
         "ui/src/diagram/LegendPanel.test.ts::names every symbol the core sends, and says its meaning, in English and in Japanese",
         "ui/e2e/legend.spec.ts::the Legend is off at first, and its toggle after Fit adds it as a tab beside Element and removes it",
@@ -2225,7 +2228,7 @@
     {
       "id": "AF-MOD-010",
       "title": "Architecture view",
-      "description": "An architecture view shows the case's modules and contract modules and the relationships between them, as GSN's modular extension draws them: support, context or both, either way, through away elements, direct relationships, module references and contracts, with the interface each goes through. It is derived and read-only: one for the whole case, from its row in the Case Explorer, and one for each module that holds modules. A click on a module opens its argument, or the architecture view of a module that holds modules. It is exported as an SVG and in the interactive page.",
+      "description": "An architecture view shows the case's modules and contract modules and the relationships between them, as GSN's modular extension draws them: support, context or both, either way, through away elements, direct relationships, module references and contracts, with the interface each goes through. It is derived and read-only: one for the whole case, from its row in the Case Explorer, and one for each module that holds modules. A click on a module opens its argument, or the architecture view of a module that holds modules. A line selected says its modules, what runs each way and its interfaces. It is exported as an SVG and in the interactive page.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -2237,6 +2240,8 @@
         "crates/af-api/tests/export.rs::k3_every_module_s_export_has_each_module_of_modules_architecture_view",
         "crates/af-api/tests/export.rs::k3_the_page_carries_architecture_views_that_symbols_and_references_open",
         "ui/e2e/architecture.spec.ts::the case’s row shows the whole case’s architecture view, read-only, and a symbol opens its module",
+        "crates/af-api/tests/core.rs::a_line_of_the_architecture_view_tells_its_modules_and_what_runs_each_way",
+        "ui/e2e/architecture.spec.ts::a line selected says its modules, what runs each way, and its interfaces (#1684)",
         "ui/e2e/architecture.spec.ts::a mixed module’s row shows its argument, and its menu its architecture view"
       ],
       "docs": [

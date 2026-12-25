@@ -230,7 +230,7 @@ Built:
 - three views in the gallery
 - each outline row with the line that puts it under the row above (`OutlineRow::edge`), which an agent's tree reads a defeated line from (challenges plan G8), and every line drawn the line of exactly one row: a link that does not place its node gives a reference row, in context, support, neutral and challenge alike, so a line is reached from the row it places (#1291)
 - a node's web addresses, one mark per drawn line of its name or statement, with the occurrence of the address it belongs to (`LinkMark`, `Engine::link_marks`; clickable solutions plan, CS6)
-- the legend (#1320): 25 symbols in five groups (elements, relationships, decorators, modules, confidence and challenge), each a render model sized, decorated and routed by the layout's own functions (`decorate`, `away_compartment`, the line's geometry and its ball), a ball of multiplicity clear of its arrowhead and a contract reference's tabs as `Shape::tabs` makes them, each checked by `check`
+- the legend (#1320): 34 symbols in six groups (elements, relationships, decorators, modules, the architecture view's own (#1683), confidence and challenge), the neutral node and line among them, each a render model sized, decorated and routed by the layout's own functions (`decorate`, `away_compartment`, the line's geometry and its ball), a ball of multiplicity clear of its arrowhead and a contract reference's tabs as `Shape::tabs` makes them, each checked by `check`
 - and the symbols a diagram draws, read from its node kinds, away elements, decorators, line kinds, balls, claim points and crosses
 
 ## af-export
@@ -249,7 +249,7 @@ Built:
 - the website kit (X5): its files named and ordered, the data in the schema on every fixture with its faces and each line's ends, the preview's policy `script-src 'self'; connect-src 'self'; font-src 'self'` and nothing inline in it or the style
 - evidence locations, problems and review findings (X7): each in the data only when chosen, a location as written and never a link in the data, a problem's code, severity, requirement, arguments and elements on each drawn node it names with a mark's place, an open finding's guidelines with their titles, problem and repair on its node and a stale one said so, never a reviewer's or an agent's name, checked against the schema and escaped as the rest
 - a defeated node's `defeated` in an interactive page's data, written only when true, which the page's Navigator says (challenges plan G8)
-- the legend (#1320): the symbols the argument views draw, in the data of the page and the kit, each drawn as the drawing is, hidden from assistive technology and holding no id, checked against the schema
+- the legend (#1320, #1683): the symbols the argument and architecture views draw, in the data of the page and the kit, each drawn as the drawing is, hidden from assistive technology and holding no id, checked against the schema
 
 ## af-session
 
@@ -370,6 +370,7 @@ Built:
 - an open in its phases, reading the file, checking the case and laying out the diagram, each told to a watch the shell implements, which may cancel it between them and after the last (`open_watched`, `OpenWatch`, AF-OPEN-001 to 004; RS8, RS9 and P7 of the responsiveness plan), and the problem list made after the open, when first asked for (RS7)
 - the contract table of a contract module (`contract_table`, `ContractTable`, K5, CA14), and `case_overview`'s architecture views and contract tables for an agent (CA15)
 - the architecture view (`show_architecture`, `DiagramAt.architecture`, `Package.architecture`, K3): the whole case's or a module of modules', laid out at each request
+- a line of that view (`module_line`, `ModuleLine`, #1684): its two modules, what runs each way (`supportedBy`, `inContextOf`, `composite`) and the interfaces it goes through, derived from the view when it is selected, read only (CA13)
 - `show_package` on a module of modules with no argument shows it
 - nothing added in it
 - kept across an edit while its module holds modules
@@ -409,7 +410,7 @@ Built:
 - each text written in the language the page or an agent names, one of the case's two (`set_text_in`, `set_pattern_text_in`, `set_term_text_in`, `set_category_name_in`, `set_evidence_location_in`, AF-EDIT-127), the two and the others the case holds, and where the second comes from (`edit_languages`), and the second language chosen for the session, never stored in the file, with which the write check, an agent's proposals and their replays are made (`choose_second_language`, `clear_second_language`, `SecondLanguage`, AF-EDIT-132, AF-EDIT-133; #1322), and each text in every language it is held in, with the one shown, in the element, pattern, glossary and evidence views (`LangText`; #837, LG1 to LG7; the page passes the language of the field each text is typed in, every time, and every agent's is checked, and a review proposal's kept commands again each time they are made, `af_session::Command::edit_language`; without a language, kept for an older page, the shells write in the interface language, unchecked, a name keeping its own)
 - the language of each name and statement a list shows, the value shown, in the outline, the packages, the glossary and the evidence register, for the page's `lang` (`nameLanguage`, `statementLanguage`; #1171), and in the CSE register, the away dialog's candidates, the contract table, a term context's term, Use pattern…'s form (`topic_language`) and each text a proposal's change writes (`ProposalChange.textLanguages`, as its command writes it; #1190), and of each case text a problem's words quote (`MessageArgument.language`: a resource's name, a term's name or text, an acronym's statement) and each name the renumber repair gives an identifier (`RenumberedNode.nameLanguage`; #1190)
 - how many of the case's texts have no language, and what tagging them with a language would tag and leave (`untagged_texts`), and their tagging (`tag_untagged`, W92; #1195), which an agent proposes as `tagUntagged`
-- the legend (`Core::legend`, #1320): each symbol's render model with its code and group, and the codes of those the diagram shown draws, worked out as it is laid out and none for the architecture view, through af-wasm and the desktop's command
+- the legend (`Core::legend`, #1320): each symbol's render model with its code and group, and the codes of those the diagram shown draws, worked out as it is laid out, the architecture view's by `used_in_architecture` (#1683), through af-wasm and the desktop's command
 
 ## af-wasm
 
@@ -617,6 +618,7 @@ Built:
 - the architecture view (K3): the case's row in the Case Explorer shows the whole case's, a module of modules' row with no argument its own, and **Architecture View** on such a row's menu, which a mixed module needs
 - the interface connectors and every head drawn
 - a click on a symbol opens its module or a module of modules' architecture view
+- a line selected says in Element Properties its two modules, what runs each way and its interfaces (#1684)
 - no menu, removal or drag on its canvas
 - Use pattern… (pattern templates plan, T4; W80, W81): from a Goal's menu with no support below it, the empty canvas's and Edit, a pattern file chosen (the desktop's open dialog, the browser's file input), its dialog asking each parameter once, each hollow ball's answer, none by default, and each solid ball's instances one a line, a ball under a solid ball asked in a section per line of the outer list (T7), the Goal's branch previewed as the answers complete, Apply one undo step
 - a file that is not a pattern refused with why, and another chosen

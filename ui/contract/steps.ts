@@ -68,6 +68,7 @@ async function readAll(core: Core): Promise<void> {
   for (const edge of diagram?.diagram.edges ?? []) {
     const line: LineEnds = { from: edge.from, to: edge.to };
     await core.relationship(edge.relationship);
+    await core.moduleLine(edge.relationship);
     await core.challengeChoices(edge.relationship, line);
     await core.defeatChoice(edge.relationship, line);
     await core.acpChoices(edge.relationship, line);
@@ -385,6 +386,10 @@ async function read(core: Core, runtime: Runtime): Promise<void> {
   await core.linkFailed('linked-steering.sacm.xmi', 'AF-LINKED-001');
   await core.linkedFiles();
   await changeDecided(core, runtime);
+  await core.open(await runtime.sample('architecture.sacm.xmi'), 'architecture.sacm.xmi');
+  await core.showArchitecture(null);
+  await core.legend();
+  for (const line of (await core.diagram())?.diagram.edges ?? []) await core.moduleLine(line.relationship);
   await core.open(await runtime.sample('modular.sacm.xmi'), 'modular.sacm.xmi');
   await core.addContractModule('A contract', ((await core.contractParticipants())?.modules ?? []).map((each) => each.id).slice(0, 2));
   await core.clearAwayText('nothing', (await core.history()).revision);

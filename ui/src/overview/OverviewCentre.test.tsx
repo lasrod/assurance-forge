@@ -62,10 +62,12 @@ async function show(props: { shown: boolean; version: string }) {
         outline={[]}
         descriptions={[]}
         packages={[]}
+        select={() => {}}
+        holds={() => {}}
         showElement={() => {}}
         showModule={() => {}}
         openPanel={() => {}}
-        review={{ suggestions: undefined, decide: nothing, undecide: nothing, accept: nothing, dismiss: nothing, recordedAs: null, ask: null, unopened: null }}
+        review={{ suggestions: undefined, decide: nothing, undecide: nothing, accept: nothing, dismiss: nothing, recordedAs: null, recordedName: null, ask: null, unopened: null }}
         changeFile={{ open, close }}
         {...props}
       />,

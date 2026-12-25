@@ -627,8 +627,7 @@ pub struct Legend {
     /// Every symbol, in the legend's order: by group, as GSN v3 lists them.
     pub entries: Vec<LegendEntry>,
     /// The symbols the diagram shown draws, in the legend's order: none
-    /// while nothing is open, and in the architecture view, whose symbols
-    /// the legend does not list.
+    /// while nothing is open.
     pub used: Vec<LegendSymbol>,
 }
 
@@ -654,8 +653,10 @@ pub enum LegendSymbol {
     Context,
     Assumption,
     Justification,
+    Neutral,
     SupportedBy,
     InContextOf,
+    NeutralRelationship,
     Undeveloped,
     Uninstantiated,
     Multiplicity,
@@ -670,6 +671,13 @@ pub enum LegendSymbol {
     ContractReference,
     Public,
     SupportedByContract,
+    Module,
+    ContractModule,
+    InterfaceConnector,
+    ModuleSupportedBy,
+    ModuleInContextOf,
+    ModuleComposite,
+    ModuleBothWays,
     AssuranceClaimPoint,
     Challenge,
     Defeated,
@@ -684,6 +692,7 @@ pub enum LegendGroup {
     Relationships,
     Decorators,
     Modules,
+    Architecture,
     Confidence,
 }
 

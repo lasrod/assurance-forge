@@ -5,7 +5,8 @@
 
 use std::collections::HashSet;
 
-use af_gsn::view::view;
+use af_gsn::architecture::{self, Architecture, Connector, Link, Relation};
+use af_gsn::view::{EdgeKind, NodeKind, view};
 use af_layout::legend::{self, Group, Symbol};
 use af_layout::{Arrowhead, Decorator, Diagram, Engine, Fonts, Rect, ShapeKind, Style, check};
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -32,6 +33,15 @@ fn laid_out(file: &str) -> Diagram {
     let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
         .unwrap_or_else(|error| panic!("setup: {file}: {error:?}"));
     engine().layout(&view(read.document(), "en"))
+}
+
+/// The symbols `piece` reads as, in the view it is drawn in.
+fn read_as(piece: &legend::Piece) -> Vec<Symbol> {
+    if piece.symbol.group() == Group::Architecture {
+        legend::used_in_architecture(&piece.diagram)
+    } else {
+        legend::used(&piece.diagram)
+    }
 }
 
 fn inside(outer: &Rect, inner: &Rect) -> bool {
@@ -64,6 +74,7 @@ fn every_symbol_has_one_piece_in_the_legends_order_with_a_code_of_its_own() {
             Group::Relationships,
             Group::Decorators,
             Group::Modules,
+            Group::Architecture,
             Group::Confidence
         ]
     );
@@ -113,9 +124,9 @@ fn each_piece_is_well_formed_and_draws_its_own_symbol() {
         // What it draws is what `used` reads as its symbol: "In this case"
         // and the legend agree.
         assert!(
-            legend::used(diagram).contains(&symbol),
+            read_as(&piece).contains(&symbol),
             "{symbol:?} reads as {:?}",
-            legend::used(diagram)
+            read_as(&piece)
         );
     }
 }
@@ -254,4 +265,198 @@ fn a_domes_letter_stands_under_its_top() {
             }
         }
     }
+}
+
+/// Every architecture view there can be of two symbols and one line: each
+/// relation each way, a module or a contract, through an interface or none.
+fn every_architecture_view() -> Vec<Architecture> {
+    let symbol = |id: &str, contract: bool| architecture::Symbol {
+        id: id.to_owned(),
+        contract,
+        identifier: id.to_owned(),
+        description: None,
+        description_language: None,
+        holds_modules: false,
+    };
+    let relation = |support, context| Relation { support, context };
+    let mut views = Vec::new();
+    for forward in [
+        relation(true, false),
+        relation(false, true),
+        relation(true, true),
+    ] {
+        for backward in [
+            relation(false, false),
+            relation(true, false),
+            relation(false, true),
+            relation(true, true),
+        ] {
+            for contract in [false, true] {
+                for through in [false, true] {
+                    let at_to = through
+                        .then(|| Connector {
+                            interface: "i".to_owned(),
+                            identifier: "I".to_owned(),
+                        })
+                        .into_iter()
+                        .collect();
+                    views.push(Architecture {
+                        of: None,
+                        symbols: vec![symbol("a", contract), symbol("b", false)],
+                        links: vec![Link {
+                            id: "a->b".to_owned(),
+                            from: "a".to_owned(),
+                            to: "b".to_owned(),
+                            forward,
+                            backward,
+                            at_from: Vec::new(),
+                            at_to,
+                        }],
+                    });
+                }
+            }
+        }
+    }
+    views
+}
+
+/// #1683: the legend lists what the architecture view draws, exactly.
+#[test]
+fn the_legend_lists_exactly_what_an_architecture_view_draws() {
+    let mut engine = engine();
+    let mut met = HashSet::new();
+    for shown in every_architecture_view() {
+        let link = &shown.links[0];
+        let mut expected = vec![Symbol::Module];
+        if shown.symbols[0].contract {
+            expected.push(Symbol::ContractModule);
+        }
+        if !link.at_to.is_empty() {
+            expected.push(Symbol::InterfaceConnector);
+        }
+        for relation in [link.forward, link.backward] {
+            expected.extend(match (relation.support, relation.context) {
+                (true, true) => Some(Symbol::ModuleComposite),
+                (true, false) => Some(Symbol::ModuleSupportedBy),
+                (false, true) => Some(Symbol::ModuleInContextOf),
+                (false, false) => None,
+            });
+        }
+        if link.backward.any() {
+            expected.push(Symbol::ModuleBothWays);
+        }
+        expected.sort();
+        expected.dedup();
+        let used = legend::used_in_architecture(&engine.layout_architecture(&shown));
+        assert_eq!(used, expected, "{link:?}");
+        met.extend(used);
+    }
+    // And nothing under its heading that it cannot draw.
+    let listed: HashSet<Symbol> = Symbol::ALL
+        .into_iter()
+        .filter(|symbol| symbol.group() == Group::Architecture)
+        .collect();
+    assert_eq!(met, listed);
+}
+
+/// The example, a Solution of it drawn neutral and a line of it too.
+fn with_neutral_ones() -> Diagram {
+    let bytes = testdata("sacm/assurance-forge-example.sacm.xmi");
+    let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut shown = view(read.document(), "en");
+    if let Some(node) = shown
+        .nodes
+        .iter_mut()
+        .find(|node| node.kind == NodeKind::Solution)
+    {
+        node.kind = NodeKind::Neutral;
+    }
+    if let Some(edge) = shown
+        .edges
+        .iter_mut()
+        .find(|edge| edge.kind == EdgeKind::SupportedBy)
+    {
+        edge.kind = EdgeKind::Neutral;
+    }
+    engine().layout(&shown)
+}
+
+/// #1683: no shape or line of a view is left out of the legend, the
+/// neutral ones of an argument view among them.
+#[test]
+fn every_node_and_line_drawn_has_its_entry() {
+    let mut neutral = HashSet::new();
+    let alone = |node: Option<&af_layout::DiagramNode>, edge: Option<&af_layout::DiagramEdge>| {
+        let bounds = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        Diagram {
+            nodes: node.cloned().into_iter().collect(),
+            edges: edge.cloned().into_iter().collect(),
+            bounds,
+        }
+    };
+    for file in [
+        "assurance-forge-example.sacm.xmi",
+        "challenges.sacm.xmi",
+        "contract.sacm.xmi",
+        "defeat.sacm.xmi",
+        "gallery-roots-and-cycle.sacm.xmi",
+        "modular-references.sacm.xmi",
+        "modular.sacm.xmi",
+        "pattern-choice.sacm.xmi",
+        "",
+    ] {
+        let diagram = if file.is_empty() {
+            with_neutral_ones()
+        } else {
+            laid_out(file)
+        };
+        for node in &diagram.nodes {
+            let used = legend::used(&alone(Some(node), None));
+            assert!(!used.is_empty(), "{file}: {} of {:?}", node.id, node.kind);
+            neutral.extend(used.into_iter().filter(|each| *each == Symbol::Neutral));
+        }
+        for edge in &diagram.edges {
+            let used = legend::used(&alone(None, Some(edge)));
+            assert!(
+                !used.is_empty(),
+                "{file}: {} of {:?}",
+                edge.relationship,
+                edge.kind
+            );
+            neutral.extend(
+                used.into_iter()
+                    .filter(|each| *each == Symbol::NeutralRelationship),
+            );
+        }
+    }
+    assert_eq!(neutral.len(), 2, "{neutral:?}");
+}
+
+#[test]
+fn an_interface_connector_is_on_its_module_s_edge_with_its_identifier_inside() {
+    let pieces = engine().legend();
+    let piece = pieces
+        .iter()
+        .find(|piece| piece.symbol == Symbol::InterfaceConnector)
+        .unwrap_or_else(|| panic!("no interface connector"));
+    let node = &piece.diagram.nodes[0];
+    let [Decorator::Connector { square, label, .. }] = &node.decorators[..] else {
+        panic!("{:?}", node.decorators);
+    };
+    let rect = node.shape.rect;
+    assert!((square.centre().y - rect.y).abs() < 0.01);
+    assert!(square.x > node.shape.tabs()[0].right(), "clear of the tab");
+    let written = Rect {
+        x: label.x,
+        y: label.baseline - label.size,
+        width: label.width,
+        height: label.size * 1.25,
+    };
+    assert!(inside(&rect, &written), "{label:?} in {rect:?}");
 }

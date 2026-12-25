@@ -1,6 +1,8 @@
 //! What the core says of one element, one relationship, and the packages.
 
-use crate::contract::{self, ElementDetails, Package, RelationshipDetails, RelationshipEnd};
+use crate::contract::{
+    self, ElementDetails, ModuleLine, ModuleLineEnd, Package, RelationshipDetails, RelationshipEnd,
+};
 use crate::editing::codes;
 use crate::exporting::copy_view;
 use crate::texts::citers;
@@ -442,6 +444,39 @@ impl Core {
                     .err()
                     .map(|refusal| refusal.code().to_owned())
             },
+        })
+    }
+
+    /// What the details panel shows for the line `id` of the architecture
+    /// view shown (#1684): the two modules, what runs each way (CA10) and
+    /// the interfaces it goes through (CA11), derived as the view is.
+    /// `None` for any other id, and while an argument view is shown.
+    pub fn module_line(&self, id: &str) -> Option<ModuleLine> {
+        let open = self.open.as_ref().filter(|open| open.architecture)?;
+        let shown = af_gsn::architecture::architecture(
+            open.session.document(),
+            &open.view,
+            open.package.as_deref(),
+            &self.language,
+        )?;
+        let link = shown.links.iter().find(|link| link.id == id)?;
+        let end = |id: &str, connectors: &[af_gsn::architecture::Connector]| {
+            let symbol = shown.symbols.iter().find(|symbol| symbol.id == id)?;
+            Some(ModuleLineEnd {
+                id: id.to_owned(),
+                identifier: symbol.identifier.clone(),
+                interfaces: connectors
+                    .iter()
+                    .map(|connector| connector.identifier.clone())
+                    .collect(),
+            })
+        };
+        Some(ModuleLine {
+            id: link.id.clone(),
+            from: end(&link.from, &link.at_from)?,
+            to: end(&link.to, &link.at_to)?,
+            forward: convert::module_relation(link.forward)?,
+            backward: convert::module_relation(link.backward),
         })
     }
 

@@ -152,9 +152,8 @@ struct Open {
     /// laid out again until they come or what it lays out changes, as
     /// `diagram` is laid out again.
     faces_wanted: bool,
-    /// The legend's symbols `diagram` draws (#1320), read as it is laid
-    /// out: none in the architecture view, whose symbols the legend does
-    /// not list yet.
+    /// The legend's symbols `diagram` draws (#1320, #1683), read as it is
+    /// laid out.
     legend_used: Vec<af_layout::legend::Symbol>,
     /// The argument package the diagram is of, or `None` for the whole case
     /// (A5 of the ACP plan).

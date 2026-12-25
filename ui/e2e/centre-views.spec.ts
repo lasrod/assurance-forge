@@ -75,6 +75,66 @@ test('what it shows in the diagram leaves it, and the canvas has the focus', asy
   await expect(page.locator('.af-canvas-host')).toBeFocused();
 });
 
+test('an element it selects is in Element Properties, and the view stays with the focus, from a module that does not draw it too', async ({ page }) => {
+  await opened(page);
+  const select = view(page).getByRole('button', { name: 'Select the last' });
+  const properties = page.getByRole('region', { name: 'Element Properties' });
+  await choice(page, 'Test view').check();
+  await select.press('Enter');
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  const last = (await hook(page)).selected;
+  const whole = (await hook(page)).drawn.nodes;
+  await expect(view(page)).toBeVisible();
+  await expect(select).toBeFocused();
+  await expect(properties.getByLabel('ID', { exact: true })).not.toHaveValue('');
+
+  // A choice of the user's own leaves it, as before.
+  await page.getByRole('treeitem', { name: /Goal G2/ }).first().click();
+  await expect(view(page)).toBeHidden();
+
+  // The diagram of a module without the element.
+  await page.getByRole('treeitem', { name: /^Hazard analysis/ }).first().click();
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge!.drawn.nodes)).toBeLessThan(20);
+  await choice(page, 'Test view').check();
+  await select.press('Enter');
+  await expect.poll(async () => (await hook(page)).selected).toBe(last);
+  expect((await hook(page)).drawn.nodes).toBe(whole);
+  await expect(view(page)).toBeVisible();
+  await expect(select).toBeFocused();
+  // Asked for while the whole case is still on its way, the one asked for last is selected, and the view stays.
+  await page.getByRole('treeitem', { name: /^Hazard analysis/ }).first().click();
+  await expect.poll(async () => (await hook(page)).drawn.nodes).toBeLessThan(whole);
+  await choice(page, 'Test view').check();
+  await view(page).evaluate((of) => {
+    for (const name of ['Select the last', 'Select the first']) [...of.querySelectorAll('button')].find((each) => each.textContent === name)!.click();
+  });
+  await expect.poll(async () => (await hook(page)).drawn.nodes).toBe(whole);
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  expect((await hook(page)).selected).not.toBe(last);
+  await expect(view(page)).toBeVisible();
+  // And the next choice leaves it again.
+  await page.getByRole('treeitem', { name: /Goal G2/ }).first().click();
+  await expect(view(page)).toBeHidden();
+});
+
+test('what it holds is asked about before the file closes', async ({ page }) => {
+  await opened(page);
+  await choice(page, 'Test view').check();
+  await view(page).getByRole('button', { name: 'Hold', exact: true }).click();
+  const close = async () => {
+    await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Close', exact: true }).click();
+  };
+  const asks = page.getByRole('alertdialog', { name: 'Save the changes to the count?' });
+  await close();
+  await asks.getByRole('button', { name: 'Cancel' }).click();
+  await expect(view(page).getByRole('button', { name: 'Held' })).toBeVisible();
+  await close();
+  await asks.getByTestId('unsaved-save').click();
+  await expect(view(page)).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
 test('its entry in a menu does what it says, and shows it, from the diagram and from another view', async ({ page }) => {
   await opened(page);
   const entry = async (name: string) => {

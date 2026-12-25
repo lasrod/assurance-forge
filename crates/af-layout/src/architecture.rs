@@ -20,7 +20,7 @@ use af_gsn::view::{EdgeKind, NodeKind};
 
 use crate::layout::{
     ARROW_HALF_WIDTH, ARROW_LENGTH, GROUP_GAP, MARGIN, MIN_HEIGHT, NODE_WIDTH, PADDING,
-    REFERENCE_TAB_HEIGHT, REFERENCE_TAB_WIDTH, bounds_of, content, curve, role_style,
+    REFERENCE_TAB_HEIGHT, REFERENCE_TAB_WIDTH, baseline_in, bounds_of, content, curve, role_style,
 };
 use crate::model::{
     Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, Head, LineStyle, Placement, Point,
@@ -183,8 +183,7 @@ pub(crate) fn layout(
 
     // Each symbol sized: wide enough for its ends beside its tabs, tall
     // enough for its text and the bands its connectors' labels take.
-    let (ascent, descent) = shaper.ascent_descent();
-    let (label_size, label_line, _) = role_style(TextRole::Interface, style);
+    let (_, label_line, _) = role_style(TextRole::Interface, style);
     let band = label_line + 2.0 * BAND_PAD;
     let mut sized: Vec<Sized> = Vec::with_capacity(count);
     for (at, node) in view.nodes.iter().enumerate() {
@@ -286,10 +285,6 @@ pub(crate) fn layout(
     };
 
     // The symbols.
-    let baseline_in = |top: f32, role: TextRole| {
-        let (size, line_height, _) = role_style(role, style);
-        top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size
-    };
     let mut nodes: Vec<DiagramNode> = Vec::with_capacity(count);
     for (symbol, node) in view.nodes.iter().enumerate() {
         let s = &sized[symbol];
@@ -321,7 +316,7 @@ pub(crate) fn layout(
             let (size, line_height, font) = role_style(*role, style);
             text.push(TextLine {
                 x: centre - line.width / 2.0,
-                baseline: baseline_in(top, *role),
+                baseline: baseline_in(shaper, style, top, *role),
                 width: line.width,
                 text: line.text.clone(),
                 role: *role,
@@ -337,32 +332,22 @@ pub(crate) fn layout(
             (&bottoms[symbol], r.bottom(), r.bottom() - s.band_bottom),
         ] {
             for end in ends.iter().filter(|end| !end.connectors.is_empty()) {
-                let square = Rect {
-                    x: end.x - SQUARE / 2.0,
-                    y: edge_y - SQUARE / 2.0,
-                    width: SQUARE,
-                    height: SQUARE,
-                };
-                let text = label_of(&end.connectors);
-                let label = TextLine {
-                    x: square.right() + LABEL_GAP,
-                    baseline: baseline_in(band_y + BAND_PAD, TextRole::Interface),
-                    width: label_width(&text),
-                    text,
-                    role: TextRole::Interface,
-                    size: label_size,
-                    weight: TextRole::Interface.font().weight(),
-                };
-                bounds = bounds.union(&square);
-                decorators.push(Decorator::Connector {
-                    square,
-                    label,
-                    interfaces: end
-                        .connectors
+                let (decorator, square) = connector(
+                    Point {
+                        x: end.x,
+                        y: edge_y,
+                    },
+                    band_y,
+                    label_of(&end.connectors),
+                    end.connectors
                         .iter()
                         .map(|connector| connector.interface.clone())
                         .collect(),
-                });
+                    shaper,
+                    style,
+                );
+                bounds = bounds.union(&square);
+                decorators.push(decorator);
             }
         }
         nodes.push(DiagramNode {
@@ -593,6 +578,41 @@ fn label_of(connectors: &[Connector]) -> String {
         .join(", ")
 }
 
+/// An interface connector (Table 1:4-3): its square centred at `at` on a
+/// symbol's edge, its label beside the square in the band inside the symbol
+/// whose top is `band`; and the square.
+pub(crate) fn connector(
+    at: Point,
+    band: f32,
+    text: String,
+    interfaces: Vec<String>,
+    shaper: &Shaper<'_>,
+    style: Style,
+) -> (Decorator, Rect) {
+    let square = Rect {
+        x: at.x - SQUARE / 2.0,
+        y: at.y - SQUARE / 2.0,
+        width: SQUARE,
+        height: SQUARE,
+    };
+    let (size, _, font) = role_style(TextRole::Interface, style);
+    let label = TextLine {
+        x: square.right() + LABEL_GAP,
+        baseline: baseline_in(shaper, style, band + BAND_PAD, TextRole::Interface),
+        width: shaper.width(&text, size, font),
+        text,
+        role: TextRole::Interface,
+        size,
+        weight: font.weight(),
+    };
+    let decorator = Decorator::Connector {
+        square,
+        label,
+        interfaces,
+    };
+    (decorator, square)
+}
+
 /// The ends on one edge, side by side and centred between `from` and `to`;
 /// each line meets the edge at its first connector's square, or at the
 /// middle of its place.
@@ -693,7 +713,7 @@ fn direction(a: Point, b: Point) -> (f32, f32) {
 /// The link's edge along `points`, from its `from` symbol to its `to`: the
 /// heads of what runs forward at the end, of what runs back at the start,
 /// and the line stopping at the base of a closed head.
-fn edge(link: &af_gsn::architecture::Link, mut points: Vec<Point>) -> DiagramEdge {
+pub(crate) fn edge(link: &af_gsn::architecture::Link, mut points: Vec<Point>) -> DiagramEdge {
     let n = points.len();
     let tip = points[n - 1];
     let forward = heads(link.forward, tip, direction(points[n - 2], tip));

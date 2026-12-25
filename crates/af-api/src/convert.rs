@@ -53,6 +53,19 @@ pub(crate) fn gsn_element_kind(kind: ElementKind) -> af_gsn::ElementKind {
     }
 }
 
+/// What runs one way between two modules (Table 1:4-4), or `None` when
+/// nothing does.
+pub(crate) fn module_relation(
+    relation: af_gsn::architecture::Relation,
+) -> Option<crate::contract::ModuleRelation> {
+    match (relation.support, relation.context) {
+        (true, true) => Some(crate::contract::ModuleRelation::Composite),
+        (true, false) => Some(crate::contract::ModuleRelation::SupportedBy),
+        (false, true) => Some(crate::contract::ModuleRelation::InContextOf),
+        (false, false) => None,
+    }
+}
+
 pub(crate) fn edge_kind(kind: af_gsn::view::EdgeKind) -> EdgeKind {
     use af_gsn::view::EdgeKind as K;
     match kind {
@@ -2225,8 +2238,10 @@ pub(crate) fn legend_symbol(symbol: af_layout::legend::Symbol) -> crate::contrac
         S::Context => L::Context,
         S::Assumption => L::Assumption,
         S::Justification => L::Justification,
+        S::Neutral => L::Neutral,
         S::SupportedBy => L::SupportedBy,
         S::InContextOf => L::InContextOf,
+        S::NeutralRelationship => L::NeutralRelationship,
         S::Undeveloped => L::Undeveloped,
         S::Uninstantiated => L::Uninstantiated,
         S::Multiplicity => L::Multiplicity,
@@ -2241,6 +2256,13 @@ pub(crate) fn legend_symbol(symbol: af_layout::legend::Symbol) -> crate::contrac
         S::ContractReference => L::ContractReference,
         S::Public => L::Public,
         S::SupportedByContract => L::SupportedByContract,
+        S::Module => L::Module,
+        S::ContractModule => L::ContractModule,
+        S::InterfaceConnector => L::InterfaceConnector,
+        S::ModuleSupportedBy => L::ModuleSupportedBy,
+        S::ModuleInContextOf => L::ModuleInContextOf,
+        S::ModuleComposite => L::ModuleComposite,
+        S::ModuleBothWays => L::ModuleBothWays,
         S::AssuranceClaimPoint => L::AssuranceClaimPoint,
         S::Challenge => L::Challenge,
         S::Defeated => L::Defeated,
@@ -2256,6 +2278,7 @@ pub(crate) fn legend_group(group: af_layout::legend::Group) -> crate::contract::
         G::Relationships => L::Relationships,
         G::Decorators => L::Decorators,
         G::Modules => L::Modules,
+        G::Architecture => L::Architecture,
         G::Confidence => L::Confidence,
     }
 }

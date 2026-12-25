@@ -902,6 +902,36 @@ node: NodeKind | null,
  */
 relationship: boolean, };
 
+export type ModuleLine = { 
+/**
+ * The line's id in the diagram.
+ */
+id: string, from: ModuleLineEnd, to: ModuleLineEnd, 
+/**
+ * What runs from `from` to `to`.
+ */
+forward: ModuleRelation, 
+/**
+ * What runs from `to` back to `from`; null when nothing does.
+ */
+backward: ModuleRelation | null, };
+
+export type ModuleLineEnd = { 
+/**
+ * The SACM id of the module or contract module.
+ */
+id: string, 
+/**
+ * Its identifier (MX5).
+ */
+identifier: string, 
+/**
+ * The identifiers of its interfaces the line goes through (CA11).
+ */
+interfaces: Array<string>, };
+
+export type ModuleRelation = "supportedBy" | "inContextOf" | "composite";
+
 export type Declaration = "asserted" | "needsSupport" | "assumed" | "axiomatic" | "defeated" | "asCited";
 
 export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described";
@@ -1616,8 +1646,7 @@ export type Legend = {
 entries: Array<LegendEntry>, 
 /**
  * The symbols the diagram shown draws, in the legend's order: none
- * while nothing is open, and in the architecture view, whose symbols
- * the legend does not list.
+ * while nothing is open.
  */
 used: Array<LegendSymbol>, };
 
@@ -1627,9 +1656,9 @@ export type LegendEntry = { symbol: LegendSymbol,
  */
 group: LegendGroup, diagram: Diagram, };
 
-export type LegendSymbol = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "supportedBy" | "inContextOf" | "undeveloped" | "uninstantiated" | "multiplicity" | "optionality" | "choice" | "awayGoal" | "awaySolution" | "awayContext" | "awayAssumption" | "awayJustification" | "moduleReference" | "contractReference" | "public" | "supportedByContract" | "assuranceClaimPoint" | "challenge" | "defeated";
+export type LegendSymbol = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "neutral" | "supportedBy" | "inContextOf" | "neutralRelationship" | "undeveloped" | "uninstantiated" | "multiplicity" | "optionality" | "choice" | "awayGoal" | "awaySolution" | "awayContext" | "awayAssumption" | "awayJustification" | "moduleReference" | "contractReference" | "public" | "supportedByContract" | "module" | "contractModule" | "interfaceConnector" | "moduleSupportedBy" | "moduleInContextOf" | "moduleComposite" | "moduleBothWays" | "assuranceClaimPoint" | "challenge" | "defeated";
 
-export type LegendGroup = "elements" | "relationships" | "decorators" | "modules" | "confidence";
+export type LegendGroup = "elements" | "relationships" | "decorators" | "modules" | "architecture" | "confidence";
 
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 

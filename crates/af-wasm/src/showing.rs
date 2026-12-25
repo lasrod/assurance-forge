@@ -35,6 +35,15 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `ModuleLine` as JSON, or `None` when the architecture view shown has no line of the id.
+    #[wasm_bindgen(js_name = moduleLine)]
+    pub fn module_line(&self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .module_line(id)
+            .map(|line| json(&line))
+            .transpose()
+    }
+
     /// `CseRegister` as JSON: the case's claim and evidence pairings; `None`
     /// when nothing is open.
     pub fn cse(&self) -> Result<Option<String>, JsError> {
