@@ -103,8 +103,8 @@ interface MenuBarProps {
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
-  /** View ▸ Overview (#1488): the overview in place of the diagram; null while there is none to show. */
-  overview: { shown: boolean; onChange: (shown: boolean) => void } | null;
+  /** View ▸ the views of the centre (#1488), such as the overview, and the diagram, each by its id; the diagram is a choice while a view is offered. */
+  centre: { views: readonly { id: string; name: string; /** What its mnemonic is the first letter of: its English name. */ letter: string; offered: boolean }[]; shown: string; onChange: (id: string) => void };
   /**
    * Element (#1453, MB2): the selection's menu, the items its context menu
    * has, asked of the core when the menu opens. `items` is null while it is
@@ -150,9 +150,8 @@ interface MenuBarProps {
  * A menu's or an item's mnemonic (DATUM decisions/0073): the first letter of its English label, so English draws
  * no mark and typing reaches what English typeahead reaches, and Japanese shows it after the label, ファイル(F).
  */
-function mnemonic(key: MessageKey): string | undefined {
-  return /^[A-Za-z0-9]/.exec(MESSAGES.en[key])?.[0];
-}
+const mnemonic = (key: MessageKey) => firstLetter(MESSAGES.en[key]);
+const firstLetter = (label: string): string | undefined => /^[A-Za-z0-9]/.exec(label)?.[0];
 
 export function MenuBar(props: MenuBarProps) {
   return (
@@ -276,10 +275,11 @@ function Menus({
   onDevelopmentChange,
   sharedOnce,
   onSharedOnceChange,
-  overview,
+  centre,
   element = null,
   review = null,
 }: MenuBarProps) {
+  const viewOffered = centre.views.some((view) => view.offered);
   return (
     <DatumMenuBar label={t('menu')}>
       <MenuBarMenu id="file" label={t('file')} mnemonic={mnemonic('file')}>
@@ -519,11 +519,15 @@ function Menus({
         <MenuSection
           label={t('overviewView')}
           selection="single"
-          selected={overview === null ? [] : [overview.shown ? 'overview' : 'diagram']}
-          onSelectionChange={([next]) => overview?.onChange(next === 'overview')}
+          selected={viewOffered ? [centre.shown] : []}
+          onSelectionChange={([next]) => centre.onChange(next ?? 'diagram')}
         >
-          <MenuItem mnemonic={mnemonic('overview')} id="overview" unavailable={overview === null}>{t('overview')}</MenuItem>
-          <MenuItem mnemonic={mnemonic('diagram')} id="diagram" unavailable={overview === null}>{t('diagram')}</MenuItem>
+          {centre.views.map((view) => (
+            <MenuItem key={view.id} mnemonic={firstLetter(view.letter)} id={view.id} unavailable={!view.offered}>
+              {view.name}
+            </MenuItem>
+          ))}
+          <MenuItem mnemonic={mnemonic('diagram')} id="diagram" unavailable={!viewOffered}>{t('diagram')}</MenuItem>
         </MenuSection>
         <MenuSeparator />
         <MenuSection

@@ -688,156 +688,32 @@ const en = {
   agentNoticeLabel: 'Agent notice',
   developmentMode: 'Development mode',
   drawSharedOnce: 'Draw shared elements once',
-  // The Assurance Overview (#1488).
-  overview: 'Overview',
+  // The centre's switch (#1488), and a change file (#1489); the overview's own words are in overview/words.ts.
   overviewView: 'Shown in the centre',
-  overviewReading: 'Reading the overview…',
-  overviewElements: '{count} elements',
-  overviewElementsOne: '{count} element',
-  overviewModules: '{count} modules',
-  overviewModulesOne: '{count} module',
-  overviewEvidence: '{located} of {count} evidence items with a location',
-  overviewEvidenceOne: '{located} of {count} evidence item with a location',
-  overviewListComma: ', ',
-  overviewToResolve: 'To resolve',
-  overviewNothingFound: 'Nothing found so far',
-  overviewErrorCount: '{count} errors',
-  overviewErrorCountOne: '{count} error',
-  overviewWarningCount: '{count} warnings',
-  overviewWarningCountOne: '{count} warning',
-  overviewFindingCount: '{count} open findings',
-  overviewFindingCountOne: '{count} open finding',
-  overviewUnansweredCount: '{count} unanswered challenges',
-  overviewUnansweredCountOne: '{count} unanswered challenge',
-  overviewUnplaced: '{count} problems about no element…',
-  overviewUnplacedOne: '{count} problem about no element…',
-  overviewErrors: 'Errors',
-  overviewWarnings: 'Warnings',
-  overviewFindings: 'Open findings',
-  overviewUnanswered: 'Unanswered challenges',
-  overviewNotFinished: 'Not finished',
-  overviewNothingUnfinished: 'No decided gap, nothing incomplete',
-  overviewGapCount: '{count} decided gaps',
-  overviewGapCountOne: '{count} decided gap',
-  overviewIncompleteCount: '{count} incomplete',
-  overviewGaps: 'Decided gaps',
-  overviewGap: 'Decided gap',
-  overviewIncomplete: 'Incomplete',
-  overviewUndeveloped: 'Marked undeveloped',
-  overviewByContract: 'Marked as to be supported by contract',
-  overviewNoSupport: 'No support, and not marked undeveloped',
-  overviewUninstantiated: 'Not instantiated',
-  overviewNoText: 'No text',
-  overviewNoLocation: 'Evidence with no location',
-  overviewShowAll: 'Show all {count}',
-  overviewShowFewer: 'Show fewer',
-  overviewReview: 'Reviewed with SCCG',
-  overviewReviewAbout: 'About reviews with SCCG',
-  overviewReviewTip: 'Safety Case Core Guidelines (SCCG). Reviewed means every review step was done, by you or your agent, not that the element is right.',
-  overviewReviewed: '{reviewed} of {count} reviewed',
-  overviewPartlyCount: '{count} partly reviewed',
-  overviewNeverCount: '{count} never reviewed',
-  overviewChangedCount: '{count} changed since',
-  overviewUnopened: 'The saved review {name} is not open.',
-  overviewOpenReview: 'Open it',
-  overviewNext: 'Suggested next',
-  overviewLegend: 'What the marks mean',
-  overviewLegendReviewed: 'Reviewed with SCCG',
-  overviewLegendPartly: 'Partly reviewed',
-  overviewLegendNever: 'Never reviewed',
-  overviewLegendAway: 'In another module',
-  overviewLegendError: 'Error',
-  overviewLegendOther: 'Other to resolve',
-  overviewPicture: 'Diagram of {name}, {reviewed}',
-  overviewPartlyNamed: 'Partly reviewed: {names}',
-  overviewNeverNamed: 'Never reviewed: {names}',
-  overviewUnder: ', under {name}',
-  overviewTable: 'The modules',
-  overviewModule: 'Module',
-  overviewShowInDiagram: 'Show in the diagram',
-  overviewShowModule: 'Show the module',
   openChanges: 'Open Change File…',
   changesNoFile: 'Open a file first.',
   changesNotHere: 'Not for a pattern or its copy.',
   changesOpened: '{name}: {again} to look at again, {unknown} not known.',
   changesNotOpened: 'The change file was not opened. {reason}',
   changesClosed: 'Change file closed.',
-  changesTitle: 'What changed: {name}',
-  changesMade: 'Made {when}',
-  changesClose: 'Close Change File',
-  changesShown: 'Shown in the overview',
-  changesShownChange: 'What changed',
-  changesShownReview: 'Review',
-  changesChanged: 'Changed',
-  changesChangedCount: '{changed} of {count} covered items',
-  changesChangedCountOne: '{changed} of {count} covered item',
   changesFromTo: '{from} → {to}',
-  changesFromToSaid: 'from {from} to {to}',
-  changesSame: '{version}, the same',
-  changesNotNamed: '{version}, not in the change file',
-  changesNoVersion: 'no version',
   changesNoName: 'No name',
-  changesUnversioned: 'no version recorded, now {now}',
-  changesOthers: '{count} other elements',
-  changesOthersOne: '{count} other element',
-  changesUnused: 'In the change file, covered by no report',
-  changesAgain: 'Evidence to look at again',
-  changesNothingAgain: 'No report',
   changesReports: '{count} reports',
   changesReportsOne: '{count} report',
-  changesCited: 'cited by {count} evidence items',
-  changesCitedOne: 'cited by {count} evidence item',
-  changesGoals: '{count} goals rest on them',
-  changesGoalsOne: '{count} goal rests on them',
-  changesGoalsOpen: '{count} goals rest on those not settled',
-  changesGoalsOpenOne: '{count} goal rests on those not settled',
-  changesNothingCovered: 'No covered item is recorded',
-  changesShowSame: 'Show {count} that are the same',
-  changesShowSameOne: 'Show {count} that is the same',
-  changesHideSame: 'Hide those that are the same',
-  changesFor: 'for {names}',
-  changesCitedBy: 'Cited by',
-  changesUnread: 'It also covers something in another file.',
-  changesUnknown: 'Not known',
-  changesNothingUnknown: 'Nothing',
-  changesUnsaid: 'Nothing says what they cover',
-  changesPartly: 'What they cover is not all known',
-  changesNoReport: 'Evidence that cites no report',
-  changesElsewhere: 'Rests on another file',
-  changesUnaffected: 'Not affected',
-  changesUnaffectedCount: '{count} reports: what they cover is the same',
-  changesUnaffectedCountOne: '{count} report: what it covers is the same',
-  changesLookAgain: 'Look at again',
-  changesRests: 'Rests on it',
-  changesRest: 'All else',
-  changesPicture: 'Diagram of {name}, to look at again: {count}',
-  changesAgainNamed: 'Look at again: {names}',
-  changesRestsNamed: 'Rests on it: {names}',
-  changesUnknownNamed: 'Not known: {names}',
-  changesAboveUnknown: 'Rests on unknowns',
-  changesAboveUnknownNamed: 'Rests on unknowns: {names}',
-  changesDecided: '{decided} of {count} decided',
-  changesDecision: 'Decision',
   changesReason: 'Reason',
   changesReasonNeeded: 'Give the reason it is still valid first.',
+  changesOthers: '{count} other elements',
+  changesOthersOne: '{count} other element',
   changesStillValid: 'Still valid',
   changesNeedsUpdate: 'Needs an update',
-  changesDecideAgain: 'Decide Again',
-  changesTakeBack: 'Take Back Decision',
-  changesUndecided: 'to be decided again',
   changesDecidedBy: '{name}, {when}',
   changesDecidedAt: '{when}',
-  changesDecidedStatus: '{name}: {decision}.',
-  changesSuggestedCount: '{count} suggested by an agent',
-  changesSuggested: 'Suggested: {decision}',
-  changesOtherSuggested: 'Other suggested decisions',
-  changesSuggestedBy: 'Suggested by {client}',
   changesAcceptedBy: 'Accepted by {name}, {when}',
   changesAcceptedAt: 'Accepted {when}',
-  changesSuggestionChanged: 'The suggestion changed: {decision}.',
-  changesAcceptAgain: 'The suggestion changed. Accept it again to record it.',
-  changesAccept: 'Accept Suggestion',
-  changesDismiss: 'Dismiss Suggestion',
+  overviewListComma: ', ',
+  changesUndecided: 'to be decided again',
+  changesDecidedStatus: '{name}: {decision}.',
+  changesSuggestedBy: 'Suggested by {client}',
   changesDismissedStatus: '{name}: suggestion dismissed.',
   reviewRefusedNoSuggestion: 'That suggestion was changed or taken away.',
   reviewRefusedNothingToDecide: 'The change no longer affects this report.',
@@ -1308,7 +1184,6 @@ const en = {
   reviewRowNotJudged: '{count} guidelines not judged',
   reviewRowNotJudgedOne: '{count} guideline not judged',
   reviewCoverageNotJudged: 'elements with guidelines not judged: {count}',
-  overviewNotJudged: 'Guidelines not judged',
   mdNotJudged: 'Could not be judged',
   mdNothingElse: 'Nothing else found: {pass}',
   mdAssessed: 'Assessed {assessed} of {total}: {pass}',
@@ -3744,139 +3619,30 @@ const ja: Record<MessageKey | PatternKey, string> = {
   agentNoticeLabel: 'エージェントからの通知',
   developmentMode: '開発モード',
   drawSharedOnce: '共有要素を一度だけ描く',
-  // The Assurance Overview (#1488).
-  overview: '概要',
+  // The centre's switch (#1488), and a change file (#1489); the overview's own words are in overview/words.ts.
   overviewView: '中央の表示',
-  overviewReading: '概要を読み込んでいます…',
-  overviewElements: '要素 {count} 件',
-  overviewModules: 'モジュール {count} 件',
-  overviewEvidence: '証拠 {count} 件中 {located} 件に所在あり',
-  overviewListComma: '、',
-  overviewToResolve: '要対応',
-  overviewNothingFound: 'これまでに見つかったものはありません',
-  overviewErrorCount: 'エラー {count} 件',
-  overviewWarningCount: '警告 {count} 件',
-  overviewFindingCount: '未解決の指摘 {count} 件',
-  overviewUnansweredCount: '未回答の異議 {count} 件',
-  overviewUnplaced: '要素に結び付かない問題 {count} 件…',
-  overviewErrors: 'エラー',
-  overviewWarnings: '警告',
-  overviewFindings: '未解決の指摘',
-  overviewUnanswered: '未回答の異議',
-  overviewNotFinished: '未完了',
-  overviewNothingUnfinished: '意図した未展開も不足もありません',
-  overviewGapCount: '意図した未展開 {count} 件',
-  overviewIncompleteCount: '不足 {count} 件',
-  overviewGaps: '意図した未展開',
-  overviewGap: '意図した未展開',
-  overviewIncomplete: '不足あり',
-  overviewUndeveloped: '未展開の印あり',
-  overviewByContract: '契約による支持の印あり',
-  overviewNoSupport: '支持がなく、未展開の印もない',
-  overviewUninstantiated: '未インスタンス化',
-  overviewNoText: '本文なし',
-  overviewNoLocation: '所在のない証拠',
-  overviewShowAll: '{count} 件すべて表示',
-  overviewShowFewer: '表示を減らす',
-  overviewReview: 'SCCG によるレビュー',
-  overviewReviewAbout: 'SCCG によるレビューについて',
-  overviewReviewTip: 'Safety Case Core Guidelines (SCCG) によるレビュー。レビュー済みとは、全段階をあなたまたはエージェントが行ったことで、要素が正しいことではありません。',
-  overviewReviewed: '{count} 件中 {reviewed} 件レビュー済み',
-  overviewPartlyCount: '一部レビュー済み {count} 件',
-  overviewNeverCount: '未レビュー {count} 件',
-  overviewChangedCount: 'レビュー後の変更 {count} 件',
-  overviewUnopened: '保存済みのレビュー {name} は開かれていません。',
-  overviewOpenReview: '開く',
-  overviewNext: '次の候補',
-  overviewLegend: '印の意味',
-  overviewLegendReviewed: 'レビュー済み',
-  overviewLegendPartly: '一部レビュー済み',
-  overviewLegendNever: '未レビュー',
-  overviewLegendAway: '別のモジュールの要素',
-  overviewLegendError: 'エラー',
-  overviewLegendOther: 'その他の要対応',
-  overviewPicture: '{name} の図、{reviewed}',
-  overviewPartlyNamed: '一部レビュー済み：{names}',
-  overviewNeverNamed: '未レビュー：{names}',
-  overviewUnder: '、{name} の下',
-  overviewTable: 'モジュール一覧',
-  overviewModule: 'モジュール',
-  overviewShowInDiagram: '図に表示',
-  overviewShowModule: 'モジュールを表示',
   openChanges: '変更ファイルを開く…',
   changesNoFile: '先にファイルを開いてください。',
   changesNotHere: 'パターンとその写しには使えません。',
   changesOpened: '{name}: 見直すもの {again}、不明なもの {unknown}。',
   changesNotOpened: '変更ファイルは開かれませんでした。{reason}',
   changesClosed: '変更ファイルを閉じました。',
-  changesTitle: '変更内容: {name}',
-  changesMade: '作成日 {when}',
-  changesClose: '変更ファイルを閉じる',
-  changesShown: '概要の表示',
-  changesShownChange: '変更内容',
-  changesShownReview: 'レビュー',
-  changesChanged: '変更',
-  changesChangedCount: '対象 {count} 件中 {changed} 件',
   changesFromTo: '{from} → {to}',
-  changesFromToSaid: '{from} から {to} へ',
-  changesSame: '{version}、変更なし',
-  changesNotNamed: '{version}、変更ファイルに記載なし',
-  changesNoVersion: '版の記載なし',
   changesNoName: '名前なし',
-  changesUnversioned: '版の記録なし、現在は {now}',
-  changesOthers: 'その他の要素 {count} 件',
-  changesUnused: '変更ファイルにあり、どの報告書の対象でもないもの',
-  changesAgain: '見直す証拠',
-  changesNothingAgain: '該当する報告書なし',
   changesReports: '報告書 {count} 件',
-  changesCited: '引用する証拠 {count} 件',
-  changesGoals: 'それに基づくゴール {count} 件',
-  changesGoalsOpen: '未解決のものに基づくゴール {count} 件',
-  changesNothingCovered: '対象が記録されていません',
-  changesShowSame: '変更のない {count} 件を表示',
-  changesHideSame: '変更のないものを隠す',
-  changesFor: '{names} の証拠',
-  changesCitedBy: '引用元',
-  changesUnread: '別のファイルにあるものも対象としています。',
-  changesUnknown: '不明',
-  changesNothingUnknown: 'なし',
-  changesUnsaid: '対象が記録されていない',
-  changesPartly: '対象の一部が不明',
-  changesNoReport: '報告書を引用していない証拠',
-  changesElsewhere: '別のファイルに基づくもの',
-  changesUnaffected: '影響なし',
-  changesUnaffectedCount: '報告書 {count} 件: 対象に変更なし',
-  changesLookAgain: '見直す',
-  changesRests: 'それに基づく',
-  changesRest: 'その他',
-  changesPicture: '{name} の図、見直す証拠 {count} 件',
-  changesAgainNamed: '見直す：{names}',
-  changesRestsNamed: 'それに基づく：{names}',
-  changesUnknownNamed: '不明：{names}',
-  changesAboveUnknown: '不明なものに基づく',
-  changesAboveUnknownNamed: '不明なものに基づく：{names}',
-  changesDecided: '{count} 件中 {decided} 件を判断済み',
-  changesDecision: '判断',
   changesReason: '理由',
   changesReasonNeeded: '先に、引き続き有効である理由を入力してください。',
+  changesOthers: 'その他の要素 {count} 件',
   changesStillValid: '引き続き有効',
   changesNeedsUpdate: '更新が必要',
-  changesDecideAgain: '判断し直す',
-  changesTakeBack: '判断を取り消す',
-  changesUndecided: '判断を取り消しました',
   changesDecidedBy: '{name}、{when}',
   changesDecidedAt: '{when}',
-  changesDecidedStatus: '{name}: {decision}。',
-  changesSuggestedCount: 'エージェントの判断案 {count} 件',
-  changesSuggested: '判断案: {decision}',
-  changesOtherSuggested: 'その他の判断案',
-  changesSuggestedBy: '{client} の判断案',
   changesAcceptedBy: '{name} が採用、{when}',
   changesAcceptedAt: '採用、{when}',
-  changesSuggestionChanged: '判断案が変わりました: {decision}。',
-  changesAcceptAgain: '判断案が変わりました。記録するには、もう一度採用してください。',
-  changesAccept: '判断案を採用',
-  changesDismiss: '判断案を却下',
+  overviewListComma: '、',
+  changesUndecided: '判断を取り消しました',
+  changesDecidedStatus: '{name}: {decision}。',
+  changesSuggestedBy: '{client} の判断案',
   changesDismissedStatus: '{name}: 判断案を却下しました。',
   reviewRefusedNoSuggestion: 'その判断案は変更されたか、取り除かれました。',
   reviewRefusedNothingToDecide: 'この報告書は、もう変更の影響を受けていません。',
@@ -4333,7 +4099,6 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewCheckedNotJudgedLine: '{guideline} 判定できず',
   reviewRowNotJudged: '判定できないガイドライン {count} 件',
   reviewCoverageNotJudged: '判定できないガイドラインのある要素: {count}',
-  overviewNotJudged: '判定できないガイドラインあり',
   mdNotJudged: '判定できず',
   mdNothingElse: 'ほかに指摘なし: {pass}',
   mdAssessed: '{total} 件中 {assessed} 件を評価: {pass}',
@@ -6002,6 +5767,9 @@ const ja: Record<MessageKey | PatternKey, string> = {
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */
 export const MESSAGES: { en: Readonly<Record<Key, string>>; ja: Readonly<Record<MessageKey | PatternKey, string>> } = { en, ja };
 
+/** What fills a message's placeholders. */
+type Values = Readonly<Record<string, string | number>>;
+
 /** How each language says a count: `Intl.PluralRules`, whose Japanese has no "one". */
 const PLURALS: Record<Language, Intl.PluralRules> = { en: new Intl.PluralRules('en'), ja: new Intl.PluralRules('ja') };
 
@@ -6010,11 +5778,16 @@ const PLURALS: Record<Language, Intl.PluralRules> = { en: new Intl.PluralRules('
  * (`<key>One`) where the language calls the count "one" and has the form,
  * else `key` itself. The one place a count chooses a message's words (#780).
  */
-export function messageForm(language: Language, key: MessageKey | PatternKey, values: Readonly<Record<string, string | number>> = {}): Key {
+export function messageForm(language: Language, key: MessageKey | PatternKey, values: Values = {}): Key {
+  return formIn(MESSAGES[language], language, key, values) as Key;
+}
+
+/** `messageForm` in any table of words. */
+function formIn(table: Readonly<Record<string, string>>, language: Language, key: string, values: Values): string {
   if (values.count === undefined) return key;
   const singular = `${key}One`;
-  const has = Object.prototype.hasOwnProperty.call(MESSAGES[language], singular);
-  return has && PLURALS[language].select(Number(values.count)) === 'one' ? (singular as SingularKey) : key;
+  const has = Object.prototype.hasOwnProperty.call(table, singular);
+  return has && PLURALS[language].select(Number(values.count)) === 'one' ? singular : key;
 }
 
 /**
@@ -6022,11 +5795,30 @@ export function messageForm(language: Language, key: MessageKey | PatternKey, va
  * the value `count`, chooses its singular or plural (`messageForm`). In a
  * pattern file (`pattern`), a message with a `<key>InPattern` form says that.
  */
-export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}, pattern = false): string {
+export function translate(language: Language, key: MessageKey, values: Values = {}, pattern = false): string {
   const table: Readonly<Partial<Record<Key, string>>> = MESSAGES[language];
   const inPattern = `${key}InPattern`;
   const form = pattern && Object.prototype.hasOwnProperty.call(table, inPattern) ? (inPattern as PatternKey) : key;
-  const text = table[messageForm(language, form, values)] ?? table[form] ?? key;
+  return fill(language, table[messageForm(language, form, values)] ?? table[form] ?? key, values);
+}
+
+/** The words a part of the interface brings for itself (docs/roadmap/interface-views.md, IV7): each in both languages, an English singular (`<key>One`) in English alone. */
+export interface Words<K extends string> {
+  readonly en: Readonly<Record<K, string>>;
+  readonly ja: Readonly<Record<PluralWord<K>, string>>;
+}
+
+/** The words asked for by name: a singular is chosen by its count. */
+export type PluralWord<K extends string> = Exclude<K, `${string}One`>;
+
+/** `translate`, from a part's own words. */
+export function translateWith<K extends string>(words: Words<K>, language: Language, key: PluralWord<K>, values: Values = {}): string {
+  const table: Readonly<Record<string, string>> = words[language];
+  return fill(language, table[formIn(table, language, key, values)], values);
+}
+
+/** `text`, its placeholders filled. */
+function fill(language: Language, text: string, values: Values): string {
   const filled = text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
   return language === 'ja' ? japaneseSpacing(text, values, filled) : filled;
 }
@@ -6040,7 +5832,7 @@ const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u
  * named by its Goal ("G1 の選択"), takes none there, as Japanese sets no space
  * between its own characters ("G1 の選択のインスタンス", not "G1 の選択 の…").
  */
-function japaneseSpacing(text: string, values: Record<string, string | number>, filled: string): string {
+function japaneseSpacing(text: string, values: Values, filled: string): string {
   if (!JAPANESE.test(String(values.identifier ?? ''))) return filled;
   // Even parts are the template's words, odd parts its placeholders' names.
   const parts = text.split(/\{(\w+)\}/);

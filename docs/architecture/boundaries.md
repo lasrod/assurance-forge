@@ -55,8 +55,12 @@ reads each import with them:
   that feature's folder, such as `agents/useAgents.ts`, `diagram/useMoving.ts`
   or `shell/useSaveGuard.ts`. A new feature's state starts there, not in
   `App.tsx`.
-  In `document/`, `useDocument.ts` holds what is on screen and sends each
-  change; `reads.ts` reads what the core derives from the case; and a command
+- **A view of the centre**, what stands in place of the diagram, is a folder
+  with a `view.ts` that says what `shared/centreView.ts` asks. `views.ts` lists
+  them, `main.tsx` alone hands the list to `App`, and `App.tsx` imports none. A
+  new view is a line in `views.ts` and its folder in the rule's `centreViews`.
+- **The open document**: in `document/`, `useDocument.ts` holds what is on
+  screen and sends each change; `reads.ts` reads what the core derives from the case; and a command
   goes in the group of what it changes, such as `useEvidenceCommands.ts`,
   which takes what it needs of `Edits`.
 - **What is outside `src/`** is imported only as types, from the core's contract

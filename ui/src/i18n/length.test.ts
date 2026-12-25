@@ -10,9 +10,7 @@ import { MESSAGES, type MessageKey } from './messages';
 import { PROBLEM_KINDS } from './problemKinds';
 import { PROBLEM_TIPS, PROBLEM_WORDS } from './problems';
 import { REFUSAL_REASONS } from './refusals';
-
-/** The most words an English message may have. */
-const MOST_WORDS = 25;
+import { MOST_WORDS, overLong, words } from './wordRules';
 
 /**
  * The messages longer than `MOST_WORDS`, each with why: content, not words
@@ -23,23 +21,6 @@ const CONTENT: Readonly<Record<string, string>> = {
   exportSvgNotice:
     'Written into an exported SVG beside the fonts’ licence, never shown: it says the faces are renamed subsets, as the licence asks of a modified version, and matches af-export’s NOTICE.',
 };
-
-/**
- * Its words: what white space separates. A placeholder ("{a}") is one, as
- * is a sign standing alone ("▸"), though a name put in its place may be more.
- */
-function words(text: string): number {
-  return text.split(/\s+/).filter(Boolean).length;
-}
-
-/** The messages over `MOST_WORDS`, by name, with their counts: none, when all are within it. */
-function overLong(messages: Readonly<Record<string, string>>, allowed: ReadonlySet<string> = new Set()): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(messages)
-      .filter(([name, text]) => !allowed.has(name) && words(text) > MOST_WORDS)
-      .map(([name, text]) => [name, words(text)]),
-  );
-}
 
 /** Every English text the interface shows or writes, by table and name. */
 const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {

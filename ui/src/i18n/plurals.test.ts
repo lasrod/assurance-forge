@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGES, messageForm, translate, type MessageKey } from './messages';
 import { PROBLEM_TIPS, PROBLEM_WORDS } from './problems';
 import { REFUSAL_REASONS } from './refusals';
+import { countsNotNamed, countsWithNoSingular, singularsAmiss } from './wordRules';
 
 /** Every English text, by table and name. */
 const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -24,8 +25,6 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  * needs one unless it reads the same for one or is never said of one.
  */
 const NO_SINGULAR: Readonly<Record<string, string>> = {
-  changesDecided: '"1 of 1 decided": nothing agrees with the count.',
-  changesSuggestedCount: '"1 suggested by an agent": nothing agrees with the count.',
   glossaryInUseMore: '"and 1 more" reads as "and 2 more".',
   sharedWithMore: '"and 1 more" reads as "and 2 more".',
   askReviewBranch: '"(1 more)" reads as "(2 more)".',
@@ -37,21 +36,7 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
   recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
   agentsAllowMore: 'No noun follows the count: "Allow {count} more" is right for any count.',
-  overviewIncompleteCount: 'No noun follows the count: "1 incomplete", as the rest of the overview\'s.',
-  overviewReviewed: '"0 of 1 reviewed": nothing agrees with the count.',
-  overviewPartlyCount: 'No noun follows the count.',
-  overviewNeverCount: 'No noun follows the count.',
-  overviewChangedCount: 'No noun follows the count.',
 };
-
-/**
- * Words that follow a placeholder and end in "s" but are no plural noun
- * counted by it: "{a} is", "{a} cites", "{b} as".
- */
-const NOT_NOUNS = new Set(['as', 'is', 'was', 'has', 'does', 'holds', 'sends', 'supports', 'names', 'uses', 'cites', 'gives', 'shares', 'applies', 'keeps', 'makes', 'restates']);
-
-/** Its placeholders' names, sorted. */
-const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
 describe('English counts agree in number (#780)', () => {
   it('chooses the singular for one, through Intl.PluralRules, and the plural for any other count', () => {
@@ -85,35 +70,18 @@ describe('English counts agree in number (#780)', () => {
   });
 
   it('gives each singular a plural, with the same placeholders but the count, which a singular may say in words', () => {
-    for (const [key, singular] of Object.entries(MESSAGES.en).filter(([name]) => name.endsWith('One'))) {
-      const plural = (MESSAGES.en as Readonly<Record<string, string>>)[key.slice(0, -'One'.length)];
-      expect(plural, `${key} has no plural`).toBeDefined();
-      expect(placeholders(singular).filter((name) => name !== 'count'), key).toEqual(placeholders(plural).filter((name) => name !== 'count'));
-    }
+    expect(singularsAmiss(MESSAGES.en)).toEqual([]);
   });
 
   // Only MESSAGES is worded through messageForm: a problem or a refusal
   // (wordProblem, wordRefusal) has no singular, so one that counts is listed.
   it('gives a singular to every message whose count a word follows, but those listed', () => {
-    const missing: string[] = [];
-    for (const [table, messages] of Object.entries(TABLES)) {
-      for (const [key, text] of Object.entries(messages)) {
-        if (key.endsWith('One') || key in NO_SINGULAR || !/\{count\} [a-z]/.test(text)) continue;
-        if (table !== 'MESSAGES' || !Object.prototype.hasOwnProperty.call(messages, `${key}One`)) missing.push(`${table}.${key}`);
-      }
-    }
+    const missing = Object.entries(TABLES).flatMap(([table, messages]) => countsWithNoSingular(messages, NO_SINGULAR, table === 'MESSAGES').map((key) => `${table}.${key}`));
     expect(missing).toEqual([]);
   });
 
   it('names every count {count}: no other placeholder is followed by a plural noun', () => {
-    const escaped: string[] = [];
-    for (const [table, messages] of Object.entries(TABLES)) {
-      for (const [key, text] of Object.entries(messages)) {
-        for (const [, name, word] of text.matchAll(/\{(\w+)\} ([a-z]+)\b/g)) {
-          if (name !== 'count' && word.endsWith('s') && !NOT_NOUNS.has(word)) escaped.push(`${table}.${key}: {${name}} ${word}`);
-        }
-      }
-    }
+    const escaped = Object.entries(TABLES).flatMap(([table, messages]) => countsNotNamed(messages).map((said) => `${table}.${said}`));
     expect(escaped).toEqual([]);
   });
 

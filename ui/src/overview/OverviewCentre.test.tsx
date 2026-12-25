@@ -35,31 +35,23 @@ const impact = { reports: [], noReport: [], elsewhere: [] };
 const asked = { overview: vi.fn(async () => ({ revision: 1 })), changeImpact: vi.fn(async () => impact) };
 const core = asked as unknown as Core;
 
-async function show(props: { shown: boolean; version: string; changeAt: number }) {
+async function show({ changeAt, ...props }: { shown: boolean; version: string; changeAt: number }) {
   const nothing = async () => null;
   await act(async () =>
     root.render(
       <OverviewCentre
         core={core}
+        language="en"
+        selected={null}
+        title="Case"
         outline={[]}
         descriptions={[]}
         packages={[]}
-        title="Case"
-        t={(key) => key}
-        onShow={() => {}}
-        onModule={() => {}}
-        onProblems={() => {}}
-        onAsk={null}
-        unopened={null}
-        onCloseChange={() => {}}
-        suggestions={undefined}
-        decide={nothing}
-        undecide={nothing}
-        accept={nothing}
-        dismiss={nothing}
-        client={(name) => name}
-        recordedAs={null}
-        time={String}
+        showElement={() => {}}
+        showModule={() => {}}
+        openPanel={() => {}}
+        review={{ suggestions: undefined, decide: nothing, undecide: nothing, accept: nothing, dismiss: nothing, recordedAs: null, ask: null, unopened: null }}
+        changeFile={{ at: changeAt, close: () => {} }}
         {...props}
       />,
     ),
