@@ -45,7 +45,8 @@ Each release has these files:
 | `assurance-forge-<version>-<system>-af-mcp`, with `.exe` on Windows | af-mcp alone, for an agent that works with the web application |
 | `assurance-forge-<version>-<system>.mcpb` | The bundle that adds af-mcp to Claude Desktop |
 | `assurance-forge-<version>-<system>-claude-code.zip` | The Claude Code plugin, with af-mcp in it |
-| `<file>.cdx.json` | The software bill of materials (CycloneDX) of each package, and of each file with af-mcp |
+| `assurance-forge-<version>-web.tar.gz` | The web application as `app.assurance-forge.com` serves it, kept with the release. In each release after 0.7.0 |
+| `<file>.cdx.json` | The software bill of materials (CycloneDX) of each package, of each file with af-mcp, and of the web application |
 | `assurance-forge-<version>-<system>-af-mcp-licences.txt` | The licences of what af-mcp is built from |
 | `assurance-forge-<version>-manifest.json` | The commit, the tag, the toolchain and the DATUM version it was built from, with each file's SHA-256 |
 | `assurance-forge-<version>-ui-licences.json` | The licences of the interface's packages |

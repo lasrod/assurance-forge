@@ -505,6 +505,10 @@ test("a release holds for each system its package, Connect's, af-mcp, the bundle
     'assurance-forge-0.4.0-alpha.3-macos-aarch64-af-mcp-licences.txt',
   ]);
   assert.equal(releaseFiles({ version: '0.4.0', system: 'linux', target: 'x86_64-unknown-linux-gnu' })[0], 'assurance-forge-0.4.0-linux-x86_64.deb');
+  assert.deepEqual(releaseFiles({ version: '0.4.0', system: 'web', target: 'x86_64-unknown-linux-gnu' }), [
+    'assurance-forge-0.4.0-web.tar.gz',
+    'assurance-forge-0.4.0-web.tar.gz.cdx.json',
+  ]);
   assert.throws(() => releaseFiles({ version: '0.4.0', system: 'freebsd', target: 'x86_64-unknown-freebsd' }), /no package for the system freebsd/);
   assert.throws(() => releaseFiles({ version: '0.4.0', system: 'linux', target: null }), /not a target triple/);
 });
@@ -560,7 +564,18 @@ test('the Release workflow makes af-mcp, the bundle and the plugin, records each
     assert.ok(build.includes(`"$out/$${file}" "$out/$${file}.cdx.json"`), `the manifest records ${file} and its SBOM`);
   }
   assert.ok(build.includes('"$out/$AF_MCP_LICENCES"'), "the manifest records af-mcp's licence texts");
+  // The site app. is deployed from (web.yml's deploy-production, #1688).
+  const web = job('web');
+  assert.ok(web.includes('sh deploy/web/pack.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/release/$file"'));
+  assert.ok(web.includes('"$out/$SITE" "$out/$SITE.cdx.json"'), 'the manifest records the site and its SBOM');
+  const programs = [...readFileSync(join(root, 'ui/scripts/wasm.mjs'), 'utf8').matchAll(/^build\('([a-z-]+)'/gm)].map(([, program]) => program);
+  assert.ok(programs.includes('af-wasm'));
+  for (const program of programs) assert.ok(web.includes(`--rust crates/${program}/release-sbom.json`), `the site's SBOM holds ${program}`);
+  const deployed = /file="(assurance-forge-\$TAG-web\.tar\.gz)"/.exec(readFileSync(join(root, '.github/workflows/web.yml'), 'utf8'))?.[1];
+  assert.equal(deployed?.replace('$TAG', '0.4.0'), releaseFiles({ version: '0.4.0', system: 'web' })[0], 'the file app. is deployed from is the one the release holds');
+  assert.ok(web.includes('file="assurance-forge-$VERSION-web.tar.gz"'));
   assert.ok(job('assemble').includes('release.mjs assemble'));
+  assert.ok(job('assemble').includes('--systems windows,macos,linux,web'));
   const release = job('release');
   assert.ok(release.includes('diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed"'), 'SHA256SUMS names every file');
   assert.ok(release.indexOf('"$RUNNER_TEMP/summed"') < release.indexOf('attest-build-provenance'), 'before anything is attested');

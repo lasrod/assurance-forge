@@ -8,7 +8,9 @@
 //! - the gate lets a release older than the latest published one, or one
 //!   whose commit has not passed its checks, through to production;
 //! - a job that sees a secret, or deploys, loses its GitHub Environment,
-//!   checks out code, or deploys without the attested site;
+//!   checks out code, or deploys without the attested site: for daily the one
+//!   this run built, for production the one the published release holds, which
+//!   the Release workflow built from the same tag and commit (#1688);
 //! - the Cloudflare token reaches any job but the two deploys, each in its
 //!   own environment;
 //! - `deploy/web/_headers` loses the CSP, `frame-ancestors 'none'`, the
@@ -17,7 +19,9 @@
 //! The workflows are read line by line, as they are written here (block
 //! style, two spaces to a level), not by a YAML parser: enough to find a
 //! job, its keys and what its steps name. Each rule is shown to fire on the
-//! real files changed to break it. `deploy/web/site.test.mjs` checks the
+//! real files changed to break it. What the rules do not say is held by the
+//! whole text of the two workflows the released site comes from: a change to
+//! either fails until it is reviewed ([`REVIEWED`]). `deploy/web/site.test.mjs` checks the
 //! header file in more detail (nothing off the origin), as the workflow's
 //! build does before it stages the site.
 
@@ -25,6 +29,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const WEB: &str = ".github/workflows/web.yml";
+const RELEASE: &str = ".github/workflows/release.yml";
 const HEADERS: &str = "deploy/web/_headers";
 
 fn root() -> PathBuf {
@@ -123,8 +128,10 @@ fn opens_block(code: &str) -> bool {
 }
 
 /// Whether a line names the word `secrets`, however a secret is read:
-/// `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)`, `secrets: inherit`.
+/// `secrets.NAME`, `secrets['NAME']`, `toJSON(Secrets)`, `secrets: inherit`.
+/// GitHub reads it in capitals too.
 fn names_secrets(line: &str) -> bool {
+    let line = line.to_ascii_lowercase();
     line.match_indices("secrets").any(|(at, word)| {
         let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
         !line[..at].chars().next_back().is_some_and(part)
@@ -222,16 +229,114 @@ fn jobs(text: &str) -> Vec<Job<'_>> {
     jobs
 }
 
-/// The two deploys: the job, the environment it must run in, and what its
-/// condition must hold.
-const DEPLOYS: [(&str, &str, &str); 2] = [
-    ("deploy-daily", "daily", "github.ref == 'refs/heads/main'"),
+/// A deploy: the job, the environment it must run in, what its condition
+/// must hold, and the job it must come after.
+struct Deploy {
+    id: &'static str,
+    environment: &'static str,
+    condition: &'static str,
+    after: &'static str,
+}
+
+const DEPLOYS: [Deploy; 2] = [
+    Deploy {
+        id: "deploy-daily",
+        environment: "daily",
+        condition: "github.ref == 'refs/heads/main'",
+        after: "attest",
+    },
+    Deploy {
+        id: "deploy-production",
+        environment: "production",
+        condition: "github.event_name == 'release'",
+        after: "gate",
+    },
+];
+
+/// The two workflows that decide what the released site is, as they were
+/// last reviewed: their text's SHA-256, the actions' commits left out, which
+/// Dependabot moves. A rule about one job says nothing of a step put before
+/// another, a `defaults:` that ignores a failed verification, or a job that
+/// makes the same artifact, so any change to these files fails here. Whoever
+/// makes one has it reviewed as class 3 (docs/engineering/review.md), then
+/// puts in the fingerprint the failure names.
+const REVIEWED: [(&str, &str); 2] = [
     (
-        "deploy-production",
-        "production",
-        "github.event_name == 'release'",
+        WEB,
+        "b1d8623f6fb18887742f636219938d66781f1ae7cfeea6974e3145529effcf87",
+    ),
+    (
+        RELEASE,
+        "8f71c88d2632e2effd71666efd521e4abdc028ed9aad4276ecdcec4d5ea111f8",
     ),
 ];
+
+/// Where a secret is read, or a GitHub Environment, which holds them, is
+/// used, beside the two deploys: the website's, whose environment is
+/// GitHub's own for Pages and holds none.
+const PAGES: &str = ".github/workflows/docs-pages.yml";
+
+/// The SHA-256 of a workflow's text, each action without its commit.
+fn fingerprint(text: &str) -> String {
+    let text: String = text
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(|line| {
+            let action = line.trim_start().trim_start_matches("- ");
+            match line.split_once('@') {
+                Some((name, rest))
+                    if action.starts_with("uses: ")
+                        && rest.len() >= 40
+                        && rest.as_bytes()[..40].iter().all(u8::is_ascii_hexdigit) =>
+                {
+                    format!("{name}@\n")
+                }
+                _ => format!("{line}\n"),
+            }
+        })
+        .collect();
+    xtask::sccg_verify::sha256_hex(text.as_bytes())
+}
+
+/// Whether a line, a comment among them, gives a secret to what runs: the
+/// word inside `${{ }}`, or as a key.
+fn gives_a_secret(line: &str) -> bool {
+    let keys = line.replace(['"', '\''], "");
+    names_secrets(line) && (line.contains("${{") || keys.trim_start().starts_with("secrets:"))
+        || code(line).is_some_and(names_secrets) && !keys.trim_start().starts_with("name:")
+}
+
+/// Whether a line of code has the key `environment`, quoted or not.
+fn has_an_environment(line: &str) -> bool {
+    let line = line.replace(['"', '\''], "");
+    line.match_indices("environment").any(|(at, word)| {
+        let before = line[..at].chars().next_back();
+        before.is_none_or(|c| c == ' ' || c == '{' || c == ',')
+            && line[at + word.len()..].trim_start().starts_with(':')
+    })
+}
+
+/// What is wrong with a job that builds a site: a secret, an environment,
+/// or a token that does more than read.
+fn build_problems(path: &str, build: &Job) -> Vec<String> {
+    let id = &build.id;
+    let mut problems = Vec::new();
+    if build.uses_secrets() {
+        problems.push(format!("{path}: the {id} job uses a secret"));
+    }
+    if build.environment().is_some() {
+        problems.push(format!(
+            "{path}: the {id} job runs in an environment, where secrets are"
+        ));
+    }
+    if build.permissions() != ["contents: read"] {
+        problems.push(format!(
+            "{path}: the {id} job's token is {:?}, not contents: read alone",
+            build.permissions()
+        ));
+    }
+    problems
+}
 
 /// What the workflows break of the 8 December decision, each a sentence.
 fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
@@ -240,6 +345,24 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         let code = lines(text).join("\n");
         if code.contains("pull_request_target") {
             problems.push(format!("{path} uses pull_request_target"));
+        }
+        // YAML ends a line, and with it a comment, where Rust and most
+        // editors do not.
+        if text
+            .replace("\r\n", "\n")
+            .contains(['\r', '\u{85}', '\u{2028}', '\u{2029}'])
+        {
+            problems.push(format!("{path} has a line break that is not shown as one"));
+        }
+        if path != WEB && text.lines().any(gives_a_secret) {
+            problems.push(format!(
+                "{path} reads a secret: only {WEB}'s deploy jobs may"
+            ));
+        }
+        if path != WEB && path != PAGES && lines(text).into_iter().any(has_an_environment) {
+            problems.push(format!(
+                "{path} uses an environment: only {WEB}'s deploy jobs and {PAGES} may"
+            ));
         }
         if path != WEB && (code.contains("CLOUDFLARE") || code.contains("wrangler")) {
             problems.push(format!(
@@ -270,21 +393,43 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
     let jobs = jobs(web);
     match jobs.iter().find(|job| job.id == "build") {
         None => problems.push(format!("{WEB}: no build job")),
-        Some(build) => {
-            if build.uses_secrets() {
-                problems.push(format!("{WEB}: the build job uses a secret"));
-            }
-            if build.environment().is_some() {
+        Some(build) => problems.extend(build_problems(WEB, build)),
+    }
+    // The released site is built by the Release workflow (#1688).
+    match workflows.iter().find(|(path, _)| path == RELEASE) {
+        None => problems.push(format!("no {RELEASE}")),
+        Some((_, release)) => {
+            let release_lines = lines(release);
+            if !release_lines.contains(&"permissions: {}") {
                 problems.push(format!(
-                    "{WEB}: the build job runs in an environment, where secrets are"
+                    "{RELEASE}: the workflow's token is not `permissions: {{}}`"
                 ));
             }
-            if build.permissions() != ["contents: read"] {
+            if release_lines
+                .iter()
+                .take_while(|line| **line != "jobs:")
+                .any(|line| names_secrets(line))
+            {
                 problems.push(format!(
-                    "{WEB}: the build job's token is {:?}, not contents: read alone",
-                    build.permissions()
+                    "{RELEASE}: the workflow names a secret outside its jobs, which every job sees"
                 ));
             }
+            match self::jobs(release).iter().find(|job| job.id == "web") {
+                None => problems.push(format!("{RELEASE}: no web job")),
+                Some(build) => problems.extend(build_problems(RELEASE, build)),
+            }
+        }
+    }
+    for (path, reviewed) in REVIEWED {
+        let found = workflows
+            .iter()
+            .find(|(name, _)| name == path)
+            .map(|(_, text)| fingerprint(text))
+            .unwrap_or_default();
+        if found != reviewed {
+            problems.push(format!(
+                "{path} is not the one that was reviewed: have the change reviewed as class 3, then put {found} in REVIEWED"
+            ));
         }
     }
     // A release goes to production only when it is the latest, and, as
@@ -322,7 +467,12 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         if !(deploys || secret) {
             continue;
         }
-        let Some((_, environment, condition)) = DEPLOYS.iter().find(|(id, _, _)| *id == job.id)
+        let Some(Deploy {
+            environment,
+            condition,
+            after,
+            ..
+        }) = DEPLOYS.iter().find(|deploy| deploy.id == job.id)
         else {
             problems.push(format!(
                 "{WEB}: job {} {}: only the deploy jobs may",
@@ -340,7 +490,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         if job.names("actions/checkout") {
             problems.push(format!("{WEB}: job {} checks out code", job.id));
         }
-        if !job.needs().contains("attest") || !job.names("gh attestation verify") {
+        if !job.needs().contains(after) || !job.names("gh attestation verify") {
             problems.push(format!(
                 "{WEB}: job {} deploys without verifying the attested site",
                 job.id
@@ -363,7 +513,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             }
         }
     }
-    for (id, _, _) in DEPLOYS {
+    for Deploy { id, .. } in DEPLOYS {
         if !jobs
             .iter()
             .any(|job| job.id == id && job.names("secrets.CLOUDFLARE_API_TOKEN"))
@@ -566,7 +716,7 @@ fn a_deploy_that_reads_the_node_version_from_a_checkout_fails() {
     // nothing else shows this before the night's deploy.
     fires(
         workflow_problems(&with_web(
-            "          node-version: ${{ needs.build.outputs.node }}",
+            "          node-version: ${{ needs.gate.outputs.node }}",
             "          node-version-file: .node-version",
         )),
         "reads a file of a checkout it does not have",
@@ -612,6 +762,185 @@ fn a_secret_in_another_job_or_a_deploy_without_the_attestation_fails() {
             "      startsWith",
         )),
         "job deploy-production's condition lacks github.event_name == 'release'",
+    );
+}
+
+#[test]
+fn a_deploy_of_anything_but_the_attested_site_fails() {
+    let verify = "          gh attestation verify \"$RUNNER_TEMP/out/$file\"";
+    for (from, to) in [
+        // Built by another workflow, or of another tag or commit.
+        ("workflows/release.yml\" \\", "workflows/web.yml\" \\"),
+        (
+            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\" --source-digest \"$GITHUB_SHA\"",
+            "release.yml\" \\\n            --source-ref \"$GITHUB_REF\"",
+        ),
+        ("TAG: ${{ github.ref_name }}", "TAG: 0.5.0"),
+        // Not verified, or the answer not heeded.
+        (
+            verify,
+            "          echo gh attestation verify \"$RUNNER_TEMP/out/$file\"",
+        ),
+        (
+            verify,
+            "          # gh attestation verify \"$RUNNER_TEMP/out/$file\"",
+        ),
+        (
+            verify,
+            "          set +e\n          gh attestation verify \"$RUNNER_TEMP/out/$file\"",
+        ),
+        (
+            verify,
+            "          gh attestation verify \"$RUNNER_TEMP/out/SHA256SUMS\"",
+        ),
+        (
+            "      - name: The release's site, as released\n",
+            "      - name: The release's site, as released\n        continue-on-error: true\n",
+        ),
+        // Another file put in its place once it was verified.
+        (
+            "          tar -xzf \"$RUNNER_TEMP/out/$file\"",
+            "          gh release download 0.5.0 --pattern \"$file\" --dir \"$RUNNER_TEMP/out\" --clobber\n          tar -xzf \"$RUNNER_TEMP/out/$file\"",
+        ),
+        // On other events too, or before the gate has said that it may be.
+        (
+            "      github.event_name == 'release' && startsWith",
+            "      github.event_name == 'release' || startsWith",
+        ),
+        (
+            "    needs: gate\n    if: >-\n",
+            "    needs: gated\n    if: >-\n",
+        ),
+    ] {
+        fires(
+            workflow_problems(&with_web(from, to)),
+            "web.yml is not the one that was reviewed",
+        );
+    }
+}
+
+/// The workflows with `path`'s text changed by `change`.
+fn with_workflow(path: &str, change: impl Fn(&str) -> String) -> Vec<(String, String)> {
+    workflows()
+        .into_iter()
+        .map(|(name, text)| {
+            if name == path {
+                let changed = change(&text);
+                assert_ne!(changed, text, "{path} is changed");
+                (name, changed)
+            } else {
+                (name, text)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_change_anywhere_in_the_two_workflows_of_the_released_site_fails() {
+    let after = |from: &'static str, more: &'static str| {
+        move |text: &str| text.replacen(from, &format!("{from}{more}"), 1)
+    };
+    // A failed verification ignored, or code run beside the token.
+    for more in [
+        "\ndefaults:\n  run:\n    shell: bash {0}\n",
+        "\nenv:\n  BASH_ENV: ./swap\n",
+    ] {
+        fires(
+            workflow_problems(&with_workflow(WEB, after("\npermissions: {}\n", more))),
+            "web.yml is not the one that was reviewed",
+        );
+    }
+    // The site swapped before it is attested, or made by another job.
+    fires(
+        workflow_problems(&with_workflow(
+            RELEASE,
+            after("\n  assemble:\n", "    env:\n      SWAP: site\n"),
+        )),
+        "release.yml is not the one that was reviewed",
+    );
+    fires(
+        workflow_problems(&with_workflow(RELEASE, |text| {
+            format!("{text}\n  site:\n    permissions: write-all\n")
+        })),
+        "release.yml is not the one that was reviewed",
+    );
+    // An action's newer commit alone is Dependabot's, held by its own test.
+    let web = read(WEB);
+    let at = web.find("uses: actions/checkout@").expect("a checkout") + 23;
+    let moved = format!("{}{}{}", &web[..at], "0".repeat(40), &web[at + 40..]);
+    assert_ne!(moved, web);
+    let comment = moved.replace("# v7.0.1", "# v7.0.2");
+    assert_eq!(fingerprint(&comment), fingerprint(&web));
+}
+
+#[test]
+fn a_secret_an_environment_or_a_hidden_line_break_in_another_workflow_fails() {
+    let ci = ".github/workflows/ci.yml";
+    let with_line = |line: &'static str| {
+        workflow_problems(&with_workflow(ci, move |text| format!("{text}{line}\n")))
+    };
+    for line in [
+        "          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
+        "          TOKEN: ${{ toJSON(Secrets) }}",
+        "          # ${{ SECRETS['X'] }}",
+        "    secrets: inherit",
+        "    \"secrets\": inherit",
+    ] {
+        fires(with_line(line), "ci.yml reads a secret");
+    }
+    for line in [
+        "    environment: production",
+        "    \"environment\": daily",
+        "  job: { environment: daily }",
+    ] {
+        fires(with_line(line), "ci.yml uses an environment");
+    }
+    for line in [
+        "    # a note\r    continue-on-error: true",
+        "    # a note\u{2028}    continue-on-error: true",
+        "    # a note\u{85}    continue-on-error: true",
+    ] {
+        fires(with_line(line), "ci.yml has a line break");
+    }
+}
+
+#[test]
+fn a_job_that_builds_the_released_site_with_a_secret_or_a_wider_token_fails() {
+    let with_release = |from: &str, to: &str| {
+        workflows()
+            .into_iter()
+            .map(|(path, text)| {
+                if path != RELEASE {
+                    return (path, text);
+                }
+                let at = text.find("\n  web:\n").expect("the web job");
+                let (before, web) = text.split_at(at);
+                assert!(web.contains(from), "the web job holds {from:?}");
+                (path, format!("{before}{}", web.replacen(from, to, 1)))
+            })
+            .collect::<Vec<_>>()
+    };
+    let read = "      contents: read\n";
+    fires(
+        workflow_problems(&with_release(
+            read,
+            "      contents: read\n      id-token: write\n",
+        )),
+        "the web job's token",
+    );
+    fires(
+        workflow_problems(&with_release(
+            "    permissions:\n",
+            "    environment: production\n    permissions:\n",
+        )),
+        "the web job runs in an environment",
+    );
+    fires(
+        workflow_problems(&with_release(
+            "          COMMIT: ${{ github.sha }}\n",
+            "          COMMIT: ${{ toJSON(secrets) }}\n",
+        )),
+        "the web job uses a secret",
     );
 }
 

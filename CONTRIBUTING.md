@@ -144,11 +144,14 @@ The maintainer releases; a release is built by the **Release** workflow
    push the tag (`git tag -a 0.4.0-alpha.1 -m 0.4.0-alpha.1`,
    `git push origin 0.4.0-alpha.1`). The workflow refuses a tag that is not
    the workspace version, is not on `main`, or has no dated section.
-3. The workflow makes a **draft** release with the packages, their SBOMs,
+3. The workflow makes a **draft** release with the packages, the web
+   application's site, their SBOMs,
    the licence report, the manifest and `SHA256SUMS`, every file attested.
    Read the draft, download its files again elsewhere and check them
    (`sha256sum -c SHA256SUMS`, `gh attestation verify <file> --repo
-   lasrod/assurance-forge`), then publish it.
+   lasrod/assurance-forge`), then publish it. Publishing starts the **Web
+   application** workflow, which deploys the site from the release to `app.`
+   once the maintainer approves.
 
 To make it again, delete the draft (not the tag) and re-run the workflow's
 failed or all jobs on the tag.
