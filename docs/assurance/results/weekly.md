@@ -26,6 +26,10 @@ The results are of this commit alone, and say nothing of a later version. A resu
 
 **To look closer.** The run on GitHub: [Fuzzing (xmi_open)](https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775174), [Fuzzing (review_report)](https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775724), [Fuzzing (recovery_copy)](https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775186), [Fuzzing (mcp_arguments)](https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775190), [Fuzzing (link_lines)](https://github.com/lasrod/assurance-forge/actions/runs/50734856946/job/156556775136). What does the checking: [.github/workflows/security.yml](https://github.com/lasrod/assurance-forge/blob/5d1da6514d235eeee2600cdf888ef751c73776a4/.github/workflows/security.yml).
 
+## Where these results come from
+
+The record behind this page, [weekly.json](weekly.json), was made on GitHub's computers from what GitHub says of the runs, and signed there. Anyone can check that it has not been changed since: [how to check a page](../../testing/test-results.md#checking-a-page).
+
 ---
 
 End of the report. GitHub keeps the full log of a run for 90 days. This page stays.
