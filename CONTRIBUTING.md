@@ -40,6 +40,9 @@ a checked change, for the core alone and for the whole application.
 Changes to how a case is read, written, mapped between GSN and SACM, or edited
 need tests. So does every new capability, with a test that shows it working,
 and every bug fix, with a regression test that fails without the fix.
+A test that needs what a computer may not let it make, such as a symbolic
+link, may leave that part out on a person's computer and says so; in CI it
+fails (`crates/af-files/tests/common/tried.rs`).
 Changes to the interface should be checked in the running application.
 
 ## Code style
