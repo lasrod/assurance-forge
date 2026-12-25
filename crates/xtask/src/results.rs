@@ -355,11 +355,11 @@ pub fn verify(root: &Path) -> Result<Vec<String>, String> {
     }
     let mut wrong = Vec::new();
     for (name, page) in &record.pages {
-        if !matches!(name.as_str(), "main" | "weekly") {
-            if let Err(error) = released(root, name, &page.commit) {
-                wrong.push(error);
-                continue;
-            }
+        if !matches!(name.as_str(), "main" | "weekly")
+            && let Err(error) = released(root, name, &page.commit)
+        {
+            wrong.push(error);
+            continue;
         }
         if !is_signed(root, name) {
             wrong.push(format!("{PAGES}/{name}.json has no signature"));
