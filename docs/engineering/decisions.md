@@ -97,7 +97,7 @@ in progress, or one of which a part waits.
 |---|---|---|---|
 | SD1 to SD22 | [Security for 1.0](../roadmap/security-1-0.md) | 5 December 2026 and later | the page |
 | AS1 to AS6 | [What of ASVS applies, and what is accepted](../security/asvs-5-l2.md) | each in its row | the page |
-| SS1 to SS2 | [What of SSDF one maintainer leaves out](../security/owasp.md) | proposed | the page |
+| SS1 to SS2 | [What of SSDF one maintainer leaves out](../security/owasp.md) | SS1 proposed, SS2 withdrawn | the page |
 | TM1 to TM3 | [Made by the threat model](../security/threat-model.md) | each in its row | the page |
 
 ## Engineering
