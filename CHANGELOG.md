@@ -21,6 +21,259 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Upgrading
+
+- **Reviews from 0.6.0 open as they are.** The other way, 0.6.0 does not open
+  a review file, or a recovery copy, in which guidelines are assessed one by
+  one (#1397).
+
+### Added
+
+- **A first case, step by step.** The user guide has a new page, "Your first
+  case", with pictures: a claim, its argument, evidence and a gap left on
+  purpose, in about ten minutes. The installation guide names each file of a
+  release, and says how to set up Codex, Gemini CLI and Cursor (#1278).
+
+- **View ▸ Panel Sizes…** makes each open panel smaller or larger with
+  clicks, without dragging its edge (#1295).
+
+- **An element can be public in the modules around its own.** Where a module
+  is inside other modules, Element Properties has Public in, with a checkbox
+  for each of them. Checking an outer module publishes the element in every
+  module between, and a goal's context with it. An agent can propose the same
+  (#1361).
+
+- **A guideline that could not be judged is said so.** Your agent now records
+  how it assessed each SCCG guideline. One it could not judge is listed under
+  its review step in Element Properties, with the data that was missing, and
+  counted in the Overview, the Review tab and the exported review. It is never
+  shown as nothing found (#1397).
+- An assurance claim point's description can be reviewed against the Safety
+  Case Core Guidelines, by a person in Element Properties and by an agent, as
+  the reasons for confidence in the line it is on. A review of the whole case
+  or of a branch takes it too, and a proposal that changes one is marked on
+  the diagram (#1397, #1595).
+
+- **Evidence can say who is responsible for a document and whether it is
+  approved.** Element Properties has an owner and a status for what a Solution
+  cites, beside its version and date. A status can be any words, with Draft,
+  In review, Approved and Released suggested. A guideline check no longer says
+  evidence lacks an owner when it has one, and an agent can read and propose
+  both (#1416).
+
+- **Help ▸ Keyboard Shortcuts…** lists every key of the diagram, the
+  application's shortcuts and the keys that apply or cancel a text (#1453).
+
+- **The web application says when a new version is available.** If it was
+  updated while your page was open, the status bar says so. **Reload page**
+  brings the new version, and asks first about changes you have not saved. The
+  page never reloads by itself. When the example, an export, the Japanese fonts
+  or the list of licences cannot be loaded for this reason, the message now
+  says so (#1568).
+
+- **What's new, in the application.** Press the version at the end of the menu
+  bar, or choose Help ▸ What's New…, to read what each release changed. The
+  newest is open, and each change links to its issue on GitHub. It shows
+  without a connection too (#1577).
+
+- An open finding on an assurance claim point's description has a warning mark
+  beside its square on the diagram, as a node's has at its corner (#1595).
+
+- **A glossary can be renamed, and a case can have more than one.** Select a
+  glossary in the Glossary tab to change its name or add another beside it,
+  or use New Glossary… and Rename Glossary… in the Case Explorer's menu.
+  When a case has several, Add term shows which one the term goes in. An
+  agent can propose both (#1602).
+
+- **Describe a line.** Select a line, and write what it says in
+  **Description**, under **SACM relationship** in Element Properties, in
+  English and the case's second language. The description is kept in the file
+  and is not drawn on the diagram (#1603).
+
+- **The desktop application connects your AI tools for you.** Review ▸ Agents…
+  lists Claude Desktop, Claude Code and Codex, says how each is set up, and
+  has Connect, Replace and Disconnect in place of text to copy. You see what
+  changes first, and the settings are copied before they are changed (#1619).
+
+- **Assurance Forge Connect, for people who use the web application.** A small
+  program that connects Claude Desktop, Claude Code and Codex to Assurance
+  Forge, with no text to copy. Get it from Review ▸ Agents… in the browser;
+  installing a newer one updates every tool (#1621).
+
+- **A strategy can be marked undeveloped**, as a goal can: in Element
+  Properties, from its menu, or by an agent. Adding a goal under it clears
+  the mark. SACM 2.3 has no place for it, so it is saved as Assurance Forge's
+  own label, which other tools keep but do not understand. A GSN Metamodel
+  file with such a strategy can now be imported (#1636).
+
+- **Go through proposals one after another.** In the Review tab, **Accept and
+  open next** accepts the proposal shown and opens the next one you can decide
+  on, with no question in between. Ctrl+Enter (⌘Enter on macOS) does the same.
+  A proposal built on another waits until that one is decided, and its detail
+  now links to it (#1648).
+
+- **Reject and open next.** Rejects the proposal shown and opens the next one
+  you can decide on. **Reject…**, which lets you say why, is then under
+  **More** (#1649).
+
+- **Accept a proposal together with the ones it needs.** A proposal built on
+  another offers **Accept P17 and P24…**, which lists what each changes and
+  accepts them as one step you can undo (#1649).
+
+- **Reopen a proposal.** A proposal you rejected can be opened again, and so can
+  one you accepted and then undid. Undo straight after **Reject and open next**
+  does it too (#1655).
+
+### Changed
+
+- **Instantiate… and Use pattern… take assurance claim points.** A pattern
+  whose lines carry an ACP is no longer refused: each instance of the line
+  gets an ACP of its own with a copy of its confidence argument, one in a
+  module of its own in a new module. A branch with a context on one of its
+  lines is still refused (#962).
+
+- **The keyboard's way to an element's menu is easier to find.** A row of the
+  Argument Navigator opens its element's menu, with a right-click, Shift+F10
+  or the menu key. While an element is being moved, a (?) says how to choose
+  its new place with the keyboard (#1299).
+
+- **Connect recognises the Codex plugin.** When Codex already has the
+  Assurance Forge plugin, View ▸ Agents (MCP) and Assurance Forge Connect say
+  that the plugin connects it, and add no second server. (#1321)
+
+- **When the web application cannot start, it says why.** The page says what
+  went wrong, what to do about it, and a code you can look up in
+  [the user guide](docs/user-guide/did-not-start.md). **Copy details** gives
+  your IT support or us what is needed to find the cause. Nothing is sent
+  (#1382).
+
+- **Clearer marks on a selected node.** A selected choice, GSN's solid
+  diamond, now has a thin line just outside it, as light as the marks of the
+  other selected nodes, in place of a heavier ring. A problem mark on a
+  selected or focused node keeps a little ground round it, so the lines of
+  the selection no longer run into it (#1425).
+
+- **One switch chooses the language in Element Properties.** In a case with
+  two languages, **EN | JA** (or your second language) at the top of the panel
+  chooses the language of every text below it, instead of two fields for each
+  text. A text written only in the other language is shown under the empty
+  field, so you can see it is missing. A name written in the other language
+  can be replaced or marked as the language it is in (#1454).
+
+- **Guidelines are easier to choose from.** In New finding…, the list of
+  guidelines keeps its height while you search and says so when nothing
+  matches. The one chosen is brought into sight. A press anywhere on a choice chooses it, here, in the Agents dialog
+  and where a challenge is resolved (#1460).
+
+- **In the browser, Agents (MCP) says when your agent's af-mcp is another
+  version** than the page can pair with, instead of waiting without a word. The
+  download of af-mcp is now a link, so its address can be copied and
+  "Save link as…" works (#1465).
+
+- **The Glossary and Pattern Properties have Element Properties' EN | JA
+  switch.** In a case with two languages, each text is one field in the
+  language the switch is on, and the switch moves in all three places
+  together. A category added while it is on JA is named in Japanese. (#1570)
+
+- **A pattern's choice and multiplicity label are where you look for them.**
+  In a pattern, **Add choice** is in a Goal's menu beside Add Goal, and says
+  that it needs two Goals or more below it until they are there (#1576). After
+  you give a line a solid ball, **Multiplicity label** ("n", "0..x") is in
+  Element Properties of the line, as well as of the element below it. A press
+  on the label in the diagram selects its line (#1579).
+
+- **The example has a glossary.** Help ▸ Open the example now shows terms such
+  as safety goal, ASIL and FMEA, defined in English and Japanese and marked
+  where the texts use them (#1584).
+
+- **Adding a term asks for the term and its definition.** Its details have an
+  optional full name, for an abbreviation such as ASIL, and the list shows each
+  term as the texts write it (#1586).
+
+- On Windows, uninstalling Assurance Forge also disconnects the AI tools it had
+  connected, and installing a newer version no longer needs those tools closed
+  first (#1621).
+
+- **Proposals are listed in the order you can accept them.** Under the
+  **Proposals** filter, a proposal built on another is indented under it
+  (#1649).
+
+- **The Glossary tab shows terms under their categories.** One tree replaces
+  the Terms and Categories views, and Add term and Add category are both
+  always there. A term added with a category selected goes in it,
+  in one undo step, and an agent can propose one so (#1657).
+
+### Fixed
+
+- A text that could not be applied, and that the element later gets all the
+  same (by Redo, or by accepting a proposal), is no longer marked as refused
+  (#1394).
+
+- **An agent is told the right step to correct.** When a proposal tags the
+  case's texts with one language and then another, the refusal now names the
+  second tag and says why, not a later step (#1421).
+
+- The braking example's Overview is seen whole in a window 1280 px wide, such as
+  a projector's, with the panels open. Its first diagram was cut at both sides
+  (#1488).
+
+- In a narrow window, the Problems panel shows each problem's code under its
+  words instead of beside them, so the words are no longer squeezed into a
+  thin column (#1561).
+
+- **Keyboard focus is kept when a file does not open.** The welcome page comes
+  back with the focus on what was chosen: the example, Open or the recent file
+  (#1571).
+
+- **A document's number is no longer taken for an abbreviation.** In a case
+  with a glossary, the problem list asked for a definition of numbers such as
+  FIT-07, also when the case has a document with that number in its name
+  (#1584).
+
+- **Glossary terms are underlined in the module view too**, in the
+  application and in the exports, with the definition on hover (#1586).
+
+- **A glossary term is easier to tap.** On a touch screen, a finger beside an
+  underlined term opens it too (#1587).
+
+- In the Overview's pictures, the rings that mark incomplete elements are no
+  longer cut off at the lower edge (#1595).
+
+- **A term's categories are read in their own language.** A screen reader now
+  reads each category's name in the Glossary in the language it is written in.
+  (#1609)
+
+- **Pattern Properties shows more of the Name and Identifier.** Their fields
+  take the panel's whole width, so ordinary ones are no longer cut off.
+  (#1610, #1612)
+
+- **A module that shows another module's goal can get its own.** Right-click
+  its empty canvas and choose **Add Goal**; it was missing while the module
+  had no goal but drew another module's. (#1624)
+
+- **A line removed in a contract module can be drawn again.** Connect to
+  Parent… on an away element that stands alone there joins it under an away
+  goal, in support or as context, so it need not be removed and added
+  again (#1629).
+
+- **The import dialog's links stand in line.** In the table of what cannot be
+  imported from a GSN Metamodel file, an element's link sat a little below
+  the reason and the code of its row (#1638).
+
+- **A module's public elements have a readable row in the Case Explorer.** The
+  row under a module that says what it makes public showed an internal id such
+  as `argument_package_2_interface`. It now says **Public elements**, unless the
+  file gives it a name (#1643).
+
+- **A proposal checked again no longer writes into another proposal's
+  element.** It could happen to a proposal marked as out of date, built on one
+  whose new elements had since been given other ids (#1651).
+
+- **Check against the case now** no longer lets a proposal write into another
+  proposal's element after the one it was built on was removed (#1658).
+
 ## [0.6.0] - 2026-12-23
 
 ### Upgrading
@@ -1521,7 +1774,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.6.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.7.0...main
+[0.7.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.7.0
 [0.6.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.6.0
 [0.5.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.5.0
 [0.4.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2

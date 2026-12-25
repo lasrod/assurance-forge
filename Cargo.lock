@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "af-agent"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-sccg",
  "af-session",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "af-api"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-agent",
  "af-api",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "af-changes"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "af-connect"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-files",
  "open",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "af-connect-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-connect",
  "af-window",
@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "af-desktop"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-agent",
  "af-api",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "af-export"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-export",
  "af-gsn",
@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "af-export-wasm"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-export",
  "af-layout",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "af-files"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
  "same-file",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "af-gsn"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-terms",
  "sacm",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "af-layout"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-export",
  "af-gsn",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "af-link"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-agent",
  "af-files",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "af-mcp"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-agent",
  "af-api",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "af-problems"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "af-rebuild"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "af-registers"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-terms",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "af-review"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-sccg",
@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "af-sccg"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-terms",
@@ -270,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "af-session"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "af-terms"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "sacm",
  "schemars 1.2.3",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "af-wasm"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-api",
  "af-layout",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "af-weblink"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "af-window"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "tauri",
 ]
@@ -5279,7 +5279,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "af-agent",
  "af-changes",

@@ -31,6 +31,7 @@ what is being worked on.
 - [Languages: a case in English and one more language](languages.md)
 - [Responsiveness on large cases](responsiveness.md)
 - [Rebuilding the samples by hand: finding what a user cannot make](rebuild-testing.md)
+- [The interface's views as parts that are added](interface-views.md)
 
 ## Registers and guidance
 
