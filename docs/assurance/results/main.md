@@ -74,6 +74,6 @@ The checks run automatically on GitHub. A result is copied here only when GitHub
 
 **What this does not show.** It was one run of 90 seconds, on Windows, showing a test page, with nobody using the application. It says nothing of macOS or Linux.
 
-**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342). What does the checking: [.github/workflows/ci.yml](https://github.com/lasrod/assurance-forge/blob/934f3e7ca73bb1989068c2f43c9e0ab4cb75e253/.github/workflows/ci.yml).
+**To look closer.** The run on GitHub: [Desktop (Windows build and smoke test)](https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342). What does the checking: [crates/af-desktop/packaging/network-check.mjs](https://github.com/lasrod/assurance-forge/blob/934f3e7ca73bb1989068c2f43c9e0ab4cb75e253/crates/af-desktop/packaging/network-check.mjs).
 
 GitHub keeps the full log of a run for 90 days. This page stays.

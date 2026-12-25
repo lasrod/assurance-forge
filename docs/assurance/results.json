@@ -20,12 +20,6 @@
             "https://github.com/lasrod/assurance-forge/actions/runs/51764371494/job/160026734178"
           ]
         },
-        ".github/workflows/ci.yml#desktop": {
-          "date": "2026-12-25",
-          "jobs": [
-            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
-          ]
-        },
         ".github/workflows/ci.yml#rust": {
           "date": "2026-12-25",
           "jobs": [
@@ -36,6 +30,12 @@
           "date": "2026-12-25",
           "jobs": [
             "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952348",
+            "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
+          ]
+        },
+        "crates/af-desktop/packaging/network-check.mjs#read": {
+          "date": "2026-12-25",
+          "jobs": [
             "https://github.com/lasrod/assurance-forge/actions/runs/51764371596/job/160026952342"
           ]
         },
