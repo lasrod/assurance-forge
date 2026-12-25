@@ -45,10 +45,34 @@ pub struct Check {
     /// What counts as a pass.
     pub expected: String,
     pub limits: String,
+    /// The page that alone can have it, `release` or `weekly`: what CI does
+    /// for a release, or each week. Without it, main and every release have
+    /// it.
+    pub only: Option<Only>,
     pub from: Vec<From>,
     /// What was found wrong with a result after its page was made.
     #[serde(default)]
     pub correction: Vec<Correction>,
+}
+
+/// The page a check is on, when not on main's and each release's.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Only {
+    Release,
+    Weekly,
+}
+
+impl Check {
+    /// Whether the page `name` has this check.
+    #[must_use]
+    pub fn is_on(&self, name: &str) -> bool {
+        match name {
+            "main" => self.only.is_none(),
+            "weekly" => self.only == Some(Only::Weekly),
+            _ => self.only != Some(Only::Weekly),
+        }
+    }
 }
 
 /// What a reader of a page made before must know of a check.
@@ -64,10 +88,12 @@ pub struct Correction {
 #[serde(deny_unknown_fields)]
 pub struct From {
     pub workflow: String,
+    /// Its name, or with `*` for any text, the names of the jobs that share
+    /// the work: all must pass, and one must have the lines.
     pub job: String,
     /// The system it runs on.
     pub on: String,
-    /// The lines its log must have; one that ends with `*` begins so.
+    /// The lines its log must have, `*` for any text: a count or a time.
     pub says: Vec<String>,
 }
 
@@ -158,7 +184,7 @@ pub fn checks(text: &str) -> Result<Vec<Check>, String> {
                 && from
                     .says
                     .iter()
-                    .all(|line| !line.trim_end_matches('*').trim().is_empty())
+                    .all(|line| line.contains(char::is_alphanumeric))
         };
         if check.from.is_empty() || !check.from.iter().all(shown) {
             return Err(format!(
@@ -194,15 +220,24 @@ pub fn shows(from: &From, job: &Job, log: &str) -> Result<(), String> {
         return Err(format!("the job {} is {conclusion}", job.name));
     }
     for wanted in &from.says {
-        let said = |line: &str| match wanted.strip_suffix('*') {
-            Some(start) => line.starts_with(start),
-            None => line == wanted,
-        };
+        // A browser test that failed, and passed when tried again, says so in
+        // its line: that is no pass.
+        let said = |line: &str| like(line, wanted) && !line.contains("(retry #");
         if !log.lines().map(printed).any(said) {
             return Err(format!("the job {} did not print: {wanted}", job.name));
         }
     }
     Ok(())
+}
+
+/// Whether `text` is `pattern`, in which `*` stands for any text.
+fn like(text: &str, pattern: &str) -> bool {
+    let Some((start, rest)) = pattern.split_once('*') else {
+        return text == pattern;
+    };
+    text.strip_prefix(start).is_some_and(|after| {
+        rest.is_empty() || after.char_indices().any(|(at, _)| like(&after[at..], rest))
+    })
 }
 
 /// A line of a job's log without the time GitHub puts before it. A command
@@ -407,6 +442,12 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     {
         return Err(format!("{unknown} is no check of {CHECKS}"));
     }
+    if let Some(check) = checks
+        .iter()
+        .find(|check| only.contains(&check.evidence.as_str()) && !check.is_on(name))
+    {
+        return Err(format!("{} is not for the page {name}", check.evidence));
+    }
     let path = root.join(RECORD);
     let mut held = match std::fs::read_to_string(&path) {
         Ok(text) => record(&text)?,
@@ -429,7 +470,7 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
     let mut logs: BTreeMap<u64, String> = BTreeMap::new();
     let mut wrong = Vec::new();
     for check in &checks {
-        if !only.is_empty() && !only.contains(&check.evidence.as_str()) {
+        if !check.is_on(name) || !only.is_empty() && !only.contains(&check.evidence.as_str()) {
             continue;
         }
         let mut found = Passed {
@@ -441,13 +482,15 @@ pub fn look_up(root: &Path, name: &str, commit: &str, only: &[&str]) -> Result<(
             runs: Vec::new(),
         };
         for from in &check.from {
-            let result = job(&jobs, from).and_then(|found| {
-                let job = &found.job;
-                if job.conclusion.as_deref() == Some("success") && !logs.contains_key(&job.id) {
-                    logs.insert(job.id, gh(root, &[&api(&format!("jobs/{}/logs", job.id))])?);
-                }
-                shows(from, job, logs.get(&job.id).map_or("", String::as_str))?;
-                Ok(found)
+            let result = named(&jobs, from).and_then(|named| {
+                shown(&named, from, |job| {
+                    if let Some(log) = logs.get(&job.id) {
+                        return Ok(log.clone());
+                    }
+                    let log = gh(root, &[&api(&format!("jobs/{}/logs", job.id))])?;
+                    logs.insert(job.id, log.clone());
+                    Ok(log)
+                })
             });
             match result {
                 Ok(of) => {
@@ -510,21 +553,56 @@ fn ended(jobs: &[Found]) -> Result<Jobs, String> {
     Ok(all)
 }
 
-/// The one job `from` names, but for those skipped where another ran.
-fn job<'a>(jobs: &'a [Found], from: &From) -> Result<&'a Found, String> {
-    let named: Vec<&Found> = jobs
+/// The jobs `from` names that ran: one, unless it names several with `*`.
+///
+/// # Errors
+///
+/// When none ran, or several did and `from` names one.
+fn named<'a>(jobs: &'a [Found], from: &From) -> Result<Vec<&'a Found>, String> {
+    let all: Vec<&Found> = jobs
         .iter()
-        .filter(|it| it.workflow == from.workflow && it.job.name == from.job)
+        .filter(|it| it.workflow == from.workflow && like(&it.job.name, &from.job))
         .collect();
-    let mut ran = named
+    let ran: Vec<&Found> = all
         .iter()
-        .filter(|it| it.job.conclusion.as_deref() != Some("skipped"));
-    match (ran.next(), ran.next()) {
-        (Some(job), None) => Ok(job),
-        (None, _) if named.is_empty() => Err(format!("{} has no job {}", from.workflow, from.job)),
-        (None, _) => Err(format!("the job {} is skipped", from.job)),
-        _ => Err(format!("{} has several jobs {}", from.workflow, from.job)),
+        .copied()
+        .filter(|it| it.job.conclusion.as_deref() != Some("skipped"))
+        .collect();
+    if all.is_empty() {
+        Err(format!("{} has no job {}", from.workflow, from.job))
+    } else if ran.is_empty() {
+        Err(format!("the job {} is skipped", from.job))
+    } else if ran.len() > 1 && !from.job.contains('*') {
+        Err(format!("{} has several jobs {}", from.workflow, from.job))
+    } else {
+        Ok(ran)
     }
+}
+
+/// The one of `jobs` that shows what `from` names, `log` giving a job's log.
+///
+/// # Errors
+///
+/// When one of them did not pass, or none shows it.
+fn shown<'a>(
+    jobs: &[&'a Found],
+    from: &From,
+    mut log: impl FnMut(&Job) -> Result<String, String>,
+) -> Result<&'a Found, String> {
+    if let Some(of) = jobs
+        .iter()
+        .find(|it| it.job.conclusion.as_deref() != Some("success"))
+    {
+        shows(from, &of.job, "")?;
+    }
+    let mut why = String::new();
+    for of in jobs {
+        match shows(from, &of.job, &log(&of.job)?) {
+            Ok(()) => return Ok(of),
+            Err(error) => why = error,
+        }
+    }
+    Err(why)
 }
 
 /// The path of the project's own Actions API, whatever the clone's remote.
