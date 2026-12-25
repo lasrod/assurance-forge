@@ -1787,6 +1787,33 @@ fn the_page_carries_the_legend_of_the_symbols_its_diagram_draws() {
     }
 }
 
+/// #1683: the page's Legend lists the architecture view's symbols too.
+#[test]
+fn the_page_s_legend_lists_the_architecture_view_s_symbols() {
+    let mut core = opened("architecture.sacm.xmi");
+    assert!(core.show_architecture(None));
+    let data = page_data(&mut core, PageReading::default());
+    let symbols: Vec<&str> = data["legend"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["group"] == "architecture")
+        .filter_map(|entry| entry["symbol"].as_str())
+        .collect();
+    assert_eq!(
+        symbols,
+        [
+            "module",
+            "contractModule",
+            "interfaceConnector",
+            "moduleSupportedBy",
+            "moduleInContextOf",
+            "moduleComposite",
+            "moduleBothWays",
+        ]
+    );
+}
+
 /// Every class attribute of `element` and the elements in it.
 fn classes_in(element: &serde_json::Value, out: &mut Vec<String>) {
     if let Some(class) = element["attributes"]["class"].as_str() {

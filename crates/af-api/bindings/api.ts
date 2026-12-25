@@ -1646,8 +1646,7 @@ export type Legend = {
 entries: Array<LegendEntry>, 
 /**
  * The symbols the diagram shown draws, in the legend's order: none
- * while nothing is open, and in the architecture view, whose symbols
- * the legend does not list.
+ * while nothing is open.
  */
 used: Array<LegendSymbol>, };
 
@@ -1657,9 +1656,9 @@ export type LegendEntry = { symbol: LegendSymbol,
  */
 group: LegendGroup, diagram: Diagram, };
 
-export type LegendSymbol = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "supportedBy" | "inContextOf" | "undeveloped" | "uninstantiated" | "multiplicity" | "optionality" | "choice" | "awayGoal" | "awaySolution" | "awayContext" | "awayAssumption" | "awayJustification" | "moduleReference" | "contractReference" | "public" | "supportedByContract" | "assuranceClaimPoint" | "challenge" | "defeated";
+export type LegendSymbol = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "neutral" | "supportedBy" | "inContextOf" | "neutralRelationship" | "undeveloped" | "uninstantiated" | "multiplicity" | "optionality" | "choice" | "awayGoal" | "awaySolution" | "awayContext" | "awayAssumption" | "awayJustification" | "moduleReference" | "contractReference" | "public" | "supportedByContract" | "module" | "contractModule" | "interfaceConnector" | "moduleSupportedBy" | "moduleInContextOf" | "moduleComposite" | "moduleBothWays" | "assuranceClaimPoint" | "challenge" | "defeated";
 
-export type LegendGroup = "elements" | "relationships" | "decorators" | "modules" | "confidence";
+export type LegendGroup = "elements" | "relationships" | "decorators" | "modules" | "architecture" | "confidence";
 
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 

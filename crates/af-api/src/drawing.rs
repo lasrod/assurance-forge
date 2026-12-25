@@ -200,7 +200,7 @@ impl Core {
                 return Err(FacesWanted);
             }
             open.legend_used = if open.architecture {
-                Vec::new()
+                af_layout::legend::used_in_architecture(&laid)
             } else {
                 af_layout::legend::used(&laid)
             };

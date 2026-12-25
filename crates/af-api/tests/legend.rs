@@ -75,19 +75,38 @@ fn in_this_case_is_what_the_diagram_shown_draws() {
 }
 
 #[test]
-fn the_architecture_view_has_no_symbols_of_the_legend() {
+fn in_the_architecture_view_in_this_case_is_exactly_what_it_draws() {
+    // #1683.
     let mut core = core();
     let opened = core.open(&testdata("sacm/architecture.sacm.xmi"));
     assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
-    assert!(
-        !core
-            .legend()
-            .map(|legend| legend.used)
-            .unwrap_or_default()
-            .is_empty()
-    );
+    let used = |core: &mut Core| core.legend().map(|legend| legend.used).unwrap_or_default();
+    assert!(core.show_package(None));
+    let argument = used(&mut core);
+    assert!(argument.contains(&LegendSymbol::Goal), "{argument:?}");
+    assert!(!argument.contains(&LegendSymbol::Module), "{argument:?}");
+    // The whole case's: support, context, both, and a line both ways.
     assert!(core.show_architecture(None));
-    assert_eq!(core.legend().map(|legend| legend.used), Some(Vec::new()));
+    assert_eq!(
+        used(&mut core),
+        [
+            LegendSymbol::Module,
+            LegendSymbol::ContractModule,
+            LegendSymbol::InterfaceConnector,
+            LegendSymbol::ModuleSupportedBy,
+            LegendSymbol::ModuleInContextOf,
+            LegendSymbol::ModuleComposite,
+            LegendSymbol::ModuleBothWays,
+        ]
+    );
+    // A module of modules': what it draws, and no more.
+    assert!(core.show_architecture(Some("pkg_platform")));
+    let platform = used(&mut core);
+    assert!(platform.contains(&LegendSymbol::Module), "{platform:?}");
+    assert!(
+        !platform.contains(&LegendSymbol::ContractModule),
+        "{platform:?}"
+    );
 }
 
 #[test]

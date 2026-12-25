@@ -16,7 +16,7 @@ function union(name: string): string[] {
 describe('the Legend’s words (#1320)', () => {
   it('names every symbol the core sends, and says its meaning, in English and in Japanese', () => {
     const symbols = union('LegendSymbol');
-    expect(symbols.length).toBe(25);
+    expect(symbols.length).toBe(34);
     expect(Object.keys(SYMBOL_WORDS).sort()).toEqual([...symbols].sort());
     for (const symbol of symbols) {
       const keys = SYMBOL_WORDS[symbol as LegendSymbol];
