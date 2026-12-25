@@ -356,7 +356,10 @@ pub fn verify(root: &Path) -> Result<Vec<String>, String> {
     let mut wrong = Vec::new();
     for (name, page) in &record.pages {
         if !matches!(name.as_str(), "main" | "weekly") {
-            released(root, name, &page.commit)?;
+            if let Err(error) = released(root, name, &page.commit) {
+                wrong.push(error);
+                continue;
+            }
         }
         if !is_signed(root, name) {
             wrong.push(format!("{PAGES}/{name}.json has no signature"));
@@ -948,19 +951,23 @@ struct Started {
 }
 
 impl Started {
-    /// Whether it says something of a commit for the page `page`: a run of
-    /// `main` or of the release's tag, whose workflow is then main's too. Not
-    /// a pull request's, whose files are not the commit's alone; and not one
-    /// that records results, which may be what asks.
-    fn counts(&self, page: &str) -> bool {
-        let of = self.head_branch.as_deref().unwrap_or_default();
-        !self.event.starts_with("pull_request")
-            && (of == "main" || of == page)
-            && self.path.split('@').next() != Some(SIGNER)
+    /// Whether it says something of its commit: not a pull request's, whose
+    /// files are not the commit's alone, nor one that records results, which
+    /// may be what asks.
+    fn counts(&self) -> bool {
+        !self.event.starts_with("pull_request") && self.path.split('@').next() != Some(SIGNER)
+    }
+
+    /// Whether a result for the page `page` may be read from it: a run of
+    /// `main` or of the release's tag, whose workflow is then main's too. On
+    /// another branch, whoever pushed it says what it does.
+    fn is_of(&self, page: &str) -> bool {
+        matches!(self.head_branch.as_deref(), Some(of) if of == "main" || of == page)
     }
 }
 
-/// The jobs of the project's runs at `commit` that count for the page `page`.
+/// The jobs of the project's runs at `commit`, with which of them
+/// the page `page` may cite.
 ///
 /// # Errors
 ///
@@ -974,7 +981,7 @@ fn jobs(root: &Path, page: &str, commit: &str) -> Result<Vec<Found>, String> {
     let mut found = Vec::new();
     for run in runs.lines() {
         let run: Started = serde_json::from_str(run).map_err(|error| format!("gh: {error}"))?;
-        if !run.counts(page) {
+        if !run.counts() {
             continue;
         }
         if run.status != "completed" {
@@ -987,6 +994,7 @@ fn jobs(root: &Path, page: &str, commit: &str) -> Result<Vec<Found>, String> {
         }
         found.extend(of_run(
             &run,
+            page,
             &before,
             listed(root, &format!("runs/{id}/jobs"))?,
         ));
@@ -1002,7 +1010,7 @@ fn jobs(root: &Path, page: &str, commit: &str) -> Result<Vec<Found>, String> {
 /// The `jobs` of `run`, with how often each had ended without a pass in
 /// `before`, the jobs of its earlier attempts. A run that did not pass with no
 /// job that did not stands as a job of its own.
-fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
+fn of_run(run: &Started, page: &str, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
     const FINE: [&str; 3] = ["success", "skipped", "neutral"];
     let is_fine = |conclusion: &Option<String>| {
         conclusion
@@ -1011,8 +1019,8 @@ fn of_run(run: &Started, before: &[Job], jobs: Vec<Job>) -> Vec<Found> {
     };
     let found = |job: Job, failed_before| Found {
         workflow: run.name.clone(),
-        cited: matches!(run.event.as_str(), "push" | "release" | "schedule"),
-        by_hand: run.event == "workflow_dispatch",
+        cited: run.is_of(page) && matches!(run.event.as_str(), "push" | "release" | "schedule"),
+        by_hand: run.is_of(page) && run.event == "workflow_dispatch",
         job,
         failed_before,
     };
@@ -1109,11 +1117,11 @@ mod tests {
         let failed = |found: Vec<Found>| ended(&found).expect("all ended").failed;
         let run = run("push", "startup_failure");
         assert_eq!(
-            failed(of_run(&run, &[], Vec::new())),
+            failed(of_run(&run, "main", &[], Vec::new())),
             ["CI: the run itself"]
         );
         let jobs = vec![job("a", "failure", "1", 2), job("b", "success", "1", 3)];
-        assert_eq!(failed(of_run(&run, &[], jobs)), ["CI: a"]);
+        assert_eq!(failed(of_run(&run, "main", &[], jobs)), ["CI: a"]);
     }
 
     #[test]
@@ -1129,7 +1137,7 @@ mod tests {
             job("b", "success", "4", 6),
             job("c", "success", "1", 7),
         ];
-        let found = of_run(&run("push", "success"), &before, now);
+        let found = of_run(&run("push", "success"), "main", &before, now);
         let counts: Vec<usize> = found.iter().map(|it| it.failed_before).collect();
         assert_eq!(counts, [1, 1, 0]);
         assert_eq!(ended(&found).expect("all ended").again, ["CI: a", "CI: b"]);
@@ -1138,10 +1146,10 @@ mod tests {
     #[test]
     fn a_run_started_by_hand_is_counted_and_not_cited() {
         let jobs = || vec![job("a", "failure", "1", 2)];
-        let by_hand = of_run(&run("workflow_dispatch", "failure"), &[], jobs());
+        let by_hand = of_run(&run("workflow_dispatch", "failure"), "main", &[], jobs());
         assert!(!by_hand[0].cited);
         assert_eq!(ended(&by_hand).expect("all ended").failed, ["CI: a"]);
-        assert!(of_run(&run("push", "failure"), &[], jobs())[0].cited);
+        assert!(of_run(&run("push", "failure"), "main", &[], jobs())[0].cited);
     }
 
     #[test]
@@ -1156,6 +1164,7 @@ mod tests {
         let of = |event, conclusion, id| {
             of_run(
                 &run(event, conclusion),
+                "main",
                 &[],
                 vec![job("a", conclusion, "1", id)],
             )
@@ -1199,13 +1208,19 @@ mod tests {
             html_url: String::new(),
         };
         let ci = ".github/workflows/ci.yml";
-        assert!(run("push", "main", ci).counts("main"));
-        assert!(run("push", "0.7.0", ci).counts("0.7.0"));
-        assert!(run("workflow_dispatch", "0.7.0", ci).counts("0.7.0"));
-        assert!(!run("push", "forged", ci).counts("main"));
-        assert!(!run("workflow_dispatch", "forged", ci).counts("main"));
-        assert!(!run("push", "0.7.0", ci).counts("main"));
-        assert!(!run("pull_request", "main", ci).counts("main"));
-        assert!(!run("workflow_dispatch", "main", super::SIGNER).counts("main"));
+        assert!(run("push", "main", ci).is_of("main"));
+        assert!(run("push", "0.7.0", ci).is_of("0.7.0"));
+        assert!(run("push", "main", ci).is_of("0.7.0"));
+        assert!(!run("push", "0.7.0", ci).is_of("main"));
+        let passed = || vec![job("Rust", "success", "2026-12-25", 1)];
+        for event in ["push", "workflow_dispatch"] {
+            let forged = of_run(&run(event, "forged", ci), "main", &[], passed());
+            assert!(!forged[0].cited && !forged[0].by_hand, "{event}");
+            // It is counted among the commit's checks all the same.
+            assert!(run(event, "forged", ci).counts());
+        }
+        assert!(of_run(&run("push", "main", ci), "main", &[], passed())[0].cited);
+        assert!(!run("pull_request", "main", ci).counts());
+        assert!(!run("workflow_dispatch", "main", super::SIGNER).counts());
     }
 }

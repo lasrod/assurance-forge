@@ -94,7 +94,9 @@ fn a_record_is_signed_by_one_workflow_that_runs_no_code_where_it_signs() {
         record.contains("\n    permissions:\n      contents: read\n      actions: read\n    env:")
     );
     assert!(!record.contains("write"), "the job that records may write");
-    assert!(record.contains("rm -f \"docs/assurance/results/$PAGE.json\""));
+    assert!(record.contains(
+        "run: |\n          set -o pipefail\n          rm -f \"docs/assurance/results/$PAGE.json\""
+    ));
     assert_eq!(sign, SIGN, "review the job that signs, then change SIGN");
 }
 

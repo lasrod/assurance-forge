@@ -67,6 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail # what xtask refuses is not to be signed
           rm -f "docs/assurance/results/$PAGE.json" "docs/assurance/results/$PAGE.sigstore.json"
           read -ra checks <<< "$CHECKS"
           target/debug/xtask results record "$PAGE" "$COMMIT" "${checks[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
