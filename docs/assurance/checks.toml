@@ -120,7 +120,7 @@ limits = "It finds the forbidden libraries by name, so one that is not on the li
 workflow = "Security"
 job = "Rust dependencies (cargo-deny)"
 on = "Linux"
-says = ["advisories ok, bans ok, licenses ok, sources ok"]
+says = ["advisories *ok*, bans *ok*, licenses *ok*, sources *ok*"]
 
 [[check]]
 evidence = "crates/af-desktop/packaging/network-check.mjs#read"
@@ -1957,7 +1957,7 @@ workflow = "Security"
 job = "Rust dependencies (cargo-deny)"
 on = "Linux"
 says = [
-  "advisories ok, bans ok, licenses ok, sources ok",
+  "advisories *ok*, bans *ok*, licenses *ok*, sources *ok*",
   "chrono is in no build of the workspace",
 ]
 
@@ -1972,7 +1972,7 @@ limits = "It says where a library comes from, not that the library is safe."
 workflow = "Security"
 job = "Rust dependencies (cargo-deny)"
 on = "Linux"
-says = ["advisories ok, bans ok, licenses ok, sources ok"]
+says = ["advisories *ok*, bans *ok*, licenses *ok*, sources *ok*"]
 
 [[check]]
 evidence = ".github/workflows/security.yml#osv-scanner"

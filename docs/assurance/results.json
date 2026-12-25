@@ -10,6 +10,69 @@
         "again": []
       },
       "passed": {
+        ".github/workflows/security.yml#cargo-deny": {
+          "title": "No Rust library with a known vulnerability is used",
+          "checked": "The exact versions of all the Rust libraries the program is built from were compared with the public list of known vulnerabilities, RustSec. It was also checked that one library that nobody maintains any more, chrono, is in no part of the program.",
+          "expected": "No library has a known vulnerability or has been withdrawn, and chrono is not used.",
+          "limits": "It covers what was known that day. A warning that a library is unsafe in some uses, or no longer maintained, is reported here only for libraries the program uses directly. Two are known among the others, both on Linux: glib, which has a memory safety fault, and proc-macro-error, which nobody maintains. The check against OSV lists both as exceptions, with the reasons.",
+          "date": "2026-12-22",
+          "runs": [
+            {
+              "job": "Rust dependencies (cargo-deny)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266908/job/157461238856",
+              "failed_before": 0
+            }
+          ]
+        },
+        "crates/af-api/tests/save.rs#every_sample_written_reads_back_as_itself_before_and_after_edits": {
+          "title": "Every sample case that can be saved reads back the same",
+          "checked": "Each sample case that the application can open and save was opened, written and read again. At least eleven of the project's own samples were also edited, written and read again.",
+          "expected": "What is read back before the edit is the same case that was opened, and what is written after the edit opens again and writes to exactly the same bytes.",
+          "limits": "It covers the samples and one set of edits, not every possible case.",
+          "date": "2026-12-22",
+          "runs": [
+            {
+              "job": "Rust (fmt, clippy, test, wasm)",
+              "on": "Linux",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461360507",
+              "failed_before": 0
+            },
+            {
+              "job": "Rust tests (windows-latest)",
+              "on": "Windows",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461239009",
+              "failed_before": 0
+            },
+            {
+              "job": "Rust tests (macos-latest)",
+              "on": "macOS",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461238953",
+              "failed_before": 0
+            }
+          ]
+        },
+        "crates/af-desktop/tests/link.rs#an_agent_reads_and_files_only_as_the_user_lets_it": {
+          "title": "In the desktop application, an agent reads and files only what the user allows",
+          "checked": "An agent asked the desktop application to read the open case and to file findings, before and after the user had answered.",
+          "expected": "Before the user allows it, the agent is not even told the name of the case. What is allowed for one session does not hold for another, and reading, filing and saving are asked separately.",
+          "limits": "It covers one sample case, with the user's answers given by the test and not in the window.",
+          "date": "2026-12-22",
+          "runs": [
+            {
+              "job": "Rust tests (windows-latest)",
+              "on": "Windows",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461239009",
+              "failed_before": 0
+            },
+            {
+              "job": "Rust tests (macos-latest)",
+              "on": "macOS",
+              "url": "https://github.com/lasrod/assurance-forge/actions/runs/51003266901/job/157461238953",
+              "failed_before": 0
+            }
+          ]
+        },
         "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection": {
           "title": "The project's own Rust code opens no network connection",
           "checked": "The Rust source code of every part of the program was searched, by name, for the usual ways to open a connection to another computer, send it data or look up its address.",
