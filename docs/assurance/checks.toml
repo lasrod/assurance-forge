@@ -2453,7 +2453,7 @@ evidence = "crates/af-api/tests/security_case.rs#every_evidence_location_in_the_
 title = "Every piece of evidence in this case exists in the project"
 checked = "For each piece of evidence in this security case, the file it comes from was opened and the named part looked for."
 expected = "Every part is found."
-limits = "It shows that the evidence is there, not that it supports its claim. That is for a reader to judge."
+limits = "It shows that the evidence is there, not that it supports its claim. That is for a reader to judge. It is of the case as it was in the version tested, which is earlier than the case that cites this result."
 
 [[check.from]]
 workflow = "CI"
@@ -2478,7 +2478,7 @@ evidence = "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no
 title = "Assurance Forge finds no problem in this case"
 checked = "This security case was opened in Assurance Forge, and its list of problems was read."
 expected = "The list is empty."
-limits = "The application checks the form of a case, such as missing links and undefined abbreviations. Claims that have no evidence yet, and challenges to the argument, are not counted as problems, and this case has both. It does not judge whether the argument convinces."
+limits = "The application checks the form of a case, such as missing links and undefined abbreviations. Claims that have no evidence yet, and challenges to the argument, are not counted as problems, and this case has both. It does not judge whether the argument convinces. It is of the case as it was in the version tested, which is earlier than the case that cites this result."
 
 [[check.from]]
 workflow = "CI"
@@ -2503,7 +2503,7 @@ evidence = "crates/af-api/tests/security_case.rs#the_security_case_is_what_its_g
 title = "The file of this case is exactly what the project's generator makes"
 checked = "This security case is made by a program. It was made again and compared with the file in the project, and then opened and saved once more."
 expected = "The three are the same, byte for byte."
-limits = "It shows that nobody has changed the file by hand, not that the argument is right."
+limits = "It shows that nobody has changed the file by hand, not that the argument is right. It is of the case as it was in the version tested, which is earlier than the case that cites this result."
 
 [[check.from]]
 workflow = "CI"
