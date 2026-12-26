@@ -85,7 +85,8 @@ export async function use(page, { file, folder, pid }) {
  * The page asks for something outside the computer, its policy set aside for
  * it, which the webview's arguments refuse before any connection; and it
  * connects to a port opened here, which they do not. The check is to notice
- * both. Gives the port.
+ * both. It tries WebRTC too, with a server and a peer outside the computer and
+ * a name on the local network: nothing of that is to be sent. Gives the port.
  */
 export async function askOutside(page) {
   const session = await page.context().newCDPSession(page);
@@ -106,6 +107,19 @@ export async function askOutside(page) {
       ).then(() => undefined),
     [NOBODY, `probe.localhost:${port}`],
   );
+  await page.evaluate(async (address) => {
+    const here = new RTCPeerConnection({ iceServers: [{ urls: `stun:${address}:3478` }] });
+    const there = new RTCPeerConnection();
+    here.createDataChannel('probe');
+    await here.setLocalDescription(await here.createOffer());
+    await there.setRemoteDescription(here.localDescription);
+    await there.setLocalDescription(await there.createAnswer());
+    await here.setRemoteDescription(there.localDescription);
+    for (const peer of [`1 1 udp 2113937151 ${address} 50000 typ host`, '2 1 udp 2113937151 0f0f0f0f-1111-4222-8333-444444444444.local 50001 typ host']) {
+      await here.addIceCandidate({ candidate: `candidate:${peer}`, sdpMid: '0', sdpMLineIndex: 0 });
+    }
+    await new Promise((done) => setTimeout(done, 5000));
+  }, NOBODY);
   server.close();
   if (!connected) throw new Error('the page did not reach the port opened for it');
   return port;

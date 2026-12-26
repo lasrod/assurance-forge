@@ -26,8 +26,9 @@
 // then left open for the rest of the time, and for 30 seconds at least. This
 // takes a build of the interface that ships, not a placeholder page. With
 // `--ask-outside` the page then asks for an address outside the computer, and
-// connects to a port of the computer itself, and the check passes only when
-// it has noticed both and nothing else: `.github/workflows/properties.yml`
+// connects to a port of the computer itself, and tries WebRTC (#1722), which
+// is to send nothing. The check passes only when it has noticed the first two
+// and nothing else: `.github/workflows/properties.yml`
 // runs both each week. Requests of the webview's own that its arguments refuse
 // are printed, and fail nothing.
 //
@@ -63,6 +64,9 @@ if (process.platform !== 'win32') {
 
 /** What Chromium logs when it asks the system's resolver, or a name server, for a host. */
 const LOOKUPS = ['HOST_RESOLVER_SYSTEM_TASK', 'HOST_RESOLVER_DNS_TASK'];
+
+/** Where the page of `csp-check.mjs`, which CI's Desktop job builds in, tries to leave for: no name in .invalid exists (RFC 6761). */
+const PROBED = '.csp-check.invalid';
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 // By its long name: CI's runner gives the short one, RUNNER~1.
@@ -195,7 +199,7 @@ function read(log) {
     if (LOOKUPS.includes(name)) lookups += 1;
     // The page's own requests, or those of a document with no origin in it (`null`).
     const pages = /^null$|\.localhost(:\d+)?$/.test(event.params?.initiator ?? '');
-    for (const host of hostAsked(event, names)) (pages ? asked : refused).add(host);
+    for (const host of hostAsked(event, names)) (pages && !host.endsWith(PROBED) ? asked : refused).add(host);
     if (name === 'UDP_BYTES_SENT') {
       const to = address ?? udp.get(event.source.id) ?? 'an address the log does not give';
       count(`udp ${to}`, to);
@@ -210,7 +214,7 @@ function read(log) {
   for (const [what, times] of outside) failures.push(`the webview connected outside the computer: ${what}, ${times} time(s)`);
   if (outside.size || lookups) failures.push(`what it asked for: ${[...new Set(log.events.flatMap((event) => hostAsked(event, names)))].join(', ')}`);
   console.log(`network-check: ${log.events.length} events in ${open} s, ${loopback} connection(s) to the computer itself`);
-  if (refused.size) console.log(`network-check: the webview itself asked for ${[...refused].join(', ')}`);
+  if (refused.size) console.log(`network-check: refused, and no failure: ${[...refused].join(', ')}`);
 }
 
 /** `reg <verb>` on the policy that gives this executable's WebView2 its arguments. */
