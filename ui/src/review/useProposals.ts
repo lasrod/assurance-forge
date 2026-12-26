@@ -86,16 +86,21 @@ export function useProposals({
   useEffect(() => {
     if (neededGone) setDeciding(null);
   }, [neededGone]);
-  const proposal = doc.proposal;
+  // What is done in several steps asks, before each after the first, whether
+  // the file it began in is still the one open, and stops without a word to
+  // the core when it is not: another case may have a proposal of the same id,
+  // which the step would reach (#1775).
+  const { proposal, sameFile } = doc;
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef(false);
   const startProposal = (finding: string | null, node: string | null) => {
     // A second click before the first is answered starts nothing more.
     if (starting.current) return;
     starting.current = true;
-    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then((outcome) => {
+    const here = sameFile();
+    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then(async (outcome) => {
       starting.current = false;
-      if (outcome === 'applied' && node) setSelected(node);
+      if (outcome === 'applied' && node && (await here())) setSelected(node);
     });
   };
   const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
@@ -106,7 +111,7 @@ export function useProposals({
    * node when it is drawn (UT3). The marks are read on the case before: a
    * proposal shown is closed first, as a step of its own, as the accept
    * would close it, and shown again if the accept is refused. Answers
-   * whether the accept was made.
+   * whether the accept was made, and its case is still the one open.
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const running = accepting(ids, said, accept);
@@ -116,6 +121,8 @@ export function useProposals({
   /** The accept or the rejection on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
   const decideRun = useRef<Promise<unknown> | null>(null);
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
+    const here = sameFile();
+    if (!(await here())) return false;
     const marked = new Set<string>();
     for (const id of ids) {
       for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
@@ -129,7 +136,7 @@ export function useProposals({
     const open = nodes.length > 0 && proposalOpen !== null && ids.includes(proposalOpen) && !empty ? proposalOpen : null;
     if (open !== null) {
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: open }, followEdit);
-      if (closed !== 'applied') return false;
+      if (closed !== 'applied' || !(await here())) return false;
     }
     let made: number | null = null;
     let at: string | null = null;
@@ -144,11 +151,14 @@ export function useProposals({
         }
         const read = (id: string) => on.element(id).catch(() => null);
         const before = await Promise.all(nodes.map(read));
+        if (!(await here())) return { result: 'unchanged' };
         const result = await accept(on);
         if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
         if (result.result !== 'applied') return result;
         made = result.revision;
         said.made = result.revision;
+        // Another case's elements say nothing of this one's sharing.
+        if (!(await here())) return result;
         const after = await Promise.all(nodes.map(read));
         // An away element is reported once what it cites is not public:
         // one made public by the same accept is not, nor one it removed.
@@ -162,6 +172,7 @@ export function useProposals({
             reported.set(citer.id, away !== null && (cited === null || !cited.public));
           }
         }
+        if (!(await here())) return result;
         said.modules = sharingChanged(
           nodes.map((_, index) => ({ before: before[index], after: after[index] })),
           (citer) => reported.get(citer.id) ?? false,
@@ -173,6 +184,7 @@ export function useProposals({
       said,
       followEdit,
     );
+    if (!(await here())) return false;
     if (outcome === 'applied') {
       if (made !== null && (said.modules ?? []).length > 0) sayAt(made, at);
     } else if (open !== null) {
@@ -188,7 +200,12 @@ export function useProposals({
   const openProposedPattern = (id: string) => {
     const made = review?.proposals.find((each) => each.id === id)?.pattern ?? null;
     const name = made?.name ?? made?.identifier ?? t('newPatternName');
-    guardSettled(() => openProposedPatternWith(patternFileName(name, t('newPatternFile')), id));
+    const here = sameFile();
+    guardSettled(() => {
+      void here().then((same) => {
+        if (same) openProposedPatternWith(patternFileName(name, t('newPatternFile')), id);
+      });
+    });
   };
   // Save when I accept a proposal (SG9 of the agent save plan): kept per
   // user, never in a file, and offered only where the shell saves with the
@@ -213,13 +230,17 @@ export function useProposals({
     // A new pattern is recorded accepted, the case unchanged, then opened:
     // the review's change is asked about with the case's.
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
-      void doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now())).then((result) => {
+      const here = sameFile();
+      void (async () => {
+        if (!(await here())) return;
+        const result = await doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now()));
+        if (!(await here())) return;
         if (result.result !== 'done') {
           doc.say({ kind: 'editRefused', code: result.code, about: null });
           return;
         }
         openProposedPattern(id);
-      });
+      })();
       return;
     }
     void acceptOne(id, note);
@@ -265,6 +286,8 @@ export function useProposals({
   };
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
   const rejecting = async (id: string, note: string, those: readonly string[]): Promise<ProposalRejected | null> => {
+    const here = sameFile();
+    if (!(await here())) return null;
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
       const empty = proposing?.id === id && proposing.commands === 0;
@@ -272,8 +295,10 @@ export function useProposals({
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
       if (closed !== 'applied' || empty) return null;
     }
+    if (!(await here())) return null;
     const why = note.trim() === '' ? null : note;
     const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
+    if (!(await here())) return null;
     if (result.result !== 'done') {
       doc.say({ kind: 'editRefused', code: result.code, about: null });
       return null;
@@ -283,6 +308,7 @@ export function useProposals({
     const rejected = [id];
     for (const each of those) {
       const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
+      if (!(await here())) return null;
       if (also.result === 'done') rejected.push(each);
     }
     const said: ProposalRejected = { kind: 'proposalRejected', ids: rejected };
@@ -299,7 +325,7 @@ export function useProposals({
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened } | null>(null);
+  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; here: () => Promise<boolean> } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
   // Counted, for one on its way to give way to one asked since.
   const previewsAsked = useRef(0);
@@ -308,25 +334,33 @@ export function useProposals({
    * Until something is edited, the decision is the last thing the user did:
    * Undo is of that, not of a change of the proposal just opened (RT9).
    */
-  const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided } | null>(null);
+  const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided; here: () => Promise<boolean> } | null>(null);
   const undoingDecision = useRef(false);
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
-   * neither, for Undo to do as it does.
+   * neither, for Undo to do as it does; true once another file is open,
+   * where nothing is to be undone by it.
    */
   const undoDecision = async (): Promise<boolean> => {
     // Undo pressed again before the first is answered takes back no more.
     if (undoingDecision.current) return true;
     const after = openedAfter.current;
     if (after === null) return false;
+    const here = sameFile();
     undoingDecision.current = true;
     try {
+      // Of a file no longer open; nothing is undone in one opened since Undo was asked.
+      if (!(await after.here())) {
+        openedAfter.current = null;
+        return !(await here());
+      }
       const now = await doc.settledHistory();
       openedAfter.current = null;
+      if (!(await after.here())) return true;
       if (now?.proposal !== after.id || now.revision !== after.revision) return false;
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (closed !== 'applied') return true;
+      if (closed !== 'applied' || !(await after.here())) return true;
       const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
       if (rejected === undefined) doc.undo(followEdit);
       else {
@@ -340,13 +374,15 @@ export function useProposals({
   };
   const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
     previewsAsked.current += 1;
-    previewWanted.current = { id, node, decided };
+    previewWanted.current = { id, node, decided, here: sameFile() };
     if (previewRun.current) return previewRun.current;
     const running = (async () => {
       try {
         await decideRun.current?.catch(() => undefined);
         for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
           previewWanted.current = null;
+          const { here } = next;
+          if (!(await here())) continue;
           const on = core;
           if (!on) return;
           let shown: string | null;
@@ -355,6 +391,7 @@ export function useProposals({
           } catch {
             continue;
           }
+          if (!(await here())) continue;
           // Shown as asked already: its node selected now.
           if (shown === next.id) {
             if (next.node) showNode(next.node);
@@ -368,7 +405,7 @@ export function useProposals({
           };
           if (shown !== null) {
             const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
-            if (closed !== 'applied') {
+            if (closed !== 'applied' || !(await here())) {
               forget();
               continue;
             }
@@ -387,7 +424,7 @@ export function useProposals({
           const opened = await proposal(
             async (each) => {
               const result = await each.openProposal(id);
-              if (decided && decided.kind !== 'proposalReopened' && result.result === 'shown') openedAfter.current = { id, revision: result.revision, decided };
+              if (decided && decided.kind !== 'proposalReopened' && result.result === 'shown') openedAfter.current = { id, revision: result.revision, decided, here };
               return result;
             },
             said,
@@ -409,11 +446,14 @@ export function useProposals({
    * refusal, or null.
    */
   const reopen = async (id: string): Promise<Extract<ReviewResult, { result: 'refused' }> | null> => {
+    const here = sameFile();
     const asked = previewsAsked.current;
     const before = await core?.history().catch(() => null);
+    if (!(await here())) return null;
     const status = review?.proposals.find((each) => each.id === id)?.status;
     const step = status?.status === 'accepted' ? status.revision : null;
     const result = await doc.changeReview((on) => on.reopenProposal(id), true);
+    if (!(await here())) return null;
     if (result.result !== 'done') return result;
     const together = step === null ? [] : (review?.proposals ?? []).filter((each) => each.status.status === 'accepted' && each.status.revision === step).map((each) => each.id);
     const said: ProposalReopened = { kind: 'proposalReopened', ids: together.length > 0 ? together : [id] };
@@ -421,7 +461,7 @@ export function useProposals({
     // Read now: the page's review is read after this.
     const again = (await core?.review().catch(() => null))?.proposals.find((each) => each.id === id);
     const now = await core?.history().catch(() => null);
-    const goneOn = asked !== previewsAsked.current || !before || !now || now.proposal !== null || now.revision !== before.revision;
+    const goneOn = !(await here()) || asked !== previewsAsked.current || !before || !now || now.proposal !== null || now.revision !== before.revision;
     if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said);
     return null;
   };

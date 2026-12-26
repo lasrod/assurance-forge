@@ -1688,7 +1688,7 @@ fn the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it() {
             .unwrap_or_else(|| panic!("a review"));
         let report = folder.join("prechecks.review.json");
         assert!(matches!(
-            desktop.save_review_to(&report, revision, review_revision, now() as f64),
+            desktop.save_review_to(&report, revision, review_revision, now() as f64, false),
             af_api::contract::SaveResult::Saved { .. }
         ));
     }

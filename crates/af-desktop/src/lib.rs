@@ -258,8 +258,9 @@ pub struct Desktop {
     /// The user chose to close the window when the page asked (`quit`).
     quit_chosen: bool,
     /// The review report the review was opened from or last saved to, which
-    /// Save Review writes (RR7); `None` until there is one.
-    review_file: Option<PathBuf>,
+    /// Save Review writes (RR7), and what it held then (#1746); `None` until
+    /// there is one.
+    review_file: Option<FileOnDisk>,
     /// The copy beside `file` was there before this session saved to it:
     /// that file's own unsaved work (#1062), which no save, close or keep
     /// of this case removes or writes over: the first keep of this

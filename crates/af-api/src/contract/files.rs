@@ -276,9 +276,9 @@ pub enum SaveResult {
     },
     /// Nothing was saved, and the file on disk is as it was. `code` is an
     /// `AF-SAVE-*` code: those of [`WriteResult`], the file changed on disk
-    /// since it was opened or saved (`AF-SAVE-004`), the system refused to
-    /// write it (`AF-SAVE-005`), or the document changed while it was being
-    /// saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
+    /// since it was opened or saved (`AF-SAVE-004`) or not read to tell
+    /// (`AF-SAVE-015`), the system refused to write it (`AF-SAVE-005`), or the document changed while it was
+    /// being saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
     /// is the file chosen (`AF-SAVE-010`), a proposal is open
@@ -381,7 +381,8 @@ pub enum KeepResult {
     /// The copy is written, after the copy an earlier session left beside
     /// the file, that file's own unsaved work, was set aside whole as
     /// `recovery.earlier-<time>.json` (#1062), which the status says
-    /// (#1088). The desktop's alone: the browser meets no other file's copy.
+    /// (#1088). In the browser, after the copy it could not read when the
+    /// file was opened was read and set aside in its storage (#1747).
     SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.

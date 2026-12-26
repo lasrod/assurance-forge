@@ -347,7 +347,7 @@ fn save_as_with_the_review_over_another_files_copy_leaves_that_copy() {
     let shown = desktop.core.review_revision().unwrap_or_default();
     let report = directory.join("other.review.json");
     assert!(matches!(
-        desktop.save_review_to(&report, revision, shown, 1.0),
+        desktop.save_review_to(&report, revision, shown, 1.0, false),
         SaveResult::Saved { .. }
     ));
     assert_eq!(keep(&mut desktop), KeepResult::Removed);
@@ -642,7 +642,7 @@ fn named(folder: &Path, prefix: &str) -> usize {
 /// long as the answer is kept, while removing or replacing it is still
 /// let through, so that a test sees whether anything tried (#1116).
 #[cfg(windows)]
-fn held_open(path: &Path) -> std::fs::File {
+pub(crate) fn held_open(path: &Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt as _;
     const FILE_SHARE_DELETE: u32 = 4;
     let held = std::fs::OpenOptions::new()

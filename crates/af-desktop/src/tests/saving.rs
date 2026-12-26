@@ -1,6 +1,6 @@
 //! The case saved, a file changed meanwhile, and the window held while it is not.
 
-use crate::tests::{change, scratch, strict};
+use crate::tests::{change, review_change, scratch, strict};
 use crate::window::{CloseHold, close_wants_asking};
 use crate::{Args, Desktop, off_main};
 use af_api::contract::{SaveResult, WriteResult};
@@ -311,5 +311,130 @@ fn a_save_the_system_refuses_leaves_the_file_as_it_was() {
         ["blocked.sacm.xmi", "case.sacm.xmi"],
         "no temporary file"
     );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Takes the user's leave to read the file at `path`, and gives it back:
+/// its folder still lets it be replaced, as a save does. False where it can
+/// be read all the same (an administrator's test run on Unix).
+fn unreadable(path: &Path, denied: bool) -> bool {
+    #[cfg(windows)]
+    {
+        // Everyone's right to read its data (*S-1-1-0), in any language.
+        let rule: &[&str] = if denied {
+            &["/deny", "*S-1-1-0:(RD)"]
+        } else {
+            &["/remove:d", "*S-1-1-0"]
+        };
+        let run = std::process::Command::new("icacls")
+            .arg(path)
+            .args(rule)
+            .output();
+        assert!(run.is_ok_and(|run| run.status.success()), "icacls");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = if denied { 0o200 } else { 0o600 };
+        assert!(std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).is_ok());
+    }
+    std::fs::read(path).is_err()
+}
+
+const THEIRS: &[u8] = b"written by another program";
+
+/// #1746: a file that is there and cannot be read may have been changed, and
+/// a rename would replace it all the same: File ▸ Save refuses, for the case
+/// and for its report, and the file chosen in the save dialog is replaced.
+#[test]
+fn issue_1746_a_file_that_cannot_be_read_is_not_overwritten_unasked() {
+    let (directory, copy) = scratch("not-read");
+    let report = directory.join("case.review.json");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    change(&mut desktop);
+    review_change(&mut desktop);
+    let (revision, shown) = (
+        desktop.core.revision(),
+        desktop.core.review_revision().unwrap_or_default(),
+    );
+    assert!(matches!(
+        desktop.save_review_to(&report, revision, shown, 1.0, true),
+        SaveResult::Saved { .. }
+    ));
+    review_change(&mut desktop);
+    let shown = desktop.core.review_revision().unwrap_or_default();
+    for file in [&copy, &report] {
+        assert!(std::fs::write(file, THEIRS).is_ok());
+        if !unreadable(file, true) {
+            unreadable(file, false);
+            let _ = std::fs::remove_dir_all(&directory);
+            return;
+        }
+    }
+
+    let refused = |code: &str| SaveResult::Refused {
+        code: code.to_owned(),
+        document: None,
+    };
+    let case_saved = desktop.save_to(&copy, revision, false);
+    let report_saved = desktop.save_review_to(&report, revision, shown, 2.0, false);
+    unreadable(&copy, false);
+    unreadable(&report, false);
+    assert_eq!(case_saved, refused("AF-SAVE-015"));
+    assert_eq!(report_saved, refused("AF-REPORT-017"));
+    assert_eq!(std::fs::read(&copy).ok().as_deref(), Some(THEIRS));
+    assert_eq!(std::fs::read(&report).ok().as_deref(), Some(THEIRS));
+    assert!(desktop.is_modified() && desktop.is_review_modified());
+
+    // The way out: the same files, chosen in the dialog.
+    unreadable(&copy, true);
+    unreadable(&report, true);
+    let report_saved = desktop.save_review_to(&report, revision, shown, 3.0, true);
+    let case_saved = desktop.save_to(&copy, revision, true);
+    unreadable(&copy, false);
+    unreadable(&report, false);
+    assert!(
+        matches!(report_saved, SaveResult::Saved { .. }),
+        "{report_saved:?}"
+    );
+    assert!(
+        matches!(case_saved, SaveResult::Saved { .. }),
+        "{case_saved:?}"
+    );
+    assert!(strict(&std::fs::read(&copy).unwrap_or_default()).is_some());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// #1746: held open by a program that lets it be replaced and not read, a
+/// file may have been changed too; held for a moment, as by a virus scanner
+/// or a sync client, it is read again and the save is made.
+#[cfg(windows)]
+#[test]
+fn issue_1746_a_file_held_open_is_read_again_and_then_not_overwritten() {
+    let (directory, copy) = scratch("held-open");
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    assert!(desktop.open_path(&copy).is_ok());
+    change(&mut desktop);
+    let before = std::fs::read(&copy).unwrap_or_default();
+    let held = crate::tests::copies::held_open(&copy);
+    assert_eq!(
+        save(&mut desktop, &copy),
+        SaveResult::Refused {
+            code: "AF-SAVE-015".to_owned(),
+            document: None
+        }
+    );
+    drop(held);
+    assert_eq!(std::fs::read(&copy).unwrap_or_default(), before);
+
+    let held = crate::tests::copies::held_open(&copy);
+    let let_go = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        drop(held);
+    });
+    let saved = save(&mut desktop, &copy);
+    assert!(matches!(saved, SaveResult::Saved { .. }), "{saved:?}");
+    assert!(let_go.join().is_ok());
     let _ = std::fs::remove_dir_all(&directory);
 }
