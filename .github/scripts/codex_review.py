@@ -58,16 +58,18 @@ NOT_SENT = (
 )
 # Who signed off a commit, and any other address in its message.
 # `name@1.2.3` is a package.
-ADDRESS = re.compile(r"^(?:signed-off|co-authored|reviewed|acked|tested|reported|suggested|helped)-by:.*$|[^\s<>@]+@(?!v?\d+\.\d+\.\d+(?![\w.-]*[a-z]{2}\b))\w[\w.-]*", re.MULTILINE | re.IGNORECASE)
+ADDRESS = re.compile(r"^(?:signed-off|co-authored|reviewed|acked|tested|reported|suggested|helped)-by:.*$|[^\s<>@]+@\[[^\s\]]*\]|[^\s<>@]+@(?!v?\d+\.\d+\.\d+(?![\w.-]*[a-z]{2}\b))\w[\w.-]*", re.MULTILINE | re.IGNORECASE)
 # In characters. A file over the first is sent as its change alone, and so are the
 # largest files of a review over the second. When the change itself is over it,
 # it is refused: it is divided, not cut short in silence.
 LARGEST_FILE = 80_000
 LARGEST = 400_000
-# Named, so that a review does not change with what Codex takes by itself.
+# Named, so that a review does not change with what Codex takes by itself, and
+# among the settings, so that what Codex would add is asked of the same model.
 MODEL = "gpt-6.3-astra"
 OFF = ("shell_tool", "unified_exec", "apps", "browser_use", "browser_use_external", "computer_use", "plugins", "image_generation", "view_image", "tool_suggest", "multi_agent", "hooks")
 SETTINGS = (
+    f'model="{MODEL}"',
     "include_environment_context=false",
     "include_permissions_instructions=false",
     "include_apps_instructions=false",
@@ -157,7 +159,7 @@ def options() -> list[str]:
 
 def command(codex: str, folder: str, answer: str) -> list[str]:
     return [
-        codex, "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--no-subagents", "--model", MODEL,
+        codex, "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--no-subagents",
         "--web-search", "disabled", *options(),
         "--config", 'forced_login_method="chatgpt"',
         "--cd", folder, "--output-last-message", answer, "-",
@@ -306,30 +308,30 @@ def review_of(base: str, commit: str, root: Path) -> str:
 def parts_of(commit: str, looked_for: str, named: list[str], root: Path) -> str:
     """What is sent of the files and folders `named`, as `commit` has them. None is left out in silence, and none is cut."""
     nothing = line_of("hash-object", "-t", "tree", os.devnull, root=root)
-    files = {}
+    parts = {"": READ.format(looked_for=LOOKED_FOR[looked_for])}
     for name in named:
         name = name.replace("\\", "/").rstrip("/")
+        if not name:
+            raise SystemExit("a path is empty, and would be all of the repository")
         paths = paths_of(nothing, commit, "--", f":(literal){name}", root=root)
         # Asked again without what is not sent: a path alone would let it through.
         sent = set(paths_of(nothing, commit, "--", f":(literal){name}", *NOT_SENT, root=root))
         if not paths:
             raise SystemExit(f"`main` has no {name}")
         for path in paths:
-            data = entry(commit, path, root)[2] if path in sent else None
-            text = None if data is None else as_text(data)
+            mode, _, data = entry(commit, path, root) if path in sent else ("", "", None)
+            # A link's text is the path it leads to, not the code there.
+            text = None if data is None or mode == "120000" else as_text(data)
             if text is None:
-                print(f"Not sent, not text, or made from other files: {path}", file=sys.stderr)
-            else:
-                files[path] = text
-    if not files:
+                print(f"Not sent, as it is a link, not text, or made from other files: {path}", file=sys.stderr)
+                continue
+            parts[path] = f"===== {path} =====\n{numbered(text)}"
+            # Before the next is fetched.
+            if sum(len(part) + 2 for part in parts.values()) > LARGEST:
+                raise SystemExit(f"more than one review takes ({LARGEST} characters), with {path}: name fewer files")
+    if len(parts) == 1:
         raise SystemExit("nothing to review: none of this is sent")
-    whole = [READ.format(looked_for=LOOKED_FOR[looked_for])]
-    for path, text in files.items():
-        whole.append(f"===== {path} =====\n{numbered(text)}")
-    sent = "\n\n".join(whole) + "\n"
-    if len(sent) > LARGEST:
-        raise SystemExit(f"{len(sent)} characters, more than one review takes ({LARGEST}): name fewer files")
-    return sent
+    return "\n\n".join(parts.values()) + "\n"
 
 
 @contextlib.contextmanager
@@ -364,6 +366,13 @@ def from_github(named: str | None) -> tuple[str, str]:
             raise SystemExit("this commit is not on GitHub for all to see: push it first, so that nothing is sent that is not public") from None
         base = line_of("rev-parse", "--verify", f"{commit}^1", root=root) if named else line_of("merge-base", "main", commit, root=root)
         return commit, review_of(base, commit, root)
+
+
+def model_of(log: str) -> str:
+    """The model Codex says it uses, in the lines it starts with: what follows them may hold any text."""
+    header = re.match(r"(?:(?!-{8}).*\n)*?-{8}\r?\n((?:(?!-{8}).*\n)*)-{8}", log)
+    named = re.search(r"^model: *(\S+)", header[1], re.MULTILINE) if header else None
+    return named[1] if named else "a model it did not name"
 
 
 def rendered_by(codex: str, folder: str, variables: dict[str, str]) -> str:
@@ -407,8 +416,7 @@ def main(arguments: list[str]) -> int:
         raise SystemExit("Codex gave no review: that is not a review that found nothing")
     print(said)
     used = re.search(r"tokens used\s+([\d,]+)", log)
-    answered = re.search(r"^model: *(\S+)", log, re.MULTILINE)
-    print(f"\n({commit}, {answered[1] if answered else 'a model it did not name'}, {used[1] if used else 'an unknown number of'} tokens)")
+    print(f"\n({commit}, {model_of(log)}, {used[1] if used else 'an unknown number of'} tokens)")
     return 0
 
 

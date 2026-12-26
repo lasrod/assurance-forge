@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import codex_review
-from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, parts_of, prompt, review_of, without_git
+from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, model_of, newest, parts_of, prompt, review_of, without_git
 
 
 class CodexReview(unittest.TestCase):
@@ -31,9 +31,9 @@ class CodexReview(unittest.TestCase):
         # Named here again, so that one taken off the script's list is missed.
         for tool in ("shell_tool", "unified_exec", "apps", "browser_use", "browser_use_external", "computer_use", "plugins", "image_generation", "view_image", "tool_suggest", "multi_agent", "hooks"):
             self.assertEqual(parts[parts.index(tool) - 1], "--disable", tool)
-        for setting in ("include_environment_context=false", "skills.include_instructions=false", "project_doc_max_bytes=0", 'approval_policy="never"', 'model_provider="openai"', 'forced_login_method="chatgpt"'):
+        for setting in (f'model="{codex_review.MODEL}"', "include_environment_context=false", "skills.include_instructions=false", "project_doc_max_bytes=0", 'approval_policy="never"', 'model_provider="openai"', 'forced_login_method="chatgpt"'):
             self.assertEqual(parts[parts.index(setting) - 1], "--config", setting)
-        for option, value in (("--model", codex_review.MODEL), ("--sandbox", "read-only"), ("--web-search", "disabled"), ("--cd", "folder")):
+        for option, value in (("--sandbox", "read-only"), ("--web-search", "disabled"), ("--cd", "folder")):
             self.assertEqual(parts[parts.index(option) + 1], value)
         for option in ("--ignore-user-config", "--ephemeral", "--no-subagents"):
             self.assertIn(option, parts)
@@ -160,10 +160,10 @@ class WhatIsSent(unittest.TestCase):
             self.base = line_of("rev-parse", "HEAD", root=self.root)
 
     def test_no_address_of_a_message_is_sent(self):
-        message = "Why it changes a@1.2.3\n\nAsked by someone@example.com, two@buildhost, c@123example.com and d@1.2.3.example.com.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
+        message = "Why it changes a@1.2.3\n\nAsked by someone@example.com, two@buildhost, c@123example.com and d@1.2.3.example.com or e@[192.0.2.1].\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
         sent, _ = self.sent(self.commit({"a.rs": "fn b() {}\n"}, message))
         self.assertIn("Why it changes a@1.2.3", sent)
-        for part in ("example.com", "A Name", "buildhost"):
+        for part in ("example.com", "A Name", "buildhost", "192.0.2.1"):
             self.assertNotIn(part, sent)
 
     def test_any_name_is_read(self):
@@ -184,10 +184,10 @@ class WhatIsSent(unittest.TestCase):
             return parts_of(commit, looked_for, list(named), root=self.root), said.getvalue()
 
     def test_the_parts_named_are_sent_whole_and_no_others(self):
-        large = ("x" * 99 + "\n") * (LARGEST_FILE // 100 + 1)
-        commit = self.commit({"in/a.rs": "fn a() {}\nfn b() {}\n", "in/large.rs": large, "in/c.bin": b"\0private", "in/pnpm-lock.yaml": "locked\n", "inner.rs": "private\n"}, "parts")
+        lines = [f"line {number} " + "x" * 90 for number in range(1, LARGEST_FILE // 100 + 2)]
+        commit = self.commit({"in/a.rs": "fn a() {}\nfn b() {}\n", "in/large.rs": "\n".join(lines), "in/c.bin": b"\0private", "in/pnpm-lock.yaml": "locked\n", "inner.rs": "private\n"}, "parts")
         sent, said = self.parts(commit, "in\\")
-        for part in ("weaknesses", "===== in/a.rs =====\n1\tfn a() {}\n2\tfn b() {}", f"{LARGEST_FILE // 100 + 1}\tx"):
+        for part in ("weaknesses", "===== in/a.rs =====\n1\tfn a() {}\n2\tfn b() {}", "\n".join(f"{number}\t{line}" for number, line in enumerate(lines, 1)) + "\n"):
             self.assertIn(part, sent)
         for part in ("private", "locked", "mistakes a user would meet"):
             self.assertNotIn(part, sent)
@@ -200,9 +200,34 @@ class WhatIsSent(unittest.TestCase):
         for named in (["large.rs"], ["a.rs", "not_there.rs"], ["Cargo.lock"], ["a.*"]):
             with self.assertRaises(SystemExit, msg=named):
                 self.parts(commit, *named)
+        # In a repository small enough to be sent.
+        for named in ([""], ["/"], ["a.rs", "\\"]):
+            with self.assertRaises(SystemExit, msg=named):
+                self.parts(self.base, *named)
+
+    def test_a_link_is_not_taken_for_the_code_it_leads_to(self):
+        (self.root / "to").write_bytes(b"../elsewhere.rs")
+        self.git("update-index", "--add", "--cacheinfo", f"120000,{line_of('hash-object', '-w', 'to', root=self.root)},link.rs")
+        self.git("commit", "--quiet", "--message", "a link")
+        sent, said = self.parts(line_of("rev-parse", "HEAD", root=self.root), "a.rs", "link.rs")
+        self.assertNotIn("elsewhere", sent)
+        self.assertIn("link.rs", said)
+
+    def test_no_file_is_fetched_after_the_one_that_is_too_much(self):
+        commit = self.commit({"in/a.rs": "x" * LARGEST, "in/b.rs": "x\n"}, "large first")
+        read = []
+        with mock.patch.object(codex_review, "entry", lambda _commit, path, _root: read.append(path) or ("100644", "", b"x" * LARGEST)), self.assertRaises(SystemExit):
+            self.parts(commit, "in")
+        self.assertEqual(read, ["in/a.rs"])
 
 
 class WhatIsAskedFor(unittest.TestCase):
+    def test_the_model_is_read_where_codex_names_it_and_nowhere_else(self):
+        header = "OpenAI Codex v1\n--------\nworkdir: a\nmodel: gpt-1\nprovider: openai\n--------\n"
+        self.assertEqual(model_of(f"a warning\n{header}user\nmodel: other\n"), "gpt-1")
+        for log in ("", "user\nmodel: other\n", header.replace("model: gpt-1\n", "") + "user\nmodel: other\n--------\n"):
+            self.assertEqual(model_of(log), "a model it did not name", log)
+
     def test_a_review_of_parts_says_what_to_look_for_and_where(self):
         for arguments in (["--read"], ["--read", "security"], ["--read", "style", "a.rs"], ["--read", "bugs", "--other"], ["a", "b"]):
             with mock.patch.object(codex_review, "public_copy", side_effect=AssertionError), contextlib.redirect_stderr(io.StringIO()):
@@ -210,28 +235,33 @@ class WhatIsAskedFor(unittest.TestCase):
 
 
 class WhoIsAsked(unittest.TestCase):
-    def asked(self, status, rendered):
-        """The parts of each call of Codex, when its login is `status` and it adds `rendered`."""
-        calls = []
+    def asked(self, status, rendered, arguments=()):
+        """What is done with Codex, when its login is `status` and it adds `rendered`; `calls`, `given` and `said` keep the rest."""
+        self.calls = calls = []
+        self.given = None
+        output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
 
-        def run(parts, **_):
+        def run(parts, **more):
             calls.append(parts)
             if parts[1:3] == ["login", "status"]:
                 return subprocess.CompletedProcess(parts, 0, status.encode())
             if parts[1] == "debug":
                 return subprocess.CompletedProcess(parts, 0, rendered.encode())
+            self.given = more["input"].decode()
             Path(parts[parts.index("--output-last-message") + 1]).write_text("a review", encoding="utf-8")
-            return subprocess.CompletedProcess(parts, 0, b"tokens used\n1,234")
+            return subprocess.CompletedProcess(parts, 0, b"--------\nmodel: gpt-1\n--------\ntokens used\n1,234")
 
         with (
             mock.patch.object(codex_review, "from_github", return_value=("0" * 40, "the change")),
+            mock.patch.object(codex_review, "parts_from_github", side_effect=lambda *asked: ("1" * 40, f"the parts {asked}")),
             mock.patch.object(codex_review, "find_codex", return_value="codex"),
             mock.patch.object(codex_review.subprocess, "run", run),
-            mock.patch.object(codex_review.sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="utf-8")),
+            mock.patch.object(codex_review.sys, "stdout", output),
             contextlib.redirect_stderr(io.StringIO()),
             contextlib.suppress(SystemExit),
         ):
-            codex_review.main([])
+            codex_review.main(list(arguments))
+        self.said = output.buffer.getvalue().decode()
         return [parts[1] for parts in calls]
 
     def test_nothing_is_sent_but_on_the_subscription_and_without_the_computer(self):
@@ -241,6 +271,15 @@ class WhoIsAsked(unittest.TestCase):
         self.assertEqual(self.asked("Logged in using an API key - sk-***\n", plain), ["login"])
         self.assertEqual(self.asked("Not logged in\n", plain), ["login"])
         self.assertNotIn("exec", self.asked(paid, plain.replace("an agent", "<environment_context>")))
+        for looked_for in ("security", "bugs"):
+            self.assertEqual(self.asked(paid, plain, ["--read", looked_for, "a", "b"])[-1], "exec")
+            self.assertEqual(self.given, f"the parts {(looked_for, ['a', 'b'])}")
+            self.assertIn(f"a review\n\n({'1' * 40}, gpt-1, 1,234 tokens)", self.said.replace("\r", ""))
+            # What Codex would add is asked of the model that reviews.
+            for parts in self.calls[1:]:
+                self.assertIn(f'model="{codex_review.MODEL}"', parts)
+        self.assertEqual(self.asked(paid, plain, ["--dry-run", "--read", "bugs", "a"]), [])
+        self.assertIn("the parts", self.said)
 
 
 if __name__ == "__main__":
