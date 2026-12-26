@@ -8,8 +8,9 @@ What is read, and whose word is taken for its age:
 
 - An action: when GitHub published the version's release, and when GitHub first
   made a check suite for the commit. A commit's own date is its author's to
-  write, so it is not asked. GitHub forgets the suites of old commits: a pin
-  that main had seven days ago is old by that. That the commit is the version's
+  write, so it is not asked. GitHub forgets the suites of old commits: one that
+  main pinned seven days ago, by GitHub's record of when main was moved, is old
+  by that, and its release must be old all the same. That the commit is the version's
   is action_pins.py's to check; since when it is, nobody says, so a version
   moved to a commit made a week before is not noticed.
 - A tool of taiki-e/install-action: the action, at its pinned commit, must have
@@ -21,11 +22,15 @@ What is read, and whose word is taken for its age:
 - requirements-docs.txt: when PyPI got each file whose hash is there.
 
 A step that fetches with a command of FETCHES in another way is refused until it
-is read here, or named in NOT_READ with why. This finds what is overlooked, not
+is read here, or named in NOT_READ with its workflow and why. This finds what is overlooked, not
 what is hidden, nor what a program that a step runs fetches: wasm-pack its
 wasm-bindgen and wasm-opt, Playwright its browsers. A version that repairs a
 vulnerability may be newer when .github/new-versions.json names it with its
-advisory: `action:owner/name@v1.2.3`, `tool:name@1.2.3` or `pypi:name@1.2.3`.
+advisory: `action:owner/name@v1.2.3`, `tool:name@1.2.3` or `pypi:name@1.2.3`; an action
+of ON_A_BRANCH by its commit.
+
+It guards what comes into main. A pull request's own jobs may run a new version
+before this has refused it.
 
 Needs the network, and GH_TOKEN for GitHub's answers. Only names go out.
 """
@@ -56,8 +61,9 @@ EXCEPTIONS = ".github/new-versions.json"
 REQUIREMENTS = "requirements-docs.txt"
 INSTALLER = "taiki-e/install-action"
 
-# Steps that fetch and whose age is not read, each with why.
-KIT = "the website kit's test sites (#865)"
+# Steps that fetch and whose age is not read, each with the one workflow it may
+# be in, and why.
+KIT = ("website-kit.yml", "the website kit's test sites (#865)")
 NOT_READ = {
     "pip install -r ui/kit-sites/mkdocs/requirements.txt": KIT,
     "pip install -r ui/kit-sites/sphinx/requirements.txt": KIT,
@@ -67,7 +73,7 @@ NOT_READ = {
     "npm install --prefix ui/kit-sites --no-audit --no-fund --no-save": KIT,
     "npx --prefix ui/kit-sites playwright install --with-deps --only-shell chromium": KIT,
     'curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"': KIT,
-    'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': "this project's own release",
+    'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': ("web.yml", "this project's own release"),
 }
 
 # The images a step runs, by their very content, each with why it was taken:
@@ -76,13 +82,18 @@ IMAGES = {
     "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c": "released 29 November 2026",
 }
 
+OPTIONS = r"(?:-\S+ (?:[^\s-]\S* )?)*"
 FETCHES = re.compile(
-    r"(?<![\w./-])(?<!cache: )(?:(?:curl|wget)(?:\.exe)?|pip3?|pipx|uvx?|gem|npx|bunx|brew|choco|winget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod"
-    r"|docker (?:run|pull|build|compose)|cargo (?:\+\S+ )?(?:install|binstall)|go install|dotnet tool install|git clone"
-    r"|npm (?:-\S+ (?:[^\s-]\S* )?)*(?:install|i|ci|exec)|pnpm (?:-\S+ (?:[^\s-]\S* )?)*(?:dlx|add)|yarn (?:add|dlx)"
-    r"|gh (?:release download|extension install|run download))(?=\s|$)"
+    # By its name alone or with its folder.
+    r"(?<![\w.-])(?<!cache: )(?:(?:curl|wget|pip[\d.]*|pipx|uvx?|gem|npx|bunx|brew|choco|winget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod"
+    rf"|(?:docker|podman) {OPTIONS}(?:(?:container|image|buildx) )?(?:run|pull|build|create|compose|bake)"
+    rf"|cargo (?:\+\S+ )?{OPTIONS}(?:install|binstall|update)|go (?:install|get)|dotnet tool install|git {OPTIONS}clone"
+    rf"|npm {OPTIONS}(?:install|i|ci|add|exec|x|update)|pnpm {OPTIONS}(?:dlx|add|update|up)|pnpm .*--no-frozen-lockfile"
+    rf"|yarn {OPTIONS}(?:add|dlx|up)|bun {OPTIONS}(?:add|install|x)"
+    r"|gh (?:release download|extension install|run download))(?:\.exe|\.cmd)?)(?=[\s\"']|$)"
     # A job's or a service's image.
-    r"|^\s*(?:container|image):(?:\s|$)"
+    r"|^\s*(?:container|image):(?:\s|$)",
+    re.IGNORECASE,
 )
 VERSION = r"\d+\.\d+\.\d+"
 CARGO = re.compile(rf"cargo install (?P<name>[a-z0-9-]+) --locked --version (?P<version>{VERSION})")
@@ -90,10 +101,10 @@ DOWNLOAD = re.compile(
     r"curl -fsSL -o [\w.-]+ \"?https://github\.com/(?P<repository>[\w.-]+/[\w.-]+)/releases/download/(?P<tag>[\w.-]+)/(?P<file>[\w.-]+)\"?"
 )
 LOCAL = re.compile(r"curl (?:--[a-z-]+ (?:[\w/]+ )?)+http://127\.0\.0\.1:\d+/")
-IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--?[a-z-]+ (?:[\w.:-]+ |\"[^\" ]+\" )?)+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|]+(?:\|\| code=\$\?)?")
+IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--rm |--network host |--add-host [\w.:-]+ |-v \"[^\" ]+\" )+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|]+(?:\|\| code=\$\?)?")
 APT = re.compile(r"sudo apt-get install -y --no-install-recommends [\w.\s-]+")
 TOOLS = re.compile(rf"(?P<indent> +)tool: (?P<tools>[a-z0-9-]+@{VERSION}(?:,[a-z0-9-]+@{VERSION})*)")
-REQUIREMENT = re.compile(r"(?P<name>[a-z0-9._-]+)==(?P<version>[0-9][0-9a-z.]*)(?: ; [^\\]+)? \\")
+REQUIREMENT = re.compile(r"(?P<name>[a-z0-9._-]+)==(?P<version>[0-9][0-9a-z.]*)(?: ; [\w.\s'\"=<>!()~,]+)? \\")
 HASH = re.compile(r"    --hash=sha256:(?P<hash>[0-9a-f]{64})(?P<more> \\)?")
 ADVISORY = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,}")
 
@@ -119,20 +130,24 @@ def installed(text: str) -> tuple[set[tuple[str, str, str]], list[str]]:
     return found, refused
 
 
-def fetched(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
-    """What a workflow's steps fetch: `("cargo", name, version)` and
-    `("release", repository, tag, file)`, and the lines not read."""
+def fetched(text: str, workflow: str = "") -> tuple[set[tuple[str, ...]], list[str]]:
+    """What the steps of a workflow, by its file's name, fetch: `("cargo", name,
+    version)` and `("release", repository, tag, file)`, and the lines not read."""
+    whole = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    # Whatever is given to a name anywhere in the file, by YAML or by a shell.
     values: dict[str, set[str]] = {}
-    for name, value in re.findall(r"^ +([A-Z][A-Z0-9_]*): ([\w.-]+)$", text, re.MULTILINE):
-        values.setdefault(name, set()).add(value)
+    for name, value in re.findall(r"(?<![\w-])([A-Za-z_]\w*)[\"']?(?::(?=\s)|\s*\+?=)[ \t]*(.*)", whole):
+        values.setdefault(name, set()).add(value.strip())
 
     def value(name: re.Match) -> str:
+        # Two values, or one that is not plain: which holds here is not known.
         known = values.get(name[1], set())
-        return next(iter(known)) if len(known) == 1 else name[0]
+        only = next(iter(known)) if len(known) == 1 else ""
+        return only if re.fullmatch(r"[\w.-]+", only) else name[0]
 
     found, refused = set(), []
-    whole = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     for line in re.sub(r"\s*\\\n\s*", " ", whole).splitlines():
+        line = re.sub(r"(?<=\S)[ \t]+", " ", line)
         if not FETCHES.search(line):
             continue
         line = re.sub(r"^(?:- )?run: ", "", line.strip())
@@ -143,7 +158,7 @@ def fetched(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
             found.add(("release", one["repository"], one["tag"], one["file"]))
         elif (one := IMAGE.fullmatch(step)) and one["image"] in IMAGES:
             continue
-        elif step != f"pip install --require-hashes -r {REQUIREMENTS}" and line not in NOT_READ and not LOCAL.fullmatch(step) and not APT.fullmatch(step):
+        elif step != f"pip install --require-hashes -r {REQUIREMENTS}" and NOT_READ.get(line, ("",))[0] != (workflow or None) and not LOCAL.fullmatch(step) and not APT.fullmatch(step):
             refused.append(line)
     return found, refused
 
@@ -167,18 +182,21 @@ def requirements(text: str) -> dict[tuple[str, str], set[str]]:
     return found
 
 
+class Young(str):
+    """Why something is refused that is known to be new, and nothing else: the
+    one reason that an exception answers."""
+
+
 def too_new(times: list, now: datetime) -> str | None:
     """Why what was published at `times` may not be taken yet, or None."""
-    if not times:
+    if not times or not all(isinstance(one, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", one) for one in times):
         return "nobody says when it was published"
-    for one in times:
-        if not isinstance(one, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", one):
-            return "nobody says when it was published"
-        age = now - datetime.strptime(one[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-        if age < timedelta(0):
-            return f"published at a time still to come, {one}"
-        if age < timedelta(days=DAYS):
-            return f"published {one}, {age / timedelta(days=1):.1f} days ago: wait until it is {DAYS} days old"
+    newest = max(times, key=datetime.fromisoformat)
+    age = now - datetime.fromisoformat(newest)
+    if age < timedelta(0):
+        return f"published at a time still to come, {newest}"
+    if age < timedelta(days=DAYS):
+        return Young(f"published {newest}, {age / timedelta(days=1):.1f} days ago: wait until it is {DAYS} days old")
     return None
 
 
@@ -222,30 +240,34 @@ OURS = "lasrod/assurance-forge"
 
 
 @cache
-def pinned_before(until: str, ask=ask) -> frozenset[tuple[str, str]]:
-    """The actions and commits that main's workflows used at a time, by GitHub's
-    copy of main, to which only the project writes."""
-    before = ask(f"{API}/{OURS}/commits?sha=main&until={until}&per_page=1")[0]["sha"]
+def pinned_before(ask=ask) -> frozenset[tuple[str, str]]:
+    """The actions and commits that main's workflows used seven days ago. By
+    GitHub's record of when main was moved: a commit's date may be older than
+    the day it reached main."""
+    first = ask(f"{API}/{OURS}/activity?ref=refs/heads/main&time_period=week&direction=asc&per_page=1")
+    before = first[0]["before"] if first else "main"
     files = ask(f"{API}/{OURS}/contents/.github/workflows?ref={before}")
     texts = [ask(one["git_url"])["content"] for one in files if one["name"].endswith((".yml", ".yaml"))]
     return frozenset(pin[:2] for text in texts for pin in pins(base64.b64decode(text).decode("utf-8"))[0])
 
 
 def action_problem(pin: Pin, now: datetime, ask=ask) -> str | None:
-    said = too_new(action_times(pin, ask), now)
-    # Asked only then: it takes a question for each workflow.
-    if said and pin[:2] in pinned_before(f"{now - timedelta(days=DAYS):%Y-%m-%dT%H:%M:%SZ}", ask):
-        return None
-    return said
-
-
-def action_times(pin: Pin, ask=ask) -> list:
     repository, commit, version = pin
-    suites = ask(f"{API}/{repository}/commits/{commit}/check-suites?per_page=100")["check_suites"]
-    times = [min((one["created_at"] for one in suites), default=None)]
     if repository not in ON_A_BRANCH:
-        times.append(ask(f"{API}/{repository}/releases/tags/{version}")["published_at"])
-    return times
+        release = too_new([ask(f"{API}/{repository}/releases/tags/{version}")["published_at"]], now)
+        if release:
+            return release
+    suites = ask(f"{API}/{repository}/commits/{commit}/check-suites?per_page=100")["check_suites"]
+    # The oldest of a hundred: were an older one left out, the commit is
+    # refused, and never taken for older than it is.
+    said = too_new([min((one["created_at"] for one in suites), default=None)], now)
+    # Asked only then: it takes a question for each workflow.
+    return None if said and (repository, commit) in pinned_before(ask) else said
+
+
+def action_label(pin: Pin) -> str:
+    """As an exception names it: a branch's name would let every commit in."""
+    return f"action:{pin[0]}@{pin[1] if pin[0] in ON_A_BRANCH else pin[2]}"
 
 
 def cargo_times(name: str, version: str, ask=ask) -> list:
@@ -273,10 +295,11 @@ def python_times(name: str, version: str, hashes: set[str], ask=ask) -> list:
 def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
     """Why install-action, at a commit, would not check a tool, or None."""
     manifest = ask(f"https://raw.githubusercontent.com/{INSTALLER}/{commit}/manifests/{name}.json", missing_is_none=True)
-    files = {system: one for system, one in ((manifest or {}).get(version) or {}).items() if isinstance(one, dict)}
-    # For a system it lacks, install-action takes the tool from elsewhere.
-    systems = all(any(system in one for one in files) for system in ("linux", "macos", "windows"))
-    if not systems or not all(re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files.values()):
+    files = (manifest or {}).get(version) or {}
+    # GitHub's runners. For one it lacks, install-action takes the tool from
+    # elsewhere; a Mac with an ARM processor runs the other's too.
+    systems = all(any(re.fullmatch(system, one) for one in files) for system in ("x86_64_linux_(gnu|musl)", "(x86_64|aarch64)_macos", "x86_64_windows"))
+    if not systems or not all(isinstance(one, dict) and re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files.values()):
         return f"{INSTALLER} at its pinned commit has no checksum for it"
     return None
 
@@ -284,20 +307,22 @@ def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
 def main() -> int:
     now = datetime.now(timezone.utc)
     wrong, work = [], {}
+    actions = 0
     for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
         text = path.read_text(encoding="utf-8")
         for pin in pins(text)[0]:  # what it refuses, action_pins.py says
-            work[f"action:{pin[0]}@{pin[2]}", pin[1]] = lambda pin=pin: action_problem(pin, now)
+            actions += 1
+            work[action_label(pin), pin[1]] = lambda pin=pin: action_problem(pin, now)
         tools, refused = installed(text)
         wrong += [f"{path.name}, {line}" for line in refused]
         for commit, name, version in tools:
             work[f"tool:{name}@{version}", commit] = lambda one=(commit, name, version): not_known(*one)
-        steps, refused = fetched(text)
+        steps, refused = fetched(text, path.name)
         wrong += [f"{path.name}: fetches in a way {Path(__file__).name} does not read: {line}" for line in refused]
         for kind, *one in steps:
             times = cargo_times if kind == "cargo" else release_times
             work[f"tool:{one[0]}@{one[1]}", *one] = lambda times=times, one=tuple(one): too_new(times(*one), now)
-    if not work:
+    if not actions:
         wrong.append("no action read")
     for (name, version), hashes in requirements((ROOT / REQUIREMENTS).read_text(encoding="utf-8")).items():
         work[f"pypi:{name}@{version}", ""] = lambda one=(name, version, hashes): too_new(python_times(*one), now)
@@ -313,7 +338,7 @@ def main() -> int:
 
     with ThreadPoolExecutor(8) as several:
         for (label, *_), said in zip(work, several.map(judge, work.items())):
-            if said and label in allowed and "days ago" in said:
+            if isinstance(said, Young) and label in allowed:
                 needed.add(label)
             elif said:
                 wrong.append(f"{label}: {said}")

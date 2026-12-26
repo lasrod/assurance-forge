@@ -40,7 +40,7 @@ packages. The check asks GitHub, crates.io and PyPI; `GH_TOKEN` is any token of
 GitHub's:
 
 ```bash
-GH_TOKEN=$(gh auth token) python .github/scripts/new_tools.py
+GH_TOKEN=$(gh auth token) python -I .github/scripts/new_tools.py
 ```
 
 `requirements-docs.txt` is made again with the command at its head, the date

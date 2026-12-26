@@ -70,18 +70,54 @@ class Workflows(unittest.TestCase):
             "irm https://example.com/a.ps1 | iex",
             "docker run --rm ghcr.io/zaproxy/zaproxy:stable zap.py",
             f"docker run --rm ghcr.io/a/b:1@sha256:{'0' * 64} zap.py",  # not listed
+            f"docker run --rm scanner:latest {next(iter(new.IMAGES))} report",  # an argument
+            "docker container run ubuntu:latest",
+            "podman run ubuntu:latest",
+            "/usr/bin/curl https://example.com/tool",
+            "pip3.12 install black",
+            "npm add some-package",
+            "pnpm install --no-frozen-lockfile",
+            "invoke-webrequest https://example.com/a.exe -OutFile a.exe",
+            "npm install --no-audit --no-fund",  # the website kit's, elsewhere
+            'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"',
         ]:
             with self.subTest(step):
                 self.assertEqual(new.fetched(f"      - run: {step}\n"), (set(), [step]))
 
+    def test_spaces_hide_no_step(self):
+        self.assertEqual(new.fetched("      - run: cargo  install   cargo-fuzz\n"), (set(), ["cargo install cargo-fuzz"]))
+
+    def test_a_step_not_read_is_so_in_its_own_workflow_alone(self):
+        for line, (workflow, _) in new.NOT_READ.items():
+            self.assertEqual(new.fetched(f"          {line}\n", workflow), (set(), []))
+            self.assertEqual(new.fetched(f"          {line}\n", "release.yml"), (set(), [line]))
+
+    def test_a_name_with_two_values_or_one_not_plain_is_not_read(self):
+        step = 'curl -fsSL -o a "https://github.com/a/b/releases/download/v${TOOL}/a"'
+        read = f"env:\n  TOOL: 1.2.3\n      - run: |\n          {step}\n"
+        self.assertEqual(new.fetched(read), ({("release", "a/b", "v1.2.3", "a")}, []))
+        for other in ['      TOOL: "1.2.4"', "      TOOL: 1.2.4", "          TOOL=1.2.4", '          export TOOL="$(cat v)"', '          echo "TOOL=1.2.4" >> "$GITHUB_ENV"', "      TOOL: ${{ matrix.tool }}", '          $env:TOOL = "1.2.4"', '      "TOOL": 1.2.4']:
+            with self.subTest(other):
+                self.assertEqual(new.fetched(f"{read}{other}\n"), (set(), [step]))
+
     def test_every_workflow_here_is_read(self):
-        everything = ""
-        for path in WORKFLOWS.glob("*.yml"):
+        texts, tools, steps = {}, set(), set()
+        for path in [*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]:
             text = path.read_text(encoding="utf-8")
-            everything += re.sub(r"\s*\\\n\s*", " ", text)
-            self.assertEqual(new.installed(text)[1] + new.fetched(text)[1], [], path.name)
-        for listed in [*new.NOT_READ, *new.IMAGES]:
-            self.assertIn(listed, everything, "listed, and no longer used")
+            texts[path.name] = re.sub(r"\s*\\\n\s*", " ", text)
+            found, refused = new.installed(text)
+            self.assertEqual(refused, [], path.name)
+            tools |= {name for _, name, _ in found}
+            found, refused = new.fetched(text, path.name)
+            self.assertEqual(refused, [], path.name)
+            steps |= {one[:2] for one in found}
+        # What is known to be there is found: a check that finds nothing refuses nothing.
+        self.assertLessEqual({"wasm-pack", "osv-scanner", "cargo-deny"}, tools)
+        self.assertLessEqual({("cargo", "cargo-fuzz"), ("release", "gitleaks/gitleaks")}, steps)
+        for line, (workflow, _) in new.NOT_READ.items():
+            self.assertIn(line, texts[workflow], "listed, and no longer used")
+        for image in new.IMAGES:
+            self.assertIn(image, "".join(texts.values()), "listed, and no longer used")
 
 
 class Ages(unittest.TestCase):
@@ -89,12 +125,26 @@ class Ages(unittest.TestCase):
         self.assertIsNone(new.too_new(["2026-12-19T12:00:00Z", "2020-01-01T00:00:00.123456Z"], NOW))
         self.assertIn("days ago", new.too_new([OLD, "2026-12-19T12:00:01Z"], NOW))
         self.assertIn("still to come", new.too_new(["2027-01-01T00:00:00Z"], NOW))
-        for other in [[], [None], [""], ["2020-01-01"], ["2020-01-01T00:00:00"], [OLD, None]]:
+        # Not a second short of it, nor a part of one.
+        self.assertIn("days ago", new.too_new(["2026-12-19T12:00:00.900000Z"], NOW))
+        for other in [[], [None], [""], ["2020-01-01"], ["2020-01-01T00:00:00"], [OLD, None], [NEW, None]]:
             self.assertIn("nobody says", new.too_new(other, NOW))
+
+    def test_an_exception_answers_only_what_is_known_to_be_new(self):
+        self.assertIsInstance(new.too_new([OLD, NEW], NOW), new.Young)
+        for other in [[NEW, None], [None, NEW], [NEW, "2027-01-01T00:00:00Z"], ["2027-01-01T00:00:00Z", NEW]]:
+            self.assertNotIsInstance(new.too_new(other, NOW), new.Young)
 
     def test_an_action_is_as_new_as_its_release_and_its_commit(self):
         def ask(release, suites):
-            return lambda url, **_: {"published_at": release} if "/releases/tags/v1.0.0" in url else {"check_suites": [{"created_at": one} for one in suites]}
+            def answer(url, **_):
+                if "/releases/tags/v1.0.0" in url:
+                    return {"published_at": release}
+                if "/check-suites" in url:
+                    return {"check_suites": [{"created_at": one} for one in suites]}
+                return []  # main had no workflows
+
+            return answer
 
         pin = ("a/b", COMMIT, "v1.0.0")
         for release, suites, taken in [
@@ -105,18 +155,21 @@ class Ages(unittest.TestCase):
             (None, [OLD], False),
         ]:
             with self.subTest(release=release, suites=suites):
-                self.assertEqual(new.too_new(new.action_times(pin, ask(release, suites)), NOW) is None, taken)
+                self.assertEqual(new.action_problem(pin, NOW, ask(release, suites)) is None, taken)
         branch = ("dtolnay/rust-toolchain", COMMIT, "master")
-        self.assertEqual(new.action_times(branch, ask(None, [OLD])), [OLD])
+        self.assertIsNone(new.action_problem(branch, NOW, ask(None, [OLD])))
+        self.assertIn("days ago", new.action_problem(branch, NOW, ask(None, [NEW])))
+        self.assertEqual(new.action_label(branch), f"action:dtolnay/rust-toolchain@{COMMIT}")
+        self.assertEqual(new.action_label(pin), "action:a/b@v1.0.0")
 
     def test_a_pin_main_had_a_week_ago_is_old_when_github_forgets_its_suites(self):
         def ask(url, **_):
             if "/check-suites" in url:
                 return {"check_suites": []}
             if "/releases/tags/" in url:
-                return {"published_at": OLD}
-            if "/commits?sha=main&until=2026-12-19T12:00:00Z" in url:
-                return [{"sha": "before"}]
+                return {"published_at": NEW if url.endswith("/v2.91.6") else OLD}
+            if "/activity?ref=refs/heads/main&time_period=week&direction=asc" in url:
+                return [{"before": "before", "after": "after"}]
             if url.endswith("/contents/.github/workflows?ref=before"):
                 return [{"name": "ci.yml", "git_url": "blob"}, {"name": "README.md", "git_url": "never"}]
             self.assertEqual(url, "blob")
@@ -125,6 +178,8 @@ class Ages(unittest.TestCase):
         self.assertIsNone(new.action_problem(("taiki-e/install-action", COMMIT, "v2.91.5"), NOW, ask))
         for other in [("taiki-e/install-action", "1" * 40, "v2.91.5"), ("a/b", COMMIT, "v2.91.5")]:
             self.assertIn("nobody says", new.action_problem(other, NOW, ask))
+        # A new version of the very commit: its release is new all the same.
+        self.assertIn("days ago", new.action_problem(("taiki-e/install-action", COMMIT, "v2.91.6"), NOW, ask))
 
     def test_a_release_file_published_again_is_new(self):
         def ask(url):
@@ -156,6 +211,8 @@ class Ages(unittest.TestCase):
         for manifest, taken in [
             ({"1.2.3": {"x86_64_linux_gnu": file, "aarch64_macos": file, "x86_64_windows": file}}, True),
             ({"1.2.3": {"x86_64_linux_gnu": file, "aarch64_macos": file}}, False),
+            ({"1.2.3": {"aarch64_linux_gnu": file, "aarch64_macos": file, "x86_64_windows": file}}, False),
+            ({"1.2.3": {"x86_64_linux_gnu": file, "aarch64_macos": file, "x86_64_windows": file, "other": "x"}}, False),
             ({"1.2.3": {"x86_64_linux_gnu": file, "x86_64_macos": {"url": "x"}, "x86_64_windows": file}}, False),
             ({"1.2": {"version": "1.2.3"}, "latest": {"version": "1.2.3"}}, False),
             ({"1.2.3": {"version": "1.2.3"}}, False),
@@ -172,7 +229,7 @@ class Files(unittest.TestCase):
         self.assertEqual(new.requirements(text), {("one", "1.0"): {a, b}})
         marked = text.replace("one==1.0", "ruamel.yaml==1.0 ; sys_platform == 'win32'")
         self.assertEqual(new.requirements(marked), {("ruamel.yaml", "1.0"): {a, b}})
-        for other in ["", "one==1.0\n", "one>=1.0 \\\n", f"one==1.0 \\\n    --hash=sha256:{a} \\\n", text + text, text + "--index-url https://example.com\n", text + "two @ https://example.com/two.whl\n"]:
+        for other in ["", "one==1.0\n", "one>=1.0 \\\n", f"one==1.0 \\\n    --hash=sha256:{a} \\\n", text + text, text + "--index-url https://example.com\n", text + "two @ https://example.com/two.whl\n", marked.replace("'win32'", f"'win32' --hash=sha256:{b}")]:
             with self.subTest(other), self.assertRaises(ValueError):
                 new.requirements(other)
         self.assertGreater(len(new.requirements((ROOT / new.REQUIREMENTS).read_text(encoding="utf-8"))), 20)

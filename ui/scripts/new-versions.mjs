@@ -40,6 +40,7 @@ const CRATE_PAGES = 'https://crates.io/api/v1/crates';
 export const OURS = new Map([['sacm', 'lasrod/libSACM']]);
 /** The packages only the fuzz targets need, as a Cargo.lock has them. */
 const FUZZ = 'fuzz/own.lock';
+const FUZZ_PACKAGE = 'af-fuzz';
 const DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -79,11 +80,31 @@ export function fuzzCrates(text) {
   return crates;
 }
 
-/** The crates of `built`, a Cargo.lock Cargo has completed, that are not among those `locked`. */
-export function notLocked(built, locked) {
+/** The crates of both locks, each version once. The two must agree on it. */
+export function together(shipped, fuzz) {
+  const all = new Map(shipped.map((one) => [`${one.name}@${one.version}`, one]));
+  // The versions Cargo may take for one another: up to the first number that is not 0.
+  const kind = ({ name, version }) => `${name} ${/^(?:0\.){0,2}\d+/.exec(version)[0]}`;
+  const kinds = new Map(shipped.map((one) => [kind(one), one]));
+  for (const one of fuzz) {
+    const label = `${one.name}@${one.version}`;
+    const other = all.get(label);
+    if (other && other.checksum !== one.checksum) throw new Error(`${label}: Cargo.lock and ${FUZZ} have different checksums`);
+    const ships = kinds.get(kind(one));
+    if (ships && ships.version !== one.version) throw new Error(`${label}: ${FUZZ} would have another version fuzzed than the one that ships, ${ships.version}`);
+    all.set(label, one);
+  }
+  return [...all.values()];
+}
+
+/** What is in `built`, the Cargo.lock that Cargo completed for the fuzz targets, and not in `locked`, or is a folder not among `own`. */
+export function notLocked(built, locked, own) {
   const label = ({ name, version, checksum }) => `${name} ${version} ${checksum}`;
   const known = new Set(locked.map(label));
-  return built.filter((one) => !known.has(label(one)));
+  return [
+    ...built.crates.filter((one) => !known.has(label(one))).map((one) => `${one.name} ${one.version}: in neither Cargo.lock nor ${FUZZ}. Add its [[package]] from fuzz/Cargo.lock there, at a version ${DAYS} days old`),
+    ...built.own.filter((name) => name !== FUZZ_PACKAGE && !own.includes(name)).map((name) => `${name}: without a source, and not a crate of the workspace`),
+  ];
 }
 
 /** Where crates.io's index has a crate. */
@@ -154,7 +175,7 @@ export function exceptions(text) {
       if (
         Object.keys(more).length > 0 ||
         !(new RegExp(String.raw`^(?:cargo:[\w-]+|npm:(?:@[\w.~-]+/)?[\w.~-]+)@${VERSION}$`).test(version) || OF_NEW_TOOLS.test(version)) ||
-        !/^(?:GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,})$/.test(repairs)
+        !(/^(?:GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|CVE-\d{4}-\d{4,})$/.test(repairs) || (version.startsWith('pypi:') && /^PYSEC-\d{4}-\d+$/.test(repairs)))
       ) {
         throw new Error(`${EXCEPTIONS}: not a version and the advisory it repairs: ${JSON.stringify(one)}`);
       }
@@ -201,8 +222,9 @@ function mainFuzz() {
   const folder = resolve(root, 'fuzz');
   execFileSync('cargo', ['metadata', '--format-version', '1'], { cwd: folder, stdio: ['ignore', 'ignore', 'inherit'] });
   const read = (path) => readFileSync(resolve(root, path), 'utf8');
-  const strange = notLocked(lockedCrates(read('fuzz/Cargo.lock')).crates, [...lockedCrates(read('Cargo.lock')).crates, ...fuzzCrates(read(FUZZ))]);
-  for (const one of strange) console.error(`${one.name} ${one.version}: in neither Cargo.lock nor ${FUZZ}. Add its [[package]] from fuzz/Cargo.lock there, at a version ${DAYS} days old`);
+  const { crates, own } = lockedCrates(read('Cargo.lock'));
+  const strange = notLocked(lockedCrates(read('fuzz/Cargo.lock')), together(crates, fuzzCrates(read(FUZZ))), own);
+  for (const one of strange) console.error(one);
   return strange.length > 0 ? 1 : 0;
 }
 
@@ -210,7 +232,7 @@ async function main() {
   const now = Date.now();
   const read = (path) => readFileSync(resolve(root, path), 'utf8');
   const { crates: shipped, own } = lockedCrates(read('Cargo.lock'));
-  const crates = [...new Map([...shipped, ...fuzzCrates(read(FUZZ))].map((one) => [`${one.name}@${one.version}`, one])).values()];
+  const crates = together(shipped, fuzzCrates(read(FUZZ)));
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0');
   const problems = unread(tracked, read);
   for (const name of own) if (!tracked.includes(`crates/${name}/Cargo.toml`)) problems.push(`${name}: in Cargo.lock without a source, and not a crate of this repository`);

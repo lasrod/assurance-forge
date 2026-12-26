@@ -79,7 +79,7 @@ jobs:
           echo "ZAP exited $code"
           test "$code" -eq 0 || test "$code" -eq 2
           # A scan that read no page is no scan.
-          test -s zap/zap.json
+          jq -e '.site | length > 0' zap/zap.json > /dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
