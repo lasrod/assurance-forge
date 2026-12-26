@@ -84,7 +84,8 @@ python .github/scripts/codex_review.py             # the review, of what this br
   or the change is too large to send, the pull request says so. The other reviews
   and the maintainer's approval are still needed.
 
-It is an agent's review, and counts as no more than that.
+A change that Codex wrote is reviewed by an agent of another company instead. It is
+an agent's review, and counts as no more than that.
 
 ## Three kinds of review, never mixed up
 
@@ -118,7 +119,7 @@ said, and an agent that writes it down is trusted to do so truthfully.
   verification report, until there is a person.
 - **An exploited vulnerability:** the fix goes first with the maintainer's
   approval alone, and a second agent's review and the record follow within a
-  week. Codex's follows once the fix is public:
+  week. Codex's follows once the fix and the vulnerability are public:
   `python .github/scripts/codex_review.py <the merge on main>`.
 
 ## What a pull request says

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -52,9 +53,11 @@ NOT_SENT = (
     ":!*pnpm-lock.yaml",
 )
 # Who signed off a commit, and any other address in its message.
-ADDRESS = re.compile(r"^[\w-]+-by:.*$|\S+@\S+\.\S+", re.MULTILINE | re.IGNORECASE)
-# In characters. A file over the first is sent as its change alone, and a whole
-# review over the second is refused: it is divided, not cut short in silence.
+# `name@1.2.3` is a package.
+ADDRESS = re.compile(r"^(?:signed-off|co-authored|reviewed|acked|tested|reported|suggested|helped)-by:.*$|[^\s<>@]+@(?!v?\d)\w[\w.-]*", re.MULTILINE | re.IGNORECASE)
+# In characters. A file over the first is sent as its change alone, and so are the
+# largest files of a review over the second. When the change itself is over it,
+# it is refused: it is divided, not cut short in silence.
 LARGEST_FILE = 80_000
 LARGEST = 400_000
 OFF = ("shell_tool", "unified_exec", "apps", "browser_use", "browser_use_external", "computer_use", "plugins", "image_generation", "view_image", "tool_suggest", "multi_agent", "hooks")
@@ -65,7 +68,17 @@ SETTINGS = (
     "include_collaboration_mode_instructions=false",
     "skills.include_instructions=false",
     "project_doc_max_bytes=0",
+    'approval_policy="never"',
+    'sandbox_mode="read-only"',
+    'web_search="disabled"',
+    'model_provider="openai"',
+    'model_reasoning_effort="high"',
 )
+# All Codex is given of the environment: where programs and its login are.
+GIVEN = {
+    "PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "LANG",
+}  # fmt: skip
 # What Codex cannot be without: scripts of its own without files or network, a
 # patch, which its sandbox refuses, servers, of which it has none, and messages.
 KNOWN_TOOLS = {
@@ -98,8 +111,8 @@ def is_subscription(status: str) -> bool:
 
 
 def environment(variables: dict[str, str]) -> dict[str, str]:
-    """`variables` without those that could give Codex a key or another place to send to."""
-    return {name: value for name, value in variables.items() if not re.match(r"(?:OPENAI|CODEX|AZURE)_", name, re.IGNORECASE)}
+    """What Codex is given of `variables`: no key, no login of another program and no other place to send to."""
+    return {name: value for name, value in variables.items() if name.upper() in GIVEN}
 
 
 def options() -> list[str]:
@@ -110,7 +123,7 @@ def command(codex: str, folder: str, answer: str) -> list[str]:
     return [
         codex, "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--no-subagents",
         "--web-search", "disabled", *options(),
-        "--config", 'approval_policy="never"', "--config", 'model_provider="openai"', "--config", 'forced_login_method="chatgpt"', "--config", 'model_reasoning_effort="high"',
+        "--config", 'forced_login_method="chatgpt"',
         "--cd", folder, "--output-last-message", answer, "-",
     ]  # fmt: skip
 
@@ -128,16 +141,18 @@ def additions(rendered: str) -> tuple[list[str], set[str]]:
     return texts, tools
 
 
-def addition_problems(here: str, elsewhere: str, home: str) -> list[str]:
-    """What Codex would add of this computer: by what it prints `here`, and with an empty folder of its own, `elsewhere`. `home` is the user's folder."""
-    texts, _ = additions(here)
-    plain, tools = additions(elsewhere)
-    problems = [f"a tool not known here: {name}" for name in sorted(tools - KNOWN_TOOLS)]
+def addition_problems(here: str, elsewhere: str, names: list[str]) -> list[str]:
+    """What Codex would add of this computer: by what it prints `here`, and with an empty folder of its own, `elsewhere`. `names` are those of the user's folder and the computer."""
+    texts, tools = additions(here)
+    plain, more = additions(elsewhere)
+    problems = [f"a tool not known here: {name}" for name in sorted((tools | more) - KNOWN_TOOLS)]
     # Codex's own instructions are not the same everywhere. The user's servers are
     # named here, but not in a review, which leaves out the user's settings.
     problems += [f"a text of this computer: {text[:80]!r}" for text in texts if text not in plain and not text.startswith(("You are Codex, ", "<tools>"))]
-    named = [text for text in {*plain, *texts} if home.replace("\\", "/").lower() in text.replace("\\", "/").lower() or "<environment_context>" in text]
-    return problems + [f"a text that names this computer: {text[:80]!r}" for text in named]
+    # The whole of it, with the tools' descriptions.
+    everything = re.sub(r"\\+", "/", here + elsewhere).lower()
+    marks = [re.sub(r"\\+", "/", name).lower() for name in names] + ["<environment_context>"]
+    return problems + [f"what names this computer: {mark}" for mark in marks if mark in everything]
 
 
 def newest(paths: list[Path]) -> Path | None:
@@ -172,15 +187,20 @@ def prompt(description: str, change: str, files: dict[str, str]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def git(*arguments: str, root: Path) -> bytes:
+def without_git(variables: dict[str, str]) -> dict[str, str]:
+    """`variables` without those that have git use another repository or other settings."""
+    return {name: value for name, value in variables.items() if not name.upper().startswith("GIT_")}
+
+
+def git(*arguments: str, root: Path, more: dict[str, str] | None = None) -> bytes:
     """Git in `root`, with none of the user's settings, logins or other addresses for a repository."""
-    variables = {name: value for name, value in os.environ.items() if not name.upper().startswith("GIT_")}
+    variables = without_git(dict(os.environ))
     alone = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": "", "HOME": str(root)}
-    return subprocess.run(["git", *arguments], cwd=root, env={**variables, **alone}, stdout=subprocess.PIPE, check=True).stdout
+    return subprocess.run(["git", *arguments], cwd=root, env={**variables, **alone, **(more or {})}, stdout=subprocess.PIPE, check=True).stdout
 
 
-def line_of(*arguments: str, root: Path) -> str:
-    return git(*arguments, root=root).decode().strip()
+def line_of(*arguments: str, root: Path, more: dict[str, str] | None = None) -> str:
+    return git(*arguments, root=root, more=more).decode().strip()
 
 
 def paths_of(*arguments: str, root: Path) -> list[str]:
@@ -188,44 +208,58 @@ def paths_of(*arguments: str, root: Path) -> list[str]:
     return [path.decode("utf-8", "surrogateescape") for path in git("diff", "--name-only", "-z", "--no-renames", *arguments, root=root).split(b"\0") if path]
 
 
-def blob(commit: str, path: str, root: Path) -> bytes | None:
-    """The file `path` of a commit, or None when it has none; a submodule is none."""
-    entry = git("ls-tree", commit, "--", f":(literal){path}", root=root).split(b"\t")[0].split()
-    return git("cat-file", "blob", entry[2].decode(), root=root) if entry and entry[1] == b"blob" else None
+def entry(commit: str, path: str, root: Path) -> tuple[str, str, bytes | None]:
+    """What a commit has at the very `path`: its mode, its id, and the file, which a submodule has not. Nothing there, or a folder, is an empty file without a mode."""
+    found = git("ls-tree", commit, "--", f":(literal){path}", root=root).split(b"\t")[0].decode().split()
+    if not found or found[1] == "tree":
+        return "", line_of("hash-object", "-w", os.devnull, root=root), b""
+    mode, kind, name = found
+    return mode, name, git("cat-file", "blob", name, root=root) if kind == "blob" else None
+
+
+def change_of(path: str, before: tuple, after: tuple, root: Path) -> str:
+    """The change of one file, from what it was and is alone: a path given to `git diff` would bring what is under it."""
+    head = f"--- {path} ({before[0] or 'not there'})\n+++ {path} ({after[0] or 'not there'})\n"
+    if before[2] is None or after[2] is None:
+        return f"{head}-{before[1]}\n+{after[1]}\n"  # a submodule's commit
+    # --text: what the repository's attributes say of a file hides nothing.
+    shown = git("diff", "--no-ext-diff", "--no-textconv", "--text", before[1], after[1], root=root).decode("utf-8", "replace")
+    return head + shown[max(shown.find("\n@@") + 1, 0) :] if shown else head
 
 
 def review_of(base: str, commit: str, root: Path) -> str:
     """What is sent of the change from `base` to `commit`."""
     paths = paths_of(base, commit, "--", ".", *NOT_SENT, root=root)
-    if not paths:
-        raise SystemExit("nothing to review: `main` has all of this, or only files that are not sent have changed")
     left_out = sorted(set(paths_of(base, commit, root=root)) - set(paths))
     changes, files, unread = [], {}, []
     for path in paths:
-        before, after = blob(base, path, root), blob(commit, path, root)
-        if before is None and after is None:
-            changes.append(git("diff", "--no-ext-diff", base, commit, "--", f":(literal){path}", root=root))  # a submodule's commit
-        elif any(data is not None and as_text(data) is None for data in (before, after)):
+        before, after = entry(base, path, root), entry(commit, path, root)
+        if any(data is not None and as_text(data) is None for data in (before[2], after[2])):
             unread.append(path)
-        else:
-            # --text: what the repository's attributes say of a file hides nothing.
-            changes.append(git("diff", "--no-ext-diff", "--no-textconv", "--text", base, commit, "--", f":(literal){path}", root=root))
-            if after is not None:
-                files[path] = as_text(after) or ""
+            continue
+        changes.append(change_of(path, before, after, root))
+        if after[0] and after[2] is not None:
+            files[path] = as_text(after[2]) or ""
     description = ADDRESS.sub("", git("log", "--format=%B", f"{base}..{commit}", root=root).decode("utf-8", "replace")).strip()
     for why, names in (("made from other files, or recorded", left_out), ("not text", unread)):
         if names:
             description += f"\n\nChanged too, and not given to you ({why}): {', '.join(names)}"
             print(f"Not sent, {why}: {', '.join(names)}", file=sys.stderr)
-    sent = prompt(description, b"".join(changes).decode("utf-8", "replace"), files)
-    if len(sent) > LARGEST:
-        raise SystemExit(f"{len(sent)} characters are more than one review takes ({LARGEST}): divide the change")
+    if not changes:
+        raise SystemExit("nothing to review: `main` has all of this, or what changed is not sent")
+    change = "\n".join(changes)
+    if len(prompt(description, change, {})) > LARGEST:
+        raise SystemExit(f"the change alone is more than one review takes ({LARGEST} characters): divide it")
+    while len(sent := prompt(description, change, files)) > LARGEST:
+        largest = max(files, key=lambda path: len(files[path]) if len(files[path]) <= LARGEST_FILE else 0)
+        files[largest] = " " * (LARGEST_FILE + 1)
+        print(f"Sent as its change alone: {largest}", file=sys.stderr)
     return sent
 
 
 def from_github(named: str | None) -> tuple[str, str]:
     """The commit reviewed and what is sent of it, from a new copy of the public repository."""
-    here = None if named else subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+    here = None if named else subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, env=without_git(dict(os.environ)), stdout=subprocess.PIPE, check=True).stdout.decode().strip()
     # Windows holds on to git's files for a moment.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         root = Path(folder)
@@ -233,8 +267,10 @@ def from_github(named: str | None) -> tuple[str, str]:
         git("remote", "add", "origin", PUBLIC, root=root)
         # Without the files' contents, which git asks for as they are needed.
         git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", "+refs/heads/*:refs/heads/*", root=root)
+        # Looked for in what was fetched alone: git would ask GitHub for one that is not there.
+        here_alone = {"GIT_NO_LAZY_FETCH": "1"}
         try:
-            commit = line_of("rev-parse", "--verify", "--quiet", "--end-of-options", f"{named or here}^{{commit}}", root=root)
+            commit = line_of("rev-parse", "--verify", "--quiet", "--end-of-options", f"{named or here}^{{commit}}", root=root, more=here_alone)
         except subprocess.CalledProcessError:
             raise SystemExit("this commit is not on GitHub for all to see: push it first, so that nothing is sent that is not public") from None
         base = line_of("rev-parse", "--verify", f"{commit}^1", root=root) if named else line_of("merge-base", "main", commit, root=root)
@@ -265,7 +301,7 @@ def main(arguments: list[str]) -> int:
     if status.returncode != 0 or not is_subscription(status.stdout.decode("utf-8", "replace")):
         raise SystemExit("Codex does not say that it is logged in with ChatGPT, and that alone: nothing is sent, as only the subscription may pay")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
-        problems = addition_problems(rendered_by(codex, folder, variables), rendered_by(codex, folder, {**variables, "CODEX_HOME": empty}), str(Path.home()))
+        problems = addition_problems(rendered_by(codex, folder, variables), rendered_by(codex, folder, {**variables, "CODEX_HOME": empty}), [str(Path.home()), platform.node()])
         if problems:
             raise SystemExit("Codex would add to what is sent, or has tools that are not known here: nothing is sent.\n" + "\n".join(problems))
         print(f"{len(sent)} characters go to Codex; it takes some minutes", file=sys.stderr)

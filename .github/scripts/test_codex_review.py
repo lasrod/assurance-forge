@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from codex_review import LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of
+from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of
 
 
 class CodexReview(unittest.TestCase):
@@ -20,7 +20,7 @@ class CodexReview(unittest.TestCase):
 
     def test_no_key_and_no_other_place_reaches_codex(self):
         kept = {"PATH": "p", "HOME": "h", "USERPROFILE": "u"}
-        given = {**kept, "OPENAI_API_KEY": "k", "openai_base_url": "b", "CODEX_API_KEY": "k", "CODEX_ACCESS_TOKEN": "t", "AZURE_OPENAI_API_KEY": "k"}
+        given = {**kept, "OPENAI_API_KEY": "k", "openai_base_url": "b", "CODEX_API_KEY": "k", "CODEX_ACCESS_TOKEN": "t", "CODEX_HOME": "c", "MY_OPENAI_API_KEY": "k", "GITHUB_TOKEN": "t", "HTTPS_PROXY": "p"}
         self.assertEqual(environment(given), kept)
 
     def test_codex_is_told_what_it_may_not(self):
@@ -41,7 +41,7 @@ class CodexReview(unittest.TestCase):
             return json.dumps([{"type": "additional_tools", "tools": [{"name": "functions", "tools": described}]}, {"type": "message", "content": [{"type": "input_text", "text": text} for text in texts]}])
 
         def problems(here, elsewhere):
-            return addition_problems(here, elsewhere, "C:\\Users\\someone")
+            return addition_problems(here, elsewhere, ["C:\\Users\\someone", "THE-LAPTOP"])
 
         plain = rendered("You are Codex")
         self.assertEqual(problems(plain, plain), [])
@@ -50,7 +50,9 @@ class CodexReview(unittest.TestCase):
             self.assertIn("of this computer", problems(rendered("You are Codex", text), plain)[0])
         self.assertEqual(problems(rendered("You are Codex, and more"), rendered("You are Codex, and")), [])
         self.assertIn("names this computer", problems(rendered("You are Codex, in C:/Users/someone"), plain)[0])
-        for text in ("in C:/Users/someone/a", "in c:\\users\\someone\\a", "<environment_context>"):
+        self.assertIn("names this computer", problems(rendered("You are Codex", nested="exec`\n on the-laptop `"), plain)[-1])
+        self.assertIn("a tool not known", problems(rendered("You are Codex", tools=("exec", "read_file")), plain)[0])
+        for text in ("in C:/Users/someone/a", "in c:\\users\\someone\\a", "on The-Laptop", "<environment_context>"):
             self.assertIn("names this computer", problems(rendered(text), rendered(text))[0])
         for other in (rendered("You are Codex", tools=("exec", "shell")), rendered("You are Codex", nested="exec_command")):
             self.assertIn("a tool not known", problems(other, other)[0])
@@ -106,11 +108,34 @@ class WhatIsSent(unittest.TestCase):
         self.assertIn("(not text): a.txt, b.bin", sent)
         self.assertIn("a.txt, b.bin", said)
 
+    def test_a_file_that_became_a_folder_brings_nothing_with_it(self):
+        self.base = self.commit({"data": "words\n"}, "a file")
+        sent, _ = self.sent(self.commit({"data": None, "data/b.bin": b"\0private", "data/pnpm-lock.yaml": "locked\n"}, "a folder"))
+        self.assertIn("-words", sent)
+        for part in ("private", "locked"):
+            self.assertNotIn(part, sent)
+
+    def test_the_largest_files_give_way_and_the_change_does_not(self):
+        names = [f"f{number}.rs" for number in range(6)]
+        self.base = self.commit({name: "x\n" * 39_000 for name in names}, "six")
+        sent, said = self.sent(self.commit({name: "x\n" * 39_000 + f"fn {name[:2]}() {{}}\n" for name in names}, "all"))
+        self.assertLessEqual(len(sent), LARGEST)
+        self.assertIn("Sent as its change alone", said)
+        for name in names:
+            self.assertIn(f"+fn {name[:2]}() {{}}", sent)
+        self.assertIn("too large to be given whole", sent)
+
+    def test_nothing_to_read_is_no_review(self):
+        for files in ({"a.bin": b"\0"}, {"Cargo.lock": "locked\n"}):
+            with self.assertRaises(SystemExit):
+                self.sent(self.commit(files, "nothing"))
+            self.base = line_of("rev-parse", "HEAD", root=self.root)
+
     def test_no_address_of_a_message_is_sent(self):
-        message = "Why it changes\n\nAsked by someone@example.com.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
+        message = "Why it changes a@1.2.3\n\nAsked by someone@example.com and two@buildhost.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
         sent, _ = self.sent(self.commit({"a.rs": "fn b() {}\n"}, message))
-        self.assertIn("Why it changes", sent)
-        for part in ("example.com", "A Name"):
+        self.assertIn("Why it changes a@1.2.3", sent)
+        for part in ("example.com", "A Name", "buildhost"):
             self.assertNotIn(part, sent)
 
     def test_any_name_is_read(self):
