@@ -14,7 +14,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # Codex's settings, changed with the user's own layout and comments kept;
 # already in the tree through Tauri. Pinned.
-toml_edit = "=0.25.19"
+toml_edit = "=0.25.22"
 # Opens the bundle, the plugin's folder and an install link with the
 # system's own program (ShellExecuteW on Windows, `open`, `xdg-open`): the
 # workspace forbids unsafe code (#793). Pinned.
