@@ -929,7 +929,7 @@ impl Desktop {
 
 /// What a file about to be written over holds, against what it held when it
 /// was last read or written (S5).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OnDisk {
     /// The same, or it is gone: a write loses nothing.
     AsKnown,
@@ -963,7 +963,7 @@ fn on_disk(
     let mut now = read();
     for _ in 1..READS {
         match &now {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(error) if !gone(error) => {
                 std::thread::sleep(READ_AGAIN);
                 now = read();
             }
@@ -975,13 +975,96 @@ fn on_disk(
             .filter(|file| same_file(&file.path, path))
             .is_some_and(|file| digest(&now) == file.content),
         Ok(Capped::TooLarge(_)) => false,
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) if gone(&error) => true,
         Err(_) => return OnDisk::NotRead,
     };
     if same {
         OnDisk::AsKnown
     } else {
         OnDisk::Changed
+    }
+}
+
+/// Whether `error` says that no file is there, or no folder for it: on Windows
+/// a share that cannot be reached is `NotFound` too, and says nothing of the
+/// file.
+fn gone(error: &std::io::Error) -> bool {
+    /// `ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND` (`winerror.h`).
+    const NOT_THERE: [i32; 2] = [2, 3];
+    error.kind() == ErrorKind::NotFound
+        && (!cfg!(windows)
+            || error
+                .raw_os_error()
+                .is_some_and(|code| NOT_THERE.contains(&code)))
+}
+
+#[cfg(test)]
+mod on_disk_tests {
+    use super::{FileOnDisk, OnDisk, READS, digest, on_disk};
+    use af_files::Capped;
+    use std::cell::Cell;
+    use std::io::{Error, ErrorKind};
+    use std::path::Path;
+
+    const PATH: &str = "case.sacm";
+
+    /// What [`on_disk`] makes of a file last known to hold `ours`, `read`
+    /// given the number of the read, from 1; and how often it was read.
+    fn judged(read: impl Fn(u32) -> std::io::Result<Capped>) -> (OnDisk, u32) {
+        let known = FileOnDisk {
+            path: PATH.into(),
+            content: digest(b"ours"),
+        };
+        let reads = Cell::new(0);
+        let found = on_disk(Path::new(PATH), Some(&known), || {
+            reads.set(reads.get() + 1);
+            read(reads.get())
+        });
+        (found, reads.get())
+    }
+
+    fn denied() -> std::io::Result<Capped> {
+        Err(ErrorKind::PermissionDenied.into())
+    }
+
+    #[test]
+    fn a_file_denied_is_read_again_and_judged_by_what_it_then_holds() {
+        assert_eq!(judged(|_| denied()), (OnDisk::NotRead, READS));
+        let then = |bytes: &'static [u8]| {
+            judged(move |read| {
+                if read < 3 {
+                    denied()
+                } else {
+                    Ok(Capped::Bytes(bytes.to_vec()))
+                }
+            })
+        };
+        assert_eq!(then(b"ours"), (OnDisk::AsKnown, 3));
+        assert_eq!(then(b"theirs"), (OnDisk::Changed, 3));
+    }
+
+    #[test]
+    fn only_a_file_that_is_not_there_is_gone() {
+        // ENOENT, and ERROR_FILE_NOT_FOUND.
+        assert_eq!(
+            judged(|_| Err(Error::from_raw_os_error(2))),
+            (OnDisk::AsKnown, 1)
+        );
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                judged(|_| Err(Error::from_raw_os_error(3))),
+                (OnDisk::AsKnown, 1)
+            );
+            // A share whose computer, or whose name, is not found.
+            for unreachable in [53, 67] {
+                assert_eq!(
+                    judged(|_| Err(Error::from_raw_os_error(unreachable))),
+                    (OnDisk::NotRead, READS),
+                    "{unreachable}"
+                );
+            }
+        }
     }
 }
 

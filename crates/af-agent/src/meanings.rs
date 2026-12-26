@@ -552,11 +552,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REPORT-016",
-        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
+        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
     ),
     (
         "AF-REPORT-017",
-        "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The case was saved first if it had changes not saved. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
+        "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
     ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
