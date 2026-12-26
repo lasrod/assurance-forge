@@ -808,7 +808,9 @@ impl AgentSide {
 
     /// The user's answer to the question `id` (DL6, DL7), with `library`
     /// whether they included their pattern library in a question to read
-    /// (TP15, #900).
+    /// (TP15, #900). The questions it answered, for the desktop's security
+    /// log (SD13): one that is for the client answers its other sessions'
+    /// too (#1735).
     ///
     /// # Errors
     ///
@@ -818,10 +820,10 @@ impl AgentSide {
         id: &str,
         answer: af_agent::grants::Answer,
         library: bool,
-    ) -> Result<(), Refusal> {
-        self.grants.answer_with_library(id, answer, library)?;
+    ) -> Result<Vec<af_agent::grants::Ask>, Refusal> {
+        let answered = self.grants.answer_with_library(id, answer, library)?;
         self.events.push(AgentEvent::Changed);
-        Ok(())
+        Ok(answered)
     }
 
     /// The user stopped sharing their pattern library with `client`

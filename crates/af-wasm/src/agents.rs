@@ -136,6 +136,7 @@ impl WasmCore {
             .map_err(|_| JsError::new(af_agent_malformed()))?;
         self.agents
             .answer_ask(id, answer, library)
+            .map(drop)
             .map_err(|refusal| JsError::new(&refusal.code))
     }
 

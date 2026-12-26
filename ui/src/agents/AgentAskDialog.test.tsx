@@ -33,15 +33,28 @@ afterEach(() => {
 
 const asked = (id: string, need: AgentAsk['need'], filed: number | null = null, batch: number | null = null): AgentAsk => ({ id, client: 'claude-code', title: 'Claude Code', need, filed, batch });
 
-function shown(ask: AgentAsk, language: Language = 'en') {
+function shown(ask: AgentAsk, language: Language = 'en', sessions?: number) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   act(() =>
-    root.render(<AgentAskDialog ask={ask} caseName="brakes.sacm" t={t} onAnswer={(id, answer, library) => answers.push([id, answer, library])} />),
+    root.render(<AgentAskDialog ask={ask} sessions={sessions} caseName="brakes.sacm" t={t} onAnswer={(id, answer, library) => answers.push([id, answer, library])} />),
   );
 }
 
 const box = () => document.querySelector<HTMLInputElement>('[data-testid="agent-ask-library"] input, input[data-testid="agent-ask-library"]');
 const click = (testId: string) => act(() => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click());
+
+describe('several sessions of one agent asking (#1735)', () => {
+  const said = () => document.querySelector('[data-testid="agent-ask-sessions"]')?.textContent ?? null;
+
+  it('says how many, each with its own question, and nothing for one', () => {
+    shown(asked('A1', 'read'), 'en', 2);
+    expect(said()).toBe('2 sessions of Claude Code are asking. Each has its own question.');
+    shown(asked('A2', 'read'), 'en', 1);
+    expect(said()).toBeNull();
+    shown(asked('A3', 'read'));
+    expect(said()).toBeNull();
+  });
+});
 
 describe('the question to read and the pattern library (#900)', () => {
   it('asks apart, unticked, and a reading allowed without it leaves it out', () => {

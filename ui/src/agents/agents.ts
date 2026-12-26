@@ -18,6 +18,11 @@ export interface AgentsSetting {
 
 const OFF: AgentsSetting = { on: false, always: [] };
 
+/** How many sessions of one client wait on the question shown, the first: each has its own (#1735). */
+export function sessionsAsking(asks: Agents['asks']): number {
+  return asks.filter((ask) => ask.client === asks[0]!.client && ask.need === asks[0]!.need).length;
+}
+
 /** The setting kept; off, with nobody always allowed, when none is or it cannot be read. */
 export function loadAgents(): AgentsSetting {
   try {

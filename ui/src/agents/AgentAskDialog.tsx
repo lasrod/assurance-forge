@@ -25,12 +25,15 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export function AgentAskDialog({
   ask,
+  sessions = 1,
   caseName,
   read = caseName,
   t,
   onAnswer,
 }: {
   ask: AgentAsk | null;
+  /** How many sessions of the client wait on the same question, this one's among them. */
+  sessions?: number;
   /** The case open, by its file name. */
   caseName: string;
   /** What an agent let to read reads: the case, with what a view adds to it. */
@@ -123,6 +126,8 @@ export function AgentAskDialog({
                 ? t('agentsAskMoreText', { count: ask?.filed ?? 0 })
                 : t('agentsAskFileText', { client })}
       </p>
+      {/* The next session's question looks the same: that this is one of several is said (#1735). */}
+      {sessions > 1 && <p data-testid="agent-ask-sessions">{t('agentsAskSessions', { client, count: sessions })}</p>}
       {/* The one moment the user decides whether this case's text reaches a
           model: a case may carry text aimed at their agent (MF10, DL6). Not
           hidden behind a click (UT10), and not by its sign's colour alone. */}
