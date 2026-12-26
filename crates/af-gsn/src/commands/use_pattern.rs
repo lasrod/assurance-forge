@@ -1164,7 +1164,7 @@ fn same_copy(root: SacmElement<'_>, copy: SacmElement<'_>) -> Option<HashMap<Str
         let mut content = texts(from.content(), false);
         if label {
             for value in &mut content {
-                value.1 = value.1.as_deref().map(&mapped);
+                value.1 = value.1.as_deref().map(mapped);
             }
         }
         let same = from.kind() == to.kind()
