@@ -4025,14 +4025,17 @@ texts: Array<string>,
  * writes it in, a name renamed in the language the rename leaves it
  * in. Null for a text in no language: an identifier, a version, a
  * date, a term's text, or a module's name added, which is written
- * untagged.
+ * untagged. A `removeDescription`'s place has that of `replaced`.
  */
 textLanguages: Array<string | null>, 
 /**
- * The text a line's description held in the language it is set in
- * (W109), which the change replaces or, with an empty text, removes:
- * no diagram shows it. Null where it held none, and for every other
- * change.
+ * The text a line's description (W109), or a node's further one a
+ * `setDescriptionText` names by its place (#1750), held in the
+ * language it is set in, which the change replaces or, with an empty
+ * text, removes; and that of the description a `removeDescription`
+ * removes, as read in the interface's language: no diagram shows it.
+ * Null where it held none, or where what the proposal was made on is
+ * not known, and for every other change.
  */
 replaced: string | null, 
 /**

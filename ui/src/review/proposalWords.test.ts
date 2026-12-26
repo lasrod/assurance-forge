@@ -126,6 +126,21 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), en, noTerms)).toBe('Sets description 2 of G1');
     expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), ja, noTerms)).toBe('G1の説明 2 を設定する');
     expect(changeWords(change('removeDescription', at, { texts: ['2'] }), en, noTerms)).toBe('Removes description 3 of G1');
+    // What it had is on no diagram, and a number may be another's later: the text is said (#1750).
+    const of1 = (texts: string[]) => change(texts.length === 1 ? 'removeDescription' : 'setDescriptionText', at, { texts, textLanguages: ['en', null], replaced: 'Old scope' });
+    expect(changeWords(of1(['1']), en, noTerms)).toBe('Removes description 2 of G1, which says Old scope');
+    expect(changeWords(of1(['1']), ja, noTerms)).toBe('G1の説明 2（Old scope）を削除する');
+    expect(changeWords(of1(['New', '1']), en, noTerms)).toBe('Replaces description 2 of G1, which says Old scope');
+    expect(changeWords(of1(['', '1']), en, noTerms)).toBe('Removes a text of description 2 of G1, which says Old scope');
+    // A line break in it is a space, as in every text quoted.
+    const lines = change('setDescriptionText', at, { texts: ['', '1'], textLanguages: ['en', null], replaced: 'Limit 1\n0 failures' });
+    expect(changeWords(lines, en, noTerms)).toBe('Removes a text of description 2 of G1, which says Limit 1 0 failures');
+    expect(changeWords({ ...lines, command: 'removeDescription', texts: ['1'] }, en, noTerms)).toBe('Removes description 2 of G1, which says Limit 1 0 failures');
+    // Where that text is not known, a removal is still said as one.
+    const unsaid = change('setDescriptionText', at, { texts: ['', '1'], textLanguages: ['en', null] });
+    expect(changeWords(unsaid, en, noTerms)).toBe('Removes a text of description 2 of G1');
+    expect(changeWords(unsaid, ja, noTerms)).toBe('G1の説明 2 のテキストを削除する');
+    expect(proposalLines(proposal('P1', [of1(['1'])]), en, noTerms)[0].parts).toContainEqual({ text: 'Old scope', language: 'en' });
     const set = proposal('P1', [change('setDescriptionText', at, { texts: ['範囲', '1'], textLanguages: ['ja', null] })]);
     expect(proposalLines(set, en, noTerms)[0].quotes).toEqual([{ text: '範囲', language: 'ja' }]);
     expect(proposalLines(proposal('P1', [change('removeDescription', at, { texts: ['1'] })]), en, noTerms)[0].quotes).toEqual([]);

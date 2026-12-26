@@ -148,10 +148,12 @@ pub struct Proposal {
     pub client: Option<String>,
     /// The ids its commands created, in order, as they are now: made again
     /// after the case changed, they may differ from those `propose` gave
-    /// (AU3).
+    /// (AU3). An element with no id until the proposal is made again is
+    /// left out.
     pub created: Vec<String>,
     /// Each element it created that has another id or identifier now than
-    /// when it was filed (AU3): name it by `is` in a later proposal.
+    /// when it was filed (AU3): name it by `is` in a later proposal. One
+    /// with no id now is left out, as of `created`.
     pub renamed: Vec<Renamed>,
     /// Why the case's last change left it stale (AU2), when it did:
     /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031,

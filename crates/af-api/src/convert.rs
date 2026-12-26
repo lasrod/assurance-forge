@@ -1193,7 +1193,8 @@ fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
 /// it as a node, or as an ACP's description (R17): the case shown, then the
 /// case itself. `made_on` is the case its first command runs on: the case,
 /// or what the proposal it is built on leaves (AU4). A use of a pattern is
-/// named from `pattern_files` (#885).
+/// named from `pattern_files` (#885). A description it removes is read in
+/// `language`.
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
@@ -1201,6 +1202,7 @@ pub(crate) fn proposal(
     documents: &[&sacm::model::Document],
     made_on: &sacm::model::Document,
     pattern_files: &mut PatternFiles,
+    language: &str,
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -1246,10 +1248,77 @@ pub(crate) fn proposal(
     // key (W106).
     let mut input_names: std::collections::HashMap<String, (Option<String>, Option<String>)> =
         std::collections::HashMap::new();
+    // The further descriptions of each node its changes so far name one of,
+    // as they leave them (#1750): from what the proposal was made on, where
+    // that is known. In the case as it is now, a place may be another's.
+    let described_on = if proposal.after.is_none() {
+        proposal.against()
+    } else {
+        (state == af_review::ProposalState::Current
+            && proposal.status == af_review::ProposalStatus::Open)
+            .then_some(made_on)
+    };
+    let mut further: std::collections::HashMap<String, Vec<Vec<sacm::model::LangString>>> =
+        std::collections::HashMap::new();
+    let mut described_text = |command: &Command| -> Option<(String, Option<String>)> {
+        let document = described_on?;
+        let element = match command {
+            Command::AddDescription { element, .. }
+            | Command::SetDescriptionText { element, .. }
+            | Command::RemoveDescription { element, .. } => element,
+            _ => return None,
+        };
+        let held = further
+            .entry(element.clone())
+            .or_insert_with(|| af_gsn::commands::further_descriptions(document, element));
+        let value = |values: &[sacm::model::LangString], at: Option<usize>| {
+            let value = &values[at?];
+            let text = af_terms::text::value_text(document, value)?.to_owned();
+            let tag = value.lang().filter(|lang| !lang.is_empty());
+            Some((text, tag.map(str::to_owned)))
+        };
+        let write = |values: &[sacm::model::LangString], text: &str, language: &str| {
+            match af_terms::text::written(document, values, text, language) {
+                af_terms::text::Written::Values(values) => values,
+                _ => values.to_vec(),
+            }
+        };
+        match command {
+            Command::AddDescription { text, language, .. } => {
+                held.push(write(&[], text, language));
+                None
+            }
+            Command::SetDescriptionText {
+                index,
+                text,
+                language,
+                ..
+            } => {
+                let at = index.checked_sub(1)?;
+                let values = held.get(at)?.clone();
+                let had = af_terms::text::written_index(document, &values, language);
+                let written = write(&values, text, language);
+                if written.is_empty() {
+                    held.remove(at);
+                } else {
+                    held[at] = written;
+                }
+                value(&values, had)
+            }
+            Command::RemoveDescription { index, .. } => {
+                let at = index.checked_sub(1).filter(|at| *at < held.len())?;
+                let values = held.remove(at);
+                let read = af_terms::text::in_language_index(document, &values, language);
+                value(&values, read)
+            }
+            _ => None,
+        }
+    };
     let changes = proposal
         .steps
         .iter()
         .map(|step| {
+            let described = described_text(&step.command);
             let command = serde_json::to_value(&step.command)
                 .ok()
                 .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
@@ -1488,6 +1557,11 @@ pub(crate) fn proposal(
                 // LG1): into its value in the language, which keeps its own
                 // tag; its place is in no language.
                 Command::AddDescription { language, .. } => vec![named(language)],
+                // A removal's place, by the language of the text that goes
+                // (#1750), which the words quote.
+                Command::RemoveDescription { .. } => {
+                    vec![described.as_ref().and_then(|(_, tag)| tag.clone())]
+                }
                 Command::SetDescriptionText {
                     element,
                     index,
@@ -1657,7 +1731,7 @@ pub(crate) fn proposal(
                         .filter(|text| !text.is_empty())
                         .map(str::to_owned)
                 }
-                _ => None,
+                _ => described.map(|(text, _)| text),
             };
             ProposalChange {
                 replaced,

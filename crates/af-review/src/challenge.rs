@@ -24,7 +24,7 @@ use af_gsn::view::View;
 use af_sccg::{Catalogue, Role, profile_of, role};
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::{PROPOSING, ProposalStatus};
+use crate::proposal::{PROPOSING, ProposalStatus, stood_in_for};
 use crate::request::{Request, RequestKind};
 use crate::{
     Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, MARK_UNKNOWN, Mark, NO_PROFILE, Refusal,
@@ -558,11 +558,18 @@ impl Review {
     /// But not what an undecided proposal makes, whatever else names it:
     /// opened or made again, it is to be given the same ids, by which those
     /// built on it and the agent that filed it name them.
+    ///
+    /// Where something stands in for an element made no more (#1749), the id
+    /// that one had is named still: what was made while it was reserved is
+    /// given the same ids only while it is, also once the review is read
+    /// again. An undecided proposal whose own element is stood in for so
+    /// makes nothing of that id, which another may have since.
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
         let mut named = std::collections::BTreeSet::new();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
-            named.extend(step.command.ids());
-            named.extend(step.created.iter().cloned());
+            let ids = step.command.ids();
+            let ids = ids.iter().chain(&step.created);
+            named.extend(ids.map(|id| stood_in_for(id).to_owned()));
         }
         let nodes = self.findings.iter().map(|finding| &finding.node);
         let marked = self.marks.iter().chain(&self.challenged);
