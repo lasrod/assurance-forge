@@ -2662,7 +2662,7 @@ const en = {
   'AF-EVID-021': 'Enter a name for what is covered.',
   'AF-EVID-022': 'This file has this key already, under another name.',
   'AF-EVID-023': 'This is recorded for several reports together, so it cannot be changed for one.',
-  'AF-EVID-024': 'Another report covers this artifact at this version, so the version is not changed. To cite a new version, stop citing this artifact, then enter the version.',
+  'AF-EVID-024': 'Another report covers this artifact at this version, so it is not changed. For a new version, stop citing it, then enter the version.',
   save: 'Save',
   saveAs: 'Save As…',
   saved: 'Saved {name}.',
