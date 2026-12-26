@@ -240,7 +240,10 @@ mod tests {
                     || matches!(each, '\u{2028}' | '\u{202e}' | '\u{2067}')),
             "{line:?}"
         );
-        assert!(line.contains("\\u007f\\u0085\\u2028\\u202e\\u2067é\u{1d11e}"), "{line}");
+        assert!(
+            line.contains("\\u007f\\u0085\\u2028\\u202e\\u2067é\u{1d11e}"),
+            "{line}"
+        );
         let read: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
         assert_eq!(read, entry);
     }

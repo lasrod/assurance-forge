@@ -181,7 +181,7 @@ pub fn argument() -> Node {
                         "G1.9",
                         "Every threat in the threat model is answered by a control or accepted in writing.",
                         vec![Context(
-                            "Still open: that this holds for each threat has not been checked one by one, and one is known to be neither answered nor accepted: harm in the project's own work or in a library or tool that passes the checks and the agents' review (gap GP21 of the threat model, Ch12).",
+                            "Still open: that this holds for each threat has not been checked one by one, and two are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15).",
                         )],
                     ),
                     Goal(
@@ -803,7 +803,12 @@ pub const GLOSSARY: &[(&str, Terms)] = &[
             ),
             (
                 "GP21",
-                "A gap of the threat model: harm in the project's own work, or in a library or tool, may pass the checks and the agents' review (issue #1182).",
+                "A gap of the threat model: harmful code in a library or tool may pass the checks.",
+                "docs/security/threat-model.md#gaps",
+            ),
+            (
+                "GP22",
+                "A gap of the threat model: harmful code in an AI agent's own work may pass the tests and the agents' review (issue #1182).",
                 "docs/security/threat-model.md#gaps",
             ),
             (
@@ -2567,13 +2572,6 @@ fn supply_chain() -> Node {
                                                 ],
                                             ),
                                             Challenge(
-                                                "Harmful code may still come in through a library or tool the project uses, or through an AI agent's own work, and pass the checks and the agents' review.",
-                                                vec![Solution(
-                                                    "The threat model's row RL7, with its residual risk.",
-                                                    "docs/security/threat-model.md#b11-the-build-and-release-path",
-                                                )],
-                                            ),
-                                            Challenge(
                                                 "Someone who takes over the maintainer's GitHub account, for example with a computer stolen while it is unlocked, can add code until they are shut out: nobody else has to approve. The maintainer accepted this risk in writing for 1.0 on 25 December 2026.",
                                                 vec![Solution(
                                                     "The maintainer's statement: what is still possible.",
@@ -2594,6 +2592,20 @@ fn supply_chain() -> Node {
                         ],
                     ),
                 ],
+            ),
+            Challenge(
+                "A library or tool the project uses may hold harmful code that nobody has found yet, and pass the checks.",
+                vec![Solution(
+                    "The threat model's rows DE1, DE2 and DE4, with what is not checked.",
+                    "docs/security/threat-model.md#b10-dependencies-datum-and-the-catalogue",
+                )],
+            ),
+            Challenge(
+                "An AI agent may put harmful code in its own work, misled by something it reads or by mistake, and the tests and the other agents' review may not notice.",
+                vec![Solution(
+                    "The threat model's row RL8, with its residual risk.",
+                    "docs/security/threat-model.md#b11-the-build-and-release-path",
+                )],
             ),
             Challenge(
                 "The interface's npm packages are updated by hand, and where they were built is verified only for DATUM's, the project's own design system.",
