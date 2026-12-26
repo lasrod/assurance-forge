@@ -17,6 +17,8 @@ fn main() {
     puts_the_old_server_back();
     says_when_the_old_server_is_lost();
     puts_no_key_on_a_command_line();
+    says_when_the_settings_do_not_read_afterwards();
+    says_when_another_server_is_there_after_disconnecting();
     println!("test result: ok. claude_code");
 }
 
@@ -60,7 +62,16 @@ fn claude(args: &[String]) -> i32 {
             .is_some(),
         _ => false,
     };
-    if !done || std::fs::write(file, settings.to_string()).is_err() {
+    let after = |fault: &str| Path::new(&format!("{fault}-{}", words[0])).exists();
+    if done && after("other-after") {
+        settings["mcpServers"][NAME] = json!({"command": "another"});
+    }
+    let text = if after("unreadable-after") {
+        "{".to_owned()
+    } else {
+        settings.to_string()
+    };
+    if !done || std::fs::write(file, text).is_err() {
         return 1;
     }
     i32::from(words.first() == Some(&"remove") && Path::new("remove-says-no").exists())
@@ -211,5 +222,57 @@ fn puts_no_key_on_a_command_line() {
             let kept: Value = serde_json::from_str(&kept).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(kept, json!({ "mcpServers": { NAME: old } }));
         }
+    }
+}
+
+/// An entry that starts `/new/af-mcp`, with a key or as Claude Code writes
+/// one of ours.
+fn ours(env: &Value) -> Value {
+    json!({ "mcpServers": { NAME: {
+        "type": "stdio", "command": "/new/af-mcp", "args": [], "env": env
+    } } })
+}
+
+fn disconnected(user: &User) -> Result<(), Refused> {
+    let new = Path::new("/new/af-mcp");
+    let seen = look(Tool::ClaudeCode, &user.places, new).entry;
+    disconnect(Tool::ClaudeCode, &user.places, new, seen.as_deref()).map(|_| ())
+}
+
+/// Its commands ran and the settings do not read: neither done nor not done
+/// is said, nothing more is run, and the copy stays.
+fn says_when_the_settings_do_not_read_afterwards() {
+    let with_key = json!({ NAME: {"command": "old", "env": {"KEY": "s3cret"}} });
+    for old in [with_key, old_server()] {
+        let user = User::new("unread", &json!({ "mcpServers": old }));
+        let came = replaced(&user, &["unreadable-after-add"]);
+        assert_eq!(came, Err(Refused::Unread { kept: true }), "{old}");
+        assert_eq!(copies(&user), 1);
+        let said = std::fs::read_to_string(user.root.join("command-lines"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(!said.contains("add-json"), "{said}");
+    }
+    // Nothing was there: there is no copy to point to.
+    let user = User::new("unread-new", &json!({}));
+    let came = replaced(&user, &["unreadable-after-add"]);
+    assert_eq!(came, Err(Refused::Unread { kept: false }));
+    // Disconnecting, with a copy and without.
+    for (env, kept) in [(json!({"KEY": "s3cret"}), true), (json!({}), false)] {
+        let user = User::new("unread-gone", &ours(&env));
+        std::fs::write(user.root.join("unreadable-after-remove"), "")
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(disconnected(&user), Err(Refused::Unread { kept }));
+        assert_eq!(copies(&user), usize::from(kept));
+    }
+}
+
+/// Disconnecting adds nothing: it never says that the new server could not
+/// be added, and another program's entry is left as it is.
+fn says_when_another_server_is_there_after_disconnecting() {
+    for env in [json!({"KEY": "s3cret"}), json!({})] {
+        let user = User::new("other", &ours(&env));
+        std::fs::write(user.root.join("other-after-remove"), "").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(disconnected(&user), Err(Refused::NotKept), "{env}");
+        assert_eq!(user.servers(), json!({ NAME: {"command": "another"} }));
     }
 }

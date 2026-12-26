@@ -169,6 +169,8 @@ const FAILED: Record<string, MessageKey> = {
   'agent-tool-unreadable': 'agentToolFailedUnreadable',
   'agent-tool-lost': 'agentToolFailedLost',
   'agent-tool-not-kept': 'agentToolFailedNotKept',
+  'agent-tool-unread': 'agentToolFailedUnread',
+  'agent-tool-unread-kept': 'agentToolFailedUnreadKept',
 };
 
 export function AgentToolList({

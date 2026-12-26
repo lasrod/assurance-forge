@@ -407,3 +407,25 @@ fn an_entry_that_changed_in_what_the_user_was_not_shown_is_not_replaced() {
     );
     assert_eq!(text(&file), with("two"));
 }
+
+#[test]
+fn what_the_line_shown_leaves_out_of_an_entry_is_named_without_its_value() {
+    for (rest, named) in [
+        (r#""url":"https://x.example/?key=s3cret""#, "url"),
+        (r#""type":"s3cret""#, "type"),
+        (r#""args":[{"key":"s3cret"}]"#, "args"),
+        (r#""env":{"KEY":"s3cret"}"#, "env"),
+    ] {
+        let text = format!(r#"{{"mcpServers":{{"{NAME}":{{"command":"af-mcp",{rest}}}}}}}"#);
+        let entry = entry(Tool::ClaudeCode, &text)
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .unwrap_or_else(|| panic!("{text}"));
+        assert_eq!(entry.more(), [named], "{text}");
+    }
+    // As Claude Code writes ours: nothing else goes with it.
+    let text = format!(
+        r#"{{"mcpServers":{{"{NAME}":{{"type":"stdio","command":"af-mcp","args":["-x"],"env":{{}}}}}}}}"#
+    );
+    let entry = entry(Tool::ClaudeCode, &text).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(entry.map(|entry| entry.more()), Some(vec![]));
+}

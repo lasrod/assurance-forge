@@ -15,6 +15,7 @@
 //!   it is put back by a command too, unless it holds more than a program
 //!   and its arguments: that can be a key, which other programs could read
 //!   on the command line, so the user is told where the file is instead.
+//!   Arguments are on a command line whenever Claude Code starts the server.
 //!
 //! An entry already there is replaced only when it is the one the user was
 //! shown ([`Refused::Changed`] otherwise).
@@ -131,13 +132,17 @@ pub enum Refused {
     /// Claude Code's own command did not do it; an entry it took out was
     /// put back.
     Command,
-    /// Claude Code's own command took the entry out, and neither the new
+    /// Connecting, Claude Code's own command took the entry out, and neither the new
     /// one nor it could be put in, or it holds what may be a key and was not
     /// put on a command line (#1742): what it held is in the copy.
     Lost,
     /// It was written, and the settings are something else again: the tool
     /// wrote its own over it.
     NotKept,
+    /// Claude Code's settings could not be read after its commands ran: what
+    /// came of them is not known. `kept`: an entry that was there is in the
+    /// copy.
+    Unread { kept: bool },
 }
 
 impl Refused {
@@ -151,6 +156,8 @@ impl Refused {
             Self::Command => "agent-tool-command",
             Self::Lost => "agent-tool-lost",
             Self::NotKept => "agent-tool-not-kept",
+            Self::Unread { kept: true } => "agent-tool-unread-kept",
+            Self::Unread { kept: false } => "agent-tool-unread",
         }
     }
 }
@@ -396,7 +403,9 @@ fn apply(
 /// Claude Code's own commands, judged by what its settings then hold, not
 /// by what they answer. The entry that goes is kept in a file first; where
 /// the change did not come about it is put back, and that file goes; one
-/// that may hold a key is not put back, and its file stays ([`Entry::plain`]).
+/// that may hold a key is not put back, and its file stays
+/// ([`Entry::plain`]). The file stays too where the settings do not read
+/// afterwards: nothing more is done to what cannot be seen.
 fn claude_code(
     places: &Places,
     file: &Path,
@@ -416,10 +425,13 @@ fn claude_code(
     if let Some(program) = program {
         run::add(&claude, places, program, args);
     }
-    let now = settled(file);
+    let unread = |_| Refused::Unread {
+        kept: copy.is_some(),
+    };
+    let now = settled(file).map_err(unread)?;
     let done = match (&now, program) {
-        (Ok(None), None) => true,
-        (Ok(Some(now)), Some(program)) => now.command == program && now.args == args,
+        (None, None) => true,
+        (Some(now), Some(program)) => now.command == program && now.args == args,
         _ => false,
     };
     if done {
@@ -428,18 +440,20 @@ fn claude_code(
     let Some(old) = old else {
         return Err(Refused::Command);
     };
-    let is_back =
-        |now: &Result<Option<Entry>, Refused>| matches!(now, Ok(Some(now)) if now.holds(old));
+    let is_back = |now: &Option<Entry>| now.as_ref().is_some_and(|now| now.holds(old));
     if !is_back(&now) {
-        // Its copy is there: only a plain entry goes without one.
+        // Disconnecting, the old one went as asked, and another is there.
+        if program.is_none() {
+            return Err(Refused::NotKept);
+        }
         if !old.plain() {
             return Err(Refused::Lost);
         }
-        if matches!(now, Ok(Some(_))) {
+        if now.is_some() {
             run::remove(&claude, places);
         }
         run::add_json(&claude, places, &old.value);
-        if !is_back(&settled(file)) {
+        if !is_back(&settled(file).map_err(unread)?) {
             return Err(Refused::Lost);
         }
     }
@@ -480,7 +494,8 @@ impl Entry {
         format!("{:016x}", hasher.finish())
     }
 
-    /// [`Found::more`].
+    /// [`Found::more`]: also what the entry's line does not show of its
+    /// program, arguments, address and type.
     fn more(&self) -> Vec<String> {
         let empty = |value: &Value| match value {
             Value::Null => true,
@@ -493,7 +508,16 @@ impl Entry {
             .into_iter()
             .flatten()
             .filter(|(key, value)| {
-                !["command", "url", "args", "type"].contains(&key.as_str()) && !empty(value)
+                let shown = match key.as_str() {
+                    "command" => true,
+                    "url" => self.value.get("command").is_none(),
+                    "args" => value
+                        .as_array()
+                        .is_some_and(|args| args.iter().all(Value::is_string)),
+                    "type" => *value == "stdio",
+                    _ => false,
+                };
+                !shown && !empty(value)
             })
             .map(|(key, _)| key.clone())
             .collect()
@@ -504,19 +528,7 @@ impl Entry {
     /// when it starts it. Anything else, an `env`, `headers`, an address or
     /// a field not known here, can be a key.
     fn plain(&self) -> bool {
-        let absent_or = |key: &str, known: fn(&Value) -> bool| {
-            self.value
-                .get(key)
-                .is_none_or(|value| value.is_null() || known(value))
-        };
-        self.more().is_empty()
-            && self.value.get("command").is_some_and(Value::is_string)
-            && absent_or("url", |_| false)
-            && absent_or("type", |kind| kind == "stdio")
-            && absent_or("args", |args| {
-                args.as_array()
-                    .is_some_and(|args| args.iter().all(Value::is_string))
-            })
+        self.value.get("command").is_some() && self.more().is_empty()
     }
 
     /// Whether it has all that `other` has; Claude Code may add to it.
