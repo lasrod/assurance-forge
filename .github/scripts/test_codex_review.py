@@ -3,12 +3,15 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of
+import codex_review
+from codex_review import LARGEST, LARGEST_FILE, addition_problems, command, environment, is_subscription, line_of, newest, prompt, review_of, without_git
 
 
 class CodexReview(unittest.TestCase):
@@ -78,7 +81,7 @@ class WhatIsSent(unittest.TestCase):
         self.base = self.commit({"a.rs": "fn a() {}\n"}, "first")
 
     def git(self, *arguments):
-        subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *arguments], cwd=self.root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *arguments], cwd=self.root, env=without_git(dict(os.environ)), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def commit(self, files, message):
         for path, data in files.items():
@@ -105,7 +108,7 @@ class WhatIsSent(unittest.TestCase):
     def test_what_is_not_text_is_named_and_not_sent(self):
         sent, said = self.sent(self.commit({"a.txt": b"private caf\xe9\n", "b.bin": b"\0private", "a.rs": "fn b() {}\n"}, "bytes"))
         self.assertNotIn("private", sent)
-        self.assertIn("(not text): a.txt, b.bin", sent)
+        self.assertIn("(not text, before the change or after it): a.txt, b.bin", sent)
         self.assertIn("a.txt, b.bin", said)
 
     def test_a_file_that_became_a_folder_brings_nothing_with_it(self):
@@ -125,6 +128,31 @@ class WhatIsSent(unittest.TestCase):
             self.assertIn(f"+fn {name[:2]}() {{}}", sent)
         self.assertIn("too large to be given whole", sent)
 
+    def test_the_side_that_is_text_is_read(self):
+        self.base = self.commit({"a.py": b"\0private", "b.py": "gone()\n"}, "before")
+        sent, _ = self.sent(self.commit({"a.py": "now()\n", "b.py": b"\0private"}, "after"))
+        self.assertIn("1\tnow()", sent)
+        self.assertIn("-gone()", sent)
+        self.assertNotIn("private", sent)
+
+    def test_only_a_lock_file_is_taken_for_one(self):
+        sent, _ = self.sent(self.commit({".github/workflows/check-pnpm-lock.yaml": "permissions\n", "ui/pnpm-lock.yaml": "locked\n", "pnpm-lock.yaml": "locked\n"}, "names"))
+        self.assertIn("1\tpermissions", sent)
+        self.assertNotIn("+locked", sent)
+
+    def test_a_change_about_as_large_as_a_review_fits_or_is_refused(self):
+        room = LARGEST - len(prompt("one", "", {}))
+        ends = []
+        for more in range(-280, 0, 40):
+            files = {"a.rs": "x" * (room + more)}
+            with mock.patch.object(codex_review, "entry", lambda commit, path, _root: ("100644", commit, files[path].encode() if commit == "after" else b"")), mock.patch.object(codex_review, "paths_of", lambda *_, root: ["a.rs"]), mock.patch.object(codex_review, "change_of", lambda *_: files["a.rs"]), mock.patch.object(codex_review, "git", lambda *_, root: b"one"):
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        ends.append(len(review_of("before", "after", root=self.root)) <= LARGEST)
+                except SystemExit:
+                    ends.append("refused")
+        self.assertEqual(set(ends), {True, "refused"})
+
     def test_nothing_to_read_is_no_review(self):
         for files in ({"a.bin": b"\0"}, {"Cargo.lock": "locked\n"}):
             with self.assertRaises(SystemExit):
@@ -132,7 +160,7 @@ class WhatIsSent(unittest.TestCase):
             self.base = line_of("rev-parse", "HEAD", root=self.root)
 
     def test_no_address_of_a_message_is_sent(self):
-        message = "Why it changes a@1.2.3\n\nAsked by someone@example.com and two@buildhost.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
+        message = "Why it changes a@1.2.3\n\nAsked by someone@example.com, two@buildhost, c@123example.com and d@1.2.3.example.com.\n\nSigned-off-by: A Name <a@example.com>\nCo-authored-by: B <b@example.com>"
         sent, _ = self.sent(self.commit({"a.rs": "fn b() {}\n"}, message))
         self.assertIn("Why it changes a@1.2.3", sent)
         for part in ("example.com", "A Name", "buildhost"):
@@ -149,6 +177,40 @@ class WhatIsSent(unittest.TestCase):
         self.assertNotIn("locked", sent)
         self.assertIn("not given to you (made from other files, or recorded): Cargo.lock", sent)
         self.assertIn("Cargo.lock", said)
+
+
+class WhoIsAsked(unittest.TestCase):
+    def asked(self, status, rendered):
+        """The parts of each call of Codex, when its login is `status` and it adds `rendered`."""
+        calls = []
+
+        def run(parts, **_):
+            calls.append(parts)
+            if parts[1:3] == ["login", "status"]:
+                return subprocess.CompletedProcess(parts, 0, status.encode())
+            if parts[1] == "debug":
+                return subprocess.CompletedProcess(parts, 0, rendered.encode())
+            Path(parts[parts.index("--output-last-message") + 1]).write_text("a review", encoding="utf-8")
+            return subprocess.CompletedProcess(parts, 0, b"tokens used\n1,234")
+
+        with (
+            mock.patch.object(codex_review, "from_github", return_value=("0" * 40, "the change")),
+            mock.patch.object(codex_review, "find_codex", return_value="codex"),
+            mock.patch.object(codex_review.subprocess, "run", run),
+            mock.patch.object(codex_review.sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="utf-8")),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.suppress(SystemExit),
+        ):
+            codex_review.main([])
+        return [parts[1] for parts in calls]
+
+    def test_nothing_is_sent_but_on_the_subscription_and_without_the_computer(self):
+        plain = json.dumps([{"type": "message", "content": [{"text": "You are Codex, an agent"}]}])
+        paid = "Logged in using ChatGPT\n"
+        self.assertEqual(self.asked(paid, plain), ["login", "debug", "debug", "exec"])
+        self.assertEqual(self.asked("Logged in using an API key - sk-***\n", plain), ["login"])
+        self.assertEqual(self.asked("Not logged in\n", plain), ["login"])
+        self.assertNotIn("exec", self.asked(paid, plain.replace("an agent", "<environment_context>")))
 
 
 if __name__ == "__main__":

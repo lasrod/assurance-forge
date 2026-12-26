@@ -4,7 +4,7 @@ An agent of another company than the one that writes most of the code here may
 see what that one misses.
 
     python .github/scripts/codex_review.py              the commits of this branch that `main` has not
-    python .github/scripts/codex_review.py <commit>     one commit, against the one before it, such as a merge on `main`
+    python .github/scripts/codex_review.py <commit>     one commit, against the one before it, such as a merge on `main` with all it brought
     python .github/scripts/codex_review.py --dry-run    what would be sent, and nothing sent to OpenAI
 
 What is sent to OpenAI is what --dry-run prints, with Codex's own instructions:
@@ -17,7 +17,8 @@ Codex adds things of the computer to what it is given: the folder with the
 user's name, the time zone, the names of its skills. That is turned off, and
 Codex is asked beforehand what it would send: it is not used when it would add
 anything of this computer, or has a tool that is not known here. Those it keeps
-read no file, run no program and open no page.
+read no file, run no program and open no page. What it says of itself is
+taken as true: what goes over the network is not looked at.
 
 It is paid by the maintainer's ChatGPT subscription, never by a key for
 OpenAI's API: it stops unless Codex says that it is logged in with ChatGPT, Codex
@@ -50,11 +51,11 @@ NOT_SENT = (
     ":!external",
     ":!examples",
     ":!Cargo.lock",
-    ":!*pnpm-lock.yaml",
+    ":(exclude,glob)**/pnpm-lock.yaml",
 )
 # Who signed off a commit, and any other address in its message.
 # `name@1.2.3` is a package.
-ADDRESS = re.compile(r"^(?:signed-off|co-authored|reviewed|acked|tested|reported|suggested|helped)-by:.*$|[^\s<>@]+@(?!v?\d)\w[\w.-]*", re.MULTILINE | re.IGNORECASE)
+ADDRESS = re.compile(r"^(?:signed-off|co-authored|reviewed|acked|tested|reported|suggested|helped)-by:.*$|[^\s<>@]+@(?!v?\d+\.\d+\.\d+(?![\w.-]*[a-z]{2}\b))\w[\w.-]*", re.MULTILINE | re.IGNORECASE)
 # In characters. A file over the first is sent as its change alone, and so are the
 # largest files of a review over the second. When the change itself is over it,
 # it is refused: it is divided, not cut short in silence.
@@ -210,7 +211,7 @@ def paths_of(*arguments: str, root: Path) -> list[str]:
 
 def entry(commit: str, path: str, root: Path) -> tuple[str, str, bytes | None]:
     """What a commit has at the very `path`: its mode, its id, and the file, which a submodule has not. Nothing there, or a folder, is an empty file without a mode."""
-    found = git("ls-tree", commit, "--", f":(literal){path}", root=root).split(b"\t")[0].decode().split()
+    found = git("ls-tree", commit, "--", f":(literal){path}", root=root).split(b"\t")[0].decode().split() if path else []
     if not found or found[1] == "tree":
         return "", line_of("hash-object", "-w", os.devnull, root=root), b""
     mode, kind, name = found
@@ -236,12 +237,16 @@ def review_of(base: str, commit: str, root: Path) -> str:
         before, after = entry(base, path, root), entry(commit, path, root)
         if any(data is not None and as_text(data) is None for data in (before[2], after[2])):
             unread.append(path)
-            continue
+            # The side that is text is still read.
+            nothing = ("", entry(commit, "", root)[1], b"")
+            before, after = (nothing if one[2] is not None and as_text(one[2]) is None else one for one in (before, after))
+            if not before[0] and not after[0]:
+                continue
         changes.append(change_of(path, before, after, root))
         if after[0] and after[2] is not None:
             files[path] = as_text(after[2]) or ""
     description = ADDRESS.sub("", git("log", "--format=%B", f"{base}..{commit}", root=root).decode("utf-8", "replace")).strip()
-    for why, names in (("made from other files, or recorded", left_out), ("not text", unread)):
+    for why, names in (("made from other files, or recorded", left_out), ("not text, before the change or after it", unread)):
         if names:
             description += f"\n\nChanged too, and not given to you ({why}): {', '.join(names)}"
             print(f"Not sent, {why}: {', '.join(names)}", file=sys.stderr)
@@ -251,7 +256,10 @@ def review_of(base: str, commit: str, root: Path) -> str:
     if len(prompt(description, change, {})) > LARGEST:
         raise SystemExit(f"the change alone is more than one review takes ({LARGEST} characters): divide it")
     while len(sent := prompt(description, change, files)) > LARGEST:
-        largest = max(files, key=lambda path: len(files[path]) if len(files[path]) <= LARGEST_FILE else 0)
+        whole = [path for path, text in files.items() if len(text) <= LARGEST_FILE]
+        if not whole:
+            raise SystemExit(f"the change alone is more than one review takes ({LARGEST} characters): divide it")
+        largest = max(whole, key=lambda path: len(files[path]))
         files[largest] = " " * (LARGEST_FILE + 1)
         print(f"Sent as its change alone: {largest}", file=sys.stderr)
     return sent

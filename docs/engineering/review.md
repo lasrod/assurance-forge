@@ -79,7 +79,8 @@ python .github/scripts/codex_review.py             # the review, of what this br
   tells Codex to take no other login.
 - **What it says is not taken as true:** the agent that has the change checks each
   finding against the code, repairs what is real, and says in the pull request
-  what was found, what was not repaired, and why.
+  what was found, what was not repaired and why, and what Codex was not given:
+  the script names each file it leaves out.
 - **When it cannot run**, because Codex is not there, the subscription's limit is reached
   or the change is too large to send, the pull request says so. The other reviews
   and the maintainer's approval are still needed.
