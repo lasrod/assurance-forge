@@ -64,11 +64,18 @@ async function saved(page: Page) {
   return readFileSync((await download.path())!, 'utf8');
 }
 
-/** The values of the description `id` in a saved file, as `lang:content`. */
-function values(file: string, id: string): string[] {
-  const description = new RegExp(`<description xmi:id="${id}">([\\s\\S]*?)</description>`).exec(file);
-  if (!description) return [];
-  return [...description[1].matchAll(/<value(?: lang="([^"]*)")? content="([^"]*)"/g)].map(([, lang, content]) => `${lang ?? ''}:${content}`);
+/** The values of the description `id` in a saved file, as `lang:content`: read as XML, so that none is missed for how it is written (#1784). */
+function values(page: Page, file: string, id: string): Promise<string[]> {
+  return page.evaluate(
+    ([file, id]) => {
+      const read = new DOMParser().parseFromString(file, 'application/xml');
+      if (read.querySelector('parsererror')) throw new Error('The saved file is not XML.');
+      const described = [...read.querySelectorAll('description')].filter((each) => each.getAttribute('xmi:id') === id);
+      if (described.length !== 1) throw new Error(`The saved file has ${described.length} descriptions ${id}.`);
+      return [...described[0]!.querySelectorAll('value')].map((each) => `${each.getAttribute('lang') ?? ''}:${each.getAttribute('content') ?? ''}`);
+    },
+    [file, id] as const,
+  );
 }
 
 test('the English text moved to German, where it holds none: one edit, one undo step, and the diagram then shows German', async ({ page }) => {
@@ -147,7 +154,7 @@ test('a text typed, then moved replacing the German text: one edit, not written 
   await expect(german(page)).toBeFocused();
   // The saved file is of the edits so far: a text written back would be in it.
   const file = await saved(page);
-  expect(values(file, 'd_G1')).toEqual(['de:Typed in the English field.']);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:Typed in the English field.']);
   expect(await revision(page)).toBe(3);
 });
 
@@ -167,7 +174,7 @@ test('swapped with the German text: both kept, each in the other’s language, a
   await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   const file = await saved(page);
   // Each value keeps its place; only the tags change.
-  expect(values(file, 'd_G1')).toEqual(['de:The braking system stops the vehicle within the stated distance.', 'en:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:The braking system stops the vehicle within the stated distance.', 'en:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
 });
 
 test('moved replacing the German text: a popup says so under the fields, covering none, and its Undo restores both', async ({ page }) => {
@@ -215,7 +222,7 @@ test('a French row made the English text, replacing it, and the text in no langu
   await expect(others(page)).toHaveCount(0);
   await expect(status(page)).toContainText('Removed the text in no language.');
   const file = await saved(page);
-  expect(values(file, 'd_G2')).toEqual(["en:La distance d'arrêt est respectée sur route sèche et plane.", 'de:Der Anhalteweg wird auf trockener, ebener Straße eingehalten.']);
+  expect(await values(page, file, 'd_G2')).toEqual(["en:La distance d'arrêt est respectée sur route sèche et plane.", 'de:Der Anhalteweg wird auf trockener, ebener Straße eingehalten.']);
 });
 
 test('removing the English text, or clearing a field, leaves no empty value in the saved file; a text with none left goes', async ({ page }) => {
@@ -234,7 +241,7 @@ test('removing the English text, or clearing a field, leaves no empty value in t
   await expect.poll(() => revision(page)).toBe(3);
   const file = await saved(page);
   expect(file).not.toContain('content=""');
-  expect(values(file, 'd_G1')).toEqual(['de:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
   expect(file).not.toContain('d_G3');
 });
 
