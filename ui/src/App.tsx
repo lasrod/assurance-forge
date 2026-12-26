@@ -2664,11 +2664,16 @@ export function App({
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
     define: (term, text, language) => doc.setTermText(term, 'definition', text, followEdit, language),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
-    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
-    nodes: (ids) =>
-      ids
-        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
-        .join(t('listSeparator')),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label; a line, by the nodes it joins (#1770).
+    nodes: (ids) => {
+      const edges = diagram?.diagram.edges ?? [];
+      const node = (id: string) => outline.find((row) => row.id === id)?.identifier;
+      const line = (id: string) => {
+        const drawn = edges.filter((edge) => edge.relationship === id);
+        return drawn[0] && `${node(drawn[0].from) ?? drawn[0].from} – ${drawn.map((edge) => node(edge.to) ?? edge.to).join(t('listSeparator'))}`;
+      };
+      return ids.map((id) => node(id) ?? edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? line(id) ?? id).join(t('listSeparator'));
+    },
   };
 
   const statusUndo = undoable(state, history);

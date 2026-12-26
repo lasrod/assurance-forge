@@ -574,3 +574,58 @@ describe('what is missing per outer instance (#894)', () => {
     expect(pathTo(allMissing(siblings, answers).at(-1)!)).toEqual([]);
   });
 });
+
+describe('lines with the same text (#1770)', () => {
+  const g2 = nested.balls[0]!;
+  const at = (key: string) => answerKey('C2', [key]);
+  /** The list changed as the field reports it: the answers of its C2, line by line. */
+  const after = (before: string, given: Record<string, string>, text: string, caret?: number) => {
+    const answers = emptyAnswers(nested);
+    Object.assign(answers.lists, given);
+    const changed = carriedOver(nested, { ...answers, lists: { ...answers.lists, G2: text } }, g2, [], before, text, caret);
+    return { changed, lines: askedBalls(nested, changed).filter((each) => each.ball.element === 'C2').map((each) => changed.lists[each.key] ?? '') };
+  };
+  const twice = { [at('1:open')]: 'first', [at('2:open')]: 'second' };
+
+  it('keep their own answers when the first of them is removed', () => {
+    expect(after('open\nopen', twice, 'open', 0).lines).toEqual(['second']);
+    // And when the second is.
+    expect(after('open\nopen', twice, 'open', 4).lines).toEqual(['first']);
+    // Without the caret, what stands around them tells.
+    expect(after('open\nsave\nopen', twice, 'save\nopen').lines).toEqual(['', 'second']);
+  });
+
+  it('keep them while the first is deleted a letter at a time', () => {
+    let { changed } = after('open\nopen', twice, 'ope\nopen', 3);
+    const types = (before: string, text: string, caret: number) => {
+      changed = carriedOver(nested, { ...changed, lists: { ...changed.lists, G2: text } }, g2, [], before, text, caret);
+    };
+    types('ope\nopen', 'op\nopen', 2);
+    types('op\nopen', 'o\nopen', 1);
+    types('o\nopen', '\nopen', 0);
+    types('\nopen', 'open', 0);
+    expect(changed.lists[at('1:open')]).toBe('second');
+  });
+
+  it('keep them when another is put before them, which is asked afresh', () => {
+    expect(after('open', { [at('1:open')]: 'first' }, 'open\nopen', 5).lines).toEqual(['', 'first']);
+    expect(after('open', { [at('1:open')]: 'first' }, 'open\nopen', 9).lines).toEqual(['first', '']);
+  });
+
+  it('keep the line selected', () => {
+    const selected = { G2: { line: '2:open', row: 1 } };
+    expect(selectionCarriedOver(nested, selected, g2, [], 'open\nopen', 'open', 0)).toEqual({ G2: { line: '1:open', row: 1 } });
+  });
+});
+
+it('reads an element whose id is a word every object has as not answered (#1770)', () => {
+  const [ball, choice] = [{ ...nested.balls[3]!, element: 'constructor' }, { ...choices.choices[0]!, element: 'toString', alternatives: [] }];
+  const odd: PatternForm = { ...nested, balls: [nested.balls[0]!, { ...ball, within: 'valueOf' }, { ...ball, element: 'valueOf', within: null }], choices: [] };
+  const answers = emptyAnswers(odd);
+  answers.lists.G2 = 'open_case';
+  Object.assign(answers.hollow, { valueOf: 'include' });
+  expect(firstMissing(odd, answers)).toMatchObject({ kind: 'hollow' });
+  const inside: PatternForm = { ...odd, choices: [{ ...choice, bound: null, within: 'valueOf', alternative: null }] };
+  Object.assign(answers.hollow, { constructor: 'leave' });
+  expect(firstMissing(inside, answers)).toMatchObject({ kind: 'choice' });
+});

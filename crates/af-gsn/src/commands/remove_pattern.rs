@@ -61,6 +61,13 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
     // one; any other reference is refused as a module's is. A Goal standing
     // for the top is unlinked, not counted (#880).
     let mut unlinked: Vec<ElementId> = Vec::new();
+    // Only of one top, as a use reads a pattern's (AF-EDIT-098): of several,
+    // each Goal naming one is an instance as any (#1770).
+    let one_top = held
+        .iter()
+        .filter(|each| is_unreached(document, **each))
+        .count()
+        == 1;
     let (mut instance, mut other) = (false, false);
     for each in &held {
         for referrer in document.referrers(each.id()) {
@@ -72,7 +79,11 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
                 other = true;
                 continue;
             }
-            if stands_for_top(document, holder) && is_top(document, *each) {
+            if one_top
+                && stands_for_top(document, holder)
+                && each.is_abstract()
+                && is_unreached(document, *each)
+            {
                 unlinked.push(holder.id().clone());
             } else {
                 instance = true;
@@ -113,15 +124,14 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
     }
 }
 
-/// Whether `element`, of a pattern package, is its top as a use reads a
-/// pattern's (W81): an uninstantiated `Claim` that no support or context
-/// line reaches, so that no relationship names it as its `source`, a
-/// premise's or a context's end, and no confidence argument's Claim, which
-/// one names as its `metaClaim` and a use builds instances of (#962). A use refuses a pattern whose top is not
-/// one Goal (AF-EDIT-098), so its copy has one.
-fn is_top(document: &Document, element: SacmElement<'_>) -> bool {
+/// Whether `element`, of a pattern package, is a top of it as a use reads a
+/// pattern's (W81): a `Claim` that no support or context line reaches, so
+/// that no relationship names it as its `source`, a premise's or a context's
+/// end, and no confidence argument's Claim, which one names as its
+/// `metaClaim` and a use builds instances of (#962). A use refuses a pattern
+/// whose top is not one Goal (AF-EDIT-098), so its copy has one.
+fn is_unreached(document: &Document, element: SacmElement<'_>) -> bool {
     element.kind() == SacmKind::Claim
-        && element.is_abstract()
         && document.referrers(element.id()).iter().all(|referrer| {
             !matches!(
                 referrer.end(),

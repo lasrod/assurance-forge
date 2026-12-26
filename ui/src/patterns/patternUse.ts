@@ -37,6 +37,14 @@ export interface PatternAnswers {
 }
 
 /**
+ * What `record` holds at `key`, and nothing it only inherits: an element's id
+ * may be a word every object has, such as `constructor` (#1770).
+ */
+export function heldAt<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/**
  * Nothing answered: every value empty, every list empty, every hollow ball
  * unanswered. A ball inside another is asked once its outer instances are
  * known, and is unanswered until then.
@@ -186,10 +194,10 @@ export function askedQuestions(
       const key = answerKey(ball.element, scope);
       asked.push({ kind: 'ball', asked: { ball, key, within, instance, outers, scope } });
       if (ball.kind === 'optional') {
-        if (answers.hollow[key] === 'include') visit(ball.element, null, outers, scope, within, instance);
+        if (heldAt(answers.hollow, key) === 'include') visit(ball.element, null, outers, scope, within, instance);
         continue;
       }
-      const read = readList(answers.lists[key] ?? '', columnsOf(ball));
+      const read = readList(heldAt(answers.lists, key) ?? '', columnsOf(ball));
       if (read.kind !== 'rows') continue;
       read.rows.forEach((_, row) => {
         visit(ball.element, null, [...outers, ball.element], [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
@@ -198,7 +206,7 @@ export function askedQuestions(
     for (const choice of choicesInside(form, outer, alternative)) {
       const key = answerKey(choice.element, scope);
       asked.push({ kind: 'choice', asked: { choice, key, within, instance, outers, scope } });
-      const chosen = answers.chosen[key] ?? [];
+      const chosen = heldAt(answers.chosen, key) ?? [];
       for (const each of choice.alternatives) {
         if (chosen.includes(each.element)) visit(choice.element, each.element, outers, scope, within, instance);
       }
@@ -255,7 +263,7 @@ export function allMissing(form: PatternForm, answers: PatternAnswers, most = In
     const where = { instance, outers, scope };
     if (question.kind === 'choice') {
       const { choice } = question.asked;
-      if (!choiceAnswered(choice, answers.chosen[key] ?? [])) {
+      if (!choiceAnswered(choice, heldAt(answers.chosen, key) ?? [])) {
         missing.push({ kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, ...where });
       }
       continue;
@@ -263,10 +271,10 @@ export function allMissing(form: PatternForm, answers: PatternAnswers, most = In
     const { ball } = question.asked;
     const named = { identifier: ball.identifier, choice: ball.choice };
     if (ball.kind === 'many') {
-      const read = readList(answers.lists[key] ?? '', columnsOf(ball));
+      const read = readList(heldAt(answers.lists, key) ?? '', columnsOf(ball));
       if (read.kind === 'bad') missing.push({ kind: 'line', ...named, line: read.line, ...where });
       else if (read.rows.length === 0) missing.push({ kind: 'list', ...named, ...where });
-    } else if ((answers.hollow[key] ?? '') === '') {
+    } else if ((heldAt(answers.hollow, key) ?? '') === '') {
       missing.push({ kind: 'hollow', ...named, ...where });
     }
   }
@@ -320,7 +328,7 @@ export function askOf(form: PatternForm, answers: PatternAnswers, goal: string |
     })),
     balls: askedBalls(form, answers).map(({ ball, key, within }): PatternBall => {
       if (ball.kind === 'many') {
-        const read = readList(answers.lists[key] ?? '', columnsOf(ball));
+        const read = readList(heldAt(answers.lists, key) ?? '', columnsOf(ball));
         return {
           ball: 'many',
           element: ball.element,
@@ -332,7 +340,7 @@ export function askOf(form: PatternForm, answers: PatternAnswers, goal: string |
         ball: 'optional',
         element: ball.element,
         within,
-        included: answers.hollow[key] === 'include',
+        included: heldAt(answers.hollow, key) === 'include',
       };
     }),
     choices: askedChoices(form, answers).map(
@@ -340,7 +348,7 @@ export function askOf(form: PatternForm, answers: PatternAnswers, goal: string |
         element: choice.element,
         within,
         // In the pattern's order, whatever the order they were ticked in.
-        chosen: choice.alternatives.map((each) => each.element).filter((element) => (answers.chosen[key] ?? []).includes(element)),
+        chosen: choice.alternatives.map((each) => each.element).filter((element) => (heldAt(answers.chosen, key) ?? []).includes(element)),
       }),
     ),
     takeStatement: goal === null ? true : answers.takeStatement,
@@ -448,8 +456,10 @@ function keyParts(key: string): string[] | null {
  * `scope`, has changed from `before` to `after`, with the answers inside a
  * line whose text alone changed carried over to it: a typo mended keeps
  * them. A line added, removed or moved changes nothing here, its answers
- * following its text. Nothing already answered for the new text is
- * replaced.
+ * following its text, but among lines with the same text: each of those
+ * keeps its own (#1770), `caret`, where the field's caret is after the
+ * change, telling which of them went. Nothing already answered for the new
+ * text is replaced.
  */
 export function carriedOver(
   form: PatternForm,
@@ -458,50 +468,130 @@ export function carriedOver(
   scope: readonly string[],
   before: string,
   after: string,
+  caret?: number,
 ): PatternAnswers {
-  const renamed = renamedLines(ball, before, after);
-  if (renamed.size === 0) return answers;
+  const lines = movedLines(ball, before, after, caret);
+  if (lines.same.size === 0 && lines.changed.size === 0) return answers;
   const below = ballsBelow(form, ball);
-  const moved = <T>(entries: Record<string, T>) => movedBelow(entries, below, scope, renamed);
+  const moved = <T>(entries: Record<string, T>) => movedBelow(entries, below, scope, lines);
   return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
 }
 
 /**
- * The lines of solid ball `ball`'s list whose text alone changed from
- * `before` to `after`, old key to new: none when a line was added or
- * removed, or the list has a bad line.
+ * How a list's lines have new keys: `same`, among lines with the same text,
+ * each key that is another's now, every one of them given and taken once;
+ * `changed`, after those, a line whose text alone changed, old key to new.
  */
-function renamedLines(ball: FormBall, before: string, after: string): Map<string, string> {
-  const columns = columnsOf(ball);
-  const old = readList(before, columns);
-  const now = readList(after, columns);
-  const renamed = new Map<string, string>();
-  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return renamed;
-  old.keys.forEach((key, row) => {
-    const next = now.keys[row] ?? key;
-    if (next !== key && !now.keys.includes(key) && !old.keys.includes(next)) renamed.set(key, next);
+interface MovedLines {
+  same: Map<string, string>;
+  changed: Map<string, string>;
+}
+
+/** The lines of a list that are not blank, as a line's key writes them, whether they fit the columns or not. */
+function writtenLines(text: string, columns: readonly string[]): string[] {
+  return text
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.trim() !== '')
+    .map((line) => (columns.length <= 1 ? [line] : line.split('\t')).map((cell) => cell.trim()).join('\t'));
+}
+
+/** How often each line is in `lines`. */
+function counted(lines: readonly string[]): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const line of lines) times.set(line, (times.get(line) ?? 0) + 1);
+  return times;
+}
+
+/** The key of each line of `lines`, as {@link readList} gives it. */
+function lineKeys(lines: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return lines.map((line) => {
+    const times = (seen.get(line) ?? 0) + 1;
+    seen.set(line, times);
+    return `${times}:${line}`;
   });
-  return renamed;
+}
+
+/**
+ * How many lines of `after` that are not blank stand whole below `caret`,
+ * where a change of `before` ended: what follows the caret was there before.
+ */
+function linesBelow(before: string, after: string, caret: number): number {
+  const rest = after.slice(caret);
+  if (!before.endsWith(rest)) return 0;
+  const starts = (text: string) => rest.length === text.length || /[\r\n]/.test(text[text.length - rest.length - 1] ?? '');
+  const lines = rest.split(/\r\n|\r|\n/);
+  return (starts(before) && starts(after) ? lines : lines.slice(1)).filter((line) => line.trim() !== '').length;
+}
+
+/** How the lines of solid ball `ball`'s list have moved from `before` to `after`. */
+function movedLines(ball: FormBall, before: string, after: string, caret: number | undefined): MovedLines {
+  const columns = columnsOf(ball);
+  const old = writtenLines(before, columns);
+  const now = writtenLines(after, columns);
+  const most = Math.min(old.length, now.length);
+  const alike = (end: number) => old[old.length - 1 - end] === now[now.length - 1 - end];
+  // What stands after the change, then what stands before it.
+  const below = Math.min(caret === undefined ? 0 : linesBelow(before, after, caret), most);
+  let end = 0;
+  while (end < below && alike(end)) end++;
+  let start = 0;
+  while (start < most - end && old[start] === now[start]) start++;
+  while (end < most - start && alike(end)) end++;
+  // Between them, a line is the one in its place, where none was added or removed.
+  const rows: [number, number][] = [];
+  for (let row = 0; row < start; row++) rows.push([row, row]);
+  if (old.length === now.length) for (let row = start; row < old.length - end; row++) rows.push([row, row]);
+  for (let row = end; row > 0; row--) rows.push([old.length - row, now.length - row]);
+
+  const [oldKeys, nowKeys] = [lineKeys(old), lineKeys(now)];
+  const [oldTimes, nowTimes] = [counted(old), counted(now)];
+  const times = (line: string) => [oldTimes.get(line) ?? 0, nowTimes.get(line) ?? 0] as const;
+  const same = new Map<string, string>();
+  const changes: [string, string][] = [];
+  for (const [from, to] of rows) {
+    const [was, is] = [old[from] ?? '', now[to] ?? ''];
+    const [oldKey, nowKey] = [oldKeys[from] ?? '', nowKeys[to] ?? ''];
+    if (was === is) same.set(oldKey, nowKey);
+    else if (times(was)[0] > times(was)[1] && times(is)[1] > times(is)[0]) changes.push([oldKey, nowKey]);
+  }
+  // A line that went leaves its answers at a key no line has, where one put back finds them.
+  for (const line of oldTimes.keys()) {
+    const keys = Array.from({ length: Math.max(...times(line)) }, (_, at) => `${at + 1}:${line}`);
+    const taken = new Set(keys.map((key) => same.get(key)));
+    const free = keys.filter((key) => !taken.has(key));
+    for (const key of keys) {
+      const next = same.get(key) ?? free.shift() ?? key;
+      if (next === key) same.delete(key);
+      else same.set(key, next);
+    }
+  }
+  return { same, changed: new Map(changes.map(([from, to]) => [same.get(from) ?? from, to])) };
+}
+
+/** `key` with the line it is inside of, of the list asked for `scope`, named by its key in `lines`; null when it is in none of them. */
+function keyInLine(key: string, below: ReadonlySet<string>, scope: readonly string[], lines: ReadonlyMap<string, string>): string | null {
+  const parts = keyParts(key);
+  if (!parts) return null;
+  const [element, ...rest] = parts;
+  const line = rest[scope.length];
+  if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) return null;
+  const next = lines.get(line);
+  return next === undefined ? null : answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
 }
 
 /**
  * `entries` with each scoped key of an element in `below`, inside a line of
- * `renamed` of the list asked for `scope`, moved to that line's new key;
- * what is already at a new key is kept, an empty list or nothing chosen
- * being nothing.
+ * `lines` of the list asked for `scope`, moved to that line's new key; where
+ * its text changed, what is already at the new key is kept, an empty list or
+ * nothing chosen being nothing.
  */
-function movedBelow<T>(entries: Record<string, T>, below: ReadonlySet<string>, scope: readonly string[], renamed: ReadonlyMap<string, string>): Record<string, T> {
-  const out: Record<string, T> = { ...entries };
-  for (const [key, value] of Object.entries(entries)) {
-    const parts = keyParts(key);
-    if (!parts) continue;
-    const [element, ...rest] = parts;
-    const line = rest[scope.length];
-    if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
-    const next = renamed.get(line);
-    if (next === undefined) continue;
-    const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
-    const there: unknown = out[target];
+function movedBelow<T>(entries: Record<string, T>, below: ReadonlySet<string>, scope: readonly string[], lines: MovedLines): Record<string, T> {
+  const out: Record<string, T> = Object.fromEntries(Object.entries(entries).map(([key, value]) => [keyInLine(key, below, scope, lines.same) ?? key, value]));
+  for (const [key, value] of Object.entries(out)) {
+    const target = keyInLine(key, below, scope, lines.changed);
+    if (target === null) continue;
+    const there: unknown = heldAt(out, target);
     if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
     out[target] = value;
     delete out[key];
@@ -523,13 +613,16 @@ export function selectionCarriedOver<T extends { line: string }>(
   scope: readonly string[],
   before: string,
   after: string,
+  caret?: number,
 ): Record<string, T> {
-  const renamed = renamedLines(ball, before, after);
-  if (renamed.size === 0) return selected;
-  const out = movedBelow(selected, ballsBelow(form, ball), scope, renamed);
+  const lines = movedLines(ball, before, after, caret);
+  if (lines.same.size === 0 && lines.changed.size === 0) return selected;
+  const out = movedBelow(selected, ballsBelow(form, ball), scope, lines);
   const own = answerKey(ball.element, scope);
-  const mine = out[own];
-  const next = mine && renamed.get(mine.line);
-  if (mine && next !== undefined) out[own] = { ...mine, line: next };
+  const mine = heldAt(out, own);
+  if (mine) {
+    const line = lines.same.get(mine.line) ?? mine.line;
+    out[own] = { ...mine, line: lines.changed.get(line) ?? line };
+  }
   return out;
 }

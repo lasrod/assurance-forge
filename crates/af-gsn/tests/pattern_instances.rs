@@ -14,8 +14,8 @@ use af_gsn::parameters::{PatternRule, check};
 use af_gsn::pattern::instance_of;
 use af_gsn::view::{View, view};
 use af_terms::scope::{pattern_package_id, pattern_packages};
-use sacm::edit::{self, SetFlag, SetReferences};
-use sacm::model::{Document, Flag, ReferenceEnd};
+use sacm::edit::{self, CreateClaim, CreateDescription, SetFlag, SetReferences};
+use sacm::model::{Document, ElementKind as SacmKind, Flag, LangString, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 fn strict(bytes: &[u8]) -> Document {
@@ -909,4 +909,57 @@ fn the_away_dialog_lists_no_module_in_the_copy() {
         .collect();
     assert_eq!(listed, [second]);
     assert!(!listed.contains(&inside));
+}
+
+/// #1770: a token left in the description of a line made with an instance is
+/// found, by the line's relationship; one its pattern does not declare is
+/// plain text.
+#[test]
+fn issue_1770_a_token_left_in_a_lines_description_is_found() {
+    let (mut document, _) = used(&["open_case"], true, "the table");
+    let line = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::AssertedInference
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .map(|line| line.id().clone())
+        .expect("a line");
+    edit::apply(
+        &mut document,
+        CreateDescription::new(line.clone(), LangString::new("By {list} and {other}.")),
+    )
+    .expect("set");
+    assert_eq!(
+        left(&document),
+        [(vec![line.as_str().to_owned()], Some("{list}".to_owned()))]
+    );
+}
+
+/// #1770: of a pattern package with several top goals, a Goal naming one is
+/// an instance as any: the package is kept, and no link is cleared.
+#[test]
+fn issue_1770_a_copy_with_several_tops_keeps_the_goals_that_name_one() {
+    let (mut document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+    assert_eq!(pattern_removal(&document, &copy), Ok(()));
+    let argument = document
+        .get(&copy)
+        .into_iter()
+        .flat_map(|copy| copy.children())
+        .find(|child| child.kind() == SacmKind::ArgumentPackage)
+        .map(|package| package.id().clone())
+        .expect("the copy's argument");
+    let made = edit::apply(
+        &mut document,
+        CreateClaim::new(argument, LangString::new("SecondTop")),
+    )
+    .expect("setup");
+    let second = made.created_ids()[0].clone();
+    edit::apply(&mut document, SetFlag::new(second, Flag::IsAbstract, true)).expect("setup");
+    let before = document.clone();
+    assert_eq!(
+        refusal(remove_pattern(&mut document, &copy)),
+        Refusal::PatternInUse
+    );
+    assert_eq!(document, before);
 }

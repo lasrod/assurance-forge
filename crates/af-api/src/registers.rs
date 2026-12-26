@@ -123,7 +123,7 @@ pub(crate) fn problem_list(
                     Some((problem.elements.first().cloned()?, artifact))
                 })
                 .flatten();
-            let mut problem = convert::problem(problem, severity, &reviewed);
+            let mut problem = convert::problem(problem, severity, &reviewed, view);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
                     .into_iter()

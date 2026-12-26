@@ -37,6 +37,7 @@ import {
   askOf,
   ballsInside,
   carriedOver,
+  heldAt,
   choicesInside,
   columnsOf,
   emptyAnswers,
@@ -527,7 +528,7 @@ function rowOf(form: PatternForm, answers: PatternAnswers, list: string, line: s
   const element = list.startsWith('[') ? ((JSON.parse(list) as string[])[0] ?? '') : list;
   const ball = form.balls.find((each) => each.element === element);
   if (!ball) return 0;
-  const read = readList(answers.lists[list] ?? '', columnsOf(ball));
+  const read = readList(heldAt(answers.lists, list) ?? '', columnsOf(ball));
   return read.kind === 'rows' ? Math.max(0, read.keys.indexOf(line)) : 0;
 }
 
@@ -560,7 +561,7 @@ function Choice({
 }) {
   const countId = useId();
   const key = answerKey(choice.element, scope);
-  const chosen = answers.chosen[key] ?? [];
+  const chosen = heldAt(answers.chosen, key) ?? [];
   const full = choice.bound !== null && chosen.length >= choice.bound;
   // Each alternative's statement as this instance would build it (#1192): the
   // parameters asked once and the columns of the lines around it filled in.
@@ -569,7 +570,7 @@ function Choice({
   const statementOf = (each: FormChoice['alternatives'][number]) => (each.statement === null ? null : caseText(filled(each.statement, values), each.statementLanguage));
   const toggle = (element: string, on: boolean) =>
     change((now) => {
-      const before = now.chosen[key] ?? [];
+      const before = heldAt(now.chosen, key) ?? [];
       const after = on ? [...before.filter((each) => each !== element), element] : before.filter((each) => each !== element);
       return { ...now, chosen: { ...now.chosen, [key]: after } };
     });
@@ -662,7 +663,7 @@ function Ball({
   const values = { ...answers.values, ...scopeValues(form, ball.within, ball.alternative, scope) };
   const statement = ball.choice === null && ball.statement !== null ? filled(ball.statement, values) : null;
   if (ball.kind === 'optional') {
-    const answer = answers.hollow[key] ?? '';
+    const answer = heldAt(answers.hollow, key) ?? '';
     return (
       <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
         {legend}
@@ -692,7 +693,7 @@ function Ball({
     );
   }
   const columns = columnsOf(ball);
-  const text = answers.lists[key] ?? '';
+  const text = heldAt(answers.lists, key) ?? '';
   const read = readList(text, columns);
   const count = read.kind === 'rows' ? read.rows.length : null;
   return (
@@ -722,11 +723,11 @@ function Ball({
           aria-describedby={statement !== null ? `${statementId} ${countId}` : countId}
           aria-invalid={read.kind === 'bad' || undefined}
           onChange={(event) => {
-            const value = event.target.value;
+            const { value, selectionStart: caret } = event.target;
             // A line whose text alone changed keeps the answers inside it, and stays selected.
-            const before = answers.lists[key] ?? '';
-            change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
-            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value));
+            const before = heldAt(answers.lists, key) ?? '';
+            change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, heldAt(now.lists, key) ?? '', value, caret));
+            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value, caret));
           }}
           data-testid={`use-pattern-list-${testId}`}
         />
@@ -815,7 +816,7 @@ function MasterDetail({
 }) {
   const { missing, picked, revealed, pick } = useContext(MasterDetailContext);
   const listRef = useRef<HTMLDivElement>(null);
-  const was = picked[listKey];
+  const was = heldAt(picked, listKey);
   const row = was === undefined ? 0 : read.keys.includes(was.line) ? read.keys.indexOf(was.line) : Math.min(was.row, read.keys.length - 1);
   const line = read.keys[row] ?? '';
   const perLine = missingPerLine(missing, ball.element, scope);

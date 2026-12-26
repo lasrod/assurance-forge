@@ -716,12 +716,33 @@ pub(crate) fn packet(
     }
 }
 
+/// What the line of `relationship` in `view` is named in a problem: the
+/// identifiers of the nodes it joins, its upper one first, as "G1 – G2, G3".
+/// `None` for what is no line there.
+fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
+    let shown = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(af_gsn::view::Node::shown_identifier)
+    };
+    let mut lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.relationship == relationship && !edge.to_relationship)
+        .peekable();
+    let upper = shown(&lines.peek()?.from)?;
+    let lower: Vec<String> = lines.filter_map(|edge| shown(&edge.to)).collect();
+    Some(format!("{upper} – {}", lower.join(", ")))
+}
+
 /// A problem of `af-problems`, with each element's identifier and kind when
-/// `view` draws it as a node.
+/// `view` draws it as a node, and a line's by the nodes it joins.
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,
     reviewed: &HashMap<&str, (&af_gsn::view::Node, bool)>,
+    view: &af_gsn::view::View,
 ) -> crate::contract::Problem {
     use crate::contract::{ArgumentValue, MessageArgument, ProblemElement, ProblemSource};
     let source = match problem.source {
@@ -734,6 +755,8 @@ pub(crate) fn problem(
         af_problems::Source::Guidelines => ProblemSource::Guidelines,
         af_problems::Source::Review => ProblemSource::Review,
     };
+    // A token in a line's description (W109, #1770).
+    let names_lines = matches!(problem.code.as_str(), "AF-GSN-027" | "AF-GSN-033");
     crate::contract::Problem {
         source,
         severity,
@@ -763,7 +786,9 @@ pub(crate) fn problem(
             .map(|id| {
                 let found = reviewed.get(id.as_str());
                 ProblemElement {
-                    identifier: found.map(|(node, _)| node.shown_identifier()),
+                    identifier: found
+                        .map(|(node, _)| node.shown_identifier())
+                        .or_else(|| names_lines.then(|| line_identifier(view, &id)).flatten()),
                     // An ACP's description is drawn as no node, so has no kind.
                     kind: found
                         .filter(|(_, drawn)| *drawn)

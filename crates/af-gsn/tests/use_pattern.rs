@@ -2210,3 +2210,163 @@ fn issue_1307_a_use_builds_its_texts_with_no_language_in_english() {
     assert!(!vendor.is_empty(), "setup: the tag is built");
     assert!(vendor.iter().all(Option::is_none), "{vendor:?}");
 }
+
+/// `pattern-use.sacm.xmi` with `held` put into its line `line`.
+fn with_held(line: &str, held: &str) -> Document {
+    let name = format!(r#"<name content="{line}" />"#);
+    variant(|text| text.replace(&name, &format!("{name}{held}")))
+}
+
+fn described(id: &str, text: &str) -> String {
+    format!(
+        r#"<description xmi:id="{id}"><content><value lang="en" content="{text}" /></content></description>"#
+    )
+}
+
+/// The descriptions of the case's own lines, a pattern's copy left out.
+fn line_texts(document: &Document) -> Vec<String> {
+    document
+        .elements()
+        .filter(|element| {
+            matches!(
+                element.kind(),
+                SacmKind::AssertedInference | SacmKind::AssertedContext
+            ) && pattern_package_id(document, element.id().as_str()).is_none()
+        })
+        .flat_map(|line| line.descriptions())
+        .filter_map(|description| {
+            Some(
+                description
+                    .content()?
+                    .values()
+                    .first()?
+                    .content()?
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// #1770: a token only a line's description uses is asked: once for a line
+/// above the ball, per instance for one inside its branch.
+#[test]
+fn issue_1770_a_token_only_a_lines_description_uses_is_asked() {
+    let pattern = with_held("I1", &described("d_I1", "Complete by {basis}."));
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let tokens = |parameters: &[af_gsn::commands::FormParameter]| -> Vec<String> {
+        parameters.iter().map(|each| each.token.clone()).collect()
+    };
+    assert_eq!(tokens(&form.parameters), ["{list}", "{basis}"]);
+    let (mut document, goal) = case();
+    let mut given = values();
+    given.push(("{basis}".to_owned(), "inspection".to_owned()));
+    let balls = [assumption(false), commands(&["open_case", "save_case"])];
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &given, &balls),
+    )
+    .expect("built");
+    assert_eq!(line_texts(&document), ["Complete by inspection."]);
+
+    let pattern = with_held("X2", &described("d_X2", "Read on {day}."));
+    let form = pattern_form(&pattern, "en").expect("a form");
+    assert_eq!(tokens(&form.parameters), ["{list}"]);
+    let ball = form.balls.iter().find(|ball| ball.element == "G2");
+    assert_eq!(
+        ball.map(|ball| tokens(&ball.parameters)),
+        Some(vec!["{command}".to_owned(), "{day}".to_owned()])
+    );
+}
+
+/// #1770: a column a ball's nodes use stays one, though a line above the
+/// ball names it too.
+#[test]
+fn issue_1770_a_line_above_a_ball_takes_no_column_from_its_list() {
+    let pattern = with_held("I1", &described("d_I1", "As {command} is one of {list}."));
+    let form = pattern_form(&pattern, "en").expect("a form");
+    assert_eq!(form.parameters.len(), 1);
+    let ball = form.balls.iter().find(|ball| ball.element == "G2");
+    assert_eq!(
+        ball.map(|ball| ball.parameters[0].token.as_str()),
+        Some("{command}")
+    );
+}
+
+/// #1770: what a use would drop from a line is refused, not lost unseen.
+#[test]
+fn issue_1770_a_line_that_holds_more_than_descriptions_is_not_built() {
+    for held in [
+        r#"<note xmi:id="n_I1"><content><value content="Agreed." /></content></note>"#,
+        r#"<taggedValue xmi:id="tv_I1"><key><value content="tool.weight" /></key><content><value content="3" /></content></taggedValue>"#,
+        r#"<implementationConstraint xmi:id="ic_I1"><content><value content="All of them." /></content></implementationConstraint>"#,
+    ] {
+        let pattern = with_held("I1", held);
+        assert_eq!(
+            pattern_form(&pattern, "en").map(|_| ()),
+            Err(Refusal::PatternNotBuilt),
+            "{held}"
+        );
+        let (mut document, goal) = case();
+        let before = document.clone();
+        let (values, balls) = (values(), [assumption(false), commands(&["open_case"])]);
+        let result = used(
+            &mut document,
+            &request(&pattern, Some(&goal), &values, &balls),
+        );
+        assert_eq!(refusal(result).code(), "AF-EDIT-100");
+        assert_eq!(document, before);
+    }
+}
+
+/// #1770: two patterns that differ only in their tree, in what the
+/// expression of a name names, or in the element outside the file an
+/// expression names, are two.
+#[test]
+fn issue_1770_a_copy_is_compared_with_its_tree_and_its_expressions() {
+    let glossary = |held: &str| {
+        variant(|text| {
+            text.replace(
+                "  </terminologyPackage>",
+                &format!("    {held}\n  </terminologyPackage>"),
+            )
+        })
+    };
+    let nested = |inside: &str, after: &str| {
+        glossary(&format!(
+            r#"<terminologyElement xmi:type="sacm:TerminologyPackage" xmi:id="tp_more"><name content="More" />{inside}</terminologyElement>{after}"#
+        ))
+    };
+    let term = r#"<terminologyElement xmi:type="sacm:Term" xmi:id="term_ODD" value="ODD"><name content="ODD" /></terminologyElement>"#;
+    let named = |name: LangString| {
+        let mut pattern = nested(term, "");
+        edit::apply(&mut pattern, SetName::new("term_ODD", name)).expect("setup");
+        pattern
+    };
+    let outside = |uri: &str| {
+        let href = sacm::model::Href::new(uri).expect("setup");
+        named(LangString::default().with_expression_href(href))
+    };
+    let pairs = [
+        (nested(term, ""), nested("", term)),
+        (
+            named(LangString::default().with_expression("term_list")),
+            named(LangString::default().with_expression("term_command")),
+        ),
+        (outside("terms.sacm#a"), outside("terms.sacm#b")),
+    ];
+    for (at, (one, other)) in pairs.iter().enumerate() {
+        let key = af_gsn::commands::content_key;
+        assert_ne!(key(one), key(other), "pair {at}");
+        let (mut document, goal) = case();
+        let (values, balls) = (values(), [assumption(false), commands(&["open_case"])]);
+        used(&mut document, &request(one, Some(&goal), &values, &balls)).expect("built");
+        // The same pattern again takes the copy; the other is refused.
+        let again = used(&mut document, &request(one, None, &values, &balls)).expect("built");
+        assert!(!again.copied, "pair {at}");
+        assert_eq!(
+            refusal(used(&mut document, &request(other, None, &values, &balls))),
+            Refusal::PatternCopyDiffers,
+            "pair {at}"
+        );
+    }
+}

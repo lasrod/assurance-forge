@@ -53,7 +53,13 @@ export function usePatternUse({
   const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
   const patternInput = useRef<HTMLInputElement>(null);
   const patternGoal = useRef<string | null>(null);
-  useEffect(() => setUseAsk(null), [opened]);
+  // The dialog is of the last one asked for: an answer that comes after a newer one was asked for is dropped (#1770).
+  const lastAsked = useRef(0);
+  const askedNow = () => ++lastAsked.current;
+  useEffect(() => {
+    lastAsked.current++;
+    setUseAsk(null);
+  }, [opened]);
   /** Why Use pattern… cannot be used on `goal` (null: the empty canvas), or null when it can. */
   const patternRefusal = (goal: string | null): string | null => {
     if (goal === null) return null;
@@ -68,16 +74,18 @@ export function usePatternUse({
     const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
     return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
   };
-  const readPattern = async (file: string, text: string) => {
+  const readPattern = async (file: string, text: string, asked = askedNow()) => {
     if (!core || !diagram) return;
     const goal = patternGoalAsked();
     const revision = diagram.revision;
-    let result;
+    let result: UsePatternAsk['result'];
     try {
       result = await core.patternForm(text);
     } catch {
-      return;
+      // Not silent: the dialog says the file was not read.
+      result = { kind: 'refused', code: PATTERN_UNREADABLE };
     }
+    if (lastAsked.current !== asked) return;
     setUseAsk({
       file,
       text,
@@ -89,6 +97,7 @@ export function usePatternUse({
   /** A file chosen that could not be read: refused as a file that is not a pattern is, and another can be chosen. */
   const patternUnreadable = (file: string) => {
     if (!diagram) return;
+    askedNow();
     setUseAsk({ file, text: '', result: { kind: 'refused', code: PATTERN_UNREADABLE }, revision: diagram.revision, goal: patternGoalAsked() });
   };
   const startUsePattern = (goal: string | null) => {
@@ -109,6 +118,7 @@ export function usePatternUse({
   // and the dialog opens on the Goal it hangs from.
   const startInstantiate = async (node: string) => {
     if (!core || !diagram) return;
+    const asked = askedNow();
     const revision = diagram.revision;
     let read: Awaited<ReturnType<typeof core.instantiateForm>>;
     try {
@@ -117,6 +127,7 @@ export function usePatternUse({
       // Not silent: the dialog says the branch was not read.
       read = { kind: 'refused', code: INSTANTIATE_UNREAD };
     }
+    if (lastAsked.current !== asked) return;
     const goal = read.kind === 'form' ? read.goal : node;
     const row = outline.find((each) => each.id === goal && !each.reference);
     setUseAsk({
@@ -200,10 +211,12 @@ export function usePatternUse({
   const useFromLibrary = (entry: LibraryEntry) => {
     if (whyNotUse(entry) !== null) return;
     patternGoal.current = editPatternGoal;
+    const asked = askedNow();
     // The file as it is now: a file of a folder may have changed since it was listed.
     void library.text(entry).then((text) => {
+      if (lastAsked.current !== asked) return;
       if (text !== null) {
-        void readPattern(entry.file.name, text);
+        void readPattern(entry.file.name, text, asked);
         return;
       }
       patternUnreadable(entry.file.name);

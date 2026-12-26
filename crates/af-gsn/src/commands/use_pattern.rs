@@ -731,8 +731,12 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                             | SacmKind::AssertedContext
                             | SacmKind::AssertedEvidence
                     ) && !relationship.flag(Flag::IsCounter)
-                        // Its descriptions are built (W109), so as a node's.
-                        && !relationship.descriptions().any(names_by_reference)
+                        // Its descriptions are built (W109), so as a node's;
+                        // nothing else it holds is, a note, a tag or a
+                        // constraint, which a use would drop (#1770).
+                        && relationship.children().all(|held| {
+                            held.kind() == SacmKind::Description && !names_by_reference(held)
+                        })
                 })
         });
     if unbuilt {
@@ -875,6 +879,30 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
             match users.iter_mut().find(|(each, _)| *each == token) {
                 Some((_, nodes)) => nodes.push(node.clone()),
                 None => users.push((token, vec![node.clone()])),
+            }
+        }
+    }
+    // A token only the description of a line uses is asked as its upper end's,
+    // for whose instance the line is made (W109, #1770). One a node uses too
+    // is asked where the nodes say, so that a line above a ball takes no
+    // column from the ball's list.
+    let by_nodes = users.len();
+    let mut lines: HashSet<&str> = HashSet::new();
+    for edge in &view.edges {
+        if !lines.insert(edge.relationship.as_str()) {
+            continue;
+        }
+        let Some(upper) = pattern
+            .get(&edge.relationship)
+            .and_then(|relationship| upper(relationship, is_choice))
+        else {
+            continue;
+        };
+        for token in crate::parameters::line_tokens(pattern, &edge.relationship) {
+            match users.iter().position(|(each, _)| *each == token) {
+                Some(at) if at < by_nodes => {}
+                Some(at) => users[at].1.push(upper.clone()),
+                None => users.push((token, vec![upper.clone()])),
             }
         }
     }
@@ -1112,7 +1140,7 @@ fn copies<'d>(document: &'d Document, identifier: &str, version: &str) -> Vec<Sa
 }
 
 /// The pairs of a pattern's root and a copy of it, element for element in
-/// pre-order, when the copy has the same content (TP14): the same kinds,
+/// pre-order, when the copy has the same content (TP14): the same tree, kinds,
 /// names, texts, values, flags and declarations, and references naming the
 /// paired elements. A `gid` is not compared: a copy may lose one (W81).
 /// `None` when the content differs.
@@ -1132,28 +1160,27 @@ fn same_copy(root: SacmElement<'_>, copy: SacmElement<'_>) -> Option<HashMap<Str
         .map(|(from, to)| (from.id().as_str().to_owned(), to.id().as_str().to_owned()))
         .collect();
     let mapped = |id: &str| map.get(id).cloned().unwrap_or_else(|| id.to_owned());
-    let texts = |text: Option<&MultiLangString>,
-                 copied: bool|
-     -> Vec<(Option<String>, Option<String>, Option<String>)> {
-        text.map(|text| {
-            text.values()
-                .iter()
-                .map(|value| {
-                    (
-                        value.lang().map(str::to_owned),
-                        value.content().map(str::to_owned),
-                        value.expression().map(|id| {
-                            if copied {
-                                id.as_str().to_owned()
-                            } else {
-                                mapped(id.as_str())
-                            }
-                        }),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    // A value's language, content, and the element its expression names, in
+    // the file or outside it by an `href`.
+    let read = |value: &LangString, copied: bool| {
+        (
+            value.lang().map(str::to_owned),
+            value.content().map(str::to_owned),
+            value.expression().map(|id| {
+                if copied {
+                    id.as_str().to_owned()
+                } else {
+                    mapped(id.as_str())
+                }
+            }),
+            value.expression_href().cloned(),
+        )
+    };
+    let texts = |text: Option<&MultiLangString>, copied: bool| -> Vec<_> {
+        text.into_iter()
+            .flat_map(|text| text.values())
+            .map(|value| read(value, copied))
+            .collect()
     };
     for (from, to) in left.iter().zip(&right) {
         let label = from
@@ -1167,9 +1194,13 @@ fn same_copy(root: SacmElement<'_>, copy: SacmElement<'_>) -> Option<HashMap<Str
                 value.1 = value.1.as_deref().map(&mapped);
             }
         }
-        let same = from.kind() == to.kind()
-            && from.name().map(LangString::content) == to.name().map(LangString::content)
-            && from.name().map(LangString::lang) == to.name().map(LangString::lang)
+        // The root's holder is the file, the copy's the case.
+        let in_place = from.id() == root.id()
+            || from.parent().map(|parent| mapped(parent.id().as_str()))
+                == to.parent().map(|parent| parent.id().as_str().to_owned());
+        let same = in_place
+            && from.kind() == to.kind()
+            && from.name().map(|name| read(name, false)) == to.name().map(|name| read(name, true))
             && content == texts(to.content(), true)
             && texts(from.key(), false) == texts(to.key(), true)
             && from.value() == to.value()
@@ -1192,8 +1223,8 @@ fn same_copy(root: SacmElement<'_>, copy: SacmElement<'_>) -> Option<HashMap<Str
 }
 
 /// The content of the pattern file `pattern` as a copy of it is compared
-/// (TP14, [`same_copy`]): every element of its roots in pre-order, with its
-/// kind, name, texts, values, flags and declarations, and each reference,
+/// (TP14, [`same_copy`]): every element of its roots in pre-order, with the
+/// place of what holds it, its kind, name, texts, values, flags and declarations, and each reference,
 /// expression and label tag naming an element by its place in that order,
 /// not its id. A `gid` is left out, as a copy may lose one (W81). Two files
 /// whose keys are equal hold the same pattern however their ids are
@@ -1217,27 +1248,26 @@ pub fn content_key(pattern: &Document) -> String {
             .get(id)
             .map_or_else(|| format!("'{id}'"), |place| format!("#{place}"))
     };
+    let read = |value: &LangString, label: bool| {
+        let content = value.content().map(|content| {
+            if label {
+                mapped(content)
+            } else {
+                format!("{content:?}")
+            }
+        });
+        format!(
+            "{:?}|{content:?}|{:?}|{:?}",
+            value.lang(),
+            value.expression().map(|id| mapped(id.as_str())),
+            value.expression_href()
+        )
+    };
     let texts = |text: Option<&MultiLangString>, label: bool| -> Vec<String> {
-        text.map(|text| {
-            text.values()
-                .iter()
-                .map(|value| {
-                    let content = value.content().map(|content| {
-                        if label {
-                            mapped(content)
-                        } else {
-                            format!("{content:?}")
-                        }
-                    });
-                    format!(
-                        "{:?}|{content:?}|{:?}",
-                        value.lang(),
-                        value.expression().map(|id| mapped(id.as_str()))
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+        text.into_iter()
+            .flat_map(|text| text.values())
+            .map(|value| read(value, label))
+            .collect()
     };
     let mut key = String::new();
     for element in &elements {
@@ -1247,9 +1277,10 @@ pub fn content_key(pattern: &Document) -> String {
             .and_then(|value| value.content())
             == Some(MULTIPLICITY_LABEL_KEY);
         let line = format!(
-            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}\n",
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}\n",
+            element.parent().map(|parent| mapped(parent.id().as_str())),
             element.kind(),
-            element.name().map(|name| (name.content(), name.lang())),
+            element.name().map(|name| read(name, false)),
             texts(element.content(), label),
             texts(element.key(), false),
             element.value(),
