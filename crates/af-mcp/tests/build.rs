@@ -5,6 +5,7 @@
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use af_api::agents::{AgentSide, Call, Reply};
@@ -28,11 +29,15 @@ fn build() -> Build {
     Build {
         name: "a-build".to_owned(),
         version: "1.2.3".to_owned(),
-        // The last is by a name of af-mcp's own.
+        // The last two are by a name of af-mcp's own, and by one before.
         tools: vec![
             tool("notes", true),
             tool("file_note", false),
             tool("status", true),
+            BuildTool {
+                description: "Other notes.".to_owned(),
+                ..tool("notes", false)
+            },
         ],
         meanings: vec![("NOTES-001".to_owned(), "There is no such note.".to_owned())],
         instructions: "It has notes.".to_owned(),
@@ -123,7 +128,11 @@ impl Client {
     }
 }
 
+/// How often `notes` came to the page that then closes under it.
+static DROPPED: AtomicU32 = AtomicU32::new(0);
+
 /// A page that answers `notes` and `file_note` itself, once the user lets it.
+/// Asked for notes about `drop` it closes without an answer, and dials again.
 fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
     let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
     let case = concat!(
@@ -143,6 +152,12 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
             };
             let call: Call = serde_json::from_str(text.as_str())
                 .unwrap_or_else(|error| panic!("{error}: {text}"));
+            if call.arguments == Some(json!({ "about": "drop" })) {
+                DROPPED.fetch_add(1, Ordering::SeqCst);
+                socket = dial(port);
+                assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+                continue;
+            }
             let mut side = side.lock().unwrap_or_else(PoisonError::into_inner);
             let reply = if call.tool.ends_with("note") || call.tool == "notes" {
                 match side.permit(&core, &call, call.tool == "file_note") {
@@ -152,6 +167,9 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
                             arguments: Vec::new(),
                         }
                     }
+                    Ok(()) if call.arguments == Some(json!({ "about": "all" })) => Reply::Answer {
+                        answer: json!(["one", "two"]),
+                    },
                     Ok(()) => Reply::Answer {
                         answer: json!({ "asked": call.arguments }),
                     },
@@ -200,14 +218,18 @@ fn a_build_lists_its_own_tools_and_the_page_answers_them_under_the_grants() {
         listed.iter().filter(|each| each["name"] == name).collect()
     };
     assert_eq!(named("notes")[0]["annotations"]["readOnlyHint"], true);
-    assert_eq!(named("file_note")[0]["annotations"]["readOnlyHint"], false);
+    assert_eq!(named("notes")[0]["description"], "The notes.");
+    let hints = &named("file_note")[0]["annotations"];
+    assert_eq!(hints["readOnlyHint"], false);
+    // What it does is the application's to know: not said to be harmless.
+    assert!(hints["destructiveHint"].is_null(), "{hints}");
     let status = named("status");
     assert_eq!(status.len(), 1);
     assert_ne!(status[0]["description"], "The notes.");
 
     // No application there is to answer it, and one that is no tool is none.
     let none = client.tool("notes", &json!({}));
-    assert_eq!(none.err().unwrap_or_default()["code"], "AF-MCP-001");
+    assert_eq!(none.err().unwrap_or_default()["code"], "AF-MCP-051");
     let other = client.send("tools/call", &json!({ "name": "other", "arguments": {} }));
     assert!(other["error"].is_object(), "{other}");
 
@@ -240,7 +262,18 @@ fn a_build_lists_its_own_tools_and_the_page_answers_them_under_the_grants() {
         none.err().unwrap_or_default()["meaning"],
         "There is no such note."
     );
+    // An answer that is no object is text, not structured content.
+    let params = json!({ "name": "notes", "arguments": { "about": "all" } });
+    let all = &client.send("tools/call", &params)["result"];
+    assert_eq!(all["content"][0]["text"], r#"["one","two"]"#, "{all}");
+    assert!(all["structuredContent"].is_null(), "{all}");
+    // The page closing under a call is told, and the call not sent again,
+    // though the page is there again and the tool is said to read.
+    let closed = client.tool("notes", &json!({ "about": "drop" }));
+    assert_eq!(closed.err().unwrap_or_default()["code"], "AF-MCP-014");
     // And the page answers af-mcp's own as ever.
     let status = client.tool("status", &json!({})).unwrap_or_default();
     assert_eq!(status["mode"], "application", "{status}");
+    assert_eq!(status["web"], "connected", "{status}");
+    assert_eq!(DROPPED.load(Ordering::SeqCst), 1);
 }

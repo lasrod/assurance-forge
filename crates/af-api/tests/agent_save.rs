@@ -295,5 +295,37 @@ fn a_tool_the_application_answers_itself_is_under_the_same_grants() {
     assert_eq!(side.agents(true, true, None).asks[0].need, AgentNeed::File);
     allow(&mut side, &filing.arguments[0]);
     assert!(side.permit(&core, &call("notes", "s1"), true).is_ok());
-    assert!(side.permit(&core, &call("notes", "s2"), false).is_err());
+    let other = side
+        .permit(&core, &call("notes", "s2"), false)
+        .expect_err("another session");
+    assert_eq!(other.code, "AF-MCP-004");
+    assert_eq!(side.agents(true, true, None).asks[0].id, other.arguments[0]);
+}
+
+/// A grant is for a session, and the question says who asks.
+#[test]
+fn a_tool_of_the_applications_own_needs_a_session_and_is_asked_by_its_title() {
+    let core = opened();
+    let mut side = AgentSide::default();
+    for session in [None, Some(String::new())] {
+        let unnamed = Call {
+            session,
+            ..call("notes", "s1")
+        };
+        let refusal = side
+            .permit(&core, &unnamed, false)
+            .expect_err("it names no session");
+        assert_eq!(refusal.code, "AF-MCP-011");
+        assert_eq!(refusal.arguments, ["session"]);
+    }
+    assert!(side.agents(true, true, None).asks.is_empty());
+    let titled = Call {
+        title: Some("Scripted agent".to_owned()),
+        ..call("notes", "s1")
+    };
+    let _ = side.permit(&core, &titled, false);
+    assert_eq!(
+        side.agents(true, true, None).asks[0].title.as_deref(),
+        Some("Scripted agent")
+    );
 }

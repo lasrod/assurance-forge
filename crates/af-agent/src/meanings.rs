@@ -216,6 +216,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-050",
         "The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed.",
     ),
+    (
+        "AF-MCP-051",
+        "Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

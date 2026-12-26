@@ -170,17 +170,7 @@ impl AgentSide {
         instance: &str,
         call: Call,
     ) -> Replying {
-        let client = call.client.clone().unwrap_or_default();
-        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
-            self.titles.insert(client.clone(), title);
-        }
-        let session = call
-            .session
-            .as_deref()
-            .filter(|session| !session.is_empty())
-            .map(str::to_owned);
-        // A grant **Once** is for a session: a call that names none is not
-        // one of af-mcp's.
+        let (client, session) = self.caller(&call);
         let answered = match (session, af_agent::call(&call.tool, call.arguments.as_ref())) {
             (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
             (Some(session), Ok(Tool::Save | Tool::SaveReview)) => {
@@ -289,6 +279,18 @@ impl AgentSide {
         self.recorded(core, &asked.call, answered)
     }
 
+    /// Who makes `call`: its client, whose title is kept for the questions,
+    /// and its session. A grant **Once** is for a session: a call that names
+    /// none is not one of af-mcp's.
+    fn caller(&mut self, call: &Call) -> (String, Option<String>) {
+        let client = call.client.clone().unwrap_or_default();
+        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
+            self.titles.insert(client.clone(), title);
+        }
+        let session = call.session.clone().filter(|session| !session.is_empty());
+        (client, session)
+    }
+
     /// `answered` as the reply to `call`, recorded where the user sees a
     /// client's requests (DL10): not its polls of `status`, `outcome` and
     /// `review_changes` (AU7), which would crowd out the rest.
@@ -298,12 +300,9 @@ impl AgentSide {
         call: &Call,
         answered: Result<serde_json::Value, Refusal>,
     ) -> Reply {
-        let client = call.client.clone().unwrap_or_default();
         if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
             let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
-            self.grants.record(&client, &call.tool, call.at, refused);
-            self.heard(core, call, refused);
-            self.events.push(AgentEvent::Changed);
+            self.noted(core, call, refused);
         }
         match answered {
             Ok(answer) => Reply::Answer { answer },
@@ -312,6 +311,15 @@ impl AgentSide {
                 arguments: refusal.arguments,
             },
         }
+    }
+
+    /// `call`, refused with the code `refused` if it was, among its client's
+    /// requests and on the review request it is for.
+    fn noted(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
+        let client = call.client.as_deref().unwrap_or_default();
+        self.grants.record(client, &call.tool, call.at, refused);
+        self.heard(core, call, refused);
+        self.events.push(AgentEvent::Changed);
     }
 
     fn answer(
@@ -486,18 +494,24 @@ impl AgentSide {
     /// Whether the user lets `call` read the case, and file beside when
     /// `files`: for a tool the application answers itself, as af-mcp does
     /// not know it (MF28). What is not granted yet is asked of the user, and
-    /// the call is among the client's requests, as any other is.
+    /// the call is among the client's requests, as any other is, with
+    /// whether it was let: not what the application then answers.
+    ///
+    /// These are the grants alone. A tool that files a finding goes through
+    /// `file_finding`, which also counts them (DL23) and is refused once the
+    /// user stopped the review.
     ///
     /// # Errors
     ///
     /// The refusal to answer it with.
     pub fn permit(&mut self, core: &Core, call: &Call, files: bool) -> Result<(), Refusal> {
-        let client = call.client.clone().unwrap_or_default();
-        let session = call.session.clone().unwrap_or_default();
-        let permitted = self.granted(core, &client, &session, files);
+        let (client, session) = self.caller(call);
+        let permitted = match session {
+            None => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            Some(session) => self.granted(core, &client, &session, files),
+        };
         let refused = permitted.as_ref().err().map(|each| each.code.as_str());
-        self.grants.record(&client, &call.tool, call.at, refused);
-        self.events.push(AgentEvent::Changed);
+        self.noted(core, call, refused);
         permitted
     }
 

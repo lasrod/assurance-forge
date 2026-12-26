@@ -449,55 +449,45 @@ impl Server {
 
     /// The answer to `name`, a tool of the build and not of af-mcp's own
     /// (MF28), by the web page connected, or else the one application found:
-    /// as it is, for no file is behind it. One that `reads` is asked once
-    /// more where the connection closed under it, as af-mcp's own are.
+    /// as it is, for no file is behind it. Sent once: only the application
+    /// knows what it does, whatever the build's hint says (AF-MCP-014).
     ///
     /// # Errors
     ///
-    /// A [`Refusal`]: the application's, or that there is none to ask.
+    /// A [`Refusal`]: the application's, that there is none to ask, or that
+    /// af-mcp holds a review of a file, which the application does not have.
     pub fn pass(
         &mut self,
         name: &str,
-        reads: bool,
         arguments: Option<&Value>,
         client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
+        let only_open = || Refusal::new(codes::ONLY_OPEN, Vec::new());
+        // As for af-mcp's own (DL3): the case the agent works on is then the
+        // file, and the application's could be another.
+        if self.open.is_some() && self.core.history().review_modified {
+            return Err(only_open());
+        }
         let message = self.message(name, arguments, client, at);
-        let closed = || Refusal::new(codes::LINK_CLOSED, Vec::new());
+        let closed = |_| Refusal::new(codes::LINK_CLOSED, Vec::new());
         if self.web.connected() {
             match self.web.call(&message) {
-                Ok(reply) => return replied(reply),
+                // Never sent: the page went first.
                 Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {}
-                Err(_) if reads && self.web.redialled() => {
-                    return self
-                        .web
-                        .call(&message)
-                        .map_err(|_| closed())
-                        .and_then(replied);
-                }
-                Err(_) => return Err(closed()),
+                answered => return answered.map_err(closed).and_then(replied),
             }
         }
-        let mut tries = if reads { 2 } else { 1 };
-        loop {
-            let found = self
-                .instances
-                .as_deref()
-                .map_or(af_link::Found::None, af_link::find);
-            let mut link = match found {
-                af_link::Found::None => return Err(Refusal::new(codes::NO_CASE, Vec::new())),
-                af_link::Found::Several(count) => {
-                    return Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]));
-                }
-                af_link::Found::One(link) => link,
-            };
-            tries -= 1;
-            match link.call(&message) {
-                Ok(reply) => return replied(reply),
-                Err(_) if tries > 0 => {}
-                Err(_) => return Err(closed()),
+        let found = self
+            .instances
+            .as_deref()
+            .map_or(af_link::Found::None, af_link::find);
+        match found {
+            af_link::Found::None => Err(only_open()),
+            af_link::Found::Several(count) => {
+                Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
             }
+            af_link::Found::One(mut link) => link.call(&message).map_err(closed).and_then(replied),
         }
     }
 
@@ -1204,8 +1194,8 @@ pub struct Build {
     /// As MCP's `serverInfo` and `--version` give it.
     pub name: String,
     pub version: String,
-    /// None may have the name of one of af-mcp's own, which is then the one
-    /// listed and answered.
+    /// One by the name of one of af-mcp's own, or of one before it, is left
+    /// out ([`Mcp::of_build`]).
     pub tools: Vec<BuildTool>,
     /// What each code its tools are refused with means, beside
     /// [`af_agent::meanings`].
@@ -1214,7 +1204,9 @@ pub struct Build {
     pub instructions: String,
 }
 
-/// A tool of a [`Build`].
+/// A tool of a [`Build`]. Its arguments go to the application as they came:
+/// the application checks them, and says in its answer which case it is of,
+/// as the user may have opened another since.
 #[derive(Clone, Debug)]
 pub struct BuildTool {
     pub name: String,
@@ -1222,7 +1214,7 @@ pub struct BuildTool {
     pub description: String,
     /// Its arguments, as a JSON Schema object.
     pub input: serde_json::Map<String, Value>,
-    /// Whether it changes nothing: one that does is never sent twice.
+    /// Whether it changes nothing, as the agent is told.
     pub reads: bool,
 }
 
@@ -1231,7 +1223,7 @@ impl BuildTool {
         let hints = if self.reads {
             ToolAnnotations::new().read_only(true)
         } else {
-            ToolAnnotations::new().read_only(false).destructive(false)
+            ToolAnnotations::new().read_only(false)
         };
         Tool::new(
             self.name.clone(),
@@ -1258,10 +1250,7 @@ impl Default for Build {
 impl Build {
     /// Its own tool `name`.
     fn tool(&self, name: &str) -> Option<&BuildTool> {
-        self.tools
-            .iter()
-            .filter(|_| af_agent::tool(name).is_none())
-            .find(|tool| tool.name == name)
+        self.tools.iter().find(|tool| tool.name == name)
     }
 }
 
@@ -1287,7 +1276,11 @@ impl Mcp {
 
     /// Of the build `build` (MF28).
     #[must_use]
-    pub fn of_build(mut self, build: Build) -> Self {
+    pub fn of_build(mut self, mut build: Build) -> Self {
+        let mut named = std::collections::HashSet::new();
+        build
+            .tools
+            .retain(|tool| af_agent::tool(&tool.name).is_none() && named.insert(tool.name.clone()));
         self.build = Arc::new(build);
         self
     }
@@ -1567,13 +1560,7 @@ impl ServerHandler for Mcp {
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
         let mut all = tools();
-        all.extend(
-            self.build
-                .tools
-                .iter()
-                .filter(|tool| self.build.tool(&tool.name).is_some())
-                .map(BuildTool::listed),
-        );
+        all.extend(self.build.tools.iter().map(BuildTool::listed));
         std::future::ready(Ok(ListToolsResult::with_all_items(all)))
     }
 
@@ -1627,13 +1614,7 @@ impl ServerHandler for Mcp {
             let mut link = None;
             let answer = loop {
                 let (answer, caught) = ask_once(&self.server, |server| match of_build {
-                    Some(tool) => server.pass(
-                        &name,
-                        tool.reads,
-                        arguments.as_ref(),
-                        client.as_ref(),
-                        now(),
-                    ),
+                    Some(_) => server.pass(&name, arguments.as_ref(), client.as_ref(), now()),
                     None => server.call_over(
                         &mut link,
                         &name,
@@ -1672,7 +1653,10 @@ impl ServerHandler for Mcp {
             }
             .write();
             let result = match answer {
-                Ok(value) => CallToolResult::structured(value),
+                Ok(value) if value.is_object() => CallToolResult::structured(value),
+                // Structured content is an object: a build's tool may answer
+                // with anything.
+                Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
                 // A refusal is not the tool's answer, so it is not structured
                 // content, which the tool's output schema describes: its code
                 // and arguments are the text.
