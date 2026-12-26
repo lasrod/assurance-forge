@@ -9,6 +9,7 @@ use crate::model::{
     Arrowhead, Decorator, DiagramEdge, DiagramNode, LineStyle, Placement, Point, Rect,
 };
 use crate::route::{self, Dir, Port, Runs, Zones};
+use crate::work::Work;
 use af_gsn::view::{EdgeKind, View};
 use std::collections::HashMap;
 
@@ -420,6 +421,7 @@ pub(crate) fn paths(
     nodes: &[DiagramNode],
     band_top: &[f32],
     keep_off: &[(usize, Rect)],
+    work: &Work,
 ) -> Vec<Vec<Point>> {
     let mut paths: Vec<Option<Vec<Point>>> = vec![None; links.len()];
     // What a routed line goes around, and the runs of those already routed.
@@ -478,7 +480,7 @@ pub(crate) fn paths(
     // that, around all but those over where the line starts or ends;
     // failing that too, around the nodes only, as everywhere else.
     let routed =
-        |from: usize, to: Option<usize>, starts: &[Port], ends: &[Port], runs: &mut Runs| {
+        |from: usize, to: Option<usize>, starts: &[Port], ends: &[Port], runs: &mut Runs<'_>| {
             let Some(around_labels) = around_labels.as_ref() else {
                 return route::route(from, starts, ends, &obstacles, &zones, area, runs);
             };
@@ -517,7 +519,7 @@ pub(crate) fn paths(
                 })
                 .or_else(|| route::route(from, starts, ends, &obstacles, &zones, area, runs))
         };
-    let mut runs = Runs::default();
+    let mut runs = Runs::new(work);
     let mut tops: HashMap<String, Used> = HashMap::new();
     // A context placed in a lane beside its node is entered by its line at
     // the middle of the side that faces the node: counted before any line

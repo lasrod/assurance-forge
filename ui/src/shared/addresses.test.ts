@@ -44,4 +44,10 @@ describe('the addresses a text holds', () => {
   it('leave a text too long to open as text', () => {
     expect(candidates(`https://ex.org/${'a'.repeat(8192)}`)).toEqual([]);
   });
+
+  // #1681: each took time with the square of its length.
+  it('are found at once in a long text of addresses or of brackets', () => {
+    expect(candidates('http://a.b '.repeat(50_000))).toHaveLength(50_000);
+    expect(candidates(`see http://a.b/(c)${')'.repeat(500_000)}`).map((found) => found.text)).toEqual(['http://a.b/(c)']);
+  });
 });

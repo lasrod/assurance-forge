@@ -86,10 +86,20 @@ pub fn candidates(text: &str) -> Vec<Range<usize>> {
     }
     let mut found = Vec::new();
     let mut from = 0;
+    // Where each start is next. It is looked for again only once passed: a
+    // start the text does not hold would otherwise be looked for in all the
+    // rest of it for every address found.
+    let mut next = STARTS.map(|start| text.find(start));
     while from < text.len() {
-        let Some((at, start)) = STARTS
+        for (next, start) in next.iter_mut().zip(STARTS) {
+            if next.is_some_and(|at| at < from) {
+                *next = text[from..].find(start).map(|at| from + at);
+            }
+        }
+        let Some((at, start)) = next
             .iter()
-            .filter_map(|start| text[from..].find(start).map(|at| (from + at, *start)))
+            .zip(STARTS)
+            .filter_map(|(next, start)| next.map(|at| (at, start)))
             .min_by_key(|(at, start)| (*at, std::cmp::Reverse(start.len())))
         else {
             break;
@@ -126,25 +136,29 @@ fn scan(text: &str, host: usize) -> usize {
 /// `text[start..end]` without the punctuation that ends a sentence or a
 /// bracket the address did not open.
 fn trim(text: &str, start: usize, mut end: usize) -> usize {
+    // How many of each bracket close and open, counted once: a search
+    // of the whole for each bracket dropped takes minutes for many.
+    let closed = |open: char, close: char| {
+        let shown = &text[start..end];
+        (shown.matches(close).count(), shown.matches(open).count())
+    };
+    let mut brackets = [closed('(', ')'), closed('[', ']'), closed('{', '}')];
     loop {
         let Some(last) = text[start..end].chars().next_back() else {
             return end;
         };
-        let drop = match last {
-            '.' | ',' | ';' | ':' | '!' | '?' | '\'' => true,
-            ')' | ']' | '}' => {
-                let open = match last {
-                    ')' => '(',
-                    ']' => '[',
-                    _ => '{',
-                };
-                let shown = &text[start..end];
-                shown.matches(open).count() < shown.matches(last).count()
-            }
-            _ => false,
+        let bracket = match last {
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' => None,
+            ')' => Some(0),
+            ']' => Some(1),
+            '}' => Some(2),
+            _ => return end,
         };
-        if !drop {
-            return end;
+        if let Some((close, open)) = bracket.map(|at: usize| &mut brackets[at]) {
+            if close <= open {
+                return end;
+            }
+            *close -= 1;
         }
         end -= last.len_utf8();
     }

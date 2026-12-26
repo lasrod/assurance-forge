@@ -140,3 +140,14 @@ fn every_character_the_page_refuses_ends_an_address() {
         assert!(!af_weblink::refused(c), "{c:?}");
     }
 }
+
+/// #1681: each took time with the square of its length, minutes for these.
+#[test]
+fn a_long_text_of_addresses_or_of_brackets_is_read_at_once() {
+    let many = "http://a.b ".repeat(200_000);
+    assert_eq!(af_weblink::candidates(&many).len(), 200_000);
+    let brackets = format!("see http://a.b/(c){}", ")".repeat(2_000_000));
+    let found = af_weblink::candidates(&brackets);
+    assert_eq!(found.len(), 1);
+    assert_eq!(&brackets[found[0].clone()], "http://a.b/(c)");
+}

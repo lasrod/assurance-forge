@@ -169,7 +169,7 @@ fn every_term_is_marked_as_before_the_kept_widths() {
                 .iter()
                 .filter_map(|node| {
                     let statement = *statements.get(node.id.as_str())?;
-                    let uses: Vec<(std::ops::Range<usize>, String)> = matcher
+                    let uses: Vec<_> = matcher
                         .find(statement)
                         .into_iter()
                         .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))

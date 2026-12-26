@@ -510,15 +510,12 @@ impl EditLanguages {
         let foreign: Vec<String> = held.into_iter().filter(|lang| !is_english(lang)).collect();
         // One language to each primary subtag, as it is written in
         // (`written_in`): `ja` and `ja-JP` are one, by the tag used first.
-        let mut candidates: Vec<String> = Vec::new();
-        for lang in &foreign {
-            if !candidates
-                .iter()
-                .any(|known| primary(known) == primary(lang))
-            {
-                candidates.push(lang.clone());
-            }
-        }
+        let mut known = std::collections::HashSet::new();
+        let candidates: Vec<String> = foreign
+            .iter()
+            .filter(|lang| known.insert(primary(lang)))
+            .cloned()
+            .collect();
         let second = match candidates.as_slice() {
             [] => (is_tag(interface) && !is_english(interface)).then(|| interface.to_owned()),
             [only] => Some(only.clone()),
@@ -817,13 +814,10 @@ fn tags<'d>(document: &'d Document, element: SacmElement<'d>) -> impl Iterator<I
 
 /// Each of `tags` once, ignoring case, as it is first written.
 fn distinct<'d>(tags: impl Iterator<Item = &'d str>) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    for tag in tags {
-        if !found.iter().any(|known| known.eq_ignore_ascii_case(tag)) {
-            found.push(tag.to_owned());
-        }
-    }
-    found
+    let mut known = std::collections::HashSet::new();
+    tags.filter(|tag| known.insert(tag.to_ascii_lowercase()))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// How many texts of its own `document` holds in each language, by its

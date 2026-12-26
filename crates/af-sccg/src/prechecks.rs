@@ -14,7 +14,7 @@ use af_gsn::view::{EdgeKind, Node, NodeKind, View};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
 use crate::catalogue::Catalogue;
-use crate::roles::{Role, role};
+use crate::roles::{Role, roles};
 
 /// The pre-checks, by the catalogue's ids.
 pub const EXPLICIT_STRATEGY: &str = "check-explicit-strategy";
@@ -102,10 +102,14 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             });
         };
     let reaching = reaching_evidence(document, view);
+    // Read once for the whole case: each node's own reading of every line
+    // would be the square of it.
+    let roles = roles(view);
+    let above_claims = supported_by_claims(view, &roles);
     for node in &view.nodes {
-        match role(view, node) {
+        match roles.get(node.id.as_str()) {
             Some(Role::Claim) => {
-                if supported_by_claim(view, node) {
+                if above_claims.contains(node.id.as_str()) {
                     candidate(EXPLICIT_STRATEGY, &node.id, Vec::new(), None);
                 }
                 // A goal left without support on purpose, undeveloped or to
@@ -159,24 +163,26 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
     found
 }
 
-/// AR.2 (V15): a `SupportedBy` line from the claim reaches a sub-claim,
-/// with no Strategy between. A sub-claim is a child whose role is a claim,
+/// AR.2 (V15): the nodes from which a `SupportedBy` line reaches a sub-claim,
+/// with no Strategy between, `roles` those of `view`. A sub-claim is a child whose role is a claim,
 /// or an away goal, which repeats one; a counter goal linked by
 /// supported-by is not one, and is left to the review (SCCG 0.12.0). A
 /// claim supported directly by evidence does not fire.
-fn supported_by_claim(view: &View, node: &Node) -> bool {
-    view.edges.iter().any(|edge| {
-        edge.kind == EdgeKind::SupportedBy
-            && edge.from == node.id
-            && view
-                .nodes
-                .iter()
-                .find(|child| child.id == edge.to)
-                .is_some_and(|child| {
-                    child.kind == NodeKind::Goal
-                        && (child.away.is_some() || role(view, child) == Some(Role::Claim))
-                })
-    })
+fn supported_by_claims<'v>(view: &'v View, roles: &HashMap<&str, Role>) -> HashSet<&'v str> {
+    let sub_claims: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|child| {
+            child.kind == NodeKind::Goal
+                && (child.away.is_some() || roles.get(child.id.as_str()) == Some(&Role::Claim))
+        })
+        .map(|child| child.id.as_str())
+        .collect();
+    view.edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && sub_claims.contains(edge.to.as_str()))
+        .map(|edge| edge.from.as_str())
+        .collect()
 }
 
 /// EV.1 (V16): the nodes from which a Solution is reached by `SupportedBy`

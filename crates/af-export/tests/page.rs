@@ -77,7 +77,7 @@ fn glossary_of(
             let found: Vec<(std::ops::Range<usize>, String)> = matcher
                 .find(statement)
                 .into_iter()
-                .map(|each| (each.start..each.end, each.term))
+                .map(|each| (each.start..each.end, each.term.to_string()))
                 .collect();
             if !found.is_empty() {
                 uses.insert(node.id.clone(), found);

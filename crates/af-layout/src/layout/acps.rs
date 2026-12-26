@@ -12,6 +12,7 @@ use crate::model::{
     AcpMark, Arrowhead, Cross, DiagramEdge, DiagramNode, Point, Rect, TextLine, TextRole,
 };
 use crate::text::Shaper;
+use crate::work::Work;
 use af_gsn::view::View;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -49,7 +50,8 @@ const ACP_ALONE_STEPS: usize = 24;
 /// node, below the band where the lines into a row bend, where the layout
 /// makes room for its label when no other place is clear (#818). Returns
 /// the indexes of the edges with a point whose label found no place clear
-/// of the lines.
+/// of the lines. Once `work` is spent the points left are placed as before
+/// #754, whatever they cover.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn place_acps(
     view: &View,
@@ -58,6 +60,7 @@ pub(crate) fn place_acps(
     around: &OnceCell<Around>,
     balls: &BallPlaces,
     stubs: bool,
+    work: &Work,
     shaper: &Shaper<'_>,
     style: Style,
 ) -> Vec<usize> {
@@ -296,6 +299,8 @@ pub(crate) fn place_acps(
                 squares
                     .iter()
                     .filter(|(step, _)| *step <= steps)
+                    // Each place tried, with all that was read for the last.
+                    .take_while(|_| work.spend(1 + taken.near.read()))
                     .filter(|(step, placed)| taken.square_clear(placed, index, *step > 0, lines))
                     .find_map(|&(step, placed)| {
                         let drawn = (step == 0).then(|| (preferred.clone(), false));
@@ -312,7 +317,9 @@ pub(crate) fn place_acps(
             .or_else(|| place(&squares, SquareLines::Alone(0.0), steps, true))
             .or_else(|| place(&run_squares, SquareLines::Alone(ACP_CLEAR), steps, true))
             .or_else(|| place(&run_squares, SquareLines::Alone(0.0), steps, true));
-        let found = clear.is_some();
+        // Nor is room asked for once the work is spent: the points left stay
+        // where they are drawn first.
+        let found = clear.is_some() || !work.spend(0);
         let (square, label) = clear
             .or_else(|| place(&squares, SquareLines::Alone(0.0), steps, false))
             .or_else(|| place(&squares, SquareLines::Moved, ACP_STEPS, true))

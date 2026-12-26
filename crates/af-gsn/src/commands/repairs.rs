@@ -23,7 +23,7 @@
 //! may change what R16 or R17 draw, or an `ArtifactReference` the view
 //! cannot decide, is made on a copy.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sacm::model::Document;
 
@@ -240,9 +240,9 @@ fn found<'v>(
                     )
                 })
                 .collect();
-            lines
-                .iter()
-                .filter(|line| !circle_without(&members, &lines, **line))
+            circle_needs(&members, &lines)
+                .into_iter()
+                .map(|at| lines[at])
                 .map(|(relationship, from, to)| remove_line(document, view, relationship, from, to))
                 .collect()
         }
@@ -473,9 +473,76 @@ fn remove_line(
     }
 }
 
-/// Whether `members` still support each other in a circle without `gone`,
+/// The lines, by their place in `lines` and in that order, without which
+/// `members` no longer support each other in a circle: every member then does
+/// not reach every other. All of a line's ends are members.
+///
+/// Every member is reached from one of them by a tree of lines, and reaches it
+/// by another. Without a line in neither tree both are whole, so only the
+/// trees' lines are tried: fewer than two for each member, where a circle of a
+/// few hundred goals may have a hundred thousand lines.
+fn circle_needs(members: &HashSet<&str>, lines: &[(&str, &str, &str)]) -> Vec<usize> {
+    if members.len() == 1 {
+        // A circle by each line from it to itself.
+        return if lines.len() == 1 {
+            vec![0]
+        } else {
+            Vec::new()
+        };
+    }
+    let index: HashMap<&str, usize> = members
+        .iter()
+        .enumerate()
+        .map(|(at, member)| (*member, at))
+        .collect();
+    // From each member, the member at a line's other end and the line.
+    let mut onward: Vec<Vec<(usize, usize)>> = vec![Vec::new(); members.len()];
+    let mut back = onward.clone();
+    for (at, (_, from, to)) in lines.iter().enumerate() {
+        if let (Some(&from), Some(&to)) = (index.get(from), index.get(to)) {
+            onward[from].push((to, at));
+            back[to].push((from, at));
+        }
+    }
+    // The tree of lines that reaches every member without `gone`, if one does.
+    let tree = |next: &[Vec<(usize, usize)>], gone: Option<usize>| {
+        let mut reached = vec![false; next.len()];
+        reached[0] = true;
+        let mut queue = vec![0];
+        let mut tree = Vec::new();
+        while let Some(at) = queue.pop() {
+            for &(other, line) in &next[at] {
+                if Some(line) != gone && !reached[other] {
+                    reached[other] = true;
+                    tree.push(line);
+                    queue.push(other);
+                }
+            }
+        }
+        (tree.len() + 1 == next.len()).then_some(tree)
+    };
+    let mut needed = Vec::new();
+    for next in [&onward, &back] {
+        let Some(lines) = tree(next, None) else {
+            // They were in no circle: no line is what makes them one.
+            return (0..lines.len()).collect();
+        };
+        needed.extend(
+            lines
+                .into_iter()
+                .filter(|line| tree(next, Some(*line)).is_none()),
+        );
+    }
+    needed.sort_unstable();
+    needed.dedup();
+    needed
+}
+
+/// [`circle_needs`] asked of one line, as it was before: whether `members`
+/// still support each other in a circle without `gone`,
 /// one of `lines`: every member reaches every other by the lines left. A
 /// single member is a circle only by a line from it to itself.
+#[cfg(test)]
 fn circle_without(
     members: &HashSet<&str>,
     lines: &[(&str, &str, &str)],
@@ -512,9 +579,52 @@ fn circle_without(
 #[cfg(test)]
 mod tests {
     use super::super::{generated, reference};
-    use super::{Repairs, repairs};
+    use std::collections::HashSet;
+
+    use super::{Repairs, circle_needs, circle_without, repairs};
     use crate::view::view;
     use crate::wellformed::{Rule, check};
+
+    #[test]
+    fn the_lines_a_circle_needs_are_those_it_is_none_without() {
+        // Circles of every kind, by a fixed sequence of numbers: few lines and
+        // many, two lines between the same goals, a goal under itself.
+        let names = ["a", "b", "c", "d", "e", "f"];
+        let mut number = 7_u32;
+        let mut next = |below: usize| {
+            number = number.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (number >> 16) as usize % below
+        };
+        let (mut some, mut none) = (0, 0);
+        for _ in 0..3000 {
+            let members: HashSet<&str> = names[..1 + next(names.len())].iter().copied().collect();
+            let ring = if members.len() == 1 { 0 } else { members.len() };
+            let extra = next(6) + usize::from(ring == 0);
+            let relationships: Vec<String> = (0..ring + extra).map(|at| format!("r{at}")).collect();
+            let lines: Vec<(&str, &str, &str)> = relationships
+                .iter()
+                .enumerate()
+                .map(|(at, relationship)| {
+                    let (from, to) = if at < ring {
+                        (at, (at + 1) % ring)
+                    } else {
+                        (next(members.len()), next(members.len()))
+                    };
+                    (relationship.as_str(), names[from], names[to])
+                })
+                .collect();
+            let before: Vec<usize> = (0..lines.len())
+                .filter(|at| !circle_without(&members, &lines, lines[*at]))
+                .collect();
+            assert_eq!(circle_needs(&members, &lines), before, "{lines:?}");
+            if before.is_empty() {
+                none += 1
+            } else {
+                some += 1
+            }
+        }
+        assert!(some > 500 && none > 500, "{some} with, {none} without");
+    }
 
     #[test]
     fn every_problem_has_the_repairs_it_had_before_the_index() {

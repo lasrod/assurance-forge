@@ -285,6 +285,20 @@ impl<'a> Nearby<'a> {
         near
     }
 
+    /// How much has been read of all of them since this was last asked.
+    pub(crate) fn read(&self) -> usize {
+        [
+            self.nodes,
+            &self.lines.runs,
+            &self.circles,
+            &self.labels,
+            &self.acps,
+        ]
+        .into_iter()
+        .map(|near| near.index.read.take())
+        .sum()
+    }
+
     /// An ACP placed, which those placed after it keep clear of.
     pub(crate) fn placed(&mut self, acp: &AcpMark) {
         for rect in [acp.square, acp.label.rough_box()] {

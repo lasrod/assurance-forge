@@ -16,6 +16,8 @@
 //!
 //! It depends on libSACM alone, and does no I/O.
 
+use std::sync::Arc;
+
 use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 pub mod edit;
@@ -243,7 +245,7 @@ fn name(element: SacmElement<'_>) -> Option<String> {
 pub struct Occurrence {
     pub start: usize,
     pub end: usize,
-    pub term: String,
+    pub term: Arc<str>,
 }
 
 /// Finds the terms of a glossary in texts (L3), made once per glossary.
@@ -251,7 +253,7 @@ pub struct Occurrence {
 pub struct Matcher {
     /// Each term's text and id, the longest first; in document order among
     /// texts of one length.
-    terms: Vec<(String, String, Rule)>,
+    terms: Vec<(String, Arc<str>, Rule)>,
     /// The terms by the character their text starts with, each list in the
     /// order of `terms`: only those can start at a place (H5 of
     /// `docs/roadmap/responsiveness.md`).
@@ -286,7 +288,7 @@ impl Matcher {
     /// The matcher of the terms of the packages in `pattern`'s scope: the
     /// case's own for `None`.
     fn scoped(glossary: &Glossary, pattern: Option<&str>) -> Self {
-        let mut terms: Vec<(String, String, Rule)> = glossary
+        let mut terms: Vec<(String, Arc<str>, Rule)> = glossary
             .packages
             .iter()
             .filter(|package| package.pattern.as_deref() == pattern)
@@ -298,7 +300,7 @@ impl Matcher {
                 } else {
                     Rule::Words
                 };
-                (term.value.clone(), term.id.clone(), rule)
+                (term.value.clone(), Arc::from(term.id.as_str()), rule)
             })
             .collect();
         // The longest first, so "safety case" is found before "safety".
@@ -320,7 +322,7 @@ impl Matcher {
         let mut at = 0;
         while at < text.len() {
             let rest = &text[at..];
-            let here = |(value, _, rule): &&(String, String, Rule)| {
+            let here = |(value, _, rule): &&(String, Arc<str>, Rule)| {
                 rest.starts_with(value.as_str())
                     && (*rule == Rule::Substring || at_word_bounds(text, at, at + value.len()))
             };
@@ -462,7 +464,12 @@ mod tests {
         matcher
             .find(text)
             .into_iter()
-            .map(|occurrence| (&text[occurrence.start..occurrence.end], occurrence.term))
+            .map(|occurrence| {
+                (
+                    &text[occurrence.start..occurrence.end],
+                    occurrence.term.to_string(),
+                )
+            })
             .collect()
     }
 

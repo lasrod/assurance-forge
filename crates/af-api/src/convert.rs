@@ -1,5 +1,7 @@
 //! From the view's and the layout's types to the contract's.
 
+use std::collections::HashMap;
+
 use af_layout as layout;
 
 use crate::contract::{
@@ -719,7 +721,7 @@ pub(crate) fn packet(
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,
-    view: &af_gsn::view::View,
+    reviewed: &HashMap<&str, (&af_gsn::view::Node, bool)>,
 ) -> crate::contract::Problem {
     use crate::contract::{ArgumentValue, MessageArgument, ProblemElement, ProblemSource};
     let source = match problem.source {
@@ -759,15 +761,13 @@ pub(crate) fn problem(
             .elements
             .into_iter()
             .map(|id| {
-                let node = af_review::reviewed(view, &id);
+                let found = reviewed.get(id.as_str());
                 ProblemElement {
-                    identifier: node.map(af_gsn::view::Node::shown_identifier),
+                    identifier: found.map(|(node, _)| node.shown_identifier()),
                     // An ACP's description is drawn as no node, so has no kind.
-                    kind: view
-                        .nodes
-                        .iter()
-                        .find(|node| node.id == id)
-                        .map(|node| node_kind(node.kind)),
+                    kind: found
+                        .filter(|(_, drawn)| *drawn)
+                        .map(|(node, _)| node_kind(node.kind)),
                     id,
                 }
             })

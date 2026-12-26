@@ -111,7 +111,7 @@ fn its_glossary_is_defined_in_both_languages_and_used() {
         .flat_map(|language| view(&document, language).nodes)
         .filter_map(|node| node.statement)
         .flat_map(|statement| matcher.find(&statement))
-        .map(|found| found.term)
+        .map(|found| found.term.to_string())
         .collect();
     let unused: Vec<&String> = english
         .iter()
