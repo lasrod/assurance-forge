@@ -147,7 +147,9 @@ are only in the recovery copy is an unsaved review.
   the ones that can be read are offered, the others marked without a word, as
   they were said then. A Discard that fails is said. The copies set aside are
   read one after another, and those of the file asked for are all held in
-  memory until the newest is offered.
+  memory until the newest is offered. A storage that has never answered (a
+  private window, blocked site data) is not spoken of at each open: only
+  changes that cannot be kept are said, as R8 has it.
 
 **The questions the user answered** on 11 December 2026, each with the
 option proposed: (1) the save state's names, kept as built in #1056 (SG4);
