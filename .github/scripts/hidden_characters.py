@@ -13,7 +13,8 @@ not text cannot be read at all, so each is listed with its SHA-256.
 
 What git has in its index is read, not the files on the disk. The submodules
 are other repositories, pinned to a commit, and are not read. Japanese and
-accented letters are let through wherever they are, in code too.
+accented letters are let through wherever they are, in code too. A sign that is
+plain to see and missing below may be added.
 
 Its tests: `python -m unittest discover -s .github/scripts`.
 """
@@ -34,7 +35,11 @@ LISTED = ".github/binary-files.txt"
 # needs it, never one that is not shown or that looks like an ASCII letter.
 RANGES = (
     (0x20, 0x7E),  # printable ASCII
-    (0xC0, 0xFF),  # accented Latin letters, with the signs for times and divided by
+    (0xC0, 0x130),  # accented Latin letters, with the signs for times and divided by
+    (0x134, 0x137),  # more of them, without the dotless i, ligatures and what looks like two letters
+    (0x139, 0x13E),
+    (0x141, 0x148),
+    (0x14A, 0x17E),
     (0x3041, 0x3096),  # hiragana
     (0x309D, 0x309E),  # its iteration marks
     (0x30A1, 0x30FE),  # katakana, with its middle dot and long sound
@@ -42,32 +47,53 @@ RANGES = (
 )
 SYMBOLS = (
     "\n\t"
-    "\u00a7\u00a9\u00b0\u00b1\u00b2\u00b3\u00b7\u00b9"  # section, copyright, degree, plus-minus, superscripts, middle dot
+    "\u00a3\u00a7\u00a9\u00ab\u00ae\u00b0\u00b1\u00b2\u00b3\u00b7\u00b9\u00bb"  # pound, section, copyright, registered, degree, superscripts, quotation marks
+    "\u2022\u20ac\u2122"  # bullet, euro, trade mark
     "\u2012\u2013\u2014\u2018\u2019\u201c\u201d\u2020\u2026\u203a"  # dashes, quotation marks, dagger, ellipsis
-    "\u2190\u2191\u2192\u2193\u2194\u21aa\u21e7"  # arrows
-    "\u2212\u221a\u2248\u2265\u22ef"  # minus, root, about, at least, dots
+    "\u2190\u2191\u2192\u2193\u2194\u21aa\u21d2\u21e7"  # arrows
+    "\u2212\u221a\u221e\u2248\u2260\u2264\u2265\u22ef"  # minus, root, infinity, comparisons, dots
     "\u2318\u2325"  # the Mac's keys
-    "\u2500\u2502\u2514"  # lines of a tree
+    "\u2500\u2502\u250c\u2510\u2514\u2518\u251c\u2524\u252c\u2534\u253c"  # lines of a tree or a table
     "\u25b8\u25be\u25c6\u25cf\u2713\u2714"  # triangles, diamond, circle, check marks
-    "\u3001\u3002\u3005\u3006\u3007"  # Japanese punctuation and signs
+    "\u3001\u3002\u3005\u3006"  # Japanese punctuation and signs
     "\u3008\u3009\u300a\u300b\u300c\u300d\u300e\u300f\u3010\u3011\u3014\u3015\u301c"  # Japanese brackets, wave dash
-    "\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\uff5e"  # full-width punctuation
+    "\uff01\uff05\uff06\uff08\uff09\uff0b\uff0c\uff0f\uff1a\uff1b\uff1c\uff1d\uff1e\uff1f\uff3b\uff3d\uff5e"  # full-width punctuation
 )
 CLASS = "".join(f"{re.escape(chr(first))}-{re.escape(chr(last))}" for first, last in RANGES)
 OTHER = re.compile(f"[^{CLASS}{re.escape(SYMBOLS)}]")
 
 FILE, PROGRAM, SUBMODULE = "100644", "100755", "160000"
+# What git is told to do with the files. Other attributes have it write other
+# bytes to the disk than those read here (`working-tree-encoding`, `filter`),
+# or show no change of a text (`-diff`).
+ATTRIBUTES = re.compile(
+    r"#.*|[\w*./-]+ text(?:=auto)?(?: eol=lf)?|\*\.(?:icns|ico|otf|pdf|png|ttf|woff2?|zip) binary|"
+)
+# Code after so many spaces is out of a reader's sight.
+FAR = re.compile(r"\S {100}")
+
 NAME = re.compile(r"[A-Za-z0-9_.@+()\[\]/ -]+")
 ENTRY = re.compile(r"([0-9a-f]{64})  (.+)")
 
 
 def text_problems(text: str) -> list[str]:
     """The characters of a text that may not be written, by line."""
-    return [
-        f"line {number}: U+{ord(other.group()):04X} {unicodedata.name(other.group(), 'a character without a name')}"
-        for number, line in enumerate(text.split("\n"), 1)
-        for other in OTHER.finditer(line)
-    ]
+    problems = []
+    for number, line in enumerate(text.split("\n"), 1):
+        problems += [
+            f"line {number}: U+{ord(other.group()):04X} {unicodedata.name(other.group(), 'a character without a name')}"
+            for other in OTHER.finditer(line)
+        ]
+        if FAR.search(line):
+            problems.append(f"line {number}: more after 100 spaces, out of sight")
+    return problems
+
+
+def attribute_problems(path: str, text: str) -> list[str]:
+    """The lines of a `.gitattributes` that may have git show or write other than what is in it."""
+    if path != ".gitattributes":
+        return ["only the one at the repository's root is known"]
+    return [f"line {number}: not an attribute known here: {line}" for number, line in enumerate(text.split("\n"), 1) if not ATTRIBUTES.fullmatch(line)]
 
 
 def listed_files(text: str) -> tuple[dict[str, str], list[str]]:
@@ -110,6 +136,8 @@ def problems_of(files: list[tuple[str, str, bytes]], listed: dict[str, str]) -> 
             problems.append(f"{path}: not text, and not listed in {LISTED}")
         else:
             problems += [f"{path}: {problem}" for problem in text_problems(text)]
+            if path.lower().rpartition("/")[2] == ".gitattributes":
+                problems += [f"{path}: {problem}" for problem in attribute_problems(path, text)]
     there = {path for _, path, _ in files}
     problems += [f"{LISTED}: {path} is not in the repository" for path in listed if path not in there]
     return problems

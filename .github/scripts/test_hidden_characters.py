@@ -11,6 +11,8 @@ class Characters(unittest.TestCase):
         for text in (
             "let a = 1;\n\tb();\n",
             "Br\u00e4nnstr\u00f6m \u00a7 2.1 \u2013 \u201cso\u201d \u2026 3 \u2212 1, File \u25b8 Open, \u2318O",
+            "T\u014dky\u014d, \u0141\u00f3d\u017a \u2264 5 \u20ac",
+            "\u251c\u2500\u2500 src\n\u2514\u2500\u2500 a",
             "\u5b89\u5168\u6027\u3092\u78ba\u8a8d\u3059\u308b\uff08\u4f8b\uff09\u3001\u30e6\u30fc\u30b6\u30fc\u3002",
         ):
             self.assertEqual(text_problems(text), [], ascii(text))
@@ -42,6 +44,8 @@ class Characters(unittest.TestCase):
             "the Greek omicron": "\u03bf",
             "a dotless i": "\u0131",
             "a full-width letter": "\uff41",
+            "a long s": "\u017f",
+            "the ideographic zero": "\u3007",
             "a mathematical letter": "\U0001d41a",
             "a letter of a Roman numeral": "\u2170",
             "a division slash": "\u2215",
@@ -51,6 +55,11 @@ class Characters(unittest.TestCase):
 
     def test_a_problem_names_the_line_and_the_character(self):
         self.assertEqual(text_problems("one\ntwo \u202e\n"), ["line 2: U+202E RIGHT-TO-LEFT OVERRIDE"])
+
+
+    def test_code_out_of_sight_is_refused(self):
+        self.assertEqual(text_problems("a" + " " * 60 + "// b\n" + " " * 200 + "c"), [])
+        self.assertIn("out of sight", text_problems("// a" + " " * 100 + "run()")[0])
 
 
 class Files(unittest.TestCase):
@@ -72,6 +81,23 @@ class Files(unittest.TestCase):
         self.assertIn("a name", problems_of([(FILE, "a\u202etxt.exe", b"")], {})[0])
         self.assertIn("a name", problems_of([(SUBMODULE, "ex\u0430mples", b"")], {})[0])
         self.assertEqual(problems_of([(PROGRAM, "ui/a (1).sh", b"echo\n"), (SUBMODULE, "examples", b"")], {}), [])
+
+    def test_git_is_told_nothing_that_changes_or_hides_a_file(self):
+        good = "# words\n* text=auto eol=lf\n\n*.sacm text eol=lf\ntestdata/** text eol=lf\n*.png binary\n"
+        self.assertEqual(problems_of([(FILE, ".gitattributes", good.encode())], {}), [])
+        for line in (
+            "a.mjs working-tree-encoding=GBK",
+            "*.exe filter=lfs",
+            "*.md -diff",
+            "*.md binary",
+            "*.md text eol=lf -diff",
+            "[attr]text filter=x",
+            "*.ts ident",
+            "*.rs linguist-generated",
+        ):
+            self.assertIn("not an attribute", problems_of([(FILE, ".gitattributes", line.encode())], {})[0], line)
+        self.assertIn("only the one", problems_of([(FILE, "ui/.gitattributes", b"")], {})[0])
+        self.assertIn("only the one", problems_of([(FILE, ".GitAttributes", b"")], {})[0])
 
     def test_the_list_is_read_strictly(self):
         digest = "0" * 64

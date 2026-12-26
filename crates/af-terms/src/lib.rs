@@ -419,7 +419,7 @@ pub(crate) fn is_combining(character: char) -> bool {
 pub(crate) fn is_cjk(character: char) -> bool {
     matches!(
         character,
-        '\u{3005}'..='\u{3007}'   // 々, 〆, 〇
+        '\u{3005}'..='\u{3007}'   // 々, 〆, and the zero
         | '\u{3040}'..='\u{309F}' // hiragana
         | '\u{30A0}'..='\u{30FF}' // katakana, with ー
         | '\u{31F0}'..='\u{31FF}' // katakana phonetic extensions
