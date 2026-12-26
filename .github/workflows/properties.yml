@@ -97,7 +97,7 @@ jobs:
       - run: cargo build -p af-desktop --release --features custom-protocol
       # The runner is an administrator, whose WebView2 takes its arguments
       # from a policy, not the environment.
-      - name: The check notices a request to another computer
+      - name: The check notices a request to another computer, and a connection
         run: node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --policy --use testdata/sacm/prechecks.sacm.xmi --ask-outside --seconds 30
       - name: Connections while a case is opened, edited, saved and exported
         run: node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --policy --use testdata/sacm/prechecks.sacm.xmi

@@ -27,14 +27,14 @@ export function freePort() {
   });
 }
 
-/** The page of the application whose webview listens on `port`. */
-export async function pageAt(port) {
+/** The page of the application whose webview listens on `port`, within a minute; `ended` says whether the application has. */
+export async function pageAt(port, ended) {
   // The interface's own Playwright; no browser of its is needed.
   const { chromium } = await import(new URL('../../../ui/node_modules/@playwright/test/index.mjs', import.meta.url).href);
   let last;
-  for (let tries = 0; tries < 60; tries += 1) {
+  for (const until = Date.now() + 60_000; Date.now() < until && !ended(); ) {
     try {
-      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 });
       const page = browser.contexts()[0]?.pages()[0];
       if (page) {
         page.setDefaultTimeout(30_000);
@@ -76,16 +76,32 @@ export async function use(page, { file, folder, pid }) {
 
 /**
  * The page asks for something outside the computer, its policy set aside for
- * it: what the check is to notice.
+ * it, which the webview's arguments refuse before any connection; and it
+ * connects to a port opened here, which they do not. The check is to notice
+ * both. Gives the port.
  */
 export async function askOutside(page) {
   const session = await page.context().newCDPSession(page);
   await session.send('Page.setBypassCSP', { enabled: true });
   await page.reload();
+  let connected = 0;
+  const server = createServer((socket) => {
+    connected += 1;
+    socket.on('error', () => undefined);
+    socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
+  });
+  await new Promise((done, fail) => server.on('error', fail).listen(0, '127.0.0.1', done));
+  const { port } = server.address();
   await page.evaluate(
-    (address) => Promise.race([fetch(`http://${address}/`, { mode: 'no-cors' }).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]).then(() => undefined),
-    NOBODY,
+    (hosts) =>
+      Promise.all(
+        hosts.map((host) => Promise.race([fetch(`http://${host}/`, { mode: 'no-cors' }).catch(() => undefined), new Promise((done) => setTimeout(done, 5000))])),
+      ).then(() => undefined),
+    [NOBODY, `probe.localhost:${port}`],
   );
+  server.close();
+  if (!connected) throw new Error('the page did not reach the port opened for it');
+  return port;
 }
 
 async function until(holds, otherwise) {

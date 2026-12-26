@@ -23,10 +23,13 @@
 //
 // With `--use <case>` it is used instead of left alone (#1679): started with a
 // copy of that case, which is edited, saved and exported (`network-use.mjs`),
-// then left open for the rest of the time. This takes a build of the interface
-// that ships, not a placeholder page. With `--ask-outside` the page then asks
-// for an address outside the computer, and the check passes only when it has
-// noticed: `.github/workflows/properties.yml` runs both each week.
+// then left open for the rest of the time, and for 30 seconds at least. This
+// takes a build of the interface that ships, not a placeholder page. With
+// `--ask-outside` the page then asks for an address outside the computer, and
+// connects to a port of the computer itself, and the check passes only when
+// it has noticed both and nothing else: `.github/workflows/properties.yml`
+// runs both each week. Requests of the webview's own that its arguments refuse
+// are printed, and fail nothing.
 //
 //   pnpm --dir ui wasm && pnpm --dir ui build
 //   cargo build -p af-desktop --release --features custom-protocol
@@ -94,19 +97,25 @@ app.on('error', (error) => {
 });
 app.on('exit', (code) => (exited = code ?? 'signal'));
 
-const until = Date.now() + seconds * 1000;
+let until = Date.now() + seconds * 1000;
+let since = Date.now();
 let unused = null;
+/** The port of the computer the page connected to for `--ask-outside`. */
+let known = null;
 if (sample) {
   try {
-    const page = await pageAt(port);
+    const page = await pageAt(port, () => exited !== null);
+    since = Date.now();
     await use(page, { file, folder: scratch, pid: app.pid });
-    if (outsideAsked) await askOutside(page);
+    if (outsideAsked) known = await askOutside(page);
+    until = Math.max(until, Date.now() + 30_000);
   } catch (error) {
     unused = error.message;
   }
 }
 while (Date.now() < until && exited === null && unused === null) await wait(1000);
 const early = exited;
+const open = Math.round((Date.now() - since) / 1000);
 
 if (exited === null) {
   // The application alone is stopped: its window would ask the page before it
@@ -125,7 +134,8 @@ const failures = [];
 if (unused !== null) failures.push(`the application was not used as it should be: ${unused}`);
 const outside = new Map();
 let loopback = 0;
-if (early !== null) failures.push(`af-desktop ended on its own (${early}) before the ${seconds} s were over`);
+const reached = new Set();
+if (early !== null) failures.push(`af-desktop ended on its own (${early}) after ${open} s`);
 else if (!existsSync(logFile)) failures.push('the webview wrote no network log, so nothing was checked');
 else {
   const log = parse(readFileSync(logFile, 'utf8'));
@@ -139,11 +149,15 @@ try {
   console.warn(`network-check: the scratch folder ${scratch} is left behind: ${error.message}`);
 }
 if (outsideAsked && unused === null) {
-  const noticed = failures.some((failure) => failure === `the page asked for ${NOBODY}`);
-  for (const failure of failures) console.log(`network-check, as it should: ${failure}`);
-  if (noticed) console.log('network-check: a request of the page to another computer is noticed');
-  else console.error(`network-check: the page asked for ${NOBODY}, and the check did not notice`);
-  process.exit(noticed ? 0 : 1);
+  const expected = `the page asked for ${NOBODY}`;
+  const at = failures.indexOf(expected);
+  if (at < 0) failures.push(`the page asked for ${NOBODY}, and the check did not notice`);
+  else failures.splice(at, 1);
+  if (![...reached].some((address) => address.endsWith(`:${known}`))) failures.push(`the page connected to port ${known} of the computer, and the check did not notice`);
+  if (!failures.length) {
+    console.log("network-check: a request of the page to another computer is noticed, and so is a connection");
+    process.exit(0);
+  }
 }
 if (failures.length) {
   for (const failure of failures) console.error(`network-check: ${failure}`);
@@ -165,15 +179,22 @@ function read(log) {
   }
   const udp = new Map();
   const asked = new Set();
+  const refused = new Set();
   let lookups = 0;
   for (const event of log.events) {
     const name = names.get(event.type);
     const address = event.params?.address;
     if (name === 'UDP_CONNECT' && address) udp.set(event.source.id, address);
     // A UDP socket connected sends nothing: Chromium asks the system for a route so.
-    if (name === 'TCP_CONNECT_ATTEMPT' && address) count(`tcp ${address}`, address);
+    // The event that begins an attempt names the address; the one that ends it need not.
+    if (name === 'TCP_CONNECT_ATTEMPT' && (address || event.phase === log.constants.logEventPhase.PHASE_BEGIN)) {
+      const to = address ?? 'an address the log does not give';
+      count(`tcp ${to}`, to);
+    }
     if (LOOKUPS.includes(name)) lookups += 1;
-    if (/\.localhost(:\d+)?$/.test(event.params?.initiator ?? '')) for (const host of hostAsked(event, names)) asked.add(host);
+    // The page's own requests, or those of a document with no origin in it (`null`).
+    const pages = /^null$|\.localhost(:\d+)?$/.test(event.params?.initiator ?? '');
+    for (const host of hostAsked(event, names)) (pages ? asked : refused).add(host);
     if (name === 'UDP_BYTES_SENT') {
       const to = address ?? udp.get(event.source.id) ?? 'an address the log does not give';
       count(`udp ${to}`, to);
@@ -182,12 +203,13 @@ function read(log) {
   // The webview writes to the log as it closes, so one that ended early leaves it short.
   const times = log.events.map((event) => Number(event.time));
   const logged = times.length ? (times.reduce((a, b) => Math.max(a, b)) - times.reduce((a, b) => Math.min(a, b))) / 1000 : 0;
-  if (logged < seconds * 0.9) failures.push(`the network log covers ${Math.round(logged)} s of ${seconds}: the rest was not checked`);
+  if (logged < open * 0.9) failures.push(`the network log covers ${Math.round(logged)} s of ${open}: the rest was not checked`);
   for (const host of asked) failures.push(`the page asked for ${host}`);
   if (lookups) failures.push(`the webview looked a host up, ${lookups} event(s)`);
   for (const [what, times] of outside) failures.push(`the webview connected outside the computer: ${what}, ${times} time(s)`);
   if (outside.size || lookups) failures.push(`what it asked for: ${[...new Set(log.events.flatMap((event) => hostAsked(event, names)))].join(', ')}`);
-  console.log(`network-check: ${log.events.length} events in ${seconds} s, ${loopback} connection(s) to the computer itself`);
+  console.log(`network-check: ${log.events.length} events in ${open} s, ${loopback} connection(s) to the computer itself`);
+  if (refused.size) console.log(`network-check: the webview itself asked for ${[...refused].join(', ')}`);
 }
 
 /** `reg <verb>` on the policy that gives this executable's WebView2 its arguments. */
@@ -198,7 +220,10 @@ function reg(verb, ...rest) {
 
 /** Counts a connection to `address`, unless it is the loopback's. */
 function count(what, address) {
-  if (/^(127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(address)) loopback += 1;
+  if (/^(127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(address)) {
+    loopback += 1;
+    reached.add(address);
+  }
   else outside.set(what, (outside.get(what) ?? 0) + 1);
 }
 
