@@ -68,12 +68,13 @@ export function useProposals({
   const wantedNode = useRef<{ node: string; proposal: string | null } | null>(null);
   useEffect(() => {
     const wanted = wantedNode.current;
-    if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
+    // The history says it is open before its diagram is drawn (#1744).
+    if (!wanted || !diagram || diagram.revision !== history?.revision || proposalOpen !== wanted.proposal) return;
     wantedNode.current = null;
     showNode(wanted.node);
     // Only once the proposal asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagram, proposalOpen]);
+  }, [diagram, history?.revision, proposalOpen]);
   // Accept… or Reject… asked of a proposal.
   const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' | 'acceptNeeded' } | null>(null);
   useEffect(() => {

@@ -1478,7 +1478,7 @@ export function App({
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
-  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guard(then), t, doc });
+  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guardSettled(then), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -1759,7 +1759,7 @@ export function App({
     // A file dropped on the Linked files dialog is for its rows, never the case.
     if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guard(() => doc.openFile(file));
+    if (file) guardSettled(() => doc.openFile(file, guardSettled));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -1886,7 +1886,8 @@ export function App({
     openRow && openRow.description
       ? {
           package: openRow,
-          revision: history?.revision ?? null,
+          // The packages come with the diagram: the history may be of an edit not drawn yet (#1744).
+          revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
           onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
           onRename: () =>
@@ -2280,7 +2281,7 @@ export function App({
   useEffect(() => saveLayout(layout), [layout]);
 
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
+  const { guardSettled, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2311,7 +2312,7 @@ export function App({
         }, () => setReloadAsk(true));
     });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
-  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
+  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard: guardSettled, linkedGate, doc });
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
@@ -2466,10 +2467,15 @@ export function App({
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
   const { chooseFile: chooseWith, editsPending } = doc;
-  const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
-  const openRecent = (id: string) => guard(() => doc.openRecent(id));
+  // The browser opens a file input only in the click or key itself, or shortly
+  // after: what is not saved is asked about once a file is chosen (#1744).
+  const chooseFile = useCallback(() => {
+    if (core?.openDialog) guardSettled(() => chooseWith(() => undefined));
+    else input.current?.click();
+  }, [chooseWith, core, guardSettled]);
+  const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
-  const openExample = () => guardSettled(doc.openExample);
+  const openExample = () => guardSettled(() => doc.openExample(guardSettled));
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -2550,7 +2556,7 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guard(() => void doc.closeFile());
+  const closeFile = () => guardSettled(() => void doc.closeFile());
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
@@ -3100,8 +3106,9 @@ export function App({
         hidden
         data-testid="open-file"
         onChange={(event) => {
-          doc.openFile(event.target.files?.[0]);
+          const file = event.target.files?.[0];
           event.target.value = '';
+          if (file) guardSettled(() => doc.openFile(file, guardSettled));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the
@@ -3122,7 +3129,7 @@ export function App({
             onNewCase={newCase}
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
-            onExample={doc.openExample}
+            onExample={() => doc.openExample()}
             onAgents={core?.agents ? agentLink.show : null}
             recent={recent}
             recentRead={doc.recentRead}
