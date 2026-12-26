@@ -252,9 +252,15 @@ interface Kept {
   fitted: boolean;
   /** The SACM id of the node selected. */
   selected: string | null;
-  /** The nodes whose rows were collapsed, and whether the details were closed, kept when the same view is drawn again. */
+  /** The nodes whose rows were collapsed, and whether the reader closed the details, kept when the same view is drawn again. */
   folded: ReadonlySet<number>;
-  detailsHidden: boolean;
+  detailsClosed: boolean;
+  /** Whether the view was still to move to the node selected. */
+  revealing: boolean;
+  /** The Navigator: the node of the row the keys were on, whether it had the focus, and how far it was scrolled. */
+  row: number | null;
+  treeFocused: boolean;
+  scrolled: number;
   /** The wheel's last judgement, so a touchpad's flick goes on panning across a redraw (#1318). */
   wheel: WheelSeen | null;
 }
@@ -291,7 +297,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     onSelect: null,
     ...chosen,
   };
-  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, folded: new Set(), detailsHidden: true, wheel: null };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, folded: new Set(), detailsClosed: false, revealing: false, row: null, treeFocused: false, scrolled: 0, wheel: null };
   let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
@@ -307,8 +313,11 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     // Another view starts where it fits, nothing selected but what opens it.
     if (view !== shownAt) {
       kept.view = null;
-      kept.selected = null;
       kept.folded = new Set();
+    }
+    if (opening.keepView !== true) {
+      kept.selected = null;
+      kept.revealing = false;
     }
     shownAt = view;
     mounting = true;
@@ -580,7 +589,6 @@ function mountView(
   });
   svg.append(hits);
 
-  // What the viewer shows: the view, the row the keys are on, the rows collapsed, the node selected.
   /** Calls `then` before the next frame is drawn, unless the view is torn down first. */
   const frames = new Set<number>();
   const nextFrame = (then: () => void): number => {
@@ -594,6 +602,7 @@ function mountView(
   cleanups.push(() => frames.forEach((frame) => page.window.cancelAnimationFrame(frame)));
   /** The frame that moves the view to the node selected last. */
   let revealing = 0;
+  // What the viewer shows: the view, the row the keys are on, the rows collapsed, the node selected.
   let view: View = { x: 0, y: 0, scale: 1 };
   let size: Size = { width: 1, height: 1 };
   let fitted = true;
@@ -653,6 +662,8 @@ function mountView(
     return item;
   });
   tree.append(...items);
+  /** Whether the row `index` is a branch, which collapses. */
+  const canFold = (index: number) => !rows[index].reference && hasChildren(rows, index);
 
   const setRect = (rect: SVGRectElement, box: Box | null, pad: number) => {
     if (!box) {
@@ -832,11 +843,13 @@ function mountView(
     }
     details.replaceChildren(...parts);
     details.hidden = false;
+    kept.detailsClosed = false;
   };
   const closeDetails = (focusTree: boolean) => {
     if (details.hidden) return;
     closeTip(false);
     details.hidden = true;
+    kept.detailsClosed = true;
     if (focusTree && at >= 0) items[at].focus({ preventScroll: true });
   };
 
@@ -972,33 +985,35 @@ function mountView(
       const fragment = fragmentOfNode(index) ?? '';
       if (location.hash !== fragment) page.window.history.replaceState(page.window.history.state, '', fragment || `${location.pathname}${location.search}`);
     }
-    if (byReader) options.onSelect?.({ node: nodes[index], name: nameOf(nodes, index), view: shown });
     // The details take room from the drawing: shown once it is laid out again, the latest node selected alone.
+    showNode(index);
+    // Told last: the page may draw the view again at once.
+    if (byReader) options.onSelect?.({ node: nodes[index], name: nameOf(nodes, index), view: shown });
+  };
+  /** The view moved to show the node at `index`, at the next frame. */
+  function showNode(index: number) {
     page.window.cancelAnimationFrame(revealing);
+    kept.revealing = true;
     revealing = nextFrame(() => {
+      kept.revealing = false;
       measure();
       moveTo(reveal(view, boxOf(index), size));
     });
-  };
+  }
   /**
    * The node at `index` selected as it was before the same view was drawn again for a page's new choice (X5):
-   * the view, the rows collapsed and the details closed stay as the reader left them (#1773).
+   * the view, the rows collapsed and the details closed stay as the reader left them (#1773), but a view still
+   * to move to the node moves.
    */
   const selectAgain = (index: number) => {
     if (!visible[index]) return;
     const own = rowOfNode(rows, folded, shownCopy(nodes, index, visible));
-    if (own) {
-      const shownRows = new Set(reachable(rows, folded));
-      // The keys on its row, or on the collapsed one it is under.
-      at = own.row;
-      while (at > 0 && !shownRows.has(at)) at -= 1;
-    }
     items.forEach((item, row) => item.setAttribute('aria-selected', String(row === own?.row)));
-    showTree();
     marked = index;
     markSelection();
-    if (!kept.detailsHidden) showDetails(index);
-    nextFrame(() => measure());
+    if (!kept.detailsClosed) showDetails(index);
+    if (kept.revealing) showNode(index);
+    else nextFrame(() => measure());
   };
 
   /** The keys on the row `row`: it focused, and its node ringed and moved into view (DX13). */
@@ -1326,7 +1341,14 @@ function mountView(
   kept.view = view;
   kept.fitted = fitted;
   apply();
-  if (opening.keepView === true) folded = new Set(rows.flatMap((row, index) => (!row.reference && kept.folded.has(row.node) && hasChildren(rows, index) ? [index] : [])));
+  if (opening.keepView === true) {
+    folded = new Set(rows.flatMap((row, index) => (canFold(index) && kept.folded.has(row.node) ? [index] : [])));
+    // The keys on the row they were on, or on the collapsed one it is under.
+    const row = rows.findIndex((each) => each.node === kept.row);
+    const shownRows = new Set(reachable(rows, folded));
+    if (row >= 0) at = row;
+    while (at > 0 && !shownRows.has(at)) at -= 1;
+  }
   showTree();
   // The page's selection (X5), unless a link names a node.
   const selectNamed = (name: string) => {
@@ -1350,12 +1372,20 @@ function mountView(
     const location = page.window.location;
     if (links && location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(page.window.history.state, '', `${location.pathname}${location.search}`);
   }
+  if (opening.keepView === true) {
+    navigator.scrollTop = kept.scrolled;
+    if (kept.treeFocused && at >= 0) items[at].focus({ preventScroll: true });
+  }
   if (opening.focus === 'picker') picker?.focus();
   else if (opening.focus === 'tree' && at >= 0) items[at].focus({ preventScroll: true });
   return {
     teardown: () => {
-      kept.folded = new Set([...folded].map((row) => rows[row].node));
-      kept.detailsHidden = details.hidden;
+      // A node collapsed whose row is not among these, in a subset without it, stays so for when it is.
+      const here = new Set(rows.flatMap((row, index) => (canFold(index) ? [row.node] : [])));
+      kept.folded = new Set([...[...kept.folded].filter((node) => !here.has(node)), ...[...folded].map((row) => rows[row].node)]);
+      kept.row = at >= 0 ? rows[at].node : null;
+      kept.treeFocused = treeFocused;
+      kept.scrolled = navigator.scrollTop;
       for (const cleanup of cleanups.splice(0)) cleanup();
       host.replaceChildren();
     },
@@ -1363,6 +1393,7 @@ function mountView(
     clear: () => {
       kept.selected = null;
       page.window.cancelAnimationFrame(revealing);
+      kept.revealing = false;
       items.forEach((item) => item.setAttribute('aria-selected', 'false'));
       marked = null;
       markSelection();

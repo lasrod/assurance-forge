@@ -258,6 +258,14 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         Some((from, Some(*index.get(edge.to.as_str())?)))
     };
 
+    // Whether a node has an argument of its own.
+    let argued = |node: usize| {
+        view.edges.iter().any(|edge| {
+            edge.kind == EdgeKind::SupportedBy
+                && matches!(ends(edge), Some((above, Some(_))) if above == node)
+        })
+    };
+
     let mut fragments = Vec::with_capacity(cuts.len() + 1);
     for fragment in 0..=cuts.len() {
         let mut drawn: BTreeSet<usize> = (0..count).filter(|&n| home[n] == fragment).collect();
@@ -272,7 +280,10 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 continue;
             }
             copies.insert(to);
-            if edge.kind == EdgeKind::SupportedBy && !down.contains(&to) {
+            // A goal challenged here whose argument is elsewhere says so too.
+            let continues = edge.kind == EdgeKind::SupportedBy
+                || (edge.kind == EdgeKind::Challenge && argued(to));
+            if continues && !down.contains(&to) {
                 down.push(to);
             }
         }
@@ -287,11 +298,7 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 && home[from] != fragment
             {
                 copies.insert(from);
-                let argued = view.edges.iter().any(|each| {
-                    each.kind == EdgeKind::SupportedBy
-                        && matches!(ends(each), Some((above, Some(_))) if above == from)
-                });
-                if argued && !down.contains(&from) {
+                if argued(from) && !down.contains(&from) {
                     down.push(from);
                 }
             }

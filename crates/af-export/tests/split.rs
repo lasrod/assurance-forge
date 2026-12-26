@@ -691,6 +691,19 @@ fn a_challenger_repeated_in_another_fragment_says_where_its_argument_is() {
         marks.contains(&("Gc".to_owned(), false, name(1))),
         "{marks:?}"
     );
+
+    // Challenging the goals themselves: G3, drawn beside it as a copy, has its
+    // argument in another fragment.
+    let mut view = view;
+    view.edges.retain(|edge| edge.kind == SupportedBy);
+    view.edges.push(edge("c1", "Gc", "G4", Challenge, false));
+    view.edges.push(edge("c2", "Gc", "G3", Challenge, false));
+    let laid = holds("synthetic", &view, &["G2", "G3"]);
+    let marks = drawn_marks(&laid[1].1);
+    assert!(
+        marks.contains(&("G3".to_owned(), false, name(2))),
+        "{marks:?}"
+    );
 }
 
 #[test]

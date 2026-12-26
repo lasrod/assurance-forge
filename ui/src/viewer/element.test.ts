@@ -346,6 +346,36 @@ describe('what the page changes leaves what the reader chose (#1773)', () => {
     viewer.destroy();
   });
 
+  it('a node chosen as the page draws the view again still comes into view', async () => {
+    const { host, viewer } = mounted(diagram(), { onSelect: () => viewer.update({ highlight: ['G1'] }) });
+    const stage = host.querySelector<HTMLElement>('.afv-stage')!;
+    for (let i = 0; i < 30; i += 1) stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const away = box(host);
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="1"]')!.click();
+    await frame();
+    expect(selected(host)).toBe('1');
+    expect(box(host)).not.toBe(away);
+    // The keys stay in the Navigator, on the row chosen.
+    expect((document.activeElement as HTMLElement).dataset.node).toBe('1');
+    viewer.destroy();
+  });
+
+  it('a node hidden by a subset and shown again has its details open, and its rows as they were', () => {
+    const { host, viewer } = mounted(diagram());
+    host.querySelector<HTMLElement>('[role=treeitem][data-node="1"]')!.click();
+    host.querySelector<HTMLElement>('[data-node="1"] .afv-row-toggle')!.click();
+    const navigator = host.querySelector<HTMLElement>('.afv-navigator')!;
+    navigator.scrollTop = 40;
+    viewer.update({ show: ['G1'] });
+    expect(host.querySelector<HTMLElement>('.afv-details')!.hidden).toBe(true);
+    viewer.update({ show: null });
+    expect(selected(host)).toBe('1');
+    expect(host.querySelector<HTMLElement>('.afv-details')!.hidden).toBe(false);
+    expect(host.querySelector('[role=treeitem][data-node="1"]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector<HTMLElement>('.afv-navigator')!.scrollTop).toBe(40);
+    viewer.destroy();
+  });
+
   it('a drawing still fitted is fitted after it', async () => {
     const { host, viewer } = mounted(diagram());
     const before = box(host);
@@ -439,6 +469,12 @@ describe('what the page changes leaves what the reader chose (#1773)', () => {
       element.setAttribute('view', 'M1');
       await vi.waitFor(() => expect(selected(host)).toBe('1'));
       expect(host.querySelector('.afv-details')?.textContent).toContain('MS1');
+      // Asked for again after another view, though the attribute held it all along.
+      element.removeAttribute('view');
+      await vi.waitFor(() => expect(selected(host)).toBe(null));
+      element.selected = 'MS1';
+      element.setAttribute('view', 'M1');
+      await vi.waitFor(() => expect(selected(host)).toBe('1'));
     } finally {
       element.remove();
       globalThis.fetch = fetched;

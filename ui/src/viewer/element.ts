@@ -193,7 +193,8 @@ export class AfDiagram extends HTMLElement {
   }
 
   attributeChangedCallback(name: string, was: string | null, value: string | null): void {
-    if (was === value || !this.isConnected) return;
+    // `selected` set to what it holds is asked for again: the view may have changed since (#1773).
+    if ((was === value && name !== 'selected') || !this.isConnected) return;
     if (name === 'src') void this.#load();
     else if (name === 'theme') this.#themeChanged();
     else if (name === 'selected') {
