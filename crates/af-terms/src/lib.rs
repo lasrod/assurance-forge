@@ -28,7 +28,19 @@ pub mod scope;
 pub mod text;
 pub mod tokens;
 
+/// The longest term looked for in texts, in characters (L3): each place of a
+/// text is compared with the terms, and a longer one, in a text nearly like
+/// it, would hold the core for as long as a file made to be slow asks.
+pub const TERM_LOOKED_FOR_MAX: usize = 1_000;
+
 impl Term {
+    /// Whether it is written longer than is looked for in texts
+    /// ([`TERM_LOOKED_FOR_MAX`]): its uses are not found, so whoever says
+    /// what a text uses says that it was not looked for.
+    pub fn too_long_to_find(&self) -> bool {
+        self.value.chars().nth(TERM_LOOKED_FOR_MAX).is_some()
+    }
+
     /// What the term is called where a title is shown, as a term context
     /// shows it (T4): its name, or its value when it has none or a name of
     /// spaces only.
@@ -45,6 +57,18 @@ impl Term {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Glossary {
     pub packages: Vec<Package>,
+}
+
+impl Glossary {
+    /// The case's own terms that no text is searched for
+    /// ([`Term::too_long_to_find`]).
+    pub fn not_looked_for(&self) -> impl Iterator<Item = &Term> {
+        self.packages
+            .iter()
+            .filter(|package| package.pattern.is_none())
+            .flat_map(|package| &package.terms)
+            .filter(|term| term.too_long_to_find())
+    }
 }
 
 /// A terminology package and the terms and categories it holds, at any
@@ -304,7 +328,8 @@ enum Rule {
 impl Matcher {
     /// The matcher of `glossary`'s terms, the case's own: a pattern
     /// package's terms are matched only in its own texts (TP5,
-    /// [`Matcher::of_pattern`]). A term with an empty text is never found.
+    /// [`Matcher::of_pattern`]). A term with an empty text is never found,
+    /// nor one of more than [`TERM_LOOKED_FOR_MAX`] characters.
     pub fn new(glossary: &Glossary) -> Self {
         Self::scoped(glossary, None)
     }
@@ -324,7 +349,7 @@ impl Matcher {
             .iter()
             .filter(|package| package.pattern.as_deref() == pattern)
             .flat_map(|package| &package.terms)
-            .filter(|term| !term.value.is_empty())
+            .filter(|term| !term.value.is_empty() && !term.too_long_to_find())
             .map(|term| {
                 let rule = if term.value.chars().any(is_cjk) {
                     Rule::Substring
@@ -821,6 +846,24 @@ mod tests {
             }
         }
         assert!(found > 10_000, "setup: {found} uses found");
+    }
+
+    /// The limit counts characters, not bytes, of any script.
+    #[test]
+    fn l3_a_term_of_1000_characters_is_found_and_a_longer_one_is_not() {
+        for letter in ["a", "あ"] {
+            for (length, uses) in [(1000, 1), (1001, 0)] {
+                let long = letter.repeat(length);
+                let made = matcher(&[("long", &long)]);
+                assert_eq!(made.find(&long).len(), uses, "{length} {letter}");
+            }
+            // A shorter one in its place is found as if it were alone.
+            let long = format!("{} brake", letter.repeat(1000));
+            let made = matcher(&[("long", &long), ("brake", "brake")]);
+            let found = made.find(&long);
+            assert_eq!(found.len(), 1);
+            assert_eq!(&*found[0].term, "brake");
+        }
     }
 
     #[test]

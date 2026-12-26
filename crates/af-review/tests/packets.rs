@@ -2933,3 +2933,130 @@ fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
     let children = field(&g1, "CHILDREN", "child_elements");
     assert_eq!(item(children, "A1")["element_type"], "");
 }
+
+/// `terms.sacm.xmi`, with a term of its glossary more, `value` defined as
+/// such, and G1's statement said to be `statement` where one is given.
+fn with_term(value: Option<&str>, statement: Option<&str>) -> Held {
+    let mut text = include_str!("../../../testdata/sacm/terms.sacm.xmi").to_owned();
+    if let Some(value) = value {
+        let term = format!(
+            "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"term_long\" value=\"{value}\"><name content=\"Long\"/><description xmi:id=\"d_long\"><content><value lang=\"en\" content=\"Defined.\"/></content></description></terminologyElement>\n    "
+        );
+        let at = text
+            .find("<terminologyElement")
+            .unwrap_or_else(|| panic!("setup: a term"));
+        text.insert_str(at, &term);
+    }
+    if let Some(statement) = statement {
+        let own = "This safety case shows the system is acceptably safe in its ODD, whatever the ODDS of failure.";
+        assert_eq!(text.matches(own).count(), 1, "setup: G1's statement");
+        text = text.replace(own, statement);
+    }
+    Held::new(parse(&text), "en")
+}
+
+/// The glossary's problems, but for those of the term added, which is new.
+fn glossary_problems(held: &Held) -> Vec<af_terms::problems::Finding> {
+    let nodes: Vec<af_terms::problems::Node<'_>> = held
+        .view
+        .nodes
+        .iter()
+        .map(|node| af_terms::problems::Node {
+            id: &node.id,
+            identifier: &node.identifier,
+            statement_of: None,
+        })
+        .collect();
+    af_terms::problems::problems(&held.document, &nodes)
+}
+
+/// Each node's packet, as an agent is sent it.
+fn sent(held: &Held) -> Vec<Value> {
+    let payloads = payload_schema::Payloads::published(catalogue());
+    held.view
+        .nodes
+        .iter()
+        .filter_map(|node| held.packet(&Review::new(), &node.id, None).ok())
+        .map(|packet| {
+            assert_eq!(payloads.problems(&packet), Vec::<String>::new());
+            serde_json::to_value(&packet).unwrap_or_default()
+        })
+        .collect()
+}
+
+/// A term of more than 1,000 characters is not looked for in texts, and the
+/// packet says so: its glossary is `partial`, not empty, with how many were
+/// not looked for. An acronym such a term contains is not reported as one
+/// the glossary does not define.
+#[test]
+fn l3_a_term_too_long_to_find_makes_the_glossary_partial() {
+    for (length, state_of, omitted) in [
+        (1000, Availability::Available, BTreeMap::new()),
+        (
+            1001,
+            Availability::Partial,
+            BTreeMap::from([("terms".to_owned(), 1)]),
+        ),
+    ] {
+        // Kana and an acronym: characters are counted, not bytes.
+        let value = format!("{} SOTIF", "あ".repeat(length - 6));
+        let held = with_term(Some(&value), Some(&format!("{value} holds.")));
+        let g1 = held.built("G1");
+        let glossary = package(&g1, "PROJECT_GLOSSARY");
+        assert_eq!(glossary.state, state_of, "{length}");
+        assert_eq!(glossary.omitted, omitted, "{length}");
+        assert!(glossary.when_absent.is_none());
+        let terms = field(&g1, "PROJECT_GLOSSARY", "terms");
+        assert_eq!(
+            terms
+                .as_array()
+                .is_some_and(|terms| terms.iter().any(|term| term["term"] == value.as_str())),
+            length == 1000
+        );
+        assert!(
+            glossary_problems(&held)
+                .iter()
+                .all(|finding| finding.text != "SOTIF"),
+            "{length}"
+        );
+        assert!(!sent(&held).is_empty());
+    }
+    // The setup reports it where no term has it.
+    let held = with_term(None, Some("SOTIF holds."));
+    assert!(
+        glossary_problems(&held)
+            .iter()
+            .any(|finding| finding.text == "SOTIF")
+    );
+}
+
+/// A glossary with no term too long to be looked for gives the packets and
+/// problems it did: a term of 1,000 characters that no text uses changes
+/// nothing, and one longer only the glossary's state and `omitted`.
+#[test]
+fn l3_a_glossary_without_a_term_too_long_is_sent_as_before() {
+    let own = with_term(None, None);
+    let before = sent(&own);
+    let problems = glossary_problems(&own);
+    assert!(!before.is_empty() && !problems.is_empty(), "setup");
+    let most = with_term(Some(&"x".repeat(1000)), None);
+    assert_eq!(sent(&most), before);
+    assert_eq!(glossary_problems(&most), problems);
+    let over = with_term(Some(&"x".repeat(1001)), None);
+    assert_eq!(glossary_problems(&over), problems);
+    for (mut now, before) in sent(&over).into_iter().zip(&before) {
+        let packages = now["data_packages"].as_array_mut();
+        for (now, before) in packages
+            .into_iter()
+            .flatten()
+            .zip(before["data_packages"].as_array().into_iter().flatten())
+        {
+            if now["id"] == "PROJECT_GLOSSARY" {
+                assert_eq!(now["state"], "partial");
+                assert_eq!(now["omitted"], json!({ "terms": 1 }));
+                *now = before.clone();
+            }
+        }
+        assert_eq!(&now, before);
+    }
+}

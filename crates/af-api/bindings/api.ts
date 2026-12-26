@@ -3750,7 +3750,8 @@ data: Record<string, unknown> | null,
 reason: PacketReason | null, 
 /**
  * For a `partial` package, how many items each list cut at the
- * catalogue's `max_items` left out, by the field's name.
+ * catalogue's `max_items` left out, by the field's name, and how many
+ * terms of the glossary were too long to be looked for (PK3).
  */
 omitted: Record<string, number>, };
 

@@ -19,7 +19,7 @@ use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 17] = [
+const SHAPES: [(&str, &str); 19] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
@@ -58,11 +58,16 @@ const SHAPES: [(&str, &str); 17] = [
         "cut",
         "n terms, each starting the next and ending within a word",
     ),
+    ("long", "a term of n bytes, and a text nearly like it"),
+    (
+        "full",
+        "n terms as long as are looked for, and a text nearly like them",
+    ),
 ];
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 21] = [
+const ALL: [(&str, usize); 23] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -84,6 +89,8 @@ const ALL: [(&str, usize); 21] = [
     ("paired", 100_000),
     ("nested", 4_000),
     ("cut", 2_500),
+    ("long", 1_000_000),
+    ("full", 3_000),
 ];
 
 /// The longest `all` lets a file take, and a Cancel wait, in milliseconds:
@@ -160,11 +167,16 @@ fn pattern(tokens: usize, parameters: usize) -> String {
 /// A case of one goal, 200,000 bytes of `word` again and again, and `terms`
 /// terms: an `a` after `word` no times, once, twice and so on.
 fn starting(word: &str, terms: usize) -> String {
+    let terms = (0..terms).map(|at| format!("{}a", word.repeat(at)));
+    glossary(terms, word.repeat(200_000 / word.len()).trim_end())
+}
+
+/// A case of one goal that says `text`, and `terms`.
+fn glossary(terms: impl IntoIterator<Item = String>, text: &str) -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sacm:AssuranceCasePackage xmlns:sacm=\"http://www.omg.org/spec/SACM/20220301\" xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmi:id=\"case\"><name content=\"Case\"/><terminologyPackage xmi:id=\"terms\"><name content=\"Terms\"/>",
     );
-    for at in 0..terms {
-        let value = format!("{}a", word.repeat(at));
+    for (at, value) in terms.into_iter().enumerate() {
         let _ = write!(
             xml,
             "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"p{at}\" value=\"{value}\"><name content=\"p{at}\"/></terminologyElement>"
@@ -173,7 +185,7 @@ fn starting(word: &str, terms: usize) -> String {
     xml.push_str(
         "</terminologyPackage><argumentPackage xmi:id=\"pkg\"><name content=\"Argument\"/>",
     );
-    goal(&mut xml, 0, word.repeat(200_000 / word.len()).trim_end());
+    goal(&mut xml, 0, text);
     xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
     xml
 }
@@ -200,6 +212,16 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "public" => return Some(metamodel(n)),
         "nested" => return Some(starting("a", n)),
         "cut" => return Some(starting("aa ", n)),
+        "long" => {
+            let text = "aa ".repeat(n / 3);
+            return Some(glossary([format!("{text}b")], text.trim_end()));
+        }
+        "full" => {
+            // Kana is compared at each character, not at each word.
+            let text = "あ".repeat(af_terms::TERM_LOOKED_FOR_MAX - 1);
+            let ends = ('㐀'..).take(n).map(|end| format!("{text}{end}"));
+            return Some(glossary(ends, &"あ".repeat(330_000)));
+        }
         _ => {}
     }
     let mut xml = String::from(
