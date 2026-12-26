@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, CodeBlock, Dialog, HelpTip, PropertyGrid, PropertyRow, Status } from '../design';
-import type { AgentFile, AgentServer, AgentTool, AgentToolName, AgentTools as Tools } from '../core/Core';
+import type { AgentFile, AgentServer, AgentTool, AgentToolName, AgentToolRefusal, AgentTools as Tools } from '../core/Core';
 import type { MessageKey } from '../i18n/messages';
 import { SERVER_NAME } from './agentSetup';
 
@@ -167,9 +167,27 @@ const FAILED: Record<string, MessageKey> = {
   'agent-tool-unwritten': 'agentToolFailedUnwritten',
   'agent-tool-command': 'agentToolFailedCommand',
   'agent-tool-unreadable': 'agentToolFailedUnreadable',
-  'agent-tool-lost': 'agentToolFailedLost',
   'agent-tool-not-kept': 'agentToolFailedNotKept',
+  'agent-tool-other': 'agentToolFailedOther',
+  'agent-tool-unread': 'agentToolFailedUnread',
 };
+/** Those that left a copy of what was there, and say where it is. */
+const FAILED_KEPT: Record<string, MessageKey> = {
+  'agent-tool-lost': 'agentToolFailedLost',
+  'agent-tool-not-kept': 'agentToolFailedNotKeptCopy',
+  'agent-tool-other': 'agentToolFailedOtherCopy',
+  'agent-tool-unread': 'agentToolFailedUnreadCopy',
+};
+
+/** Why the shell did not do it, as it says: an AgentToolRefusal, or the text of a command that failed otherwise. */
+function refusalText(error: unknown, tool: AgentTool, t: T): string {
+  const { code, copy } = typeof error === 'object' && error !== null && 'code' in error ? (error as AgentToolRefusal) : { code: String(error), copy: null };
+  const values = { client: NAMES[tool.tool], file: tool.settings ?? '' };
+  const kept = FAILED_KEPT[code];
+  // The copy the shell made, never the one foreseen in `tool.copy`.
+  if (copy && kept) return t(kept, { ...values, copy });
+  return t(FAILED[code] ?? 'agentToolFailed', values);
+}
 
 export function AgentToolList({
   tools: link,
@@ -252,17 +270,16 @@ export function AgentToolList({
     const run = action === 'disconnect' ? link.disconnect(tool.tool, tool.entry) : link.connect(tool.tool, tool.entry);
     void run
       .then(
-        () => {
+        (done) => {
           const restart = tool.tool === 'claudeDesktop';
           const said: MessageKey =
             action === 'connect' || action === 'replace' ? (restart ? 'agentToolDoneRestart' : 'agentToolDone') : restart ? 'agentToolGoneRestart' : 'agentToolGone';
-          say(t(said, { client }), false);
+          const text = t(said, { client });
+          // Another copy than the question named, or one it did not.
+          say(done.copy && done.copy !== tool.copy ? t('agentToolDoneCopy', { done: text, copy: done.copy }) : text, false);
           setFocusName(tool.tool);
         },
-        (error: unknown) => {
-          const code = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
-          say(t(FAILED[code] ?? 'agentToolFailed', { client, file: tool.settings ?? '', copy: tool.copy ?? '' }), true);
-        },
+        (error: unknown) => say(refusalText(error, tool, t), true),
       )
       // As the settings are now, whatever came of it.
       .then(() => read(tool.tool))

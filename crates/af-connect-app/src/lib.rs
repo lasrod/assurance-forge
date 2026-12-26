@@ -54,12 +54,12 @@ fn agent_tools() -> Vec<Found> {
 }
 
 #[tauri::command(async)]
-fn connect_agent_tool(tool: Tool, seen: Option<String>) -> Result<Done, String> {
+fn connect_agent_tool(tool: Tool, seen: Option<String>) -> Result<Done, af_connect::Refusal> {
     shell::connect(here(), tool, seen.as_deref())
 }
 
 #[tauri::command(async)]
-fn disconnect_agent_tool(tool: Tool, seen: Option<String>) -> Result<Done, String> {
+fn disconnect_agent_tool(tool: Tool, seen: Option<String>) -> Result<Done, af_connect::Refusal> {
     shell::disconnect(here(), tool, seen.as_deref())
 }
 

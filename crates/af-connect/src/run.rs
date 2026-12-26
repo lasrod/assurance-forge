@@ -21,7 +21,8 @@ pub(crate) fn add(claude: &Path, places: &Places, program: &str, args: &[String]
     run(claude, places, &add);
 }
 
-/// Puts back an entry as it was.
+/// Puts back an entry as it was. All of it is on the command line, where
+/// other programs may read it: only for what [`crate::Entry::plain`] gives.
 pub(crate) fn add_json(claude: &Path, places: &Places, entry: &serde_json::Value) {
     let entry = entry.to_string();
     run(
