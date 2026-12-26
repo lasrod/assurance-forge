@@ -31,6 +31,14 @@ pub fn copy_path(path: &Path) -> Option<PathBuf> {
     working_folder(path).map(|folder| folder.join(COPY))
 }
 
+/// Whether a copy is beside the file at `path`, or may be: only where the
+/// system says that none is there may one be written or removed without a look.
+pub fn copy_there(path: &Path) -> bool {
+    copy_path(path).is_some_and(|copy| {
+        !std::fs::symlink_metadata(copy).is_err_and(|error| crate::saving::gone(&error))
+    })
+}
+
 /// Writes the copy of the file at `path`, whole or not at all, making the
 /// working folder if it is not there.
 ///
@@ -144,7 +152,7 @@ pub enum Reading {
 fn read(copy: &Path) -> Reading {
     match af_files::read_capped(copy, af_api::RECOVERY_BYTES_MAX) {
         Ok(read) => Reading::Read(read),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Reading::Gone,
+        Err(error) if crate::saving::gone(&error) => Reading::Gone,
         Err(error) if lasting(copy, &error) => Reading::Unreadable,
         Err(_) => Reading::NotRead,
     }
@@ -152,15 +160,16 @@ fn read(copy: &Path) -> Reading {
 
 /// Whether a read of the copy at `copy` failed for good, so that the copy
 /// may be set aside (R7): only when that is proven, a folder under its name
-/// or anything else that is no file, or data not to be read. Anything else may pass, a denied access too (5 on
-/// Windows, which a file being deleted or held a moment gives), and leaves
-/// the copy where it is (#1116).
+/// or anything else that is no regular file, as the system says of the path
+/// and not of the error, or data not to be read. Anything else may pass, a
+/// denied access too (5 on Windows, which a file being deleted or held a
+/// moment gives), and leaves the copy where it is (#1116).
 pub fn lasting(copy: &Path, error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(
         error.kind(),
-        ErrorKind::IsADirectory | ErrorKind::InvalidData | ErrorKind::InvalidInput
-    ) || std::fs::symlink_metadata(copy).is_ok_and(|meta| meta.is_dir())
+        ErrorKind::IsADirectory | ErrorKind::InvalidData
+    ) || std::fs::metadata(copy).is_ok_and(|meta| !meta.is_file())
 }
 
 /// What the earlier copy at `aside` holds, if it can be read, and whether it
@@ -381,6 +390,10 @@ mod tests {
         ));
         assert!(lasting(&file, &Error::from(ErrorKind::IsADirectory)));
         assert!(lasting(&file, &Error::from(ErrorKind::InvalidData)));
+        // What is no regular file is known by the path: an error of that
+        // kind, which a driver may give too, proves nothing of a file.
+        assert!(lasting(&directory, &Error::from(ErrorKind::InvalidInput)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::InvalidInput)));
         // Anything else may pass, and leaves it where it is (#1116): held,
         // locked, busy, or a denied access, as a file being deleted gives.
         assert!(!lasting(&file, &Error::from(ErrorKind::PermissionDenied)));

@@ -119,13 +119,37 @@ pub fn read_capped(path: &Path, cap: u64) -> std::io::Result<Capped> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
-    let mut file = options.open(path)?;
+    let opened = open_unwaiting(&mut options, path, 0);
+    #[cfg(not(unix))]
+    let opened = options.open(path);
+    let mut file = opened?;
     let found = file.metadata()?;
     if !found.is_file() {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
     read_bounded(&mut file, found.len(), cap)
+}
+
+/// Opens `path` with `flags` and without waiting, so that a named pipe nobody
+/// writes to does not hold the caller for ever (#1760). A regular file that
+/// would have to be waited for, as Linux says of one a file server on this
+/// computer has lent out, is waited for as any open does.
+#[cfg(unix)]
+fn open_unwaiting(
+    options: &mut std::fs::OpenOptions,
+    path: &Path,
+    flags: i32,
+) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    match options.custom_flags(flags | libc::O_NONBLOCK).open(path) {
+        Err(error)
+            if error.kind() == std::io::ErrorKind::WouldBlock
+                && std::fs::metadata(path).is_ok_and(|found| found.is_file()) =>
+        {
+            options.custom_flags(flags).open(path)
+        }
+        opened => opened,
+    }
 }
 
 /// What `reader`, of `length` bytes as last known, holds, refused beyond
@@ -179,17 +203,15 @@ pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(
-        &mut options,
-        // O_NONBLOCK: a named pipe is not waited for (#1760).
-        libc::O_NOFOLLOW | libc::O_NONBLOCK,
-    );
+    let opened = open_unwaiting(&mut options, path, libc::O_NOFOLLOW);
     #[cfg(windows)]
     std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
+    #[cfg(not(unix))]
+    let opened = options.open(path);
     // On Windows the handle read from is the one below, which may be
     // another opening of the same file.
     #[cfg_attr(windows, allow(unused_mut))]
-    let mut file = match options.open(path) {
+    let mut file = match opened {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Here::Nothing),
         // On Unix a final link is refused by the open (ELOOP, or EMLINK on
