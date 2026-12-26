@@ -71,7 +71,9 @@ pub const PROPOSAL_CONFLICT: &str = "AF-REVIEW-030";
 /// it did not in its last run (AU2): the proposal, the command's place from
 /// 1, and the id of a node, line or element it now changes or deletes, with
 /// its identifier when it is a node; none when it now creates a different
-/// number of elements or changes nothing.
+/// number of elements or changes nothing, or names by its place another
+/// description of a node than it did, or one not known to be the same
+/// (#1750).
 pub const PROPOSAL_REACHES: &str = "AF-REVIEW-031";
 /// The proposal is built on another not yet accepted (AU4): it is accepted
 /// with that one, as a chain, or after it. The proposal, and the one it is
@@ -318,6 +320,11 @@ impl Proposal {
             why: None,
             linked: Vec::new(),
         }
+    }
+
+    /// The case it was made against, when it is known.
+    pub fn against(&self) -> Option<&Document> {
+        self.against.as_deref()
     }
 
     /// Whether it is a new pattern (TP18 b), not a change of the case.
@@ -2056,6 +2063,7 @@ impl Review {
         names_gone(id, &proposal.steps)?;
         let (made, records) = Session::replayed_each(base.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
+        self.same_descriptions(proposal, &records, language, &HashMap::new())?;
         // The identifiers its elements had, from the case it was last made
         // against, when it has one (AU3).
         let then = proposal
@@ -2156,8 +2164,11 @@ impl Review {
             let this = proposal.id.clone();
             let made = base.as_ref().map(|base| {
                 names_gone(&this, &proposal.steps)?;
-                Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
-                    .map_err(|replayed| not_made(&this, &replayed))
+                let (made, records) =
+                    Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
+                        .map_err(|replayed| not_made(&this, &replayed))?;
+                self.same_descriptions(proposal, &records, language, &ids)?;
+                Ok::<_, Refusal>((made, records))
             });
             let proposal = &mut self.proposals[index];
             match made {
@@ -2201,6 +2212,72 @@ impl Review {
             }
         }
         again
+    }
+
+    /// Refused with [`PROPOSAL_REACHES`] and the command's place when a
+    /// command of `proposal` names a further description of a node by its
+    /// place, and what has the place in this run of its commands,
+    /// `records`, is not the description that had it when the proposal was
+    /// last made, or is not known to be (#1750): compared by their SACM
+    /// ids, one the proposal or those it is built on made by the command
+    /// that made it. `given` are the ids those it is built on made that its
+    /// commands name by others yet.
+    fn same_descriptions(
+        &self,
+        proposal: &Proposal,
+        records: &[Option<ChangeRecord>],
+        language: &str,
+        given: &HashMap<String, String>,
+    ) -> Result<(), Refusal> {
+        let steps = &proposal.steps;
+        if !steps.iter().any(|step| described(&step.command).is_some()) {
+            return Ok(());
+        }
+        // Its last run: on the case it was made against, or on what those
+        // it is built on leave of that one, by the ids they give there.
+        let last = proposal.against.as_ref().and_then(|was| {
+            let (on, there) = match proposal.after.as_deref() {
+                None => ((**was).clone(), HashMap::new()),
+                Some(after) => self.left_then(after, was, language)?,
+            };
+            let mut ids = there.clone();
+            ids.extend(given.iter().map(|(named, now)| {
+                let there = there.get(now).unwrap_or(now);
+                (named.clone(), there.clone())
+            }));
+            let (_, last) = Session::replayed_given(on, 0, steps, language, &ids).ok()?;
+            Some((last, there))
+        });
+        let (last, mut there) = match last {
+            Some((last, there)) => (Some(last), there),
+            None => (None, HashMap::new()),
+        };
+        let mut own: HashSet<&str> = HashSet::new();
+        for (index, step) in steps.iter().enumerate() {
+            let now = records.get(index).and_then(Option::as_ref);
+            let then = last.as_ref().and_then(|last| last.get(index)?.as_ref());
+            // Changing nothing now, it changes no other. On a node of its
+            // own, every description is its own too.
+            if let (Some(node), Some(now)) = (described(&step.command), now)
+                && !own.contains(node)
+            {
+                let now = written_in(now, node).map(|id| there.get(id).map_or(id, String::as_str));
+                let then = then.and_then(|then| written_in(then, node));
+                if now.is_none() || now != then {
+                    let place = (index + 1).to_string();
+                    let arguments = vec![proposal.id.clone(), place];
+                    return Err(Refusal::new(PROPOSAL_REACHES, arguments));
+                }
+            }
+            own.extend(step.created.iter().map(String::as_str));
+            if let (Some(now), Some(then)) = (now, then)
+                && let (Some(now), Some(then)) =
+                    (now.pairing(&step.created), then.pairing(&step.created))
+            {
+                there.extend(now.iter().cloned().zip(then.iter().cloned()));
+            }
+        }
+        Ok(())
     }
 
     /// Gives the undecided proposals built on others the ids those got
@@ -2428,6 +2505,22 @@ fn names_gone(id: &str, steps: &[Step]) -> Result<(), Refusal> {
         made.extend(step.created.iter().map(String::as_str));
     }
     Ok(())
+}
+
+/// The node of which `command` names a further description by its place.
+fn described(command: &af_session::Command) -> Option<&str> {
+    match command {
+        af_session::Command::SetDescriptionText { element, .. }
+        | af_session::Command::RemoveDescription { element, .. } => Some(element),
+        _ => None,
+    }
+}
+
+/// The description that `record`, of a command that names one of `node` by
+/// its place, changed or deleted.
+fn written_in<'a>(record: &'a ChangeRecord, node: &str) -> Option<&'a str> {
+    let touched = record.changed.iter().chain(&record.deleted);
+    touched.map(String::as_str).find(|id| *id != node)
 }
 
 /// Refused when `proposal` is accepted or rejected.

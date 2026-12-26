@@ -1124,6 +1124,8 @@ const en = {
   reviewRefusedStale: 'The case was edited since the proposal was made: check it against the case first.',
   reviewRefusedStaleInPattern: 'The pattern was edited since the proposal was made: check it against the pattern first.',
   reviewRefusedNotMade: 'A change of the proposal no longer applies to the case.',
+  reviewRefusedDescription:
+    'Change {place} names a description by its number, which may now be another’s. Remove the proposal, and ask for a new one if needed.',
   reviewRefusedNotMadeInPattern: 'A change of the proposal no longer applies to the pattern.',
   reviewRefusedDecided: 'The proposal is accepted or rejected already.',
   reviewRefusedAfter: '{id} is built on {after}, which is rejected, removed or stale.',
@@ -2094,6 +2096,9 @@ const en = {
   proposalChangeAddDescription: 'Adds a description to {node}',
   proposalChangeSetDescriptionText: 'Sets description {n} of {node}',
   proposalChangeRemoveDescription: 'Removes description {n} of {node}',
+  proposalChangeReplaceDescriptionText: 'Replaces description {n} of {node}, which says {replaced}',
+  proposalChangeRemoveDescriptionText: 'Removes a text of description {n} of {node}, which says {replaced}',
+  proposalChangeRemoveDescriptionSaying: 'Removes description {n} of {node}, which says {replaced}',
   proposalChangeClearAwayText: 'Clears the own text of {node} in the file, keeping what it cites',
   /** The interface's own language tag, which a language is named in where no locale is passed. */
   interfaceLanguageTag: 'en',
@@ -4075,6 +4080,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewRefusedStale: '提案の後にケースが編集されました。先に現在のケースで確認してください。',
   reviewRefusedStaleInPattern: '提案の後にパターンが編集されました。先に現在のパターンで確認してください。',
   reviewRefusedNotMade: '提案の変更の一つがケースにもう当てはまりません。',
+  reviewRefusedDescription:
+    '変更 {place} は説明を番号で指定していますが、その番号は今では別の説明のものかもしれません。提案を削除し、まだ必要なら新しい提案を依頼してください。',
   reviewRefusedNotMadeInPattern: '提案の変更の一つがパターンにもう当てはまりません。',
   reviewRefusedDecided: 'この提案はすでに承認または却下されています。',
   reviewRefusedAfter: '{id} は {after} の上に作られていますが、{after} は却下、削除、または古くなっています。',
@@ -4990,6 +4997,9 @@ const ja: Record<MessageKey | PatternKey, string> = {
   proposalChangeAddDescription: '{node}に説明を追加する',
   proposalChangeSetDescriptionText: '{node}の説明 {n} を設定する',
   proposalChangeRemoveDescription: '{node}の説明 {n} を削除する',
+  proposalChangeReplaceDescriptionText: '{node}の説明 {n}（{replaced}）を置き換える',
+  proposalChangeRemoveDescriptionText: '{node}の説明 {n} のテキスト（{replaced}）を削除する',
+  proposalChangeRemoveDescriptionSaying: '{node}の説明 {n}（{replaced}）を削除する',
   proposalChangeClearAwayText: '{node}のファイル内の自身の文を削除し、引用先の文を残す',
   interfaceLanguageTag: 'ja',
   usePatternPreviewFailed: 'プレビューを作成できませんでした。',

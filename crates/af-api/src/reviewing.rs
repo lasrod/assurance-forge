@@ -516,6 +516,7 @@ impl Core {
                                 .and_then(|after| base_views.get(after))
                                 .map_or(against, |(_, document)| document),
                             &mut pattern_files,
+                            &open.reads,
                         );
                         made.checking = checking;
                         made.reopens =

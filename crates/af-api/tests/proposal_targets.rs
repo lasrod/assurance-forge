@@ -271,3 +271,136 @@ fn issue_1749_what_is_made_no_more_is_no_element_whatever_the_file_holds() {
     not_made(&mut core, &second);
     assert_eq!(statement(&core, marked), Some(had));
 }
+
+// ----- #1750 -----
+
+/// G1 with the further descriptions the file has, then "Third", "Fourth".
+fn described() -> Core {
+    let mut core = opened("oasc-ja");
+    done(core.add_description("G1", "Third", "en"));
+    done(core.add_description("G1", "Fourth", "en"));
+    core
+}
+
+fn descriptions(core: &Core) -> Vec<String> {
+    let element = core.element("G1").expect("G1");
+    let texts = element.further_descriptions.into_iter();
+    texts.map(|each| each.values[0].text.clone()).collect()
+}
+
+fn remove_first_description(core: &mut Core) {
+    let keys = core.element("G1").expect("G1").further_description_keys;
+    done(core.remove_description("G1", &keys[0]));
+}
+
+fn sets(index: usize) -> Value {
+    json!({ "command": "setDescriptionText", "element": "G1", "index": index, "text": "Changed",
+        "language": "en" })
+}
+
+fn removes(index: usize) -> Value {
+    json!({ "command": "removeDescription", "element": "G1", "index": index })
+}
+
+#[test]
+fn issue_1750_made_again_it_changes_the_description_it_was_made_on_or_none() {
+    for command in [sets(2), removes(2)] {
+        let mut core = described();
+        let (id, _) = propose(&mut core, &json!([command]), None);
+        remove_first_description(&mut core);
+        assert_eq!(held(&core, &id).0, "AF-REVIEW-030");
+        assert_eq!(
+            not_made(&mut core, &id),
+            ("AF-REVIEW-031".to_owned(), vec![id.clone(), "1".to_owned()])
+        );
+        assert_eq!(descriptions(&core), ["Third", "Fourth"]);
+    }
+}
+
+#[test]
+fn issue_1750_made_again_with_the_same_description_there_it_is_current() {
+    let mut core = described();
+    // The one it adds itself is another each time, and still its own.
+    let added = json!({ "command": "addDescription", "element": "G1", "text": "Fifth",
+        "language": "en" });
+    let (id, _) = propose(
+        &mut core,
+        &json!([added, sets(4), removes(1), sets(1)]),
+        None,
+    );
+    done(core.set_text("G1", TextField::Statement, "Edited since."));
+    assert_eq!(held(&core, &id).0, "AF-REVIEW-030");
+    made_again(&mut core, &id);
+    done(core.accept_proposal(&id, None, None, AT));
+    assert_eq!(descriptions(&core), ["Changed", "Fourth", "Changed"]);
+}
+
+/// Built on another, it is compared on what that one left then and leaves
+/// now; and made again with that one, or not at all.
+#[test]
+fn issue_1750_built_on_another_it_changes_the_description_it_was_made_on_or_none() {
+    for (with_the_first, moved) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut core = described();
+        let (first, _) = propose(&mut core, &says("G3", "The first's."), None);
+        let (second, _) = propose(&mut core, &json!([removes(2)]), Some(&first));
+        if moved {
+            remove_first_description(&mut core);
+        } else {
+            done(core.set_text("G1", TextField::Statement, "Edited since."));
+        }
+        if with_the_first {
+            // Stale too, so made again itself, with the second.
+            done(core.set_text("G3", TextField::Statement, "Edited since."));
+            made_again(&mut core, &first);
+        }
+        if moved {
+            not_made(&mut core, &second);
+            assert_eq!(descriptions(&core), ["Third", "Fourth"]);
+        } else {
+            made_again(&mut core, &second);
+            done(core.accept_chain(&[first, second], &[None, None], None, AT));
+            assert_eq!(
+                descriptions(&core).last().map(String::as_str),
+                Some("Fourth")
+            );
+            assert_eq!(descriptions(&core).len(), 2);
+        }
+    }
+}
+
+/// The one it is built on removed, no case tells which description it was
+/// made on: that one had moved them.
+#[test]
+fn issue_1750_not_known_which_description_it_was_made_on_it_changes_none() {
+    let mut core = described();
+    let (first, _) = propose(&mut core, &json!([removes(1)]), None);
+    let (second, _) = propose(&mut core, &json!([removes(1)]), Some(&first));
+    done(core.remove_proposal(&first, AT));
+    not_made(&mut core, &second);
+    assert_eq!(descriptions(&core).len(), 3);
+}
+
+#[test]
+fn issue_1750_the_review_says_which_text_goes_or_changes() {
+    let mut core = described();
+    let mut again = sets(1);
+    again["text"] = json!("Changed twice");
+    let commands = json!([removes(1), sets(1), again]);
+    let (id, _) = propose(&mut core, &commands, None);
+    let replaced = |core: &Core| -> Vec<Option<String>> {
+        let changes = of(core, &id).changes.into_iter();
+        changes.map(|change| change.replaced).collect()
+    };
+    let said = replaced(&core);
+    assert!(
+        said[0]
+            .as_deref()
+            .is_some_and(|text| text.starts_with("Top-level safety claim")),
+        "{said:?}"
+    );
+    assert_eq!(said[1].as_deref(), Some("Third"));
+    assert_eq!(said[2].as_deref(), Some("Changed"));
+    // Stale, it says what it was made on, not what has the place now.
+    remove_first_description(&mut core);
+    assert_eq!(replaced(&core), said);
+}
