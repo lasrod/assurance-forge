@@ -2362,7 +2362,7 @@ impl Review {
             named.extend(step.command.ids());
             named.extend(step.created.iter().cloned());
         }
-        let stem = id.split_once(GONE).map_or(id, |(stem, _)| stem);
+        let stem = stood_in_for(id);
         let mut number = 1;
         loop {
             let other = format!("{stem}{GONE}{number}");
@@ -2499,6 +2499,12 @@ const GONE: &str = "!gone";
 /// until its proposal is made again ([`GONE`]): nothing can be named by it.
 pub fn stands_in(id: &str) -> bool {
     id.contains(GONE)
+}
+
+/// The id the element had that `id` stands in for ([`GONE`]); `id` itself
+/// where it stands in for none.
+pub(crate) fn stood_in_for(id: &str) -> &str {
+    id.split_once(GONE).map_or(id, |(had, _)| had)
 }
 
 /// Refused, as a command that cannot be made is, when one of `steps` names

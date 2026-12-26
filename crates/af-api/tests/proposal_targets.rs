@@ -6,8 +6,8 @@
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, ReviewResult, TextField,
-    WriteResult,
+    EditResult, ElementKind, OpenResult, ProposalState, RecoveryCopy, ReviewProposal, ReviewResult,
+    ReviewWrite, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -368,6 +368,148 @@ fn issue_1749_built_on_the_open_one_after_an_undo_there_it_changes_what_it_names
             assert_eq!(lines, ["", ""]);
         }
     }
+}
+
+/// How a review is read again: not at all, as its report, or in the copy a
+/// crash leaves, once the proposal the user had open is closed or before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Again {
+    No,
+    Report,
+    Recovered,
+    RecoveredOpen,
+}
+
+/// `core` read again on the same case, `again`.
+fn read_again(core: Core, name: &str, again: Again) -> Core {
+    let mut read = opened(name);
+    match again {
+        Again::No => return core,
+        Again::Report => {
+            let ReviewWrite::Written { json, .. } = core.write_review(name, AT) else {
+                panic!("setup: not written");
+            };
+            let opened = read.open_review(json.as_bytes(), AT);
+            assert!(
+                !matches!(opened, af_api::contract::ReviewOpened::Refused { .. }),
+                "{opened:?}"
+            );
+        }
+        Again::Recovered | Again::RecoveredOpen => {
+            let RecoveryCopy::Keep { copy, .. } = core.recovery_copy(name, AT) else {
+                panic!("setup: no copy");
+            };
+            done(read.restore(copy.as_bytes()));
+        }
+    }
+    read
+}
+
+/// What the user does with what one built on the open proposal names.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Then {
+    Undone,
+    Deleted,
+    TwoUndone,
+}
+
+/// The user makes a goal in the proposal open, which one built on it names,
+/// takes it back and makes A and B: one built on it then that rewords A
+/// rewords A and leaves B, also once the review is read again. That holds
+/// while the first names the goal taken back: its id is given to no other.
+#[test]
+fn issue_1749_what_was_taken_back_keeps_its_id_when_the_review_is_read_again() {
+    let mut wrong = Vec::new();
+    for then in [Then::Undone, Then::Deleted, Then::TwoUndone] {
+        for adds in [false, true] {
+            for gone in ["kept", "removed", "rejected"] {
+                for again in [
+                    Again::No,
+                    Again::Report,
+                    Again::Recovered,
+                    Again::RecoveredOpen,
+                ] {
+                    // Nothing names the goal taken back any more: #1782.
+                    if gone == "removed" && again != Again::No && then != Then::Deleted {
+                        continue;
+                    }
+                    let found = after_taking_back(then, adds, gone, again);
+                    if let Err(found) = found {
+                        wrong.push(format!("{then:?}, adds {adds}, {gone}, {again:?}: {found}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Runs one history of the test above; what A and B say where that is not
+/// what they should, before P1 and the one that rewords A are accepted or
+/// after.
+fn after_taking_back(then: Then, adds: bool, gone: &str, again: Again) -> Result<(), String> {
+    let mut core = opened("prechecks");
+    let first = started(&mut core);
+    let add = |core: &mut Core, text: &str| {
+        let ids = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        done(core.set_text(&ids[0], TextField::Statement, text));
+        ids[0].clone()
+    };
+    let mut taken_back = add(&mut core, "Taken back.");
+    if then == Then::TwoUndone {
+        taken_back = add(&mut core, "Taken back too.");
+    }
+    let commands = if adds {
+        goal(&taken_back, "Under it.")
+    } else {
+        says(&taken_back, "Reworded.")
+    };
+    let (second, _) = propose(&mut core, &commands, Some(&first));
+    let undone = match then {
+        Then::Undone => 2,
+        Then::TwoUndone => 4,
+        Then::Deleted => 0,
+    };
+    for _ in 0..undone {
+        done(core.undo());
+    }
+    if then == Then::Deleted {
+        done(core.remove(&taken_back, core.revision()));
+    }
+    let (a, b) = (add(&mut core, "A."), add(&mut core, "B."));
+    let (third, _) = propose(&mut core, &says(&a, "The agent's."), Some(&first));
+    if again == Again::RecoveredOpen {
+        core = read_again(core, "prechecks", again);
+    } else {
+        done(core.close_proposal(AT));
+    }
+    if gone == "removed" {
+        done(core.remove_proposal(&second, AT));
+    } else if gone == "rejected" {
+        let rejected = core.reject_proposal(&second, None, None, AT);
+        assert!(
+            matches!(rejected, ReviewResult::Done { .. }),
+            "{rejected:?}"
+        );
+    }
+    if again != Again::RecoveredOpen {
+        core = read_again(core, "prechecks", again);
+    }
+    let say = |core: &Core, expected: [&str; 2]| {
+        let found = [&a, &b].map(|id| statement(core, id));
+        let same = found.iter().map(Option::as_deref).eq(expected.map(Some));
+        if same {
+            Ok(())
+        } else {
+            Err(format!("{found:?}"))
+        }
+    };
+    done(core.open_proposal(&first));
+    say(&core, ["A.", "B."])?;
+    done(core.close_proposal(AT));
+    assert_eq!(of(&core, &third).state, ProposalState::Current);
+    done(core.accept_chain(&[first, third], &[None, None], None, AT));
+    say(&core, ["The agent's.", "B."])
 }
 
 // ----- #1750 -----
