@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::proposal::PROPOSING;
-use crate::{Case, Refusal, Review, next_id, text};
+use crate::{Case, ID_MAX, Refusal, Review, highest, next_id, text};
 
 /// No review request with this id; the id is the argument.
 pub const REQUEST_UNKNOWN: &str = "AF-REVIEW-035";
@@ -210,13 +210,12 @@ impl Review {
     /// The requests of `kept`, a review read back: the next id is above
     /// every id it holds, whatever it says its last was.
     pub(crate) fn restore_requests(&mut self, kept: &mut Review) {
-        let highest = kept
-            .requests
-            .iter()
-            .filter_map(|request| request.id.strip_prefix('R')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last_request = kept.last_request.max(highest).max(self.last_request);
+        let highest = highest('R', kept.requests.iter().map(|each| each.id.as_str()));
+        self.last_request = kept
+            .last_request
+            .max(highest)
+            .max(self.last_request)
+            .min(ID_MAX);
         self.requests = std::mem::take(&mut kept.requests);
     }
 

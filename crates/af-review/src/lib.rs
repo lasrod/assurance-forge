@@ -571,9 +571,9 @@ fn is_zero(number: &u32) -> bool {
 }
 
 /// The highest number an id of a finding, a proposal or a request ends in.
-/// Every id is one more than the last, so none is given twice; a report or a
-/// recovery copy numbered higher is refused (RR3), or the next one would
-/// have no number of its own.
+/// Every id is one more than the last, so none is given twice; a report
+/// numbered higher is refused (RR3), or the next one would have no number of
+/// its own.
 pub const ID_MAX: u32 = 999_999_999;
 
 /// The id given after the one numbered `last`: `prefix` and one more; past
@@ -591,13 +591,24 @@ fn next_id<'a>(prefix: char, last: u32, held: impl Iterator<Item = &'a str>) -> 
     (free, last)
 }
 
-/// Whether `id`, `prefix` and a number, is numbered above [`ID_MAX`].
-fn above_max(prefix: char, id: &str) -> bool {
-    id.strip_prefix(prefix).is_some_and(|number| {
-        !number.is_empty()
-            && number.bytes().all(|byte| byte.is_ascii_digit())
-            && number.parse::<u32>().map_or(true, |number| number > ID_MAX)
-    })
+/// The number of `id`, as every id of a finding (`F`), a proposal (`P`) or a
+/// request (`R`) is given: `prefix`, then a number from 1 to [`ID_MAX`] in
+/// digits alone, with no sign and no zero before it. `None` for any other,
+/// such as `R+5` or `R01`, which a report is refused for. It is the one
+/// reading of such an id, so none is taken in one place and not in another.
+pub fn id_number(prefix: char, id: &str) -> Option<u32> {
+    let digits = id.strip_prefix(prefix)?;
+    if digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|number| *number <= ID_MAX)
+}
+
+/// The highest number of `ids`, 0 for none.
+fn highest<'a>(prefix: char, ids: impl Iterator<Item = &'a str>) -> u32 {
+    ids.filter_map(|id| id_number(prefix, id))
+        .max()
+        .unwrap_or(0)
 }
 
 impl Review {
@@ -747,9 +758,10 @@ impl Review {
         )
     }
 
-    /// The first of its ids numbered above [`ID_MAX`], or the count of the
-    /// kind (`next.finding`, `next.proposal`, `next.request`) that is.
-    fn numbered_above(&self) -> Option<String> {
+    /// The first of its ids that is not one the application gives
+    /// ([`id_number`]), or the count of the kind (`next.finding`,
+    /// `next.proposal`, `next.request`) that is above [`ID_MAX`].
+    fn misnumbered(&self) -> Option<String> {
         let findings = self.findings.iter().map(|each| ('F', &each.id));
         let proposals = self.proposals.iter().map(|each| ('P', &each.id));
         let requests = self.requests.iter().map(|each| ('R', &each.id));
@@ -765,24 +777,9 @@ impl Review {
             findings
                 .chain(proposals)
                 .chain(requests)
-                .find(|(prefix, id)| above_max(*prefix, id))
+                .find(|(prefix, id)| id_number(*prefix, id).is_none())
                 .map(|(_, id)| id.clone())
         })
-    }
-
-    /// Whether each finding, proposal and request has an id of its own, none
-    /// numbered above [`ID_MAX`], as in a review this build made: a copy
-    /// that does not is refused, as a report is.
-    pub fn ids_in_order(&self) -> bool {
-        let mut seen = HashSet::new();
-        let findings = self.findings.iter().map(|each| &each.id);
-        let proposals = self.proposals.iter().map(|each| &each.id);
-        let requests = self.requests.iter().map(|each| &each.id);
-        self.numbered_above().is_none()
-            && findings
-                .chain(proposals)
-                .chain(requests)
-                .all(|id| seen.insert(id.as_str()))
     }
 
     /// The id of the next proposal, counted.
@@ -812,20 +809,17 @@ impl Review {
     /// recovery copy, FI12, PP11), in place of these: a change, so the
     /// revision goes up from this review's, never back to the one `kept` was
     /// written at. The next id is above every id `kept` holds, whatever it
-    /// says its last was. `case` is the case restored with it: a proposal
+    /// says its last was; or, where there is none up to [`ID_MAX`], one it
+    /// does not hold: a copy an earlier build kept of a report it should have
+    /// refused is restored, as the case's edits are in it. `case` is the case restored with it: a proposal
     /// current when the copy was made is made against it; any other is
     /// stale until made again. Nothing is open after it.
     pub fn restore(&mut self, mut kept: Review, case: &Document) {
         self.restore_proposals(&mut kept, case);
         self.linked_recorded = std::mem::take(&mut kept.linked_recorded);
         self.restore_requests(&mut kept);
-        let highest = kept
-            .findings
-            .iter()
-            .filter_map(|finding| finding.id.strip_prefix('F')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last = kept.last.max(highest).max(self.last);
+        let highest = highest('F', kept.findings.iter().map(|each| each.id.as_str()));
+        self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
         self.marks = kept.marks;
@@ -1313,7 +1307,10 @@ impl Review {
         Ok(index)
     }
 
-    /// Removes finding `id`: one filed by mistake. Its id is not given again.
+    /// Removes finding `id`: one filed by mistake. Its id is not given again
+    /// while there is a higher number to give: past [`ID_MAX`], which only a
+    /// report numbered so high by hand comes near, the lowest number that no
+    /// finding has is given, and this may be it.
     pub fn remove(&mut self, id: &str) -> Result<Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;

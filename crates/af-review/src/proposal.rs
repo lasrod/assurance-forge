@@ -23,7 +23,7 @@ use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
-use crate::{FINDING_UNKNOWN, Refusal, Review, text};
+use crate::{FINDING_UNKNOWN, ID_MAX, Refusal, Review, highest, text};
 
 /// No proposal with this id.
 pub const PROPOSAL_UNKNOWN: &str = "AF-REVIEW-012";
@@ -2323,13 +2323,12 @@ impl Review {
     /// The proposals of `kept`, a review read back, made against `case`
     /// where they were current when the copy was made.
     pub(crate) fn restore_proposals(&mut self, kept: &mut Review, case: &Document) {
-        let highest = kept
-            .proposals
-            .iter()
-            .filter_map(|proposal| proposal.id.strip_prefix('P')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last_proposal = kept.last_proposal.max(highest).max(self.last_proposal);
+        let highest = highest('P', kept.proposals.iter().map(|each| each.id.as_str()));
+        self.last_proposal = kept
+            .last_proposal
+            .max(highest)
+            .max(self.last_proposal)
+            .min(ID_MAX);
         self.proposals = std::mem::take(&mut kept.proposals);
         let shared = Arc::new(case.clone());
         for proposal in &mut self.proposals {

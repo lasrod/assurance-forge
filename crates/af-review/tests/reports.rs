@@ -1866,7 +1866,7 @@ fn ask(review: &mut Review, case: &Document, at: f64) -> String {
 /// is near the largest there is would have the review give an id twice:
 /// it could then not be saved, or its active request not be cancelled.
 #[test]
-fn a_report_numbered_near_the_largest_is_refused() {
+fn a_report_numbered_near_the_largest_or_not_as_ids_are_is_refused() {
     for next in ["finding", "proposal", "request"] {
         for number in [ID_MAX + 2, u32::MAX - 1, u32::MAX] {
             assert_eq!(
@@ -1882,6 +1882,18 @@ fn a_report_numbered_near_the_largest_is_refused() {
             u32::MAX.to_string(),
             u64::MAX.to_string(),
             "9".repeat(40),
+            // Not digits alone, which Rust reads as a number all the same.
+            format!("+{}", u32::MAX),
+            format!("+{}", ID_MAX + 1),
+            "+5".to_owned(),
+            // None the application gives.
+            "05".to_owned(),
+            "0".to_owned(),
+            "-5".to_owned(),
+            " 5".to_owned(),
+            "5a".to_owned(),
+            "５".to_owned(),
+            String::new(),
         ] {
             let id = format!("{prefix}{number}");
             let report = changed(|value| {

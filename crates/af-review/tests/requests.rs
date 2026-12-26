@@ -231,7 +231,6 @@ fn the_active_request_is_ended_whatever_has_its_id() {
     let mut json = serde_json::to_value(&kept).unwrap_or_default();
     json["requests"][0]["id"] = "R2".into();
     let mut review: Review = serde_json::from_value(json).unwrap_or_else(|error| panic!("{error}"));
-    assert!(!review.ids_in_order(), "a copy of it is not read");
     assert!(review.withdraw_request("R2", 3.0).is_ok());
     assert!(review.active_request().is_none());
 }

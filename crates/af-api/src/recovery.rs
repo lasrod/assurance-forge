@@ -67,12 +67,13 @@ impl Envelope {
     }
 
     /// The envelope in `bytes`, if they are one this core reads: no field it
-    /// knows is given twice in it, which serde refuses.
+    /// knows is given twice in it, which serde refuses. How its review is
+    /// numbered refuses none: the case's edits are in it too, and a build
+    /// before 26 December 2026 kept one of a report it should have refused.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
         let in_order = envelope.review.as_ref().is_none_or(|review| {
-            review.ids_in_order()
-                && review.after_in_order()
+            review.after_in_order()
                 && review.one_request_active()
                 && review.decision_not_written().is_none()
         });
