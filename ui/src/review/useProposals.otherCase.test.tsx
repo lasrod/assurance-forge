@@ -6,8 +6,8 @@
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Core, Proposing, Review } from '../core/Core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Core, OpenedFile, Proposing, Review } from '../core/Core';
 import { useDocument, type CaseDocument } from '../document/useDocument';
 import { useProposals } from './useProposals';
 
@@ -21,6 +21,8 @@ let refuses: boolean;
 /** What the core was told, each with the case it held then. */
 let told: string[];
 let held: string;
+/** Answers the open dialog, or the recent file asked for: the file chosen, or null for one cancelled or no longer there. */
+let chosen: (file: OpenedFile | null) => void;
 
 const waited = async (call: string) => {
   if (waits?.call !== call) return;
@@ -98,17 +100,26 @@ const core = {
     say(`open pattern ${id}`);
     return { result: 'opened', revision };
   },
+  setProposalWhy: async (id: string) => {
+    say(`why ${id}`);
+    return done;
+  },
+  remakeProposal: async (id: string) => {
+    say(`remake ${id}`);
+    return done;
+  },
+  openDialog: () => new Promise<OpenedFile | null>((resolve) => (chosen = resolve)),
   undo: async () => {
     say('undo');
     return { result: 'refused', code: 'AF-EDIT-008' };
   },
   saveAs: null,
   handedOver: null,
-  recent: { list: async () => [], remember: async () => undefined },
+  recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: () => new Promise<OpenedFile | null>((resolve) => (chosen = resolve)) },
   recovery: { found: async () => null, keep: async () => ({ result: 'kept' }) },
 } as unknown as Core;
 const start = async () => core;
-const each = (id: string, pattern: object | null = null) => ({ id, answers: null, pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }] }] });
+const each = (id: string, pattern: object | null = null) => ({ id, answers: null, pattern, status: { status: 'open' }, state: 'current', changes: [{ command: 'setPublic', elements: [{ id: 'G1' }], created: [], texts: [] }] });
 const review = { open: null, findings: [], proposals: [each('P1'), each('P2'), each('P3', { name: 'A pattern' })] } as unknown as Review;
 
 const setSelected = vi.fn();
@@ -245,4 +256,77 @@ it('undoes no decision, nor anything else, in the case opened meanwhile', async 
   expect(told).toEqual(['first.sacm: close']);
   // True: the page undoes nothing itself.
   expect(undone).toBe(true);
+});
+
+describe('while the core may be given another file', () => {
+  const ways = [
+    ['the open dialog is cancelled', () => doc.chooseFile(() => undefined)],
+    ['a recent file is no longer there', () => doc.openRecent('r')],
+  ] as const;
+  const decisions = [
+    ['an accept', () => hook.proposalActions.acceptNow('P1'), 'accept P1'],
+    ['a rejection', () => hook.proposalActions.rejectNow('P1'), 'reject P1'],
+  ] as const;
+  /** Does `what` with the proposal shown, and asks for a file, by `way`, before the proposal has closed. */
+  const asking = async (way: () => void, what: () => unknown) => {
+    await preview('P1');
+    told = [];
+    let answer: () => void = () => undefined;
+    waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
+    await act(async () => void what());
+    await settle();
+    await act(async () => way());
+    await act(async () => answer());
+    await settle();
+    expect(told).toEqual(['first.sacm: close']);
+  };
+
+  for (const [cancelled, way] of ways) {
+    for (const [name, decide, made] of decisions) {
+      it(`${name} waits, and is made once ${cancelled}`, async () => {
+        let said: unknown = null;
+        await asking(way, () => decide().then((each) => (said = each)));
+        await act(async () => chosen(null));
+        await settle();
+        expect(told).toEqual(['first.sacm: close', `first.sacm: ${made}`]);
+        expect(said).toMatchObject({ ids: ['P1'] });
+        expect(doc.fileName).toBe('first.sacm');
+      });
+    }
+  }
+
+  it('neither is made once the dialog gives another case', async () => {
+    for (const [, decide] of decisions) {
+      let said: unknown = 'not answered';
+      await asking(ways[0][1], () => decide().then((each) => (said = each)));
+      await act(async () => {
+        held = 'other.sacm';
+        revision = 1;
+        proposal = null;
+        chosen({ name: 'other.sacm', result: { result: 'opened', revision } } as unknown as OpenedFile);
+      });
+      await settle();
+      expect(doc.fileName).toBe('other.sacm');
+      expect(told).toEqual(['first.sacm: close']);
+      expect(said).toBeNull();
+      await open('first.sacm');
+    }
+  });
+
+  it('the review is not changed, and that is said, until the dialog is cancelled', async () => {
+    const changes = () => Promise.all([hook.proposalActions.setWhy('P1', 'why'), hook.proposalActions.remake('P1')]);
+    told = [];
+    await act(async () => doc.chooseFile(() => undefined));
+    let words: unknown;
+    await act(async () => void hook.acceptProposal('P3', false));
+    await act(async () => void (words = await changes()));
+    expect(told).toEqual([]);
+    expect(words).toEqual(['reviewNotAnswered', 'reviewNotAnswered']);
+    await act(async () => chosen(null));
+    // The accept of a pattern says it on the status line, once this is still its case.
+    expect(doc.state).toMatchObject({ kind: 'editRefused', code: 'AF-REVIEW-011' });
+    await act(async () => void (words = await changes()));
+    expect(told).toEqual(['first.sacm: why P1', 'first.sacm: remake P1']);
+    expect(words).toEqual([null, null]);
+  });
 });

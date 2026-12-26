@@ -127,6 +127,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // while the page still shows the one before, so an edit of the one shown
   // is not made: it goes with its file, not into the other (#1251).
   const coreAhead = useRef(new Set<number>());
+  // Told once none is: each came to nothing, or its file is the page's.
+  const caughtUp = useRef<(() => void)[]>([]);
+  const notAhead = useCallback((request?: number) => {
+    if (request === undefined) coreAhead.current.clear();
+    else coreAhead.current.delete(request);
+    if (coreAhead.current.size === 0) for (const told of caughtUp.current.splice(0)) told();
+  }, []);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -216,7 +223,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const clear = useCallback(() => {
     shown.current = null;
     gone.current += 1;
-    coreAhead.current.clear();
+    notAhead();
     applied.current = null;
     taken.current = 0;
     crossed.current = 0;
@@ -242,7 +249,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setHistory(null);
     setRecovery(null);
     setReportWaiting(false);
-  }, [setOutline]);
+  }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
     (request: number, error?: unknown) => {
@@ -812,7 +819,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     coreAhead.current.add(request);
     reading(() => request === latest.current).then(
       (file) => {
-        if (!file) coreAhead.current.delete(request);
+        if (!file) notAhead(request);
         if (file) {
           void show(core, async () => file, request);
           return;
@@ -898,7 +905,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       coreAhead.current.add(DIALOG);
       dialog().then(
         (file) => {
-          if (!file) coreAhead.current.delete(DIALOG);
+          if (!file) notAhead(DIALOG);
           if (done() && file) void show(core, async () => file, begin());
         },
         () => {
@@ -906,7 +913,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         },
       );
     },
-    [core, show, unreadable],
+    [core, show, unreadable, notAhead],
   );
 
   /**
@@ -1237,11 +1244,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Answers, whenever it is asked, whether the file open now still is, on the
    * page and in the core: for what is done in several steps, which goes no
    * further in another. A proposal's id says nothing of its case: they begin
-   * at P1 in each (#1775).
+   * at P1 in each (#1775). While the core may be given another file, by the
+   * open dialog or a recent file read, the answer waits for what comes of it:
+   * cancelled, or no longer there, the file is still the one open.
    */
-  const sameFile = useCallback((): (() => boolean) => {
+  const sameFile = useCallback((): (() => Promise<boolean>) => {
     const began = gone.current;
-    return () => gone.current === began && coreAhead.current.size === 0;
+    return async () => {
+      while (gone.current === began && coreAhead.current.size > 0) await new Promise<void>((resolve) => caughtUp.current.push(resolve));
+      return gone.current === began;
+    };
   }, []);
   const track = useCallback((running: Promise<unknown>) => {
     const tracked = undoing.current;
@@ -1731,13 +1743,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * A change to the review (milestone 4, step 1): not an edit of the
    * document, so nothing of the diagram is read again; the problem list is,
-   * which carries the review's revision (FI6, FI10).
+   * which carries the review's revision (FI6, FI10). Not made while the core
+   * may hold another file than the page shows (#1775), as no edit is: a
+   * finding's or a proposal's id names one there too.
    */
   const changeReview = useCallback(
     // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
     async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
+      if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       const request = latest.current;
       moments.current += 1;
       let result: ReviewResult;
