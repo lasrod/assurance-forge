@@ -271,12 +271,6 @@ pub struct Proposal {
     /// makes them all against one copy (AU2).
     #[serde(skip)]
     pub(crate) against: Option<Arc<Document>>,
-    /// What [`described_in`] gives of its last run, by the ids its commands
-    /// name (#1750), once the one it is built on is opened: made against no
-    /// case when that one's commands change, it is compared with them.
-    /// Empty where that is not known. Not kept.
-    #[serde(skip)]
-    pub(crate) described: Vec<Option<Described>>,
     /// A new pattern's file text (TP18 b; T8): the proposal is a pattern of
     /// its own, not a change of the case, and has no commands. It is never
     /// stale, as nothing in the case is under it; accepted
@@ -322,7 +316,6 @@ impl Proposal {
             after: None,
             handed: None,
             against: None,
-            described: Vec::new(),
             pattern: None,
             why: None,
             linked: Vec::new(),
@@ -332,19 +325,6 @@ impl Proposal {
     /// The case it was made against, when it is known.
     pub fn against(&self) -> Option<&Document> {
         self.against.as_deref()
-    }
-
-    /// Its commands, and the descriptions it was made on, name by `ids`
-    /// what they named by others.
-    fn given_ids(&mut self, ids: &HashMap<String, String>) {
-        for step in &mut self.steps {
-            step.command = step.command.with_ids(ids);
-        }
-        for described in self.described.iter_mut().flatten() {
-            if let Some(other) = ids.get(&described.id) {
-                described.id.clone_from(other);
-            }
-        }
     }
 
     /// Whether it is a new pattern (TP18 b), not a change of the case.
@@ -709,7 +689,6 @@ impl Review {
             after: None,
             handed: None,
             against: Some(Arc::new(case.clone())),
-            described: Vec::new(),
             pattern: None,
             why: None,
             linked: self.linked_now.clone(),
@@ -1047,12 +1026,10 @@ impl Review {
         // Built on the one the user has open, or on one built on it, it is
         // made on that one as it is now (#974): an edit after this holds it
         // stale at the close.
-        let mut described = Vec::new();
         if let Some(after) = after
             && let Some(open) = self.open.clone()
             && self.chain_reaches(after, &open)
         {
-            described = described_in(made, &made.steps(), None, &HashMap::new());
             let then = self
                 .proposal(&open)
                 .map(|proposal| proposal.steps.clone())
@@ -1074,7 +1051,6 @@ impl Review {
             after: after.map(str::to_owned),
             handed: None,
             against: Some(Arc::new(case.clone())),
-            described,
             pattern: None,
             why: text(why),
             linked: self.linked_now.clone(),
@@ -1118,7 +1094,6 @@ impl Review {
             after: None,
             handed: None,
             against: None,
-            described: Vec::new(),
             pattern: Some(text.to_owned()),
             why: crate::text(why),
             linked: Vec::new(),
@@ -1214,19 +1189,6 @@ impl Review {
         let proposal = &self.proposals[index];
         let session = Session::replayed(base, revision, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
-        // The descriptions those built on it name, as they are before an
-        // edit of it leaves them made against no case (#1750).
-        for index in 0..self.proposals.len() {
-            let built_on_it = &self.proposals[index];
-            if built_on_it.against.is_some()
-                && built_on_it.id != id
-                && self.chain_reaches(&built_on_it.id, id)
-            {
-                let described = self.last_described(built_on_it, language, &HashMap::new());
-                self.proposals[index].described = described.unwrap_or_default();
-            }
-        }
-        let proposal = &self.proposals[index];
         self.open = Some(id.to_owned());
         self.started = false;
         self.opened_steps = proposal.steps.clone();
@@ -1273,22 +1235,6 @@ impl Review {
         Ok(&self.proposals[index])
     }
 
-    /// What the open proposal's commands deleted, of what they made too: a
-    /// recovery copy made while it is open says by it what those built on
-    /// it can no longer name (#1749), as [`Review::close`] sees it.
-    pub fn deleted_in_open(&mut self, deleted: HashSet<String>) {
-        self.open_deleted = deleted;
-    }
-
-    /// The ids what the open proposal made had when it was opened, or when
-    /// another was built on it: given to nothing else while it is open,
-    /// taken back or not, so that none is another's (#1749).
-    pub fn ids_made_in_open(&self) -> impl Iterator<Item = &str> {
-        let built = self.built_while_open.iter().flat_map(|(_, then)| then);
-        let steps = self.opened_steps.iter().chain(built);
-        steps.flat_map(|step| step.created.iter().map(String::as_str))
-    }
-
     /// Closes the open proposal, whose session's document is `result`: it
     /// is kept, unless it was started in this opening and changes nothing
     /// against `case`, when it is dropped (PP8). One kept before is kept
@@ -1303,7 +1249,6 @@ impl Review {
         let kept = !std::mem::take(&mut self.started) || result != case;
         let opened = std::mem::take(&mut self.opened_steps);
         let built = std::mem::take(&mut self.built_while_open);
-        let deleted = |id: &str| result.get(id).is_none();
         let mut changed = true;
         let mut held = false;
         if !kept {
@@ -1311,7 +1256,7 @@ impl Review {
                 .proposal(&id)
                 .map(|p| p.steps.clone())
                 .unwrap_or_default();
-            self.dropped_under(&id, &steps, &opened, &built, &deleted);
+            self.dropped_under(&id, &steps, &opened, &built);
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(index) = self.proposals.iter().position(|proposal| proposal.id == id) {
             let steps = self.proposals[index].steps.clone();
@@ -1319,13 +1264,7 @@ impl Review {
             if changed {
                 self.proposals[index].edited_at = Some(at);
             }
-            held = self.hold_made_on_other(&id, &steps, &opened, &built, &deleted);
-        }
-        // Made against a case, that says what it was made on.
-        for proposal in &mut self.proposals {
-            if proposal.against.is_some() {
-                proposal.described = Vec::new();
-            }
+            held = self.hold_made_on_other(&id, &steps, &opened, &built);
         }
         self.revision += 1;
         // Closed as it was opened: only which one is open changed.
@@ -1922,15 +1861,13 @@ impl Review {
     /// were made on what it left, never run on what it became. One built
     /// directly on it before it was opened was made on `opened`; one an
     /// agent built on it, or on one built on it, while it was open, on its
-    /// commands then, in `built` (#974). `deleted` says which ids `steps`
-    /// leave nothing of. Gives whether one was held.
+    /// commands then, in `built` (#974). Gives whether one was held.
     fn hold_made_on_other(
         &mut self,
         id: &str,
         steps: &[Step],
         opened: &[Step],
         built: &[(String, Vec<Step>)],
-        deleted: &dyn Fn(&str) -> bool,
     ) -> bool {
         let direct = self.made_on_other(id, steps, opened, built);
         let mut held = !direct.is_empty();
@@ -1941,7 +1878,6 @@ impl Review {
                 built_on_it,
                 then.map_or(opened, |(_, then)| then.as_slice()),
                 steps,
-                deleted,
             );
         }
         for (filed, then) in built {
@@ -1962,7 +1898,7 @@ impl Review {
                 PROPOSAL_AFTER_EDITED,
                 true,
             );
-            self.forget_made(filed, then, steps, deleted);
+            self.forget_made(filed, then, steps);
             held = true;
         }
         held
@@ -1970,32 +1906,25 @@ impl Review {
 
     /// Proposal `id`, made on what the commands `then` of the one it is
     /// built on left, and those built on it, name by no id of the case what
-    /// those commands made that `steps`, that one's now, no longer leave
-    /// (#1749): another may have made an element with that id since. Only
-    /// the very command that made it leaves it, one before the first the
-    /// user took back, and not where a later one deleted it.
-    fn forget_made(
-        &mut self,
-        id: &str,
-        then: &[Step],
-        steps: &[Step],
-        deleted: &dyn Fn(&str) -> bool,
-    ) {
-        let same = then.iter().zip(steps).take_while(|(then, now)| then == now);
-        let same = same.count();
+    /// those commands made and `steps`, that one's now, no longer do
+    /// (#1749): another may have made an element with that id since.
+    fn forget_made(&mut self, id: &str, then: &[Step], steps: &[Step]) {
+        let made = |steps: &[Step]| -> Vec<String> {
+            let created = steps.iter().flat_map(|step| &step.created);
+            created.cloned().collect()
+        };
+        let still: HashSet<String> = made(steps).into_iter().collect();
         let mut gone: HashMap<String, String> = HashMap::new();
-        for (index, step) in then.iter().enumerate() {
-            for made in &step.created {
-                if index >= same || deleted(made) {
-                    let other = self.unnamed_like(made, gone.values());
-                    gone.insert(made.clone(), other);
-                }
-            }
+        for made in made(then).into_iter().filter(|made| !still.contains(made)) {
+            let other = self.unnamed_like(&made, gone.values());
+            gone.insert(made, other);
         }
         let Some(proposal) = self.proposals.iter_mut().find(|each| each.id == id) else {
             return;
         };
-        proposal.given_ids(&gone);
+        for step in &mut proposal.steps {
+            step.command = step.command.with_ids(&gone);
+        }
         self.carry_ids(Some((id.to_owned(), gone)), &[]);
     }
 
@@ -2011,9 +1940,8 @@ impl Review {
         steps: &[Step],
         opened: &[Step],
         built: &[(String, Vec<Step>)],
-        deleted: &dyn Fn(&str) -> bool,
     ) {
-        self.hold_made_on_other(id, steps, opened, built, deleted);
+        self.hold_made_on_other(id, steps, opened, built);
         for proposal in &mut self.proposals {
             if proposal.after.as_deref() == Some(id) {
                 proposal.after = None;
@@ -2023,7 +1951,7 @@ impl Review {
 
     /// Whether the chain from proposal `from` up the proposals each is
     /// built on reaches `to`, `from` itself included.
-    pub(crate) fn chain_reaches(&self, from: &str, to: &str) -> bool {
+    fn chain_reaches(&self, from: &str, to: &str) -> bool {
         let mut at = Some(from.to_owned());
         for _ in 0..=self.proposals.len() {
             let Some(this) = at else {
@@ -2135,7 +2063,7 @@ impl Review {
         names_gone(id, &proposal.steps, &HashMap::new())?;
         let (made, records) = Session::replayed_each(base.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
-        self.same_descriptions(proposal, &made, &records, language, &HashMap::new())?;
+        self.same_descriptions(proposal, &records, language, &HashMap::new())?;
         // The identifiers its elements had, from the case it was last made
         // against, when it has one (AU3).
         let then = proposal
@@ -2167,7 +2095,6 @@ impl Review {
         compose(&mut proposal.renamed, renamed);
         proposal.held = None;
         proposal.against = Some(Arc::new(case.clone()));
-        proposal.described = Vec::new();
         proposal.edited_at = Some(at);
         // Made again against the linked files as they are read now (SF6).
         proposal.linked.clone_from(&self.linked_now);
@@ -2240,7 +2167,7 @@ impl Review {
                 let (made, records) =
                     Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
                         .map_err(|replayed| not_made(&this, &replayed))?;
-                self.same_descriptions(proposal, &made, &records, language, &ids)?;
+                self.same_descriptions(proposal, &records, language, &ids)?;
                 Ok::<_, Refusal>((made, records))
             });
             let proposal = &mut self.proposals[index];
@@ -2267,7 +2194,6 @@ impl Review {
                     compose(&mut proposal.renamed, renamed);
                     proposal.held = None;
                     proposal.against = Some(Arc::clone(&shared));
-                    proposal.described = Vec::new();
                     // Its linked files are kept: only it, made again or
                     // edited itself, takes them as they are now (SF6).
                     carried.insert(this, own);
@@ -2290,17 +2216,15 @@ impl Review {
 
     /// Refused with [`PROPOSAL_REACHES`] and the command's place when a
     /// command of `proposal` names a further description of a node by its
-    /// place, and what has the place in this run of its commands, `made`
-    /// with its `records`, is not the description that had it when the
-    /// proposal was last made, or is not known to be (#1750). It is the same
-    /// with the same SACM id, or made by the same command of the proposal or
-    /// of one it is built on, and with the same texts: undo gives an id
-    /// back, which the next one made then gets. `given` are the ids those it
-    /// is built on made that its commands name by others yet.
+    /// place, and what has the place in this run of its commands,
+    /// `records`, is not the description that had it when the proposal was
+    /// last made, or is not known to be (#1750): compared by their SACM
+    /// ids, one the proposal or those it is built on made by the command
+    /// that made it. `given` are the ids those it is built on made that its
+    /// commands name by others yet.
     fn same_descriptions(
         &self,
         proposal: &Proposal,
-        made: &Session,
         records: &[Option<ChangeRecord>],
         language: &str,
         given: &HashMap<String, String>,
@@ -2309,78 +2233,51 @@ impl Review {
         if !steps.iter().any(|step| described(&step.command).is_some()) {
             return Ok(());
         }
-        let then = match &proposal.against {
-            Some(_) => self.last_described(proposal, language, given),
-            None => Some(proposal.described.clone()),
-        }
-        .unwrap_or_default();
-        let now = described_in(made, steps, Some(records), given);
-        let mut ids = given.clone();
+        // Its last run: on the case it was made against, or on what those
+        // it is built on leave of that one, by the ids they give there.
+        let last = proposal.against.as_ref().and_then(|was| {
+            let (on, there) = match proposal.after.as_deref() {
+                None => ((**was).clone(), HashMap::new()),
+                Some(after) => self.left_then(after, was, language)?,
+            };
+            let mut ids = there.clone();
+            ids.extend(given.iter().map(|(named, now)| {
+                let there = there.get(now).unwrap_or(now);
+                (named.clone(), there.clone())
+            }));
+            let (_, last) = Session::replayed_given(on, 0, steps, language, &ids).ok()?;
+            Some((last, there))
+        });
+        let (last, mut there) = match last {
+            Some((last, there)) => (Some(last), there),
+            None => (None, HashMap::new()),
+        };
         let mut own: HashSet<&str> = HashSet::new();
         for (index, step) in steps.iter().enumerate() {
-            // On a node of its own, every description is its own too.
-            if let Some(node) = described(&step.command)
+            let now = records.get(index).and_then(Option::as_ref);
+            let then = last.as_ref().and_then(|last| last.get(index)?.as_ref());
+            // Changing nothing now, it changes no other. On a node of its
+            // own, every description is its own too.
+            if let (Some(node), Some(now)) = (described(&step.command), now)
                 && !own.contains(node)
             {
-                let then = then.get(index).and_then(Option::as_ref);
-                let same = then.zip(now[index].as_ref()).is_some_and(|(then, now)| {
-                    ids.get(&then.id).unwrap_or(&then.id) == &now.id && then.values == now.values
-                });
-                if !same {
-                    let arguments = vec![proposal.id.clone(), (index + 1).to_string()];
+                let now = written_in(now, node).map(|id| there.get(id).map_or(id, String::as_str));
+                let then = then.and_then(|then| written_in(then, node));
+                if now.is_none() || now != then {
+                    let place = (index + 1).to_string();
+                    let arguments = vec![proposal.id.clone(), place];
                     return Err(Refusal::new(PROPOSAL_REACHES, arguments));
                 }
             }
             own.extend(step.created.iter().map(String::as_str));
-            ids.extend(paired(step, records.get(index).and_then(Option::as_ref)));
+            if let (Some(now), Some(then)) = (now, then)
+                && let (Some(now), Some(then)) =
+                    (now.pairing(&step.created), then.pairing(&step.created))
+            {
+                there.extend(now.iter().cloned().zip(then.iter().cloned()));
+            }
         }
         Ok(())
-    }
-
-    /// What [`described_in`] gives of the last run of `proposal`, on the
-    /// case it was made against or on what those it is built on leave of
-    /// that one, by the ids its commands name: `given` are the ids those
-    /// have now that they name by others yet. `None` when it is made
-    /// against no case, or does not run there.
-    fn last_described(
-        &self,
-        proposal: &Proposal,
-        language: &str,
-        given: &HashMap<String, String>,
-    ) -> Option<Vec<Option<Described>>> {
-        let steps = &proposal.steps;
-        if !steps.iter().any(|step| described(&step.command).is_some()) {
-            return None;
-        }
-        let was = proposal.against.as_ref()?;
-        let (on, there) = match proposal.after.as_deref() {
-            None => ((**was).clone(), HashMap::new()),
-            Some(after) => self.left_then(after, was, language)?,
-        };
-        let mut ids = there.clone();
-        ids.extend(given.iter().map(|(named, now)| {
-            let there = there.get(now).unwrap_or(now);
-            (named.clone(), there.clone())
-        }));
-        let (last, records) = Session::replayed_given(on, 0, steps, language, &ids).ok()?;
-        let mut found = described_in(&last, steps, Some(&records), &ids);
-        // From the ids there to those its commands name.
-        let renamed: HashSet<&String> = given.values().collect();
-        let mut named: HashMap<String, String> = ids
-            .iter()
-            .filter(|(name, _)| !renamed.contains(name))
-            .map(|(name, there)| (there.clone(), name.clone()))
-            .collect();
-        for (index, described) in found.iter_mut().enumerate() {
-            if let Some(described) = described
-                && let Some(name) = named.get(&described.id)
-            {
-                described.id.clone_from(name);
-            }
-            let made = paired(&steps[index], records.get(index).and_then(Option::as_ref));
-            named.extend(made.map(|(name, there)| (there, name)));
-        }
-        Some(found)
     }
 
     /// Gives the undecided proposals built on others the ids those got
@@ -2427,8 +2324,8 @@ impl Review {
             }
             ids.extend(own.iter().map(|(was, is)| (was.clone(), is.clone())));
             let proposal = &mut self.proposals[index];
-            proposal.given_ids(&ids);
             for step in &mut proposal.steps {
+                step.command = step.command.with_ids(&ids);
                 for id in &mut step.created {
                     if let Some(other) = own.get(id) {
                         id.clone_from(other);
@@ -2490,14 +2387,12 @@ impl Review {
         if let Some(open) = self.open.as_deref()
             && let Some(proposal) = self.proposal(open)
         {
-            let deleted = |id: &str| self.open_deleted.contains(id);
             if self.holds(proposal) {
                 kept.hold_made_on_other(
                     open,
                     &proposal.steps,
                     &self.opened_steps,
                     &self.built_while_open,
-                    &deleted,
                 );
             } else {
                 kept.dropped_under(
@@ -2505,7 +2400,6 @@ impl Review {
                     &proposal.steps,
                     &self.opened_steps,
                     &self.built_while_open,
-                    &deleted,
                 );
             }
         }
@@ -2629,61 +2523,11 @@ fn described(command: &af_session::Command) -> Option<&str> {
     }
 }
 
-/// A node's further description that a command names by its place: its SACM
-/// id and its text in each language, before the command ran.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Described {
-    id: String,
-    values: Vec<sacm::model::LangString>,
-}
-
-/// The further description each of `steps` names by its place, as it was
-/// before the command ran in `made`; `None` for one that names none.
-/// `records` are what the steps changed, given by [`Session::replayed_given`]
-/// with `given`, or none where they are the session's own.
-fn described_in(
-    made: &Session,
-    steps: &[Step],
-    records: Option<&[Option<ChangeRecord>]>,
-    given: &HashMap<String, String>,
-) -> Vec<Option<Described>> {
-    let mut ids = given.clone();
-    let mut before = made.before_each().peekable();
-    let mut found = Vec::with_capacity(steps.len());
-    for (index, step) in steps.iter().enumerate() {
-        let document = before.peek().copied().unwrap_or(made.document());
-        found.push(match step.command.with_ids(&ids) {
-            af_session::Command::SetDescriptionText { element, index, .. }
-            | af_session::Command::RemoveDescription { element, index, .. } => {
-                index.checked_sub(1).and_then(|at| {
-                    let values = af_gsn::commands::further_descriptions(document, &element);
-                    let mut keys = af_gsn::commands::further_description_ids(document, &element);
-                    let values = values.into_iter().nth(at)?;
-                    let id = (at < keys.len()).then(|| keys.swap_remove(at))?;
-                    Some(Described { id, values })
-                })
-            }
-            _ => None,
-        });
-        let Some(records) = records else {
-            before.next();
-            continue;
-        };
-        // One that changed nothing left no state of its own.
-        if let Some(record) = records.get(index).and_then(Option::as_ref) {
-            before.next();
-            ids.extend(paired(step, Some(record)));
-        }
-    }
-    found
-}
-
-/// The ids `step` created, each with the one it has in `record`, of a later
-/// run of it.
-fn paired(step: &Step, record: Option<&ChangeRecord>) -> impl Iterator<Item = (String, String)> {
-    let made = record.and_then(|record| record.pairing(&step.created));
-    let made = made.unwrap_or_default().iter().cloned();
-    step.created.iter().cloned().zip(made)
+/// The description that `record`, of a command that names one of `node` by
+/// its place, changed or deleted.
+fn written_in<'a>(record: &'a ChangeRecord, node: &str) -> Option<&'a str> {
+    let touched = record.changed.iter().chain(&record.deleted);
+    touched.map(String::as_str).find(|id| *id != node)
 }
 
 /// Refused when `proposal` is accepted or rejected.

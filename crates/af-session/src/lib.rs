@@ -164,20 +164,6 @@ impl Session {
             .collect()
     }
 
-    /// The document before each of [`Session::steps`], in their order.
-    pub fn before_each(&self) -> impl Iterator<Item = &Document> {
-        self.undo.iter().map(|step| &step.before)
-    }
-
-    /// The ids [`Session::steps`] deleted that nothing in the document has
-    /// now.
-    pub fn deleted(&self) -> impl Iterator<Item = &String> {
-        self.undo
-            .iter()
-            .flat_map(|step| &step.record.deleted)
-            .filter(|id| self.document.get(id.as_str()).is_none())
-    }
-
     /// The state the document is in: the revision of the command that made
     /// it, or the one it was opened at. Undo and redo return to a state, and
     /// so to its name; a new command makes a new one.

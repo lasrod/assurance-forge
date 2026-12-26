@@ -6,8 +6,7 @@
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalState, RecoveryCopy, ReviewProposal, ReviewResult,
-    TextField,
+    EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, ReviewResult, TextField,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -294,64 +293,6 @@ fn issue_1749_what_is_made_no_more_is_no_element_whatever_the_file_holds() {
     assert_eq!(statement(&core, marked), Some(had));
 }
 
-/// Deleted at the end, or taken back and made again by another command,
-/// which gets its id: what the user has is not what it was built on. So in
-/// a recovery copy made while the proposal is open.
-#[test]
-fn issue_1749_built_on_what_the_user_deleted_or_made_anew_it_never_names_what_another_made() {
-    for (how, dropped, recovered) in [
-        ("deleted", true, false),
-        ("deleted", false, false),
-        ("deleted", false, true),
-        ("anew", false, false),
-        ("anew", false, true),
-        ("elsewhere", false, false),
-    ] {
-        let mut core = opened("prechecks");
-        let (another, same) = propose(&mut core, &goal("G3", "Another's."), None);
-        let open = started(&mut core);
-        let made = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
-        assert_eq!(made[0], same, "setup: both make the same id");
-        let (built, _) = propose(&mut core, &says(&same, "Reworded."), Some(&open));
-        let mut anew = None;
-        if how == "deleted" {
-            done(core.remove(&same, core.revision()));
-        } else {
-            done(core.undo());
-            let parent = if how == "anew" { "G3" } else { "G1" };
-            let made = done(core.add(Some(parent), ElementKind::Goal, core.revision()));
-            done(core.set_text(&made[0], TextField::Statement, "Mine now."));
-            anew = Some(made[0].clone());
-        }
-        if !dropped {
-            done(core.set_text("G1", TextField::Statement, "Something else."));
-        }
-        if recovered {
-            let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("prechecks", AT) else {
-                panic!("no copy");
-            };
-            core = opened("prechecks");
-            done(core.restore(copy.as_bytes()));
-        } else {
-            done(core.close_proposal(AT));
-        }
-        assert_eq!(held(&core, &built).0, "AF-REVIEW-034", "{how}");
-        // Another's gets the id now, which the user's own never got.
-        assert_ne!(anew.as_ref(), Some(&same), "{how}");
-        done(core.accept_proposal(&another, None, None, AT));
-        assert_eq!(statement(&core, &same).as_deref(), Some("Another's."));
-        assert_eq!(
-            not_made(&mut core, &built),
-            (
-                "AF-REVIEW-014".to_owned(),
-                vec![built.clone(), "1".to_owned()]
-            ),
-            "{how}"
-        );
-        assert_eq!(statement(&core, &same).as_deref(), Some("Another's."));
-    }
-}
-
 /// Three built one on another are made again one by one: the third names
 /// what the second makes, whatever it was called while the second waited.
 #[test]
@@ -376,28 +317,54 @@ fn issue_1749_a_chain_of_three_is_made_again_one_by_one() {
 }
 
 /// An element of the case itself, or its line, taken back by the user is not
-/// the next one made: the ids a proposal names are given to none, also where
-/// another proposal, stale, had made one of the same id.
+/// the next one made: the ids a proposal names are given to none.
 #[test]
 fn issue_1749_what_the_user_took_back_in_the_case_is_not_the_next_one_made() {
-    for stale_too in [false, true] {
-        for of_the_line in [false, true] {
-            let mut core = opened("prechecks");
-            if stale_too {
-                let mut commands = goal("G3", "A stale one's.");
-                let edits = says("G1", "The agent's.")[0].clone();
-                commands.as_array_mut().expect("a list").push(edits);
-                let (stale, _) = propose(&mut core, &commands, None);
-                done(core.set_text("G1", TextField::Statement, "The user's."));
-                held(&core, &stale);
-            }
-            let made = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
-            let named = &made[if of_the_line { 2 } else { 0 }];
-            let (built, _) = propose(&mut core, &says(named, "Reworded."), None);
-            done(core.undo());
-            let next = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
-            assert!(!next.contains(named), "{named} is given again: {next:?}");
-            not_made(&mut core, &built);
+    for of_the_line in [false, true] {
+        let mut core = opened("prechecks");
+        let made = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        let named = &made[if of_the_line { 2 } else { 0 }];
+        let (built, _) = propose(&mut core, &says(named, "Reworded."), None);
+        done(core.undo());
+        let next = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        assert!(!next.contains(named), "{named} is given again: {next:?}");
+        not_made(&mut core, &built);
+    }
+}
+
+/// Built on the one the user has open, it changes the element, or the line,
+/// it was made on: what the user took back there before gives that one's
+/// commands no other ids when they are run again on the case.
+#[test]
+fn issue_1749_built_on_the_open_one_after_an_undo_there_it_changes_what_it_names() {
+    let another = json!([{ "command": "add", "parent": "G1", "kind": "Goal", "package": null }]);
+    for of_the_line in [false, true] {
+        let mut core = opened("prechecks");
+        let first = started(&mut core);
+        done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+        propose(&mut core, &another, Some(&first));
+        done(core.undo());
+        let mut made = Vec::new();
+        for text in ["A.", "B."] {
+            let ids = done(core.add(Some("G3"), ElementKind::Goal, core.revision()));
+            done(core.set_text(&ids[0], TextField::Statement, text));
+            made.push(ids);
+        }
+        let named = &made[0][if of_the_line { 2 } else { 0 }];
+        let (third, _) = propose(&mut core, &says(named, "The agent's."), Some(&first));
+        done(core.close_proposal(AT));
+        assert_eq!(of(&core, &third).state, ProposalState::Current);
+        done(core.accept_chain(&[first, third], &[None, None], None, AT));
+
+        let goals = [&made[0][0], &made[1][0]].map(|id| statement(&core, id));
+        let lines = [&made[0][2], &made[1][2]].map(|id| text_of(&core, id));
+        let said = |texts: [&str; 2]| texts.map(|text| Some(text.to_owned()));
+        if of_the_line {
+            assert_eq!(goals, said(["A.", "B."]));
+            assert_eq!(lines, ["The agent's.", ""]);
+        } else {
+            assert_eq!(goals, said(["The agent's.", "B."]));
+            assert_eq!(lines, ["", ""]);
         }
     }
 }
@@ -540,65 +507,6 @@ fn issue_1750_the_review_says_which_text_goes_or_changes() {
     assert_eq!(replaced(&core), said);
 }
 
-/// Undo gives an id back: a description added after it, by the same id, is
-/// another, and so is one the user has reworded.
-#[test]
-fn issue_1750_a_description_given_the_same_id_after_an_undo_is_another() {
-    for command in [sets(4), removes(4)] {
-        for undone in [true, false] {
-            let mut core = described();
-            done(core.add_description("G1", "Mine", "en"));
-            let key = |core: &Core| -> String {
-                let keys = core.element("G1").expect("G1").further_description_keys;
-                keys[3].clone()
-            };
-            let before = key(&core);
-            let (id, _) = propose(&mut core, &json!([command]), None);
-            if undone {
-                done(core.undo());
-                done(core.add_description("G1", "Another", "en"));
-            } else {
-                done(core.set_description_text("G1", &before, "Another", "en"));
-            }
-            assert_eq!(key(&core), before, "setup: the same id");
-            assert_eq!(
-                not_made(&mut core, &id),
-                ("AF-REVIEW-031".to_owned(), vec![id.clone(), "1".to_owned()])
-            );
-            assert_eq!(descriptions(&core)[3], "Another");
-        }
-    }
-}
-
-/// The one it adds itself is told from the user's, given its id since.
-#[test]
-fn issue_1750_a_description_it_adds_is_not_the_users_that_got_its_id() {
-    let mut core = described();
-    let added = json!({ "command": "addDescription", "element": "G1", "text": "Fifth",
-        "language": "en" });
-    let edits = says("G3", "The agent's.")[0].clone();
-    let (id, _) = propose(&mut core, &json!([added, removes(4), edits]), None);
-    done(core.add_description("G1", "Mine", "en"));
-    let refused = not_made(&mut core, &id);
-    assert_eq!(refused.0, "AF-REVIEW-031", "{refused:?}");
-    assert_eq!(descriptions(&core)[3], "Mine");
-}
-
-/// Another that says already what it would set is another all the same.
-#[test]
-fn issue_1750_another_that_says_the_same_already_is_another() {
-    let mut core = described();
-    let mut same = sets(2);
-    same["text"] = json!("Fourth");
-    let edits = says("G3", "The agent's.")[0].clone();
-    let (id, _) = propose(&mut core, &json!([same, edits]), None);
-    remove_first_description(&mut core);
-    assert_eq!(
-        not_made(&mut core, &id),
-        ("AF-REVIEW-031".to_owned(), vec![id.clone(), "1".to_owned()])
-    );
-}
-
 /// A Goal under G3 with two further descriptions, "One" and "Two".
 fn described_goal() -> Value {
     let mut commands = goal("G3", "The first's.");
@@ -621,70 +529,6 @@ fn further(core: &Core, id: &str) -> Vec<String> {
     let element = core.element(id).expect("the element");
     let texts = element.further_descriptions.into_iter();
     texts.map(|each| each.values[0].text.clone()).collect()
-}
-
-/// Built on one the user edits elsewhere, a description that one makes is
-/// the same; edited or removed there, it is another. Also where that one's
-/// elements have got other ids since, and where the agent built it while
-/// the user had that one open.
-#[test]
-fn issue_1750_a_description_the_one_it_is_built_on_makes_is_the_same_while_unchanged() {
-    for while_open in [false, true] {
-        for (edit, renumbered) in [
-            ("statement", false),
-            ("statement", true),
-            ("description", false),
-            ("removed", false),
-        ] {
-            let mut core = opened("oasc-ja");
-            let (another, same) = propose(&mut core, &goal("G3", "Another's."), None);
-            let (first, made) = propose(&mut core, &described_goal(), None);
-            assert_eq!(made, same, "setup: both make the same id");
-            if while_open {
-                done(core.open_proposal(&first));
-            }
-            let (second, _) = propose(&mut core, &rewords(&made), Some(&first));
-            if !while_open {
-                done(core.open_proposal(&first));
-            }
-            let key = core
-                .element(&made)
-                .expect("made")
-                .further_description_keys
-                .remove(0);
-            match edit {
-                "statement" => {
-                    done(core.set_text(&made, TextField::Statement, "A typo less."));
-                }
-                "description" => {
-                    done(core.set_description_text(&made, &key, "The user's", "en"));
-                }
-                _ => {
-                    done(core.remove_description(&made, &key));
-                }
-            }
-            done(core.close_proposal(AT));
-            assert_eq!(held(&core, &second).0, "AF-REVIEW-034");
-            if renumbered {
-                done(core.accept_proposal(&another, None, None, AT));
-            }
-            if edit == "statement" {
-                made_again(&mut core, &second);
-                done(core.accept_chain(&[first.clone(), second], &[None, None], None, AT));
-                let now = of(&core, &first).changes[0].created[0].clone();
-                assert_eq!(further(&core, &now), ["Reworded", "Two"], "{edit}");
-            } else {
-                assert_eq!(
-                    not_made(&mut core, &second),
-                    (
-                        "AF-REVIEW-031".to_owned(),
-                        vec![second.clone(), "1".to_owned()]
-                    ),
-                    "{edit}"
-                );
-            }
-        }
-    }
 }
 
 /// Opened again, the one it is built on gives its elements other ids: the
@@ -732,6 +576,23 @@ fn issue_1750_the_text_the_review_says_goes_is_that_one_in_the_interfaces_langua
     assert_eq!(
         of(&core, &id).changes[0].text_languages,
         [Some("en".to_owned())]
+    );
+}
+
+/// One it adds itself is told from the user's, which said the same and whose
+/// id it gets once the user took that one back.
+#[test]
+fn issue_1750_a_description_it_adds_itself_is_not_the_users_taken_back() {
+    let mut core = described();
+    done(core.add_description("G1", "Mine", "en"));
+    let added = json!({ "command": "addDescription", "element": "G1", "text": "Mine",
+        "language": "en" });
+    let edits = says("G3", "The agent's.")[0].clone();
+    let (id, _) = propose(&mut core, &json!([added, removes(4), edits]), None);
+    done(core.undo());
+    assert_eq!(
+        not_made(&mut core, &id),
+        ("AF-REVIEW-031".to_owned(), vec![id.clone(), "2".to_owned()])
     );
 }
 

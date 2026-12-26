@@ -384,11 +384,6 @@ impl Core {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
                 let _ = open.review.record(open.session.steps());
-                let deleted = open.session.deleted().cloned().collect();
-                open.review.deleted_in_open(deleted);
-                // What it made and the user took back keeps its ids: one
-                // built on it names it by them (#1749).
-                open.session.reserve_ids(open.review.ids_made_in_open());
             } else if self.rebase_in_slices {
                 // The case changed: every open proposal waits to be made
                 // again on it, after the change's answer (RS6, AU2).

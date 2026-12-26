@@ -535,10 +535,6 @@ pub struct Review {
     /// kept.
     #[serde(skip)]
     built_while_open: Vec<(String, Vec<af_session::Step>)>,
-    /// What the open proposal's commands deleted
-    /// ([`Review::deleted_in_open`]). Not kept.
-    #[serde(skip)]
-    open_deleted: std::collections::HashSet<String>,
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,

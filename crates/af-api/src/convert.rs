@@ -1191,9 +1191,8 @@ fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
 /// A proposal of the review, with its state, in the contract's form. Each
 /// element its commands name is drawn from the first of `views` that has
 /// it as a node, or as an ACP's description (R17): the case shown, then the
-/// case itself. Its first command runs on the case, the first of the pair, or
-/// on what the proposal it is built on leaves (AU4), the second, where that
-/// is known. A use of a pattern is
+/// case itself. `made_on` is the case its first command runs on: the case,
+/// or what the proposal it is built on leaves (AU4). A use of a pattern is
 /// named from `pattern_files` (#885). A description it removes is read in
 /// `language`.
 pub(crate) fn proposal(
@@ -1201,7 +1200,7 @@ pub(crate) fn proposal(
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
     documents: &[&sacm::model::Document],
-    (case, left): (&sacm::model::Document, Option<&sacm::model::Document>),
+    made_on: &sacm::model::Document,
     pattern_files: &mut PatternFiles,
     language: &str,
 ) -> crate::contract::ReviewProposal {
@@ -1252,14 +1251,12 @@ pub(crate) fn proposal(
     // The further descriptions of each node its changes so far name one of,
     // as they leave them (#1750): from what the proposal was made on, where
     // that is known. In the case as it is now, a place may be another's.
-    let made_on = left.unwrap_or(case);
     let described_on = if proposal.after.is_none() {
         proposal.against()
     } else {
         (state == af_review::ProposalState::Current
             && proposal.status == af_review::ProposalStatus::Open)
-            .then_some(left)
-            .flatten()
+            .then_some(made_on)
     };
     let mut further: std::collections::HashMap<String, Vec<Vec<sacm::model::LangString>>> =
         std::collections::HashMap::new();

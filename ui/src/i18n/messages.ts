@@ -1125,7 +1125,7 @@ const en = {
   reviewRefusedStaleInPattern: 'The pattern was edited since the proposal was made: check it against the pattern first.',
   reviewRefusedNotMade: 'A change of the proposal no longer applies to the case.',
   reviewRefusedDescription:
-    'Change {place} names a description by its number, and that one may have changed. Remove the proposal, and ask for a new one if needed.',
+    'Change {place} names a description by its number, which may now be another’s. Remove the proposal, and ask for a new one if needed.',
   reviewRefusedNotMadeInPattern: 'A change of the proposal no longer applies to the pattern.',
   reviewRefusedDecided: 'The proposal is accepted or rejected already.',
   reviewRefusedAfter: '{id} is built on {after}, which is rejected, removed or stale.',
@@ -4082,7 +4082,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewRefusedStaleInPattern: '提案の後にパターンが編集されました。先に現在のパターンで確認してください。',
   reviewRefusedNotMade: '提案の変更の一つがケースにもう当てはまりません。',
   reviewRefusedDescription:
-    '変更 {place} は説明を番号で指定していますが、その番号の説明は変わったかもしれません。提案を削除し、まだ必要なら新しい提案を依頼してください。',
+    '変更 {place} は説明を番号で指定していますが、その番号は今では別の説明のものかもしれません。提案を削除し、まだ必要なら新しい提案を依頼してください。',
   reviewRefusedNotMadeInPattern: '提案の変更の一つがパターンにもう当てはまりません。',
   reviewRefusedDecided: 'この提案はすでに承認または却下されています。',
   reviewRefusedAfter: '{id} は {after} の上に作られていますが、{after} は却下、削除、または古くなっています。',

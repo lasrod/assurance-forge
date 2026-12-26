@@ -510,14 +510,11 @@ impl Core {
                             state_of(proposal),
                             &views_of(proposal),
                             &documents_of(proposal),
-                            (
-                                against,
-                                proposal
-                                    .after
-                                    .as_ref()
-                                    .and_then(|after| base_views.get(after))
-                                    .map(|(_, document)| document),
-                            ),
+                            proposal
+                                .after
+                                .as_ref()
+                                .and_then(|after| base_views.get(after))
+                                .map_or(against, |(_, document)| document),
                             &mut pattern_files,
                             &self.language,
                         );
