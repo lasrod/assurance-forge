@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
+import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept, sessionsAsking } from './agents';
 import type { Agents } from '../core/Core';
 
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
@@ -10,6 +10,16 @@ const client = (name: string, ats: number[]) => ({
   files: false,
   library: false,
   requests: ats.map((at) => ({ tool: 'review', at, code: null })),
+});
+
+describe('the sessions that ask (#1735)', () => {
+  it('counts the questions of the same client for the same thing as the one shown', () => {
+    const ask = (id: string, client: string, need: Agents['asks'][number]['need']) => ({ id, client, title: null, need, filed: null, batch: null });
+    const first = ask('A1', 'Claude Code', 'read');
+    expect(sessionsAsking([])).toBe(0);
+    expect(sessionsAsking([first, ask('A2', 'Codex', 'read'), ask('A3', 'Claude Code', 'save')])).toBe(1);
+    expect(sessionsAsking([first, ask('A2', 'Codex', 'read'), ask('A3', 'Claude Code', 'read')])).toBe(2);
+  });
 });
 
 describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {

@@ -17,7 +17,7 @@ import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
 import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
-import { connectedAgent } from './agents/agents';
+import { connectedAgent, sessionsAsking } from './agents/agents';
 import type { ContractTable } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
 import { loadReading } from './export/exportReading';
@@ -4690,7 +4690,7 @@ export function App({
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} read={agentsRead} t={t} onAnswer={agentLink.answer} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} sessions={sessionsAsking(agents?.asks ?? [])} caseName={fileName ?? ''} read={agentsRead} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(

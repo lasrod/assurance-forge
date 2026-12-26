@@ -14,7 +14,7 @@
 // it may file another batch of the same size (ASVS V2.4.1, #1151): two
 // answers, Not now and Allow, never one that lasts.
 
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from '../design';
 import { clientName } from './agentNames';
 import { loadFindingsCap } from './agents';
@@ -25,12 +25,15 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export function AgentAskDialog({
   ask,
+  sessions = 1,
   caseName,
   read = caseName,
   t,
   onAnswer,
 }: {
   ask: AgentAsk | null;
+  /** How many sessions of the client wait on the same question, this one's among them. */
+  sessions?: number;
   /** The case open, by its file name. */
   caseName: string;
   /** What an agent let to read reads: the case, with what a view adds to it. */
@@ -41,6 +44,8 @@ export function AgentAskDialog({
 }) {
   // Unticked for each question: a choice made for one is never another's.
   const [library, setLibrary] = useState<{ id: string; included: boolean } | null>(null);
+  // Nor once it has gone: a core started in the last one's place numbers its questions from A1 again.
+  if (!ask && library) setLibrary(null);
   // Shown by its title, meant for people, when it gives one.
   const given = ask ? (ask.title ?? ask.client) : '';
   const client = clientName(given, t);
@@ -55,8 +60,21 @@ export function AgentAskDialog({
   // Each of these lasts no longer than the case is open, never Always.
   const whileOpen = reading || saving || citing;
   const included = reading && library !== null && library.id === ask?.id && library.included;
+  // The question one of several sessions was let in by: the last of the
+  // others is said to be another's, as it looks the same (#1735).
+  const [allowed, setAllowed] = useState<{ client: string; need: AgentAsk['need'] } | null>(null);
+  const another = sessions === 1 && ask !== null && allowed?.client === ask.client && allowed.need === ask.need;
   const answer = (given: AgentAnswer) => {
-    if (ask) onAnswer(ask.id, given, given !== 'notNow' && included);
+    if (!ask) return;
+    setLibrary(null);
+    setAllowed(given === 'once' && sessions > 1 ? { client: ask.client, need: ask.need } : null);
+    onAnswer(ask.id, given, given !== 'notNow' && included);
+  };
+  // The next question's buttons are where the last one's were: the second
+  // click of a double click, whose detail is 2, would answer it unread. A
+  // key's press finds the focus on the dialog and not on a button.
+  const press = (event: MouseEvent, given: AgentAnswer) => {
+    if (event.detail < 2) answer(given);
   };
   return (
     <Dialog
@@ -96,17 +114,17 @@ export function AgentAskDialog({
       }}
       actions={() => (
         <>
-          <Button data-testid="agent-ask-not-now" onClick={() => answer('notNow')}>
+          <Button data-testid="agent-ask-not-now" onClick={(event) => press(event, 'notNow')}>
             {t('agentsNotNow')}
           </Button>
           {/* Saving and reading cited files last no longer than the case is open, never Always (SG7, #1025); another
               batch of findings is one batch, never lasting (#1151). */}
           {!more && (
-            <Button data-testid="agent-ask-lasting" onClick={() => answer(whileOpen ? 'whileOpen' : 'always')}>
+            <Button data-testid="agent-ask-lasting" onClick={(event) => press(event, whileOpen ? 'whileOpen' : 'always')}>
               {t(whileOpen ? 'agentsWhileOpen' : 'agentsAlways')}
             </Button>
           )}
-          <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
+          <Button variant="primary" data-testid="agent-ask-once" onClick={(event) => press(event, 'once')}>
             {more ? t('agentsAllowMore', { count: batch }) : t('agentsForThisSession')}
           </Button>
         </>
@@ -123,6 +141,10 @@ export function AgentAskDialog({
                 ? t('agentsAskMoreText', { count: ask?.filed ?? 0 })
                 : t('agentsAskFileText', { client })}
       </p>
+      {/* The next session's question looks the same: that this is one of several is said, and whom an answer is for (#1735). */}
+      {(sessions > 1 || another) && (
+        <p data-testid="agent-ask-sessions">{another ? t('agentsAskAnother', { client }) : t('agentsAskSessions', { client, count: sessions })}</p>
+      )}
       {/* The one moment the user decides whether this case's text reaches a
           model: a case may carry text aimed at their agent (MF10, DL6). Not
           hidden behind a click (UT10), and not by its sign's colour alone. */}

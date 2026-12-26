@@ -250,9 +250,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     answer: async (id, answer, library) => {
       const ask = state.asks.find((each) => each.id === id);
       if (!ask) throw new Error('AF-MCP-011');
-      answers.set(id, answer);
       libraries.set(id, library);
-      state.asks = state.asks.filter((each) => each.id !== id);
+      // As the grants take it: any answer but for the session is for the client's others that wait too (#1735).
+      const answered = state.asks.filter((each) => each.id === id || (answer !== 'once' && each.client === ask.client && each.need === ask.need));
+      for (const each of answered) answers.set(each.id, answer);
+      state.asks = state.asks.filter((each) => !answered.includes(each));
       const asked = client(ask.client);
       if (answer !== 'notNow') {
         if (ask.need === 'read') {

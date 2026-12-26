@@ -1258,7 +1258,7 @@ fn a_grant_refused_is_logged() {
         .unwrap_or_else(PoisonError::into_inner)
         .keep_security_log_in(log.clone());
     let mut link = open.link();
-    // Two sessions ask while the question waits: each is answered, and
+    // Two sessions ask: Not now is for the client, so each is answered, and
     // each is logged.
     let (_, asked) = refused(call(&mut link, "s2", "review", json!({})));
     let _ = refused(call(&mut link, "s3", "review", json!({})));
