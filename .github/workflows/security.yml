@@ -124,7 +124,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       # And that no library is in its first week, when a harmful version is
-      # most often found (RL7). One that repairs a vulnerability is named in
+      # most often found (DE1, DE2). One that repairs a vulnerability is named in
       # .github/new-versions.json.
       - name: No library in its first week
         if: success() || failure()
@@ -204,7 +204,7 @@ jobs:
       - name: The actions' pinned commits
         if: success() || failure()
         run: python3 -I .github/scripts/action_pins.py
-      # Nothing in the repository's files is hidden from a reader (RL7). -I: a
+      # Nothing in the repository's files is hidden from a reader (RL8). -I: a
       # file beside the script cannot stand in for a module of Python's.
       - name: No hidden or look-alike characters
         if: success() || failure()

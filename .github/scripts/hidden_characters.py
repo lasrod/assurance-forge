@@ -1,5 +1,5 @@
 """Every character in the repository's files is one a reader sees for what it is,
-and every file that is not text is one we know (RL7 of
+and every file that is not text is one we know (RL8 of
 docs/security/threat-model.md).
 
 Code can hold characters that are not shown, that turn the text around them, or
