@@ -3811,12 +3811,14 @@ fn ends(view: &af_gsn::view::View, id: &str) -> Vec<String> {
 fn compose(renamed: &mut Vec<Renamed>, now: Vec<Renamed>) {
     // Only what was kept before follows a pair of this making again: two
     // pairs of one making again, `claim_1` to `claim_2` and `claim_2` to
-    // `claim_3`, are two elements, not one renamed twice.
-    let kept = renamed.len();
+    // `claim_3`, are two elements, not one renamed twice. And each follows
+    // the one that had its id before any of them was given another (#1752).
+    let kept: Vec<String> = renamed.iter().map(|pair| pair.is.clone()).collect();
     let mut new = Vec::new();
     for pair in now {
-        match renamed[..kept].iter_mut().find(|kept| kept.is == pair.was) {
-            Some(kept) => {
+        match kept.iter().position(|is| *is == pair.was) {
+            Some(at) => {
+                let kept = &mut renamed[at];
                 kept.is = pair.is;
                 kept.is_identifier = pair.is_identifier;
             }

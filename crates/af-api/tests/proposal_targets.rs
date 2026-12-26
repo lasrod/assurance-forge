@@ -439,3 +439,53 @@ fn issue_1751_a_lines_description_edited_since_is_not_written_over() {
     // One that adds there and says nothing of the line is current still.
     assert_eq!(of(&core, &only_adds).state, ProposalState::Current);
 }
+
+// ----- #1752 -----
+
+#[test]
+fn issue_1752_elements_renumbered_twice_keep_their_own_identifiers() {
+    let mut core = opened("prechecks");
+    let (first, _) = propose(&mut core, &goal("G3", "The first's."), None);
+    let (second, _) = propose(&mut core, &goal("G3", "The second's."), None);
+    let two = json!([
+        { "command": "add", "parent": "G3", "kind": "Goal", "package": null, "as": "a" },
+        { "command": "add", "parent": "G3", "kind": "Goal", "package": null, "as": "b" }
+    ]);
+    let (both, _) = propose(&mut core, &two, None);
+    let was = of(&core, &both);
+    let made = |proposal: &ReviewProposal| -> Vec<String> {
+        let changes = proposal.changes.iter();
+        changes.map(|change| change.created[0].clone()).collect()
+    };
+    done(core.accept_proposal(&first, None, None, AT));
+    done(core.accept_proposal(&second, None, None, AT));
+    let now = of(&core, &both);
+    assert_eq!(now.state, ProposalState::Current, "{now:?}");
+    let expected: Vec<(String, String)> = made(&was).into_iter().zip(made(&now)).collect();
+    let said: Vec<(String, String)> = now
+        .renamed
+        .iter()
+        .filter(|pair| made(&was).contains(&pair.was))
+        .map(|pair| (pair.was.clone(), pair.is.clone()))
+        .collect();
+    assert_eq!(said, expected);
+    // And by the identifiers the user reads: each up by the two accepted.
+    let number = |identifier: &Option<String>| -> u32 {
+        let identifier = identifier.as_deref().expect("an identifier");
+        identifier
+            .trim_start_matches('G')
+            .parse()
+            .expect("a number")
+    };
+    for pair in now
+        .renamed
+        .iter()
+        .filter(|pair| pair.was_identifier.is_some())
+    {
+        assert_eq!(
+            number(&pair.is_identifier),
+            number(&pair.was_identifier) + 2,
+            "{pair:?}"
+        );
+    }
+}
