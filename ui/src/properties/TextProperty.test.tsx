@@ -159,6 +159,19 @@ describe('Escape in a text field', () => {
     expect(commits).toEqual([]);
   });
 
+  for (const then of ['left', 'gone'] as const) {
+    it(`applies nothing when the field is ${then} at once after Escape, before it is drawn`, async () => {
+      const field = show();
+      await type(field, 'Not kept');
+      await act(async () => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        if (then === 'left') field.blur();
+        else flushSync(() => root.render(null));
+      });
+      expect(commits).toEqual([]);
+    });
+  }
+
   it('applies what is typed after Escape', async () => {
     const field = show();
     await type(field, 'Not kept');
@@ -483,9 +496,6 @@ describe('a text field that goes with a draft in it', () => {
   });
 });
 
-// #1286: a single line keeps the texts on its way in the order sent, as a
-// name does (#1271): the second refused while the first is on its way shows
-// the first, not the text before both.
 describe('a text changed or emptied by another edit as its field goes or is left (#1778)', () => {
   /** Draws the field over `value`; once the text is `until`, what is round it takes it away, or takes the focus, before the frame is drawn, as Move to German does. */
   function Around({ value, until, then, multiline }: { value: string; until: string; then: 'goes' | 'loses the focus'; multiline: boolean }) {
@@ -516,8 +526,19 @@ describe('a text changed or emptied by another edit as its field goes or is left
         await type(field(), 'Der Anhalteweg wird eingehalten.');
         await press(field(), 'Enter');
         await draw('Der Anhalteweg wird eingehalten.', 'none');
+        expect(commits).toEqual(['Der Anhalteweg wird eingehalten.']);
         expect(document.activeElement).toBe(field());
         await draw('', '');
+        if (then === 'goes') expect(field()).toBeNull();
+        else {
+          // It follows, also drawn once more, and left again it sends nothing.
+          expect(document.activeElement).toBe(host.querySelector('button'));
+          expect(field().value).toBe('');
+          await draw('', 'none');
+          expect(field().value).toBe('');
+          await act(async () => field().focus());
+          await leave(field());
+        }
         expect(commits).toEqual(['Der Anhalteweg wird eingehalten.']);
       });
 
@@ -528,10 +549,51 @@ describe('a text changed or emptied by another edit as its field goes or is left
         await draw('', '');
         expect(commits).toEqual(['Typed']);
       });
+
+      it(`never sends a text it only followed, one on its way, in ${kind}`, async () => {
+        // Left for a button round it, or gone with its panel: another edit's text is not typed (#1778).
+        onCommit.mockImplementationOnce((text) => {
+          commits.push(text);
+          return new Promise(() => {});
+        });
+        await draw('Before', 'none');
+        field().focus();
+        await type(field(), 'On its way');
+        await press(field(), 'Enter');
+        await draw('Undone', 'Undone');
+        if (then !== 'goes') {
+          expect(field().value).toBe('Undone');
+          await act(async () => field().focus());
+          await press(field(), 'Enter');
+          // Nothing to put back either: Escape is the panel's.
+          panelKeys = [];
+          await escape(field());
+          expect([field().value, panelKeys]).toEqual(['Undone', ['Escape']]);
+          await leave(field());
+        }
+        expect(commits).toEqual(['On its way']);
+      });
+
+      it(`keeps the text before, typed back over one on its way, as another edit comes, in ${kind}`, async () => {
+        onCommit.mockImplementationOnce((text) => {
+          commits.push(text);
+          return new Promise(() => {});
+        });
+        await draw('Before', 'none');
+        field().focus();
+        await type(field(), 'On its way');
+        await press(field(), 'Enter');
+        await type(field(), 'Before');
+        await draw('Undone', 'Undone');
+        expect(commits).toEqual(['On its way', 'Before']);
+      });
     }
   }
 });
 
+// #1286: a single line keeps the texts on its way in the order sent, as a
+// name does (#1271): the second refused while the first is on its way shows
+// the first, not the text before both.
 describe('a single line with two texts on their way', () => {
   /** The field, keyed `key`, of `value`, with each text sent held until it is answered. */
   const line = (key: string, value = 'Braking is safe') =>
