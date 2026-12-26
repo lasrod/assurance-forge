@@ -7,6 +7,7 @@
 use af_agent::{Answer, Request};
 use af_api::contract::{
     EditResult, ElementKind, OpenResult, ProposalState, ReviewProposal, ReviewResult, TextField,
+    WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -577,6 +578,21 @@ fn issue_1750_the_text_the_review_says_goes_is_that_one_in_the_interfaces_langua
         of(&core, &id).changes[0].text_languages,
         [Some("en".to_owned())]
     );
+    // The same case in a Japanese interface.
+    let WriteResult::Written { xmi, .. } = core.write() else {
+        panic!("setup: not written");
+    };
+    let mut core = Core::without_fonts(Style::default(), "ja");
+    assert!(
+        matches!(core.open(xmi.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let (id, _) = propose(&mut core, &json!([removes(2)]), None);
+    assert_eq!(said(&core, &id).as_deref(), Some("三つ目"));
+    assert_eq!(
+        of(&core, &id).changes[0].text_languages,
+        [Some("ja".to_owned())]
+    );
 }
 
 /// One it adds itself is told from the user's, which said the same and whose
@@ -594,6 +610,42 @@ fn issue_1750_a_description_it_adds_itself_is_not_the_users_taken_back() {
         not_made(&mut core, &id),
         ("AF-REVIEW-031".to_owned(), vec![id.clone(), "2".to_owned()])
     );
+}
+
+fn the_users_with_the_id_of_its_own_stays(command: &Value) {
+    let added = json!({ "command": "addDescription", "element": "G1", "text": "Its own",
+        "language": "en" });
+    let mut core = described();
+    let edits = says("G3", "The agent's.")[0].clone();
+    let (alone, _) = propose(&mut core, &json!([added, command, edits]), None);
+    let (first, _) = propose(&mut core, &json!([added]), None);
+    let (second, _) = propose(&mut core, &json!([command]), Some(&first));
+    done(core.add_description("G1", "The user's", "en"));
+    made_again(&mut core, &first);
+    for (id, place) in [(&alone, "2"), (&second, "1")] {
+        assert_eq!(
+            not_made(&mut core, id),
+            (
+                "AF-REVIEW-031".to_owned(),
+                vec![id.clone(), place.to_owned()]
+            )
+        );
+    }
+    assert_eq!(descriptions(&core)[3], "The user's");
+}
+
+/// One the user adds gets the id of the one it added itself, which then gets
+/// another: the user's is not written over, by it or by one built on it.
+#[test]
+fn issue_1750_the_users_with_the_id_of_its_own_is_not_written_over() {
+    the_users_with_the_id_of_its_own_stays(&sets(4));
+}
+
+/// One the user adds gets the id of the one it added itself, which then gets
+/// another: the user's is not removed, by it or by one built on it.
+#[test]
+fn issue_1750_the_users_with_the_id_of_its_own_is_not_removed() {
+    the_users_with_the_id_of_its_own_stays(&removes(4));
 }
 
 // ----- #1751 -----
@@ -648,9 +700,21 @@ fn issue_1752_elements_renumbered_twice_keep_their_own_identifiers() {
         let changes = proposal.changes.iter();
         changes.map(|change| change.created[0].clone()).collect()
     };
+    // The identifiers its two goals have, as the proposal shows them.
+    let identifiers = |core: &mut Core, ids: Vec<String>| -> Vec<Option<String>> {
+        done(core.open_proposal(&both));
+        let shown = ids
+            .iter()
+            .map(|id| Some(core.element(id).expect("made").identifier))
+            .collect();
+        done(core.close_proposal(AT));
+        shown
+    };
+    let first_had = identifiers(&mut core, made(&was));
     done(core.accept_proposal(&first, None, None, AT));
     done(core.accept_proposal(&second, None, None, AT));
     let now = of(&core, &both);
+    let have = identifiers(&mut core, made(&now));
     assert_eq!(now.state, ProposalState::Current, "{now:?}");
     let expected: Vec<(String, String)> = made(&was).into_iter().zip(made(&now)).collect();
     let said: Vec<(String, String)> = now
@@ -660,29 +724,42 @@ fn issue_1752_elements_renumbered_twice_keep_their_own_identifiers() {
         .map(|pair| (pair.was.clone(), pair.is.clone()))
         .collect();
     assert_eq!(said, expected);
-    // And by the identifiers the user reads: both, each up by the two
-    // accepted.
-    let number = |identifier: &Option<String>| -> u32 {
-        let identifier = identifier.as_deref().expect("an identifier");
-        identifier
-            .trim_start_matches('G')
-            .parse()
-            .expect("a number")
-    };
-    let read: Vec<(String, u32, u32)> = now
+    // And by the identifiers the user reads, which an agent is told too.
+    assert_ne!(first_had, have, "setup: renumbered");
+    let expected: Vec<_> = made(&was)
+        .into_iter()
+        .zip(made(&now))
+        .zip(first_had.into_iter().zip(have))
+        .collect();
+    let read: Vec<_> = now
         .renamed
         .iter()
         .filter(|pair| pair.was_identifier.is_some() || pair.is_identifier.is_some())
         .map(|pair| {
-            let (was, is) = (number(&pair.was_identifier), number(&pair.is_identifier));
-            (pair.was.clone(), was, is)
+            let ids = (pair.was.clone(), pair.is.clone());
+            (
+                ids,
+                (pair.was_identifier.clone(), pair.is_identifier.clone()),
+            )
         })
         .collect();
-    let first = read[0].1;
-    let expected: Vec<(String, u32, u32)> = (first..)
-        .zip(made(&was))
-        .map(|(number, id)| (id, number, number + 2))
-        .collect();
-    assert_eq!(read.len(), 2, "{read:?}");
     assert_eq!(read, expected);
+    let told = match core.answer(Request::Review(Default::default()), context()) {
+        Ok(Answer::Review(review)) => review.proposals,
+        other => panic!("{other:?}"),
+    };
+    let told = told.iter().find(|each| each.id == both).expect("told");
+    let told: Vec<_> = told
+        .renamed
+        .iter()
+        .filter(|pair| pair.was_identifier.is_some() || pair.is_identifier.is_some())
+        .map(|pair| {
+            let ids = (pair.was.clone(), pair.is.clone());
+            (
+                ids,
+                (pair.was_identifier.clone(), pair.is_identifier.clone()),
+            )
+        })
+        .collect();
+    assert_eq!(told, expected);
 }

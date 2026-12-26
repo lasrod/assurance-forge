@@ -2220,8 +2220,8 @@ impl Review {
     /// `records`, is not the description that had it when the proposal was
     /// last made, or is not known to be (#1750): compared by their SACM
     /// ids, one the proposal or those it is built on made by the command
-    /// that made it. `given` are the ids those it is built on made that its
-    /// commands name by others yet.
+    /// that made it, which no other is that has its id now. `given` are the
+    /// ids those it is built on made that its commands name by others yet.
     fn same_descriptions(
         &self,
         proposal: &Proposal,
@@ -2261,7 +2261,11 @@ impl Review {
             if let (Some(node), Some(now)) = (described(&step.command), now)
                 && !own.contains(node)
             {
-                let now = written_in(now, node).map(|id| there.get(id).map_or(id, String::as_str));
+                let made_then = |id: &str| there.values().any(|there| there == id);
+                let now = written_in(now, node).and_then(|id| match there.get(id) {
+                    Some(there) => Some(there.as_str()),
+                    None => (!made_then(id)).then_some(id),
+                });
                 let then = then.and_then(|then| written_in(then, node));
                 if now.is_none() || now != then {
                     let place = (index + 1).to_string();
