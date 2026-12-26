@@ -350,7 +350,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-031",
-        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements, change nothing, or set or remove a further description that is another now, or not known to be the same, at the place it names. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
     ),
     (
         "AF-REVIEW-032",

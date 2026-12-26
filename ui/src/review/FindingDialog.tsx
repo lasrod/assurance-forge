@@ -87,6 +87,9 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedStale');
     case 'AF-REVIEW-014':
       return t('reviewRefusedNotMade');
+    // Make again alone is refused with it, for a description named by its place (#1750).
+    case 'AF-REVIEW-031':
+      return t('reviewRefusedDescription', { place: args[1] ?? '' });
     case 'AF-REVIEW-015':
       return t('reviewRefusedDecided');
     case 'AF-REVIEW-016':

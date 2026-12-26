@@ -126,6 +126,13 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), en, noTerms)).toBe('Sets description 2 of G1');
     expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), ja, noTerms)).toBe('G1の説明 2 を設定する');
     expect(changeWords(change('removeDescription', at, { texts: ['2'] }), en, noTerms)).toBe('Removes description 3 of G1');
+    // What it had is on no diagram, and a number may be another's later: the text is said (#1750).
+    const of1 = (texts: string[]) => change(texts.length === 1 ? 'removeDescription' : 'setDescriptionText', at, { texts, textLanguages: ['en', null], replaced: 'Old scope' });
+    expect(changeWords(of1(['1']), en, noTerms)).toBe('Removes description 2 of G1, which says Old scope');
+    expect(changeWords(of1(['1']), ja, noTerms)).toBe('G1の説明 2（Old scope）を削除する');
+    expect(changeWords(of1(['New', '1']), en, noTerms)).toBe('Replaces description 2 of G1, which says Old scope');
+    expect(changeWords(of1(['', '1']), en, noTerms)).toBe('Removes a text of description 2 of G1, which says Old scope');
+    expect(proposalLines(proposal('P1', [of1(['1'])]), en, noTerms)[0].parts).toContainEqual({ text: 'Old scope', language: 'en' });
     const set = proposal('P1', [change('setDescriptionText', at, { texts: ['範囲', '1'], textLanguages: ['ja', null] })]);
     expect(proposalLines(set, en, noTerms)[0].quotes).toEqual([{ text: '範囲', language: 'ja' }]);
     expect(proposalLines(proposal('P1', [change('removeDescription', at, { texts: ['1'] })]), en, noTerms)[0].quotes).toEqual([]);
