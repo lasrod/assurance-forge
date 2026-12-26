@@ -51,6 +51,8 @@ export async function pageAt(port, ended) {
 
 /** Edits the case `file`, saves it, and exports its diagram into `folder`. */
 export async function use(page, { file, folder, pid }) {
+  // On a small screen, as a CI runner's is, the navigator is no panel of its own.
+  await page.setViewportSize({ width: 1440, height: 900 });
   const tree = page.getByRole('tree', { name: 'Argument Navigator' });
   await tree.getByRole('treeitem', { name: /\bG3$/ }).first().click();
   const statement = page.getByTestId('element-statement');
