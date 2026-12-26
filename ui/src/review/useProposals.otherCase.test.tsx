@@ -75,6 +75,10 @@ const core = {
     return { public: false, publicIn: [] };
   },
   review: async () => review,
+  startProposal: async () => {
+    say('start');
+    return showing('P9');
+  },
   openProposal: async (id: string) => {
     say(`open ${id}`);
     return showing(id);
@@ -274,6 +278,46 @@ it('undoes no decision, nor anything else, in the case opened meanwhile', async 
   expect(told).toEqual(['first.sacm: close']);
   // True: the page undoes nothing itself.
   expect(undone).toBe(true);
+});
+
+for (const [what, begun] of [
+  ['a preview', () => void hook.proposalActions.preview('P1', null)],
+  ['an accept', () => void hook.proposalActions.acceptNow('P1')],
+] as const) {
+  it(`${what} never drawn in one case holds up no preview in the next`, async () => {
+    waits = { call: 'diagram', until: new Promise(() => undefined) };
+    await act(async () => begun());
+    await settle();
+    expect(waits).toBeNull();
+    await open('other.sacm');
+    await preview('P2');
+  });
+}
+
+it('a preview of one case drawn late does not take over one asked in the next', async () => {
+  let answer: () => void = () => undefined;
+  waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
+  await act(async () => void hook.proposalActions.preview('P1', null));
+  await settle();
+  await open('other.sacm');
+  told = [];
+  await act(async () => {
+    void hook.proposalActions.preview('P2', null);
+    answer();
+  });
+  await settle();
+  expect(told).toEqual(['other.sacm: open P2']);
+});
+
+it('a proposal started in one case and never drawn lets another be started in the next', async () => {
+  waits = { call: 'diagram', until: new Promise(() => undefined) };
+  await act(async () => hook.startProposal(null, null));
+  await settle();
+  await open('other.sacm');
+  told = [];
+  await act(async () => hook.startProposal(null, null));
+  await settle();
+  expect(told).toEqual(['other.sacm: start']);
 });
 
 describe('while the core may be given another file', () => {

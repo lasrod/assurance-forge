@@ -1478,7 +1478,7 @@ export function App({
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
-  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guardSettled(then), t, doc });
+  const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
@@ -2334,16 +2334,6 @@ export function App({
       stop?.();
     };
   }, [core, guardSettled]);
-  // The browser asks itself, in words of its own, before the page goes.
-  useEffect(() => {
-    if ((!modified && !reviewModified && works.length === 0) || core?.closeGuard) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -3062,6 +3052,7 @@ export function App({
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
+          const asked = patternRequest();
           void readCapped(file, PATTERN_BYTES_MAX).then((read) => {
             // Not UTF-8 is not a pattern file, and is not read in part; nor
             // is a file over a pattern's cap read at all (SD14, #910), as
@@ -3073,8 +3064,8 @@ export function App({
             } catch {
               text = '';
             }
-            void readPattern(file.name, text);
-          }, () => patternUnreadable(file.name));
+            void readPattern(file.name, text, asked);
+          }, () => patternUnreadable(file.name, asked));
         }}
       />
       <input

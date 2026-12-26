@@ -17,7 +17,10 @@ const saveCase = vi.fn();
 const settledHistory = vi.fn();
 /** Counts the edits sent and the files opened. */
 let moment = 0;
-const doc = { save: saveCase, settledHistory, moment: () => moment } as unknown as Pick<CaseDocument, 'save' | 'settledHistory' | 'moment'>;
+/** Whether every edit on its way is taken, and whether the case is still the one open. */
+const editsTaken = vi.fn(async () => true);
+let same = true;
+const doc = { save: saveCase, settledHistory, moment: () => moment, editsTaken, sameFile: () => async () => same } as unknown as Parameters<typeof useSaveGuard>[0]['doc'];
 /** The browser's: it has no Save As, and knows no folders. */
 const web = { saveAs: null } as unknown as CaseDocument['core'];
 const then = vi.fn();
@@ -48,6 +51,7 @@ const show = (held: Held) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  same = true;
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => act(async () => root.unmount()));
@@ -165,6 +169,69 @@ describe('before changes are lost', () => {
     expect(then).not.toHaveBeenCalled();
     expect(hook.unsaved).not.toBeNull();
   });
+
+  it('work a view began while the case was saved to go on is asked about', async () => {
+    await show({ modified: true });
+    await act(async () => hook.guardSettled(then));
+    const saved = hook.unsaved!;
+    await act(async () => hook.setUnsaved(null));
+    await show({ works: [{ name: 'a draft', save: async () => true }] });
+    await act(async () => saved());
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsavedView?.work.name).toBe('a draft');
+    // Given up: it is there still, and not asked about again.
+    await act(async () => hook.unsavedView?.then());
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: true });
+  });
+
+  it('what was asked for first and answered late does not replace what was asked for after it', async () => {
+    await show({});
+    let answer: (past: unknown) => void = () => undefined;
+    settledHistory.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const second = vi.fn();
+    await act(async () => hook.guardSettled(then));
+    await act(async () => hook.guardSettled(second));
+    expect(second).toHaveBeenCalledOnce();
+    await act(async () => answer({ modified: true, reviewModified: false }));
+    expect(hook.unsaved).toBeNull();
+    expect(then).not.toHaveBeenCalled();
+  });
+
+  it('nor does one whose file is read last', async () => {
+    await show({});
+    let read: (there: boolean) => void = () => undefined;
+    const second = vi.fn();
+    await act(async () => hook.guardSettled(then, new Promise((resolve) => (read = resolve))));
+    await act(async () => hook.guardSettled(second));
+    await act(async () => read(true));
+    expect(second).toHaveBeenCalledOnce();
+    expect(then).not.toHaveBeenCalled();
+  });
+});
+
+describe('before the browser leaves the page', () => {
+  const leaving = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('asks only where something may be lost', async () => {
+    await show({});
+    expect(leaving()).toBe(false);
+    await show({ modified: true });
+    expect(leaving()).toBe(true);
+  });
+
+  it('asks of what is still being typed in a case otherwise saved', async () => {
+    await show({});
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.focus();
+    field.addEventListener('blur', () => (moment += 1));
+    const asked = leaving();
+    field.remove();
+    expect(asked).toBe(true);
+  });
 });
 
 describe('a save in the browser', () => {
@@ -175,6 +242,22 @@ describe('a save in the browser', () => {
     expect(hook.linkedSave?.files).toEqual(['brakes.sacm']);
     await act(async () => hook.linkedSave?.then());
     expect(saveCase).toHaveBeenCalledWith(false);
+  });
+
+  it('asks and saves nothing where the text just left is refused (#1767)', async () => {
+    await show({ linked: ['brakes.sacm'] });
+    editsTaken.mockResolvedValueOnce(false);
+    await act(async () => hook.save());
+    expect(hook.linkedSave).toBeNull();
+    expect(saveCase).not.toHaveBeenCalled();
+  });
+
+  it('nor in a case opened meanwhile', async () => {
+    await show({ linked: ['brakes.sacm'] });
+    same = false;
+    await act(async () => hook.save());
+    expect(hook.linkedSave).toBeNull();
+    expect(saveCase).not.toHaveBeenCalled();
   });
 
   it('names none for a file read only, which the core refuses (#1027)', async () => {
