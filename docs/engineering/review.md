@@ -66,11 +66,13 @@ python .github/scripts/codex_review.py             # the review, of what this br
 - **When:** once the change is ready and pushed, before it merges. After repairs that
   change more than what it found, once more.
 - **What is sent to OpenAI:** the change and the files it touches, and nothing else.
-  They are public already: the script stops when the commit is not on GitHub.
+  They are public already: the script asks GitHub, without an account, and stops
+  when the commit is not there.
   **Never the fix of a vulnerability that is not public yet**, nor anything of
   a user's.
 - **Who pays:** the maintainer's ChatGPT subscription, **never a key for OpenAI's
-  API**. The script stops unless Codex says it is logged in with ChatGPT.
+  API**. The script stops unless Codex says it is logged in with ChatGPT, and
+  tells Codex to take no other login.
 - **What it says is not taken as true:** the agent that has the change checks each
   finding against the code, repairs what is real, and says in the pull request
   what was found, what was not repaired, and why.
@@ -112,7 +114,8 @@ said, and an agent that writes it down is trusted to do so truthfully.
   verification report, until there is a person.
 - **An exploited vulnerability:** the fix goes first with the maintainer's
   approval alone, and a second agent's review and the record follow within a
-  week. Codex's follows once the fix is public.
+  week. Codex's follows once the fix is public:
+  `python .github/scripts/codex_review.py <the merge on main>`.
 
 ## What a pull request says
 
