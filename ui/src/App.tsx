@@ -1759,7 +1759,7 @@ export function App({
     // A file dropped on the Linked files dialog is for its rows, never the case.
     if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guardSettled(() => doc.openFile(file, guardSettled));
+    if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -2465,7 +2465,7 @@ export function App({
   }, [chooseWith, core, guardSettled]);
   const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
-  const openExample = () => guardSettled(() => doc.openExample(guardSettled));
+  const openExample = () => guardSettled((_asked, wanted) => doc.openExample(guardSettled, wanted));
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -3099,7 +3099,7 @@ export function App({
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (file) guardSettled(() => doc.openFile(file, guardSettled));
+          if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the

@@ -73,8 +73,10 @@ export function usePatternUse({
     const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
     return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
   };
-  /** The request a file being read is for, given to `readPattern` or `patternUnreadable` with it. */
-  const patternRequest = () => patternAsked.current;
+  /** The one the browser's file input was opened for. */
+  const patternPicked = useRef<{ goal: string | null } | null>(null);
+  /** The request a file picked in the browser is for, given to `readPattern` or `patternUnreadable` with it. */
+  const patternRequest = () => patternPicked.current ?? patternAsked.current;
   const readPattern = async (file: string, text: string, asked: { goal: string | null }) => {
     if (!core || !diagram || asked !== patternAsked.current) return;
     const goal = patternGoalAsked(asked);
@@ -111,7 +113,10 @@ export function usePatternUse({
         // The desktop names no file it could not read.
         () => patternUnreadable('', asked),
       );
-    } else patternInput.current?.click();
+    } else {
+      patternPicked.current = asked;
+      patternInput.current?.click();
+    }
   };
   // Instantiate… (T10; TP17): the core reads the branch drawn with pattern
   // notation as the pattern it would be once moved into a pattern package,

@@ -739,6 +739,73 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
     expect(marked.mock.invocationCallOrder[0]).toBeGreaterThan(undeveloped.mock.invocationCallOrder[1]!);
   });
 
+  it('a change of the review that waited is known where an open was asked for and cancelled meanwhile', async () => {
+    vi.stubGlobal('fetch', () => new Promise(nothing));
+    await act(async () => doc.openExample());
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+    });
+    await mark();
+    await act(async () => doc.cancelOpen());
+    await settle();
+    working = null;
+    await act(async () => answerFirst());
+    await settle();
+    expect(marked).toHaveBeenCalledOnce();
+    expect(doc.history?.reviewModified).toBe(true);
+  });
+
+  for (const [how, bytes] of [
+    ['read', async () => new TextEncoder().encode('<other/>').buffer],
+    ['not read', async () => Promise.reject(new Error('gone'))],
+  ] as const) {
+    it(`a file asked for and ${how} after something else was asked for leaves the case open`, async () => {
+      const file = new File(['<other/>'], 'other.sacm');
+      Object.defineProperty(file, 'arrayBuffer', { value: bytes });
+      const asks = vi.fn();
+      close.mockClear();
+      await act(async () => doc.openFile(file, asks, () => false));
+      await settle();
+      expect(doc.fileName).toBe('case.sacm');
+      expect(asks).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(doc.reading).toBe(false);
+    });
+  }
+
+  it('recovery copies that get no answer are said, however steadily the case is changed', async () => {
+    keep.mockClear();
+    keep.mockRejectedValueOnce(new Error('ipc')).mockRejectedValueOnce(new Error('ipc'));
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledOnce();
+    await edit();
+    await kept();
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(doc.state).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
+  });
+
+  it('a recovery copy is asked for at least twice a minute, however long it gets no answer', async () => {
+    keep.mockClear();
+    keep.mockRejectedValue(new Error('ipc'));
+    vi.useFakeTimers();
+    try {
+      act(() => void doc.setUndeveloped('G1', true, 1, 'G1', nothing));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300_000)));
+      const before = keep.mock.calls.length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(keep.mock.calls.length - before).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      keep.mockReset();
+      keep.mockResolvedValue({ result: 'kept' });
+    }
+  });
+
   it('a change of the review still waiting its turn is not made of the file opened next', async () => {
     let answerFirst: () => void = nothing;
     working = new Promise((resolve) => (answerFirst = resolve));

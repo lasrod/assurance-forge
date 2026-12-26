@@ -103,27 +103,33 @@ export function useSaveGuard({
   // A field still typed in is left first, so its text is sent and counted,
   // however it was asked: a file dropped, or the window closed, leaves none.
   // Work a view began since it was asked about is asked about too. `read`,
-  // where the file to open is read first, says whether there is one.
+  // where the file to open is read first, says whether there is one. `then`
+  // is given whether nothing was asked for since, for what it reads itself.
   const guardSettled = useCallback(
-    (then: (asked: Asked) => void, read?: Promise<boolean>) => {
+    (then: (asked: Asked, wanted: () => boolean) => void, read?: Promise<boolean>) => {
       guarded.current += 1;
       const mine = guarded.current;
+      const wanted = () => mine === guarded.current;
       const asked: Asked = { modified: false, reviewModified: false, viewsHeld: false };
       // The works asked about: one given up is there still.
       const answered = new Set<ViewWork>();
       const begun = () => worksNow.current.filter((work) => !answered.has(work));
       const look = () => {
+        // Answered for what was asked before: the question asked since stays.
+        if (!wanted()) return;
         leaveField();
         const at = moment();
         const known = (past: History | null) => {
-          if (mine !== guarded.current) return;
+          if (!wanted()) return;
           if (moment() !== at) return look();
           const held = begun();
           if (held.length > 0) {
             asked.viewsHeld = true;
             for (const work of held) answered.add(work);
             // The core is asked again after: a view's save may have changed either.
-            held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), look)();
+            held.reduceRight<() => void>((after, work) => () => {
+              if (wanted()) setUnsavedView({ work, then: after });
+            }, look)();
             return;
           }
           const modified = past?.modified ?? modifiedNow.current;
@@ -131,13 +137,14 @@ export function useSaveGuard({
           asked.modified ||= modified;
           asked.reviewModified ||= reviewModified;
           const on = () => {
-            if (mine !== guarded.current) return;
+            if (!wanted()) return;
             // What was typed since the question, while a save was made, is sent as the field is left.
             leaveField();
-            if (moment() === at && begun().length === 0) then({ ...asked });
+            if (moment() === at && begun().length === 0) then({ ...asked }, wanted);
             else look();
           };
           const unsavedThen = () => {
+            if (!wanted()) return;
             if (modified) setUnsaved(() => on);
             else on();
           };
@@ -148,7 +155,7 @@ export function useSaveGuard({
       };
       if (read) {
         void read.then((there) => {
-          if (there && mine === guarded.current) look();
+          if (there) look();
         });
       } else look();
     },
@@ -207,12 +214,23 @@ export function useSaveGuard({
         // saved then, and the status says why (#1767).
         const here = sameFile();
         void editsTaken().then(async (taken) => {
-          if (taken && (await here())) linkedGate(() => void saveWith(as));
+          if (!taken || !(await here())) return;
+          // Another case may be opened while they are named.
+          linkedGate(() => void here().then((same) => same && void saveWith(as)));
         });
       };
       if (fileReadOnly !== null) void saveWith(as);
       else if (historyLoaded) asked();
-      else void settledHistory().then((past) => (past?.readOnly ? void saveWith(as) : asked()), asked);
+      else {
+        // Taken now: a refusal is forgotten once it is answered.
+        const taken = editsTaken();
+        const here = sameFile();
+        const past = settledHistory().catch(() => null);
+        void past.then(async (now) => {
+          if (now?.readOnly) void saveWith(as);
+          else if ((await taken) && (await here())) asked();
+        });
+      }
     },
     [fileReadOnly, historyLoaded, linkedToName, linkedGate, saveWith, settledHistory, editsTaken, sameFile],
   );

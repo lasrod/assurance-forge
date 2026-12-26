@@ -102,6 +102,25 @@ describe('Use pattern…', () => {
     expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
   });
 
+  it('is of the goal it was asked on, whatever is selected since', async () => {
+    await act(async () => hook.useFromLibrary(entry('one')));
+    await render({ selected: 'G2' });
+    await act(async () => reads[0]!('one'));
+    await act(async () => forms[0]!());
+    expect(hook.useAsk).toMatchObject({ file: 'one', goal: { id: 'G1' } });
+  });
+
+  it('a file picked in the browser is for what it was picked for, not for what was asked since', async () => {
+    await act(async () => hook.startUsePattern('G1'));
+    await render({ selected: 'G2' });
+    await act(async () => hook.useFromLibrary(entry('two')));
+    await act(async () => void hook.readPattern('picked', 'picked', hook.patternRequest()));
+    await act(async () => reads[0]!('two'));
+    for (const form of forms) await act(async () => form());
+    expect(forms).toHaveLength(1);
+    expect(hook.useAsk).toMatchObject({ file: 'two', goal: { id: 'G2' } });
+  });
+
   it('opens on no case but the one it was asked in', async () => {
     await act(async () => hook.useFromLibrary(entry('one')));
     await act(async () => reads[0]!('one'));

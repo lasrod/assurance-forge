@@ -27,13 +27,13 @@ const then = vi.fn();
 let root: Root;
 let hook: ReturnType<typeof useSaveGuard>;
 
-interface Held { modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean; works?: ViewWork[] }
-function Page({ modified = false, reviewModified = false, linked = [], readOnly = false, works = [] }: Held) {
+interface Held { unread?: boolean; modified?: boolean; reviewModified?: boolean; linked?: string[]; readOnly?: boolean; works?: ViewWork[] }
+function Page({ unread = false, modified = false, reviewModified = false, linked = [], readOnly = false, works = [] }: Held) {
   hook = useSaveGuard({
     core: web,
     opened: 1,
     diagram: { revision: 1 } as unknown as CaseDocument['diagram'],
-    history: { modified, reviewModified, readOnly: null } as unknown as CaseDocument['history'],
+    history: unread ? null : ({ modified, reviewModified, readOnly: null } as unknown as CaseDocument['history']),
     review: null,
     modified,
     linked: linked.map((document) => ({ document, state: 'unread', code: null })) as unknown as LinkedFile[],
@@ -93,7 +93,7 @@ describe('before changes are lost', () => {
     expect(hook.unsavedView).toBeNull();
     await act(async () => hook.losing?.());
     await act(async () => hook.unsaved?.());
-    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: true, viewsHeld: true });
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: true, viewsHeld: true }, expect.any(Function));
   });
 
   it('an edit still on its way is asked about', async () => {
@@ -135,7 +135,7 @@ describe('before changes are lost', () => {
     expect(hook.unsaved).not.toBeNull();
     settledHistory.mockResolvedValue({ modified: false, reviewModified: false });
     await act(async () => hook.unsaved?.());
-    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: false });
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: false }, expect.any(Function));
   });
 
   it('what is still being typed in a field is sent first, and asked about once', async () => {
@@ -181,7 +181,7 @@ describe('before changes are lost', () => {
     expect(hook.unsavedView?.work.name).toBe('a draft');
     // Given up: it is there still, and not asked about again.
     await act(async () => hook.unsavedView?.then());
-    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: true });
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: true }, expect.any(Function));
   });
 
   it('what was asked for first and answered late does not replace what was asked for after it', async () => {
@@ -207,6 +207,38 @@ describe('before changes are lost', () => {
     expect(second).toHaveBeenCalledOnce();
     expect(then).not.toHaveBeenCalled();
   });
+
+  it('what goes on is told whether something was asked for since', async () => {
+    await show({});
+    let still: (() => boolean) | undefined;
+    await act(async () => hook.guardSettled((_asked, wanted) => (still = wanted)));
+    expect(still?.()).toBe(true);
+    await act(async () => hook.guardSettled(then));
+    expect(still?.()).toBe(false);
+  });
+
+  for (const [first, ask] of [
+    ['the review', () => show({ reviewModified: true, modified: true })],
+    ['a view', () => show({ works: [{}, {}] as unknown as ViewWork[] })],
+  ] as const) {
+    it(`an answer about ${first} for what was asked before leaves the question asked since`, async () => {
+      await ask();
+      await act(async () => hook.guardSettled(then));
+      const older = hook.losing ?? hook.unsavedView?.then;
+      expect(older).toBeTruthy();
+      const second = vi.fn();
+      await show({ modified: true });
+      await act(async () => hook.guardSettled(second));
+      expect(hook.unsaved).not.toBeNull();
+      const asked = hook.unsaved;
+      await act(async () => older?.());
+      expect(hook.unsaved).toBe(asked);
+      expect(hook.unsavedView?.then ?? older).toBe(older);
+      await act(async () => hook.unsaved?.());
+      expect(second).toHaveBeenCalledOnce();
+      expect(then).not.toHaveBeenCalled();
+    });
+  }
 });
 
 describe('before the browser leaves the page', () => {
@@ -257,6 +289,32 @@ describe('a save in the browser', () => {
     same = false;
     await act(async () => hook.save());
     expect(hook.linkedSave).toBeNull();
+    expect(saveCase).not.toHaveBeenCalled();
+  });
+
+  for (const linked of [[], ['brakes.sacm']]) {
+    it(`saves nothing where the text just left is refused before the history has loaded, with ${linked.length} linked`, async () => {
+      await show({ unread: true, linked });
+      let sent = true;
+      editsTaken.mockImplementation(async () => !sent);
+      settledHistory.mockImplementation(async () => {
+        // The refusal is answered, and forgotten, by then.
+        sent = false;
+        return { modified: true, reviewModified: false, readOnly: null };
+      });
+      await act(async () => hook.save());
+      editsTaken.mockImplementation(async () => true);
+      expect(hook.linkedSave).toBeNull();
+      expect(saveCase).not.toHaveBeenCalled();
+    });
+  }
+
+  it('saves no case opened while the files were named', async () => {
+    await show({ linked: ['brakes.sacm'] });
+    await act(async () => hook.save());
+    expect(hook.linkedSave).not.toBeNull();
+    same = false;
+    await act(async () => hook.linkedSave?.then());
     expect(saveCase).not.toHaveBeenCalled();
   });
 

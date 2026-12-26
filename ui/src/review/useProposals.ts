@@ -340,6 +340,9 @@ export function useProposals({
     previewRun.current = null;
     decideRun.current = null;
     starting.current = null;
+    wantedNode.current = null;
+    openedAfter.current = null;
+    undoingDecision.current = null;
   }, [opened]);
   // Counted, for one on its way to give way to one asked since.
   const previewsAsked = useRef(0);
@@ -349,7 +352,7 @@ export function useProposals({
    * Undo is of that, not of a change of the proposal just opened (RT9).
    */
   const openedAfter = useRef<{ id: string; revision: number; decided: ProposalDecided; here: () => Promise<boolean> } | null>(null);
-  const undoingDecision = useRef(false);
+  const undoingDecision = useRef<object | null>(null);
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
@@ -362,7 +365,8 @@ export function useProposals({
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
-    undoingDecision.current = true;
+    const mine = {};
+    undoingDecision.current = mine;
     try {
       // Of a file no longer open; nothing is undone in one opened since Undo was asked.
       if (!(await after.here())) {
@@ -383,7 +387,8 @@ export function useProposals({
       }
       return true;
     } finally {
-      undoingDecision.current = false;
+      // One of the file before leaves this file's own.
+      if (undoingDecision.current === mine) undoingDecision.current = null;
     }
   };
   const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
@@ -406,7 +411,8 @@ export function useProposals({
           } catch {
             continue;
           }
-          if (!(await here())) continue;
+          // Asked for something else meanwhile: nothing is closed or selected for this.
+          if (!(await here()) || previewWanted.current !== null) continue;
           // Shown as asked already: its node selected now.
           if (shown === next.id) {
             const { diagram, history, proposalOpen } = drawn.current;

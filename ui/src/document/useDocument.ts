@@ -69,6 +69,8 @@ const EXAMPLE_NAME = 'assurance-forge-braking-example.sacm.xmi';
 
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
 export const RECOVERY_DELAY = 1000;
+/** The longest a copy whose keeping failed waits to be asked for again, in milliseconds. */
+const RECOVERY_LATEST = 30_000;
 
 /** Among the opens on their way, the open dialog's, which has no request until a file is chosen. */
 const DIALOG = -1;
@@ -734,10 +736,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Gives the core the file read for `request`, with `go`, unless a later
    * open has started. What is open is replaced only once `ask` is answered
-   * again when it was changed while the file was read (#1744).
+   * again when it was changed while the file was read (#1744). Where
+   * something else was asked for since, though its question is not answered
+   * yet (`wanted`), the file gives way to that (#1775).
    */
-  const replace = (request: number, name: string, ask: Asking, go: (request: number) => void) => {
+  const replace = (request: number, name: string, ask: Asking, wanted: () => boolean, go: (request: number) => void) => {
     if (request !== latest.current) return;
+    if (!wanted()) {
+      stays(request);
+      return;
+    }
     if (!changedSince()) {
       go(request);
       return;
@@ -746,9 +754,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     ask(() => go(begin(name)));
   };
   /** Says `why` the file of `request` was not read; what was changed meanwhile stays open (#1744). */
-  const notRead = (request: number, why: DocumentState) => {
+  const notRead = (request: number, why: DocumentState, wanted: () => boolean) => {
     if (request !== latest.current) return;
-    if (changedSince()) stays(request);
+    if (!wanted() || changedSince()) stays(request);
     else {
       clear();
       void core?.close();
@@ -756,24 +764,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setState(why);
   };
 
-  const openFile = (file: File | undefined, ask: Asking = goesOn) => {
+  /** `wanted`: whether nothing else was asked for since. */
+  const openFile = (file: File | undefined, ask: Asking = goesOn, wanted: () => boolean = () => true) => {
     if (!file) return;
     const request = begin(file.name);
     // Its size first: a file over the cap is never read whole (#910).
     readCapped(file, CASE_BYTES_MAX).then(
-      (read) => replace(request, file.name, ask, (mine) => (read.kind === 'bytes' ? void open(file.name, read.bytes, mine) : tooLarge(file.name, read.size, mine))),
-      () => notRead(request, { kind: 'unreadable' }),
+      (read) => replace(request, file.name, ask, wanted, (mine) => (read.kind === 'bytes' ? void open(file.name, read.bytes, mine) : tooLarge(file.name, read.size, mine))),
+      () => notRead(request, { kind: 'unreadable' }, wanted),
     );
   };
 
   /** The example the welcome page offers: a file built into the application. */
-  const openExample = (ask: Asking = goesOn) => {
+  const openExample = (ask: Asking = goesOn, wanted: () => boolean = () => true) => {
     const request = begin(EXAMPLE_NAME);
     fetch(exampleUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then(
-        (buffer) => replace(request, EXAMPLE_NAME, ask, (mine) => void open(EXAMPLE_NAME, new Uint8Array(buffer), mine)),
-        () => notRead(request, { kind: 'exampleMissing' }),
+        (buffer) => replace(request, EXAMPLE_NAME, ask, wanted, (mine) => void open(EXAMPLE_NAME, new Uint8Array(buffer), mine)),
+        () => notRead(request, { kind: 'exampleMissing' }, wanted),
       );
   };
 
@@ -1584,11 +1593,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // removed at once when there are none (R2, R3). A change to the review
   // asks for one too, a second after it: the copy keeps findings, which
   // nothing else does (FI12). A copy that cannot be kept is said once per
-  // file (R8). One that got no answer is asked for again, later each time,
-  // and said once that failed too (#1767).
+  // file (R8). One whose asking failed is asked for again, later each time
+  // but at least every RECOVERY_LATEST, and said once that failed too,
+  // whatever was changed between them (#1767).
   const notKeptSaid = useRef(false);
+  const keepsFailed = useRef(0);
   useEffect(() => {
     notKeptSaid.current = false;
+    keepsFailed.current = 0;
   }, [opened]);
   const reviewRevision = problems?.reviewRevision ?? 0;
   const reviewRevisionNow = useRef(reviewRevision);
@@ -1687,11 +1699,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const request = latest.current;
     const changed = modified || history.reviewModified;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let failed = 0;
     let over = false;
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
+          if (!over) keepsFailed.current = 0;
           const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
@@ -1699,12 +1711,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         },
         () => {
           if (over) return;
-          failed += 1;
-          if (failed > 1 && changed && !notKeptSaid.current && request === latest.current) {
+          keepsFailed.current += 1;
+          if (keepsFailed.current > 1 && changed && !notKeptSaid.current && request === latest.current) {
             notKeptSaid.current = true;
             setState({ kind: 'recoveryNotKept', code: RECOVER_NOT_WRITTEN });
           }
-          timer = setTimeout(keep, RECOVERY_DELAY * 2 ** (failed - 1));
+          timer = setTimeout(keep, Math.min(RECOVERY_DELAY * 2 ** (keepsFailed.current - 1), RECOVERY_LATEST));
         },
       );
     };
@@ -1819,7 +1831,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
       if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
-      const request = latest.current;
+      const file = gone.current;
       moments.current += 1;
       const ahead = [...held.current];
       const waiting = applying.current;
@@ -1843,8 +1855,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } finally {
         settled('unchanged');
       }
-      if (result.result === 'done' && request === latest.current) {
-        const read = reviewMoved(on, request);
+      // Of the file still open, an open begun and cancelled meanwhile or not, as an edit is.
+      if (result.result === 'done' && file === gone.current) {
+        const read = reviewMoved(on, latest.current);
         if (forgetsRedo) await read;
       }
       return result;
