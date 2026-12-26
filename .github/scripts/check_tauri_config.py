@@ -35,7 +35,7 @@ under capabilities, and fails, naming each problem, when:
   or claims files the application does not, or turns on an updater;
 - a Linux package's MIME types (a file it installs under share/mime) or
   its desktop entry's template claim a type or an extension the
-  application does not, alias another type or make it a kind of anything
+  application does not (Connect, any at all), alias another type or make it a kind of anything
   but XML, or claim files by their content; or the package installs a
   desktop entry of its own beside the bundler's, or a file that sets
   default applications (mimeapps.list and the like) anywhere (#793). A
@@ -205,9 +205,11 @@ def check_config(config: dict, problems: list[str], program: Path = DESKTOP) -> 
     if dev_url is not None and dev_url != own_dev_url:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {own_dev_url}")
     check_associations(table(config.get("bundle")), problems, program)
+    if table(config.get("bundle")).get("createUpdaterArtifacts"):
+        problems.append("bundle.createUpdaterArtifacts makes updater artifacts; the application has no updater")
     # The packages' configuration is merged over this one: what this sets for
     # Linux is in the packages too unless they set it again.
-    check_linux(CONFIG, table(config.get("bundle")), program, problems)
+    check_linux(CONFIG, table(config.get("bundle")), program, problems, claims=program == DESKTOP)
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
@@ -242,7 +244,7 @@ def check_packages(packages: dict, problems: list[str], program: Path = DESKTOP)
     check_associations(bundle, problems, program)
     if bundle.get("createUpdaterArtifacts"):
         problems.append(f"{where} makes updater artifacts; the application has no updater")
-    check_linux(where, bundle, program, problems)
+    check_linux(where, bundle, program, problems, claims=program == DESKTOP)
 
 
 # Files that set which application opens a type, wherever they lie: a
@@ -271,10 +273,11 @@ def installed_files(destination: str, source: Path) -> list[tuple[str, Path]]:
     ]
 
 
-def check_linux(where: str, bundle: dict, base: Path, problems: list[str]) -> None:
+def check_linux(where: str, bundle: dict, base: Path, problems: list[str], claims: bool = True) -> None:
     """A Linux package's own files and desktop entry claim the application's
     type alone, and choose no default application (#793). `base` is the
-    folder the bundler reads the sources from."""
+    folder the bundler reads the sources from. A program that opens no file,
+    Connect, installs no type at all: `claims` is false."""
     linux = table(bundle.get("linux"))
     for format_name in ("deb", "rpm", "appimage"):
         settings = table(linux.get(format_name))
@@ -284,6 +287,8 @@ def check_linux(where: str, bundle: dict, base: Path, problems: list[str]) -> No
                 name = posixpath.basename(installed)
                 if DEFAULTS_FILES.fullmatch(name):
                     problems.append(f"{named} sets default applications; the user and the system choose them, never a package")
+                elif "/share/mime/" in installed + "/" and not claims:
+                    problems.append(f"{named} defines a type; only the application opens any")
                 elif "/share/mime/" in installed + "/":
                     check_mime_package(named, path, problems)
                 elif "/share/applications/" in installed or name.endswith(".desktop"):
