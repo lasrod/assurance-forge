@@ -70,7 +70,7 @@ class Files(unittest.TestCase):
         self.assertEqual(problems_of([(FILE, "a.png", self.PICTURE)], listed), [])
         self.assertIn("not text", problems_of([(FILE, "a.png", self.PICTURE)], {})[0])
         self.assertIn("not the file listed", problems_of([(FILE, "a.png", self.PICTURE + b"x")], listed)[0])
-        self.assertIn("not in the repository", problems_of([], listed)[0])
+        self.assertIn("not a file of the repository", problems_of([], listed)[0])
 
     def test_a_text_is_not_let_through_by_listing_it(self):
         for path, data in (("ui/a.ts", "a\u202e".encode()), (".gitattributes", b"*.ts -diff")):
@@ -110,6 +110,15 @@ class Files(unittest.TestCase):
             self.assertIn("not an attribute", problems_of([(FILE, ".gitattributes", line.encode())], {})[0], line)
         self.assertIn("only the one", problems_of([(FILE, "ui/.gitattributes", b"")], {})[0])
         self.assertIn("only the one", problems_of([(FILE, ".GitAttributes", b"")], {})[0])
+
+    def test_what_git_is_told_is_text_even_when_listed(self):
+        data = b"*.ts -diff\n# \xff\n"
+        for path in (".gitattributes", "ui/.gitattributes"):
+            problems = problems_of([(FILE, path, data)], {path: hashlib.sha256(data).hexdigest()})
+            self.assertTrue(any("must be text" in problem for problem in problems), path)
+
+    def test_a_listed_file_that_became_a_submodule_is_no_longer_listed(self):
+        self.assertIn("not a file of the repository", problems_of([(SUBMODULE, "a.png", b"")], {"a.png": "0" * 64})[0])
 
     def test_the_list_is_read_strictly(self):
         digest = "0" * 64
