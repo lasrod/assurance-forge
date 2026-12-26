@@ -500,7 +500,7 @@ test('a link to a node selects it and shows it; choosing another writes its link
 });
 
 test('a case whose text holds </script>, <!--, & and U+2028 opens and shows its text exactly as written', async ({ page, context }, info) => {
-  const statement = 'Ends </script> and </SCRIPT > early, <!-- opens -->, & "quotes",  line para <b>bold</b>';
+  const statement = 'Ends </script> and </SCRIPT > early, <!-- opens -->, & "quotes", \u2028line\u2029para <b>bold</b>';
   const attribute = statement.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const xmi = `<?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">

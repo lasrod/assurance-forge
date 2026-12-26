@@ -123,6 +123,14 @@ jobs:
           node ui/scripts/npm-signatures.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+      # And that no library is in its first week, when a harmful version is
+      # most often found (RL7). One that repairs a vulnerability is named in
+      # .github/new-versions.json.
+      - name: No library in its first week
+        if: success() || failure()
+        run: |
+          node --test ui/scripts/new-versions.test.mjs
+          node ui/scripts/new-versions.mjs
 
   gitleaks:
     name: Secrets in the history (gitleaks)
@@ -196,6 +204,10 @@ jobs:
       - name: The actions' pinned commits
         if: success() || failure()
         run: python3 .github/scripts/action_pins.py
+      # Nothing in the repository's files is hidden from a reader (RL7).
+      - name: No hidden or look-alike characters
+        if: success() || failure()
+        run: python3 .github/scripts/hidden_characters.py
 
   owasp-gaps:
     name: Security pages (each gap has an open issue)

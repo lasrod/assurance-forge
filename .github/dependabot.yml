@@ -1,5 +1,8 @@
 # Dependabot opens a pull request; a person reads it and CI decides whether it
 # merges. Nothing here updates anything on its own.
+# A version waits seven days before it is proposed, but one that repairs a
+# vulnerability does not; ui/scripts/new-versions.mjs asks the same of the
+# libraries, whoever changes them.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -7,6 +10,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "deps"
@@ -22,6 +27,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "build"
 
@@ -31,6 +38,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "deps"
@@ -46,6 +55,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     commit-message:
       prefix: "docs"
@@ -60,6 +71,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "ci"

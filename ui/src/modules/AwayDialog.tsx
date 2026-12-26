@@ -83,7 +83,7 @@ export function awayModuleRows(modules: readonly AwayModuleRows[], moduleId: str
 /**
  * Text as the filter compares it: full-width letters and digits as their
  * ASCII, and case ignored the same way in every locale (a Turkish one would
- * lower I to a dotless ı, and a typed i would not find it).
+ * lower I to one without its dot, and a typed i would not find it).
  */
 function folded(text: string): string {
   return text.normalize('NFKC').toLowerCase();

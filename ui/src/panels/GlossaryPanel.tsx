@@ -625,7 +625,7 @@ export function GlossaryPanel({
 
 /** What still uses an element whose removal was refused (L9): the first few as links. */
 function InUse({ uses, t, separator, onUse }: { uses: GlossaryUse[]; t: T; separator: string; onUse: (use: GlossaryUse) => void }) {
-  const MARK = '';
+  const MARK = '\uE000';
   const [before, after] = t('glossaryInUse', { uses: MARK }).split(MARK);
   const named = uses.slice(0, NAMED_USES);
   const words = (use: GlossaryUse) =>

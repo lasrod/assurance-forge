@@ -88,14 +88,14 @@ describe('a row is a claim with its evidence (CA-2)', () => {
 
   it('says beside each piece its Strategy, where it is cited from and what it challenges', () => {
     expect(pieceNote(g2, sn1, t)).toBe('');
-    expect(pieceNote(g1, sn4, t)).toBe('through S1');
+    expect(pieceNote(g1, sn4, t)).toBe('through\u00A0S1');
     // A Strategy under another: the uppermost first.
     expect(pieceNote(g1, { ...sn4, via: ref('S2'), through: [ref('S1')] }, t)).toBe('through\u00a0S1, S2');
-    expect(pieceNote(g2, ce1, t)).toBe('against G2');
+    expect(pieceNote(g2, ce1, t)).toBe('against\u00A0G2');
     // The identifiers break between them as words do: in DATUM's list a wrapped line stays in the item's text column (#1444).
-    expect(pieceNote(g2, ce2, t)).toBe('against the support by Sn1, Sn2');
+    expect(pieceNote(g2, ce2, t)).toBe('against the support by\u00A0Sn1, Sn2');
     const away = piece('BSn1', ['ev', 'G1', 'away_solution'], { away: { id: 'away_solution', module: 'Braking' } });
-    expect(pieceNote(g1, away, t)).toBe('away, from Braking');
+    expect(pieceNote(g1, away, t)).toBe('away, from\u00A0Braking');
     expect(pieceNote(g2, ce2, ja)).toBe('Sn1、Sn2 による支持への異議');
     // A relationship the diagram does not draw has no pieces to name.
     const undrawn = { ...ce2, against: { relationship: 'R9', by: [], defeated: false, context: false, challenge: false } };

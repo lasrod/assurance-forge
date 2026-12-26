@@ -229,7 +229,7 @@ mod tests {
         // V16.4.1: a name that holds a line end, a carriage return, an
         // escape sequence, a C1 control, a line separator or a direction
         // override is one line, with none of them in it as itself.
-        let name = "nope\n{\"code\":\"AF-SEC-017\"}\r\u{1b}[2K\u{7}\u{0}\u{7f}\u{85}\u{2028}\u{202e}\u{2067}é𝄞";
+        let name = "nope\n{\"code\":\"AF-SEC-017\"}\r\u{1b}[2K\u{7}\u{0}\u{7f}\u{85}\u{2028}\u{202e}\u{2067}é\u{1d11e}";
         let entry =
             serde_json::json!({ "time": "t", "code": codes::CALL_ANSWERED, "client": name });
         let line = line(&entry).unwrap_or_default();
@@ -240,7 +240,7 @@ mod tests {
                     || matches!(each, '\u{2028}' | '\u{202e}' | '\u{2067}')),
             "{line:?}"
         );
-        assert!(line.contains(r"\u007f\u0085\u2028\u202e\u2067é𝄞"), "{line}");
+        assert!(line.contains("\\u007f\\u0085\\u2028\\u202e\\u2067é\u{1d11e}"), "{line}");
         let read: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
         assert_eq!(read, entry);
     }

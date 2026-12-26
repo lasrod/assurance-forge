@@ -32,7 +32,7 @@ describe('the list a connection is chosen from (#1324)', () => {
 
   it('is filtered by identifier, module, name or statement, as typed, in any width and case', () => {
     expect(connectFilter(rows, '  ')).toBe(rows);
-    expect(connectFilter(rows, 'ｓｇ１').map((each) => each.id)).toEqual(['sg1']);
+    expect(connectFilter(rows, '\uFF53\uFF47\uFF11').map((each) => each.id)).toEqual(['sg1']);
     expect(connectFilter(rows, 'braking').map((each) => each.id)).toEqual(['bg1']);
     expect(connectFilter(rows, 'ACCEPTABLY').map((each) => each.id)).toEqual(['sg1']);
     expect(connectFilter(rows, 'nothing')).toEqual([]);

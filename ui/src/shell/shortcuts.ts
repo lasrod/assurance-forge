@@ -40,7 +40,7 @@ export function applyKeyShortcuts(mac = MAC): string {
 /**
  * Whether `event` is the open shortcut: ⌘O on macOS, Ctrl+O elsewhere. Not
  * while an IME composes, and not a held key's repeats. The key is O by its
- * letter, or by its place when the layout is not Latin (Ctrl+щ on Russian).
+ * letter, or by its place when the layout is not Latin (the O key on a Russian one).
  */
 export function isOpenShortcut(event: KeyboardEvent, mac = MAC): boolean {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;

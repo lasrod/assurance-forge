@@ -152,7 +152,7 @@ describe('the elements the table shows', () => {
     const every = awayModuleRows(goals, ALL_MODULES);
     expect(ids(awayFilter(every, 'stop'))).toEqual(['BG2', 'CG1']);
     expect(ids(awayFilter(every, 'emergencystop'))).toEqual(['BG2']);
-    expect(ids(awayFilter(every, 'ｃｇ１'))).toEqual(['CG1']);
+    expect(ids(awayFilter(every, '\uFF43\uFF47\uFF11'))).toEqual(['CG1']);
     expect(ids(awayFilter(every, '  '))).toEqual(['BG1', 'BG2', 'CG1']);
     // A module's name is not searched: the select chooses the module.
     expect(ids(awayFilter(every, 'Steering'))).toEqual([]);

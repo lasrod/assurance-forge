@@ -404,11 +404,11 @@ defects (for M3 the clean nodes) with replacement, then each drawn
 defect's runs on each side with replacement, 10,000 times, and gives the
 90 % interval of new minus old. Its seed is the manifest's, each measure
 drawing from a stream of its own, and is recorded in `score.json`. Per
-measure, with δ its margin:
+measure, with *d* its margin:
 
 - **better** when the lower bound is above 0;
-- **as good** when the lower bound is at or above -δ;
-- **worse** when the upper bound is below -δ;
+- **as good** when the lower bound is at or above -*d*;
+- **worse** when the upper bound is below -*d*;
 - **inconclusive** otherwise. Inconclusive is never a pass.
 
 **M3's margin is relative** (#1441). The same draws give the 90 %
