@@ -604,7 +604,7 @@ fn w27_an_element_already_context_of_the_goal_only_loses_the_support_line() {
             element("Claim", "g", ""),
             element("Claim", "a", r#" assertionDeclaration="assumed""#),
             element("AssertedInference", "ia", r#" source="a" target="g""#),
-            element("AssertedContext", "ca", r#" source="a" target="g""#),
+            r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ca" source="a" target="g"><name content=""/></argumentElement>"#.to_owned(),
         ]
         .concat(),
     );
@@ -612,6 +612,8 @@ fn w27_an_element_already_context_of_the_goal_only_loses_the_support_line() {
     let repaired =
         repair_join(&mut document, &shown, "a", "ia").unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(repaired.relationship, "ca");
+    // The support line's name is kept (W27), by the line that stays (#1771).
+    assert_eq!(name_of(&document, "ca"), "ia");
     assert!(!document.contains("ia"));
     let contexts = document
         .elements()
@@ -656,5 +658,53 @@ fn w28_a_context_line_that_is_not_drawn_as_plain_context_is_not_leaned_on() {
                     && edge.to == "a"),
             "{attributes}: the new context line is drawn"
         );
+    }
+}
+
+/// The name of the element `id`, or nothing.
+fn name_of(document: &Document, id: &str) -> String {
+    document
+        .get(id)
+        .and_then(|element| element.name())
+        .and_then(|name| name.content())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn w27_two_named_lines_are_not_joined_into_one_unless_the_names_agree() {
+    // Each `(support name, context name)`, and whether the repair is made.
+    for (support, context, made) in [
+        ("Trusted", "Scope", false),
+        ("Trusted", "Trusted", true),
+        ("", "Scope", true),
+    ] {
+        let line = |kind: &str, id: &str, name: &str| {
+            format!(
+                r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="a" target="g"><name content="{name}"/></argumentElement>"#
+            )
+        };
+        let mut document = case(
+            &[
+                element("Claim", "g", ""),
+                element("Claim", "a", r#" assertionDeclaration="assumed""#),
+                line("AssertedInference", "ia", support),
+                line("AssertedContext", "ca", context),
+            ]
+            .concat(),
+        );
+        let before = document.clone();
+        let shown = view(&document, "en");
+        let offered = repairable(&document, &shown, "a", "ia");
+        let result = repair_join(&mut document, &shown, "a", "ia");
+        if made {
+            assert_eq!(offered, Ok(()), "{support}, {context}");
+            assert!(result.is_ok(), "{support}, {context}");
+            assert_eq!(name_of(&document, "ca"), context, "{support}, {context}");
+        } else {
+            assert_eq!(offered, Err(Refusal::Entangled), "{support}, {context}");
+            assert!(result.is_err(), "{support}, {context}");
+            assert_eq!(document, before, "{support}, {context}");
+        }
     }
 }

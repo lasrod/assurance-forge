@@ -7,7 +7,7 @@
 
 use sacm::edit::{
     self, BatchError, BatchMutation, CreateAssertedContext, CreateTaggedValue, DeleteElement,
-    EditError, Operation, RemoveReference, SetAssertionDeclaration, SetContent,
+    EditError, Operation, RemoveReference, SetAssertionDeclaration, SetContent, SetName,
 };
 use sacm::model::{
     AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString,
@@ -225,6 +225,9 @@ struct Plan {
     /// A live `AssertedContext` from the node to the target the file already
     /// has: the repair only takes the support line away.
     joined: Option<ElementId>,
+    /// The line in `joined` has no name, and takes that of the relationship
+    /// deleted.
+    rename: bool,
     /// The relationship, when it stays, loses the node as a premise and
     /// keeps its description (W25, #944).
     described: Vec<String>,
@@ -309,14 +312,34 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
                     .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
         })
         .map(|other| other.id().clone());
+    // The support line's name is kept (W27): by the context line that takes
+    // its place, which is given it when it has none. Two names cannot both
+    // be kept, and neither is dropped unseen (#1771).
+    let name = held.name().cloned().unwrap_or_default();
+    let rename = match joined.as_ref().filter(|_| sole && says(&name)) {
+        None => false,
+        Some(other) => {
+            let kept = document
+                .get(other.as_str())
+                .and_then(|line| line.name())
+                .filter(|name| says(name));
+            if kept
+                .is_some_and(|kept| (kept.lang(), kept.content()) != (name.lang(), name.content()))
+            {
+                return Err(Refusal::Entangled);
+            }
+            kept.is_none()
+        }
+    };
     Ok(Plan {
         node: element.id().clone(),
         relationship: held.id().clone(),
         sole,
         target: target.clone(),
         package: package_of(held)?,
-        name: held.name().cloned().unwrap_or_default(),
+        name,
         joined,
+        rename,
         // It stays, without the node, and keeps its description, written
         // for the premises it had: said, as a removal says it (#929, #944).
         described: if sole {
@@ -325,6 +348,11 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
             super::described(document, [held.id()])
         },
     })
+}
+
+/// Whether a relationship's name says anything.
+fn says(name: &LangString) -> bool {
+    name.content().is_some_and(|name| !name.trim().is_empty())
 }
 
 /// Whether the join of the node `id` that `relationship` draws can be
@@ -388,6 +416,9 @@ pub fn repair_join(
             ))?;
         }
         if let Some(joined) = &plan.joined {
+            if plan.rename {
+                tx.apply(SetName::new(joined.clone(), plan.name.clone()))?;
+            }
             made = Some(joined.as_str().to_owned());
             return Ok(());
         }

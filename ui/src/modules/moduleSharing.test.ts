@@ -14,46 +14,59 @@ const everyone = () => true;
 
 describe('what a public mark changes in a module’s sharing, said with an accept (MX16, #753)', () => {
   it('names the module a first public mark narrows, and the away elements then reported', () => {
-    const before = node('SSn1', false, { publicNarrowing: { module: 'Steering', affected: [steering] } });
-    const changed = sharingChanged([{ before, after: node('SSn1', true) }], everyone, en);
+    const before = node('SSn1', false, { publicNarrowing: { module: 'Steering', affected: [steering], references: [] } });
+    const changed = sharingChanged([{ before, after: node('SSn1', true) }], everyone, everyone, en);
     expect(changed).toEqual([{ module: 'Steering', narrowed: true, cited: 'SG1 (Vehicle)' }]);
     expect(sharingText(changed[0], en)).toBe('Steering now shares only its public elements. Away elements reported: SG1 (Vehicle).');
     expect(sharingText(changed[0], ja)).toBe('Steering は公開要素だけを共有します。報告される外部要素: SG1 (Vehicle)。');
   });
 
   it('leaves out an away element whose element the same accept made public too, and says a module once', () => {
-    const one = node('SSn1', false, { publicNarrowing: { module: 'Steering', affected: [steering, braking] } });
-    const two = node('SG2', false, { publicNarrowing: { module: 'Steering', affected: [steering] } });
+    const one = node('SSn1', false, { publicNarrowing: { module: 'Steering', affected: [steering, braking], references: [] } });
+    const two = node('SG2', false, { publicNarrowing: { module: 'Steering', affected: [steering], references: [] } });
     const changed = sharingChanged(
       [
         { before: one, after: node('SSn1', true) },
         { before: two, after: node('SG2', true) },
       ],
       (citer) => citer.id !== 'away_steering',
+      everyone,
       en,
     );
     expect(changed).toEqual([{ module: 'Steering', narrowed: true, cited: 'BG2 (Vehicle)' }]);
     // None reported: the module is still said narrowed.
-    const none = sharingChanged([{ before: two, after: node('SG2', true) }], () => false, en);
+    const none = sharingChanged([{ before: two, after: node('SG2', true) }], () => false, everyone, en);
     expect(none).toEqual([{ module: 'Steering', narrowed: true, cited: undefined }]);
     expect(sharingText(none[0], en)).toBe('Steering now shares only its public elements.');
   });
 
+  it('names the module references that stand for other goals after the accept, and none it left as they were (V16, #1771)', () => {
+    const reference: RemovalCiter = { id: 'ref_steering', kind: 'moduleReference', identifier: 'Steering', module: 'Vehicle' };
+    const before = node('SG2', false, { publicNarrowing: { module: 'Steering', affected: [], references: [reference] } });
+    const changed = sharingChanged([{ before, after: node('SG2', true) }], everyone, everyone, en);
+    expect(changed).toEqual([{ module: 'Steering', narrowed: true, cited: undefined, references: 'Steering (Vehicle)' }]);
+    expect(sharingText(changed[0], en)).toBe('Steering now shares only its public elements. Module references that now stand for other goals: Steering (Vehicle).');
+    expect(sharingText(changed[0], ja)).toBe('Steering は公開要素だけを共有します。別のゴールを表すようになったモジュール参照: Steering (Vehicle)。');
+    // SG1, its top goal, made public with it: the reference stands for the same.
+    const same = sharingChanged([{ before, after: node('SG2', true) }], everyone, () => false, en);
+    expect(sharingText(same[0], en)).toBe('Steering now shares only its public elements.');
+  });
+
   it('names a module whose last public mark went, which shares everything again', () => {
     const before = node('SG1', true, { publicWidening: 'Steering' });
-    const after = node('SG1', false, { publicNarrowing: { module: 'Steering', affected: [] } });
-    const changed = sharingChanged([{ before, after }], everyone, en);
+    const after = node('SG1', false, { publicNarrowing: { module: 'Steering', affected: [], references: [] } });
+    const changed = sharingChanged([{ before, after }], everyone, everyone, en);
     expect(changed).toEqual([{ module: 'Steering', narrowed: false }]);
     expect(sharingText(changed[0], en)).toBe('Steering shares all its elements again.');
   });
 
   it('says nothing of a mark that changed no module’s sharing, or that the accept did not make', () => {
     // Braking has an interface already: the mark only adds to it.
-    expect(sharingChanged([{ before: node('BG2', false), after: node('BG2', true) }], everyone, en)).toEqual([]);
+    expect(sharingChanged([{ before: node('BG2', false), after: node('BG2', true) }], everyone, everyone, en)).toEqual([]);
     // Not made after all, or a node the case does not hold.
-    const narrowing = { module: 'Steering', affected: [steering] };
-    expect(sharingChanged([{ before: node('SSn1', false, { publicNarrowing: narrowing }), after: node('SSn1', false, { publicNarrowing: narrowing }) }], everyone, en)).toEqual([]);
-    expect(sharingChanged([{ before: null, after: node('X', true) }], everyone, en)).toEqual([]);
+    const narrowing = { module: 'Steering', affected: [steering], references: [] };
+    expect(sharingChanged([{ before: node('SSn1', false, { publicNarrowing: narrowing }), after: node('SSn1', false, { publicNarrowing: narrowing }) }], everyone, everyone, en)).toEqual([]);
+    expect(sharingChanged([{ before: null, after: node('X', true) }], everyone, everyone, en)).toEqual([]);
   });
 });
 
@@ -81,8 +94,8 @@ describe('a node public in several modules (W107, #1361)', () => {
 
   it('says the modules, the context with it and what each module then shares', () => {
     const narrowing = [
-      { module: 'Sensors', affected: [] },
-      { module: 'Platform', affected: [steering] },
+      { module: 'Sensors', affected: [], references: [] },
+      { module: 'Platform', affected: [steering], references: [] },
     ];
     const set = promotionOf([at('Sensors', false), at('Platform', false, { narrowing, with: ['C1', 'A1'] })], 1, true, en);
     expect(promotionText('G1', true, set, en)).toBe(
@@ -94,10 +107,10 @@ describe('a node public in several modules (W107, #1361)', () => {
   });
 
   it('names what an accept narrows by the outermost module it is newly public in', () => {
-    const before = node('G1', true, { publicIn: [at('Sensors', true), at('Platform', false, { narrowing: [{ module: 'Platform', affected: [steering] }] })] });
+    const before = node('G1', true, { publicIn: [at('Sensors', true), at('Platform', false, { narrowing: [{ module: 'Platform', affected: [steering], references: [] }] })] });
     const after = node('G1', true, { publicIn: [at('Sensors', true), at('Platform', true, { widening: ['Platform'] })] });
-    expect(sharingChanged([{ before, after }], everyone, en)).toEqual([{ module: 'Platform', narrowed: true, cited: 'SG1 (Vehicle)' }]);
-    expect(sharingChanged([{ before: after, after: before }], everyone, en)).toEqual([{ module: 'Platform', narrowed: false }]);
-    expect(sharingChanged([{ before, after: before }], everyone, en)).toEqual([]);
+    expect(sharingChanged([{ before, after }], everyone, everyone, en)).toEqual([{ module: 'Platform', narrowed: true, cited: 'SG1 (Vehicle)' }]);
+    expect(sharingChanged([{ before: after, after: before }], everyone, everyone, en)).toEqual([{ module: 'Platform', narrowed: false }]);
+    expect(sharingChanged([{ before, after: before }], everyone, everyone, en)).toEqual([]);
   });
 });

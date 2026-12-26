@@ -1815,3 +1815,112 @@ fn af_gsn_035_a_chain_of_acps_is_followed_and_each_line_on_it_reported() {
     );
     assert!(circular(&document).is_empty());
 }
+
+// ===== #1771: what another tool's file holds is not lost =====
+
+#[test]
+fn w34_w36_an_acp_keeps_a_meta_claim_of_another_file() {
+    let elsewhere = r#"href="other.sacm.xmi#oc""#;
+    let original = changed(&[(
+        r#"xmi:id="X1" source="C1" target="G1" metaClaim="ACP4">
+      <name content="X1" />"#,
+        r#"xmi:id="X1" source="C1" target="G1">
+      <name content="X1" />
+      <metaClaim href="other.sacm.xmi#oc" />"#,
+    )]);
+    let written = |document: &Document| {
+        xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+            .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"))
+    };
+    assert!(written(&original).contains(elsewhere), "setup: it is read");
+    let shown = view(&original, "en");
+    let at = line("X1", "G1", "C1");
+    for kind in [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument] {
+        let mut document = original.clone();
+        let added = add_acp(&mut document, &shown, at, kind, "Confidence ACP5")
+            .unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+        assert_eq!(meta_claims(&document, "X1"), [added.element], "{kind:?}");
+        assert!(written(&document).contains(elsewhere), "{kind:?}");
+    }
+    let mut document = original.clone();
+    link_acp(&mut document, &shown, at, "ACP2").unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(meta_claims(&document, "X1"), ["ACP2".to_owned()]);
+    assert!(written(&document).contains(elsewhere), "linked");
+}
+
+#[test]
+fn w35_a_confidence_module_with_unread_content_or_a_child_of_another_file_is_not_deleted() {
+    let cases = [
+        // An element of another file is a proxy, not a child.
+        (
+            r#"<argumentPackage xmi:id="argpkg_confidence">
+    <name content="Confidence" />"#,
+            r#"<argumentPackage xmi:id="argpkg_confidence">
+    <name content="Confidence" />
+    <argumentElement href="other.sacm.xmi#g" />"#,
+        ),
+        // Content libSACM keeps without reading it, on the package and on
+        // an element it holds.
+        (
+            r#"<argumentPackage xmi:id="argpkg_confidence">"#,
+            r#"<argumentPackage xmi:id="argpkg_confidence" xmlns:v="urn:v" v:colour="red">"#,
+        ),
+        (
+            r#"xmi:id="Sn3">"#,
+            r#"xmi:id="Sn3" xmlns:v="urn:v" v:colour="red">"#,
+        ),
+    ];
+    for (from, to) in cases {
+        let path = format!(
+            "{}/../../testdata/sacm/acps.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+        assert!(text.contains(from), "setup: {from}");
+        let original = xmi::read(text.replace(from, to).as_bytes(), &ReadOptions::default())
+            .unwrap_or_else(|error| panic!("setup: {to}: {error:?}"))
+            .into_document();
+        let shown = view(&original, "en");
+        let argument = acp_removal(&original, &shown, "E1", "ACP2")
+            .unwrap_or_else(|why| panic!("{to}: {why:?}"))
+            .argument
+            .unwrap_or_else(|| panic!("{to}: ACP2 has a confidence argument"));
+        assert_eq!(argument.refusal, Some(Refusal::Entangled), "{to}");
+        let mut document = original.clone();
+        assert!(
+            matches!(
+                remove_acp(&mut document, &shown, "E1", "ACP2", true),
+                Err(AddError::Refused(Refusal::Entangled))
+            ),
+            "{to}"
+        );
+        assert_eq!(document, original, "{to}");
+        // The ACP alone may still go.
+        remove_acp(&mut document, &shown, "E1", "ACP2", false)
+            .unwrap_or_else(|error| panic!("{to}: {error}"));
+        assert!(document.contains("argpkg_confidence"), "{to}");
+    }
+}
+
+#[test]
+fn w34_the_name_of_a_confidence_arguments_module_is_checked_as_any_modules() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let at = line("X1", "G1", "C1");
+    for (name, why) in [
+        ("  ", Refusal::ModuleNameEmpty),
+        ("Confidence", Refusal::ModuleNameTaken),
+        ("argpkg_main", Refusal::ModuleNameTaken),
+    ] {
+        let mut document = original.clone();
+        match add_acp(&mut document, &shown, at, AcpKind::Argument, name) {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, why, "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
+        assert_eq!(document, original, "{name}");
+    }
+    // The other two make no module: the name is not used.
+    let mut document = original.clone();
+    add_acp(&mut document, &shown, at, AcpKind::Description, "")
+        .unwrap_or_else(|error| panic!("{error}"));
+}

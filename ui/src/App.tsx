@@ -812,16 +812,17 @@ export function App({
   /**
    * The public mark of a node set or cleared (W67, MX16); the view keeps the
    * node in place. `module`, the module it narrows or shares again; `cited`,
-   * the away elements a narrowing reports, named; `atControl`, a popup at
+   * the away elements a narrowing reports, and `references`, the module
+   * references it gives other goals, named; `atControl`, a popup at
    * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto, references?: string): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
         if (atControl) setPropertiesSaid({ made: at, id });
-      }, into);
+      }, into, references);
       return { outcome, revision: made };
     },
     [setPublicWith, followEdit],
@@ -1719,6 +1720,7 @@ export function App({
       if (!node || !mark || mark.refusal !== null) return;
       const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
       const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      const references = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.references, t) : '';
       // Where its module is held in others (W107): set in its own, or
       // cleared from the innermost that publishes it, so in every one.
       const modules = mark.publicIn;
@@ -1727,7 +1729,7 @@ export function App({
       const said = into ? promotionSaid(into.promotion) : module !== undefined;
       // Said over the module it was made in only.
       const shownIn = diagram?.package ?? null;
-      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into).then(({ outcome, revision }) => {
+      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into, references || undefined).then(({ outcome, revision }) => {
         if (said && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
       });
       return;

@@ -9,10 +9,16 @@ import type { ModuleSharing, Promotion } from '../document/documentState';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** How a module's sharing changed, in a sentence (MX16). */
+/** How a module's sharing changed, in a sentence (MX16), and what its first interface changes in others, in a sentence each. */
 export function sharingText(sharing: ModuleSharing, t: T): string {
   if (!sharing.narrowed) return t('moduleSharedAgain', { module: sharing.module });
-  return sharing.cited ? t('moduleNarrowedCited', { module: sharing.module, names: sharing.cited }) : t('moduleNarrowed', { module: sharing.module });
+  const said = sharing.cited ? t('moduleNarrowedCited', { module: sharing.module, names: sharing.cited }) : t('moduleNarrowed', { module: sharing.module });
+  return withReferences(said, sharing.references, t);
+}
+
+/** `said`, then which module references now stand for other goals (V16, #1771), when any does. */
+export function withReferences(said: string, references: string | undefined, t: T): string {
+  return references ? [said, t('narrowedReferences', { names: references })].join(t('sentenceJoin')) : said;
 }
 
 /** What the public mark set in one module of several changed, in sentences (W107): in which modules, the goal's context with it, and each module's sharing. */
@@ -48,7 +54,12 @@ export function promotionOf(modules: readonly PublicModule[], at: number, to: bo
     modules: modules.filter((module, index) => module.public !== after[index]).map((module) => module.identifier),
     context: chosen.with,
     sharing: to
-      ? chosen.narrowing.map(({ module, affected }) => ({ module, narrowed: true, cited: citerNames(affected, t) || undefined }))
+      ? chosen.narrowing.map(({ module, affected, references }) => ({
+          module,
+          narrowed: true,
+          cited: citerNames(affected, t) || undefined,
+          references: citerNames(references, t) || undefined,
+        }))
       : chosen.widening.map((module) => ({ module, narrowed: false })),
   };
 }
@@ -78,25 +89,29 @@ function widenedBy(before: ElementDetails, after: ElementDetails): string[] {
  * each node a `setPublic` of theirs names, read before and after, a module
  * given its first interface, with the away elements then reported, or one
  * whose interface went, which shares everything again. `reported` says
- * whether an away element is reported after the accept.
+ * whether an away element is reported after the accept, and `changedGoals`
+ * whether a module reference stands for other goals than before it.
  */
 export function sharingChanged(
   marked: readonly { before: ElementDetails | null; after: ElementDetails | null }[],
   reported: (citer: RemovalCiter) => boolean,
+  changedGoals: (reference: RemovalCiter) => boolean,
   t: T,
 ): ModuleSharing[] {
-  const changed = new Map<string, { narrowed: boolean; citers: RemovalCiter[] }>();
+  const changed = new Map<string, { narrowed: boolean; citers: RemovalCiter[]; references: RemovalCiter[] }>();
   for (const { before, after } of marked) {
     if (!before || !after) continue;
-    for (const { module, affected } of narrowedBy(before, after)) {
-      const held = changed.get(module) ?? { narrowed: true, citers: [] };
+    for (const { module, affected, references } of narrowedBy(before, after)) {
+      const held = changed.get(module) ?? { narrowed: true, citers: [], references: [] };
       for (const citer of affected) if (!held.citers.some((each) => each.id === citer.id)) held.citers.push(citer);
+      for (const reference of references) if (!held.references.some((each) => each.id === reference.id)) held.references.push(reference);
       changed.set(module, held);
     }
-    for (const module of widenedBy(before, after)) if (!changed.has(module)) changed.set(module, { narrowed: false, citers: [] });
+    for (const module of widenedBy(before, after)) if (!changed.has(module)) changed.set(module, { narrowed: false, citers: [], references: [] });
   }
-  return [...changed].map(([module, { narrowed, citers }]) => {
+  return [...changed].map(([module, { narrowed, citers, references }]) => {
     const cited = citerNames(citers.filter(reported), t);
-    return narrowed ? { module, narrowed, cited: cited || undefined } : { module, narrowed };
+    const changedReferences = citerNames(references.filter(changedGoals), t);
+    return narrowed ? { module, narrowed, cited: cited || undefined, references: changedReferences || undefined } : { module, narrowed };
   });
 }

@@ -256,6 +256,9 @@ pub struct PublicNarrowing {
     /// The away elements in other modules that then cite what it does not
     /// publish, in the order the diagram draws them.
     pub affected: Vec<RemovalCiter>,
+    /// The module references that then stand for other goals of it, or of a
+    /// module in it (V16), in the order the diagram draws them.
+    pub references: Vec<RemovalCiter>,
 }
 
 /// What an away element repeats (R19, MX4, MX5).
@@ -295,6 +298,9 @@ pub struct ElementReference {
     /// contract module the view draws; false for a binding R15 keeps out
     /// (`AF-VIEW-022`).
     pub opens: bool,
+    /// The SACM ids of the goals it stands for (V16), in the diagram's
+    /// order: those the module's interface publishes, else its top goals.
+    pub goals: Vec<String>,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one

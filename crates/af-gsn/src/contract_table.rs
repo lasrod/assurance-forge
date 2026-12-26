@@ -272,7 +272,10 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             if away_goal(below) {
                 found.push(below);
             } else if below.kind == NodeKind::Solution {
-                evidenced = true;
+                // An away solution, as step 2 lists it. A Solution of the
+                // contract module's own is no evidence a participant gives:
+                // SACM 2.3 §11.5 lets a binding hold only citations.
+                evidenced |= below.away.is_some();
             } else if let Some(further) = support.get(id) {
                 stack.extend(further.iter().rev().copied());
             }

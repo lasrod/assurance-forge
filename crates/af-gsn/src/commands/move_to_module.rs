@@ -622,7 +622,9 @@ fn in_module(document: &Document, id: &str, module: &str) -> bool {
 /// Adds to `moved` the relationships of the module `from` that move now
 /// that `id`, a node or a relationship, does, and answers them: one whose
 /// reasoning, a Strategy, moves; one with no reasoning whose every source
-/// moves or is a placeholder (W20), at least one moving; and, as each is
+/// moves or is a placeholder (W20), at least one moving; one with no
+/// reasoning whose target moves and that no source of the module stays for,
+/// each other one being another module's (#1771); and, as each is
 /// added, one whose sources are such relationships, such as a challenge of
 /// a line that moves. A relationship can only start to move when one of
 /// its ends does, so looking at what refers to each that starts to move,
@@ -655,13 +657,20 @@ fn grow_relationships(
                 Some(reasoning) => goes(reasoning),
                 None => {
                     let sources = relationship.sources();
-                    // A line of the module from a node of another module
-                    // to one that moves goes with what it supports, or it
-                    // would join two modules it is in neither of.
+                    // A line of the module to a node that moves, with no
+                    // source that stays in the module, goes with what it
+                    // supports, or it would join modules it is in none of:
+                    // each source is another module's, some of them because
+                    // they moved before, or goes too.
+                    let elsewhere =
+                        |source: &ElementId| !in_module(document, source.as_str(), from);
                     let from_elsewhere = relationship.target().is_some_and(goes)
-                        && sources
-                            .iter()
-                            .all(|source| !in_module(document, source.as_str(), from));
+                        && sources.iter().any(elsewhere)
+                        && sources.iter().all(|source| {
+                            elsewhere(source)
+                                || goes(source)
+                                || placeholders.contains(source.as_str())
+                        });
                     from_elsewhere
                         || (sources.iter().any(goes)
                             && sources.iter().all(|source| {

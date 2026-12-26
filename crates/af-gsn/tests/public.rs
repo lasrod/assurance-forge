@@ -14,7 +14,7 @@ use af_gsn::commands::{
     is_public_in, public_change, public_citers, public_citers_in, public_modules, public_narrowing,
     public_plan, public_widening, removal, remove, set_all_public, set_public, set_public_in,
 };
-use af_gsn::view::{Code, View, module_identifier, view};
+use af_gsn::view::{Code, View, module_identifier, referenced_goals, view};
 use af_gsn::wellformed::{self, Finding, Rule};
 use sacm::model::{AssertionDeclaration, Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -694,6 +694,7 @@ fn mx16_the_first_public_mark_names_the_away_elements_its_interface_narrows() {
         Some(Narrowing {
             package: "pkg_steering".to_owned(),
             affected: vec!["away_steering".to_owned()],
+            references: Vec::new(),
         })
     );
     // SG1 itself: the away goal cites what is then published.
@@ -702,6 +703,7 @@ fn mx16_the_first_public_mark_names_the_away_elements_its_interface_narrows() {
         Some(Narrowing {
             package: "pkg_steering".to_owned(),
             affected: Vec::new(),
+            references: Vec::new(),
         })
     );
     // Braking has an interface, and BG1 is public already: nothing narrows.
@@ -754,6 +756,7 @@ fn mx16_it_names_only_what_the_new_interface_narrows() {
         Some(Narrowing {
             package: "braking".to_owned(),
             affected: vec!["away_a".to_owned(), "away_c".to_owned()],
+            references: Vec::new(),
         })
     );
     // With Braking's interface, Inner is narrowed already: making DEEP
@@ -771,6 +774,7 @@ fn mx16_it_names_only_what_the_new_interface_narrows() {
         Some(Narrowing {
             package: "inner".to_owned(),
             affected: Vec::new(),
+            references: Vec::new(),
         })
     );
 }
@@ -1190,11 +1194,13 @@ fn w107_promoting_a_goal_publishes_every_module_between_and_its_context() {
         [
             Narrowing {
                 package: "sensors".to_owned(),
-                affected: Vec::new()
+                affected: Vec::new(),
+                references: Vec::new(),
             },
             Narrowing {
                 package: "platform".to_owned(),
-                affected: vec!["away".to_owned()]
+                affected: vec!["away".to_owned()],
+                references: Vec::new(),
             },
         ]
     );
@@ -1461,4 +1467,73 @@ fn w67_all_made_public_at_once_are_as_each_made_in_turn() {
         assert_eq!(bytes(&refused), bytes(&document), "{name}");
     }
     assert!(marked > 20, "setup: {marked} nodes marked");
+}
+
+// ===== #1771: the module references a first interface changes =====
+
+#[test]
+fn mx16_the_first_public_mark_names_the_module_references_it_changes() {
+    let reference = |id: &str, names: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedContext" xmi:id="x_{id}" source="{id}" target="g"><name content="x_{id}"/></argumentElement>"#
+        )
+    };
+    let vehicle = format!(
+        "{}{}{}{}",
+        claim("g"),
+        reference("m_braking", "braking"),
+        reference("m_inner", "inner"),
+        reference("m_steering", "steering")
+    );
+    // Braking's top goals: bg, and Inner's deep. bg2 supports bg.
+    let braking = format!(
+        r#"{}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i_bg" source="bg2" target="bg"><name content="i_bg"/></argumentElement><argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}</argumentElement>"#,
+        claim("bg"),
+        claim("bg2"),
+        claim("deep")
+    );
+    let steering = format!(
+        r#"<argumentPackage xmi:id="steering"><name content="Steering"/>{}</argumentPackage>"#,
+        claim("sg")
+    );
+    let document = case(&vehicle, &braking, &steering);
+    let shown = view(&document, "en");
+    let changed = |document: &Document| -> Vec<(String, Vec<String>)> {
+        let shown = view(document, "en");
+        ["m_braking", "m_inner", "m_steering"]
+            .iter()
+            .zip(["braking", "inner", "steering"])
+            .map(|(id, module)| {
+                let goals = referenced_goals(document, &shown, module);
+                (
+                    (*id).to_owned(),
+                    goals.into_iter().map(str::to_owned).collect(),
+                )
+            })
+            .collect()
+    };
+    let before = changed(&document);
+    for (node, named) in [
+        // Braking then stands for bg2, and Inner, in it, for nothing.
+        ("bg2", vec!["m_braking", "m_inner"]),
+        ("bg", vec!["m_braking", "m_inner"]),
+        // Steering's one top goal, public, is what its reference stood for.
+        ("sg", vec![]),
+        // Inner's own interface publishes its one goal: Inner's reference
+        // stands for the same, and Braking has none.
+        ("deep", vec![]),
+    ] {
+        let narrowing = public_narrowing(&document, &shown, node).expect("a first interface");
+        assert_eq!(narrowing.references, named, "{node}");
+        // What it names is what then changes.
+        let mut made = document.clone();
+        set_public(&mut made, &shown, node, true).expect("set");
+        let differ: Vec<String> = before
+            .iter()
+            .zip(changed(&made))
+            .filter(|(before, after)| **before != *after)
+            .map(|(before, _)| before.0.clone())
+            .collect();
+        assert_eq!(differ, narrowing.references, "{node}");
+    }
 }

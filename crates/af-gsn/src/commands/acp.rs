@@ -15,8 +15,8 @@
 use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, DeleteElement,
-    SetReferences,
+    self, AddReference, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue,
+    DeleteElement,
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd};
 
@@ -325,7 +325,9 @@ fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Ref
 ///
 /// # Errors
 ///
-/// What [`acp_choices`] refuses, as [`AddError::Refused`]; [`AddError::Edit`]
+/// What [`acp_choices`] refuses, and for a confidence argument
+/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for its
+/// module's name (W57), as [`AddError::Refused`]; [`AddError::Edit`]
 /// when libSACM refused an operation, which is a fault in these rules. The
 /// document is then unchanged.
 pub fn add_acp(
@@ -339,11 +341,14 @@ pub fn add_acp(
     if let Some(refusal) = holder_refusal(document, &plan, kind) {
         return Err(AddError::Refused(refusal));
     }
+    // W57: the name of a module made here is checked as any other's.
+    let package_name = match kind {
+        AcpKind::Argument => {
+            super::module::checked_name(document, None, package_name).map_err(AddError::Refused)?
+        }
+        AcpKind::Description | AcpKind::LocalGoal => package_name,
+    };
     let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
-    let named: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
     // A confidence argument's package goes beside the line's, under what
     // holds it, or at the top of the file.
     let holder = document
@@ -379,12 +384,12 @@ pub fn add_acp(
                 LangString::new(mark),
             ))?;
         }
-        let mut claims = named.clone();
-        claims.push(claim.clone());
-        tx.apply(SetReferences::new(
+        // Added, not set: the others it names stay, one of another file too,
+        // which is no id of this one (#1771).
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            claim.clone(),
         ))?;
         made = Some(claim.as_str().to_owned());
         Ok(())
@@ -425,15 +430,10 @@ pub fn link_acp(
     if let Some(refusal) = goal.refusal {
         return Err(AddError::Refused(refusal));
     }
-    let mut claims: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
     let named = document
         .get(claim)
         .map(|element| element.id().clone())
         .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
-    claims.push(named);
     // Each tag that marks it as made for an ACP: a file may hold two.
     let marks: Vec<ElementId> = document
         .get(claim)
@@ -448,10 +448,10 @@ pub fn link_acp(
         })
         .unwrap_or_default();
     edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(SetReferences::new(
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            named.clone(),
         ))?;
         for mark in &marks {
             tx.apply(DeleteElement::new(mark.clone()))?;

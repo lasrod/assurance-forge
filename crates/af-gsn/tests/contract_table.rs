@@ -390,3 +390,20 @@ fn an_away_goal_no_away_goal_addresses_requires_support_and_evidence_gives_it() 
         ]
     );
 }
+
+#[test]
+fn an_ordinary_solution_of_the_contract_module_gives_no_evidence() {
+    // SACM 2.3 §11.5 lets a binding hold only citations: such a Solution is
+    // no participant's, step 2 does not list it, and the goal above it is
+    // not addressed (#1771).
+    let text = OWN_GOALS.replace(
+        r#"xmi:id="sol" isCitation="true" citedElement="api_b_Sn1" />"#,
+        r#"xmi:id="sol"><name content="Sn9" /></argumentElement>"#,
+    );
+    assert_ne!(text, OWN_GOALS, "setup");
+    let table = table(&read(text.as_bytes(), Mode::Tolerant), "contract");
+    assert_eq!(
+        matched(&table),
+        vec![("[A]a_G2".to_owned(), None), ("[A]a_G3".to_owned(), None)]
+    );
+}

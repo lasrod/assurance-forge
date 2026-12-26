@@ -247,7 +247,15 @@ fn confidence_argument(
             || lines.contains(element.id().as_str())
             || element.kind().is_a(AbstractClass::UtilityElement)
     };
-    let contents = element.children().all(shown);
+    // Content libSACM keeps without reading it, and an element of another
+    // file, are not children: a deletion would take them unseen, as a
+    // module's removal says too (W59).
+    let unread = held.iter().any(|id| {
+        document
+            .get(id.as_str())
+            .is_some_and(|inner| !inner.proxies().is_empty() || inner.has_preserved_content())
+    });
+    let contents = element.children().all(shown) && !unread;
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();
