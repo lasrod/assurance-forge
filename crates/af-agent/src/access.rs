@@ -144,6 +144,10 @@ impl Access {
 /// tells its user.
 pub const TO_THE_PAGE: &[&str] = &[codes::NOT_PAIRED, codes::CODE_MISMATCH, codes::ANOTHER_PAGE];
 
+/// The codes only a tool a build of af-mcp has of its own is refused with
+/// (MF28): none of [`ACCESS`] is.
+pub const OF_A_BUILD: &[&str] = &[codes::ONLY_OPEN];
+
 const ANSWERED: Mode = Mode::Answered;
 
 /// af-mcp's refusal of a review report it cannot write beside the case,

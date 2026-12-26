@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use af_agent::access::{Access, Grant, Mode, TO_THE_PAGE};
+use af_agent::access::{Access, Grant, Mode, OF_A_BUILD, TO_THE_PAGE};
 use serde_json::{Map, Value};
 
 /// The page, from the root of the repository.
@@ -875,9 +875,11 @@ fn codes(page: &mut Writer) {
 it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` \
 can meet, by family. The core sends codes only; af-mcp adds the meaning, and a \
 libSACM problem's meaning goes on with its template's words. {} are said between \
-af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).\n",
+af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). {} refuses only \
+a tool that a build of af-mcp has of its own (MF28).\n",
         meanings.len(),
         TO_THE_PAGE.join(", "),
+        OF_A_BUILD.join(", "),
     ));
     let mut families: Vec<(String, Vec<(&str, &str)>)> = Vec::new();
     for (code, meaning) in meanings {

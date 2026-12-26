@@ -717,3 +717,49 @@ fn link_folder(target: &Path, link: &Path) -> bool {
         .is_ok_and(|made| made.status.success());
     tried(linked, "a link")
 }
+
+/// The agent then works on the file, and the application's case may be
+/// another: a build's tool (MF28) is not answered on it.
+#[test]
+fn a_builds_tool_waits_for_a_files_review_to_be_saved() {
+    let scratch = Scratch::new("holding");
+    let dir = scratch.root.join("instances");
+    let _app = Application::start(&dir, &scratch.allowed.join(CASE));
+    let mut server = Server::new(std::slice::from_ref(&scratch.allowed), "holding");
+    let mut asked = |tool: &str, arguments: Value| {
+        server
+            .call(tool, Some(&arguments), None, AT)
+            .unwrap_or_else(|refusal| panic!("{tool}: {refusal:?}"))
+    };
+    asked("open_case", json!({ "path": CASE }));
+    let packet = asked("review_packet", json!({ "node": "G1" }));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guideline": pass["guideline_ids"][0],
+        "problem": "Vague."
+    });
+    asked("file_finding", finding);
+    let mut server = server.with_instances(Some(dir.clone()));
+    let passed = |server: &mut Server| {
+        server
+            .pass("notes", None, None, AT)
+            .err()
+            .map(|refusal| refusal.code)
+            .unwrap_or_default()
+    };
+    assert_eq!(passed(&mut server), "AF-MCP-051");
+    // Saved, the application is asked: it has no such tool.
+    server
+        .call("save_review", Some(&json!({})), None, AT)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(passed(&mut server), "AF-MCP-011");
+    // Nor is one of af-mcp's own passed by its checks.
+    let own = server.pass("cited_file", Some(&json!({ "node": "Sn1" })), None, AT);
+    let own = own.err().map(|refusal| (refusal.code, refusal.arguments));
+    assert_eq!(
+        own,
+        Some(("AF-MCP-011".to_owned(), vec!["name".to_owned()]))
+    );
+}

@@ -112,7 +112,7 @@ import {
   type WorkspaceLayout,
   type WorkspaceMeasure,
 } from './design';
-import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { initialTheme, nameList, translate, translateWith, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { quoting, slot } from './shared/caseText';
 import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
@@ -1013,6 +1013,10 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language, editLanguages?.reads]);
+  // Also of a view a copy hides: agents read the file that is open, not the copy.
+  const agentsRead = views
+    .filter((each) => each.offered({ pattern: isPattern, copy: false }))
+    .reduce((read, each) => (each.agentsRead ? translateWith(each.agentsRead, language, 'agentsRead', { case: read }) : read), fileName ?? '');
   const viewsOffered = diagram === null ? [] : views.filter((each) => each.offered({ pattern: isPattern, copy: shownCopy !== null }));
   const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
   /** A view by its id, or the diagram. */
@@ -4686,7 +4690,7 @@ export function App({
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} read={agentsRead} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(
