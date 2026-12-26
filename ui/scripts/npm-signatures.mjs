@@ -52,7 +52,6 @@ const PEERS = String.raw`(?:\([^\s'"]+\))?`;
 const SCALAR = String.raw`(?:'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[\w.^~*<>=][^{}[\]#&]*)`;
 const FLOW = String.raw`(?:'[^']*'|"[^"\\]*"|[\w.^~*<>=][^'"{}[\],:#&]*)`;
 const line = (pattern) => new RegExp(`^(?:${pattern})$`);
-const IS_VERSION = line(VERSION);
 const TOP = line(String.raw`lockfileVersion: '9\.0'|(?:settings|overrides|importers|packages|snapshots):`);
 const LINES = {
   settings: { 2: line(String.raw`\w+: (?:true|false)`) },
@@ -85,6 +84,20 @@ const LINES = {
     6: line(`${KEY}: ${VERSION}${PEERS}|- ${KEY}`),
   },
 };
+
+/** Whether a locked `version` is what was `asked` for: that very version, or one from it on in the same major (`^`) or minor (`~`) version. Any other form does not. */
+export function answers(asked, version) {
+  if (/^\d/.test(asked)) return asked === version;
+  const [, sign, ...from] = /^([\^~])(\d+)\.(\d+)\.(\d+)$/.exec(asked) ?? [];
+  const [, ...is] = /^(\d+)\.(\d+)\.(\d+)$/.exec(version) ?? [];
+  if (!sign || is.length === 0) return false;
+  const [wanted, locked] = [from.map(Number), is.map(Number)];
+  // `^` holds the first number that is not 0, and what is before it.
+  const first = wanted.findIndex((number) => number > 0);
+  const held = sign === '~' ? 2 : (first < 0 ? 2 : first) + 1;
+  const differs = locked.findIndex((number, at) => number !== wanted[at]);
+  return differs < 0 || (differs >= held && locked[differs] > wanted[differs]);
+}
 
 /** What a pnpm lockfile has: its `packages`, `[{ name, version, integrity }]`, and those the project itself asks for, `chosen`, `[{ name, version }]`. One with a line pnpm does not write, a package that is not the registry's with a sha512 hash, or one under another's name throws. */
 export function readLockfile(lockfile) {
@@ -137,8 +150,8 @@ export function readLockfile(lockfile) {
       const { specifier } = wanted;
       const version = own.slice('version: '.length).replace(/\(.*$/, '');
       if (!specifier) refuse(number, text, 'before what was asked for');
-      // An exact version asked for is the one locked: pnpm does not look.
-      if (IS_VERSION.test(specifier) && version !== specifier) refuse(number, text, `not the ${specifier} asked for`);
+      // pnpm does not look whether the version locked is one asked for.
+      if (!answers(specifier, version)) refuse(number, text, `not the ${specifier} asked for`);
       wanted.version = version;
       chosen.push({ name: parent.key, version });
       used.push([number, text, `${parent.key}@${version}`]);
