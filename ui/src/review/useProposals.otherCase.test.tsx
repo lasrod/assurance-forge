@@ -23,6 +23,13 @@ let told: string[];
 let held: string;
 /** Answers the open dialog, or the recent file asked for: the file chosen, or null for one cancelled or no longer there. */
 let chosen: (file: OpenedFile | null) => void;
+/** Fails it: the file could not be read. */
+let failed: () => void;
+const choosing = () =>
+  new Promise<OpenedFile | null>((resolve, reject) => {
+    chosen = resolve;
+    failed = () => reject(new Error('file-unreadable'));
+  });
 
 const waited = async (call: string) => {
   if (waits?.call !== call) return;
@@ -78,7 +85,15 @@ const core = {
   },
   acceptProposal: async (id: string) => {
     say(`accept ${id}`);
-    if (refuses) return { result: 'refused', code: 'AF-REVIEW-014' };
+    if (refuses) {
+      await waited('refusal');
+      return { result: 'refused', code: 'AF-REVIEW-014' };
+    }
+    revision += 1;
+    return { result: 'applied', revision, element: null, created: [], changed: [], deleted: [] };
+  },
+  acceptChain: async (ids: string[]) => {
+    say(`accept chain ${ids.join(' ')}`);
     revision += 1;
     return { result: 'applied', revision, element: null, created: [], changed: [], deleted: [] };
   },
@@ -108,14 +123,14 @@ const core = {
     say(`remake ${id}`);
     return done;
   },
-  openDialog: () => new Promise<OpenedFile | null>((resolve) => (chosen = resolve)),
+  openDialog: choosing,
   undo: async () => {
     say('undo');
     return { result: 'refused', code: 'AF-EDIT-008' };
   },
   saveAs: null,
   handedOver: null,
-  recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: () => new Promise<OpenedFile | null>((resolve) => (chosen = resolve)) },
+  recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: choosing },
   recovery: { found: async () => null, keep: async () => ({ result: 'kept' }) },
 } as unknown as Core;
 const start = async () => core;
@@ -203,18 +218,21 @@ it('does not send an accept to the case opened while the proposal closes', async
   expect(accepted).toBeNull();
 });
 
-it('does not send an accept, or a chain’s, to the case opened while its marks are read', async () => {
-  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], false));
-  await open('first.sacm');
+it('does not send an accept to the case opened while its marks are read', async () => {
   await overtaken('element', () => hook.acceptProposal('P1', false));
+  expect(told).toEqual([]);
+});
+
+it('does not send a chain’s accept to the case opened while its marks are read', async () => {
+  await overtaken('element', () => hook.acceptChain(['P1', 'P2'], false));
   expect(told).toEqual([]);
 });
 
 it('does not open the proposal again in the case opened while its accept was refused', async () => {
   await preview('P1');
   refuses = true;
-  await overtaken('element', () => hook.acceptProposal('P1', false));
-  expect(toTheOther()).toEqual([]);
+  await overtaken('refusal', () => hook.acceptProposal('P1', false));
+  expect(told).toEqual(['first.sacm: close', 'first.sacm: accept P1']);
 });
 
 it('does not send a rejection to the case opened while the proposal closes', async () => {
@@ -259,72 +277,68 @@ it('undoes no decision, nor anything else, in the case opened meanwhile', async 
 });
 
 describe('while the core may be given another file', () => {
-  const ways = [
-    ['the open dialog is cancelled', () => doc.chooseFile(() => undefined)],
-    ['a recent file is no longer there', () => doc.openRecent('r')],
+  const refusedFile = { name: 'other.sacm', result: { result: 'refused', code: 'SACM-READ-001', arguments: [] } } as unknown as OpenedFile;
+  const opened = { name: 'other.sacm', result: { result: 'opened', revision: 1 } } as unknown as OpenedFile;
+  const dialog = () => doc.chooseFile(() => undefined);
+  const recent = () => doc.openRecent('r');
+  // Whether the case stays open after it, when what was decided is made.
+  const outcomes = [
+    ['the open dialog is cancelled', dialog, () => chosen(null), true],
+    ['a recent file is no longer there', recent, () => chosen(null), true],
+    ['the file chosen is refused', dialog, () => chosen(refusedFile), false],
+    ['the recent file is refused', recent, () => chosen(refusedFile), false],
+    ['the file chosen cannot be read', dialog, () => failed(), false],
+    ['the recent file cannot be read', recent, () => failed(), false],
+    ['another case is opened', dialog, () => chosen(opened), false],
   ] as const;
   const decisions = [
-    ['an accept', () => hook.proposalActions.acceptNow('P1'), 'accept P1'],
-    ['a rejection', () => hook.proposalActions.rejectNow('P1'), 'reject P1'],
+    ['an accept', () => void hook.proposalActions.acceptNow('P1'), ['accept P1']],
+    ['a chain’s accept', () => hook.acceptChain(['P1', 'P2'], false), ['accept chain P1 P2']],
+    ['a rejection', () => void hook.proposalActions.rejectNow('P1'), ['reject P1']],
+    ['a pattern’s accept', () => hook.acceptProposal('P3', false), ['accept pattern P3', 'open pattern P3']],
   ] as const;
-  /** Does `what` with the proposal shown, and asks for a file, by `way`, before the proposal has closed. */
-  const asking = async (way: () => void, what: () => unknown) => {
-    await preview('P1');
-    told = [];
-    let answer: () => void = () => undefined;
-    waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
-    await act(async () => void what());
-    await settle();
-    await act(async () => way());
-    await act(async () => answer());
-    await settle();
-    expect(told).toEqual(['first.sacm: close']);
-  };
-
-  for (const [cancelled, way] of ways) {
+  for (const [outcome, way, ends, stays] of outcomes) {
     for (const [name, decide, made] of decisions) {
-      it(`${name} waits, and is made once ${cancelled}`, async () => {
-        let said: unknown = null;
-        await asking(way, () => decide().then((each) => (said = each)));
-        await act(async () => chosen(null));
+      it(`${name} is ${stays ? 'made once' : 'not made when'} ${outcome}`, async () => {
+        told = [];
+        await act(async () => way());
+        await act(async () => decide());
         await settle();
-        expect(told).toEqual(['first.sacm: close', `first.sacm: ${made}`]);
-        expect(said).toMatchObject({ ids: ['P1'] });
-        expect(doc.fileName).toBe('first.sacm');
+        expect(told).toEqual([]);
+        await act(async () => ends());
+        await settle();
+        expect(told).toEqual(stays ? made.map((each) => `first.sacm: ${each}`) : []);
       });
     }
+    it(`the one shown, closed to be decided, is ${stays ? 'decided once' : 'left when'} ${outcome}`, async () => {
+      for (const [, decide, made] of [decisions[0], decisions[2]]) {
+        if (doc.fileName !== 'first.sacm') await open('first.sacm');
+        await preview('P1');
+        told = [];
+        let answer: () => void = () => undefined;
+        waits = { call: 'diagram', until: new Promise((resolve) => (answer = resolve)) };
+        await act(async () => decide());
+        await settle();
+        await act(async () => way());
+        await act(async () => answer());
+        await settle();
+        expect(told).toEqual(['first.sacm: close']);
+        await act(async () => ends());
+        await settle();
+        expect(told).toEqual(['first.sacm: close', ...(stays ? made.map((each) => `first.sacm: ${each}`) : [])]);
+      }
+    });
   }
-
-  it('neither is made once the dialog gives another case', async () => {
-    for (const [, decide] of decisions) {
-      let said: unknown = 'not answered';
-      await asking(ways[0][1], () => decide().then((each) => (said = each)));
-      await act(async () => {
-        held = 'other.sacm';
-        revision = 1;
-        proposal = null;
-        chosen({ name: 'other.sacm', result: { result: 'opened', revision } } as unknown as OpenedFile);
-      });
-      await settle();
-      expect(doc.fileName).toBe('other.sacm');
-      expect(told).toEqual(['first.sacm: close']);
-      expect(said).toBeNull();
-      await open('first.sacm');
-    }
-  });
 
   it('the review is not changed, and that is said, until the dialog is cancelled', async () => {
     const changes = () => Promise.all([hook.proposalActions.setWhy('P1', 'why'), hook.proposalActions.remake('P1')]);
     told = [];
-    await act(async () => doc.chooseFile(() => undefined));
+    await act(async () => dialog());
     let words: unknown;
-    await act(async () => void hook.acceptProposal('P3', false));
     await act(async () => void (words = await changes()));
     expect(told).toEqual([]);
     expect(words).toEqual(['reviewNotAnswered', 'reviewNotAnswered']);
     await act(async () => chosen(null));
-    // The accept of a pattern says it on the status line, once this is still its case.
-    expect(doc.state).toMatchObject({ kind: 'editRefused', code: 'AF-REVIEW-011' });
     await act(async () => void (words = await changes()));
     expect(told).toEqual(['first.sacm: why P1', 'first.sacm: remake P1']);
     expect(words).toEqual([null, null]);

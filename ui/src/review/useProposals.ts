@@ -122,6 +122,7 @@ export function useProposals({
   const decideRun = useRef<Promise<unknown> | null>(null);
   const accepting = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
     const here = sameFile();
+    if (!(await here())) return false;
     const marked = new Set<string>();
     for (const id of ids) {
       for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
@@ -230,14 +231,16 @@ export function useProposals({
     // the review's change is asked about with the case's.
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
       const here = sameFile();
-      void doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now())).then(async (result) => {
+      void (async () => {
+        if (!(await here())) return;
+        const result = await doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now()));
         if (!(await here())) return;
         if (result.result !== 'done') {
           doc.say({ kind: 'editRefused', code: result.code, about: null });
           return;
         }
         openProposedPattern(id);
-      });
+      })();
       return;
     }
     void acceptOne(id, note);
