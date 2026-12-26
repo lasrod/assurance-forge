@@ -276,6 +276,70 @@ it('undoes no decision, nor anything else, in the case opened meanwhile', async 
   expect(undone).toBe(true);
 });
 
+describe('while another review of the case is being opened (#1783)', () => {
+  let answer: (opened: object | null) => void;
+  const opens = () =>
+    doc.openReview(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve as typeof answer;
+        }) as never,
+      () => undefined,
+    );
+  const another = { result: 'opened', revision: 2, findings: 0, marks: 0, proposals: 1, stale: 0, orphaned: 0 };
+  for (const [name, decide, made] of [
+    ['an accept', () => void hook.proposalActions.acceptNow('P1'), 'accept P1'],
+    ['a rejection', () => void hook.proposalActions.rejectNow('P1'), 'reject P1'],
+    ['a pattern’s accept', () => hook.acceptProposal('P3', false), 'accept pattern P3'],
+  ] as const) {
+    it(`${name} does not reach the proposal of that id in the one opened`, async () => {
+      await act(async () => void opens());
+      told = [];
+      await act(async () => decide());
+      await settle();
+      revision = 2;
+      await act(async () => answer(another));
+      await settle();
+      expect(doc.state.kind).toBe('reviewOpened');
+      expect(told).toEqual([]);
+    });
+
+    it(`${name} is made once none is opened`, async () => {
+      await act(async () => void opens());
+      told = [];
+      await act(async () => decide());
+      await settle();
+      await act(async () => answer(null));
+      await settle();
+      expect(told[0]).toBe(`first.sacm: ${made}`);
+    });
+  }
+});
+
+it('a proposal decided twice while another file may be opening is decided once, as first asked (#1783)', async () => {
+  for (const [first, second, made] of [
+    [() => hook.acceptProposal('P1', false), () => hook.acceptProposal('P1', false), 'accept P1'],
+    [() => void hook.rejectProposal('P1', ''), () => hook.acceptChain(['P2', 'P1'], false), 'reject P1'],
+    [() => hook.acceptProposal('P3', false), () => void hook.rejectProposal('P3', ''), 'accept pattern P3'],
+  ] as const) {
+    if (doc.fileName !== 'first.sacm') await open('first.sacm');
+    told = [];
+    await act(async () => doc.chooseFile(() => undefined));
+    await act(async () => {
+      first();
+      second();
+    });
+    await act(async () => chosen(null));
+    await settle();
+    expect(told.filter((each) => !each.includes('open pattern'))).toEqual([`first.sacm: ${made}`]);
+    // Answered, it can be asked again.
+    told = [];
+    await act(async () => first());
+    await settle();
+    expect(told[0]).toBe(`${held}: ${made}`);
+  }
+});
+
 describe('while the core may be given another file', () => {
   const refusedFile = { name: 'other.sacm', result: { result: 'refused', code: 'SACM-READ-001', arguments: [] } } as unknown as OpenedFile;
   const opened = { name: 'other.sacm', result: { result: 'opened', revision: 1 } } as unknown as OpenedFile;

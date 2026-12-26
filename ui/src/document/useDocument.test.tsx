@@ -30,6 +30,9 @@ let proposal: string | null;
 /** What a save answers, once it has done to the core what it does. */
 let saving: () => SaveResult;
 const keep = vi.fn(async () => ({ result: 'kept' }));
+const discard = vi.fn(async () => undefined);
+/** The copy found when a file opens. */
+let copy: object | null;
 
 const history = (): History =>
   ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: false, reviewRevision: 0, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
@@ -97,7 +100,7 @@ const core = {
   handedOver: null,
   // One listed, and no longer there.
   recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
-  recovery: { found: async () => null, keep },
+  recovery: { found: async () => copy, keep, discard },
 } as unknown as Core;
 const start = async () => core;
 
@@ -131,6 +134,7 @@ beforeEach(async () => {
   unread = false;
   working = null;
   proposal = null;
+  copy = null;
   saving = () => {
     savedAt = revision;
     return { result: 'saved', revision, name: 'case.sacm' };
@@ -613,6 +617,22 @@ describe('a save that rewrote the references of the case (#1745)', () => {
       });
       expect(save).toHaveBeenLastCalledWith('case.sacm', 4, 0);
       expect(saved).toBe(true);
+    });
+  }
+});
+
+describe('a recovery copy discarded', () => {
+  for (const failed of [false, true]) {
+    it(failed ? 'and not gone is said to be there still (#1783)' : 'is said to be', async () => {
+      copy = { result: 'found', name: 'case.sacm', writtenAt: 1, baseMatches: true };
+      await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+      await settle();
+      expect(doc.recovery).not.toBeNull();
+      if (failed) discard.mockRejectedValueOnce(new Error('blocked'));
+      await act(async () => doc.discardRecovery());
+      await settle();
+      expect(doc.recovery).toBeNull();
+      expect(doc.state).toEqual({ kind: failed ? 'recoveryNotDiscarded' : 'recoveryDiscarded' });
     });
   }
 });

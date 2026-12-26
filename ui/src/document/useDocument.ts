@@ -1255,6 +1255,24 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return gone.current === began;
     };
   }, []);
+  /**
+   * As {@link sameFile}, and the review with it: a proposal's id says nothing
+   * of its review either, and another may be opened for the same case
+   * (#1783). While one is being opened the answer waits for what comes of it.
+   */
+  const reviewsOpened = useRef(0);
+  const reviewOpening = useRef(new Set<Promise<void>>());
+  const sameReview = useCallback((): (() => Promise<boolean>) => {
+    const same = sameFile();
+    const began = reviewsOpened.current;
+    return async () => {
+      for (;;) {
+        if (!(await same()) || reviewsOpened.current !== began) return false;
+        if (reviewOpening.current.size === 0) return true;
+        await Promise.all(reviewOpening.current);
+      }
+    };
+  }, [sameFile]);
   const track = useCallback((running: Promise<unknown>) => {
     const tracked = undoing.current;
     tracked.add(running);
@@ -1429,12 +1447,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const openReview = useCallback(
     async (read: (on: Core) => Promise<ReviewOpened | null>, onShown: EditShown): Promise<void> => {
       let opened: ReviewOpened | null = null;
+      let ended: () => void = () => undefined;
+      const opening = new Promise<void>((resolve) => (ended = resolve));
+      reviewOpening.current.add(opening);
+      const over = () => {
+        reviewOpening.current.delete(opening);
+        ended();
+      };
       await edit(
         async (on) => {
           // A file the shell could not read is a refusal, said in words.
           opened = await read(on).catch(
             (): ReviewOpened => ({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }),
           );
+          if (opened?.result === 'opened') reviewsOpened.current += 1;
+          over();
           if (opened === null) return { result: 'unchanged' };
           if (opened.result === 'refused') return { result: 'refused', code: opened.code };
           return { result: 'shown', revision: opened.revision, proposal: null };
@@ -1443,7 +1470,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         null,
         null,
         onShown,
-      );
+      ).finally(over);
       const answer = opened as ReviewOpened | null;
       if (answer?.result === 'opened') {
         const { findings, marks, proposals, stale, orphaned } = answer;
@@ -1522,7 +1549,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // The desktop's next copy set aside beside the file (#1088).
         offerNext(on, request);
       },
-      () => undefined,
+      () => {
+        // There still, and offered when the file is next opened (#1783).
+        if (request !== latest.current) return;
+        setState({ kind: 'recoveryNotDiscarded' });
+        offerNext(on, request);
+      },
     );
   }, [offerNext]);
 
@@ -1840,6 +1872,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     settledHistory,
     moment,
     sameFile,
+    sameReview,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
     /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */

@@ -79,6 +79,7 @@ export function useProposals({
   const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' | 'acceptNeeded' } | null>(null);
   useEffect(() => {
     setDeciding(null);
+    decisions.current = new Set();
   }, [opened]);
   // Asked of one that can no longer be accepted with those it needs, the
   // review read again since: closed, not to come back by itself later.
@@ -89,8 +90,20 @@ export function useProposals({
   // What is done in several steps asks, before each after the first, whether
   // the file it began in is still the one open, and stops without a word to
   // the core when it is not: another case may have a proposal of the same id,
-  // which the step would reach (#1775).
-  const { proposal, sameFile } = doc;
+  // which the step would reach (#1775); and so may another review opened for
+  // the same case (#1783).
+  const { proposal, sameReview: sameFile } = doc;
+  /** The proposals of the file open whose decision is on its way: decided once, as first asked (#1783). */
+  const decisions = useRef(new Set<string>());
+  /** Runs the decision `run` on `ids`, or answers `none` while one of them is being decided. */
+  const once = <R,>(ids: readonly string[], none: R, run: () => Promise<R>): Promise<R> => {
+    const underway = decisions.current;
+    if (ids.some((id) => underway.has(id))) return Promise.resolve(none);
+    for (const id of ids) underway.add(id);
+    return run().finally(() => {
+      for (const id of ids) underway.delete(id);
+    });
+  };
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
   const starting = useRef(false);
   const startProposal = (finding: string | null, node: string | null) => {
@@ -114,9 +127,11 @@ export function useProposals({
    * whether the accept was made, and its case is still the one open.
    */
   const acceptSaying = (ids: readonly string[], said: ProposalAccepted, accept: (on: Core) => Promise<EditResult>): Promise<boolean> => {
-    const running = accepting(ids, said, accept);
-    decideRun.current = running;
-    return running;
+    return once(ids, false, () => {
+      const running = accepting(ids, said, accept);
+      decideRun.current = running;
+      return running;
+    });
   };
   /** The accept or the rejection on its way: another proposal is previewed only once it is answered, as it may close the one shown first. */
   const decideRun = useRef<Promise<unknown> | null>(null);
@@ -231,7 +246,7 @@ export function useProposals({
     // the review's change is asked about with the case's.
     if (review?.proposals.find((each) => each.id === id)?.pattern) {
       const here = sameFile();
-      void (async () => {
+      void once([id], undefined, async () => {
         if (!(await here())) return;
         const result = await doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now()));
         if (!(await here())) return;
@@ -240,7 +255,7 @@ export function useProposals({
           return;
         }
         openProposedPattern(id);
-      })();
+      });
       return;
     }
     void acceptOne(id, note);
@@ -280,9 +295,11 @@ export function useProposals({
   };
   const rejectProposal = (id: string, note: string, those: readonly string[] = []): Promise<ProposalRejected | null> => {
     setDeciding(null);
-    const running = rejecting(id, note, those);
-    decideRun.current = running;
-    return running;
+    return once([id, ...those], null, () => {
+      const running = rejecting(id, note, those);
+      decideRun.current = running;
+      return running;
+    });
   };
   /** Rejects `id`, and `those` built on it; answers what was rejected, or null when it was not. */
   const rejecting = async (id: string, note: string, those: readonly string[]): Promise<ProposalRejected | null> => {

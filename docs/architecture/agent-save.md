@@ -131,7 +131,17 @@ are only in the recovery copy is an unsaved review.
   at the next open by `next`. One set aside that the core cannot read is
   said and marked in the store, kept and listed no more, but not one a
   later version may read (AF-RECOVER-002), said at each opening; where they cannot be
-  listed, after a second try, AF-RECOVER-010 is said. A storage that has never answered (a private
+  listed, after a second try, AF-RECOVER-010 is said. Another tab may write
+  a copy of the same file at any time, so a copy is set aside or discarded
+  only while it is the one that was read, in one step of the store; one
+  another tab wrote meanwhile is looked at itself, and where it keeps a
+  restored copy from being put back it is set aside by the next keep, not
+  written over (#1783). Nothing is kept while the copy is still being looked
+  for. A copy that cannot be read and could not be set aside is not said to
+  have been: AF-RECOVER-010 is said, and its place is held as above. Those a
+  version before 0.8.0 set aside carry no mark of why: the ones that can be
+  read are offered, the others marked without a word, as they were said
+  then. A Discard that fails is said. A storage that has never answered (a private
   window, blocked site data) is not spoken of at each open: only changes
   that cannot be kept are said, as R8 has it.
 
