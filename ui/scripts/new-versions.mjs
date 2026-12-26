@@ -15,11 +15,13 @@
 //
 //   [{ "version": "cargo:tokio@1.55.1", "repairs": "RUSTSEC-2026-0001" }]
 //
-// Not read: what a lockfile does not name, such as a workflow's actions and
-// tools, and Python's packages. Nothing is installed, and only names go out.
+// A setting that would have Cargo build another library than the one locked is
+// refused too. Not read: what a lockfile does not name, such as a workflow's
+// actions and tools, Python's packages, the kit's test sites (#865) and what
+// `fuzz/` alone needs (libfuzzer-sys); pnpm's own version is. Nothing is installed, and only names go out.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -107,14 +109,37 @@ export function exceptions(text) {
   );
 }
 
-/** The lockfiles and the settings of the repository that would have a library come in unread here. */
-export function unread(files) {
+// The settings Cargo reads in this repository. Any other, such as `paths` or a
+// replaced source, can build another library than the one Cargo.lock names.
+const CARGO_SETTINGS = '[alias]\nxtask = "run --quiet --package xtask --target-dir target/xtask --"';
+// A manifest's lines that name a folder: a crate of ours beside this one, or a
+// source file of its own.
+const FOLDER = /^(?:([\w-]+) = \{ path = "(?:\.\.\/(?:crates\/)?\1|\.)"(?:, features = \["[\w-]+"(?:, "[\w-]+")*\])? \}|path = "(?:src|fuzz_targets)\/\w+\.rs")$/;
+// The kit's test sites are installed without a lockfile (#865).
+const WITHOUT_LOCKFILE = ['ui/kit-sites/package.json', 'ui/kit-sites/antora/package.json', 'ui/kit-sites/docusaurus/package.json'];
+const LOCKFILE_NAMES = /^(?:cargo\.lock|pnpm-lock.*\.ya?ml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|deno\.lock|gemfile\.lock|poetry\.lock|uv\.lock|pipfile\.lock|composer\.lock|go\.sum)$/;
+
+/** What of the repository's files would have a library come in that is not read here: a lockfile, packages without one, or a setting of Cargo's that builds another than the one locked. `read` gives a file's text. */
+export function unread(files, read) {
+  const linesOf = (path) => read(path).split(/\r?\n/).filter((line) => !/^\s*(?:#|$)/.test(line));
   return files.flatMap((path) => {
-    const name = basename(path).toLowerCase();
-    const isRead = path === 'Cargo.lock' || LOCKFILES.includes(path);
-    if (!isRead && /^(?:cargo\.lock|pnpm-lock.*\.ya?ml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$/.test(name)) return [`${path}: a lockfile this check does not read`];
-    return [];
+    const lower = path.toLowerCase();
+    const name = basename(lower);
+    if (LOCKFILE_NAMES.test(name) && path !== 'Cargo.lock' && !LOCKFILES.includes(path)) return [`${path}: a lockfile this check does not read`];
+    if (name === 'package.json' && !WITHOUT_LOCKFILE.includes(path) && !LOCKFILES.includes(path.replace(/package\.json$/, 'pnpm-lock.yaml'))) return [`${path}: packages without a lockfile`];
+    if (/(?:^|\/)\.cargo\/config(?:\.toml)?$/.test(lower) && (path !== '.cargo/config.toml' || linesOf(path).join('\n') !== CARGO_SETTINGS)) return [`${path}: settings of Cargo's this check does not know`];
+    if (name !== 'cargo.toml') return [];
+    return linesOf(path)
+      .filter((line) => line.includes('\\') || /(?<![\w-])(?:patch|replace|git|registry|registry-index)(?![\w-])/.test(line) || (/(?<![\w-])path(?![\w-])/.test(line) && !FOLDER.test(line)))
+      .map((line) => `${path}: may build a library from elsewhere: ${line.trim()}`);
   });
+}
+
+/** The version of pnpm a `package.json` has installed, as a package. */
+export function pnpmOf(manifest) {
+  const version = new RegExp(`^pnpm@(${VERSION})$`).exec(manifest.packageManager)?.[1];
+  if (!version) throw new Error(`packageManager is not one version of pnpm: ${manifest.packageManager}`);
+  return { name: 'pnpm', version };
 }
 
 async function main() {
@@ -122,12 +147,15 @@ async function main() {
   const read = (path) => readFileSync(resolve(root, path), 'utf8');
   const { crates, own } = lockedCrates(read('Cargo.lock'));
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0');
-  const problems = unread(tracked);
-  const members = tracked.filter((path) => basename(path) === 'Cargo.toml').map((path) => /^\[package\]\nname = "([^"]+)"$/m.exec(read(path).replaceAll('\r\n', '\n'))?.[1]);
-  for (const name of own) if (!members.includes(name)) problems.push(`${name}: in Cargo.lock without a source, and not a crate of this repository`);
+  const problems = unread(tracked, read);
+  for (const name of own) if (!tracked.includes(`crates/${name}/Cargo.toml`)) problems.push(`${name}: in Cargo.lock without a source, and not a crate of this repository`);
 
   const packages = new Map();
   for (const path of LOCKFILES) for (const one of lockedPackages(read(path))) if (!DATUM.test(one.name)) packages.set(`${one.name}@${one.version}`, one);
+  for (const path of LOCKFILES) {
+    const pnpm = pnpmOf(JSON.parse(read(path.replace('pnpm-lock.yaml', 'package.json'))));
+    packages.set(`pnpm@${pnpm.version}`, pnpm);
+  }
   const names = [...new Set([...packages.values()].map((one) => one.name))];
   const allowed = exceptions(read(EXCEPTIONS));
   const needed = new Set();
@@ -160,4 +188,4 @@ async function main() {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();

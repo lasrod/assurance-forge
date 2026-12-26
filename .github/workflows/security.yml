@@ -203,11 +203,12 @@ jobs:
       # here.
       - name: The actions' pinned commits
         if: success() || failure()
-        run: python3 .github/scripts/action_pins.py
-      # Nothing in the repository's files is hidden from a reader (RL7).
+        run: python3 -I .github/scripts/action_pins.py
+      # Nothing in the repository's files is hidden from a reader (RL7). -I: a
+      # file beside the script cannot stand in for a module of Python's.
       - name: No hidden or look-alike characters
         if: success() || failure()
-        run: python3 .github/scripts/hidden_characters.py
+        run: python3 -I .github/scripts/hidden_characters.py
 
   owasp-gaps:
     name: Security pages (each gap has an open issue)
