@@ -66,11 +66,13 @@ pub(crate) fn open_address(state: Shared<'_>, address: String) -> Result<(), Str
 
 /// Opens one of the product's own addresses in the system's browser
 /// (#1081, CS12): only one on the fixed list the shell holds
-/// ([`address::product`]), such as the SCCG catalogue's licence. Never a
-/// path, and never an address of the page's choosing.
+/// ([`address::product`]), such as the SCCG catalogue's licence, or a link
+/// of the changelog built into the application
+/// ([`address::changelog_links`], #1741). Never a path, and never an
+/// address of the page's choosing.
 #[tauri::command]
-pub(crate) fn open_product_address(address: String) -> Result<(), String> {
-    let href = address::checked_product(&address)?;
+pub(crate) fn open_product_address(app: tauri::AppHandle, address: String) -> Result<(), String> {
+    let href = address::checked_product(&address, &address::changelog_links(&app))?;
     address::open(href).map_err(str::to_owned)
 }
 

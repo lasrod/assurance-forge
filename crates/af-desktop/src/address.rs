@@ -8,12 +8,19 @@
 //! as the parser writes it, up to the escape of a character RFC 3986 allows
 //! nowhere, which the webview's parser may make where the url crate does
 //! not (#1086; so the address the page showed is the one that opens), and when the open case holds it, in a location or in a drawn
-//! name or statement. A script in the page cannot use the shell to open an
-//! address of its choosing, and nothing but a web address reaches the
-//! system's opener: no path, no file, no other scheme (`search-ms:`,
-//! `ms-msdt:`, `file:`), which on Windows could run something.
+//! name or statement. Nothing but a web address reaches the system's
+//! opener: no path, no file, no other scheme (`search-ms:`, `ms-msdt:`,
+//! `file:`), which on Windows could run something.
+//!
+//! What this does not stop: the page also edits the case, so a script in it
+//! could write an address into the case, open it, and undo the edit (NB5,
+//! #1741). That no script gets into the page is what keeps that away.
+//!
+//! The product's own addresses are the exact ones the application ships
+//! with ([`checked_product`]).
 
 use af_api::Core;
+use std::collections::BTreeSet;
 
 /// The address is not an `http` or `https` address as the parser writes it.
 pub const REFUSED: &str = "address-refused";
@@ -71,10 +78,53 @@ const ISSUES: [&str; 2] = [
     "https://github.com/lasrod/datum-ui/issues/",
 ];
 
-/// Whether `href` is a link the changelog in Help ▸ What's New… makes
-/// (#1577): an issue by its number, or a page of `docs/` at a commit. By
-/// its exact shape, never by how it starts: `/issues/new?body=…` would let
-/// a script in the page put a case's text into an address.
+/// The interface's file that holds the changelog, made with it
+/// (`ui/vite.config.ts`).
+const CHANGELOG: &str = "changelog.json";
+
+/// The links of the changelog in Help ▸ What's New… (#1577), read from the
+/// interface built into `app`, which the page cannot change: the very file
+/// the page draws. A development build reads it from `ui/dist`; where there
+/// is none, or of another commit, those links do not open.
+pub fn changelog_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> BTreeSet<String> {
+    app.asset_resolver()
+        .get(CHANGELOG.to_owned())
+        .map(|asset| links_of(&asset.bytes))
+        .unwrap_or_default()
+}
+
+/// Every `href` of `changelog`, the text of [`CHANGELOG`], that has the
+/// shape of its links; none where it does not read.
+pub fn links_of(changelog: &[u8]) -> BTreeSet<String> {
+    fn gather(value: &serde_json::Value, links: &mut BTreeSet<String>) {
+        match value {
+            serde_json::Value::Array(values) => {
+                values.iter().for_each(|value| gather(value, links));
+            }
+            serde_json::Value::Object(values) => {
+                for (key, value) in values {
+                    match value.as_str() {
+                        Some(href) if key == "href" && of_the_changelog(href) => {
+                            links.insert(href.to_owned());
+                        }
+                        _ => gather(value, links),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut links = BTreeSet::new();
+    if let Ok(value) = serde_json::from_slice(changelog) {
+        gather(&value, &mut links);
+    }
+    links
+}
+
+/// Whether `href` has the shape of a link of the changelog: an issue by its
+/// number, or a page of `docs/` at a commit, never `/issues/new?body=…`.
+/// Not enough to open it: a number, a commit and a path can spell a case's
+/// text (#1741).
 fn of_the_changelog(href: &str) -> bool {
     let issue = |number: &str| {
         (1..=7).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
@@ -109,11 +159,15 @@ fn of_the_changelog(href: &str) -> bool {
 
 /// `address` if the shell may open it as one of the product's own: an
 /// `http` or `https` address, as the parser writes it, on [`product`]'s
-/// list or of the shape of the changelog's links. Otherwise [`REFUSED`]:
-/// not an address the case holds, which only [`checked`] opens.
-pub fn checked_product(address: &str) -> Result<String, &'static str> {
+/// list or one of `changelog`, the links of the changelog the application
+/// ships with ([`changelog_links`]). Otherwise [`REFUSED`]: not an address
+/// the case holds, which only [`checked`] opens.
+pub fn checked_product(
+    address: &str,
+    changelog: &BTreeSet<String>,
+) -> Result<String, &'static str> {
     let href = af_weblink::href(address).ok_or(REFUSED)?;
-    if href != address || !(product().contains(&href) || of_the_changelog(&href)) {
+    if href != address || !(product().contains(&href) || changelog.contains(&href)) {
         return Err(REFUSED);
     }
     Ok(href)
