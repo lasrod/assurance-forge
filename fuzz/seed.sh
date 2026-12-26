@@ -8,7 +8,8 @@
 # fixtures. libFuzzer adds what it finds to the same folders.
 set -eu
 cd "$(dirname "$0")"
-cat ../Cargo.lock own.lock > Cargo.lock
+# A package the workspace has too, by its name and version, is taken once.
+awk 'BEGIN { RS = ""; FS = "\n"; ORS = "\n\n" } !had[$2 $3]++' ../Cargo.lock own.lock > Cargo.lock
 for target in xmi_open review_report recovery_copy mcp_arguments link_lines; do
   mkdir -p "corpus/$target"
   cp seeds/"$target"/* "corpus/$target/"

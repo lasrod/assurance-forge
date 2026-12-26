@@ -142,7 +142,7 @@ export async function verdict(label, published, { allowed, now, crate, askPage }
 }
 
 // What .github/scripts/new_tools.py reads of the same file.
-const OF_NEW_TOOLS = /^(?:action:[\w.-]+\/[\w.-]+|tool:[\w.-]+(?:\/[\w.-]+)?|pypi:[a-z0-9-]+)@[\w.-]+$/;
+const OF_NEW_TOOLS = /^(?:action:[\w.-]+\/[\w.-]+|tool:[\w.-]+(?:\/[\w.-]+)?|pypi:[a-z0-9._-]+)@[\w.-]+$/;
 
 /** The versions that may be new, from the text of the file that names them. */
 export function exceptions(text) {

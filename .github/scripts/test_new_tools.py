@@ -1,5 +1,6 @@
 """The rules of new_tools.py, without the network."""
 
+import base64
 import json
 import re
 import unittest
@@ -26,6 +27,7 @@ class Workflows(unittest.TestCase):
             "        with:\n          tool: wasm-pack@0.15\n",
             "        with:\n          tool: wasm-pack@0.15.0\n          checksum: false\n",
             "        with:\n          checksum: false\n          tool: wasm-pack@0.15.0\n",
+            "        with:\n          tool: wasm-pack@0.15.0\n\n        # why\n          checksum: false\n",
             "        env:\n          tool: wasm-pack@0.15.0\n",
         ]:
             with self.subTest(rest):
@@ -61,6 +63,11 @@ class Workflows(unittest.TestCase):
             'curl -fsSL -o a "https://github.com/a/b/releases/download/${UNKNOWN}/a"',
             "sudo apt-get install -y --no-install-recommends jq; curl https://example.com",
             "npx something",
+            "cargo +nightly install cargo-fuzz",
+            "pnpm --dir ui dlx something",
+            "npm --prefix ui install",
+            "git clone https://example.com/a",
+            "irm https://example.com/a.ps1 | iex",
             "docker run --rm ghcr.io/zaproxy/zaproxy:stable zap.py",
             f"docker run --rm ghcr.io/a/b:1@sha256:{'0' * 64} zap.py",  # not listed
         ]:
@@ -102,6 +109,23 @@ class Ages(unittest.TestCase):
         branch = ("dtolnay/rust-toolchain", COMMIT, "master")
         self.assertEqual(new.action_times(branch, ask(None, [OLD])), [OLD])
 
+    def test_a_pin_main_had_a_week_ago_is_old_when_github_forgets_its_suites(self):
+        def ask(url, **_):
+            if "/check-suites" in url:
+                return {"check_suites": []}
+            if "/releases/tags/" in url:
+                return {"published_at": OLD}
+            if "/commits?sha=main&until=2026-12-19T12:00:00Z" in url:
+                return [{"sha": "before"}]
+            if url.endswith("/contents/.github/workflows?ref=before"):
+                return [{"name": "ci.yml", "git_url": "blob"}, {"name": "README.md", "git_url": "never"}]
+            self.assertEqual(url, "blob")
+            return {"content": base64.b64encode(USES.encode()).decode()}
+
+        self.assertIsNone(new.action_problem(("taiki-e/install-action", COMMIT, "v2.91.5"), NOW, ask))
+        for other in [("taiki-e/install-action", "1" * 40, "v2.91.5"), ("a/b", COMMIT, "v2.91.5")]:
+            self.assertIn("nobody says", new.action_problem(other, NOW, ask))
+
     def test_a_release_file_published_again_is_new(self):
         def ask(url):
             return {"published_at": OLD, "assets": [{"name": "a", "updated_at": NEW}, {"name": "b", "updated_at": OLD}]}
@@ -130,8 +154,9 @@ class Ages(unittest.TestCase):
     def test_a_tool_the_installer_has_no_checksum_for_is_refused(self):
         file = {"url": "https://example.com", "hash": "a" * 64}
         for manifest, taken in [
-            ({"1.2.3": {"x86_64_linux_gnu": file}}, True),
-            ({"1.2.3": {"x86_64_linux_gnu": file, "x86_64_macos": {"url": "x"}}}, False),
+            ({"1.2.3": {"x86_64_linux_gnu": file, "aarch64_macos": file, "x86_64_windows": file}}, True),
+            ({"1.2.3": {"x86_64_linux_gnu": file, "aarch64_macos": file}}, False),
+            ({"1.2.3": {"x86_64_linux_gnu": file, "x86_64_macos": {"url": "x"}, "x86_64_windows": file}}, False),
             ({"1.2": {"version": "1.2.3"}, "latest": {"version": "1.2.3"}}, False),
             ({"1.2.3": {"version": "1.2.3"}}, False),
             (None, False),
@@ -145,6 +170,8 @@ class Files(unittest.TestCase):
         a, b = "a" * 64, "b" * 64
         text = f"# made by uv\none==1.0 \\\n    --hash=sha256:{a} \\\n    --hash=sha256:{b}\n    # via two\n"
         self.assertEqual(new.requirements(text), {("one", "1.0"): {a, b}})
+        marked = text.replace("one==1.0", "ruamel.yaml==1.0 ; sys_platform == 'win32'")
+        self.assertEqual(new.requirements(marked), {("ruamel.yaml", "1.0"): {a, b}})
         for other in ["", "one==1.0\n", "one>=1.0 \\\n", f"one==1.0 \\\n    --hash=sha256:{a} \\\n", text + text, text + "--index-url https://example.com\n", text + "two @ https://example.com/two.whl\n"]:
             with self.subTest(other), self.assertRaises(ValueError):
                 new.requirements(other)

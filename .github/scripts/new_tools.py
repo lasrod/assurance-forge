@@ -8,8 +8,10 @@ What is read, and whose word is taken for its age:
 
 - An action: when GitHub published the version's release, and when GitHub first
   made a check suite for the commit. A commit's own date is its author's to
-  write, so it is not asked. That the commit is the version's is action_pins.py's
-  to check.
+  write, so it is not asked. GitHub forgets the suites of old commits: a pin
+  that main had seven days ago is old by that. That the commit is the version's
+  is action_pins.py's to check; since when it is, nobody says, so a version
+  moved to a commit made a week before is not noticed.
 - A tool of taiki-e/install-action: the action, at its pinned commit, must have
   the tool's very version with a SHA-256. The tool is then as old as the action.
   A version the action does not know it would take from elsewhere, unchecked.
@@ -18,9 +20,10 @@ What is read, and whose word is taken for its age:
 - An image: named by its content (its digest) and listed in IMAGES.
 - requirements-docs.txt: when PyPI got each file whose hash is there.
 
-A step that fetches in another way is refused until it is read here, or named
-in NOT_READ with why. This finds what is overlooked, not what is hidden: whoever
-writes a workflow can fetch in ways not looked for. A version that repairs a
+A step that fetches with a command of FETCHES in another way is refused until it
+is read here, or named in NOT_READ with why. This finds what is overlooked, not
+what is hidden, nor what a program that a step runs fetches: wasm-pack its
+wasm-bindgen and wasm-opt, Playwright its browsers. A version that repairs a
 vulnerability may be newer when .github/new-versions.json names it with its
 advisory: `action:owner/name@v1.2.3`, `tool:name@1.2.3` or `pypi:name@1.2.3`.
 
@@ -29,6 +32,7 @@ Needs the network, and GH_TOKEN for GitHub's answers. Only names go out.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -38,6 +42,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 
 # After Python's own folders: a file beside this one cannot stand in for a
@@ -72,8 +77,12 @@ IMAGES = {
 }
 
 FETCHES = re.compile(
-    r"(?<![\w./-])(?:curl|wget|pip3?|pipx|uvx?|gem|npx|brew|choco|winget|iwr|Invoke-WebRequest|docker (?:run|pull)"
-    r"|cargo (?:install|binstall)|go install|npm (?:install|i|ci|exec)|pnpm (?:dlx|add)|gh release download)\s+\S"
+    r"(?<![\w./-])(?<!cache: )(?:(?:curl|wget)(?:\.exe)?|pip3?|pipx|uvx?|gem|npx|bunx|brew|choco|winget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod"
+    r"|docker (?:run|pull|build|compose)|cargo (?:\+\S+ )?(?:install|binstall)|go install|dotnet tool install|git clone"
+    r"|npm (?:-\S+ (?:[^\s-]\S* )?)*(?:install|i|ci|exec)|pnpm (?:-\S+ (?:[^\s-]\S* )?)*(?:dlx|add)|yarn (?:add|dlx)"
+    r"|gh (?:release download|extension install|run download))(?=\s|$)"
+    # A job's or a service's image.
+    r"|^\s*(?:container|image):(?:\s|$)"
 )
 VERSION = r"\d+\.\d+\.\d+"
 CARGO = re.compile(rf"cargo install (?P<name>[a-z0-9-]+) --locked --version (?P<version>{VERSION})")
@@ -84,7 +93,7 @@ LOCAL = re.compile(r"curl (?:--[a-z-]+ (?:[\w/]+ )?)+http://127\.0\.0\.1:\d+/")
 IMAGE = re.compile(r"(?:timeout \d+ )?docker run (?:--?[a-z-]+ (?:[\w.:-]+ |\"[^\" ]+\" )?)+(?P<image>[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}) [^;&|]+(?:\|\| code=\$\?)?")
 APT = re.compile(r"sudo apt-get install -y --no-install-recommends [\w.\s-]+")
 TOOLS = re.compile(rf"(?P<indent> +)tool: (?P<tools>[a-z0-9-]+@{VERSION}(?:,[a-z0-9-]+@{VERSION})*)")
-REQUIREMENT = re.compile(r"(?P<name>[a-z0-9-]+)==(?P<version>[0-9][0-9a-z.]*) \\")
+REQUIREMENT = re.compile(r"(?P<name>[a-z0-9._-]+)==(?P<version>[0-9][0-9a-z.]*)(?: ; [^\\]+)? \\")
 HASH = re.compile(r"    --hash=sha256:(?P<hash>[0-9a-f]{64})(?P<more> \\)?")
 ADVISORY = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}|RUSTSEC-\d{4}-\d{4}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,}")
 
@@ -99,7 +108,8 @@ def installed(text: str) -> tuple[set[tuple[str, str, str]], list[str]]:
         used = re.search(rf"{INSTALLER}@([0-9a-f]{{40}})", line)
         if not used or line.lstrip().startswith("#"):
             continue
-        rest = [*lines[at + 1 : at + 4], "", "", ""]
+        after_it = [one for one in lines[at + 1 :] if not re.fullmatch(r"\s*(?:#.*)?", one)]
+        rest = [*after_it[:3], "", "", ""]
         tool = TOOLS.fullmatch(rest[1])
         after = len(rest[2]) - len(rest[2].lstrip())
         if rest[0].strip() != "with:" or not tool or (rest[2].strip() and after >= len(tool["indent"])):
@@ -208,6 +218,25 @@ def ask(url: str, missing_is_none: bool = False):
 
 
 API = "https://api.github.com/repos"
+OURS = "lasrod/assurance-forge"
+
+
+@cache
+def pinned_before(until: str, ask=ask) -> frozenset[tuple[str, str]]:
+    """The actions and commits that main's workflows used at a time, by GitHub's
+    copy of main, to which only the project writes."""
+    before = ask(f"{API}/{OURS}/commits?sha=main&until={until}&per_page=1")[0]["sha"]
+    files = ask(f"{API}/{OURS}/contents/.github/workflows?ref={before}")
+    texts = [ask(one["git_url"])["content"] for one in files if one["name"].endswith((".yml", ".yaml"))]
+    return frozenset(pin[:2] for text in texts for pin in pins(base64.b64decode(text).decode("utf-8"))[0])
+
+
+def action_problem(pin: Pin, now: datetime, ask=ask) -> str | None:
+    said = too_new(action_times(pin, ask), now)
+    # Asked only then: it takes a question for each workflow.
+    if said and pin[:2] in pinned_before(f"{now - timedelta(days=DAYS):%Y-%m-%dT%H:%M:%SZ}", ask):
+        return None
+    return said
 
 
 def action_times(pin: Pin, ask=ask) -> list:
@@ -244,8 +273,10 @@ def python_times(name: str, version: str, hashes: set[str], ask=ask) -> list:
 def not_known(commit: str, name: str, version: str, ask=ask) -> str | None:
     """Why install-action, at a commit, would not check a tool, or None."""
     manifest = ask(f"https://raw.githubusercontent.com/{INSTALLER}/{commit}/manifests/{name}.json", missing_is_none=True)
-    files = [one for one in ((manifest or {}).get(version) or {}).values() if isinstance(one, dict)]
-    if not files or not all(re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files):
+    files = {system: one for system, one in ((manifest or {}).get(version) or {}).items() if isinstance(one, dict)}
+    # For a system it lacks, install-action takes the tool from elsewhere.
+    systems = all(any(system in one for one in files) for system in ("linux", "macos", "windows"))
+    if not systems or not all(re.fullmatch(r"[0-9a-f]{64}", one.get("hash") or "") for one in files.values()):
         return f"{INSTALLER} at its pinned commit has no checksum for it"
     return None
 
@@ -256,7 +287,7 @@ def main() -> int:
     for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
         text = path.read_text(encoding="utf-8")
         for pin in pins(text)[0]:  # what it refuses, action_pins.py says
-            work[f"action:{pin[0]}@{pin[2]}", pin[1]] = lambda pin=pin: too_new(action_times(pin), now)
+            work[f"action:{pin[0]}@{pin[2]}", pin[1]] = lambda pin=pin: action_problem(pin, now)
         tools, refused = installed(text)
         wrong += [f"{path.name}, {line}" for line in refused]
         for commit, name, version in tools:
