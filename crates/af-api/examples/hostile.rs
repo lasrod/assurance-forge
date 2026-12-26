@@ -15,11 +15,11 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use af_api::contract::OpenPhase;
+use af_api::contract::{ElementKind, OpenPhase};
 use af_api::{Core, OpenWatch};
 use af_layout::{Fonts, Style};
 
-const SHAPES: [(&str, &str); 13] = [
+const SHAPES: [(&str, &str); 14] = [
     ("wide", "one goal, one line to n goals"),
     ("lines", "one goal, n lines, each to a goal of its own"),
     ("chain", "n goals, each under the one before"),
@@ -41,12 +41,16 @@ const SHAPES: [(&str, &str); 13] = [
         "a pattern of one goal with n tokens, and n parameters it does not use",
     ),
     ("files", "n goals, each citing one of a file of its own"),
+    (
+        "shared",
+        "n goals: one has the largest identifier, the others share one",
+    ),
     ("public", "a GSN Metamodel file of n public goals, imported"),
 ];
 
 /// What `all` opens: each shape small, as a file made to be slow, and large,
 /// near what is read or as large as opens in some tens of seconds.
-const ALL: [(&str, usize); 17] = [
+const ALL: [(&str, usize); 18] = [
     ("dense", 60),
     ("cycle", 60),
     ("word", 100_000),
@@ -64,6 +68,7 @@ const ALL: [(&str, usize); 17] = [
     ("parameters", 60_000),
     ("files", 150_000),
     ("public", 20_000),
+    ("shared", 100_000),
 ];
 
 /// The longest `all` lets a file take, and a Cancel wait, in milliseconds:
@@ -100,6 +105,16 @@ fn citation(xml: &mut String, at: usize) {
     let _ = write!(
         xml,
         "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\" isCitation=\"true\" assertionDeclaration=\"asCited\"><name content=\"G{at}\"/><citedElement href=\"file{at}.sacm#g\"/></argumentElement>"
+    );
+}
+
+/// A goal with the identifier every other has, but for the first, whose number
+/// is the largest: none above it is left to give.
+fn sharing(xml: &mut String, at: usize) {
+    let number = if at == 0 { u64::MAX } else { 1 };
+    let _ = write!(
+        xml,
+        "<argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"c{at}\"><name content=\"N{at}\"/><taggedValue xmi:id=\"t{at}\"><key><value content=\"assuranceForge.gsn.identifier\"/></key><content><value content=\"G{number}\"/></content></taggedValue></argumentElement>"
     );
 }
 
@@ -163,6 +178,7 @@ fn case(shape: &str, n: usize) -> Option<String> {
     for at in 0..goals {
         match shape {
             "files" => citation(&mut xml, at),
+            "shared" => sharing(&mut xml, at),
             _ => goal(&mut xml, at, &text),
         }
     }
@@ -172,7 +188,7 @@ fn case(shape: &str, n: usize) -> Option<String> {
         "chain" => (1..n).for_each(|at| line(&mut xml, at, at..at + 1, at - 1)),
         "dense" => (0..n - 1).for_each(|at| line(&mut xml, at, at + 1..n, at)),
         "cycle" => (0..n).for_each(|at| line(&mut xml, at, (0..n).filter(|each| *each != at), at)),
-        "word" | "addresses" | "brackets" | "files" => {}
+        "word" | "addresses" | "brackets" | "files" | "shared" => {}
         _ => return None,
     }
     xml.push_str("</argumentPackage></sacm:AssuranceCasePackage>");
@@ -257,6 +273,12 @@ fn open(xml: &str) -> Option<(u128, u128)> {
     timed("term_uses", || core.term_uses().is_some());
     timed("review", || core.review().is_some());
     timed("files", || core.linked_files().len());
+    if xml.contains(&format!("\"G{}\"", u64::MAX)) {
+        let revision = core.diagram_ref().map_or(0, |diagram| diagram.revision);
+        timed("add", || {
+            core.add(None, ElementKind::Goal, revision);
+        });
+    }
     if core.is_pattern() {
         timed("summary", || drop(core.pattern_summary(xml)));
     }

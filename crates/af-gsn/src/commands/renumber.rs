@@ -13,7 +13,9 @@ use std::collections::HashMap;
 use sacm::edit::{self, BatchError, BatchMutation};
 use sacm::model::Document;
 
-use super::{AddError, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, identifier_operation_with};
+use super::{
+    AddError, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, Series, identifier_operation_with,
+};
 use crate::ElementKind;
 use crate::view::{Node, NodeKind, View};
 
@@ -192,38 +194,26 @@ impl<'v> Numbering<'v> {
 /// taken: as `Identifiers::next_prefixed` gives them, each then taken too.
 struct Given<'n> {
     numbering: &'n Numbering<'n>,
-    given: Vec<String>,
+    series: HashMap<String, Series>,
 }
 
 impl Given<'_> {
+    /// `prefix`, which ends in no digit, and the next number after it.
     fn next_prefixed(&mut self, prefix: &str) -> String {
-        let number = |identifier: &String| {
-            identifier
-                .strip_prefix(prefix)
-                .filter(|digits| {
-                    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
-                })
-                .and_then(|digits| digits.parse::<u64>().ok())
-        };
-        // After a prefix that ends in no digit, an identifier's number is
-        // all the digits it ends in, so it is filed under the rest of it.
-        // After one that ends in a digit, `taken` is searched, as before.
-        let filed = !prefix.ends_with(|character: char| character.is_ascii_digit());
-        #[cfg(test)]
-        let filed = filed && !super::reference::searching();
-        let taken = if filed {
-            self.numbering.highest.get(prefix).copied()
-        } else {
-            self.numbering.taken.iter().filter_map(number).max()
-        };
-        let highest = taken
-            .into_iter()
-            .chain(self.given.iter().filter_map(number))
-            .max()
-            .unwrap_or(0);
-        let next = format!("{prefix}{}", highest + 1);
-        self.given.push(next.clone());
-        next
+        let numbering = self.numbering;
+        self.series
+            .entry(prefix.to_owned())
+            .or_insert_with(|| {
+                // After a prefix that ends in no digit, an identifier's
+                // number is all the digits it ends in, so it is filed under
+                // the rest of it.
+                #[cfg(test)]
+                if super::reference::searching() {
+                    return Series::above(super::highest(&numbering.taken, prefix));
+                }
+                Series::above(numbering.highest.get(prefix).copied())
+            })
+            .next(prefix, &numbering.taken)
     }
 }
 
@@ -280,7 +270,7 @@ fn plan(
     }
     let mut identifiers = Given {
         numbering,
-        given: Vec::new(),
+        series: HashMap::new(),
     };
     let mut given = Vec::new();
     for id in &sharing[1..] {
@@ -334,6 +324,7 @@ mod tests {
     use super::super::{generated, identifier_taken, reference};
     use super::{Given, Numbering};
     use crate::view::view;
+    use std::collections::HashMap;
 
     #[test]
     fn identifiers_are_taken_and_numbered_as_before_the_index() {
@@ -368,7 +359,7 @@ mod tests {
                 let given = |numbering: &Numbering<'_>| {
                     let mut given = Given {
                         numbering,
-                        given: Vec::new(),
+                        series: HashMap::new(),
                     };
                     [given.next_prefixed(prefix), given.next_prefixed(prefix)]
                 };

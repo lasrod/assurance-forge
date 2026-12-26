@@ -82,6 +82,7 @@
 //! (W72); [`rename_module`] and [`remove_module`] rename and remove it
 //! (W73); and what one may not hold is refused (W74).
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use sacm::edit::{
@@ -2048,6 +2049,9 @@ pub(crate) fn takes_modules(
 /// The next free GSN identifier of each kind (W10).
 pub(crate) struct Identifiers {
     pub(crate) taken: Vec<String>,
+    /// The numbers given after each prefix asked for. No prefix is another
+    /// and a digit, so none gives an identifier of another's.
+    series: HashMap<String, Series>,
 }
 
 impl Identifiers {
@@ -2076,27 +2080,75 @@ impl Identifiers {
                 taken.push(identifier.to_owned());
             }
         }
-        Self { taken }
+        Self {
+            taken,
+            series: HashMap::new(),
+        }
     }
 
     /// The kind's prefix and the lowest number above every identifier of
-    /// that prefix; then that one is taken too.
+    /// that prefix; then that one is taken too. After the largest number
+    /// there is, the lowest that is free ([`Series`]).
     pub(crate) fn next(&mut self, kind: ElementKind) -> String {
         self.next_prefixed(kind.identifier_prefix())
     }
 
     /// The same, for `prefix`, such as `CG` for a counter goal (W31).
     pub(crate) fn next_prefixed(&mut self, prefix: &str) -> String {
-        let highest = self
-            .taken
-            .iter()
-            .filter_map(|identifier| identifier.strip_prefix(prefix))
-            .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-            .filter_map(|digits| digits.parse::<u64>().ok())
-            .max()
-            .unwrap_or(0);
-        let next = format!("{prefix}{}", highest + 1);
-        self.taken.push(next.clone());
-        next
+        let taken = &self.taken;
+        self.series
+            .entry(prefix.to_owned())
+            .or_insert_with(|| Series::above(highest(taken, prefix)))
+            .next(prefix, taken)
+    }
+}
+
+/// The highest number `prefix` is followed by, and nothing else, in `taken`.
+pub(crate) fn highest(taken: &[String], prefix: &str) -> Option<u64> {
+    taken
+        .iter()
+        .filter_map(|identifier| identifier.strip_prefix(prefix))
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .filter_map(|digits| digits.parse::<u64>().ok())
+        .max()
+}
+
+/// The numbers given after one prefix, each once. A file may hold the
+/// largest number there is, above which there is none: the lowest number
+/// free is then given, and the next free after it.
+pub(crate) struct Series {
+    last: u64,
+    /// The identifiers taken, once numbers start again from the lowest;
+    /// until then each is above them all.
+    again: Option<HashSet<String>>,
+}
+
+impl Series {
+    /// Numbers above `highest`, the highest taken.
+    pub(crate) fn above(highest: Option<u64>) -> Self {
+        Self {
+            last: highest.unwrap_or(0),
+            again: None,
+        }
+    }
+
+    /// `prefix` and the next number, `taken` the identifiers taken before
+    /// the first was given.
+    pub(crate) fn next(&mut self, prefix: &str, taken: &[String]) -> String {
+        loop {
+            self.last = self.last.checked_add(1).unwrap_or_else(|| {
+                self.again
+                    .get_or_insert_with(|| taken.iter().cloned().collect());
+                1
+            });
+            let next = format!("{prefix}{}", self.last);
+            if self
+                .again
+                .as_ref()
+                .is_none_or(|taken| !taken.contains(&next))
+            {
+                return next;
+            }
+        }
     }
 }

@@ -848,10 +848,11 @@ pub(crate) fn declaration(
 }
 
 /// A repair of a GSN problem, as the contract offers it.
-pub(crate) fn repair(
+pub(crate) fn repair<'v>(
     repair: af_gsn::commands::Repair,
     document: &sacm::model::Document,
     view: &af_gsn::view::View,
+    drawn: impl Fn(&str) -> Option<&'v af_gsn::view::Node>,
     names: &mut crate::DescribedNames,
 ) -> crate::contract::ProblemRepair {
     use af_gsn::commands::Repair;
@@ -890,7 +891,7 @@ pub(crate) fn repair(
             given: given
                 .into_iter()
                 .map(|(element, identifier)| {
-                    let node = view.nodes.iter().find(|node| node.id == element);
+                    let node = drawn(&element);
                     let name = node
                         .and_then(|node| node.name.clone())
                         .filter(|name| !name.is_empty());

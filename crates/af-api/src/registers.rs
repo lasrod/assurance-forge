@@ -39,6 +39,10 @@ pub(crate) fn problem_list(
     }
     // A relationship a repair leaves with its description, named once (#944).
     let mut names = DescribedNames::default();
+    let drawn = |id: &str| {
+        let (node, drawn) = *reviewed.get(id)?;
+        drawn.then_some(node)
+    };
     let found = |finding: &Finding| {
         // As before: each finding's read the case again.
         #[cfg(test)]
@@ -123,14 +127,14 @@ pub(crate) fn problem_list(
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, document, view, &mut names))
+                    .map(|repair| convert::repair(repair, document, view, drawn, &mut names))
                     .collect();
             }
             if let Some(checked) = checked {
                 problem.repairs = pattern_repairs
                     .of(&checked)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, document, view, &mut names))
+                    .map(|repair| convert::repair(repair, document, view, drawn, &mut names))
                     .collect();
             }
             // #1307: the case's texts with no language, offered the dialog
