@@ -1,0 +1,618 @@
+// @vitest-environment happy-dom
+//
+// What the page holds after a change it has not drawn yet (#1744), and after
+// a save that changed the case (#1745).
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Core, History, SaveResult } from '../core/Core';
+import { StartError } from '../core/start';
+import { RECOVERY_DELAY, useDocument, type CaseDocument } from './useDocument';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** What the core holds: its revision, and the one its file has. */
+let revision: number;
+let savedAt: number;
+/** The diagram's answer is waited for: the Japanese faces are on their way. */
+let faces: Promise<void> | null;
+/** The next diagram's answer: made now, and given only once this settles. */
+let late: Promise<void> | null;
+/** An open on its way in the core, which every call after it waits for. */
+let opening: Promise<void> | null;
+/** The history cannot be read. */
+let unread: boolean;
+/** An edit on its way in the core, not yet answered. */
+let working: Promise<void> | null;
+/** The proposal shown. */
+let proposal: string | null;
+/** What a save answers, once it has done to the core what it does. */
+let saving: () => SaveResult;
+const keep = vi.fn(async () => ({ result: 'kept' }));
+
+const history = (): History =>
+  ({ revision, canUndo: revision > 1, canRedo: false, modified: revision !== savedAt, reviewModified: false, reviewRevision: 0, rebasing: 0, readOnly: null, pattern: null, proposal }) as unknown as History;
+const answer = async (_name: string, asked: number): Promise<SaveResult> => (asked === revision ? saving() : { result: 'refused', code: 'AF-SAVE-006' });
+const save = vi.fn(answer);
+const saveAs = vi.fn(answer);
+const undeveloped = vi.fn(async (_id: string, _undeveloped: boolean, asked: number) => {
+  if (working) await working;
+  if (asked !== revision) return { result: 'refused', code: 'AF-EDIT-009' };
+  return made();
+});
+const made = () => {
+  revision += 1;
+  return { result: 'applied', revision, element: null, created: [], changed: [], deleted: [] };
+};
+const setText = vi.fn(async () => made());
+const undo = vi.fn(async () => made());
+const close = vi.fn(async () => undefined);
+const showing = (id: string | null) => async () => {
+  revision += 1;
+  proposal = id;
+  return { result: 'shown', revision, proposal };
+};
+const core = {
+  open: async () => {
+    if (opening) await opening;
+    return { result: 'opened', revision };
+  },
+  close,
+  cancelOpen: async () => undefined,
+  dispose: () => undefined,
+  initialFile: async () => null,
+  onOpenPhase: () => () => undefined,
+  setLanguage: async () => undefined,
+  setSharedLeaves: async () => false,
+  diagram: async () => {
+    if (late) {
+      const made = { revision, layout: revision, package: null, architecture: false };
+      const given = late;
+      late = null;
+      await given;
+      return made;
+    }
+    if (faces) await faces;
+    return { revision, layout: revision, package: null, architecture: false };
+  },
+  outline: async () => ({ revision, rows: [{ id: `row at ${revision}` }], descriptions: [] }),
+  packages: async () => [{ id: 'P', name: `at ${revision}` }],
+  problems: async () => ({ revision, reviewRevision: 0 }),
+  // Behind the open on its way, as the core answers its calls in order.
+  history: async () => {
+    if (opening) await opening;
+    if (unread) throw new Error('core-serialize');
+    return history();
+  },
+  setUndeveloped: undeveloped,
+  moveTargets: async () => ({ revision, refusal: null }),
+  setText,
+  undo,
+  openProposal: showing('P1'),
+  closeProposal: showing(null),
+  markNothingFound: async () => ({ result: 'done', revision: 1 }),
+  save,
+  saveAs,
+  handedOver: null,
+  // One listed, and no longer there.
+  recent: { list: async () => [{ id: 'r', name: 'gone.sacm' }], remember: async () => undefined, open: async () => null },
+  recovery: { found: async () => null, keep },
+} as unknown as Core;
+const start = async () => core;
+
+let root: Root;
+let doc: CaseDocument;
+function Page() {
+  doc = useDocument(start, 'en', 'en');
+  return null;
+}
+
+/** Lets the answers on their way come, and what follows them. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+/** An edit asked of what is on screen; its answer may wait. */
+const edit = async () => {
+  const from = doc.diagram!.revision;
+  const outcome = { now: null as string | null };
+  act(() => void doc.setUndeveloped('G1', true, from, 'G1', () => undefined).then((made) => (outcome.now = made)));
+  await settle();
+  return outcome;
+};
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  // The site's build, asked for once the fonts do not come (#1568): not there.
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('no network')));
+  revision = 1;
+  savedAt = 1;
+  faces = null;
+  late = null;
+  opening = null;
+  unread = false;
+  working = null;
+  proposal = null;
+  saving = () => {
+    savedAt = revision;
+    return { result: 'saved', revision, name: 'case.sacm' };
+  };
+  root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Page />));
+  await act(async () => doc.openFile(new File(['<case/>'], 'case.sacm')));
+  await settle();
+  expect(doc.diagram?.revision).toBe(1);
+  expect(doc.history?.modified).toBe(false);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe('an edit whose diagram waits for its fonts (#1744)', () => {
+  let arrive: () => void;
+  let fail: (error: Error) => void;
+  beforeEach(() => {
+    faces = new Promise((resolve, reject) => {
+      arrive = resolve;
+      fail = reject;
+    });
+  });
+
+  it('is known as not saved, and kept to recover, before it is drawn', async () => {
+    await edit();
+    expect(doc.diagram?.revision).toBe(1);
+    expect(doc.history).toMatchObject({ revision: 2, modified: true });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, RECOVERY_DELAY)));
+    expect(keep).toHaveBeenLastCalledWith('case.sacm', 2);
+    await act(async () => arrive());
+    await settle();
+    expect(doc.diagram?.revision).toBe(2);
+  });
+
+  it('is told to a question asked before it is drawn', async () => {
+    await edit();
+    const asked = vi.fn();
+    void doc.settledHistory().then(asked);
+    await settle();
+    expect(asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modified: true }));
+  });
+
+  it('is saved before it is drawn, and stays saved once it is', async () => {
+    await edit();
+    act(() => void doc.save(false));
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith('case.sacm', 2, 0);
+    expect(doc.history?.modified).toBe(false);
+    await act(async () => arrive());
+    await settle();
+    expect(doc.diagram?.revision).toBe(2);
+    expect(doc.history?.modified).toBe(false);
+  });
+
+  it('is known as not saved when the fonts do not come, which is said', async () => {
+    const outcome = await edit();
+    await act(async () => fail(new StartError('font-missing', 'japanese')));
+    await settle();
+    expect(outcome.now).toBe('applied');
+    expect(doc.state).toMatchObject({ kind: 'fontsFailed', open: true });
+    expect(doc.history).toMatchObject({ revision: 2, modified: true });
+  });
+
+  it('taken back before it was drawn, its late failure is not of what is shown', async () => {
+    await edit();
+    faces = null;
+    act(() => doc.undo(() => undefined));
+    await settle();
+    expect(doc.diagram?.revision).toBe(3);
+    await act(async () => fail(new StartError('font-missing', 'japanese')));
+    await settle();
+    expect(doc.state).toEqual({ kind: 'undone' });
+    // The next edit is made of what is on screen, and is not refused.
+    expect((await edit()).now).toBe('applied');
+  });
+
+  it('is followed by the next command, and both are saved, before either is drawn', async () => {
+    await edit();
+    await edit();
+    expect(undeveloped).toHaveBeenLastCalledWith('G1', true, 2);
+    expect(doc.history).toMatchObject({ revision: 3, modified: true });
+    act(() => void doc.save(false));
+    await settle();
+    expect(save).toHaveBeenCalledExactlyOnceWith('case.sacm', 3, 0);
+    await act(async () => arrive());
+    await settle();
+    expect(doc.diagram?.revision).toBe(3);
+  });
+
+  for (const code of ['AF-SAVE-005', null]) {
+    it(`leaves what a save after it said once it is drawn: ${code ?? 'saved'}`, async () => {
+      await edit();
+      if (code) saving = () => ({ result: 'refused', code });
+      act(() => void doc.save(false));
+      await settle();
+      const said = code ? { kind: 'saveRefused', code } : { kind: 'saved', name: 'case.sacm' };
+      expect(doc.state).toMatchObject(said);
+      await act(async () => arrive());
+      await settle();
+      expect(doc.diagram?.revision).toBe(2);
+      expect(doc.state).toMatchObject(said);
+    });
+  }
+
+  for (const [when, cannot] of [['', false], [', and its history cannot be read', true]] as const) it(`is drawn when a recent file chosen meanwhile is no longer there${when}`, async () => {
+    await edit();
+    unread = cannot;
+    await act(async () => doc.openRecent('r'));
+    await settle();
+    expect(doc.state).toEqual({ kind: 'recentGone' });
+    await act(async () => arrive());
+    await settle();
+    expect(doc.diagram?.revision).toBe(2);
+    expect(doc.state).toEqual({ kind: 'recentGone' });
+    expect((await edit()).now).toBe('applied');
+  });
+
+  it('holds nothing up in the file opened after it', async () => {
+    await edit();
+    act(() => doc.undo(() => undefined));
+    await settle();
+    expect(doc.editsPending()).toBe(true);
+    // That file needs no such fonts, and the case before never gets its own.
+    faces = null;
+    savedAt = revision;
+    await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+    await settle();
+    expect(doc.fileName).toBe('other.sacm');
+    expect(doc.editsPending()).toBe(false);
+    expect((await edit()).now).toBe('applied');
+    expect(await doc.moveTargets('G1')).toMatchObject({ revision });
+  });
+});
+
+describe('what a command is asked of', () => {
+  const nothing = () => undefined;
+  const shows = (id: string | null) => act(async () => void doc.proposal((on) => (id ? on.openProposal(id) : on.closeProposal(0)), undefined, nothing));
+
+  for (const [from, to] of [['P1', null], [null, 'P1']] as const) {
+    it(`asked of ${from ? 'a proposal' : 'the case'}, it does not reach ${to ? 'a proposal' : 'the case'} shown next and not yet drawn`, async () => {
+      if (from) await shows(from);
+      await settle();
+      const drawn = doc.diagram!.revision;
+      let arrive: () => void = nothing;
+      faces = new Promise((resolve) => (arrive = resolve));
+      await shows(to);
+      await settle();
+      expect(doc.diagram?.revision).toBe(drawn);
+      expect((await edit()).now).toBe('refused');
+      const typed = vi.fn();
+      await act(async () => void doc.setText('G1', 'statement', 'new', 'goal', nothing).then(typed));
+      await act(async () => doc.undo(nothing));
+      await settle();
+      expect(typed).toHaveBeenCalledExactlyOnceWith('refused');
+      expect(setText).not.toHaveBeenCalled();
+      expect(undo).not.toHaveBeenCalled();
+      expect(revision).toBe(drawn + 1);
+      // Once it is drawn, it is asked of what is shown.
+      await act(async () => arrive());
+      await settle();
+      expect(doc.diagram?.revision).toBe(drawn + 1);
+      expect((await edit()).now).toBe('applied');
+    });
+  }
+
+  it('one asked while the proposal is being closed does not reach the case', async () => {
+    await shows('P1');
+    await settle();
+    let arrive: () => void = nothing;
+    faces = new Promise((resolve) => (arrive = resolve));
+    await act(async () => {
+      void doc.proposal((on) => on.closeProposal(0), undefined, nothing);
+      void doc.setText('G1', 'statement', 'new', 'goal', nothing);
+    });
+    await settle();
+    expect(setText).not.toHaveBeenCalled();
+    await act(async () => arrive());
+  });
+
+  it('one decided before an undo still to be drawn is out of date', async () => {
+    await edit();
+    faces = new Promise(nothing);
+    await act(async () => doc.undo(nothing));
+    await settle();
+    expect(doc.diagram?.revision).toBe(2);
+    expect((await edit()).now).toBe('refused');
+    expect(undeveloped).toHaveBeenLastCalledWith('G1', true, 2);
+  });
+
+  it('one sent with no revision goes right behind the one before it, not waiting for its answer', async () => {
+    working = new Promise(nothing);
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setText('G2', 'statement', 'new', 'goal', nothing);
+      doc.undo(nothing);
+    });
+    await settle();
+    const order = [undeveloped, setText, undo].map((call) => call.mock.invocationCallOrder);
+    expect(order.flat()).toEqual([...order.flat()].sort((a, b) => a - b));
+    expect(order.map((calls) => calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it('commands and a save reach the core in the order asked, none before one that waits', async () => {
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    faces = new Promise(nothing);
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+      void doc.setText('G3', 'statement', 'new', 'goal', nothing);
+      doc.undo(nothing);
+      void doc.save(false);
+    });
+    await settle();
+    expect(undeveloped).toHaveBeenCalledExactlyOnceWith('G1', true, 1);
+    for (const later of [setText, undo, save]) expect(later).not.toHaveBeenCalled();
+    working = null;
+    await act(async () => answerFirst());
+    await settle();
+    expect(undeveloped.mock.calls).toEqual([['G1', true, 1], ['G2', true, 2]]);
+    const order = [undeveloped, setText, undo, save].map((call) => call.mock.invocationCallOrder.at(-1)!);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The four changes, none of them drawn.
+    expect(save).toHaveBeenCalledExactlyOnceWith('case.sacm', 5, 0);
+    expect(doc.diagram?.revision).toBe(1);
+  });
+
+  it('one still waiting its turn is not made of the file opened next', async () => {
+    let answerFirst: () => void = nothing;
+    working = new Promise((resolve) => (answerFirst = resolve));
+    act(() => {
+      void doc.setUndeveloped('G1', true, 1, 'G1', nothing);
+      void doc.setUndeveloped('G2', true, 1, 'G2', nothing);
+      void doc.setText('G3', 'statement', 'new', 'goal', nothing);
+    });
+    await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+    await settle();
+    expect(doc.fileName).toBe('other.sacm');
+    await act(async () => answerFirst());
+    await settle();
+    expect(setText).not.toHaveBeenCalled();
+  });
+});
+
+describe('what is changed while the next file is read', () => {
+  let give: (response: Response) => void;
+  let fail: (error: Error) => void;
+  const ask = vi.fn<(then: () => void) => void>();
+  beforeEach(() => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      // The site's build is asked for besides, once the example is not read.
+      if (!url.includes('example')) throw new TypeError('no network');
+      return new Promise((resolve, reject) => ([give, fail] = [resolve, reject]));
+    });
+  });
+  const reads = () => act(async () => doc.openExample(ask));
+  const mark = () => act(async () => void doc.changeReview((on) => on.markNothingFound('G1', 'clarity', null, 0)));
+  const agent = () => act(async () => doc.reviewChanged());
+
+  for (const [what, change] of [['an edit', edit], ['a change of the review', mark], ['an agent’s finding', agent]] as const) {
+    it(`${what} is asked about before the file replaces the case`, async () => {
+      await reads();
+      await change();
+      await act(async () => give(new Response('<next/>')));
+      await settle();
+      expect(ask).toHaveBeenCalledOnce();
+      // Not answered, or cancelled: the case stays, and can be edited.
+      expect(doc.fileName).toBe('case.sacm');
+      expect(doc.reading).toBe(false);
+      expect(doc.opening).toBeNull();
+      expect((await edit()).now).toBe('applied');
+      await act(async () => ask.mock.calls[0]![0]());
+      await settle();
+      expect(doc.fileName).toBe('assurance-forge-braking-example.sacm.xmi');
+    });
+  }
+
+  it('with nothing changed, nothing is asked again', async () => {
+    await reads();
+    await act(async () => give(new Response('<next/>')));
+    await settle();
+    expect(ask).not.toHaveBeenCalled();
+    expect(doc.fileName).toBe('assurance-forge-braking-example.sacm.xmi');
+  });
+
+  it('stays when the file cannot be read', async () => {
+    await reads();
+    await edit();
+    await act(async () => fail(new TypeError('no network')));
+    await settle();
+    expect(doc.state).toEqual({ kind: 'exampleMissing' });
+    expect(close).not.toHaveBeenCalled();
+    expect(doc.fileName).toBe('case.sacm');
+    expect(doc.history).toMatchObject({ revision: 2, modified: true });
+    expect((await edit()).now).toBe('applied');
+  });
+
+  it('stays when the open is cancelled', async () => {
+    await reads();
+    await edit();
+    await act(async () => doc.cancelOpen());
+    await settle();
+    expect(doc.state).toMatchObject({ kind: 'openCancelled' });
+    expect(close).not.toHaveBeenCalled();
+    expect(doc.fileName).toBe('case.sacm');
+    expect(doc.reading).toBe(false);
+    await act(async () => give(new Response('<next/>')));
+    await settle();
+    expect(doc.fileName).toBe('case.sacm');
+    expect((await edit()).now).toBe('applied');
+  });
+
+  it('text still being typed as the file comes is applied, and asked about', async () => {
+    await reads();
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.addEventListener('blur', () => void doc.setText('G1', 'statement', 'typed', 'goal', () => undefined));
+    field.focus();
+    await act(async () => give(new Response('<next/>')));
+    await settle();
+    field.remove();
+    expect(setText).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(doc.fileName).toBe('case.sacm');
+  });
+});
+
+describe('what the core answers late, or not at all', () => {
+  it('an answer of an older revision changes nothing once a newer one is shown', async () => {
+    let give: () => void = () => undefined;
+    late = new Promise((resolve) => (give = resolve));
+    await edit();
+    act(() => doc.undo(() => undefined));
+    await settle();
+    const shown = { diagram: doc.diagram, outline: doc.outline, packages: doc.packages, state: doc.state };
+    expect(doc.diagram?.revision).toBe(3);
+    await act(async () => give());
+    await settle();
+    expect({ diagram: doc.diagram, outline: doc.outline, packages: doc.packages, state: doc.state }).toEqual(shown);
+    expect((await edit()).now).toBe('applied');
+    expect(undeveloped).toHaveBeenLastCalledWith('G1', true, 3);
+  });
+
+  it('an edit whose history cannot be read is taken as not saved', async () => {
+    unread = true;
+    // Asked before the page has drawn that it is.
+    const from = doc.diagram!.revision;
+    let asked: unknown;
+    await act(async () => {
+      void doc.setUndeveloped('G1', true, from, 'G1', () => undefined);
+      asked = await doc.settledHistory();
+    });
+    await settle();
+    expect(asked).toMatchObject({ modified: true });
+    expect(doc.history).toMatchObject({ revision: 2, modified: true, reviewModified: false });
+    // Drawn all the same.
+    expect(doc.diagram?.revision).toBe(2);
+    expect(doc.outline).toEqual([{ id: 'row at 2' }]);
+    expect(doc.packages).toEqual([{ id: 'P', name: 'at 2' }]);
+    expect(doc.state.kind).not.toBe('relayoutFailed');
+    unread = false;
+    await act(async () => doc.undo(() => undefined));
+    await settle();
+    expect(doc.history).toMatchObject({ revision: 3, canUndo: true });
+  });
+
+  it('an edit of a proposal whose history cannot be read is taken as of the review, not saved', async () => {
+    await act(async () => void doc.proposal((on) => on.openProposal('P1'), undefined, () => undefined));
+    await settle();
+    expect(doc.history).toMatchObject({ proposal: 'P1', reviewModified: false });
+    unread = true;
+    const from = doc.diagram!.revision;
+    let asked: unknown;
+    await act(async () => {
+      void doc.setUndeveloped('G1', true, from, 'G1', () => undefined);
+      asked = await doc.settledHistory();
+    });
+    await settle();
+    expect(asked).toMatchObject({ reviewModified: true });
+    expect(doc.history).toMatchObject({ reviewModified: true });
+  });
+
+  it('a save sent before an edit does not keep what the edit did from the status line', async () => {
+    let written: () => void = () => undefined;
+    const before = saving;
+    save.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (written = resolve));
+      return before();
+    });
+    act(() => void doc.save(false));
+    await settle();
+    expect(save).toHaveBeenCalledOnce();
+    let arrive: () => void = () => undefined;
+    faces = new Promise((resolve) => (arrive = resolve));
+    await act(async () => void doc.setText('G1', 'statement', 'new', 'goal', () => undefined));
+    await act(async () => written());
+    await settle();
+    expect(doc.state).toMatchObject({ kind: 'saved' });
+    await act(async () => arrive());
+    await settle();
+    expect(doc.state).toEqual({ kind: 'textChanged', field: 'statement', made: 2 });
+  });
+
+  it('a question asked while another file opens does not wait for it, nor is answered of it', async () => {
+    let opened: () => void = () => undefined;
+    opening = new Promise((resolve) => (opened = resolve));
+    await act(async () => doc.openFile(new File(['<other/>'], 'other.sacm')));
+    await settle();
+    const asked = vi.fn();
+    void doc.settledHistory().then(asked);
+    await settle();
+    expect(asked).toHaveBeenCalledExactlyOnceWith(null);
+    await act(async () => opened());
+    await settle();
+  });
+});
+
+describe('a save that rewrote the references of the case (#1745)', () => {
+  const relinked = [{ from: 'brakes.sacm', to: '../brakes.sacm' }];
+  beforeEach(() => {
+    saving = () => {
+      revision += 1;
+      savedAt = revision;
+      return { result: 'saved', revision, name: 'case.sacm', relinked };
+    };
+  });
+  const plain = () => {
+    savedAt = revision;
+    return { result: 'saved', revision, name: 'case.sacm' } as const;
+  };
+
+  it('is saved at once, whenever the case it made is drawn', async () => {
+    faces = new Promise(() => undefined);
+    const saved = vi.fn();
+    act(() => void doc.save(true).then(saved));
+    await settle();
+    expect(saved).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('is not followed by a command asked of the case before it', async () => {
+    faces = new Promise(() => undefined);
+    act(() => void doc.save(true));
+    await settle();
+    expect((await edit()).now).toBe('refused');
+    expect(undeveloped).toHaveBeenLastCalledWith('G1', true, 1);
+  });
+
+  // Save opens the dialog too, for a recovery copy restored over a file changed since (R6).
+  for (const as of [true, false]) {
+    it(`${as ? 'Save As' : 'a Save that asks where'} shows the case it made, which can be saved again`, async () => {
+      await edit();
+      let saved = false;
+      await act(async () => {
+        saved = await doc.save(as);
+      });
+      await settle();
+      expect(saved).toBe(true);
+      expect(as ? saveAs : save).toHaveBeenCalledExactlyOnceWith('case.sacm', 2, 0);
+      expect(as ? save : saveAs).not.toHaveBeenCalled();
+      expect(doc.diagram?.revision).toBe(3);
+      expect(doc.outline).toEqual([{ id: 'row at 3' }]);
+      expect(doc.packages).toEqual([{ id: 'P', name: 'at 3' }]);
+      expect(doc.problems?.revision).toBe(3);
+      expect(doc.history).toMatchObject({ revision: 3, modified: false, canUndo: true });
+      // Still what the status line says, with no Undo of its own.
+      expect(doc.state).toMatchObject({ kind: 'saved', relinked });
+      expect(doc.state.made).toBeUndefined();
+
+      saving = plain;
+      await act(async () => {
+        saved = await doc.save(false);
+      });
+      expect(save).toHaveBeenLastCalledWith('case.sacm', 3, 0);
+      expect(saved).toBe(true);
+      expect((await edit()).now).toBe('applied');
+      await act(async () => {
+        saved = await doc.save(false);
+      });
+      expect(save).toHaveBeenLastCalledWith('case.sacm', 4, 0);
+      expect(saved).toBe(true);
+    });
+  }
+});

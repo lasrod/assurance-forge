@@ -210,13 +210,13 @@ export function usePatternUse({
       void refreshLibrary();
     });
   };
-  const openFromLibrary = (entry: LibraryEntry) =>
-    guard(() => {
-      if (entry.kind !== 'shipped') return doc.openLibrary(entry.file.id, entry.file.name);
-      void library.text(entry).then((text) => {
-        if (text !== null) doc.openShipped(entry.file.name, text);
-      });
+  const openFromLibrary = (entry: LibraryEntry) => {
+    if (entry.kind !== 'shipped') return guard(() => doc.openLibrary(entry.file.id, entry.file.name));
+    // Read before it is asked: what is changed meanwhile is asked about (#1744).
+    void library.text(entry).then((text) => {
+      if (text !== null) guard(() => doc.openShipped(entry.file.name, text));
     });
+  };
   return {
     useAsk,
     setUseAsk,
