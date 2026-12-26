@@ -18,7 +18,7 @@ lines it has, nor who or what wrote it.
 |---|---|---|---|
 | **1. Routine** | A mistake is seen at once and undone by the next change | Words, styling, documentation of what is there, code moved between files, tests added | The required checks; an agent's review |
 | **2. Ordinary** | A feature or a fix behind the boundaries that exist | A panel, a layout rule, a new check in Problems, a minor version of a dependency | Class 1, and a test that shows it working; an interface change checked in the running application |
-| **3. High** | A mistake may change a safety argument, break a user's file or let something through, and not be noticed | Reading or writing SACM; a GSN to SACM mapping; an edit command; a file format; an MCP tool's meaning; what an agent may do; anything sent out of the machine; parsing of files from others; cryptography; CI permissions, the ruleset's checks, the release and deploy workflows; a new boundary between parts, or an exception to one | Class 2; a second agent's review that did not see the first; **the maintainer's own approval of the decision**, recorded |
+| **3. High** | A mistake may change a safety argument, break a user's file or let something through, and not be noticed | Reading or writing SACM; a GSN to SACM mapping; an edit command; a file format; an MCP tool's meaning; what an agent may do; anything sent out of the machine; parsing of files from others; cryptography; CI permissions, the ruleset's checks, the release and deploy workflows; a new boundary between parts, or an exception to one | Class 2; a second agent's review that did not see the first; [Codex's review](#codexs-review); **the maintainer's own approval of the decision**, recorded |
 | **4. Release and policy** | It is done in the project's name | Publishing a release, deploying `app.`, a security statement or acceptance of a risk, a licence, a policy, the repository's settings, making a vulnerability public | **The maintainer, in person.** No agent does it |
 
 In doubt between two, take the higher. The class adds to
@@ -50,6 +50,43 @@ maintainer looks for these before merging:
   not explain.
 
 A part nobody can explain is not merged.
+
+## Codex's review
+
+The agents that write and review here are nearly all of one kind, Claude, and
+may miss the same things. So a class 3 change is also reviewed by Codex, OpenAI's
+agent. On its first trial, on two security checks, it found eight mistakes that
+two of Claude's reviews had missed (#1725).
+
+```bash
+python .github/scripts/codex_review.py --dry-run   # what would be sent
+python .github/scripts/codex_review.py             # the review, of what this branch has and main has not
+```
+
+- **When:** once the change is ready and pushed, before it merges. After repairs that
+  change more than what it found, once more.
+- **What is sent to OpenAI:** the commits' messages without their addresses, the
+  change and the files it touches, with Codex's own instructions. The script reads
+  them from a new copy of the public repository, made without an account, and
+  stops when the commit is not there. Codex would add the folder with the user's
+  name, the time zone and the names of its skills: that is turned off, and the
+  script asks Codex first what it would add, and stops when it is anything of the
+  computer.
+  **Never the fix of a vulnerability that is not public yet**, nor anything of
+  a user's.
+- **Who pays:** the maintainer's ChatGPT subscription, **never a key for OpenAI's
+  API**. The script stops unless Codex says it is logged in with ChatGPT, and
+  tells Codex to take no other login.
+- **What it says is not taken as true:** the agent that has the change checks each
+  finding against the code, repairs what is real, and says in the pull request
+  what was found, what was not repaired and why, and what Codex was not given:
+  the script names each file it leaves out.
+- **When it cannot run**, because Codex is not there, the subscription's limit is reached
+  or the change is too large to send, the pull request says so. The other reviews
+  and the maintainer's approval are still needed.
+
+A change that Codex wrote is reviewed by an agent of another company instead. It is
+an agent's review, and counts as no more than that.
 
 ## Three kinds of review, never mixed up
 
@@ -83,15 +120,17 @@ said, and an agent that writes it down is trusted to do so truthfully.
   verification report, until there is a person.
 - **An exploited vulnerability:** the fix goes first with the maintainer's
   approval alone, and a second agent's review and the record follow within a
-  week.
+  week. Codex's follows once the fix and the vulnerability are public:
+  `python .github/scripts/codex_review.py <the merge on main>`.
 
 ## What a pull request says
 
 Two lines in its description, from the template: its class with the reason, and
-what is left uncertain. For class 3 also the approval.
+what is left uncertain. For class 3 also the approval, and what Codex found.
 
 > **Class:** 3. A counter goal can defeat a goal, and how that is written in SACM.
 > **Approval:** the plan, DF1 to DF10, agreed by the maintainer on 5 December 2026.
+> **Codex:** found two; one repaired, the other is meant so, because the standard asks for it.
 > **Left uncertain:** no other SACM tool was at hand to read the file.
 
 > **Class:** 1. Moves code between files; the same tests pass.
@@ -115,3 +154,6 @@ By the maintainer on 23 December 2026 (#1502, #1526), as proposed:
 | An agreed plan approves the changes that build it | Yes: otherwise each step of a plan waits for the maintainer | An approval on each class 3 pull request |
 | Checks on the current `main` before a merge | No setting changed | Require branches to be up to date, or a merge queue |
 | An account of their own for agents | Worth doing, and not yet done: the maintainer makes it. Until then the limitation above holds | Leave it as it is |
+
+By the maintainer on 26 December 2026: Codex reviews each class 3 change, paid by
+the ChatGPT subscription and never through OpenAI's API directly.

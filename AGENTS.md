@@ -78,7 +78,8 @@ automation did not write is from outside
 - Work on a branch, never on `main`; merge through a pull request with one
   purpose. Sign off every commit (`git commit -s`). Say its class in the
   description ([reviewing by risk](docs/engineering/review.md)): class 3 needs
-  the maintainer's approval, which an agreed plan gives; class 4 is the
+  the maintainer's approval, which an agreed plan gives, and
+  [Codex's review](docs/engineering/review.md#codexs-review); class 4 is the
   maintainer's to do.
 - A new capability has a test that shows it working, and a bug fix one that
   fails without the fix.

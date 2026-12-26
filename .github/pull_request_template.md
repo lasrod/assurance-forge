@@ -11,7 +11,8 @@ without reading the diff first.
 
 <!--
 The class (docs/engineering/review.md) and why, and what is left uncertain.
-Class 3 also quotes or links the maintainer's approval.
+Class 3 also quotes or links the maintainer's approval, and says what Codex
+found (.github/scripts/codex_review.py), or why it did not review.
 -->
 
 - **Class:**
