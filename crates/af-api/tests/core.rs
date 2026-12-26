@@ -275,6 +275,22 @@ fn a_case_with_a_doctype_or_an_entity_is_refused() {
     }
 }
 
+/// XML allows any white space after `<?xml`; until sacm 0.7.4 a tab or a line
+/// break there had a valid case refused.
+#[test]
+fn a_case_with_any_white_space_after_its_xml_declaration_starts_opens() {
+    for space in [" ", "\t", "\n", "\r\n"] {
+        let text = format!(
+            "<?xml{space}version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}</sacm:AssuranceCasePackage>"
+        );
+        let opened = core("en").open(text.as_bytes());
+        assert!(
+            matches!(opened, OpenResult::Opened { .. }),
+            "{space:?}: {opened:?}"
+        );
+    }
+}
+
 #[test]
 fn a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it() {
     // SD14, GP2: libSACM refuses an input of its cap and one byte more,
