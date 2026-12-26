@@ -4,6 +4,7 @@
 //! such a build over stdio; else it is the client that starts it.
 
 use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpStream;
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use af_api::agents::{AgentSide, Call, Reply};
 use af_mcp::{Build, BuildTool};
 use serde_json::{Value, json};
-use tungstenite::Message;
+use tungstenite::{Message, WebSocket};
 
 #[allow(dead_code)]
 mod page;
@@ -134,6 +135,21 @@ impl Client {
 static DROPPED: AtomicU32 = AtomicU32::new(0);
 static FILING: AtomicU32 = AtomicU32::new(0);
 
+/// The page let in again. Refused while af-mcp has yet to notice that the
+/// last connection closed (WL6), it dials again, as the application's page does.
+fn dial_again(port: u16) -> WebSocket<TcpStream> {
+    for _ in 0..40 {
+        let mut socket = dial(port);
+        match pair(&mut socket, READ, None) {
+            Paired::Welcome => return socket,
+            Paired::Refused(code) => assert_eq!(code, "AF-MCP-022"),
+            Paired::WrongProof => panic!("af-mcp does not hold the code"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("the page was not let in again");
+}
+
 /// A page that answers `notes` and `file_note` itself, once the user lets it.
 /// Asked for notes about `drop` it closes without an answer, and dials again.
 fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
@@ -157,8 +173,8 @@ fn answering(port: u16) -> Arc<Mutex<AgentSide>> {
                 .unwrap_or_else(|error| panic!("{error}: {text}"));
             if call.arguments == Some(json!({ "about": "drop" })) {
                 DROPPED.fetch_add(1, Ordering::SeqCst);
-                socket = dial(port);
-                assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+                drop(socket);
+                socket = dial_again(port);
                 continue;
             }
             if call.tool == "file_note" {
