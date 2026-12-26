@@ -3,6 +3,7 @@
 // come, or when they never do, it is a change not saved as any other: marked,
 // asked about before it is lost, and kept to recover.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { copies } from './recovery-copies';
 
@@ -50,7 +51,9 @@ test('while the faces are on their way, the edit is marked, kept, and asked abou
   await file(page, /^Close/);
   await expect(unsaved(page)).toBeVisible();
   await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  const chooser = page.waitForEvent('filechooser');
   await file(page, /^Open…/);
+  await (await chooser).setFiles('../testdata/sacm/safety-case-sanitized-strict.sacm.xmi');
   await expect(unsaved(page)).toBeVisible();
   await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
   await page.evaluate(() => {
@@ -67,6 +70,21 @@ test('while the faces are on their way, the edit is marked, kept, and asked abou
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
 });
 
+test('what is kept to recover while the faces are on their way holds the edit', async ({ page, context }) => {
+  const release = await held(page);
+  await typed(page);
+  await page.getByTestId('element-statement').press('Tab');
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  // Ended as a crash ends it.
+  await page.close({ runBeforeUnload: false });
+  release();
+  const again = await context.newPage();
+  await again.goto(`/?sample=${SAMPLE}&lang=en`);
+  await again.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+  await expect.poll(async () => JSON.stringify((await hook(again))?.diagram?.diagram.nodes.find((node) => node.id === 'cl_top')?.text ?? null)).toContain('制動機能');
+  await expect(again.getByTestId('modified')).toHaveText('Case not saved');
+});
+
 test('Close asks about an edit its own click applied, and Save there saves it with the faces still on their way', async ({ page }) => {
   await held(page);
   await typed(page);
@@ -75,6 +93,7 @@ test('Close asks about an edit its own click applied, and Save there saves it wi
   const download = page.waitForEvent('download');
   await unsaved(page).getByRole('button', { name: 'Save', exact: true }).click();
   expect((await download).suggestedFilename()).toBe(SAMPLE);
+  expect(readFileSync(await (await download).path(), 'utf8')).toContain(STATEMENT);
   await expect(page.getByTestId('welcome')).toBeVisible();
 });
 

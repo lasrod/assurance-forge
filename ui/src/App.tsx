@@ -2467,7 +2467,12 @@ export function App({
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
   const { chooseFile: chooseWith, editsPending } = doc;
-  const chooseFile = useCallback(() => guardSettled(() => chooseWith(() => input.current?.click())), [chooseWith, guardSettled]);
+  // The browser opens a file input only in the click or key itself, or shortly
+  // after: what is not saved is asked about once a file is chosen (#1744).
+  const chooseFile = useCallback(() => {
+    if (core?.openDialog) guardSettled(() => chooseWith(() => undefined));
+    else input.current?.click();
+  }, [chooseWith, core, guardSettled]);
   const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
   const openExample = () => guardSettled(doc.openExample);
@@ -3101,8 +3106,9 @@ export function App({
         hidden
         data-testid="open-file"
         onChange={(event) => {
-          doc.openFile(event.target.files?.[0]);
+          const file = event.target.files?.[0];
           event.target.value = '';
+          if (file) guardSettled(() => doc.openFile(file));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the

@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../i18n/messages';
-import type { LinkedFile, Review } from '../core/Core';
+import type { History, LinkedFile, Review } from '../core/Core';
 import type { CaseDocument } from '../document/useDocument';
 import type { ViewWork } from '../shared/centreView';
 
@@ -35,7 +35,7 @@ export function useSaveGuard({
   fileReadOnly: MessageKey | null;
   /** What the views of the centre hold that is not saved. */
   works: readonly ViewWork[];
-  doc: Pick<CaseDocument, 'save' | 'settledHistory'>;
+  doc: Pick<CaseDocument, 'save' | 'settledHistory' | 'moment'>;
 }) {
   // Changes that are not saved are asked about before anything loses them
   // (plan decision S8): `guardSettled` runs `then` at once, or once the user
@@ -89,38 +89,51 @@ export function useSaveGuard({
   const worksNow = useRef(works);
   worksNow.current = works;
   const [unsavedView, setUnsavedView] = useState<{ work: ViewWork; then: () => void } | null>(null);
-  const { settledHistory } = doc;
-  /** Asks about what each view holds, the review and then the case, as `reviewModified` and `modified` say, before `then`. */
-  const ask = useCallback((modified: boolean, reviewModified: boolean, then: (asked: Asked) => void) => {
-    const held = worksNow.current;
-    const rest = (modified: boolean, reviewModified: boolean) => {
-      const on = () => then({ modified, reviewModified, viewsHeld: held.length > 0 });
-      const unsavedThen = () => {
-        if (modified) setUnsaved(() => on);
-        else on();
-      };
-      if (reviewModified) setLosing(() => unsavedThen);
-      else unsavedThen();
-    };
-    if (held.length === 0) return rest(modified, reviewModified);
-    // Read again after: a view's save may have changed either.
-    const restNow = () =>
-      void settledHistory().then(
-        (past) => rest(past?.modified ?? modified, past?.reviewModified ?? reviewModified),
-        () => rest(modified, reviewModified),
-      );
-    held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), restNow)();
-  }, [settledHistory]);
+  const { settledHistory, moment } = doc;
   // Asked of the core, once the edits on their way are applied: a text field
   // left by the click that asked has sent its text, and is asked about, as an
   // edit not drawn yet is (#1744). What the page last heard is asked about
-  // only where the core does not answer.
+  // only where the core does not answer. What each view holds is asked about
+  // first, then the review, then the case. An answer, the core's or the
+  // user's, is of the edits sent until then: with another since, or another
+  // file, it is asked again before `then`, which is told all that was asked.
   const guardSettled = useCallback(
     (then: (asked: Asked) => void) => {
-      const heard = () => ask(modifiedNow.current, findingsNow.current, then);
-      void settledHistory().then((past) => (past ? ask(past.modified, past.reviewModified, then) : heard()), heard);
+      const asked: Asked = { modified: false, reviewModified: false, viewsHeld: false };
+      const look = (views: boolean) => {
+        const at = moment();
+        const known = (past: History | null) => {
+          if (moment() !== at) return look(views);
+          const held = views ? worksNow.current : [];
+          if (held.length > 0) {
+            asked.viewsHeld = true;
+            // The core is asked again after: a view's save may have changed either.
+            held.reduceRight<() => void>((after, work) => () => setUnsavedView({ work, then: after }), () => look(false))();
+            return;
+          }
+          const modified = past?.modified ?? modifiedNow.current;
+          const reviewModified = past?.reviewModified ?? findingsNow.current;
+          asked.modified ||= modified;
+          asked.reviewModified ||= reviewModified;
+          const on = () => {
+            // What was typed since the question, while a save was made, is sent as the field is left.
+            const field = modified || reviewModified ? document.activeElement : null;
+            if (field instanceof HTMLElement && field.matches('input, textarea')) field.blur();
+            if (moment() === at) then({ ...asked });
+            else look(false);
+          };
+          const unsavedThen = () => {
+            if (modified) setUnsaved(() => on);
+            else on();
+          };
+          if (reviewModified) setLosing(() => unsavedThen);
+          else unsavedThen();
+        };
+        void settledHistory().then(known, () => known(null));
+      };
+      look(true);
     },
-    [ask, settledHistory],
+    [moment, settledHistory],
   );
   const { save: saveWith } = doc;
   // SF8: the browser knows no folders, so a save rewrites no reference: once

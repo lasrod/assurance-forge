@@ -15,7 +15,9 @@ import { useSaveGuard } from './useSaveGuard';
 
 const saveCase = vi.fn();
 const settledHistory = vi.fn();
-const doc = { save: saveCase, settledHistory } as unknown as Pick<CaseDocument, 'save' | 'settledHistory'>;
+/** Counts the edits sent and the files opened. */
+let moment = 0;
+const doc = { save: saveCase, settledHistory, moment: () => moment } as unknown as Pick<CaseDocument, 'save' | 'settledHistory' | 'moment'>;
 /** The browser's: it has no Save As, and knows no folders. */
 const web = { saveAs: null } as unknown as CaseDocument['core'];
 const then = vi.fn();
@@ -72,8 +74,6 @@ describe('before changes are lost', () => {
   it('what each view holds is asked about in turn, before the review and the case', async () => {
     const work = (name: string): ViewWork => ({ name, save: async () => true });
     await show({ reviewModified: true, works: [work('one'), work('two')] });
-    // The case is changed by what a view saves.
-    settledHistory.mockResolvedValue({ modified: true, reviewModified: true });
     await act(async () => hook.guardSettled(then));
     for (const name of ['one', 'two']) {
       expect(hook.unsavedView?.work.name).toBe(name);
@@ -81,6 +81,8 @@ describe('before changes are lost', () => {
       const on = hook.unsavedView!.then;
       await act(async () => {
         hook.setUnsavedView(null);
+        // The case is changed by what the last view saves.
+        if (name === 'two') settledHistory.mockResolvedValue({ modified: true, reviewModified: true });
         on();
       });
     }
@@ -100,8 +102,51 @@ describe('before changes are lost', () => {
 
   it('what the page last heard is asked about where the core does not answer', async () => {
     await show({ modified: true });
-    settledHistory.mockRejectedValue(new Error('core-poisoned'));
+    settledHistory.mockResolvedValue(null);
     await act(async () => hook.guardSettled(then));
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+  });
+
+  it('an edit sent while the core was asked is asked about', async () => {
+    await show({});
+    let answer: (past: unknown) => void = () => undefined;
+    settledHistory.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ modified: true, reviewModified: false });
+    await act(async () => hook.guardSettled(then));
+    moment += 1;
+    await act(async () => answer({ modified: false, reviewModified: false }));
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+  });
+
+  it('an edit sent after the case was saved to go on is asked about, and what was asked is still told', async () => {
+    await show({ modified: true });
+    await act(async () => hook.guardSettled(then));
+    // Save: another edit is sent before it is done.
+    const saved = hook.unsaved!;
+    await act(async () => hook.setUnsaved(null));
+    moment += 1;
+    await act(async () => saved());
+    expect(then).not.toHaveBeenCalled();
+    expect(hook.unsaved).not.toBeNull();
+    settledHistory.mockResolvedValue({ modified: false, reviewModified: false });
+    await act(async () => hook.unsaved?.());
+    expect(then).toHaveBeenCalledExactlyOnceWith({ modified: true, reviewModified: false, viewsHeld: false });
+  });
+
+  it('what is typed in a field while the case is saved to go on is sent, and asked about', async () => {
+    await show({ modified: true });
+    await act(async () => hook.guardSettled(then));
+    const saved = hook.unsaved!;
+    await act(async () => hook.setUnsaved(null));
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.focus();
+    field.addEventListener('blur', () => {
+      moment += 1;
+      settledHistory.mockResolvedValue({ modified: true, reviewModified: false });
+    });
+    await act(async () => saved());
+    field.remove();
     expect(then).not.toHaveBeenCalled();
     expect(hook.unsaved).not.toBeNull();
   });

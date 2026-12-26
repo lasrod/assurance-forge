@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { exactly } from './waits';
 
 async function opened(page: Page) {
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
@@ -35,6 +36,16 @@ test('File ▸ Open… opens the file chooser, and the file opens', async ({ pag
   await page.getByRole('menuitem', { name: /^Open…/ }).click();
   await (await chooser).setFiles('../testdata/sacm/safety-case-sanitized-strict.sacm.xmi');
   await expect(page.getByTestId('status')).toContainText('271 nodes');
+});
+
+test('Open… opens the file chooser while the core is at work', async ({ page }) => {
+  // Each check holds the core for longer than a browser lets a key open a chooser.
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&slowChecks=7000');
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window.__assuranceForgeSent ?? []).some((call) => call.method === 'problems'))).toBe(true);
+  const chooser = page.waitForEvent('filechooser', { timeout: exactly(3000) });
+  await page.keyboard.press('ControlOrMeta+o');
+  expect(await chooser).toBeTruthy();
 });
 
 test('Ctrl+O opens the file chooser', async ({ page }) => {

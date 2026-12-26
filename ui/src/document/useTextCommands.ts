@@ -4,7 +4,7 @@ import type { Core, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/
 import type { DocumentState, EditShown, Promotion } from './documentState';
 import type { Edits } from './edits';
 
-export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | 'followingEdits'>) {
+export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
   /**
    * Marks the Goal `id` undeveloped, or clears the mark, as asked at
    * `revision`; the view keeps the Goal in place. The core refuses it if the
@@ -14,8 +14,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
   const setUndeveloped = useCallback(
     (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown, onMade?: (revision: number) => void, wasContract = false) =>
       edit(
-        async (on) => {
-          const result = await on.setUndeveloped(id, undeveloped, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.setUndeveloped(id, undeveloped, await following(revision));
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -25,7 +25,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         onShown,
         { kind: 'undevelopedSet', undeveloped, identifier, wasContract },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Marks the node `id` uninstantiated, or clears the mark (W54), as asked
@@ -35,14 +35,14 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
   const setUninstantiated = useCallback(
     (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
       edit(
-        async (on) => on.setUninstantiated(id, uninstantiated, await followingEdits(revision)),
+        async (on, following) => on.setUninstantiated(id, uninstantiated, await following(revision)),
         'mark',
         id,
         about,
         onShown,
         { kind: 'uninstantiatedSet', uninstantiated, identifier },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Clears the away element `id`'s own identifier, name and statement (W95,
@@ -52,8 +52,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
    */
   const clearAwayText = useCallback(
     (id: string, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
-      edit(async (on) => on.clearAwayText(id, await followingEdits(revision)), 'mark', id, about, onShown, { kind: 'awayTextCleared', identifier }),
-    [edit, followingEdits],
+      edit(async (on, following) => on.clearAwayText(id, await following(revision)), 'mark', id, about, onShown, { kind: 'awayTextCleared', identifier }),
+    [edit],
   );
   /**
    * Makes the node `id` public, or private (W67, MX16): a citation of it in
@@ -75,8 +75,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       into?: { module: string; promotion: Promotion },
     ) =>
       edit(
-        async (on) => {
-          const result = await on.setPublic(id, isPublic, await followingEdits(revision), into?.module);
+        async (on, following) => {
+          const result = await on.setPublic(id, isPublic, await following(revision), into?.module);
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -86,7 +86,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         onShown,
         { kind: 'publicSet', isPublic, identifier, module, cited, promotion: into?.promotion },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Marks the Goal `id` to be supported by contract, or clears the mark
@@ -106,8 +106,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       onMade?: (revision: number) => void,
     ) =>
       edit(
-        async (on) => {
-          const result = await on.setSupportedByContract(id, supportedByContract, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.setSupportedByContract(id, supportedByContract, await following(revision));
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -117,7 +117,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         onShown,
         { kind: 'contractSet', supportedByContract, identifier, wasUndeveloped },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Makes the repair a problem of `revision` offers: the element joined by a
@@ -131,14 +131,14 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       about: { kind: NodeKind | null; identifier: string },
       onShown: EditShown,
     ) =>
-      edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
+      edit(async (on, following) => on.repairJoin(offered.element, offered.relationship, await following(revision)), 'mark', offered.element, about.kind, onShown, {
         kind: 'repaired',
         repaired: about.kind,
         identifier: about.identifier,
         // The relationship it leaves keeps its description (#944).
         described: offered.described ?? [],
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Renumbers the nodes `nodes`, which share one identifier, the first
